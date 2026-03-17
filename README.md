@@ -1,6 +1,6 @@
-# Shado
+# Sprechly
 
-Shado is a German shadowing app built around saved practice sets, English translations, and cached OpenAI speech.
+Sprechly is a German shadowing app built around saved practice sets, English translations, and cached OpenAI speech.
 
 ## Features
 
@@ -15,7 +15,7 @@ Shado is a German shadowing app built around saved practice sets, English transl
 ## Getting Started
 
 ```bash
-cd shado
+cd sprechly
 export OPENAI_API_KEY=your_key_here
 python3 server.py
 ```

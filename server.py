@@ -318,7 +318,7 @@ def list_saved_items():
     return items
 
 
-class ShadoHandler(SimpleHTTPRequestHandler):
+class SprechlyHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
@@ -412,8 +412,8 @@ class ShadoHandler(SimpleHTTPRequestHandler):
 
 def main():
     port = int(os.environ.get("PORT", "8000"))
-    server = ThreadingHTTPServer(("127.0.0.1", port), ShadoHandler)
-    print(f"Serving Shado on http://127.0.0.1:{port}")
+    server = ThreadingHTTPServer(("127.0.0.1", port), SprechlyHandler)
+    print(f"Serving Sprechly on http://127.0.0.1:{port}")
     print(f"Speech cache directory: {SPEECH_CACHE_DIR}")
     print(f"Library directory: {LIBRARY_DIR}")
     server.serve_forever()
