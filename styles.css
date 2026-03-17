@@ -75,6 +75,36 @@ h1 {
   backdrop-filter: blur(10px);
 }
 
+.panel-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-dark);
+}
+
+.panel-summary::-webkit-details-marker {
+  display: none;
+}
+
+.panel-summary::after {
+  content: "+";
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.panel[open] .panel-summary::after {
+  content: "-";
+}
+
+.panel-body {
+  margin-top: 18px;
+}
+
 .field-label {
   margin: 0 0 10px;
   font-size: 0.82rem;
@@ -134,6 +164,10 @@ textarea {
   flex-wrap: wrap;
   gap: 12px;
   margin-top: 18px;
+}
+
+.input-actions {
+  justify-content: center;
 }
 
 button {

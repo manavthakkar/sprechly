@@ -9,57 +9,58 @@
   <body>
     <main class="app-shell">
       <section class="hero">
-        <p class="eyebrow">German Shadowing</p>
-        <h1>Practice from saved titles.</h1>
-        <p class="lede">
-          Save your own German text once, then keep reopening the same title with
-          German audio and English translation ready.
-        </p>
+        <h1>Sprechly</h1>
+        <p class="lede">German speaking practice, simplified.</p>
       </section>
 
-      <section class="panel input-panel">
-        <div class="input-grid">
-          <label>
-            <span class="field-label">Title</span>
-            <input id="titleInput" type="text" placeholder="Morning routine in Berlin" />
-          </label>
+      <details class="panel input-panel">
+        <summary class="panel-summary">Create a new practice text</summary>
+        <div class="panel-body">
+          <div class="input-grid">
+            <label>
+              <span class="field-label">Title</span>
+              <input id="titleInput" type="text" placeholder="Morning routine in Berlin" />
+            </label>
 
-          <label>
-            <span class="field-label">Voice</span>
-            <select id="voiceSelect">
-              <option value="alloy" selected>Alloy</option>
-              <option value="echo">Echo</option>
-            </select>
-          </label>
+            <label>
+              <span class="field-label">Voice</span>
+              <select id="voiceSelect">
+                <option value="alloy" selected>Alloy</option>
+                <option value="echo">Echo</option>
+              </select>
+            </label>
 
-          <label class="full-width">
-            <span class="field-label">German Text</span>
-            <textarea
-              id="textInput"
-              placeholder="Paste German text here. When you save it, the app will translate each line and generate audio once."
-            ></textarea>
-          </label>
+            <label class="full-width">
+              <span class="field-label">German Text</span>
+              <textarea
+                id="textInput"
+                placeholder="Paste German text here. When you save it, the app will translate each line and generate audio once."
+              ></textarea>
+            </label>
+          </div>
+
+          <div class="controls input-actions">
+            <button id="saveTextButton" class="primary">Generate</button>
+          </div>
+
+          <p id="sourceStatus" class="preload-status"></p>
         </div>
+      </details>
 
-        <div class="controls">
-          <button id="saveTextButton" class="primary">Save Practice</button>
+      <details class="panel saved-panel" open>
+        <summary class="panel-summary">Saved Practice</summary>
+        <div class="panel-body">
+          <div class="saved-row">
+            <label class="saved-picker">
+              <span class="field-label">Saved Titles</span>
+              <select id="savedSelect">
+                <option value="">No saved practice yet</option>
+              </select>
+            </label>
+            <button id="openSavedButton">Load</button>
+          </div>
         </div>
-
-        <p id="sourceStatus" class="preload-status"></p>
-      </section>
-
-      <section class="panel saved-panel">
-        <p class="field-label">Saved Practice</p>
-        <div class="saved-row">
-          <label class="saved-picker">
-            <span class="field-label">Saved Titles</span>
-            <select id="savedSelect">
-              <option value="">No saved practice yet</option>
-            </select>
-          </label>
-          <button id="openSavedButton">Open Saved</button>
-        </div>
-      </section>
+      </details>
 
       <section class="panel practice-panel">
         <div class="status-row">
