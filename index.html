@@ -81,26 +81,6 @@
         <div class="transcript-panel">
           <div class="status-row transcript-header">
             <p class="field-label">Context</p>
-            <div class="mini-settings">
-              <label>
-                <span>Playback</span>
-                <input id="rateInput" type="range" min="0.8" max="2.0" step="0.05" value="1.0" />
-                <strong id="rateValue">1.00x</strong>
-              </label>
-              <label>
-                <span>Repeat</span>
-                <input id="pauseInput" type="range" min="0.8" max="2.2" step="0.1" value="1.4" />
-                <strong id="pauseValue">1.4x</strong>
-              </label>
-              <label>
-                <span>Replay Audio</span>
-                <button id="repeatToggleButton" type="button">On</button>
-              </label>
-              <label>
-                <span>Word Highlight</span>
-                <button id="highlightToggleButton" type="button">On</button>
-              </label>
-            </div>
           </div>
           <div id="transcriptList" class="transcript-list">
             <p class="transcript-empty">Open a saved practice or create a new one.</p>
@@ -113,24 +93,54 @@
           <p id="recordingStatus" class="recording-status"></p>
         </div>
 
-        <div class="controls practice-controls">
-          <button id="startButton">Start session</button>
-          <button id="replayButton">Play current line</button>
-          <button id="repeatLoopButton">Run this loop again</button>
-          <button id="nextButton" class="primary">Next line</button>
-          <button id="restartButton">Restart</button>
-          <button id="stopButton">Stop</button>
-        </div>
-
-        <div id="sessionRecordingPanel" class="session-recording-panel hidden">
-          <p class="field-label">Session Recording</p>
-          <p id="sessionRecordingSummary" class="session-recording-summary"></p>
-          <div class="controls">
-            <button id="playSessionRecordingButton">Play session recording</button>
-            <button id="saveSessionRecordingButton" class="primary">Save recording</button>
-            <button id="discardSessionRecordingButton">Discard</button>
+        <section class="control-panel">
+          <div class="control-panel-header">
+            <p class="field-label">Control Panel</p>
           </div>
-        </div>
+
+          <div class="control-grid">
+            <label class="control-card slider-card">
+              <span>Playback</span>
+              <input id="rateInput" type="range" min="0.8" max="2.0" step="0.05" value="1.0" />
+              <strong id="rateValue">1.00x</strong>
+            </label>
+
+            <label class="control-card slider-card">
+              <span>Repeat</span>
+              <input id="pauseInput" type="range" min="0.8" max="2.2" step="0.1" value="1.4" />
+              <strong id="pauseValue">1.4x</strong>
+            </label>
+
+            <div class="control-card toggle-card">
+              <span>Replay Audio</span>
+              <button id="repeatToggleButton" type="button">On</button>
+            </div>
+
+            <div class="control-card toggle-card">
+              <span>Word Highlight</span>
+              <button id="highlightToggleButton" type="button">On</button>
+            </div>
+          </div>
+
+          <div class="controls practice-controls">
+            <button id="startButton">Start session</button>
+            <button id="replayButton">Play current line</button>
+            <button id="repeatLoopButton">Run this loop again</button>
+            <button id="nextButton" class="primary">Next line</button>
+            <button id="restartButton">Restart</button>
+            <button id="stopButton">Stop</button>
+          </div>
+
+          <div id="sessionRecordingPanel" class="session-recording-panel hidden">
+            <p class="field-label">Session Recording</p>
+            <p id="sessionRecordingSummary" class="session-recording-summary"></p>
+            <div class="controls">
+              <button id="playSessionRecordingButton">Play session recording</button>
+              <button id="saveSessionRecordingButton" class="primary">Save recording</button>
+              <button id="discardSessionRecordingButton">Discard</button>
+            </div>
+          </div>
+        </section>
       </section>
     </main>
 

@@ -280,22 +280,10 @@ button.primary {
   align-items: start;
 }
 
-.mini-settings {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.mini-settings label,
 .session-state {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.mini-settings span {
-  color: var(--muted);
-  font-size: 0.88rem;
 }
 
 .transcript-list {
@@ -378,6 +366,58 @@ button.primary {
   font-size: 0.96rem;
 }
 
+.control-panel {
+  margin-top: 20px;
+  padding: 18px;
+  border-radius: 22px;
+  border: 1px solid rgba(178, 74, 30, 0.18);
+  background:
+    linear-gradient(145deg, rgba(255, 244, 224, 0.98), rgba(248, 231, 203, 0.9));
+}
+
+.control-panel-header {
+  margin-bottom: 16px;
+}
+
+.control-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.control-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 100%;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(120, 82, 25, 0.12);
+  background: rgba(255, 251, 245, 0.78);
+}
+
+.control-card span {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.slider-card strong {
+  font-size: 1rem;
+  color: var(--accent-dark);
+}
+
+.toggle-card {
+  justify-content: space-between;
+}
+
+.toggle-card button {
+  width: 100%;
+}
+
+.practice-controls {
+  margin-top: 16px;
+}
+
 .session-recording-panel {
   margin-top: 18px;
   padding: 16px;
@@ -409,6 +449,10 @@ button.primary {
   .input-grid,
   .saved-row,
   .inline-action {
+    grid-template-columns: 1fr;
+  }
+
+  .control-grid {
     grid-template-columns: 1fr;
   }
 
