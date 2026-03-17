@@ -20,10 +20,16 @@ const sentenceCard = document.querySelector("#sentenceCard");
 const translationCard = document.querySelector("#translationCard");
 const phaseText = document.querySelector("#phaseText");
 const countdownText = document.querySelector("#countdownText");
+const recordingStatus = document.querySelector("#recordingStatus");
 const progressPill = document.querySelector("#progressPill");
 const sourceStatus = document.querySelector("#sourceStatus");
 const practiceTitle = document.querySelector("#practiceTitle");
 const transcriptList = document.querySelector("#transcriptList");
+const sessionRecordingPanel = document.querySelector("#sessionRecordingPanel");
+const sessionRecordingSummary = document.querySelector("#sessionRecordingSummary");
+const playSessionRecordingButton = document.querySelector("#playSessionRecordingButton");
+const saveSessionRecordingButton = document.querySelector("#saveSessionRecordingButton");
+const discardSessionRecordingButton = document.querySelector("#discardSessionRecordingButton");
 
 const state = {
   currentItem: null,
@@ -36,6 +42,14 @@ const state = {
   repeatPlayback: true,
   highlightPlayback: true,
   highlightTimer: null,
+  micStream: null,
+  mediaRecorder: null,
+  currentRecordingChunks: [],
+  recordedTurns: [],
+  sessionRecordingBlob: null,
+  sessionRecordingUrl: "",
+  recordingLineIndex: null,
+  audioContext: null,
 };
 
 function currentLines() {
@@ -44,6 +58,40 @@ function currentLines() {
 
 function setSourceStatus(text) {
   sourceStatus.textContent = text;
+}
+
+function setRecordingStatus(text) {
+  recordingStatus.textContent = text;
+}
+
+function formatDuration(seconds) {
+  const totalSeconds = Math.max(0, Math.round(seconds));
+  const minutes = Math.floor(totalSeconds / 60);
+  const remainder = totalSeconds % 60;
+  return `${minutes}:${String(remainder).padStart(2, "0")}`;
+}
+
+function resetSessionRecordingPrompt() {
+  sessionRecordingPanel.classList.add("hidden");
+  sessionRecordingSummary.textContent = "";
+  playSessionRecordingButton.disabled = true;
+  saveSessionRecordingButton.disabled = true;
+  discardSessionRecordingButton.disabled = true;
+}
+
+function revokeSessionRecordingUrl() {
+  if (state.sessionRecordingUrl) {
+    URL.revokeObjectURL(state.sessionRecordingUrl);
+    state.sessionRecordingUrl = "";
+  }
+}
+
+function clearSessionRecordingState() {
+  revokeSessionRecordingUrl();
+  state.sessionRecordingBlob = null;
+  state.recordedTurns = [];
+  state.recordingLineIndex = null;
+  resetSessionRecordingPrompt();
 }
 
 function clearWordHighlight() {
@@ -113,6 +161,7 @@ function stopEverything() {
   state.paused = true;
   clearCountdown();
   stopAudioPlayback();
+  stopTurnRecording({ persist: false });
   setPhase("Stopped");
 }
 
@@ -206,6 +255,290 @@ async function fetchJson(path, payload = null, method = "GET") {
   return body;
 }
 
+async function ensureMicStream() {
+  if (state.micStream?.active) {
+    return state.micStream;
+  }
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error("This browser does not support microphone recording.");
+  }
+
+  state.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  return state.micStream;
+}
+
+function mediaRecorderOptions() {
+  const candidates = [
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/mp4",
+  ];
+
+  for (const mimeType of candidates) {
+    if (window.MediaRecorder?.isTypeSupported?.(mimeType)) {
+      return { mimeType };
+    }
+  }
+
+  return {};
+}
+
+async function startTurnRecording(lineIndex) {
+  if (!window.MediaRecorder) {
+    setRecordingStatus("Recording unavailable in this browser.");
+    return false;
+  }
+
+  try {
+    const stream = await ensureMicStream();
+    state.currentRecordingChunks = [];
+    state.recordingLineIndex = lineIndex;
+    state.mediaRecorder = new MediaRecorder(stream, mediaRecorderOptions());
+    state.mediaRecorder.addEventListener("dataavailable", (event) => {
+      if (event.data?.size) {
+        state.currentRecordingChunks.push(event.data);
+      }
+    });
+    state.mediaRecorder.start();
+    setRecordingStatus(`Recording your turn for line ${lineIndex + 1}...`);
+    return true;
+  } catch (error) {
+    setRecordingStatus(error?.message || "Microphone access failed.");
+    return false;
+  }
+}
+
+function stopTurnRecording({ persist = true } = {}) {
+  const recorder = state.mediaRecorder;
+  if (!recorder) {
+    return Promise.resolve(false);
+  }
+
+  return new Promise((resolve) => {
+    const lineIndex = state.recordingLineIndex;
+    const finalize = () => {
+      const blob = state.currentRecordingChunks.length
+        ? new Blob(state.currentRecordingChunks, { type: recorder.mimeType || "audio/webm" })
+        : null;
+
+      state.mediaRecorder = null;
+      state.currentRecordingChunks = [];
+      state.recordingLineIndex = null;
+
+      if (persist && blob?.size) {
+        state.recordedTurns.push({
+          blob,
+          lineIndex,
+        });
+        setRecordingStatus(`Captured line ${lineIndex + 1}.`);
+        resolve(true);
+        return;
+      }
+
+      setRecordingStatus(persist ? "" : "Recording stopped.");
+      resolve(false);
+    };
+
+    if (recorder.state === "inactive") {
+      finalize();
+      return;
+    }
+
+    recorder.addEventListener("stop", finalize, { once: true });
+    recorder.stop();
+  });
+}
+
+async function audioContextInstance() {
+  if (!state.audioContext) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+      throw new Error("This browser cannot prepare a session recording.");
+    }
+    state.audioContext = new AudioContextClass();
+  }
+  if (state.audioContext.state === "suspended") {
+    await state.audioContext.resume();
+  }
+  return state.audioContext;
+}
+
+function trimAudioBuffer(buffer, threshold = 0.01) {
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, index) =>
+    buffer.getChannelData(index),
+  );
+  let start = 0;
+  let end = buffer.length - 1;
+
+  while (start < buffer.length) {
+    if (channels.some((channel) => Math.abs(channel[start]) > threshold)) {
+      break;
+    }
+    start += 1;
+  }
+
+  while (end > start) {
+    if (channels.some((channel) => Math.abs(channel[end]) > threshold)) {
+      break;
+    }
+    end -= 1;
+  }
+
+  const frameCount = Math.max(1, end - start + 1);
+  const trimmed = new AudioBuffer({
+    numberOfChannels: buffer.numberOfChannels,
+    length: frameCount,
+    sampleRate: buffer.sampleRate,
+  });
+
+  for (let channelIndex = 0; channelIndex < buffer.numberOfChannels; channelIndex += 1) {
+    trimmed.copyToChannel(channels[channelIndex].subarray(start, end + 1), channelIndex, 0);
+  }
+
+  return trimmed;
+}
+
+function mergeAudioBuffers(buffers) {
+  const sampleRate = buffers[0].sampleRate;
+  const numberOfChannels = Math.max(...buffers.map((buffer) => buffer.numberOfChannels));
+  const totalLength = buffers.reduce((sum, buffer) => sum + buffer.length, 0);
+  const merged = new AudioBuffer({
+    numberOfChannels,
+    length: totalLength,
+    sampleRate,
+  });
+
+  let offset = 0;
+  for (const buffer of buffers) {
+    for (let channelIndex = 0; channelIndex < numberOfChannels; channelIndex += 1) {
+      const target = merged.getChannelData(channelIndex);
+      const source = buffer.getChannelData(
+        Math.min(channelIndex, buffer.numberOfChannels - 1),
+      );
+      target.set(source, offset);
+    }
+    offset += buffer.length;
+  }
+
+  return merged;
+}
+
+function audioBufferToWavBlob(buffer) {
+  const channelCount = buffer.numberOfChannels;
+  const sampleRate = buffer.sampleRate;
+  const sampleCount = buffer.length;
+  const bytesPerSample = 2;
+  const blockAlign = channelCount * bytesPerSample;
+  const dataSize = sampleCount * blockAlign;
+  const bytes = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(bytes);
+  let offset = 0;
+
+  const writeString = (value) => {
+    for (let index = 0; index < value.length; index += 1) {
+      view.setUint8(offset, value.charCodeAt(index));
+      offset += 1;
+    }
+  };
+
+  writeString("RIFF");
+  view.setUint32(offset, 36 + dataSize, true);
+  offset += 4;
+  writeString("WAVE");
+  writeString("fmt ");
+  view.setUint32(offset, 16, true);
+  offset += 4;
+  view.setUint16(offset, 1, true);
+  offset += 2;
+  view.setUint16(offset, channelCount, true);
+  offset += 2;
+  view.setUint32(offset, sampleRate, true);
+  offset += 4;
+  view.setUint32(offset, sampleRate * blockAlign, true);
+  offset += 4;
+  view.setUint16(offset, blockAlign, true);
+  offset += 2;
+  view.setUint16(offset, 16, true);
+  offset += 2;
+  writeString("data");
+  view.setUint32(offset, dataSize, true);
+  offset += 4;
+
+  const channels = Array.from(
+    { length: channelCount },
+    (_, index) => buffer.getChannelData(index),
+  );
+
+  for (let frameIndex = 0; frameIndex < sampleCount; frameIndex += 1) {
+    for (let channelIndex = 0; channelIndex < channelCount; channelIndex += 1) {
+      const sample = Math.max(-1, Math.min(1, channels[channelIndex][frameIndex]));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      offset += 2;
+    }
+  }
+
+  return new Blob([bytes], { type: "audio/wav" });
+}
+
+async function buildSessionRecording() {
+  if (!state.recordedTurns.length) {
+    return null;
+  }
+
+  const context = await audioContextInstance();
+  const buffers = [];
+
+  for (const turn of state.recordedTurns) {
+    const audioData = await turn.blob.arrayBuffer();
+    const decoded = await context.decodeAudioData(audioData.slice(0));
+    buffers.push(trimAudioBuffer(decoded));
+  }
+
+  if (!buffers.length) {
+    return null;
+  }
+
+  const merged = mergeAudioBuffers(buffers);
+  return {
+    blob: audioBufferToWavBlob(merged),
+    durationSeconds: merged.duration,
+  };
+}
+
+async function finalizeSessionRecording() {
+  if (!state.recordedTurns.length) {
+    resetSessionRecordingPrompt();
+    setRecordingStatus("");
+    return;
+  }
+
+  setRecordingStatus("Preparing your full session recording...");
+
+  try {
+    revokeSessionRecordingUrl();
+    const result = await buildSessionRecording();
+    if (!result) {
+      resetSessionRecordingPrompt();
+      setRecordingStatus("");
+      return;
+    }
+
+    state.sessionRecordingBlob = result.blob;
+    state.sessionRecordingUrl = URL.createObjectURL(state.sessionRecordingBlob);
+    sessionRecordingSummary.textContent =
+      `Recorded ${state.recordedTurns.length} turns. Session length: ${formatDuration(result.durationSeconds)}. Save it or discard it.`;
+    playSessionRecordingButton.disabled = false;
+    saveSessionRecordingButton.disabled = false;
+    discardSessionRecordingButton.disabled = false;
+    sessionRecordingPanel.classList.remove("hidden");
+    setRecordingStatus("Session recording is ready.");
+  } catch (error) {
+    resetSessionRecordingPrompt();
+    setRecordingStatus(error?.message || "Could not build the session recording.");
+  }
+}
+
 async function refreshLibrary() {
   const payload = await fetchJson("/api/library/list");
   savedSelect.innerHTML = "";
@@ -226,6 +559,9 @@ async function refreshLibrary() {
 }
 
 function loadItemIntoPractice(item) {
+  stopEverything();
+  clearSessionRecordingState();
+  setRecordingStatus("");
   state.currentItem = item;
   state.currentIndex = 0;
   state.paused = false;
@@ -340,11 +676,17 @@ function playLineAudio(line) {
   });
 }
 
+async function completeSession() {
+  stopEverything();
+  setPhase("Session complete", "Review your recording below or restart.");
+  setSentenceCard("All sentences completed.", "", true);
+  await finalizeSessionRecording();
+}
+
 async function runLineLoop(index) {
   const lines = currentLines();
   if (!lines.length || index >= lines.length) {
-    setPhase("Session complete", "Open another title or restart.");
-    setSentenceCard("All sentences completed.", "", true);
+    await completeSession();
     return;
   }
 
@@ -365,8 +707,10 @@ async function runLineLoop(index) {
 
     const pauseSeconds = repeatSecondsForLine(currentLine);
     setPhase("Repeat aloud", `Estimated from sentence length: ${pauseSeconds}s`);
+    await startTurnRecording(index);
     startCountdown(pauseSeconds, loopId);
     await new Promise((resolve) => window.setTimeout(resolve, pauseSeconds * 1000));
+    await stopTurnRecording();
     if (loopId !== state.activeLoopId || state.paused) {
       return;
     }
@@ -477,6 +821,8 @@ startButton.addEventListener("click", () => {
     setSourceStatus("Open or create a practice set first.");
     return;
   }
+  clearSessionRecordingState();
+  setRecordingStatus("");
   runLineLoop(state.currentIndex);
 });
 
@@ -487,6 +833,8 @@ restartButton.addEventListener("click", () => {
     setSourceStatus("Open or create a practice set first.");
     return;
   }
+  clearSessionRecordingState();
+  setRecordingStatus("");
   runLineLoop(0);
 });
 
@@ -514,7 +862,7 @@ repeatLoopButton.addEventListener("click", () => {
   runLineLoop(state.currentIndex);
 });
 
-nextButton.addEventListener("click", () => {
+nextButton.addEventListener("click", async () => {
   const lines = currentLines();
   if (!lines.length) {
     setSourceStatus("Open or create a practice set first.");
@@ -523,13 +871,51 @@ nextButton.addEventListener("click", () => {
 
   const nextIndex = state.currentIndex + 1;
   if (nextIndex >= lines.length) {
-    stopEverything();
-    setPhase("Session complete", "Restart to practice again.");
-    setSentenceCard("All sentences completed.", "", true);
+    await completeSession();
     return;
   }
 
-  runLineLoop(nextIndex);
+  await runLineLoop(nextIndex);
+});
+
+playSessionRecordingButton.addEventListener("click", async () => {
+  if (!state.sessionRecordingUrl) {
+    return;
+  }
+
+  try {
+    stopAudioPlayback();
+    state.audio.src = state.sessionRecordingUrl;
+    state.audio.load();
+    state.audio.defaultPlaybackRate = 1;
+    state.audio.playbackRate = 1;
+    await state.audio.play();
+  } catch (error) {
+    setRecordingStatus(error?.message || "Could not play the session recording.");
+  }
+});
+
+saveSessionRecordingButton.addEventListener("click", () => {
+  if (!state.sessionRecordingBlob || !state.sessionRecordingUrl) {
+    return;
+  }
+
+  const baseName = (state.currentItem?.title || "sprechly-session")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "sprechly-session";
+  const link = document.createElement("a");
+  link.href = state.sessionRecordingUrl;
+  link.download = `${baseName}-session.wav`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setRecordingStatus("Session recording downloaded.");
+});
+
+discardSessionRecordingButton.addEventListener("click", () => {
+  clearSessionRecordingState();
+  setRecordingStatus("Session recording discarded.");
 });
 
 rateInput.addEventListener("input", updateSliderLabels);
@@ -547,10 +933,19 @@ highlightToggleButton.addEventListener("click", () => {
   updateSliderLabels();
 });
 
-window.addEventListener("beforeunload", stopEverything);
+window.addEventListener("beforeunload", () => {
+  stopEverything();
+  revokeSessionRecordingUrl();
+  if (state.micStream) {
+    state.micStream.getTracks().forEach((track) => track.stop());
+    state.micStream = null;
+  }
+});
 
 async function init() {
   updateSliderLabels();
+  resetSessionRecordingPrompt();
+  setRecordingStatus("");
   setSentenceCard("Open a saved title or create a new one.", "English translation will appear here.", true);
   setPracticeControlsEnabled(false);
   practiceTitle.textContent = "No practice loaded";

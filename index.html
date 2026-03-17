@@ -106,6 +106,7 @@
         <div class="session-state">
           <p id="phaseText" class="phase-text">Idle</p>
           <p id="countdownText" class="countdown-text"></p>
+          <p id="recordingStatus" class="recording-status"></p>
         </div>
 
         <div class="controls practice-controls">
@@ -115,6 +116,16 @@
           <button id="nextButton" class="primary">Next line</button>
           <button id="restartButton">Restart</button>
           <button id="stopButton">Stop</button>
+        </div>
+
+        <div id="sessionRecordingPanel" class="session-recording-panel hidden">
+          <p class="field-label">Session Recording</p>
+          <p id="sessionRecordingSummary" class="session-recording-summary"></p>
+          <div class="controls">
+            <button id="playSessionRecordingButton">Play session recording</button>
+            <button id="saveSessionRecordingButton" class="primary">Save recording</button>
+            <button id="discardSessionRecordingButton">Discard</button>
+          </div>
         </div>
       </section>
     </main>
