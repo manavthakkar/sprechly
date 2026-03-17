@@ -205,6 +205,22 @@ button.primary {
   line-height: 1.45;
 }
 
+.sentence-word {
+  display: inline;
+  padding: 0.02em 0.08em;
+  border-radius: 0.3em;
+  transition: background-color 70ms ease, color 70ms ease;
+}
+
+.sentence-word.spoken {
+  color: rgba(45, 36, 23, 0.7);
+}
+
+.sentence-word.active {
+  background: rgba(178, 74, 30, 0.2);
+  color: var(--accent-dark);
+}
+
 .translation-card {
   background: rgba(255, 255, 255, 0.62);
   color: var(--muted);

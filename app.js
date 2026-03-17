@@ -9,6 +9,7 @@ const rateValue = document.querySelector("#rateValue");
 const pauseInput = document.querySelector("#pauseInput");
 const pauseValue = document.querySelector("#pauseValue");
 const repeatToggleButton = document.querySelector("#repeatToggleButton");
+const highlightToggleButton = document.querySelector("#highlightToggleButton");
 const startButton = document.querySelector("#startButton");
 const stopButton = document.querySelector("#stopButton");
 const restartButton = document.querySelector("#restartButton");
@@ -33,6 +34,8 @@ const state = {
   serverStatus: null,
   audio: new Audio(),
   repeatPlayback: true,
+  highlightPlayback: true,
+  highlightTimer: null,
 };
 
 function currentLines() {
@@ -43,8 +46,45 @@ function setSourceStatus(text) {
   sourceStatus.textContent = text;
 }
 
+function clearWordHighlight() {
+  if (state.highlightTimer) {
+    window.clearInterval(state.highlightTimer);
+    state.highlightTimer = null;
+  }
+
+  sentenceCard.querySelectorAll(".sentence-word").forEach((word) => {
+    word.classList.remove("active", "spoken");
+  });
+}
+
+function renderSentenceWords(german) {
+  sentenceCard.innerHTML = "";
+  const tokens = german.split(/(\s+)/);
+
+  for (const token of tokens) {
+    if (!token) {
+      continue;
+    }
+
+    if (/^\s+$/.test(token)) {
+      sentenceCard.append(document.createTextNode(token));
+      continue;
+    }
+
+    const span = document.createElement("span");
+    span.className = "sentence-word";
+    span.textContent = token;
+    sentenceCard.append(span);
+  }
+}
+
 function setSentenceCard(german, english, muted = false) {
-  sentenceCard.textContent = german;
+  clearWordHighlight();
+  if (state.highlightPlayback) {
+    renderSentenceWords(german);
+  } else {
+    sentenceCard.textContent = german;
+  }
   translationCard.textContent = english;
   sentenceCard.classList.toggle("muted", muted);
   translationCard.classList.toggle("muted", muted);
@@ -63,6 +103,7 @@ function clearCountdown() {
 }
 
 function stopAudioPlayback() {
+  clearWordHighlight();
   state.audio.pause();
   state.audio.currentTime = 0;
 }
@@ -79,6 +120,7 @@ function updateSliderLabels() {
   rateValue.textContent = `${Number(rateInput.value).toFixed(2)}x`;
   pauseValue.textContent = `${Number(pauseInput.value).toFixed(1)}x`;
   repeatToggleButton.textContent = state.repeatPlayback ? "On" : "Off";
+  highlightToggleButton.textContent = state.highlightPlayback ? "On" : "Off";
 }
 
 function setPracticeControlsEnabled(enabled) {
@@ -236,6 +278,9 @@ function startCountdown(seconds, loopId) {
 function playLineAudio(line) {
   stopAudioPlayback();
   const playbackRate = Number(rateInput.value) || 1;
+  const wordSpans = state.highlightPlayback
+    ? Array.from(sentenceCard.querySelectorAll(".sentence-word"))
+    : [];
   state.audio.src = line.audio_url;
   state.audio.load();
   state.audio.defaultPlaybackRate = playbackRate;
@@ -248,12 +293,18 @@ function playLineAudio(line) {
     };
 
     const onEnded = () => {
+      wordSpans.forEach((word) => word.classList.add("spoken"));
+      if (wordSpans.length) {
+        wordSpans[wordSpans.length - 1].classList.remove("active");
+      }
       cleanup();
+      clearWordHighlight();
       resolve();
     };
 
     const onError = () => {
       cleanup();
+      clearWordHighlight();
       reject(new Error("Audio playback failed."));
     };
 
@@ -263,8 +314,29 @@ function playLineAudio(line) {
     state.audio.playbackRate = playbackRate;
     state.audio.play().catch((error) => {
       cleanup();
+      clearWordHighlight();
       reject(error);
     });
+
+    if (wordSpans.length) {
+      state.highlightTimer = window.setInterval(() => {
+        const duration = state.audio.duration;
+        if (!Number.isFinite(duration) || duration <= 0) {
+          return;
+        }
+
+        const progress = Math.max(0, Math.min(1, state.audio.currentTime / duration));
+        const activeIndex = Math.min(
+          wordSpans.length - 1,
+          Math.floor(progress * wordSpans.length),
+        );
+
+        wordSpans.forEach((word, index) => {
+          word.classList.toggle("active", index === activeIndex);
+          word.classList.toggle("spoken", index < activeIndex);
+        });
+      }, 40);
+    }
   });
 }
 
@@ -464,6 +536,14 @@ rateInput.addEventListener("input", updateSliderLabels);
 pauseInput.addEventListener("input", updateSliderLabels);
 repeatToggleButton.addEventListener("click", () => {
   state.repeatPlayback = !state.repeatPlayback;
+  updateSliderLabels();
+});
+highlightToggleButton.addEventListener("click", () => {
+  state.highlightPlayback = !state.highlightPlayback;
+  const currentLine = currentLines()[state.currentIndex];
+  if (currentLine) {
+    setSentenceCard(currentLine.german, currentLine.english);
+  }
   updateSliderLabels();
 });
 
