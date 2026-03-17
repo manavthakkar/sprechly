@@ -1,0 +1,78 @@
+{
+  "slug": "einkaufen-rund-um-die-uhr",
+  "title": "Einkaufen rund um die Uhr?",
+  "source_type": "manual",
+  "theme": "",
+  "created_at": "2026-03-17T00:39:01.099019+00:00",
+  "updated_at": "2026-03-17T00:39:01.099019+00:00",
+  "line_count": 11,
+  "content": "In vielen Ländern wird heute darüber diskutiert, ob Geschäfte rund um die Uhr geöffnet sein sollten.\nBefürworter sagen, dass längere Öffnungszeiten den Menschen mehr Freiheit geben.\nViele Leute arbeiten bis spät am Abend und haben tagsüber kaum Zeit zum Einkaufen.\nWenn Supermärkte oder andere Geschäfte auch nachts geöffnet sind, können sie einkaufen, wann es am besten in ihren Tagesplan passt.\nAußerdem kann es praktischer sein, weil man nicht mehr unter Zeitdruck steht.\nAuf der anderen Seite gibt es auch Kritik an dieser Idee.\nEinige Menschen glauben, dass Angestellte in Geschäften mehr arbeiten müssten und weniger Zeit für ihre Familie hätten.\nAuch kleine Geschäfte könnten Schwierigkeiten bekommen, weil sie sich lange Öffnungszeiten oft nicht leisten können.\nDeshalb sagen Kritiker, dass Einkaufen rund um die Uhr nicht immer nur Vorteile hat.\nMeiner Meinung nach ist es wichtig, eine gute Balance zu finden.\nLängere Öffnungszeiten können praktisch sein, aber gleichzeitig sollten die Arbeitsbedingungen der Mitarbeiter fair bleiben.",
+  "lines": [
+    {
+      "id": 1,
+      "german": "In vielen Ländern wird heute darüber diskutiert, ob Geschäfte rund um die Uhr geöffnet sein sollten.",
+      "english": "In many countries today, there is a debate about whether stores should be open around the clock.",
+      "audio_url": "/.cache/speech/84c833611e5672f34085677faf75f52c30430124325a46cb23734b4c9d5af7b9.mp3"
+    },
+    {
+      "id": 2,
+      "german": "Befürworter sagen, dass längere Öffnungszeiten den Menschen mehr Freiheit geben.",
+      "english": "Supporters say that longer opening hours give people more freedom.",
+      "audio_url": "/.cache/speech/15ec0908bd5010240f180973bf130dcd07ff626aacfbc92dbbae602530365f04.mp3"
+    },
+    {
+      "id": 3,
+      "german": "Viele Leute arbeiten bis spät am Abend und haben tagsüber kaum Zeit zum Einkaufen.",
+      "english": "Many people work late into the evening and hardly have time to shop during the day.",
+      "audio_url": "/.cache/speech/b760406823bdce30f6d5771d437dbb3c14bc92242c8e4cbf2894270dad1fa7f3.mp3"
+    },
+    {
+      "id": 4,
+      "german": "Wenn Supermärkte oder andere Geschäfte auch nachts geöffnet sind, können sie einkaufen, wann es am besten in ihren Tagesplan passt.",
+      "english": "If supermarkets or other stores are also open at night, they can shop whenever it fits best into their daily schedule.",
+      "audio_url": "/.cache/speech/0cd08cf5fa56b718feeade7eb5a0e567438ac3475160d5ff818a33b956c6885f.mp3"
+    },
+    {
+      "id": 5,
+      "german": "Außerdem kann es praktischer sein, weil man nicht mehr unter Zeitdruck steht.",
+      "english": "Besides, it can be more convenient because you are no longer under time pressure.",
+      "audio_url": "/.cache/speech/7368182bc47a5c0e7bd16fdba9c5a3414cf54f6c8ed77ac2a816135e7fdde808.mp3"
+    },
+    {
+      "id": 6,
+      "german": "Auf der anderen Seite gibt es auch Kritik an dieser Idee.",
+      "english": "On the other hand, there is also criticism of this idea.",
+      "audio_url": "/.cache/speech/2c95118402580169037387be49f80338709195be335eacb29fe7c71edf88edc5.mp3"
+    },
+    {
+      "id": 7,
+      "german": "Einige Menschen glauben, dass Angestellte in Geschäften mehr arbeiten müssten und weniger Zeit für ihre Familie hätten.",
+      "english": "Some people believe that employees in stores would have to work more and have less time for their families.",
+      "audio_url": "/.cache/speech/ea6b6b095e42387e078d8243103fee1fadb51fbb06bd63dc7c020e25ad23ee22.mp3"
+    },
+    {
+      "id": 8,
+      "german": "Auch kleine Geschäfte könnten Schwierigkeiten bekommen, weil sie sich lange Öffnungszeiten oft nicht leisten können.",
+      "english": "Small shops could also face difficulties because they often cannot afford long opening hours.",
+      "audio_url": "/.cache/speech/73739f911e22b971bd82e1c62893a74fee8cbea0d3d47f183489b1620abfb0e5.mp3"
+    },
+    {
+      "id": 9,
+      "german": "Deshalb sagen Kritiker, dass Einkaufen rund um die Uhr nicht immer nur Vorteile hat.",
+      "english": "Therefore, critics say that shopping around the clock does not always have only advantages.",
+      "audio_url": "/.cache/speech/92fcaae611733f043c1cd9043d6ea633e71d34934c75e76bda39f95e1c94e367.mp3"
+    },
+    {
+      "id": 10,
+      "german": "Meiner Meinung nach ist es wichtig, eine gute Balance zu finden.",
+      "english": "In my opinion, it is important to find a good balance.",
+      "audio_url": "/.cache/speech/263c85eade0fd854b76237b0a8b0bbfc4957a49690a5c749b7143f3b749dc7bb.mp3"
+    },
+    {
+      "id": 11,
+      "german": "Längere Öffnungszeiten können praktisch sein, aber gleichzeitig sollten die Arbeitsbedingungen der Mitarbeiter fair bleiben.",
+      "english": "Longer opening hours can be convenient, but at the same time, the working conditions of the employees should remain fair.",
+      "audio_url": "/.cache/speech/d4077cc85c22cca60b917f619b673460357952fef5699df3876630238b891e96.mp3"
+    }
+  ]
+}

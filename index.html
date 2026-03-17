@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Shado | Saved German Shadowing</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="hero">
+        <p class="eyebrow">German Shadowing</p>
+        <h1>Practice from saved titles.</h1>
+        <p class="lede">
+          Save your own German text once, then keep reopening the same title with
+          German audio and English translation ready.
+        </p>
+      </section>
+
+      <section class="panel input-panel">
+        <div class="input-grid">
+          <label>
+            <span class="field-label">Title</span>
+            <input id="titleInput" type="text" placeholder="Morning routine in Berlin" />
+          </label>
+
+          <label>
+            <span class="field-label">Voice</span>
+            <select id="voiceSelect">
+              <option value="alloy" selected>Alloy</option>
+              <option value="echo">Echo</option>
+            </select>
+          </label>
+
+          <label class="full-width">
+            <span class="field-label">German Text</span>
+            <textarea
+              id="textInput"
+              placeholder="Paste German text here. When you save it, the app will translate each line and generate audio once."
+            ></textarea>
+          </label>
+        </div>
+
+        <div class="controls">
+          <button id="saveTextButton" class="primary">Save Practice</button>
+        </div>
+
+        <div class="saved-row">
+          <label class="saved-picker">
+            <span class="field-label">Saved Titles</span>
+            <select id="savedSelect">
+              <option value="">No saved practice yet</option>
+            </select>
+          </label>
+          <button id="openSavedButton">Open Saved</button>
+        </div>
+
+        <p id="sourceStatus" class="preload-status"></p>
+      </section>
+
+      <section class="panel practice-panel">
+        <div class="status-row">
+          <div>
+            <p class="field-label">Current Practice</p>
+            <p id="practiceTitle" class="video-title">No practice loaded</p>
+          </div>
+          <span id="progressPill" class="pill">0 / 0</span>
+        </div>
+
+        <div id="sentenceCard" class="sentence-card muted">
+          Open a saved title or create a new one.
+        </div>
+        <div id="translationCard" class="translation-card muted">
+          English translation will appear here.
+        </div>
+
+        <div class="transcript-panel">
+          <div class="status-row transcript-header">
+            <p class="field-label">Context</p>
+            <div class="mini-settings">
+              <label>
+                <span>Playback</span>
+                <input id="rateInput" type="range" min="0.8" max="2.0" step="0.05" value="1.0" />
+                <strong id="rateValue">1.00x</strong>
+              </label>
+              <label>
+                <span>Repeat</span>
+                <input id="pauseInput" type="range" min="0.8" max="2.2" step="0.1" value="1.4" />
+                <strong id="pauseValue">1.4x</strong>
+              </label>
+              <label>
+                <span>Replay Audio</span>
+                <button id="repeatToggleButton" type="button">On</button>
+              </label>
+            </div>
+          </div>
+          <div id="transcriptList" class="transcript-list">
+            <p class="transcript-empty">Open a saved practice or create a new one.</p>
+          </div>
+        </div>
+
+        <div class="session-state">
+          <p id="phaseText" class="phase-text">Idle</p>
+          <p id="countdownText" class="countdown-text"></p>
+        </div>
+
+        <div class="controls practice-controls">
+          <button id="startButton">Start session</button>
+          <button id="replayButton">Play current line</button>
+          <button id="repeatLoopButton">Run this loop again</button>
+          <button id="nextButton" class="primary">Next line</button>
+          <button id="restartButton">Restart</button>
+          <button id="stopButton">Stop</button>
+        </div>
+      </section>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

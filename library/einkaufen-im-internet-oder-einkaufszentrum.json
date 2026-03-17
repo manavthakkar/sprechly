@@ -1,0 +1,96 @@
+{
+  "slug": "einkaufen-im-internet-oder-einkaufszentrum",
+  "title": "Einkaufen im Internet oder Einkaufszentrum?",
+  "source_type": "manual",
+  "theme": "",
+  "created_at": "2026-03-17T00:23:24.317449+00:00",
+  "updated_at": "2026-03-17T00:23:24.317449+00:00",
+  "line_count": 14,
+  "content": "Heute haben viele Menschen zwei Möglichkeiten einzukaufen: im Internet oder im Einkaufszentrum.\nBeide Optionen haben ihre eigenen Vorteile und Nachteile.\nWenn man im Internet einkauft, ist es sehr bequem.\nMan kann zu jeder Zeit bestellen, egal ob morgens früh oder spät in der Nacht.\nAußerdem kann man leicht Preise vergleichen und oft günstigere Angebote finden.\nEin weiterer Vorteil ist, dass die Produkte direkt nach Hause geliefert werden.\nAuf der anderen Seite bevorzugen viele Menschen das Einkaufen im Einkaufszentrum.\nDort kann man die Produkte direkt sehen, anfassen und manchmal auch ausprobieren.\nDas ist besonders wichtig bei Kleidung oder Schuhen.\nAußerdem macht das Einkaufen im Einkaufszentrum für viele Leute mehr Spaß, weil sie mit Freunden oder Familie zusammengehen können.\nMan kann auch in einem Café sitzen oder etwas essen, nachdem man eingekauft hat.\nMeiner Meinung nach haben beide Möglichkeiten ihren Platz im Alltag.\nWenn ich schnell etwas brauche oder keine Zeit habe, kaufe ich gern im Internet ein.\nAber wenn ich Zeit habe und das Einkaufen genießen möchte, gehe ich lieber in ein Einkaufszentrum.",
+  "lines": [
+    {
+      "id": 1,
+      "german": "Heute haben viele Menschen zwei Möglichkeiten einzukaufen: im Internet oder im Einkaufszentrum.",
+      "english": "Today, many people have two options for shopping: online or at the mall.",
+      "audio_url": "/.cache/speech/3c6cd5d80ee8fa1bb8e16f198af322b2b7957777a1706757b04f355d291113b4.mp3"
+    },
+    {
+      "id": 2,
+      "german": "Beide Optionen haben ihre eigenen Vorteile und Nachteile.",
+      "english": "Both options have their own advantages and disadvantages.",
+      "audio_url": "/.cache/speech/7706108fc799adf00a93fff730030d3c57dd17b092ab1a30b6d89654eada2662.mp3"
+    },
+    {
+      "id": 3,
+      "german": "Wenn man im Internet einkauft, ist es sehr bequem.",
+      "english": "Shopping online is very convenient.",
+      "audio_url": "/.cache/speech/f5a1593990199960112e1a54415a7526d7333aedd62cbcd957d15de26bd03bbe.mp3"
+    },
+    {
+      "id": 4,
+      "german": "Man kann zu jeder Zeit bestellen, egal ob morgens früh oder spät in der Nacht.",
+      "english": "You can order at any time, whether early in the morning or late at night.",
+      "audio_url": "/.cache/speech/37d6a606e538f1429cfbf4c2efa0b0b8807b0f586efead6e7621313046846e8f.mp3"
+    },
+    {
+      "id": 5,
+      "german": "Außerdem kann man leicht Preise vergleichen und oft günstigere Angebote finden.",
+      "english": "Besides, you can easily compare prices and often find better deals.",
+      "audio_url": "/.cache/speech/30d9505d28bd0d0684c0262e84d715c762559b48c1b5f51b519410ebf85a92a2.mp3"
+    },
+    {
+      "id": 6,
+      "german": "Ein weiterer Vorteil ist, dass die Produkte direkt nach Hause geliefert werden.",
+      "english": "Another advantage is that products are delivered directly to your home.",
+      "audio_url": "/.cache/speech/be0f8334ad73c7be682b48b3eee6f20ee5af7b63968e113613b419ee28a405fb.mp3"
+    },
+    {
+      "id": 7,
+      "german": "Auf der anderen Seite bevorzugen viele Menschen das Einkaufen im Einkaufszentrum.",
+      "english": "On the other hand, many people prefer shopping at the mall.",
+      "audio_url": "/.cache/speech/c6d27dc122ebb7d47f21085aa64076b1ac9c4ae000ca7fb98774696e845daba3.mp3"
+    },
+    {
+      "id": 8,
+      "german": "Dort kann man die Produkte direkt sehen, anfassen und manchmal auch ausprobieren.",
+      "english": "There you can see, touch, and sometimes even try out the products.",
+      "audio_url": "/.cache/speech/e8d7457eed511038900b5a0ddc17677b3026e5bb007fd8bd2e62e602ec1b66e5.mp3"
+    },
+    {
+      "id": 9,
+      "german": "Das ist besonders wichtig bei Kleidung oder Schuhen.",
+      "english": "This is especially important for clothes or shoes.",
+      "audio_url": "/.cache/speech/e1a7159a0b20448e7e92adb941621409a20500c704c21f4aa7bd0d5d6b1a5765.mp3"
+    },
+    {
+      "id": 10,
+      "german": "Außerdem macht das Einkaufen im Einkaufszentrum für viele Leute mehr Spaß, weil sie mit Freunden oder Familie zusammengehen können.",
+      "english": "Also, shopping at the mall is more enjoyable for many people because they can go with friends or family.",
+      "audio_url": "/.cache/speech/0c088461684e78fc30086fca927cb6b1cf3369e024129a094d3fe29a04a9fc5c.mp3"
+    },
+    {
+      "id": 11,
+      "german": "Man kann auch in einem Café sitzen oder etwas essen, nachdem man eingekauft hat.",
+      "english": "You can also sit in a café or have something to eat after shopping.",
+      "audio_url": "/.cache/speech/0045fbdf7568b289b7cc41c57c2f5d242fd362fa113dffde49e440a9c0ca9812.mp3"
+    },
+    {
+      "id": 12,
+      "german": "Meiner Meinung nach haben beide Möglichkeiten ihren Platz im Alltag.",
+      "english": "In my opinion, both options have their place in everyday life.",
+      "audio_url": "/.cache/speech/5ae4ea5370a9e6777d8300d5b82533e4975682901c0ab753aa1d7d65ceff362a.mp3"
+    },
+    {
+      "id": 13,
+      "german": "Wenn ich schnell etwas brauche oder keine Zeit habe, kaufe ich gern im Internet ein.",
+      "english": "If I need something quickly or don't have time, I like shopping online.",
+      "audio_url": "/.cache/speech/90c20d4351fba5756eb8b5ca42d17452a640a8f9b274c434df071c1a9f202848.mp3"
+    },
+    {
+      "id": 14,
+      "german": "Aber wenn ich Zeit habe und das Einkaufen genießen möchte, gehe ich lieber in ein Einkaufszentrum.",
+      "english": "But if I have time and want to enjoy shopping, I prefer going to the mall.",
+      "audio_url": "/.cache/speech/5d5ca87c1c01294074c49c10651e47677780942f40d657e3e5b3d87459b9edb1.mp3"
+    }
+  ]
+}

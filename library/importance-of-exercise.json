@@ -1,0 +1,78 @@
+{
+  "slug": "importance-of-exercise",
+  "title": "Die Bedeutung von Bewegung",
+  "source_type": "manual",
+  "theme": "",
+  "created_at": "2026-03-17T00:10:14.337049+00:00",
+  "updated_at": "2026-03-17T00:10:14.337049+00:00",
+  "line_count": 11,
+  "content": "Regelmäßige Bewegung ist sehr wichtig für unsere Gesundheit und unser Wohlbefinden.\nWenn wir Sport treiben, wird unser Körper stärker und wir fühlen uns oft energiegeladener im Alltag.\nViele Menschen arbeiten heute lange im Sitzen, zum Beispiel im Büro oder am Computer.\nDeshalb ist es besonders wichtig, dass wir uns in unserer Freizeit bewegen.\nSchon ein Spaziergang von dreißig Minuten pro Tag kann helfen, das Herz zu stärken und Stress zu reduzieren.\nAußerdem verbessert Sport die Stimmung, weil unser Körper während der Bewegung bestimmte Hormone produziert, die uns glücklicher machen.\nBewegung kann auch dabei helfen, besser zu schlafen und sich besser zu konzentrieren.\nBesonders interessant ist, dass man nicht unbedingt intensiven Sport machen muss.\nAktivitäten wie Radfahren, Schwimmen oder sogar Tanzen können schon viele positive Effekte haben.\nWenn man regelmäßig trainiert, fühlt man sich nicht nur körperlich fitter, sondern auch mental stärker und selbstbewusster.\nDeshalb empfehlen viele Ärzte, Bewegung zu einem festen Teil des täglichen Lebens zu machen.",
+  "lines": [
+    {
+      "id": 1,
+      "german": "Regelmäßige Bewegung ist sehr wichtig für unsere Gesundheit und unser Wohlbefinden.",
+      "english": "Regular exercise is very important for our health and well-being.",
+      "audio_url": "/.cache/speech/dcea57ae83389fa850f84977b691fbe7e69aaff192798ffdce96f833a2d6042f.mp3"
+    },
+    {
+      "id": 2,
+      "german": "Wenn wir Sport treiben, wird unser Körper stärker und wir fühlen uns oft energiegeladener im Alltag.",
+      "english": "When we do sports, our body becomes stronger and we often feel more energetic throughout the day.",
+      "audio_url": "/.cache/speech/b0dd5426c596c2e6360c324f93217e4b23ff91c59a352c4b9bfafe5975c91677.mp3"
+    },
+    {
+      "id": 3,
+      "german": "Viele Menschen arbeiten heute lange im Sitzen, zum Beispiel im Büro oder am Computer.",
+      "english": "Many people today work sitting down for long periods, for example in an office or at a computer.",
+      "audio_url": "/.cache/speech/f1e012b2f0326f232ced29bcc6f580591a21b7292f7622671ce82ca74e88baf8.mp3"
+    },
+    {
+      "id": 4,
+      "german": "Deshalb ist es besonders wichtig, dass wir uns in unserer Freizeit bewegen.",
+      "english": "That’s why it’s especially important that we stay active during our free time.",
+      "audio_url": "/.cache/speech/9b5e8a0636cc5dcb9513f5e3dfa46e8b5a7e871197ca5f0694c72d81fbd8224b.mp3"
+    },
+    {
+      "id": 5,
+      "german": "Schon ein Spaziergang von dreißig Minuten pro Tag kann helfen, das Herz zu stärken und Stress zu reduzieren.",
+      "english": "Even a thirty-minute walk per day can help strengthen the heart and reduce stress.",
+      "audio_url": "/.cache/speech/6b12e34594e20411b5a5f80c69a2609acf4d703c3b0ffcabd26ece81ca59c8c6.mp3"
+    },
+    {
+      "id": 6,
+      "german": "Außerdem verbessert Sport die Stimmung, weil unser Körper während der Bewegung bestimmte Hormone produziert, die uns glücklicher machen.",
+      "english": "In addition, exercise improves mood because our body produces certain hormones during movement that make us happier.",
+      "audio_url": "/.cache/speech/2640587b6a09a351a5129c8274c615a2528fa13a87403b800beb9f11141c6007.mp3"
+    },
+    {
+      "id": 7,
+      "german": "Bewegung kann auch dabei helfen, besser zu schlafen und sich besser zu konzentrieren.",
+      "english": "Exercise can also help improve sleep and concentration.",
+      "audio_url": "/.cache/speech/455a2deec9c04dfb3960381b06a893c285ea189809d7632bb7b57b42d172c006.mp3"
+    },
+    {
+      "id": 8,
+      "german": "Besonders interessant ist, dass man nicht unbedingt intensiven Sport machen muss.",
+      "english": "It’s particularly interesting that you don’t necessarily have to do intense sports.",
+      "audio_url": "/.cache/speech/68b29370b9d884253fc5c2c097eb7d347add04ac546abc90e23144c8454da7ca.mp3"
+    },
+    {
+      "id": 9,
+      "german": "Aktivitäten wie Radfahren, Schwimmen oder sogar Tanzen können schon viele positive Effekte haben.",
+      "english": "Activities like cycling, swimming, or even dancing can already have many positive effects.",
+      "audio_url": "/.cache/speech/5c35ba8e570c0b9156ae77582d67ac54ad30a9724af846410744a47752a01bad.mp3"
+    },
+    {
+      "id": 10,
+      "german": "Wenn man regelmäßig trainiert, fühlt man sich nicht nur körperlich fitter, sondern auch mental stärker und selbstbewusster.",
+      "english": "When you train regularly, you not only feel physically fitter but also mentally stronger and more confident.",
+      "audio_url": "/.cache/speech/7013b6e3325db1c2b228523a496e00f61512b4b0793aaee43492476bd285e1a3.mp3"
+    },
+    {
+      "id": 11,
+      "german": "Deshalb empfehlen viele Ärzte, Bewegung zu einem festen Teil des täglichen Lebens zu machen.",
+      "english": "That’s why many doctors recommend making exercise a regular part of daily life.",
+      "audio_url": "/.cache/speech/112396820d1e037fcd0ffbd39614db3d30191ff4e2bc9d09e1f3041419c8194f.mp3"
+    }
+  ]
+}
