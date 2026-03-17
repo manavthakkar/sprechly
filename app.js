@@ -948,7 +948,7 @@ async function init() {
   setRecordingStatus("");
   setSentenceCard("Open a saved title or create a new one.", "English translation will appear here.", true);
   setPracticeControlsEnabled(false);
-  practiceTitle.textContent = "No practice loaded";
+  practiceTitle.textContent = "No active session";
   renderTranscript();
   await loadServerStatus();
   await refreshLibrary();
