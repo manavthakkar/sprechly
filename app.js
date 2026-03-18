@@ -293,6 +293,7 @@ function updateTransportControls() {
 function renderTranscript() {
   transcriptList.innerHTML = "";
   const lines = currentLines();
+  const visibleCount = 3;
 
   if (!lines.length) {
     const empty = document.createElement("p");
@@ -302,8 +303,19 @@ function renderTranscript() {
     return;
   }
 
-  const start = Math.max(0, state.currentIndex - 2);
-  const end = Math.min(lines.length, state.currentIndex + 3);
+  let start = 0;
+  if (lines.length > visibleCount) {
+    if (state.currentIndex === 0) {
+      start = 0;
+    } else if (state.currentIndex >= lines.length - 1) {
+      start = lines.length - visibleCount;
+    } else {
+      start = state.currentIndex - 1;
+    }
+  }
+
+  start = Math.max(0, Math.min(start, Math.max(0, lines.length - visibleCount)));
+  const end = Math.min(lines.length, start + visibleCount);
 
   for (let index = start; index < end; index += 1) {
     const line = lines[index];
