@@ -10,6 +10,7 @@ const pauseInput = document.querySelector("#pauseInput");
 const pauseValue = document.querySelector("#pauseValue");
 const repeatToggleButton = document.querySelector("#repeatToggleButton");
 const highlightToggleButton = document.querySelector("#highlightToggleButton");
+const recordingToggleButton = document.querySelector("#recordingToggleButton");
 const startButton = document.querySelector("#startButton");
 const stopButton = document.querySelector("#stopButton");
 const restartButton = document.querySelector("#restartButton");
@@ -41,7 +42,10 @@ const state = {
   audio: new Audio(),
   repeatPlayback: true,
   highlightPlayback: true,
+  recordingEnabled: false,
   highlightTimer: null,
+  repeatWindowTimer: null,
+  repeatWindowResolve: null,
   micStream: null,
   mediaRecorder: null,
   currentRecordingChunks: [],
@@ -150,6 +154,62 @@ function clearCountdown() {
   }
 }
 
+function clearRepeatWindowWait() {
+  if (state.repeatWindowTimer) {
+    window.clearTimeout(state.repeatWindowTimer);
+    state.repeatWindowTimer = null;
+  }
+
+  if (state.repeatWindowResolve) {
+    const resolve = state.repeatWindowResolve;
+    state.repeatWindowResolve = null;
+    resolve();
+  }
+}
+
+function waitForRepeatWindow(seconds) {
+  clearRepeatWindowWait();
+
+  return new Promise((resolve) => {
+    const finish = () => {
+      if (!state.repeatWindowResolve) {
+        return;
+      }
+
+      state.repeatWindowResolve = null;
+      if (state.repeatWindowTimer) {
+        window.clearTimeout(state.repeatWindowTimer);
+        state.repeatWindowTimer = null;
+      }
+      resolve();
+    };
+
+    state.repeatWindowResolve = finish;
+    state.repeatWindowTimer = window.setTimeout(finish, seconds * 1000);
+  });
+}
+
+function hasActiveRepeatWindow() {
+  return Boolean(state.countdownTimer || state.mediaRecorder || state.repeatWindowResolve);
+}
+
+async function interruptCurrentLoop({ persistRecording = false } = {}) {
+  state.activeLoopId += 1;
+  clearCountdown();
+  clearRepeatWindowWait();
+  stopAudioPlayback();
+  await stopTurnRecording({ persist: persistRecording });
+}
+
+function releaseMicStream() {
+  if (!state.micStream) {
+    return;
+  }
+
+  state.micStream.getTracks().forEach((track) => track.stop());
+  state.micStream = null;
+}
+
 function stopAudioPlayback() {
   clearWordHighlight();
   state.audio.pause();
@@ -160,6 +220,7 @@ function stopEverything() {
   state.activeLoopId += 1;
   state.paused = true;
   clearCountdown();
+  clearRepeatWindowWait();
   stopAudioPlayback();
   stopTurnRecording({ persist: false });
   setPhase("Stopped");
@@ -170,6 +231,7 @@ function updateSliderLabels() {
   pauseValue.textContent = `${Number(pauseInput.value).toFixed(1)}x`;
   repeatToggleButton.textContent = state.repeatPlayback ? "On" : "Off";
   highlightToggleButton.textContent = state.highlightPlayback ? "On" : "Off";
+  recordingToggleButton.textContent = state.recordingEnabled ? "On" : "Off";
 }
 
 function setPracticeControlsEnabled(enabled) {
@@ -285,6 +347,10 @@ function mediaRecorderOptions() {
 }
 
 async function startTurnRecording(lineIndex) {
+  if (!state.recordingEnabled) {
+    return false;
+  }
+
   if (!window.MediaRecorder) {
     setRecordingStatus("Recording unavailable in this browser.");
     return false;
@@ -307,6 +373,37 @@ async function startTurnRecording(lineIndex) {
     setRecordingStatus(error?.message || "Microphone access failed.");
     return false;
   }
+}
+
+async function setRecordingEnabled(enabled) {
+  if (enabled) {
+    if (!window.MediaRecorder) {
+      setRecordingStatus("Recording unavailable in this browser.");
+      updateSliderLabels();
+      return false;
+    }
+
+    try {
+      await ensureMicStream();
+      state.recordingEnabled = true;
+      setRecordingStatus("Recording enabled.");
+      updateSliderLabels();
+      return true;
+    } catch (error) {
+      state.recordingEnabled = false;
+      releaseMicStream();
+      setRecordingStatus(error?.message || "Microphone access failed.");
+      updateSliderLabels();
+      return false;
+    }
+  }
+
+  state.recordingEnabled = false;
+  await stopTurnRecording({ persist: false });
+  releaseMicStream();
+  setRecordingStatus("Recording off.");
+  updateSliderLabels();
+  return true;
 }
 
 function stopTurnRecording({ persist = true } = {}) {
@@ -678,7 +775,10 @@ function playLineAudio(line) {
 
 async function completeSession() {
   stopEverything();
-  setPhase("Session complete", "Review your recording below or restart.");
+  const completionDetail = state.recordedTurns.length
+    ? "Review your recording below or restart."
+    : "Restart or load another practice set.";
+  setPhase("Session complete", completionDetail);
   setSentenceCard("All sentences completed.", "", true);
   await finalizeSessionRecording();
 }
@@ -709,7 +809,7 @@ async function runLineLoop(index) {
     setPhase("Repeat aloud", `Estimated from sentence length: ${pauseSeconds}s`);
     await startTurnRecording(index);
     startCountdown(pauseSeconds, loopId);
-    await new Promise((resolve) => window.setTimeout(resolve, pauseSeconds * 1000));
+    await waitForRepeatWindow(pauseSeconds);
     await stopTurnRecording();
     if (loopId !== state.activeLoopId || state.paused) {
       return;
@@ -816,26 +916,28 @@ async function loadServerStatus() {
 saveTextButton.addEventListener("click", createFromText);
 openSavedButton.addEventListener("click", openSavedItem);
 
-startButton.addEventListener("click", () => {
+startButton.addEventListener("click", async () => {
   if (!currentLines().length) {
     setSourceStatus("Open or create a practice set first.");
     return;
   }
+  await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
   clearSessionRecordingState();
   setRecordingStatus("");
-  runLineLoop(state.currentIndex);
+  await runLineLoop(state.currentIndex);
 });
 
 stopButton.addEventListener("click", stopEverything);
 
-restartButton.addEventListener("click", () => {
+restartButton.addEventListener("click", async () => {
   if (!currentLines().length) {
     setSourceStatus("Open or create a practice set first.");
     return;
   }
+  await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
   clearSessionRecordingState();
   setRecordingStatus("");
-  runLineLoop(0);
+  await runLineLoop(0);
 });
 
 replayButton.addEventListener("click", async () => {
@@ -854,12 +956,13 @@ replayButton.addEventListener("click", async () => {
   }
 });
 
-repeatLoopButton.addEventListener("click", () => {
+repeatLoopButton.addEventListener("click", async () => {
   if (!currentLines().length) {
     setSourceStatus("Open or create a practice set first.");
     return;
   }
-  runLineLoop(state.currentIndex);
+  await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
+  await runLineLoop(state.currentIndex);
 });
 
 nextButton.addEventListener("click", async () => {
@@ -870,6 +973,7 @@ nextButton.addEventListener("click", async () => {
   }
 
   const nextIndex = state.currentIndex + 1;
+  await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
   if (nextIndex >= lines.length) {
     await completeSession();
     return;
@@ -932,14 +1036,14 @@ highlightToggleButton.addEventListener("click", () => {
   }
   updateSliderLabels();
 });
+recordingToggleButton.addEventListener("click", async () => {
+  await setRecordingEnabled(!state.recordingEnabled);
+});
 
 window.addEventListener("beforeunload", () => {
   stopEverything();
   revokeSessionRecordingUrl();
-  if (state.micStream) {
-    state.micStream.getTracks().forEach((track) => track.stop());
-    state.micStream = null;
-  }
+  releaseMicStream();
 });
 
 async function init() {
