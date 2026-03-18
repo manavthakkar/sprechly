@@ -42,7 +42,7 @@ const state = {
   statusRecording: "",
   serverStatus: null,
   audio: new Audio(),
-  repeatPlayback: true,
+  repeatPlayback: false,
   highlightPlayback: true,
   recordingEnabled: false,
   highlightTimer: null,
@@ -349,7 +349,7 @@ function renderTranscript() {
   if (!lines.length) {
     const empty = document.createElement("p");
     empty.className = "transcript-empty";
-    empty.textContent = "Open a saved practice or create a new one";
+    empty.textContent = "Open a saved text or create a new one";
     transcriptList.append(empty);
     return;
   }
