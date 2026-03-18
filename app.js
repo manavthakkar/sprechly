@@ -19,8 +19,6 @@ const sentenceCard = document.querySelector("#sentenceCard");
 const turnProgress = document.querySelector("#turnProgress");
 const turnProgressFill = document.querySelector("#turnProgressFill");
 const translationCard = document.querySelector("#translationCard");
-const countdownText = document.querySelector("#countdownText");
-const recordingStatus = document.querySelector("#recordingStatus");
 const progressPill = document.querySelector("#progressPill");
 const sourceStatus = document.querySelector("#sourceStatus");
 const practiceTitle = document.querySelector("#practiceTitle");
@@ -38,6 +36,9 @@ const state = {
   sessionStatus: "idle",
   activeLoopId: 0,
   turnProgressFrame: null,
+  statusPhase: "Idle",
+  statusDetail: "",
+  statusRecording: "",
   serverStatus: null,
   audio: new Audio(),
   repeatPlayback: true,
@@ -64,12 +65,29 @@ function currentLines() {
   return state.currentItem?.lines || [];
 }
 
+function normalizeUiText(text) {
+  if (!text) {
+    return "";
+  }
+
+  return String(text)
+    .trim()
+    .replace(/\.{3,}$/u, "")
+    .replace(/\.$/u, "");
+}
+
 function setSourceStatus(text) {
-  sourceStatus.textContent = text;
+  sourceStatus.textContent = normalizeUiText(text);
+}
+
+function renderHeaderStatus() {
+  const parts = [state.statusPhase, state.statusDetail, state.statusRecording].filter(Boolean);
+  practiceTitle.textContent = parts.join(" • ");
 }
 
 function setRecordingStatus(text) {
-  recordingStatus.textContent = text;
+  state.statusRecording = normalizeUiText(text);
+  renderHeaderStatus();
 }
 
 function formatDuration(seconds) {
@@ -202,8 +220,9 @@ function setSentenceCard(german, english, muted = false) {
 }
 
 function setPhase(text, detail = "") {
-  practiceTitle.textContent = text;
-  countdownText.textContent = detail;
+  state.statusPhase = text;
+  state.statusDetail = normalizeUiText(detail);
+  renderHeaderStatus();
 }
 
 function transportReadyStatus() {
@@ -324,7 +343,7 @@ function renderTranscript() {
   if (!lines.length) {
     const empty = document.createElement("p");
     empty.className = "transcript-empty";
-    empty.textContent = "Open a saved practice or create a new one.";
+    empty.textContent = "Open a saved practice or create a new one";
     transcriptList.append(empty);
     return;
   }
@@ -752,7 +771,7 @@ async function finalizeSessionRecording() {
     state.sessionRecordingUrl = URL.createObjectURL(state.sessionRecordingBlob);
     state.sessionRecordingSegments = result.segments;
     sessionRecordingSummary.textContent =
-      `Recorded ${state.recordedTurns.length} lines. Session length: ${formatDuration(result.durationSeconds)}. Save it or discard it.`;
+      `Recorded ${state.recordedTurns.length} lines • Session length: ${formatDuration(result.durationSeconds)} • Save it or discard it`;
     playSessionRecordingButton.disabled = false;
     saveSessionRecordingButton.disabled = false;
     discardSessionRecordingButton.disabled = false;
@@ -797,7 +816,7 @@ function loadItemIntoPractice(item) {
     setPhase("Ready", "Press play when you want.");
     setSessionStatus("ready");
   } else {
-    setSentenceCard("No lines available.", "", true);
+    setSentenceCard("No lines available", "", true);
     setPhase("Idle");
     setSessionStatus("idle");
   }
@@ -1033,7 +1052,7 @@ async function completeSession() {
     ? "Review your recording below or use previous/play to revisit a line."
     : "Use previous/play to revisit a line or load another practice set.";
   setPhase("Session complete", completionDetail);
-  setSentenceCard("All sentences completed.", "", true);
+  setSentenceCard("All sentences completed", "", true);
   await finalizeSessionRecording();
 }
 
@@ -1115,7 +1134,7 @@ async function createFromText() {
     await refreshLibrary();
     savedSelect.value = item.slug;
     loadItemIntoPractice(item);
-    setSourceStatus(`Saved "${item.title}". Future practice will use the saved copy.`);
+    setSourceStatus(`Saved "${item.title}" • Future practice will use the saved copy`);
   } catch (error) {
     setSourceStatus(error?.message || String(error));
   } finally {
@@ -1324,7 +1343,7 @@ async function init() {
   resetSessionRecordingPrompt();
   clearTurnProgress();
   setRecordingStatus("");
-  setSentenceCard("Open a saved title or create a new one.", "English translation will appear here.", true);
+  setSentenceCard("Open a saved title or create a new one", "English translation will appear here", true);
   setSessionStatus("idle");
   setPhase("Idle");
   renderTranscript();
