@@ -44,6 +44,7 @@ const state = {
   highlightPlayback: true,
   recordingEnabled: false,
   highlightTimer: null,
+  sessionPlaybackTimer: null,
   repeatWindowTimer: null,
   repeatWindowResolve: null,
   micStream: null,
@@ -52,8 +53,11 @@ const state = {
   recordedTurns: [],
   sessionRecordingBlob: null,
   sessionRecordingUrl: "",
+  sessionRecordingSegments: [],
   recordingLineIndex: null,
   audioContext: null,
+  isPlayingSessionRecording: false,
+  audioCleanup: null,
 };
 
 function currentLines() {
@@ -90,9 +94,33 @@ function revokeSessionRecordingUrl() {
   }
 }
 
+function clearAudioListeners() {
+  if (!state.audioCleanup) {
+    return;
+  }
+
+  const cleanup = state.audioCleanup;
+  state.audioCleanup = null;
+  cleanup();
+}
+
+function clearSessionPlaybackTimer() {
+  if (state.sessionPlaybackTimer) {
+    window.clearInterval(state.sessionPlaybackTimer);
+    state.sessionPlaybackTimer = null;
+  }
+
+  state.isPlayingSessionRecording = false;
+}
+
 function clearSessionRecordingState() {
+  clearSessionPlaybackTimer();
+  clearAudioListeners();
+  state.audio.pause();
+  state.audio.currentTime = 0;
   revokeSessionRecordingUrl();
   state.sessionRecordingBlob = null;
+  state.sessionRecordingSegments = [];
   state.recordedTurns = [];
   state.recordingLineIndex = null;
   resetSessionRecordingPrompt();
@@ -226,7 +254,9 @@ function releaseMicStream() {
 }
 
 function stopAudioPlayback() {
+  clearAudioListeners();
   clearWordHighlight();
+  clearSessionPlaybackTimer();
   state.audio.pause();
   state.audio.currentTime = 0;
 }
@@ -307,6 +337,17 @@ function renderTranscript() {
     item.append(meta, content);
     transcriptList.append(item);
   }
+}
+
+function focusLine(index, { muted = false } = {}) {
+  const line = currentLines()[index];
+  if (!line) {
+    return;
+  }
+
+  state.currentIndex = index;
+  updateProgress();
+  setSentenceCard(line.german, line.english, muted);
 }
 
 function updateProgress() {
@@ -606,6 +647,25 @@ function audioBufferToWavBlob(buffer) {
   return new Blob([bytes], { type: "audio/wav" });
 }
 
+function recordedLineSegments(buffers, turnsInLineOrder) {
+  const segments = [];
+  let offsetSeconds = 0;
+
+  for (let index = 0; index < buffers.length; index += 1) {
+    const buffer = buffers[index];
+    const turn = turnsInLineOrder[index];
+    const startSeconds = offsetSeconds;
+    offsetSeconds += buffer.duration;
+    segments.push({
+      lineIndex: turn.lineIndex,
+      startSeconds,
+      endSeconds: offsetSeconds,
+    });
+  }
+
+  return segments;
+}
+
 async function buildSessionRecording() {
   if (!state.recordedTurns.length) {
     return null;
@@ -625,10 +685,12 @@ async function buildSessionRecording() {
     return null;
   }
 
+  const segments = recordedLineSegments(buffers, turnsInLineOrder);
   const merged = mergeAudioBuffers(buffers);
   return {
     blob: audioBufferToWavBlob(merged),
     durationSeconds: merged.duration,
+    segments,
   };
 }
 
@@ -652,6 +714,7 @@ async function finalizeSessionRecording() {
 
     state.sessionRecordingBlob = result.blob;
     state.sessionRecordingUrl = URL.createObjectURL(state.sessionRecordingBlob);
+    state.sessionRecordingSegments = result.segments;
     sessionRecordingSummary.textContent =
       `Recorded ${state.recordedTurns.length} lines. Session length: ${formatDuration(result.durationSeconds)}. Save it or discard it.`;
     playSessionRecordingButton.disabled = false;
@@ -661,6 +724,7 @@ async function finalizeSessionRecording() {
     setRecordingStatus("Session recording is ready.");
   } catch (error) {
     resetSessionRecordingPrompt();
+    state.sessionRecordingSegments = [];
     setRecordingStatus(error?.message || "Could not build the session recording.");
   }
 }
@@ -807,6 +871,9 @@ function playLineAudio(line) {
     const cleanup = () => {
       state.audio.removeEventListener("ended", onEnded);
       state.audio.removeEventListener("error", onError);
+      if (state.audioCleanup === cleanup) {
+        state.audioCleanup = null;
+      }
     };
 
     const onEnded = () => {
@@ -827,6 +894,7 @@ function playLineAudio(line) {
 
     state.audio.addEventListener("ended", onEnded, { once: true });
     state.audio.addEventListener("error", onError, { once: true });
+    state.audioCleanup = cleanup;
     state.audio.defaultPlaybackRate = playbackRate;
     state.audio.playbackRate = playbackRate;
     state.audio.play().catch((error) => {
@@ -855,6 +923,94 @@ function playLineAudio(line) {
       }, 40);
     }
   });
+}
+
+function sessionRecordingSegmentAtTime(seconds) {
+  const segments = state.sessionRecordingSegments;
+  if (!segments.length) {
+    return null;
+  }
+
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index];
+    if (seconds < segment.endSeconds || index === segments.length - 1) {
+      return segment;
+    }
+  }
+
+  return segments[segments.length - 1];
+}
+
+function syncSessionPlaybackHighlight() {
+  const segment = sessionRecordingSegmentAtTime(state.audio.currentTime);
+  if (!segment) {
+    return;
+  }
+
+  const currentLine = currentLines()[segment.lineIndex];
+  if (!currentLine) {
+    return;
+  }
+
+  if (state.currentIndex !== segment.lineIndex || sentenceCard.classList.contains("muted")) {
+    focusLine(segment.lineIndex);
+  }
+}
+
+async function playSessionRecording() {
+  if (!state.sessionRecordingUrl || !state.sessionRecordingSegments.length) {
+    return;
+  }
+
+  await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
+  focusLine(state.sessionRecordingSegments[0].lineIndex);
+  setPhase("Playing your recording", "The highlight follows your stitched session audio.");
+
+  try {
+    stopAudioPlayback();
+    state.isPlayingSessionRecording = true;
+    state.audio.src = state.sessionRecordingUrl;
+    state.audio.load();
+    state.audio.defaultPlaybackRate = 1;
+    state.audio.playbackRate = 1;
+
+    const cleanup = () => {
+      state.audio.removeEventListener("ended", onEnded);
+      state.audio.removeEventListener("error", onError);
+      if (state.audioCleanup === cleanup) {
+        state.audioCleanup = null;
+      }
+    };
+
+    const onEnded = () => {
+      cleanup();
+      clearSessionPlaybackTimer();
+      const lastSegment = state.sessionRecordingSegments[state.sessionRecordingSegments.length - 1];
+      if (lastSegment) {
+        focusLine(lastSegment.lineIndex);
+      }
+      setPhase("Session recording complete", "Use play to hear it again.");
+      setRecordingStatus("Session recording is ready.");
+    };
+
+    const onError = () => {
+      cleanup();
+      clearSessionPlaybackTimer();
+      setRecordingStatus("Could not play the session recording.");
+    };
+
+    state.audio.addEventListener("ended", onEnded, { once: true });
+    state.audio.addEventListener("error", onError, { once: true });
+    state.audioCleanup = cleanup;
+
+    await state.audio.play();
+    syncSessionPlaybackHighlight();
+    state.sessionPlaybackTimer = window.setInterval(syncSessionPlaybackHighlight, 80);
+  } catch (error) {
+    clearSessionPlaybackTimer();
+    clearAudioListeners();
+    setRecordingStatus(error?.message || "Could not play the session recording.");
+  }
 }
 
 async function completeSession() {
@@ -1046,20 +1202,7 @@ endSessionButton.addEventListener("click", async () => {
 });
 
 playSessionRecordingButton.addEventListener("click", async () => {
-  if (!state.sessionRecordingUrl) {
-    return;
-  }
-
-  try {
-    stopAudioPlayback();
-    state.audio.src = state.sessionRecordingUrl;
-    state.audio.load();
-    state.audio.defaultPlaybackRate = 1;
-    state.audio.playbackRate = 1;
-    await state.audio.play();
-  } catch (error) {
-    setRecordingStatus(error?.message || "Could not play the session recording.");
-  }
+  await playSessionRecording();
 });
 
 saveSessionRecordingButton.addEventListener("click", () => {
