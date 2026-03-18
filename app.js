@@ -17,7 +17,6 @@ const nextButton = document.querySelector("#nextButton");
 const endSessionButton = document.querySelector("#endSessionButton");
 const sentenceCard = document.querySelector("#sentenceCard");
 const translationCard = document.querySelector("#translationCard");
-const phaseText = document.querySelector("#phaseText");
 const countdownText = document.querySelector("#countdownText");
 const recordingStatus = document.querySelector("#recordingStatus");
 const progressPill = document.querySelector("#progressPill");
@@ -170,7 +169,7 @@ function setSentenceCard(german, english, muted = false) {
 }
 
 function setPhase(text, detail = "") {
-  phaseText.textContent = text;
+  practiceTitle.textContent = text;
   countdownText.textContent = detail;
 }
 
@@ -755,7 +754,6 @@ function loadItemIntoPractice(item) {
   state.currentIndex = 0;
   state.paused = false;
 
-  practiceTitle.textContent = item.title;
   if (item.lines?.length) {
     setSentenceCard(item.lines[0].german, item.lines[0].english);
     setPhase("Ready", "Press play when you want.");
@@ -1065,6 +1063,11 @@ async function runLineLoop(index) {
       }
     }
 
+    if (index === lines.length - 1) {
+      await completeSession();
+      return;
+    }
+
     setSessionStatus("ready");
     setPhase("Ready for next line", "Use next or play again.");
   } catch (error) {
@@ -1256,7 +1259,7 @@ async function init() {
   setRecordingStatus("");
   setSentenceCard("Open a saved title or create a new one.", "English translation will appear here.", true);
   setSessionStatus("idle");
-  practiceTitle.textContent = "NO ACTIVE SESSION";
+  setPhase("Idle");
   renderTranscript();
   await loadServerStatus();
   await refreshLibrary();

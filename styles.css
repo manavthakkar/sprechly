@@ -352,14 +352,9 @@ button.primary {
   font-size: 0.95rem;
 }
 
-.phase-text,
 .countdown-text,
 .recording-status {
   margin: 0;
-}
-
-.phase-text {
-  font-size: 1.15rem;
 }
 
 .countdown-text {
