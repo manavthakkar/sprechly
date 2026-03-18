@@ -3,7 +3,6 @@ const voiceSelect = document.querySelector("#voiceSelect");
 const textInput = document.querySelector("#textInput");
 const saveTextButton = document.querySelector("#saveTextButton");
 const savedSelect = document.querySelector("#savedSelect");
-const openSavedButton = document.querySelector("#openSavedButton");
 const rateInput = document.querySelector("#rateInput");
 const rateValue = document.querySelector("#rateValue");
 const pauseInput = document.querySelector("#pauseInput");
@@ -745,7 +744,7 @@ async function refreshLibrary() {
     savedSelect.append(option);
   }
 
-  openSavedButton.disabled = !payload.items.length;
+  savedSelect.disabled = !payload.items.length;
 }
 
 function loadItemIntoPractice(item) {
@@ -1108,11 +1107,10 @@ async function createFromText() {
 async function openSavedItem() {
   const slug = savedSelect.value;
   if (!slug) {
-    setSourceStatus("Choose a saved title first.");
     return;
   }
 
-  openSavedButton.disabled = true;
+  savedSelect.disabled = true;
   setSourceStatus("Loading saved practice...");
 
   try {
@@ -1125,7 +1123,7 @@ async function openSavedItem() {
   } catch (error) {
     setSourceStatus(error?.message || String(error));
   } finally {
-    openSavedButton.disabled = false;
+    savedSelect.disabled = false;
   }
 }
 
@@ -1154,12 +1152,12 @@ async function loadServerStatus() {
     state.serverStatus = { api_key_present: false };
     setSourceStatus("Could not reach the local server.");
     saveTextButton.disabled = true;
-    openSavedButton.disabled = true;
+    savedSelect.disabled = true;
   }
 }
 
 saveTextButton.addEventListener("click", createFromText);
-openSavedButton.addEventListener("click", openSavedItem);
+savedSelect.addEventListener("change", openSavedItem);
 
 previousButton.addEventListener("click", async () => {
   const previousIndex = state.currentIndex - 1;
