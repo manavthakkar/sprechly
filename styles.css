@@ -414,8 +414,52 @@ button.primary {
   width: 100%;
 }
 
-.practice-controls {
-  margin-top: 16px;
+.transport-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(120, 82, 25, 0.12);
+  background:
+    linear-gradient(180deg, rgba(255, 250, 242, 0.96), rgba(245, 229, 203, 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.transport-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  border-radius: 999px;
+  background: rgba(255, 251, 245, 0.95);
+}
+
+.transport-button svg {
+  width: 24px;
+  height: 24px;
+}
+
+.transport-button-primary {
+  width: 68px;
+  height: 68px;
+  color: #fff8f0;
+  background: linear-gradient(135deg, #ca6437, var(--accent));
+  box-shadow: 0 14px 28px rgba(141, 55, 18, 0.18);
+}
+
+.transport-button-end {
+  color: #8c2f2a;
+  background: rgba(255, 239, 235, 0.95);
+}
+
+#playPauseButton[data-mode="play"] .transport-icon-pause,
+#playPauseButton[data-mode="pause"] .transport-icon-play {
+  display: none;
 }
 
 .session-recording-panel {
@@ -456,6 +500,21 @@ button.primary {
     grid-template-columns: 1fr;
   }
 
+  .transport-bar {
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .transport-button {
+    width: 48px;
+    height: 48px;
+  }
+
+  .transport-button-primary {
+    width: 58px;
+    height: 58px;
+  }
+
   .status-row,
   .transcript-header {
     flex-direction: column;
@@ -468,5 +527,13 @@ button.primary {
 
   button {
     width: 100%;
+  }
+
+  .transport-button {
+    width: 48px;
+  }
+
+  .transport-button-primary {
+    width: 58px;
   }
 }

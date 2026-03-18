@@ -11,12 +11,11 @@ const pauseValue = document.querySelector("#pauseValue");
 const repeatToggleButton = document.querySelector("#repeatToggleButton");
 const highlightToggleButton = document.querySelector("#highlightToggleButton");
 const recordingToggleButton = document.querySelector("#recordingToggleButton");
-const startButton = document.querySelector("#startButton");
-const stopButton = document.querySelector("#stopButton");
-const restartButton = document.querySelector("#restartButton");
-const replayButton = document.querySelector("#replayButton");
-const repeatLoopButton = document.querySelector("#repeatLoopButton");
+const previousButton = document.querySelector("#previousButton");
+const playPauseButton = document.querySelector("#playPauseButton");
 const nextButton = document.querySelector("#nextButton");
+const repeatLineButton = document.querySelector("#repeatLineButton");
+const endSessionButton = document.querySelector("#endSessionButton");
 const sentenceCard = document.querySelector("#sentenceCard");
 const translationCard = document.querySelector("#translationCard");
 const phaseText = document.querySelector("#phaseText");
@@ -36,6 +35,7 @@ const state = {
   currentItem: null,
   currentIndex: 0,
   paused: false,
+  sessionStatus: "idle",
   activeLoopId: 0,
   countdownTimer: null,
   serverStatus: null,
@@ -147,6 +147,21 @@ function setPhase(text, detail = "") {
   countdownText.textContent = detail;
 }
 
+function transportReadyStatus() {
+  return currentLines().length ? "ready" : "idle";
+}
+
+function setSessionStatus(status) {
+  state.sessionStatus = status;
+  playPauseButton.dataset.mode = status === "running" ? "pause" : "play";
+
+  const playLabel = status === "running" ? "Pause session" : "Play session";
+  playPauseButton.setAttribute("aria-label", playLabel);
+  playPauseButton.title = playLabel;
+
+  updateTransportControls();
+}
+
 function clearCountdown() {
   if (state.countdownTimer) {
     window.clearInterval(state.countdownTimer);
@@ -223,7 +238,6 @@ function stopEverything() {
   clearRepeatWindowWait();
   stopAudioPlayback();
   stopTurnRecording({ persist: false });
-  setPhase("Stopped");
 }
 
 function updateSliderLabels() {
@@ -234,13 +248,18 @@ function updateSliderLabels() {
   recordingToggleButton.textContent = state.recordingEnabled ? "On" : "Off";
 }
 
-function setPracticeControlsEnabled(enabled) {
-  startButton.disabled = !enabled;
-  stopButton.disabled = !enabled;
-  restartButton.disabled = !enabled;
-  replayButton.disabled = !enabled;
-  repeatLoopButton.disabled = !enabled;
-  nextButton.disabled = !enabled;
+function updateTransportControls() {
+  const lines = currentLines();
+  const hasLines = Boolean(lines.length);
+  const atStart = state.currentIndex <= 0;
+  const atEnd = !hasLines || state.currentIndex >= lines.length - 1;
+  const ended = state.sessionStatus === "ended";
+
+  previousButton.disabled = !hasLines || atStart;
+  playPauseButton.disabled = !hasLines;
+  nextButton.disabled = !hasLines || atEnd;
+  repeatLineButton.disabled = !hasLines;
+  endSessionButton.disabled = !hasLines || ended;
 }
 
 function renderTranscript() {
@@ -295,11 +314,13 @@ function updateProgress() {
   if (!lines.length) {
     progressPill.textContent = "0 / 0";
     renderTranscript();
+    updateTransportControls();
     return;
   }
 
   progressPill.textContent = `${Math.min(state.currentIndex + 1, lines.length)} / ${lines.length}`;
   renderTranscript();
+  updateTransportControls();
 }
 
 async function fetchJson(path, payload = null, method = "GET") {
@@ -424,11 +445,18 @@ function stopTurnRecording({ persist = true } = {}) {
       state.recordingLineIndex = null;
 
       if (persist && blob?.size) {
-        state.recordedTurns.push({
+        const nextTurn = {
           blob,
           lineIndex,
-        });
-        setRecordingStatus(`Captured line ${lineIndex + 1}.`);
+        };
+        const existingIndex = state.recordedTurns.findIndex((turn) => turn.lineIndex === lineIndex);
+        if (existingIndex === -1) {
+          state.recordedTurns.push(nextTurn);
+          setRecordingStatus(`Captured line ${lineIndex + 1}.`);
+        } else {
+          state.recordedTurns.splice(existingIndex, 1, nextTurn);
+          setRecordingStatus(`Updated line ${lineIndex + 1}.`);
+        }
         resolve(true);
         return;
       }
@@ -585,8 +613,9 @@ async function buildSessionRecording() {
 
   const context = await audioContextInstance();
   const buffers = [];
+  const turnsInLineOrder = [...state.recordedTurns].sort((left, right) => left.lineIndex - right.lineIndex);
 
-  for (const turn of state.recordedTurns) {
+  for (const turn of turnsInLineOrder) {
     const audioData = await turn.blob.arrayBuffer();
     const decoded = await context.decodeAudioData(audioData.slice(0));
     buffers.push(trimAudioBuffer(decoded));
@@ -624,7 +653,7 @@ async function finalizeSessionRecording() {
     state.sessionRecordingBlob = result.blob;
     state.sessionRecordingUrl = URL.createObjectURL(state.sessionRecordingBlob);
     sessionRecordingSummary.textContent =
-      `Recorded ${state.recordedTurns.length} turns. Session length: ${formatDuration(result.durationSeconds)}. Save it or discard it.`;
+      `Recorded ${state.recordedTurns.length} lines. Session length: ${formatDuration(result.durationSeconds)}. Save it or discard it.`;
     playSessionRecordingButton.disabled = false;
     saveSessionRecordingButton.disabled = false;
     discardSessionRecordingButton.disabled = false;
@@ -666,15 +695,58 @@ function loadItemIntoPractice(item) {
   practiceTitle.textContent = item.title;
   if (item.lines?.length) {
     setSentenceCard(item.lines[0].german, item.lines[0].english);
-    setPhase("Ready", "Start the first loop when you want.");
-    setPracticeControlsEnabled(true);
+    setPhase("Ready", "Press play when you want.");
+    setSessionStatus("ready");
   } else {
     setSentenceCard("No lines available.", "", true);
     setPhase("Idle");
-    setPracticeControlsEnabled(false);
+    setSessionStatus("idle");
   }
 
   updateProgress();
+}
+
+async function playLineLoopAt(index) {
+  if (!currentLines().length) {
+    setSourceStatus("Open or create a practice set first.");
+    return;
+  }
+
+  if (state.sessionStatus === "ended") {
+    clearSessionRecordingState();
+    setRecordingStatus("");
+  }
+
+  await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
+  await runLineLoop(index);
+}
+
+async function pauseCurrentSession() {
+  if (state.sessionStatus !== "running") {
+    return;
+  }
+
+  const hasPartialTake = hasActiveRepeatWindow();
+  await interruptCurrentLoop({ persistRecording: hasPartialTake });
+  state.paused = true;
+  setSessionStatus("paused");
+  setPhase("Paused", "Press play to run this line again.");
+}
+
+async function endCurrentSession() {
+  if (!currentLines().length || state.sessionStatus === "ended") {
+    return;
+  }
+
+  await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
+  state.paused = true;
+  setSessionStatus("ended");
+
+  const detail = state.recordedTurns.length
+    ? "Review your recording below or revisit a line with the transport controls."
+    : "Use the transport controls to revisit a line or load another practice set.";
+  setPhase("Session ended", detail);
+  await finalizeSessionRecording();
 }
 
 function repeatSecondsForLine(line) {
@@ -774,10 +846,12 @@ function playLineAudio(line) {
 }
 
 async function completeSession() {
-  stopEverything();
+  await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
+  state.paused = true;
+  setSessionStatus("ended");
   const completionDetail = state.recordedTurns.length
-    ? "Review your recording below or restart."
-    : "Restart or load another practice set.";
+    ? "Review your recording below or use previous/play to revisit a line."
+    : "Use previous/play to revisit a line or load another practice set.";
   setPhase("Session complete", completionDetail);
   setSentenceCard("All sentences completed.", "", true);
   await finalizeSessionRecording();
@@ -795,6 +869,7 @@ async function runLineLoop(index) {
   updateProgress();
   const loopId = ++state.activeLoopId;
   const currentLine = lines[index];
+  setSessionStatus("running");
 
   setSentenceCard(currentLine.german, currentLine.english);
 
@@ -823,8 +898,10 @@ async function runLineLoop(index) {
       }
     }
 
-    setPhase("Ready for next line", "Use Next line or run this loop again.");
+    setSessionStatus("ready");
+    setPhase("Ready for next line", "Use next, repeat, or play.");
   } catch (error) {
+    setSessionStatus(transportReadyStatus());
     setPhase("Playback failed", error?.message || String(error));
   }
 }
@@ -916,53 +993,21 @@ async function loadServerStatus() {
 saveTextButton.addEventListener("click", createFromText);
 openSavedButton.addEventListener("click", openSavedItem);
 
-startButton.addEventListener("click", async () => {
-  if (!currentLines().length) {
-    setSourceStatus("Open or create a practice set first.");
+previousButton.addEventListener("click", async () => {
+  const previousIndex = state.currentIndex - 1;
+  if (previousIndex < 0) {
     return;
   }
-  await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
-  clearSessionRecordingState();
-  setRecordingStatus("");
-  await runLineLoop(state.currentIndex);
+  await playLineLoopAt(previousIndex);
 });
 
-stopButton.addEventListener("click", stopEverything);
-
-restartButton.addEventListener("click", async () => {
-  if (!currentLines().length) {
-    setSourceStatus("Open or create a practice set first.");
-    return;
-  }
-  await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
-  clearSessionRecordingState();
-  setRecordingStatus("");
-  await runLineLoop(0);
-});
-
-replayButton.addEventListener("click", async () => {
-  const line = currentLines()[state.currentIndex];
-  if (!line) {
-    setSourceStatus("Open or create a practice set first.");
+playPauseButton.addEventListener("click", async () => {
+  if (state.sessionStatus === "running") {
+    await pauseCurrentSession();
     return;
   }
 
-  try {
-    setPhase("Listen");
-    await playLineAudio(line);
-    setPhase("Ready for next line", "Use Next line or run this loop again.");
-  } catch (error) {
-    setPhase("Playback failed", error?.message || String(error));
-  }
-});
-
-repeatLoopButton.addEventListener("click", async () => {
-  if (!currentLines().length) {
-    setSourceStatus("Open or create a practice set first.");
-    return;
-  }
-  await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
-  await runLineLoop(state.currentIndex);
+  await playLineLoopAt(state.currentIndex);
 });
 
 nextButton.addEventListener("click", async () => {
@@ -973,13 +1018,19 @@ nextButton.addEventListener("click", async () => {
   }
 
   const nextIndex = state.currentIndex + 1;
-  await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
   if (nextIndex >= lines.length) {
-    await completeSession();
     return;
   }
 
-  await runLineLoop(nextIndex);
+  await playLineLoopAt(nextIndex);
+});
+
+repeatLineButton.addEventListener("click", async () => {
+  await playLineLoopAt(state.currentIndex);
+});
+
+endSessionButton.addEventListener("click", async () => {
+  await endCurrentSession();
 });
 
 playSessionRecordingButton.addEventListener("click", async () => {
@@ -1051,7 +1102,7 @@ async function init() {
   resetSessionRecordingPrompt();
   setRecordingStatus("");
   setSentenceCard("Open a saved title or create a new one.", "English translation will appear here.", true);
-  setPracticeControlsEnabled(false);
+  setSessionStatus("idle");
   practiceTitle.textContent = "No active session";
   renderTranscript();
   await loadServerStatus();

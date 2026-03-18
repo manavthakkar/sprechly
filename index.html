@@ -127,13 +127,52 @@
             </div>
           </div>
 
-          <div class="controls practice-controls">
-            <button id="startButton">Start session</button>
-            <button id="replayButton">Play current line</button>
-            <button id="repeatLoopButton">Run this loop again</button>
-            <button id="nextButton" class="primary">Next line</button>
-            <button id="restartButton">Restart</button>
-            <button id="stopButton">Stop</button>
+          <div class="transport-bar" aria-label="Session controls">
+            <button id="previousButton" class="transport-button" type="button" aria-label="Previous line" title="Previous line">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="5" y="6" width="2.5" height="12" rx="1.2" fill="currentColor"></rect>
+                <path d="M18 6.8v10.4c0 0.68-0.75 1.09-1.32 0.72l-7.15-5.2a0.87 0.87 0 0 1 0-1.44l7.15-5.2A0.87 0.87 0 0 1 18 6.8z" fill="currentColor"></path>
+              </svg>
+            </button>
+
+            <button
+              id="playPauseButton"
+              class="transport-button transport-button-primary"
+              type="button"
+              data-mode="play"
+              aria-label="Play session"
+              title="Play session"
+            >
+              <svg class="transport-icon transport-icon-play" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8.5 6.3v11.4c0 0.66 0.73 1.08 1.31 0.74l8.28-5.7a0.86 0.86 0 0 0 0-1.42L9.81 5.56A0.86 0.86 0 0 0 8.5 6.3z" fill="currentColor"></path>
+              </svg>
+              <svg class="transport-icon transport-icon-pause" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="7" y="6" width="3.8" height="12" rx="1.4" fill="currentColor"></rect>
+                <rect x="13.2" y="6" width="3.8" height="12" rx="1.4" fill="currentColor"></rect>
+              </svg>
+            </button>
+
+            <button id="nextButton" class="transport-button" type="button" aria-label="Next line" title="Next line">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="16.5" y="6" width="2.5" height="12" rx="1.2" fill="currentColor"></rect>
+                <path d="M6 6.8v10.4c0 0.68 0.75 1.09 1.32 0.72l7.15-5.2a0.87 0.87 0 0 0 0-1.44L7.32 6.08A0.87 0.87 0 0 0 6 6.8z" fill="currentColor"></path>
+              </svg>
+            </button>
+
+            <button id="repeatLineButton" class="transport-button" type="button" aria-label="Repeat current line" title="Repeat current line">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M17.5 8.5H8.25L10.5 6.25" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"></path>
+                <path d="M17.5 8.5l2.25-2.25" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"></path>
+                <path d="M6.5 15.5h9.25l-2.25 2.25" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"></path>
+                <path d="M6.5 15.5l-2.25 2.25" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"></path>
+              </svg>
+            </button>
+
+            <button id="endSessionButton" class="transport-button transport-button-end" type="button" aria-label="End session" title="End session">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="7" y="7" width="10" height="10" rx="2.4" fill="currentColor"></rect>
+              </svg>
+            </button>
           </div>
 
           <div id="sessionRecordingPanel" class="session-recording-panel hidden">
