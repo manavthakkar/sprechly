@@ -19,6 +19,7 @@ const sentenceCard = document.querySelector("#sentenceCard");
 const turnProgress = document.querySelector("#turnProgress");
 const turnProgressFill = document.querySelector("#turnProgressFill");
 const translationCard = document.querySelector("#translationCard");
+const recordingIndicator = document.querySelector("#recordingIndicator");
 const progressPill = document.querySelector("#progressPill");
 const sourceStatus = document.querySelector("#sourceStatus");
 const practiceTitle = document.querySelector("#practiceTitle");
@@ -88,6 +89,11 @@ function renderHeaderStatus() {
 function setRecordingStatus(text) {
   state.statusRecording = normalizeUiText(text);
   renderHeaderStatus();
+}
+
+function setRecordingIndicator(active) {
+  recordingIndicator.classList.toggle("active", active);
+  recordingIndicator.setAttribute("aria-hidden", active ? "false" : "true");
 }
 
 function formatDuration(seconds) {
@@ -465,10 +471,12 @@ function mediaRecorderOptions() {
 
 async function startTurnRecording(lineIndex) {
   if (!state.recordingEnabled) {
+    setRecordingIndicator(false);
     return false;
   }
 
   if (!window.MediaRecorder) {
+    setRecordingIndicator(false);
     setRecordingStatus("Recording unavailable in this browser.");
     return false;
   }
@@ -484,9 +492,11 @@ async function startTurnRecording(lineIndex) {
       }
     });
     state.mediaRecorder.start();
+    setRecordingIndicator(true);
     setRecordingStatus(`Recording your turn for line ${lineIndex + 1}...`);
     return true;
   } catch (error) {
+    setRecordingIndicator(false);
     setRecordingStatus(error?.message || "Microphone access failed.");
     return false;
   }
@@ -526,6 +536,7 @@ async function setRecordingEnabled(enabled) {
 function stopTurnRecording({ persist = true } = {}) {
   const recorder = state.mediaRecorder;
   if (!recorder) {
+    setRecordingIndicator(false);
     return Promise.resolve(false);
   }
 
@@ -539,6 +550,7 @@ function stopTurnRecording({ persist = true } = {}) {
       state.mediaRecorder = null;
       state.currentRecordingChunks = [];
       state.recordingLineIndex = null;
+      setRecordingIndicator(false);
 
       if (persist && blob?.size) {
         const nextTurn = {
@@ -1342,6 +1354,7 @@ async function init() {
   updateSliderLabels();
   resetSessionRecordingPrompt();
   clearTurnProgress();
+  setRecordingIndicator(false);
   setRecordingStatus("");
   setSentenceCard("Open a saved title or create a new one", "English translation will appear here", true);
   setSessionStatus("idle");
