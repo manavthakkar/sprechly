@@ -94,35 +94,6 @@
             <p class="field-label">Control Panel</p>
           </div>
 
-          <div class="control-grid">
-            <label class="control-card slider-card">
-              <span>Playback</span>
-              <input id="rateInput" type="range" min="0.8" max="2.0" step="0.05" value="1.0" />
-              <strong id="rateValue">1.00x</strong>
-            </label>
-
-            <label class="control-card slider-card">
-              <span>Speaking Time</span>
-              <input id="pauseInput" type="range" min="0.5" max="1.5" step="0.1" value="0.7" />
-              <strong id="pauseValue">0.7x</strong>
-            </label>
-
-            <div class="control-card toggle-card">
-              <span>Replay Audio</span>
-              <button id="repeatToggleButton" type="button">On</button>
-            </div>
-
-            <div class="control-card toggle-card">
-              <span>Word Highlight</span>
-              <button id="highlightToggleButton" type="button">On</button>
-            </div>
-
-            <div class="control-card toggle-card">
-              <span>Recording</span>
-              <button id="recordingToggleButton" type="button">Off</button>
-            </div>
-          </div>
-
           <div class="transport-bar" aria-label="Session controls">
             <button id="previousButton" class="transport-button" type="button" aria-label="Previous line" title="Previous line">
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -167,6 +138,35 @@
                 <path d="M7.75 7.75h5.5a5 5 0 1 1 0 10h-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"></path>
               </svg>
             </button>
+          </div>
+
+          <div class="control-grid">
+            <label class="control-card slider-card">
+              <span>Playback</span>
+              <input id="rateInput" type="range" min="0.8" max="2.0" step="0.05" value="1.0" />
+              <strong id="rateValue">1.00x</strong>
+            </label>
+
+            <label class="control-card slider-card">
+              <span>Speaking Time</span>
+              <input id="pauseInput" type="range" min="0.5" max="1.5" step="0.1" value="0.7" />
+              <strong id="pauseValue">0.7x</strong>
+            </label>
+
+            <div class="control-card toggle-card">
+              <span>Replay Audio</span>
+              <button id="repeatToggleButton" type="button">On</button>
+            </div>
+
+            <div class="control-card toggle-card">
+              <span>Word Highlight</span>
+              <button id="highlightToggleButton" type="button">On</button>
+            </div>
+
+            <div class="control-card toggle-card">
+              <span>Recording</span>
+              <button id="recordingToggleButton" type="button">Off</button>
+            </div>
           </div>
 
           <div id="sessionRecordingPanel" class="session-recording-panel hidden">

@@ -426,7 +426,7 @@ button.primary {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  margin-top: 18px;
+  margin-bottom: 18px;
   padding: 14px 16px;
   border-radius: 999px;
   border: 1px solid rgba(120, 82, 25, 0.12);
