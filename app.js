@@ -16,6 +16,8 @@ const playPauseButton = document.querySelector("#playPauseButton");
 const nextButton = document.querySelector("#nextButton");
 const endSessionButton = document.querySelector("#endSessionButton");
 const sentenceCard = document.querySelector("#sentenceCard");
+const turnProgress = document.querySelector("#turnProgress");
+const turnProgressFill = document.querySelector("#turnProgressFill");
 const translationCard = document.querySelector("#translationCard");
 const countdownText = document.querySelector("#countdownText");
 const recordingStatus = document.querySelector("#recordingStatus");
@@ -35,7 +37,7 @@ const state = {
   paused: false,
   sessionStatus: "idle",
   activeLoopId: 0,
-  countdownTimer: null,
+  turnProgressFrame: null,
   serverStatus: null,
   audio: new Audio(),
   repeatPlayback: true,
@@ -135,6 +137,37 @@ function clearWordHighlight() {
   });
 }
 
+function clearTurnProgress() {
+  if (state.turnProgressFrame) {
+    window.cancelAnimationFrame(state.turnProgressFrame);
+    state.turnProgressFrame = null;
+  }
+
+  turnProgress.classList.remove("active");
+  turnProgressFill.style.transition = "none";
+  turnProgressFill.style.transform = "scaleX(0)";
+}
+
+function startTurnProgress(seconds, loopId) {
+  clearTurnProgress();
+
+  turnProgress.classList.add("active");
+  turnProgressFill.style.transition = "none";
+  turnProgressFill.style.transform = "scaleX(1)";
+  void turnProgressFill.offsetWidth;
+
+  state.turnProgressFrame = window.requestAnimationFrame(() => {
+    state.turnProgressFrame = null;
+    if (loopId !== state.activeLoopId) {
+      clearTurnProgress();
+      return;
+    }
+
+    turnProgressFill.style.transition = `transform ${seconds}s linear`;
+    turnProgressFill.style.transform = "scaleX(0)";
+  });
+}
+
 function renderSentenceWords(german) {
   sentenceCard.innerHTML = "";
   const tokens = german.split(/(\s+)/);
@@ -188,13 +221,6 @@ function setSessionStatus(status) {
   updateTransportControls();
 }
 
-function clearCountdown() {
-  if (state.countdownTimer) {
-    window.clearInterval(state.countdownTimer);
-    state.countdownTimer = null;
-  }
-}
-
 function clearRepeatWindowWait() {
   if (state.repeatWindowTimer) {
     window.clearTimeout(state.repeatWindowTimer);
@@ -231,12 +257,12 @@ function waitForRepeatWindow(seconds) {
 }
 
 function hasActiveRepeatWindow() {
-  return Boolean(state.countdownTimer || state.mediaRecorder || state.repeatWindowResolve);
+  return Boolean(state.mediaRecorder || state.repeatWindowResolve);
 }
 
 async function interruptCurrentLoop({ persistRecording = false } = {}) {
   state.activeLoopId += 1;
-  clearCountdown();
+  clearTurnProgress();
   clearRepeatWindowWait();
   stopAudioPlayback();
   await stopTurnRecording({ persist: persistRecording });
@@ -262,7 +288,7 @@ function stopAudioPlayback() {
 function stopEverything() {
   state.activeLoopId += 1;
   state.paused = true;
-  clearCountdown();
+  clearTurnProgress();
   clearRepeatWindowWait();
   stopAudioPlayback();
   stopTurnRecording({ persist: false });
@@ -842,29 +868,6 @@ function repeatSecondsForLine(line) {
   return Math.max(2, Math.min(14, Math.round(baseline * allowance)));
 }
 
-function startCountdown(seconds, loopId) {
-  let remaining = seconds;
-  countdownText.textContent = `Your turn: ${remaining}s`;
-
-  clearCountdown();
-  state.countdownTimer = window.setInterval(() => {
-    remaining -= 1;
-
-    if (loopId !== state.activeLoopId) {
-      clearCountdown();
-      return;
-    }
-
-    if (remaining <= 0) {
-      countdownText.textContent = "";
-      clearCountdown();
-      return;
-    }
-
-    countdownText.textContent = `Your turn: ${remaining}s`;
-  }, 1000);
-}
-
 function playLineAudio(line) {
   stopAudioPlayback();
   const playbackRate = Number(rateInput.value) || 1;
@@ -1058,10 +1061,11 @@ async function runLineLoop(index) {
     }
 
     const pauseSeconds = repeatSecondsForLine(currentLine);
-    setPhase("Repeat aloud", `Estimated from sentence length: ${pauseSeconds}s`);
+    setPhase("Repeat aloud");
     await startTurnRecording(index);
-    startCountdown(pauseSeconds, loopId);
+    startTurnProgress(pauseSeconds, loopId);
     await waitForRepeatWindow(pauseSeconds);
+    clearTurnProgress();
     await stopTurnRecording();
     if (loopId !== state.activeLoopId || state.paused) {
       return;
@@ -1318,6 +1322,7 @@ window.addEventListener("beforeunload", () => {
 async function init() {
   updateSliderLabels();
   resetSessionRecordingPrompt();
+  clearTurnProgress();
   setRecordingStatus("");
   setSentenceCard("Open a saved title or create a new one.", "English translation will appear here.", true);
   setSessionStatus("idle");
