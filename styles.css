@@ -209,6 +209,13 @@ button.primary {
   align-items: center;
 }
 
+.session-title {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+
 .video-title {
   margin: 4px 0 0;
   color: var(--muted);

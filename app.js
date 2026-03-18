@@ -1256,7 +1256,7 @@ async function init() {
   setRecordingStatus("");
   setSentenceCard("Open a saved title or create a new one.", "English translation will appear here.", true);
   setSessionStatus("idle");
-  practiceTitle.textContent = "No active session";
+  practiceTitle.textContent = "NO ACTIVE SESSION";
   renderTranscript();
   await loadServerStatus();
   await refreshLibrary();
