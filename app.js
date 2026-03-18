@@ -183,7 +183,7 @@ function setSessionStatus(status) {
 
   const playLabel = status === "running" ? "Pause session" : "Play session";
   playPauseButton.setAttribute("aria-label", playLabel);
-  playPauseButton.title = playLabel;
+  playPauseButton.title = `${playLabel} (Space)`;
 
   updateTransportControls();
 }
@@ -1159,31 +1159,37 @@ async function loadServerStatus() {
   }
 }
 
-saveTextButton.addEventListener("click", createFromText);
-savedSelect.addEventListener("change", openSavedItem);
+function shouldIgnoreTransportShortcuts(target) {
+  if (!(target instanceof Element)) {
+    return false;
+  }
 
-previousButton.addEventListener("click", async () => {
+  if (target.isContentEditable) {
+    return true;
+  }
+
+  return Boolean(target.closest("input, textarea, select, button, [contenteditable='true']"));
+}
+
+async function handlePreviousAction() {
   const previousIndex = state.currentIndex - 1;
   if (previousIndex < 0) {
     return;
   }
+
   await playLineLoopAt(previousIndex);
-});
+}
 
-restartButton.addEventListener("click", async () => {
-  await restartSessionFromBeginning();
-});
-
-playPauseButton.addEventListener("click", async () => {
+async function handlePlayPauseAction() {
   if (state.sessionStatus === "running") {
     await pauseCurrentSession();
     return;
   }
 
   await playLineLoopAt(state.currentIndex);
-});
+}
 
-nextButton.addEventListener("click", async () => {
+async function handleNextAction() {
   const lines = currentLines();
   if (!lines.length) {
     setSourceStatus("Open or create a practice set first.");
@@ -1196,7 +1202,20 @@ nextButton.addEventListener("click", async () => {
   }
 
   await playLineLoopAt(nextIndex);
+}
+
+saveTextButton.addEventListener("click", createFromText);
+savedSelect.addEventListener("change", openSavedItem);
+
+previousButton.addEventListener("click", handlePreviousAction);
+
+restartButton.addEventListener("click", async () => {
+  await restartSessionFromBeginning();
 });
+
+playPauseButton.addEventListener("click", handlePlayPauseAction);
+
+nextButton.addEventListener("click", handleNextAction);
 
 endSessionButton.addEventListener("click", async () => {
   await endCurrentSession();
@@ -1245,6 +1264,37 @@ highlightToggleButton.addEventListener("click", () => {
 });
 recordingToggleButton.addEventListener("click", async () => {
   await setRecordingEnabled(!state.recordingEnabled);
+});
+
+window.addEventListener("keydown", async (event) => {
+  if (event.defaultPrevented || event.repeat) {
+    return;
+  }
+
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+    return;
+  }
+
+  if (shouldIgnoreTransportShortcuts(event.target)) {
+    return;
+  }
+
+  if (event.code === "Space") {
+    event.preventDefault();
+    await handlePlayPauseAction();
+    return;
+  }
+
+  if (event.key === "ArrowLeft") {
+    event.preventDefault();
+    await handlePreviousAction();
+    return;
+  }
+
+  if (event.key === "ArrowRight") {
+    event.preventDefault();
+    await handleNextAction();
+  }
 });
 
 window.addEventListener("beforeunload", () => {
