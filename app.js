@@ -12,9 +12,9 @@ const repeatToggleButton = document.querySelector("#repeatToggleButton");
 const highlightToggleButton = document.querySelector("#highlightToggleButton");
 const recordingToggleButton = document.querySelector("#recordingToggleButton");
 const previousButton = document.querySelector("#previousButton");
+const restartButton = document.querySelector("#restartButton");
 const playPauseButton = document.querySelector("#playPauseButton");
 const nextButton = document.querySelector("#nextButton");
-const repeatLineButton = document.querySelector("#repeatLineButton");
 const endSessionButton = document.querySelector("#endSessionButton");
 const sentenceCard = document.querySelector("#sentenceCard");
 const translationCard = document.querySelector("#translationCard");
@@ -256,9 +256,9 @@ function updateTransportControls() {
   const ended = state.sessionStatus === "ended";
 
   previousButton.disabled = !hasLines || atStart;
+  restartButton.disabled = !hasLines;
   playPauseButton.disabled = !hasLines;
   nextButton.disabled = !hasLines || atEnd;
-  repeatLineButton.disabled = !hasLines;
   endSessionButton.disabled = !hasLines || ended;
 }
 
@@ -721,6 +721,18 @@ async function playLineLoopAt(index) {
   await runLineLoop(index);
 }
 
+async function restartSessionFromBeginning() {
+  if (!currentLines().length) {
+    setSourceStatus("Open or create a practice set first.");
+    return;
+  }
+
+  await interruptCurrentLoop({ persistRecording: false });
+  clearSessionRecordingState();
+  setRecordingStatus("");
+  await runLineLoop(0);
+}
+
 async function pauseCurrentSession() {
   if (state.sessionStatus !== "running") {
     return;
@@ -899,7 +911,7 @@ async function runLineLoop(index) {
     }
 
     setSessionStatus("ready");
-    setPhase("Ready for next line", "Use next, repeat, or play.");
+    setPhase("Ready for next line", "Use next or play again.");
   } catch (error) {
     setSessionStatus(transportReadyStatus());
     setPhase("Playback failed", error?.message || String(error));
@@ -1001,6 +1013,10 @@ previousButton.addEventListener("click", async () => {
   await playLineLoopAt(previousIndex);
 });
 
+restartButton.addEventListener("click", async () => {
+  await restartSessionFromBeginning();
+});
+
 playPauseButton.addEventListener("click", async () => {
   if (state.sessionStatus === "running") {
     await pauseCurrentSession();
@@ -1023,10 +1039,6 @@ nextButton.addEventListener("click", async () => {
   }
 
   await playLineLoopAt(nextIndex);
-});
-
-repeatLineButton.addEventListener("click", async () => {
-  await playLineLoopAt(state.currentIndex);
 });
 
 endSessionButton.addEventListener("click", async () => {
