@@ -40,6 +40,16 @@ input {
   padding: 40px 0 56px;
 }
 
+.practice-layout {
+  display: flex;
+  flex-direction: column;
+}
+
+.practice-reading-column,
+.practice-controls-column {
+  min-width: 0;
+}
+
 .hero {
   margin-bottom: 24px;
 }
@@ -480,6 +490,7 @@ button.primary {
 
 .transport-button {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   width: 54px;
@@ -528,6 +539,88 @@ button.primary {
   margin: 8px 0 0;
   color: var(--muted);
   line-height: 1.45;
+}
+
+@media (min-width: 721px) {
+  .app-shell {
+    width: min(1360px, calc(100vw - 40px));
+  }
+
+  .hero {
+    max-width: 980px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .practice-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 920px) 360px;
+    gap: 28px;
+    align-items: start;
+    justify-content: space-between;
+  }
+
+  .practice-reading-column {
+    max-width: 920px;
+  }
+
+  .practice-controls-column {
+    align-self: start;
+  }
+
+  .control-panel {
+    margin-top: 0;
+  }
+
+  .transport-bar {
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .transport-button {
+    width: 48px;
+    height: 48px;
+  }
+
+  .transport-button-primary {
+    width: 60px;
+    height: 60px;
+  }
+
+  .transport-button svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .control-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .practice-layout {
+    grid-template-columns: minmax(0, 920px) 400px;
+  }
+
+  .transport-bar {
+    gap: 12px;
+    padding: 14px 16px;
+  }
+
+  .transport-button {
+    width: 54px;
+    height: 54px;
+  }
+
+  .transport-button-primary {
+    width: 68px;
+    height: 68px;
+  }
+
+  .transport-button svg {
+    width: 24px;
+    height: 24px;
+  }
 }
 
 @keyframes mic-blink {
