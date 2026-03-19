@@ -1,5 +1,6 @@
 const titleInput = document.querySelector("#titleInput");
 const voiceSelect = document.querySelector("#voiceSelect");
+const promptInput = document.querySelector("#promptInput");
 const textInput = document.querySelector("#textInput");
 const saveTextButton = document.querySelector("#saveTextButton");
 const savedSelect = document.querySelector("#savedSelect");
@@ -64,6 +65,7 @@ const state = {
   voicePreviewUrls: {},
   voicePreviewPromise: null,
   voicePreviewRequestId: 0,
+  defaultVoicePrompt: promptInput.value.trim(),
 };
 
 function currentLines() {
@@ -1212,6 +1214,7 @@ async function createFromText() {
       title: titleInput.value.trim(),
       text,
       voice: voiceSelect.value,
+      prompt: promptInput.value.trim(),
     }, "POST");
     await refreshLibrary();
     savedSelect.value = item.slug;
@@ -1239,6 +1242,7 @@ async function openSavedItem() {
     titleInput.value = item.title;
     textInput.value = item.content || "";
     voiceSelect.value = item.voice || "alloy";
+    promptInput.value = item.prompt || state.defaultVoicePrompt;
     setSourceStatus(`Loaded "${item.title}".`);
   } catch (error) {
     setSourceStatus(error?.message || String(error));
@@ -1251,6 +1255,11 @@ async function loadServerStatus() {
   try {
     const payload = await fetchJson("/api/status");
     state.serverStatus = payload;
+    const previousDefaultPrompt = state.defaultVoicePrompt;
+    state.defaultVoicePrompt = payload.default_voice_prompt || state.defaultVoicePrompt;
+    if (!promptInput.value.trim() || promptInput.value.trim() === previousDefaultPrompt) {
+      promptInput.value = state.defaultVoicePrompt;
+    }
     if (Array.isArray(payload.voice_options) && payload.voice_options.length) {
       voiceSelect.innerHTML = "";
       for (const voice of payload.voice_options) {
@@ -1430,6 +1439,7 @@ async function init() {
   clearTurnProgress();
   setRecordingIndicator(false);
   setRecordingStatus("");
+  promptInput.value = state.defaultVoicePrompt;
   setSentenceCard("Open a saved title or create a new one", "English translation will appear here", true);
   setSessionStatus("idle");
   setPhase("Idle");

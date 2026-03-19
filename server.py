@@ -38,7 +38,7 @@ SUPPORTED_VOICE_OPTIONS = [
     "cedar",
 ]
 VOICE_PREVIEW_TEMPLATE = "Hallo, Ich bin {voice_name}"
-VOICE_INSTRUCTIONS = (
+DEFAULT_VOICE_INSTRUCTIONS = (
     "Speak in clear, standard German with natural pronunciation. "
     "Use a slightly slower pace than normal conversation. "
     "Articulate each word distinctly so learners can repeat the sentence while shadowing. "
@@ -52,6 +52,10 @@ JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
 
 def clean_text(text):
     return WHITESPACE_RE.sub(" ", str(text or "").strip())
+
+
+def clean_instructions(text):
+    return str(text or "").strip()
 
 
 def split_sentences(text):
@@ -93,7 +97,7 @@ def speech_cache_key(text):
         "text": clean_text(text),
         "voice": DEFAULT_VOICE_NAME,
         "model": VOICE_MODEL,
-        "instructions": VOICE_INSTRUCTIONS,
+        "instructions": DEFAULT_VOICE_INSTRUCTIONS,
         "format": SPEECH_FORMAT,
     }
     serialized = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
@@ -185,7 +189,7 @@ def fetch_tts_audio(text):
         "input": clean_text(text),
         "voice": DEFAULT_VOICE_NAME,
         "response_format": SPEECH_FORMAT,
-        "instructions": VOICE_INSTRUCTIONS,
+        "instructions": DEFAULT_VOICE_INSTRUCTIONS,
     }
     return post_json(SPEECH_API_URL, payload)
 
@@ -202,17 +206,23 @@ def voice_preview_text(voice):
     return VOICE_PREVIEW_TEMPLATE.format(voice_name=selected_voice)
 
 
-def ensure_cached_audio(text, voice=None):
+def resolve_voice_instructions(instructions=None):
+    candidate = clean_instructions(instructions)
+    return candidate or DEFAULT_VOICE_INSTRUCTIONS
+
+
+def ensure_cached_audio(text, voice=None, instructions=None):
     text = clean_text(text)
     if not text:
         raise RuntimeError("Missing text for speech generation.")
 
     selected_voice = normalize_voice_name(voice)
+    selected_instructions = resolve_voice_instructions(instructions)
     payload = {
         "text": text,
         "voice": selected_voice,
         "model": VOICE_MODEL,
-        "instructions": VOICE_INSTRUCTIONS,
+        "instructions": selected_instructions,
         "format": SPEECH_FORMAT,
     }
     cache_key = hashlib.sha256(
@@ -225,7 +235,7 @@ def ensure_cached_audio(text, voice=None):
             "input": text,
             "voice": selected_voice,
             "response_format": SPEECH_FORMAT,
-            "instructions": VOICE_INSTRUCTIONS,
+            "instructions": selected_instructions,
         }
         cache_path.write_bytes(post_json(SPEECH_API_URL, request_payload))
     return f"/.cache/speech/{quote(cache_path.name)}"
@@ -261,7 +271,7 @@ def translate_sentences(sentences):
     return [clean_text(item) for item in translations]
 
 
-def build_lines_with_audio(german_sentences, english_sentences, voice=None):
+def build_lines_with_audio(german_sentences, english_sentences, voice=None, instructions=None):
     lines = []
     for index, (german, english) in enumerate(zip(german_sentences, english_sentences), start=1):
         lines.append(
@@ -269,7 +279,7 @@ def build_lines_with_audio(german_sentences, english_sentences, voice=None):
                 "id": index,
                 "german": clean_text(german),
                 "english": clean_text(english),
-                "audio_url": ensure_cached_audio(german, voice=voice),
+                "audio_url": ensure_cached_audio(german, voice=voice, instructions=instructions),
             }
         )
     return lines
@@ -284,14 +294,16 @@ def derive_title(title, sentences):
     return " ".join(words[:6]) or "German Practice"
 
 
-def save_practice_item(title, lines, source_type, voice):
+def save_practice_item(title, lines, source_type, voice, instructions=None):
     slug = slugify_title(title)
     now = datetime.now(timezone.utc).isoformat()
+    resolved_instructions = resolve_voice_instructions(instructions)
     item = {
         "slug": slug,
         "title": clean_text(title),
         "source_type": source_type,
         "voice": normalize_voice_name(voice),
+        "prompt": resolved_instructions,
         "created_at": now,
         "updated_at": now,
         "line_count": len(lines),
@@ -308,7 +320,7 @@ def save_practice_item(title, lines, source_type, voice):
     return item
 
 
-def create_item_from_text(title, text, voice):
+def create_item_from_text(title, text, voice, instructions=None):
     german_sentences = split_sentences(text)
     if not german_sentences:
         raise RuntimeError("Paste some German text first.")
@@ -316,8 +328,20 @@ def create_item_from_text(title, text, voice):
     english_sentences = translate_sentences(german_sentences)
     resolved_title = derive_title(title, german_sentences)
     selected_voice = normalize_voice_name(voice)
-    lines = build_lines_with_audio(german_sentences, english_sentences, voice=selected_voice)
-    return save_practice_item(resolved_title, lines, "manual", voice=selected_voice)
+    resolved_instructions = resolve_voice_instructions(instructions)
+    lines = build_lines_with_audio(
+        german_sentences,
+        english_sentences,
+        voice=selected_voice,
+        instructions=resolved_instructions,
+    )
+    return save_practice_item(
+        resolved_title,
+        lines,
+        "manual",
+        voice=selected_voice,
+        instructions=resolved_instructions,
+    )
 
 
 def load_saved_item(slug):
@@ -393,6 +417,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             "saved_count": len(list_saved_items()),
             "voice_options": SUPPORTED_VOICE_OPTIONS,
             "default_voice": DEFAULT_VOICE_NAME,
+            "default_voice_prompt": DEFAULT_VOICE_INSTRUCTIONS,
         }
         if not api_key_present:
             payload["warning"] = "OPENAI_API_KEY is not set. You can still load saved practice."
@@ -427,6 +452,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
                 title=str(payload.get("title") or ""),
                 text=str(payload.get("text") or ""),
                 voice=str(payload.get("voice") or DEFAULT_VOICE_NAME),
+                instructions=str(payload.get("prompt") or ""),
             )
         except RuntimeError as exc:
             self.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
