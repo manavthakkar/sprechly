@@ -22,6 +22,22 @@ SPEECH_API_URL = "https://api.openai.com/v1/audio/speech"
 TEXT_MODEL = "gpt-5-nano"
 VOICE_MODEL = "gpt-4o-mini-tts"
 DEFAULT_VOICE_NAME = "alloy"
+SUPPORTED_VOICE_OPTIONS = [
+    "alloy",
+    "ash",
+    "ballad",
+    "coral",
+    "echo",
+    "fable",
+    "nova",
+    "onyx",
+    "sage",
+    "shimmer",
+    "verse",
+    "marin",
+    "cedar",
+]
+VOICE_PREVIEW_TEMPLATE = "Hallo, Ich bin {voice_name}"
 VOICE_INSTRUCTIONS = (
     "Speak in clear, standard German with natural pronunciation. "
     "Use a slightly slower pace than normal conversation. "
@@ -173,11 +189,17 @@ def fetch_tts_audio(text):
     }
     return post_json(SPEECH_API_URL, payload)
 
+
 def normalize_voice_name(voice):
     candidate = clean_text(voice).lower()
-    if candidate in {"alloy", "echo"}:
+    if candidate in SUPPORTED_VOICE_OPTIONS:
         return candidate
     return DEFAULT_VOICE_NAME
+
+
+def voice_preview_text(voice):
+    selected_voice = normalize_voice_name(voice)
+    return VOICE_PREVIEW_TEMPLATE.format(voice_name=selected_voice)
 
 
 def ensure_cached_audio(text, voice=None):
@@ -207,6 +229,13 @@ def ensure_cached_audio(text, voice=None):
         }
         cache_path.write_bytes(post_json(SPEECH_API_URL, request_payload))
     return f"/.cache/speech/{quote(cache_path.name)}"
+
+
+def build_voice_preview_urls():
+    return {
+        voice: ensure_cached_audio(voice_preview_text(voice), voice=voice)
+        for voice in SUPPORTED_VOICE_OPTIONS
+    }
 
 
 def translate_sentences(sentences):
@@ -326,6 +355,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/status":
             self.handle_status_request()
             return
+        if self.path == "/api/voice-previews":
+            self.handle_voice_previews_request()
+            return
         if self.path == "/api/library/list":
             self.handle_library_list_request()
             return
@@ -359,7 +391,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             "cache_dir": str(SPEECH_CACHE_DIR),
             "library_dir": str(LIBRARY_DIR),
             "saved_count": len(list_saved_items()),
-            "voice_options": ["alloy", "echo"],
+            "voice_options": SUPPORTED_VOICE_OPTIONS,
             "default_voice": DEFAULT_VOICE_NAME,
         }
         if not api_key_present:
@@ -368,6 +400,21 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_library_list_request(self):
         self.respond_json(HTTPStatus.OK, {"items": list_saved_items()})
+
+    def handle_voice_previews_request(self):
+        try:
+            preview_urls = build_voice_preview_urls()
+        except RuntimeError as exc:
+            self.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            return
+
+        self.respond_json(
+            HTTPStatus.OK,
+            {
+                "preview_text_template": VOICE_PREVIEW_TEMPLATE,
+                "preview_urls": preview_urls,
+            },
+        )
 
     def handle_text_create_request(self):
         payload, parse_error = self.read_json_body()

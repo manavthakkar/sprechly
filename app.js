@@ -42,6 +42,7 @@ const state = {
   statusRecording: "",
   serverStatus: null,
   audio: new Audio(),
+  previewAudio: new Audio(),
   repeatPlayback: false,
   highlightPlayback: true,
   recordingEnabled: false,
@@ -60,6 +61,9 @@ const state = {
   audioContext: null,
   isPlayingSessionRecording: false,
   audioCleanup: null,
+  voicePreviewUrls: {},
+  voicePreviewPromise: null,
+  voicePreviewRequestId: 0,
 };
 
 function currentLines() {
@@ -126,6 +130,12 @@ function clearAudioListeners() {
   const cleanup = state.audioCleanup;
   state.audioCleanup = null;
   cleanup();
+}
+
+function stopVoicePreview() {
+  state.voicePreviewRequestId += 1;
+  state.previewAudio.pause();
+  state.previewAudio.currentTime = 0;
 }
 
 function clearSessionPlaybackTimer() {
@@ -315,6 +325,7 @@ function stopEverything() {
   state.paused = true;
   clearTurnProgress();
   clearRepeatWindowWait();
+  stopVoicePreview();
   stopAudioPlayback();
   stopTurnRecording({ persist: false });
 }
@@ -438,6 +449,63 @@ async function fetchJson(path, payload = null, method = "GET") {
     throw new Error(body.error || "Request failed.");
   }
   return body;
+}
+
+async function loadVoicePreviews({ silent = false } = {}) {
+  if (state.voicePreviewPromise) {
+    return state.voicePreviewPromise;
+  }
+
+  state.voicePreviewPromise = fetchJson("/api/voice-previews")
+    .then((payload) => {
+      state.voicePreviewUrls = payload.preview_urls || {};
+      return state.voicePreviewUrls;
+    })
+    .catch((error) => {
+      state.voicePreviewPromise = null;
+      if (!silent) {
+        throw error;
+      }
+      return {};
+    });
+
+  return state.voicePreviewPromise;
+}
+
+async function playVoicePreview(voice) {
+  const selectedVoice = String(voice || "").trim().toLowerCase();
+  if (!selectedVoice) {
+    return;
+  }
+
+  const requestId = ++state.voicePreviewRequestId;
+
+  try {
+    const previewUrls = Object.keys(state.voicePreviewUrls).length
+      ? state.voicePreviewUrls
+      : await loadVoicePreviews();
+    if (requestId !== state.voicePreviewRequestId) {
+      return;
+    }
+
+    const previewUrl = previewUrls[selectedVoice];
+    if (!previewUrl) {
+      return;
+    }
+
+    state.previewAudio.pause();
+    state.previewAudio.currentTime = 0;
+    state.previewAudio.src = previewUrl;
+    state.previewAudio.load();
+    state.previewAudio.defaultPlaybackRate = 1;
+    state.previewAudio.playbackRate = 1;
+    await state.previewAudio.play();
+  } catch (error) {
+    if (requestId !== state.voicePreviewRequestId) {
+      return;
+    }
+    setSourceStatus(error?.message || String(error));
+  }
 }
 
 async function ensureMicStream() {
@@ -900,6 +968,7 @@ function repeatSecondsForLine(line) {
 }
 
 function playLineAudio(line) {
+  stopVoicePreview();
   stopAudioPlayback();
   const playbackRate = Number(rateInput.value) || 1;
   const wordSpans = state.highlightPlayback
@@ -1005,6 +1074,7 @@ async function playSessionRecording() {
     return;
   }
 
+  stopVoicePreview();
   await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
   focusLine(state.sessionRecordingSegments[0].lineIndex);
   setPhase("Playing your recording", "The highlight follows your stitched session audio.");
@@ -1253,6 +1323,9 @@ async function handleNextAction() {
 
 saveTextButton.addEventListener("click", createFromText);
 savedSelect.addEventListener("change", openSavedItem);
+voiceSelect.addEventListener("change", async () => {
+  await playVoicePreview(voiceSelect.value);
+});
 
 previousButton.addEventListener("click", handlePreviousAction);
 
@@ -1346,6 +1419,7 @@ window.addEventListener("keydown", async (event) => {
 
 window.addEventListener("beforeunload", () => {
   stopEverything();
+  stopVoicePreview();
   revokeSessionRecordingUrl();
   releaseMicStream();
 });
@@ -1361,6 +1435,9 @@ async function init() {
   setPhase("Idle");
   renderTranscript();
   await loadServerStatus();
+  if (state.serverStatus?.api_key_present) {
+    void loadVoicePreviews({ silent: true });
+  }
   await refreshLibrary();
   saveTextButton.disabled = !state.serverStatus?.api_key_present;
 }
