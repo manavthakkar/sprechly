@@ -11,6 +11,7 @@ const pauseValue = document.querySelector("#pauseValue");
 const repeatToggleButton = document.querySelector("#repeatToggleButton");
 const highlightToggleButton = document.querySelector("#highlightToggleButton");
 const recordingToggleButton = document.querySelector("#recordingToggleButton");
+const autoplayToggleButton = document.querySelector("#autoplayToggleButton");
 const previousButton = document.querySelector("#previousButton");
 const restartButton = document.querySelector("#restartButton");
 const playPauseButton = document.querySelector("#playPauseButton");
@@ -47,6 +48,7 @@ const state = {
   repeatPlayback: false,
   highlightPlayback: true,
   recordingEnabled: false,
+  autoplayEnabled: false,
   highlightTimer: null,
   sessionPlaybackTimer: null,
   repeatWindowTimer: null,
@@ -388,6 +390,7 @@ function updateSliderLabels() {
   repeatToggleButton.textContent = state.repeatPlayback ? "On" : "Off";
   highlightToggleButton.textContent = state.highlightPlayback ? "On" : "Off";
   recordingToggleButton.textContent = state.recordingEnabled ? "On" : "Off";
+  autoplayToggleButton.textContent = state.autoplayEnabled ? "On" : "Off";
 }
 
 function updateTransportControls() {
@@ -1032,6 +1035,21 @@ function repeatSecondsForLine(line) {
   return Math.max(2, Math.min(14, Math.round(baseline * allowance)));
 }
 
+async function runRepeatWindowForLine(index, line, loopId, phaseText, { recordTurn = true } = {}) {
+  const pauseSeconds = repeatSecondsForLine(line);
+  setPhase(phaseText);
+  if (recordTurn) {
+    await startTurnRecording(index);
+  }
+  startTurnProgress(pauseSeconds, loopId);
+  await waitForRepeatWindow(pauseSeconds);
+  clearTurnProgress();
+  if (recordTurn) {
+    await stopTurnRecording();
+  }
+  return loopId === state.activeLoopId && !state.paused;
+}
+
 function playLineAudio(line) {
   stopVoicePreview();
   stopAudioPlayback();
@@ -1283,14 +1301,7 @@ async function runLineLoop(index) {
       return;
     }
 
-    const pauseSeconds = repeatSecondsForLine(currentLine);
-    setPhase("Repeat aloud");
-    await startTurnRecording(index);
-    startTurnProgress(pauseSeconds, loopId);
-    await waitForRepeatWindow(pauseSeconds);
-    clearTurnProgress();
-    await stopTurnRecording();
-    if (loopId !== state.activeLoopId || state.paused) {
+    if (!await runRepeatWindowForLine(index, currentLine, loopId, "Repeat aloud")) {
       return;
     }
 
@@ -1300,10 +1311,19 @@ async function runLineLoop(index) {
       if (loopId !== state.activeLoopId || state.paused) {
         return;
       }
+
+      if (!await runRepeatWindowForLine(index, currentLine, loopId, "Repeat aloud again", { recordTurn: false })) {
+        return;
+      }
     }
 
     if (index === lines.length - 1) {
       await completeSession();
+      return;
+    }
+
+    if (state.autoplayEnabled) {
+      await runLineLoop(index + 1);
       return;
     }
 
@@ -1552,6 +1572,10 @@ highlightToggleButton.addEventListener("click", () => {
 });
 recordingToggleButton.addEventListener("click", async () => {
   await setRecordingEnabled(!state.recordingEnabled);
+});
+autoplayToggleButton.addEventListener("click", () => {
+  state.autoplayEnabled = !state.autoplayEnabled;
+  updateSliderLabels();
 });
 
 window.addEventListener("keydown", async (event) => {
