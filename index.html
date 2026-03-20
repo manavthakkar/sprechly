@@ -172,20 +172,36 @@
               </div>
 
               <div class="control-grid">
-                <label class="control-card slider-card">
+                <label class="control-card slider-card" title="Adjust playback speed for sentence audio.">
                   <span>Playback</span>
-                  <input id="rateInput" type="range" min="0.8" max="2.0" step="0.05" value="1.0" />
+                  <input
+                    id="rateInput"
+                    type="range"
+                    min="0.8"
+                    max="2.0"
+                    step="0.05"
+                    value="1.0"
+                    title="Adjust playback speed for sentence audio."
+                  />
                   <strong id="rateValue">1.00x</strong>
                 </label>
 
-                <label class="control-card slider-card">
+                <label class="control-card slider-card" title="Adjust how much time you get to repeat aloud.">
                   <span>Speaking Time</span>
-                  <input id="pauseInput" type="range" min="0.5" max="1.5" step="0.1" value="1.0" />
+                  <input
+                    id="pauseInput"
+                    type="range"
+                    min="0.5"
+                    max="1.5"
+                    step="0.1"
+                    value="1.0"
+                    title="Adjust how much time you get to repeat aloud."
+                  />
                   <strong id="pauseValue">1.0x</strong>
                 </label>
 
                 <div class="control-card toggle-card">
-                  <span>Replay Audio</span>
+                  <span>Play Twice</span>
                   <button id="repeatToggleButton" type="button">Off</button>
                 </div>
 

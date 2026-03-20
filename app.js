@@ -391,6 +391,22 @@ function updateSliderLabels() {
   highlightToggleButton.textContent = state.highlightPlayback ? "On" : "Off";
   recordingToggleButton.textContent = state.recordingEnabled ? "On" : "Off";
   autoplayToggleButton.textContent = state.autoplayEnabled ? "On" : "Off";
+
+  repeatToggleButton.title = "Play each sentence twice.";
+  repeatToggleButton.setAttribute("aria-label", "Play Twice");
+  repeatToggleButton.setAttribute("aria-pressed", state.repeatPlayback ? "true" : "false");
+
+  highlightToggleButton.title = "Highlight words during playback.";
+  highlightToggleButton.setAttribute("aria-label", "Word Highlight");
+  highlightToggleButton.setAttribute("aria-pressed", state.highlightPlayback ? "true" : "false");
+
+  recordingToggleButton.title = "Record your first repeat pass.";
+  recordingToggleButton.setAttribute("aria-label", "Recording");
+  recordingToggleButton.setAttribute("aria-pressed", state.recordingEnabled ? "true" : "false");
+
+  autoplayToggleButton.title = "Advance to the next sentence automatically.";
+  autoplayToggleButton.setAttribute("aria-label", "Autoplay");
+  autoplayToggleButton.setAttribute("aria-pressed", state.autoplayEnabled ? "true" : "false");
 }
 
 function updateTransportControls() {
