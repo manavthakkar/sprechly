@@ -611,6 +611,12 @@ function updateSliderLabels() {
   autoplayToggleButton.setAttribute("aria-pressed", state.autoplayEnabled ? "true" : "false");
 }
 
+function updateSliderInteractivity() {
+  const slidersDisabled = state.sessionRecordingMode && state.isPlayingSessionRecording;
+  rateInput.disabled = slidersDisabled;
+  pauseInput.disabled = slidersDisabled;
+}
+
 function updateTransportControls() {
   const lines = currentLines();
   const hasLines = Boolean(lines.length);
@@ -618,6 +624,8 @@ function updateTransportControls() {
   const atStart = state.currentIndex <= 0;
   const atEnd = !hasLines || state.currentIndex >= lines.length - 1;
   const ended = state.sessionStatus === "ended";
+
+  updateSliderInteractivity();
 
   if (recordingMode) {
     const hasSegments = Boolean(state.sessionRecordingSegments.length);
