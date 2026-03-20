@@ -42,16 +42,43 @@ input {
   padding: 40px 0 56px;
 }
 
-.tab-list {
+.app-header {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+  align-items: center;
+  gap: 8px;
   padding: 8px;
   border: 1px solid var(--border);
   border-radius: 22px;
   background: rgba(255, 248, 236, 0.82);
   box-shadow: 0 18px 40px rgba(67, 49, 20, 0.08);
   backdrop-filter: blur(10px);
+}
+
+.app-brand {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  padding: 10px 18px 10px 14px;
+  border-right: 1px solid rgba(101, 73, 28, 0.14);
+}
+
+.app-brand-mark {
+  margin: 0;
+  max-width: none;
+  font-size: clamp(1.55rem, 3vw, 2.3rem);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: var(--accent-dark);
+}
+
+.tab-list {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 12px;
+  padding-left: 8px;
 }
 
 .tab-button {
@@ -734,9 +761,23 @@ button.primary {
     padding-top: 20px;
   }
 
+  .app-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .app-brand {
+    justify-content: center;
+    padding: 10px 14px 12px;
+    border-right: 0;
+    border-bottom: 1px solid rgba(101, 73, 28, 0.14);
+  }
+
   .tab-list {
     gap: 10px;
     padding: 6px;
+    padding-left: 0;
   }
 
   .tab-button {

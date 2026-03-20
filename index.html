@@ -3,43 +3,44 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Sprechly | Saved German Shadowing</title>
+    <title>Sprechly | The Speaking App</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <main class="app-shell">
-      <div class="tab-list" role="tablist" aria-label="Main sections">
-        <button
-          id="setupTabButton"
-          class="tab-button active"
-          type="button"
-          role="tab"
-          aria-selected="true"
-          aria-controls="setupTabPanel"
-          tabindex="0"
-        >
-          Setup
-        </button>
-        <button
-          id="practiceTabButton"
-          class="tab-button"
-          type="button"
-          role="tab"
-          aria-selected="false"
-          aria-controls="practiceTabPanel"
-          tabindex="-1"
-          disabled
-        >
-          Practice
-        </button>
-      </div>
+      <header class="app-header">
+        <div class="app-brand" aria-label="Sprechly">
+          <h1 class="app-brand-mark">Sprechly</h1>
+        </div>
+
+        <div class="tab-list" role="tablist" aria-label="Main sections">
+          <button
+            id="setupTabButton"
+            class="tab-button active"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="setupTabPanel"
+            tabindex="0"
+          >
+            Texts
+          </button>
+          <button
+            id="practiceTabButton"
+            class="tab-button"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="practiceTabPanel"
+            tabindex="-1"
+            disabled
+          >
+            Practice
+          </button>
+        </div>
+      </header>
 
       <section id="setupTabPanel" class="tab-panel" role="tabpanel" aria-labelledby="setupTabButton">
-        <section class="hero">
-          <h1>Sprechly</h1>
-          <p class="lede">Listen, Repeat, Improve.</p>
-        </section>
-
         <details class="panel input-panel">
           <summary class="panel-summary">Create a new practice text</summary>
           <div class="panel-body">
