@@ -599,6 +599,10 @@ button.primary {
   width: 100%;
 }
 
+.control-panel.session-ended .toggle-card {
+  display: none;
+}
+
 .transport-bar {
   display: flex;
   align-items: center;
@@ -664,6 +668,22 @@ button.primary {
   margin: 8px 0 0;
   color: var(--muted);
   line-height: 1.45;
+  white-space: pre-line;
+}
+
+.session-recording-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.session-recording-actions button {
+  width: 100%;
+}
+
+.session-recording-actions button:first-child {
+  grid-column: 1 / -1;
 }
 
 @media (min-width: 721px) {
@@ -834,6 +854,14 @@ button.primary {
 
   .controls {
     flex-direction: column;
+  }
+
+  .session-recording-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .session-recording-actions button:first-child {
+    grid-column: auto;
   }
 
   button {

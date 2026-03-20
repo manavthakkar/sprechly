@@ -32,6 +32,7 @@ const progressPill = document.querySelector("#progressPill");
 const sourceStatus = document.querySelector("#sourceStatus");
 const practiceTitle = document.querySelector("#practiceTitle");
 const transcriptList = document.querySelector("#transcriptList");
+const controlPanel = document.querySelector(".control-panel");
 const sessionRecordingPanel = document.querySelector("#sessionRecordingPanel");
 const sessionRecordingSummary = document.querySelector("#sessionRecordingSummary");
 const playSessionRecordingButton = document.querySelector("#playSessionRecordingButton");
@@ -503,6 +504,7 @@ function updateTransportMetadata() {
 
 function setSessionStatus(status) {
   state.sessionStatus = status;
+  controlPanel.classList.toggle("session-ended", status === "ended");
   updateTransportMetadata();
   updateTransportControls();
 }
@@ -1135,7 +1137,7 @@ async function finalizeSessionRecording() {
     state.sessionRecordingUrl = URL.createObjectURL(state.sessionRecordingBlob);
     state.sessionRecordingSegments = result.segments;
     sessionRecordingSummary.textContent =
-      `Recorded ${state.recordedTurns.length} lines • Session length: ${formatDuration(result.durationSeconds)} • Save it or discard it`;
+      `Recorded ${state.recordedTurns.length} lines • Session length: ${formatDuration(result.durationSeconds)}\nSave it or discard it`;
     playSessionRecordingButton.disabled = false;
     saveSessionRecordingButton.disabled = false;
     discardSessionRecordingButton.disabled = false;
