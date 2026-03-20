@@ -649,7 +649,6 @@ function updateTransportControls() {
 function renderTranscript() {
   transcriptList.innerHTML = "";
   const lines = currentLines();
-  const visibleCount = 3;
 
   if (!lines.length) {
     const empty = document.createElement("p");
@@ -659,19 +658,72 @@ function renderTranscript() {
     return;
   }
 
-  let start = 0;
-  if (lines.length > visibleCount) {
-    if (state.currentIndex === 0) {
-      start = 0;
-    } else if (state.currentIndex >= lines.length - 1) {
-      start = lines.length - visibleCount;
-    } else {
-      start = state.currentIndex - 1;
+  const targetHeight = transcriptList.clientHeight;
+  if (targetHeight <= 0) {
+    const fallbackVisibleCount = 3;
+    let start = 0;
+    if (lines.length > fallbackVisibleCount) {
+      if (state.currentIndex === 0) {
+        start = 0;
+      } else if (state.currentIndex >= lines.length - 1) {
+        start = lines.length - fallbackVisibleCount;
+      } else {
+        start = state.currentIndex - 1;
+      }
     }
+
+    start = Math.max(0, Math.min(start, Math.max(0, lines.length - fallbackVisibleCount)));
+    renderTranscriptRange(lines, start, Math.min(lines.length, start + fallbackVisibleCount));
+    window.requestAnimationFrame(() => {
+      if (transcriptList.clientHeight > 0 && currentLines() === lines) {
+        renderTranscript();
+      }
+    });
+    return;
   }
 
-  start = Math.max(0, Math.min(start, Math.max(0, lines.length - visibleCount)));
-  const end = Math.min(lines.length, start + visibleCount);
+  let start = state.currentIndex;
+  let end = state.currentIndex + 1;
+  renderTranscriptRange(lines, start, end);
+
+  while (start > 0 || end < lines.length) {
+    const canAddPrevious = start > 0;
+    const canAddNext = end < lines.length;
+    const preferredDirections = [];
+
+    if (canAddPrevious && canAddNext) {
+      preferredDirections.push("next", "previous");
+    } else if (canAddPrevious) {
+      preferredDirections.push("previous");
+    } else if (canAddNext) {
+      preferredDirections.push("next");
+    }
+
+    let expanded = false;
+
+    for (const direction of preferredDirections) {
+      const nextStart = direction === "previous" ? start - 1 : start;
+      const nextEnd = direction === "next" ? end + 1 : end;
+      renderTranscriptRange(lines, nextStart, nextEnd);
+
+      if (transcriptContentHeight() <= targetHeight) {
+        start = nextStart;
+        end = nextEnd;
+        expanded = true;
+        break;
+      }
+    }
+
+    if (!expanded) {
+      renderTranscriptRange(lines, start, end);
+      break;
+    }
+  }
+}
+
+function renderTranscriptRange(lines, start, end) {
+  transcriptList.innerHTML = "";
+  const fragment = document.createDocumentFragment();
 
   for (let index = start; index < end; index += 1) {
     const line = lines[index];
@@ -701,8 +753,21 @@ function renderTranscript() {
 
     content.append(german, english);
     item.append(meta, content);
-    transcriptList.append(item);
+    fragment.append(item);
   }
+
+  transcriptList.append(fragment);
+}
+
+function transcriptContentHeight() {
+  const lastLine = transcriptList.lastElementChild;
+  if (!(lastLine instanceof HTMLElement)) {
+    return 0;
+  }
+
+  const listRect = transcriptList.getBoundingClientRect();
+  const lineRect = lastLine.getBoundingClientRect();
+  return Math.max(0, lineRect.bottom - listRect.top);
 }
 
 function focusLine(index, { muted = false } = {}) {
