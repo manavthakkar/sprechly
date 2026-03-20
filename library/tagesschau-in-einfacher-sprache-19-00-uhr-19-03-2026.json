@@ -1,0 +1,319 @@
+{
+  "slug": "tagesschau-in-einfacher-sprache-19-00-uhr-19-03-2026",
+  "title": "tagesschau in Einfacher Sprache 19:00 Uhr, 19.03.2026",
+  "source_type": "manual",
+  "voice": "sage",
+  "prompt": "Speak in clear, standard German with natural pronunciation. Use a slightly slower pace than normal conversation. Articulate each word distinctly so learners can repeat the sentence while shadowing. Maintain natural rhythm and intonation.",
+  "created_at": "2026-03-20T02:10:39.259717+00:00",
+  "updated_at": "2026-03-20T02:10:39.259717+00:00",
+  "line_count": 51,
+  "content": "Willkommen zur Tagesschau in einfacher Sprache.\nIch bin Susanne Holst und das sind unsere Nachrichten.\nUnd nun zur ersten Nachricht: In Washington, der Hauptstadt der USA, treffen sich zum ersten Mal die Mitglieder vom Friedensrat.\nSie sind hier auf dem Foto.\nIm Friedensrat sind mehrere Länder.\nSie wollen helfen, dass es Frieden im Gazastreifen gibt, und sie wollen Häuser und Straßen dort neu bauen, weil sie durch den Krieg zerstört wurden.\nZum Friedensrat eingeladen hat der Präsident der USA, Donald Trump.\nEr sagt: Wir wollen nicht nur im Gazastreifen helfen, sondern Frieden bei allen Kriegen auf der Welt.\nDas klingt erst mal gut.\nViele Länder machen beim Friedensrat mit, aber nicht alle.\nManche Länder sagen, es gibt schon einen ähnlichen Rat, nämlich die Vereinten Nationen.\nDort sind fast alle Länder der Welt dabei, und sie setzen sich seit vielen Jahren für Frieden ein.\nWarum will Trump jetzt einen eigenen Friedensrat?\nEr ist mit den Vereinten Nationen unzufrieden und sagt, sie seien zu langsam.\nWenn er sich kümmert, gehe alles schneller und besser.\nDeshalb trifft er sich jetzt mit den Ländern, die beim Friedensrat mitmachen, und will seinen Plan für den Gazastreifen vorstellen.\nDeutschland macht beim Friedensrat nicht mit.\nUnd nun zur nächsten Nachricht: In Großbritannien gibt es einen König.\nEr heißt König Charles III.\nDer König hat einen Bruder, Andrew.\nEr ist ein Ex-Prinz, das bedeutet, er war früher Prinz, jetzt aber nicht mehr.\nKönig Charles hat gesagt, Andrew habe große Fehler gemacht, deshalb dürfe er nicht mehr Prinz sein.\nWegen dieser Fehler hat die Polizei Andrew festgenommen.\nEs geht um den Verbrecher Jeffrey Epstein.\nEpstein hat zusammen mit anderen Männern Kinder und Frauen zum Sex gezwungen.\nVielleicht hat Andrew auch mitgemacht oder wichtige Informationen weitergegeben.\nDas hätte er nicht tun dürfen, deshalb wurde er festgenommen.\nNun zur nächsten Nachricht: Auf diesem Foto ist Yoon Suk Yeol.\nEr ist der ehemalige Präsident von Südkorea.\nEin Gericht sagt jetzt, er muss für lange Zeit ins Gefängnis.\nEs gab Streit mit Politikern anderer Parteien.\nDann hat Yoon als Präsident das Kriegsrecht verhängt.\nDas bedeutet, er konnte Soldaten einsetzen.\nSoldaten standen daraufhin vor dem Parlament.\nDas Gericht sagt, das war gegen die Verfassung.\nViele Menschen in Südkorea protestieren gegen Yoon und sagen, er sei gegen die Demokratie.\nAndere finden, er habe nichts falsch gemacht.\nDoch ein Richter hat entschieden, dass Yoon gegen die Verfassung verstoßen hat, deshalb muss er ins Gefängnis.\nDie Menschen diskutieren weiter darüber.\nNun zur nächsten Nachricht: In manchen Gebieten in Deutschland gibt es momentan viel Schnee und Eis, vor allem in der Mitte des Landes, zum Beispiel in Nordrhein-Westfalen, Hessen und Bayern.\nWegen des Schnees gibt es Probleme.\nAutos auf den Autobahnen fahren langsam, und es kommt zu Unfällen, aber niemand ist schwer verletzt.\nAm Flughafen Frankfurt am Main haben viele Flüge Verspätung, manche fallen aus.\nAuch Schulen sind betroffen, weil viele Schüler nicht zum Unterricht kommen können.\nDas waren unsere Nachrichten.\nUnd jetzt kommt das Wetter: In der Nacht wird es frostig.\nVorsicht vor glatten Straßen im Westen, in der Mitte und im Süden.\nIn der Mitte und im Osten ist es oft sonnig, sonst kann es auch regnen.\nDie Temperaturen liegen zwischen minus eins und neun Grad.\nDas war die Tagesschau in einfacher Sprache.\nTschüss und bis zum nächsten Mal.",
+  "lines": [
+    {
+      "id": 1,
+      "german": "Willkommen zur Tagesschau in einfacher Sprache.",
+      "english": "Welcome to the Tagesschau in simple language.",
+      "audio_url": "/.cache/speech/15ec1b0b3b4b82942ec8347446c3e75bc46cfdf6e1935d900f3056f06f6a8a97.mp3"
+    },
+    {
+      "id": 2,
+      "german": "Ich bin Susanne Holst und das sind unsere Nachrichten.",
+      "english": "I'm Susanne Holst, and these are our news stories.",
+      "audio_url": "/.cache/speech/db875bf7ccc389e7a30771d6741484232b777076bbeb6536b72e68ff84eafb1a.mp3"
+    },
+    {
+      "id": 3,
+      "german": "Und nun zur ersten Nachricht: In Washington, der Hauptstadt der USA, treffen sich zum ersten Mal die Mitglieder vom Friedensrat.",
+      "english": "And now to the first news item: In Washington, the capital of the USA, the members of the Peace Council are meeting for the first time.",
+      "audio_url": "/.cache/speech/4f12e95ccb3d9b5877684534541d89ec2b6534895f3ba3137054c4ddc5a920e3.mp3"
+    },
+    {
+      "id": 4,
+      "german": "Sie sind hier auf dem Foto.",
+      "english": "They are in the photo.",
+      "audio_url": "/.cache/speech/c4be8e498cc8210070df4eb8c8e19ba968cec46de6104365d739531b38e647a1.mp3"
+    },
+    {
+      "id": 5,
+      "german": "Im Friedensrat sind mehrere Länder.",
+      "english": "Several countries are on the Peace Council.",
+      "audio_url": "/.cache/speech/7807bb7766ac861f80c9bd71cec8fba74a387df4edad11b6951442d8fac4444f.mp3"
+    },
+    {
+      "id": 6,
+      "german": "Sie wollen helfen, dass es Frieden im Gazastreifen gibt, und sie wollen Häuser und Straßen dort neu bauen, weil sie durch den Krieg zerstört wurden.",
+      "english": "They want to help bring peace to the Gaza Strip, and they want to rebuild houses and roads there because they were destroyed by the war.",
+      "audio_url": "/.cache/speech/ca44e832064c2bea6094c3a02d2278e578881c7ed31d1551e3db324bc35f0477.mp3"
+    },
+    {
+      "id": 7,
+      "german": "Zum Friedensrat eingeladen hat der Präsident der USA, Donald Trump.",
+      "english": "The U.S. president, Donald Trump, invited the Peace Council.",
+      "audio_url": "/.cache/speech/dd7b792ddb2c132671b23fd9b5e0b8f8e1916b387c4ec0230c371ba37fbcff76.mp3"
+    },
+    {
+      "id": 8,
+      "german": "Er sagt: Wir wollen nicht nur im Gazastreifen helfen, sondern Frieden bei allen Kriegen auf der Welt.",
+      "english": "He says: We don't want to help only in the Gaza Strip, but to bring peace to wars around the world.",
+      "audio_url": "/.cache/speech/48ca67ba21402492c7eb32e77fec893630a234c01add291a83be3f6379b0a3c6.mp3"
+    },
+    {
+      "id": 9,
+      "german": "Das klingt erst mal gut.",
+      "english": "That sounds good at first.",
+      "audio_url": "/.cache/speech/2a1b1a2ed6b6d8f81f98f7ed3907bc3633938669e7bee82f0a045700c65701cf.mp3"
+    },
+    {
+      "id": 10,
+      "german": "Viele Länder machen beim Friedensrat mit, aber nicht alle.",
+      "english": "Many countries participate in the Peace Council, but not all.",
+      "audio_url": "/.cache/speech/c83397cfffb8e722cacb693f5ed3dff4d05e2a3fd4c031e1f53d261b2fc3d923.mp3"
+    },
+    {
+      "id": 11,
+      "german": "Manche Länder sagen, es gibt schon einen ähnlichen Rat, nämlich die Vereinten Nationen.",
+      "english": "Some countries say there is already a similar council, namely the United Nations.",
+      "audio_url": "/.cache/speech/477a5d86b3b0905cbe771a7f2e89a978a01895b0566071903ce850d8234643ec.mp3"
+    },
+    {
+      "id": 12,
+      "german": "Dort sind fast alle Länder der Welt dabei, und sie setzen sich seit vielen Jahren für Frieden ein.",
+      "english": "There, nearly all the countries in the world participate, and they have been working for peace for many years.",
+      "audio_url": "/.cache/speech/558a595a0274959311d354475a8d8e9867b2323fd2b0dc023d24102cea69fa88.mp3"
+    },
+    {
+      "id": 13,
+      "german": "Warum will Trump jetzt einen eigenen Friedensrat?",
+      "english": "Why does Trump want his own Peace Council now?",
+      "audio_url": "/.cache/speech/246ed22f9f4280c0e841421f056256799f2cb476ffef330d09d7b3779a450344.mp3"
+    },
+    {
+      "id": 14,
+      "german": "Er ist mit den Vereinten Nationen unzufrieden und sagt, sie seien zu langsam.",
+      "english": "He is dissatisfied with the United Nations and says they are too slow.",
+      "audio_url": "/.cache/speech/bdb62c4a1676603fa4a6530bdf12f3771c297f8f7c6caf1a14be9d01efa5ddb8.mp3"
+    },
+    {
+      "id": 15,
+      "german": "Wenn er sich kümmert, gehe alles schneller und besser.",
+      "english": "If he handles it, things will go faster and better.",
+      "audio_url": "/.cache/speech/aa26638b0fd9a19a03b4f2b5f77065e7b9db975636c9106c4291220d66d40491.mp3"
+    },
+    {
+      "id": 16,
+      "german": "Deshalb trifft er sich jetzt mit den Ländern, die beim Friedensrat mitmachen, und will seinen Plan für den Gazastreifen vorstellen.",
+      "english": "That's why he is meeting now with the countries that participate in the Peace Council, and he wants to present his plan for the Gaza Strip.",
+      "audio_url": "/.cache/speech/bb77d3d591ed6afb940e34c1711e4e5462df9efe385d0c93782b375962e57b47.mp3"
+    },
+    {
+      "id": 17,
+      "german": "Deutschland macht beim Friedensrat nicht mit.",
+      "english": "Germany is not taking part in the Peace Council.",
+      "audio_url": "/.cache/speech/bc89e348a11d4f4070b7020f45dce6bd6a2636b1df6dbc4bcb89d36564d8b59d.mp3"
+    },
+    {
+      "id": 18,
+      "german": "Und nun zur nächsten Nachricht: In Großbritannien gibt es einen König.",
+      "english": "And now to the next news item: There is a king in the United Kingdom.",
+      "audio_url": "/.cache/speech/c462bb8ea3c3f8269b1180dc767e2460650a1323c34394a9cc2c7a91f9a228c0.mp3"
+    },
+    {
+      "id": 19,
+      "german": "Er heißt König Charles III.",
+      "english": "His name is King Charles III.",
+      "audio_url": "/.cache/speech/7a9f1b0ee35df6b57e903b96aea46cd4ce29e26be0c2f4848626f834d6ee410a.mp3"
+    },
+    {
+      "id": 20,
+      "german": "Der König hat einen Bruder, Andrew.",
+      "english": "The king has a brother named Andrew.",
+      "audio_url": "/.cache/speech/0bfd66a7ba60cc622bcc6a0de6d5788de8cbc86fd7368cc798a1f515e7dbcff9.mp3"
+    },
+    {
+      "id": 21,
+      "german": "Er ist ein Ex-Prinz, das bedeutet, er war früher Prinz, jetzt aber nicht mehr.",
+      "english": "He is an ex-prince, meaning he used to be a prince, but not anymore.",
+      "audio_url": "/.cache/speech/0d4f63c8cb37ea8c80ea5701393fc8325979b6a53dac5ff09190b9d9a0cab18b.mp3"
+    },
+    {
+      "id": 22,
+      "german": "König Charles hat gesagt, Andrew habe große Fehler gemacht, deshalb dürfe er nicht mehr Prinz sein.",
+      "english": "King Charles has said that Andrew made big mistakes, so he should not be prince anymore.",
+      "audio_url": "/.cache/speech/ea2d9086e8c84dde4c4ecd79cd8d346c1d9cc57df6a18f7dc72c5ce4d4ac6a38.mp3"
+    },
+    {
+      "id": 23,
+      "german": "Wegen dieser Fehler hat die Polizei Andrew festgenommen.",
+      "english": "Because of these mistakes, the police arrested Andrew.",
+      "audio_url": "/.cache/speech/7c760861d3413342bfcf507439c818a0f07c94c8d1f2f82f1e22a5fc6f4e2fd7.mp3"
+    },
+    {
+      "id": 24,
+      "german": "Es geht um den Verbrecher Jeffrey Epstein.",
+      "english": "It is about the criminal Jeffrey Epstein.",
+      "audio_url": "/.cache/speech/a4b06f3d56cb3d03da34bc8be19f6df7cf26837fa3c1f13f5bece93d07e2bb27.mp3"
+    },
+    {
+      "id": 25,
+      "german": "Epstein hat zusammen mit anderen Männern Kinder und Frauen zum Sex gezwungen.",
+      "english": "Epstein, together with other men, forced children and women to have sex.",
+      "audio_url": "/.cache/speech/4b1dd70f149485c0615749bf78ed06dab76d82a803911e742130b71edf4cf6dc.mp3"
+    },
+    {
+      "id": 26,
+      "german": "Vielleicht hat Andrew auch mitgemacht oder wichtige Informationen weitergegeben.",
+      "english": "Perhaps Andrew also took part or passed along important information.",
+      "audio_url": "/.cache/speech/173ac1f0531462582dfa468507edc71b774cad99683893c9cfdf8ed1cc2cf1e7.mp3"
+    },
+    {
+      "id": 27,
+      "german": "Das hätte er nicht tun dürfen, deshalb wurde er festgenommen.",
+      "english": "He should not have done that, so he was arrested.",
+      "audio_url": "/.cache/speech/e8a70a00bbadd5ab9e2d01d1f091ee751daa1b1ea47ffa8f52874e12ba177087.mp3"
+    },
+    {
+      "id": 28,
+      "german": "Nun zur nächsten Nachricht: Auf diesem Foto ist Yoon Suk Yeol.",
+      "english": "Now to the next news item: Yoon Suk Yeol is in this photo.",
+      "audio_url": "/.cache/speech/e1e652cd435d31387d599eab825a8b6c0a6b842e0d68d25eaa3d51a95fc9c329.mp3"
+    },
+    {
+      "id": 29,
+      "german": "Er ist der ehemalige Präsident von Südkorea.",
+      "english": "He is the former president of South Korea.",
+      "audio_url": "/.cache/speech/16f7bb786a62ff5f66f1483dc2f0b4b044f233fa70a580cf38cdae28c5b96f41.mp3"
+    },
+    {
+      "id": 30,
+      "german": "Ein Gericht sagt jetzt, er muss für lange Zeit ins Gefängnis.",
+      "english": "A court now says he must serve a long prison sentence.",
+      "audio_url": "/.cache/speech/fc22eba15577d4f72c1fe5c53f48c657f272eda276a6c87f2831a6119b1c1dc3.mp3"
+    },
+    {
+      "id": 31,
+      "german": "Es gab Streit mit Politikern anderer Parteien.",
+      "english": "There was a dispute with politicians from other parties.",
+      "audio_url": "/.cache/speech/3d287310f51d2747f8fedb843df640a63b4aad84d7ccafeb5146dfe61058112e.mp3"
+    },
+    {
+      "id": 32,
+      "german": "Dann hat Yoon als Präsident das Kriegsrecht verhängt.",
+      "english": "Then Yoon, as president, declared martial law.",
+      "audio_url": "/.cache/speech/e4fd171df67782c0960dac26317ed81c2634f7a5c271a41a41002ef12dd039a7.mp3"
+    },
+    {
+      "id": 33,
+      "german": "Das bedeutet, er konnte Soldaten einsetzen.",
+      "english": "That means he could deploy soldiers.",
+      "audio_url": "/.cache/speech/27fe01c152d11f97d6d9ca1f9abedd6f37876b103f45d212d74763ff444ea5b8.mp3"
+    },
+    {
+      "id": 34,
+      "german": "Soldaten standen daraufhin vor dem Parlament.",
+      "english": "Soldiers then stood in front of Parliament.",
+      "audio_url": "/.cache/speech/de4c555afbafa843a7e4dcab8c9d4a0251c64faf35ee7c652d91b7b2f154458c.mp3"
+    },
+    {
+      "id": 35,
+      "german": "Das Gericht sagt, das war gegen die Verfassung.",
+      "english": "The court says that was against the constitution.",
+      "audio_url": "/.cache/speech/46fe95df563baffabac20e70966f92b68e5c296628d5658a6a9abfe522fc73af.mp3"
+    },
+    {
+      "id": 36,
+      "german": "Viele Menschen in Südkorea protestieren gegen Yoon und sagen, er sei gegen die Demokratie.",
+      "english": "Many people in South Korea protest against Yoon and say he is against democracy.",
+      "audio_url": "/.cache/speech/682c5656a4a4803f04c2c4a5fdaebe3a01dee03531477aee6ae24a03811d0d21.mp3"
+    },
+    {
+      "id": 37,
+      "german": "Andere finden, er habe nichts falsch gemacht.",
+      "english": "Others think he did nothing wrong.",
+      "audio_url": "/.cache/speech/92ced2d5b4b9126735c1c4b1e671f8f0c2bdeeb945403029d676746e1f89fc4a.mp3"
+    },
+    {
+      "id": 38,
+      "german": "Doch ein Richter hat entschieden, dass Yoon gegen die Verfassung verstoßen hat, deshalb muss er ins Gefängnis.",
+      "english": "But a judge has ruled that Yoon violated the constitution, so he must go to prison.",
+      "audio_url": "/.cache/speech/0355969f4ca6e1d38cb2c37e9c916d38707ab0a01d1d4a0d5dfdccc9ff18ee58.mp3"
+    },
+    {
+      "id": 39,
+      "german": "Die Menschen diskutieren weiter darüber.",
+      "english": "People continue to discuss it.",
+      "audio_url": "/.cache/speech/9f76c4059823acce267f990dcfd35f52667ebc10bf9b6274154b4cada7e59c10.mp3"
+    },
+    {
+      "id": 40,
+      "german": "Nun zur nächsten Nachricht: In manchen Gebieten in Deutschland gibt es momentan viel Schnee und Eis, vor allem in der Mitte des Landes, zum Beispiel in Nordrhein-Westfalen, Hessen und Bayern.",
+      "english": "Now to the next news item: In some areas in Germany there is a lot of snow and ice at the moment, especially in the middle of the country, for example in North Rhine-Westphalia, Hesse and Bavaria.",
+      "audio_url": "/.cache/speech/f721c9b26bd6ceef6dbff9d984944093d3f163e8a80df97394deeaabfad94e43.mp3"
+    },
+    {
+      "id": 41,
+      "german": "Wegen des Schnees gibt es Probleme.",
+      "english": "Because of the snow, there are problems.",
+      "audio_url": "/.cache/speech/e2c0ce500f30d2a7be77930fecbdc41d18e7f5c37a9a2374f470d3088b5546b8.mp3"
+    },
+    {
+      "id": 42,
+      "german": "Autos auf den Autobahnen fahren langsam, und es kommt zu Unfällen, aber niemand ist schwer verletzt.",
+      "english": "Cars on the highways drive slowly, and there are accidents, but no one is seriously injured.",
+      "audio_url": "/.cache/speech/1df5627c608b0dae5f8db520768f0e1f88d279d5fb4bbf7ba29e0f01ae0c1b55.mp3"
+    },
+    {
+      "id": 43,
+      "german": "Am Flughafen Frankfurt am Main haben viele Flüge Verspätung, manche fallen aus.",
+      "english": "At Frankfurt Airport, many flights are delayed, some are cancelled.",
+      "audio_url": "/.cache/speech/d2cf762ba56b692056e484369bdce2e339c394df214b37a2e549cd13c0b88b2e.mp3"
+    },
+    {
+      "id": 44,
+      "german": "Auch Schulen sind betroffen, weil viele Schüler nicht zum Unterricht kommen können.",
+      "english": "Schools are also affected because many students cannot attend class.",
+      "audio_url": "/.cache/speech/3f03ed77e97f9d729a73ab2b38322d337f5f7f971914fee342d7ea17b7e4e951.mp3"
+    },
+    {
+      "id": 45,
+      "german": "Das waren unsere Nachrichten.",
+      "english": "That was our news.",
+      "audio_url": "/.cache/speech/23a3534898255328e197cec9fa87ed544914e4f645641977d21b510fc3a58359.mp3"
+    },
+    {
+      "id": 46,
+      "german": "Und jetzt kommt das Wetter: In der Nacht wird es frostig.",
+      "english": "And now for the weather: It will be frosty at night.",
+      "audio_url": "/.cache/speech/3601c6bf3491a130420cf58d4e41189fd64b23cbc5af06efee6692ff72bebcd3.mp3"
+    },
+    {
+      "id": 47,
+      "german": "Vorsicht vor glatten Straßen im Westen, in der Mitte und im Süden.",
+      "english": "Watch out for icy roads in the west, the central region, and the south.",
+      "audio_url": "/.cache/speech/a36a2a8bac60698f0ac9eefc3962686d5167aad94b9bed1544fe8c9df56ad4ae.mp3"
+    },
+    {
+      "id": 48,
+      "german": "In der Mitte und im Osten ist es oft sonnig, sonst kann es auch regnen.",
+      "english": "In the middle and in the east it is often sunny; otherwise it may rain.",
+      "audio_url": "/.cache/speech/f6e78266d6d87e8d44826bc5afee14d0d47d33c8da9b9c519ef23fa13e02d6db.mp3"
+    },
+    {
+      "id": 49,
+      "german": "Die Temperaturen liegen zwischen minus eins und neun Grad.",
+      "english": "The temperatures are between minus one and nine degrees.",
+      "audio_url": "/.cache/speech/b92501710ab00bcb486c4edf5543cc1c2229b9d0ac7e082e4a2f65758dbdccb3.mp3"
+    },
+    {
+      "id": 50,
+      "german": "Das war die Tagesschau in einfacher Sprache.",
+      "english": "That was the Tagesschau in simple language.",
+      "audio_url": "/.cache/speech/31f9a7ee37b6b8d406a375f432a68557400b3c584b936c09277e36609af10660.mp3"
+    },
+    {
+      "id": 51,
+      "german": "Tschüss und bis zum nächsten Mal.",
+      "english": "Bye, and see you next time.",
+      "audio_url": "/.cache/speech/8d8d8ee75a802ad9464883d044e4b6cfaf36be64e31b6982f4bdee376b64f2b0.mp3"
+    }
+  ]
+}
