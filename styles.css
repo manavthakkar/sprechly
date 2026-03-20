@@ -19,12 +19,13 @@
 
 body {
   margin: 0;
-  min-height: 100vh;
+  min-height: 100dvh;
   font-family: Georgia, "Times New Roman", serif;
   color: var(--text);
   background:
     radial-gradient(circle at top left, rgba(255, 255, 255, 0.9), transparent 34%),
     linear-gradient(145deg, var(--bg), var(--bg-accent));
+  overflow-x: hidden;
 }
 
 button,
@@ -37,17 +38,96 @@ input {
 .app-shell {
   width: min(980px, calc(100vw - 32px));
   margin: 0 auto;
+  min-height: 100dvh;
   padding: 40px 0 56px;
+}
+
+.tab-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: rgba(255, 248, 236, 0.82);
+  box-shadow: 0 18px 40px rgba(67, 49, 20, 0.08);
+  backdrop-filter: blur(10px);
+}
+
+.tab-button {
+  flex: 1 1 180px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.92rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tab-button:hover:not(:disabled) {
+  background: rgba(255, 240, 218, 0.86);
+}
+
+.tab-button.active {
+  border-color: rgba(178, 74, 30, 0.12);
+  background: linear-gradient(145deg, rgba(255, 251, 245, 0.98), rgba(248, 232, 208, 0.92));
+  color: var(--accent-dark);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.62);
+}
+
+.tab-button:focus-visible {
+  outline: 2px solid rgba(178, 74, 30, 0.35);
+  outline-offset: 2px;
+}
+
+.tab-button:disabled {
+  border-color: transparent;
+  background: rgba(244, 235, 219, 0.54);
+  color: rgba(106, 90, 68, 0.7);
+}
+
+.tab-panel {
+  margin-top: 20px;
+}
+
+.tab-panel[hidden] {
+  display: none;
+}
+
+.practice-tab-panel {
+  min-height: 0;
+}
+
+.practice-panel {
+  margin-bottom: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .practice-layout {
   display: flex;
   flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .practice-reading-column,
 .practice-controls-column {
   min-width: 0;
+  min-height: 0;
+}
+
+.practice-reading-column {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.practice-controls-column {
+  overflow: auto;
 }
 
 .hero {
@@ -290,14 +370,17 @@ button.primary {
   padding: 22px 24px;
   border-radius: 20px;
   border: 1px solid rgba(120, 82, 25, 0.12);
+  overflow: hidden;
 }
 
 .sentence-card {
-  min-height: 110px;
+  min-height: 0;
+  height: clamp(132px, 18vh, 220px);
   background:
     linear-gradient(180deg, rgba(255, 248, 236, 0.98), rgba(250, 236, 208, 0.96));
   font-size: clamp(1.35rem, 2.6vw, 2rem);
   line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .sentence-word {
@@ -317,10 +400,13 @@ button.primary {
 }
 
 .translation-card {
+  min-height: 0;
+  height: clamp(84px, 11vh, 132px);
   background: rgba(255, 255, 255, 0.62);
   color: var(--muted);
   font-size: 1.14rem;
   line-height: 1.5;
+  overflow: auto;
 }
 
 .sentence-card.muted,
@@ -355,11 +441,16 @@ button.primary {
 }
 
 .transcript-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
   margin-top: 16px;
   padding: 16px;
   border-radius: 18px;
   border: 1px solid rgba(120, 82, 25, 0.12);
   background: rgba(255, 248, 236, 0.78);
+  overflow: hidden;
 }
 
 .transcript-header {
@@ -369,9 +460,11 @@ button.primary {
 
 .transcript-list {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 10px;
-  max-height: 280px;
+  min-height: 0;
+  max-height: none;
   overflow-y: auto;
   padding-right: 6px;
 }
@@ -428,11 +521,16 @@ button.primary {
 
 .control-panel {
   margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
   padding: 18px;
   border-radius: 22px;
   border: 1px solid rgba(178, 74, 30, 0.18);
   background:
     linear-gradient(145deg, rgba(255, 244, 224, 0.98), rgba(248, 231, 203, 0.9));
+  overflow: auto;
 }
 
 .control-panel-header {
@@ -550,7 +648,7 @@ button.primary {
     display: grid;
     grid-template-columns: minmax(0, 920px) 360px;
     gap: 28px;
-    align-items: start;
+    align-items: stretch;
     justify-content: space-between;
   }
 
@@ -559,7 +657,7 @@ button.primary {
   }
 
   .practice-controls-column {
-    align-self: start;
+    align-self: stretch;
   }
 
   .control-panel {
@@ -636,6 +734,24 @@ button.primary {
     padding-top: 20px;
   }
 
+  .tab-list {
+    gap: 10px;
+    padding: 6px;
+  }
+
+  .tab-button {
+    width: auto;
+    flex-basis: calc(50% - 5px);
+  }
+
+  .practice-panel {
+    overflow: auto;
+  }
+
+  .practice-layout {
+    overflow: visible;
+  }
+
   .panel {
     padding: 18px;
   }
@@ -681,6 +797,10 @@ button.primary {
 
   button {
     width: 100%;
+  }
+
+  .tab-button {
+    width: auto;
   }
 
   .transport-button {

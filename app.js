@@ -1,4 +1,10 @@
 const titleInput = document.querySelector("#titleInput");
+const appShell = document.querySelector(".app-shell");
+const setupTabButton = document.querySelector("#setupTabButton");
+const practiceTabButton = document.querySelector("#practiceTabButton");
+const setupTabPanel = document.querySelector("#setupTabPanel");
+const practiceTabPanel = document.querySelector("#practiceTabPanel");
+const practicePanel = document.querySelector(".practice-panel");
 const voiceSelect = document.querySelector("#voiceSelect");
 const promptInput = document.querySelector("#promptInput");
 const textInput = document.querySelector("#textInput");
@@ -32,7 +38,13 @@ const playSessionRecordingButton = document.querySelector("#playSessionRecording
 const saveSessionRecordingButton = document.querySelector("#saveSessionRecordingButton");
 const discardSessionRecordingButton = document.querySelector("#discardSessionRecordingButton");
 
+const MIN_SENTENCE_FONT_SIZE_PX = 16;
+const TEXT_FIT_TOLERANCE_PX = 1;
+
+let practiceLayoutFrame = null;
+
 const state = {
+  activeTab: "setup",
   currentItem: null,
   currentIndex: 0,
   paused: false,
@@ -73,6 +85,193 @@ const state = {
 
 function currentLines() {
   return state.currentItem?.lines || [];
+}
+
+function practiceTabIsEnabled() {
+  return Boolean(state.currentItem);
+}
+
+function practiceTabIsVisible() {
+  return state.activeTab === "practice" && !practiceTabPanel.hidden;
+}
+
+function activeTabButton() {
+  return state.activeTab === "practice" ? practiceTabButton : setupTabButton;
+}
+
+function syncTabUi() {
+  if (!practiceTabIsEnabled() && state.activeTab === "practice") {
+    state.activeTab = "setup";
+  }
+
+  const tabs = [
+    { name: "setup", button: setupTabButton, panel: setupTabPanel },
+    { name: "practice", button: practiceTabButton, panel: practiceTabPanel },
+  ];
+
+  practiceTabButton.disabled = !practiceTabIsEnabled();
+
+  for (const tab of tabs) {
+    const active = state.activeTab === tab.name;
+    tab.button.classList.toggle("active", active);
+    tab.button.setAttribute("aria-selected", active ? "true" : "false");
+    tab.button.tabIndex = active ? 0 : -1;
+    tab.panel.hidden = !active;
+  }
+}
+
+function sentenceCardTextFits() {
+  return sentenceCard.scrollHeight <= sentenceCard.clientHeight + TEXT_FIT_TOLERANCE_PX
+    && sentenceCard.scrollWidth <= sentenceCard.clientWidth + TEXT_FIT_TOLERANCE_PX;
+}
+
+function fitSentenceCardText() {
+  sentenceCard.style.fontSize = "";
+
+  const computedFontSize = Number.parseFloat(window.getComputedStyle(sentenceCard).fontSize);
+  if (!Number.isFinite(computedFontSize) || computedFontSize <= 0) {
+    return;
+  }
+
+  if (sentenceCardTextFits()) {
+    return;
+  }
+
+  let low = Math.min(MIN_SENTENCE_FONT_SIZE_PX, computedFontSize);
+  let high = computedFontSize;
+  let best = low;
+
+  while (high - low > 0.25) {
+    const mid = (low + high) / 2;
+    sentenceCard.style.fontSize = `${mid}px`;
+
+    if (sentenceCardTextFits()) {
+      best = mid;
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+
+  sentenceCard.style.fontSize = `${best}px`;
+}
+
+function updatePracticePanelHeight() {
+  if (!practiceTabIsVisible()) {
+    return;
+  }
+
+  const appShellStyles = window.getComputedStyle(appShell);
+  const bottomGap = Number.parseFloat(appShellStyles.paddingBottom) || 0;
+  const panelTop = practicePanel.getBoundingClientRect().top;
+  const availableHeight = Math.max(1, Math.floor(window.innerHeight - panelTop - bottomGap));
+
+  practicePanel.style.height = `${availableHeight}px`;
+  fitSentenceCardText();
+}
+
+function schedulePracticeLayoutUpdate() {
+  if (!practiceTabIsVisible()) {
+    return;
+  }
+
+  if (practiceLayoutFrame) {
+    window.cancelAnimationFrame(practiceLayoutFrame);
+  }
+
+  practiceLayoutFrame = window.requestAnimationFrame(() => {
+    practiceLayoutFrame = null;
+    updatePracticePanelHeight();
+  });
+}
+
+function setActiveTab(nextTab, { focus = false } = {}) {
+  if (nextTab === "practice" && !practiceTabIsEnabled()) {
+    return;
+  }
+
+  if (nextTab === "practice") {
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }
+
+  state.activeTab = nextTab;
+  syncTabUi();
+
+  const button = activeTabButton();
+  if (focus) {
+    button.focus();
+  }
+
+  if (state.activeTab === "practice") {
+    schedulePracticeLayoutUpdate();
+  }
+}
+
+function handleTabNavigationKey(event) {
+  const navigationKeys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+  if (!navigationKeys.includes(event.key)) {
+    return;
+  }
+
+  event.preventDefault();
+  const buttons = [setupTabButton, practiceTabButton].filter((button) => !button.disabled);
+  const currentIndex = buttons.indexOf(event.currentTarget);
+  if (currentIndex === -1) {
+    return;
+  }
+
+  let nextIndex = currentIndex;
+  if (event.key === "Home") {
+    nextIndex = 0;
+  } else if (event.key === "End") {
+    nextIndex = buttons.length - 1;
+  } else if (event.key === "ArrowRight") {
+    nextIndex = (currentIndex + 1) % buttons.length;
+  } else if (event.key === "ArrowLeft") {
+    nextIndex = (currentIndex - 1 + buttons.length) % buttons.length;
+  }
+
+  const nextButton = buttons[nextIndex];
+  void activateTab(nextButton === practiceTabButton ? "practice" : "setup", { focus: true });
+}
+
+function hasOngoingPracticeActivity() {
+  return state.sessionStatus === "running"
+    || hasActiveRepeatWindow()
+    || state.sessionRecordingMode
+    || state.isPlayingSessionRecording;
+}
+
+async function terminateActivePracticeSession() {
+  if (!currentLines().length || !hasOngoingPracticeActivity()) {
+    return false;
+  }
+
+  await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
+  state.paused = true;
+  setSessionStatus("ended");
+
+  const detail = state.recordedTurns.length
+    ? "Review your recording below or revisit a line with the transport controls."
+    : "Use the transport controls to revisit a line or load another practice set.";
+  setPhase("Session ended", detail);
+  return true;
+}
+
+async function activateTab(nextTab, options = {}) {
+  if (nextTab === state.activeTab) {
+    return;
+  }
+
+  const terminatedSession = nextTab === "setup" && state.activeTab === "practice"
+    ? await terminateActivePracticeSession()
+    : false;
+
+  setActiveTab(nextTab, options);
+
+  if (terminatedSession) {
+    await finalizeSessionRecording();
+  }
 }
 
 function normalizeUiText(text) {
@@ -241,6 +440,7 @@ function setSentenceCard(german, english, muted = false) {
   translationCard.textContent = english;
   sentenceCard.classList.toggle("muted", muted);
   translationCard.classList.toggle("muted", muted);
+  schedulePracticeLayoutUpdate();
 }
 
 function setPhase(text, detail = "") {
@@ -974,6 +1174,7 @@ function loadItemIntoPractice(item) {
   state.currentItem = item;
   state.currentIndex = 0;
   state.paused = false;
+  syncTabUi();
 
   if (item.lines?.length) {
     setSentenceCard(item.lines[0].german, item.lines[0].english);
@@ -1376,6 +1577,7 @@ async function createFromText() {
     savedSelect.value = item.slug;
     loadItemIntoPractice(item);
     setSourceStatus(`Saved "${item.title}" • Future practice will use the saved copy`);
+    setActiveTab("practice");
   } catch (error) {
     setSourceStatus(error?.message || String(error));
   } finally {
@@ -1400,6 +1602,7 @@ async function openSavedItem() {
     voiceSelect.value = item.voice || "alloy";
     promptInput.value = item.prompt || state.defaultVoicePrompt;
     setSourceStatus(`Loaded "${item.title}".`);
+    setActiveTab("practice");
   } catch (error) {
     setSourceStatus(error?.message || String(error));
   } finally {
@@ -1525,6 +1728,17 @@ async function handleNextAction() {
   await playLineLoopAt(nextIndex);
 }
 
+setupTabButton.addEventListener("click", async () => {
+  await activateTab("setup", { focus: true });
+});
+
+practiceTabButton.addEventListener("click", async () => {
+  await activateTab("practice", { focus: true });
+});
+
+setupTabButton.addEventListener("keydown", handleTabNavigationKey);
+practiceTabButton.addEventListener("keydown", handleTabNavigationKey);
+
 saveTextButton.addEventListener("click", createFromText);
 savedSelect.addEventListener("change", openSavedItem);
 voiceSelect.addEventListener("change", async () => {
@@ -1594,6 +1808,10 @@ autoplayToggleButton.addEventListener("click", () => {
   updateSliderLabels();
 });
 
+window.addEventListener("resize", () => {
+  schedulePracticeLayoutUpdate();
+});
+
 window.addEventListener("keydown", async (event) => {
   if (event.defaultPrevented || event.repeat) {
     return;
@@ -1626,6 +1844,10 @@ window.addEventListener("keydown", async (event) => {
 });
 
 window.addEventListener("beforeunload", () => {
+  if (practiceLayoutFrame) {
+    window.cancelAnimationFrame(practiceLayoutFrame);
+    practiceLayoutFrame = null;
+  }
   stopEverything();
   stopVoicePreview();
   revokeSessionRecordingUrl();
@@ -1638,6 +1860,7 @@ async function init() {
   clearTurnProgress();
   setRecordingIndicator(false);
   setRecordingStatus("");
+  syncTabUi();
   promptInput.value = state.defaultVoicePrompt;
   setSentenceCard("Open a saved title or create a new one", "English translation will appear here", true);
   setSessionStatus("idle");
