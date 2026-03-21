@@ -705,6 +705,30 @@ button.primary {
   line-height: 1.5;
 }
 
+.vocab-noun-info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vocab-noun-row {
+  display: grid;
+  grid-template-columns: minmax(72px, auto) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.vocab-noun-label {
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.vocab-noun-value {
+  color: var(--text);
+  line-height: 1.45;
+}
+
 .vocab-examples {
   display: flex;
   flex-direction: column;

@@ -431,6 +431,39 @@ function setRecordingStatus(text) {
   renderHeaderStatus();
 }
 
+function sessionRecordingPlaybackComplete() {
+  return Boolean(
+    state.sessionRecordingUrl
+    && Number.isFinite(state.audio.duration)
+    && state.audio.duration > 0
+    && state.audio.currentTime >= state.audio.duration - 0.05
+  );
+}
+
+function updateSessionRecordingButtonState() {
+  let label = "Play session recording";
+
+  if (state.sessionRecordingMode && state.isPlayingSessionRecording) {
+    label = "Playing session recording";
+  } else if (sessionRecordingPlaybackComplete()) {
+    label = "Replay session recording";
+  } else if (
+    state.sessionRecordingMode
+    && state.sessionRecordingUrl
+    && Number.isFinite(state.audio.currentTime)
+    && state.audio.currentTime > 0
+  ) {
+    label = "Restart session recording";
+  }
+
+  playSessionRecordingButton.textContent = label;
+  playSessionRecordingButton.setAttribute("aria-label", label);
+  playSessionRecordingButton.title = label;
+  playSessionRecordingButton.disabled = !state.sessionRecordingUrl
+    || !state.sessionRecordingSegments.length
+    || (state.sessionRecordingMode && state.isPlayingSessionRecording);
+}
+
 function setRecordingIndicator(active) {
   recordingIndicator.classList.toggle("active", active);
   recordingIndicator.setAttribute("aria-hidden", active ? "false" : "true");
@@ -823,7 +856,7 @@ async function logSpeakingWindow(seconds) {
 function resetSessionRecordingPrompt() {
   sessionRecordingPanel.classList.add("hidden");
   sessionRecordingSummary.textContent = "";
-  playSessionRecordingButton.disabled = true;
+  updateSessionRecordingButtonState();
   saveSessionRecordingButton.disabled = true;
   discardSessionRecordingButton.disabled = true;
 }
@@ -1127,7 +1160,30 @@ function emptyVocabExamplesDetail() {
   return {
     context_meaning: "",
     other_meanings: [],
+    noun_info: {},
     examples: [],
+  };
+}
+
+function emptyVocabNounInfo() {
+  return {
+    lemma: "",
+    article: "",
+    gender: "",
+    plural: "",
+  };
+}
+
+function normalizeVocabNounInfo(value) {
+  if (!value || typeof value !== "object") {
+    return emptyVocabNounInfo();
+  }
+
+  return {
+    lemma: normalizeVocabText(value.lemma),
+    article: normalizeVocabText(value.article),
+    gender: normalizeVocabText(value.gender),
+    plural: normalizeVocabText(value.plural),
   };
 }
 
@@ -1154,6 +1210,7 @@ function normalizeVocabExamplesDetail(section) {
   return {
     context_meaning: normalizeVocabText(section.context_meaning),
     other_meanings: normalizeVocabTextList(section.other_meanings),
+    noun_info: normalizeVocabNounInfo(section.noun_info),
     examples: normalizeVocabExamples(section.examples),
   };
 }
@@ -1335,8 +1392,72 @@ function appendMeaningSummary(container, summary, emptyMessage) {
   return true;
 }
 
+function appendNounInfoSection(container, nounInfo) {
+  const details = normalizeVocabNounInfo(nounInfo);
+  const hasNounInfo = details.article || details.lemma || details.gender || details.plural;
+  if (!hasNounInfo) {
+    return;
+  }
+
+  const section = createVocabSection("Noun details");
+  const rows = document.createElement("div");
+  rows.className = "vocab-noun-info";
+
+  if (details.article || details.lemma) {
+    const formRow = document.createElement("div");
+    formRow.className = "vocab-noun-row";
+
+    const formLabel = document.createElement("span");
+    formLabel.className = "vocab-noun-label";
+    formLabel.textContent = "Form";
+
+    const formValue = document.createElement("span");
+    formValue.className = "vocab-noun-value";
+    formValue.textContent = [details.article, details.lemma].filter(Boolean).join(" ");
+
+    formRow.append(formLabel, formValue);
+    rows.append(formRow);
+  }
+
+  if (details.gender) {
+    const genderRow = document.createElement("div");
+    genderRow.className = "vocab-noun-row";
+
+    const genderLabel = document.createElement("span");
+    genderLabel.className = "vocab-noun-label";
+    genderLabel.textContent = "Gender";
+
+    const genderValue = document.createElement("span");
+    genderValue.className = "vocab-noun-value";
+    genderValue.textContent = details.gender;
+
+    genderRow.append(genderLabel, genderValue);
+    rows.append(genderRow);
+  }
+
+  if (details.plural) {
+    const pluralRow = document.createElement("div");
+    pluralRow.className = "vocab-noun-row";
+
+    const pluralLabel = document.createElement("span");
+    pluralLabel.className = "vocab-noun-label";
+    pluralLabel.textContent = "Plural";
+
+    const pluralValue = document.createElement("span");
+    pluralValue.className = "vocab-noun-value";
+    pluralValue.textContent = details.plural;
+
+    pluralRow.append(pluralLabel, pluralValue);
+    rows.append(pluralRow);
+  }
+
+  section.append(rows);
+  container.append(section);
+}
+
 function renderExamplesContent(container) {
   const details = normalizeVocabExamplesDetail(state.vocab.sections.examples);
+  appendNounInfoSection(container, details.noun_info);
   appendMeaningSummary(container, details, "");
 
   if (!details.examples.length) {
@@ -1745,6 +1866,7 @@ function updateTransportMetadata() {
   restartButton.title = "Restart session";
   endSessionButton.setAttribute("aria-label", endLabel);
   endSessionButton.title = endLabel;
+  updateSessionRecordingButtonState();
 }
 
 function setSessionStatus(status) {
@@ -2493,7 +2615,7 @@ async function finalizeSessionRecording() {
     state.sessionRecordingSegments = result.segments;
     sessionRecordingSummary.textContent =
       `Recorded ${state.recordedTurns.length} lines • Session length: ${formatDuration(result.durationSeconds)}\nSave it or discard it`;
-    playSessionRecordingButton.disabled = false;
+    updateSessionRecordingButtonState();
     saveSessionRecordingButton.disabled = false;
     discardSessionRecordingButton.disabled = false;
     sessionRecordingPanel.classList.remove("hidden");

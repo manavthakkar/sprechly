@@ -62,7 +62,7 @@ JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 YEAR_RE = re.compile(r"^\d{4}$")
 WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-VOCAB_CACHE_VERSION = 7
+VOCAB_CACHE_VERSION = 8
 VOCAB_DETAIL_OPTIONS = {"examples", "grammar"}
 
 
@@ -642,6 +642,7 @@ def empty_vocab_examples_detail():
     return {
         "context_meaning": "",
         "other_meanings": [],
+        "noun_info": {},
         "examples": [],
     }
 
@@ -685,6 +686,39 @@ def normalize_vocab_example_items(items, allow_empty=False):
         return examples
     if allow_empty:
         return []
+    raise RuntimeError("Vocabulary examples response was invalid.")
+
+
+def empty_vocab_noun_info():
+    return {
+        "lemma": "",
+        "article": "",
+        "gender": "",
+        "plural": "",
+    }
+
+
+def normalize_vocab_noun_info(value, allow_empty=False):
+    if value is None:
+        if allow_empty:
+            return empty_vocab_noun_info()
+        raise RuntimeError("Vocabulary examples response was invalid.")
+
+    if not isinstance(value, dict):
+        if allow_empty:
+            return empty_vocab_noun_info()
+        raise RuntimeError("Vocabulary examples response was invalid.")
+
+    noun_info = {
+        "lemma": clean_text(value.get("lemma")),
+        "article": clean_text(value.get("article")),
+        "gender": clean_text(value.get("gender")),
+        "plural": clean_text(value.get("plural")),
+    }
+    if any(noun_info.values()):
+        return noun_info
+    if allow_empty:
+        return empty_vocab_noun_info()
     raise RuntimeError("Vocabulary examples response was invalid.")
 
 
@@ -761,6 +795,7 @@ def normalize_vocab_examples_detail(value, allow_empty=False):
         "other_meanings": normalize_vocab_copy_list(
             value.get("other_meanings"), allow_empty=True
         ),
+        "noun_info": normalize_vocab_noun_info(value.get("noun_info"), allow_empty=True),
         "examples": normalize_vocab_example_items(value.get("examples"), allow_empty=True),
     }
     if details["examples"]:
@@ -877,14 +912,23 @@ def vocab_prompt(detail, word, context):
                 f"and use different tenses where natural. Each example must describe a clearly different "
                 f"real-world situation. Do not merely rewrite the same sentence idea in different tenses. "
                 f"Vary the subject, setting, nouns, verbs, and sentence structure. Avoid reusing the same "
-                f"non-target noun or scenario across most examples. Return JSON only with keys "
-                f"context_meaning, other_meanings, and examples. other_meanings must be an array. "
-                f"examples must be an array of objects with german, english, and tense. If tense "
-                f"variation is limited, still provide a short tense label for each example."
+                f"non-target noun or scenario across most examples. If the clicked word is a noun as used "
+                f"in this sentence, also return noun_info with lemma, article, gender, and plural. If the "
+                f"word is not a noun here, return noun_info as an empty object. Return JSON only with keys "
+                f"context_meaning, other_meanings, noun_info, and examples. other_meanings must be an "
+                f"array. noun_info must be an object. examples must be an array of objects with german, "
+                f"english, and tense. If tense variation is limited, still provide a short tense label for "
+                f"each example."
             ),
             "output_format": {
                 "context_meaning": "Short English meaning in this sentence.",
                 "other_meanings": ["Other common English meanings of the word, if any."],
+                "noun_info": {
+                    "lemma": "Haus",
+                    "article": "das",
+                    "gender": "neuter",
+                    "plural": "Häuser",
+                },
                 "examples": [
                     {
                         "german": "German example sentence",
