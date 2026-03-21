@@ -2,8 +2,10 @@ const titleInput = document.querySelector("#titleInput");
 const appShell = document.querySelector(".app-shell");
 const setupTabButton = document.querySelector("#setupTabButton");
 const practiceTabButton = document.querySelector("#practiceTabButton");
+const statsTabButton = document.querySelector("#statsTabButton");
 const setupTabPanel = document.querySelector("#setupTabPanel");
 const practiceTabPanel = document.querySelector("#practiceTabPanel");
+const statsTabPanel = document.querySelector("#statsTabPanel");
 const practicePanel = document.querySelector(".practice-panel");
 const voiceSelect = document.querySelector("#voiceSelect");
 const promptInput = document.querySelector("#promptInput");
@@ -38,11 +40,86 @@ const sessionRecordingSummary = document.querySelector("#sessionRecordingSummary
 const playSessionRecordingButton = document.querySelector("#playSessionRecordingButton");
 const saveSessionRecordingButton = document.querySelector("#saveSessionRecordingButton");
 const discardSessionRecordingButton = document.querySelector("#discardSessionRecordingButton");
+const statsUpdatedAt = document.querySelector("#statsUpdatedAt");
+const statsError = document.querySelector("#statsError");
+const statsEmpty = document.querySelector("#statsEmpty");
+const statsYearSelect = document.querySelector("#statsYearSelect");
+const totalSpeakingValue = document.querySelector("#totalSpeakingValue");
+const weeklySpeakingValue = document.querySelector("#weeklySpeakingValue");
+const monthlySpeakingValue = document.querySelector("#monthlySpeakingValue");
+const yearlySpeakingValue = document.querySelector("#yearlySpeakingValue");
+const monthlyChartLabel = document.querySelector("#monthlyChartLabel");
+const yearlyChartLabel = document.querySelector("#yearlyChartLabel");
+const currentStreakValue = document.querySelector("#currentStreakValue");
+const longestStreakValue = document.querySelector("#longestStreakValue");
+const weeklyPeriodMeta = document.querySelector("#weeklyPeriodMeta");
+const monthlyPeriodMeta = document.querySelector("#monthlyPeriodMeta");
+const yearlyPeriodMeta = document.querySelector("#yearlyPeriodMeta");
+const heatmapSubtitle = document.querySelector("#heatmapSubtitle");
+const monthlyBarChart = document.querySelector("#monthlyBarChart");
+const yearlyBarChart = document.querySelector("#yearlyBarChart");
+const statsHeatmapMonthLabels = document.querySelector("#statsHeatmapMonthLabels");
+const statsHeatmap = document.querySelector("#statsHeatmap");
 
 const MIN_SENTENCE_FONT_SIZE_PX = 16;
 const TEXT_FIT_TOLERANCE_PX = 1;
+const MIN_PARTIAL_REPEAT_WINDOW_SECONDS = 1;
 
 let practiceLayoutFrame = null;
+
+function currentCalendarYear() {
+  return new Date().getFullYear();
+}
+
+function emptyStatsSummary(year = currentCalendarYear()) {
+  return {
+    selected_year: year,
+    available_years: [year],
+    total_speaking_seconds: 0,
+    total_sessions: 0,
+    active_days: 0,
+    streaks: {
+      threshold_seconds: 600,
+      current_days: 0,
+      longest_days: 0,
+    },
+    periods: {
+      week: {
+        label: "",
+        start_date: "",
+        end_date: "",
+        speaking_seconds: 0,
+        active_days: 0,
+        session_count: 0,
+        days: [],
+      },
+      month: {
+        label: "",
+        year: year,
+        month: new Date().getMonth() + 1,
+        speaking_seconds: 0,
+        active_days: 0,
+        session_count: 0,
+        days: [],
+      },
+      year: {
+        year,
+        label: String(year),
+        speaking_seconds: 0,
+        active_days: 0,
+        session_count: 0,
+        months: [],
+      },
+    },
+    heatmap: {
+      year,
+      week_count: 53,
+      month_labels: [],
+      days: [],
+    },
+    updated_at: "",
+  };
+}
 
 const state = {
   activeTab: "setup",
@@ -66,6 +143,8 @@ const state = {
   sessionPlaybackTimer: null,
   repeatWindowTimer: null,
   repeatWindowResolve: null,
+  repeatWindowStartedAt: 0,
+  repeatWindowSeconds: 0,
   micStream: null,
   mediaRecorder: null,
   currentRecordingChunks: [],
@@ -82,6 +161,12 @@ const state = {
   voicePreviewPromise: null,
   voicePreviewRequestId: 0,
   defaultVoicePrompt: promptInput.value.trim(),
+  statsSummary: emptyStatsSummary(),
+  statsSelectedYear: currentCalendarYear(),
+  statsError: "",
+  statsNeedsRefresh: true,
+  statsRequestId: 0,
+  statsSessionCounted: false,
 };
 
 function currentLines() {
@@ -97,7 +182,13 @@ function practiceTabIsVisible() {
 }
 
 function activeTabButton() {
-  return state.activeTab === "practice" ? practiceTabButton : setupTabButton;
+  if (state.activeTab === "practice") {
+    return practiceTabButton;
+  }
+  if (state.activeTab === "stats") {
+    return statsTabButton;
+  }
+  return setupTabButton;
 }
 
 function syncTabUi() {
@@ -108,6 +199,7 @@ function syncTabUi() {
   const tabs = [
     { name: "setup", button: setupTabButton, panel: setupTabPanel },
     { name: "practice", button: practiceTabButton, panel: practiceTabPanel },
+    { name: "stats", button: statsTabButton, panel: statsTabPanel },
   ];
 
   practiceTabButton.disabled = !practiceTabIsEnabled();
@@ -191,7 +283,7 @@ function setActiveTab(nextTab, { focus = false } = {}) {
     return;
   }
 
-  if (nextTab === "practice") {
+  if (nextTab !== "setup") {
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
   }
 
@@ -215,7 +307,8 @@ function handleTabNavigationKey(event) {
   }
 
   event.preventDefault();
-  const buttons = [setupTabButton, practiceTabButton].filter((button) => !button.disabled);
+  const buttons = [setupTabButton, practiceTabButton, statsTabButton]
+    .filter((button) => !button.disabled);
   const currentIndex = buttons.indexOf(event.currentTarget);
   if (currentIndex === -1) {
     return;
@@ -233,7 +326,10 @@ function handleTabNavigationKey(event) {
   }
 
   const nextButton = buttons[nextIndex];
-  void activateTab(nextButton === practiceTabButton ? "practice" : "setup", { focus: true });
+  const nextTab = nextButton === practiceTabButton
+    ? "practice"
+    : (nextButton === statsTabButton ? "stats" : "setup");
+  void activateTab(nextTab, { focus: true });
 }
 
 function hasOngoingPracticeActivity() {
@@ -261,10 +357,14 @@ async function terminateActivePracticeSession() {
 
 async function activateTab(nextTab, options = {}) {
   if (nextTab === state.activeTab) {
+    if (nextTab === "stats" && state.statsNeedsRefresh) {
+      await refreshStatsSummary({ silent: false });
+    }
     return;
   }
 
-  const terminatedSession = nextTab === "setup" && state.activeTab === "practice"
+  const leavingPractice = state.activeTab === "practice" && nextTab !== "practice";
+  const terminatedSession = leavingPractice
     ? await terminateActivePracticeSession()
     : false;
 
@@ -272,6 +372,10 @@ async function activateTab(nextTab, options = {}) {
 
   if (terminatedSession) {
     await finalizeSessionRecording();
+  }
+
+  if (state.activeTab === "stats" && state.statsNeedsRefresh) {
+    await refreshStatsSummary({ silent: false });
   }
 }
 
@@ -310,6 +414,383 @@ function formatDuration(seconds) {
   const minutes = Math.floor(totalSeconds / 60);
   const remainder = totalSeconds % 60;
   return `${minutes}:${String(remainder).padStart(2, "0")}`;
+}
+
+function formatDurationStat(seconds) {
+  const totalSeconds = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const remainder = totalSeconds % 60;
+
+  if (hours > 0) {
+    return `${hours}h ${String(minutes).padStart(2, "0")}m`;
+  }
+
+  if (minutes > 0) {
+    return `${minutes}m ${String(remainder).padStart(2, "0")}s`;
+  }
+
+  return totalSeconds > 0 ? `${totalSeconds}s` : "0m";
+}
+
+function statsDateKey(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function statsDateFromKey(value) {
+  return new Date(`${value}T12:00:00`);
+}
+
+function normalizeStatsSummary(summary) {
+  const selectedYear = Number(summary?.selected_year) || state.statsSelectedYear || currentCalendarYear();
+  const base = emptyStatsSummary(selectedYear);
+  const periods = summary?.periods || {};
+  const week = periods.week || {};
+  const month = periods.month || {};
+  const year = periods.year || {};
+  const streaks = summary?.streaks || {};
+  const heatmap = summary?.heatmap || {};
+  const availableYears = Array.isArray(summary?.available_years) && summary.available_years.length
+    ? [...new Set(summary.available_years.map((value) => Number(value)).filter(Number.isFinite))].sort((left, right) => right - left)
+    : [selectedYear];
+
+  return {
+    ...base,
+    ...summary,
+    selected_year: selectedYear,
+    available_years: availableYears,
+    total_speaking_seconds: Number(summary?.total_speaking_seconds) || 0,
+    total_sessions: Number(summary?.total_sessions) || 0,
+    active_days: Number(summary?.active_days) || 0,
+    streaks: {
+      ...base.streaks,
+      threshold_seconds: Number(streaks.threshold_seconds) || base.streaks.threshold_seconds,
+      current_days: Number(streaks.current_days) || 0,
+      longest_days: Number(streaks.longest_days) || 0,
+    },
+    periods: {
+      week: {
+        ...base.periods.week,
+        ...week,
+        speaking_seconds: Number(week.speaking_seconds) || 0,
+        active_days: Number(week.active_days) || 0,
+        session_count: Number(week.session_count) || 0,
+        days: Array.isArray(week.days) ? week.days : [],
+      },
+      month: {
+        ...base.periods.month,
+        ...month,
+        year: Number(month.year) || base.periods.month.year,
+        month: Number(month.month) || base.periods.month.month,
+        speaking_seconds: Number(month.speaking_seconds) || 0,
+        active_days: Number(month.active_days) || 0,
+        session_count: Number(month.session_count) || 0,
+        days: Array.isArray(month.days) ? month.days : [],
+      },
+      year: {
+        ...base.periods.year,
+        ...year,
+        year: Number(year.year) || selectedYear,
+        speaking_seconds: Number(year.speaking_seconds) || 0,
+        active_days: Number(year.active_days) || 0,
+        session_count: Number(year.session_count) || 0,
+        months: Array.isArray(year.months) ? year.months : [],
+      },
+    },
+    heatmap: {
+      ...base.heatmap,
+      ...heatmap,
+      year: Number(heatmap.year) || selectedYear,
+      week_count: Number(heatmap.week_count) || base.heatmap.week_count,
+      month_labels: Array.isArray(heatmap.month_labels) ? heatmap.month_labels : [],
+      days: Array.isArray(heatmap.days) ? heatmap.days : [],
+    },
+    updated_at: String(summary?.updated_at || ""),
+  };
+}
+
+function setStatsError(message = "") {
+  state.statsError = normalizeUiText(message);
+  statsError.textContent = state.statsError;
+  statsError.classList.toggle("hidden", !state.statsError);
+}
+
+function resetStatsSessionTracking() {
+  state.statsSessionCounted = false;
+}
+
+function populateStatsYearOptions(summary) {
+  const years = Array.isArray(summary.available_years) && summary.available_years.length
+    ? summary.available_years
+    : [summary.selected_year];
+  statsYearSelect.innerHTML = "";
+
+  for (const year of years) {
+    const option = document.createElement("option");
+    option.value = String(year);
+    option.textContent = String(year);
+    statsYearSelect.append(option);
+  }
+
+  statsYearSelect.value = String(summary.selected_year);
+}
+
+function formatStatsUpdatedAt(value) {
+  if (!value) {
+    return "No stats yet";
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return "Stats updated";
+  }
+
+  return `Updated ${new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(parsed)}`;
+}
+
+function formatStatsDateLabel(dateKey) {
+  const parsed = statsDateFromKey(dateKey);
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+  }).format(parsed);
+}
+
+function formatStatsRange(startDateKey, endDateKey) {
+  if (!startDateKey || !endDateKey) {
+    return "";
+  }
+
+  const start = statsDateFromKey(startDateKey);
+  const end = statsDateFromKey(endDateKey);
+  const sameMonth = start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
+  const startLabel = new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+  }).format(start);
+  const endLabel = new Intl.DateTimeFormat(undefined, sameMonth ? {
+    day: "numeric",
+  } : {
+    month: "short",
+    day: "numeric",
+  }).format(end);
+  return `${startLabel} - ${endLabel}`;
+}
+
+function formatStatsMonthName(year, month) {
+  const parsed = new Date(Number(year) || currentCalendarYear(), Math.max(0, Number(month) - 1), 1);
+  if (Number.isNaN(parsed.getTime())) {
+    return "Month";
+  }
+
+  return new Intl.DateTimeFormat(undefined, {
+    month: "long",
+  }).format(parsed);
+}
+
+function statsBarIntensity(speakingSeconds, peakSeconds) {
+  if (speakingSeconds <= 0) {
+    return 0;
+  }
+
+  return Math.min(4, Math.max(1, Math.ceil((speakingSeconds / Math.max(peakSeconds, 1)) * 4)));
+}
+
+function renderBarChart(container, items, {
+  compact = false,
+  labelStep = 1,
+  alwaysShowLast = true,
+} = {}) {
+  container.innerHTML = "";
+  container.style.setProperty("--bar-count", String(Math.max(items.length, 1)));
+  const peakSeconds = Math.max(1, ...items.map((item) => Number(item.speaking_seconds) || 0));
+
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
+    const speakingSeconds = Number(item.speaking_seconds) || 0;
+    const bar = document.createElement("div");
+    bar.className = `stats-bar${compact ? " stats-bar-compact" : ""}`;
+    if (item.in_future) {
+      bar.classList.add("stats-bar-future");
+    }
+    if (item.is_today || item.is_current_month) {
+      bar.classList.add("stats-bar-current");
+    }
+
+    const track = document.createElement("div");
+    track.className = "stats-bar-track";
+
+    const fill = document.createElement("div");
+    fill.className = `stats-bar-fill stats-bar-fill-level-${statsBarIntensity(speakingSeconds, peakSeconds)}`;
+    fill.style.height = `${speakingSeconds <= 0 ? 6 : Math.max(6, (speakingSeconds / peakSeconds) * 100)}%`;
+    track.append(fill);
+
+    const label = document.createElement("span");
+    label.className = "stats-bar-label";
+    const shouldShowLabel = !compact || index % labelStep === 0 || (alwaysShowLast && index === items.length - 1);
+    label.textContent = shouldShowLabel ? String(item.short_label || item.label || "") : "";
+
+    bar.title = `${item.label || item.short_label || ""} • ${formatDurationStat(speakingSeconds)} speaking`;
+    bar.setAttribute(
+      "aria-label",
+      `${item.label || item.short_label || ""}: ${formatDurationStat(speakingSeconds)} speaking`,
+    );
+
+    bar.append(track, label);
+    container.append(bar);
+  }
+}
+
+function renderStatsHeatmap(heatmap) {
+  statsHeatmap.innerHTML = "";
+  statsHeatmapMonthLabels.innerHTML = "";
+
+  const weekCount = Math.max(1, Number(heatmap.week_count) || 1);
+  statsHeatmap.style.setProperty("--week-count", String(weekCount));
+  statsHeatmapMonthLabels.style.setProperty("--week-count", String(weekCount));
+
+  const inYearDays = heatmap.days.filter((day) => day.in_year);
+  const peakSeconds = Math.max(1, ...inYearDays.map((day) => Number(day.speaking_seconds) || 0));
+
+  for (const month of heatmap.month_labels) {
+    const label = document.createElement("span");
+    label.textContent = month.label;
+    label.style.gridColumn = `${Number(month.week_index) + 1}`;
+    statsHeatmapMonthLabels.append(label);
+  }
+
+  for (const day of heatmap.days) {
+    const speakingSeconds = Number(day.speaking_seconds) || 0;
+    const cell = document.createElement("div");
+    cell.className = `stats-day stats-day-level-${statsBarIntensity(speakingSeconds, peakSeconds)}`;
+    cell.style.gridColumn = `${Number(day.week_index) + 1}`;
+    cell.style.gridRow = `${Number(day.weekday_index) + 1}`;
+
+    if (!day.in_year) {
+      cell.classList.add("stats-day-outside");
+    }
+    if (day.qualifies_for_streak) {
+      cell.classList.add("stats-day-streak");
+    }
+    if (day.is_today) {
+      cell.classList.add("stats-day-today");
+    }
+
+    if (day.in_year) {
+      cell.title = `${formatStatsDateLabel(day.date)} • ${formatDurationStat(speakingSeconds)} speaking`;
+      cell.setAttribute(
+        "aria-label",
+        `${formatStatsDateLabel(day.date)}: ${formatDurationStat(speakingSeconds)} speaking`,
+      );
+    } else {
+      cell.setAttribute("aria-hidden", "true");
+    }
+
+    statsHeatmap.append(cell);
+  }
+}
+
+function renderStatsSummary() {
+  const summary = state.statsSummary;
+  const week = summary.periods.week;
+  const month = summary.periods.month;
+  const year = summary.periods.year;
+
+  populateStatsYearOptions(summary);
+
+  totalSpeakingValue.textContent = formatDurationStat(summary.total_speaking_seconds);
+  weeklySpeakingValue.textContent = formatDurationStat(week.speaking_seconds);
+  monthlySpeakingValue.textContent = formatDurationStat(month.speaking_seconds);
+  yearlySpeakingValue.textContent = formatDurationStat(year.speaking_seconds);
+  monthlyChartLabel.textContent = formatStatsMonthName(month.year, month.month);
+  yearlyChartLabel.textContent = String(year.year || summary.selected_year);
+  currentStreakValue.textContent = `${summary.streaks.current_days} day${summary.streaks.current_days === 1 ? "" : "s"}`;
+  longestStreakValue.textContent = `${summary.streaks.longest_days} day${summary.streaks.longest_days === 1 ? "" : "s"}`;
+
+  weeklyPeriodMeta.textContent = formatStatsRange(week.start_date, week.end_date) || "Calendar week";
+  monthlyPeriodMeta.textContent = `${month.year || currentCalendarYear()}${month.active_days ? ` • ${month.active_days} active days` : ""}`;
+  yearlyPeriodMeta.textContent = year.active_days ? `${year.active_days} active days` : "Calendar year";
+
+  const hasStats = summary.total_speaking_seconds > 0;
+  statsUpdatedAt.textContent = hasStats ? formatStatsUpdatedAt(summary.updated_at) : "No stats yet";
+  heatmapSubtitle.textContent = hasStats
+    ? `${summary.selected_year} at a glance with ${year.active_days} active days and ${formatDurationStat(year.speaking_seconds)} of speaking.`
+    : `GitHub-style daily activity view for ${summary.selected_year}.`;
+  statsEmpty.hidden = hasStats;
+
+  renderBarChart(monthlyBarChart, month.days, {
+    labelStep: month.days.length > 28 ? 6 : 5,
+  });
+  renderBarChart(yearlyBarChart, year.months);
+  renderStatsHeatmap(summary.heatmap);
+}
+
+async function refreshStatsSummary({ silent = false, year = state.statsSelectedYear } = {}) {
+  const requestId = ++state.statsRequestId;
+  const targetYear = Number(year) || state.statsSelectedYear || currentCalendarYear();
+  state.statsSelectedYear = targetYear;
+
+  if (!silent) {
+    statsUpdatedAt.textContent = "Loading stats...";
+  }
+
+  try {
+    const summary = await fetchJson(`/api/stats/summary?year=${encodeURIComponent(String(targetYear))}`);
+    if (requestId !== state.statsRequestId) {
+      return;
+    }
+
+    state.statsSummary = normalizeStatsSummary(summary);
+    state.statsSelectedYear = state.statsSummary.selected_year;
+    state.statsNeedsRefresh = false;
+    setStatsError("");
+  } catch (error) {
+    if (requestId !== state.statsRequestId) {
+      return;
+    }
+    setStatsError(error?.message || "Could not load stats.");
+  }
+
+  renderStatsSummary();
+}
+
+async function logSpeakingWindow(seconds) {
+  const speakingSeconds = Math.max(0, Math.round(Number(seconds) || 0));
+  if (!speakingSeconds) {
+    return;
+  }
+
+  const sessionIncrement = state.statsSessionCounted ? 0 : 1;
+  if (sessionIncrement) {
+    state.statsSessionCounted = true;
+  }
+
+  try {
+    await fetchJson("/api/stats/log", {
+      date: statsDateKey(),
+      speaking_seconds: speakingSeconds,
+      session_increment: sessionIncrement,
+    }, "POST");
+    state.statsNeedsRefresh = true;
+    if (state.activeTab === "stats") {
+      void refreshStatsSummary({ silent: true, year: state.statsSelectedYear });
+    }
+  } catch (error) {
+    if (sessionIncrement) {
+      state.statsSessionCounted = false;
+    }
+    if (state.activeTab === "stats") {
+      setStatsError(error?.message || "Could not log speaking stats.");
+    }
+  }
 }
 
 function resetSessionRecordingPrompt() {
@@ -509,38 +990,55 @@ function setSessionStatus(status) {
   updateTransportControls();
 }
 
-function clearRepeatWindowWait() {
+function finishRepeatWindowWait({ interrupted = false } = {}) {
+  if (!state.repeatWindowResolve) {
+    if (state.repeatWindowTimer) {
+      window.clearTimeout(state.repeatWindowTimer);
+      state.repeatWindowTimer = null;
+    }
+    state.repeatWindowStartedAt = 0;
+    state.repeatWindowSeconds = 0;
+    return null;
+  }
+
+  const resolve = state.repeatWindowResolve;
+  const startedAt = state.repeatWindowStartedAt;
+  const allottedSeconds = state.repeatWindowSeconds;
+  const elapsedSeconds = startedAt
+    ? Math.min(allottedSeconds, Math.max(0, (Date.now() - startedAt) / 1000))
+    : 0;
+
+  state.repeatWindowResolve = null;
   if (state.repeatWindowTimer) {
     window.clearTimeout(state.repeatWindowTimer);
     state.repeatWindowTimer = null;
   }
+  state.repeatWindowStartedAt = 0;
+  state.repeatWindowSeconds = 0;
 
-  if (state.repeatWindowResolve) {
-    const resolve = state.repeatWindowResolve;
-    state.repeatWindowResolve = null;
-    resolve();
-  }
+  const result = {
+    interrupted,
+    allottedSeconds,
+    elapsedSeconds,
+  };
+  resolve(result);
+  return result;
+}
+
+function clearRepeatWindowWait() {
+  return finishRepeatWindowWait({ interrupted: true });
 }
 
 function waitForRepeatWindow(seconds) {
   clearRepeatWindowWait();
 
   return new Promise((resolve) => {
-    const finish = () => {
-      if (!state.repeatWindowResolve) {
-        return;
-      }
-
-      state.repeatWindowResolve = null;
-      if (state.repeatWindowTimer) {
-        window.clearTimeout(state.repeatWindowTimer);
-        state.repeatWindowTimer = null;
-      }
-      resolve();
-    };
-
-    state.repeatWindowResolve = finish;
-    state.repeatWindowTimer = window.setTimeout(finish, seconds * 1000);
+    state.repeatWindowResolve = resolve;
+    state.repeatWindowStartedAt = Date.now();
+    state.repeatWindowSeconds = seconds;
+    state.repeatWindowTimer = window.setTimeout(() => {
+      finishRepeatWindowWait({ interrupted: false });
+    }, seconds * 1000);
   });
 }
 
@@ -548,10 +1046,30 @@ function hasActiveRepeatWindow() {
   return Boolean(state.mediaRecorder || state.repeatWindowResolve);
 }
 
-async function interruptCurrentLoop({ persistRecording = false } = {}) {
+function partialSpeakingSecondsForRepeatWindow(waitResult) {
+  if (!waitResult?.interrupted) {
+    return 0;
+  }
+
+  const elapsedSeconds = Number(waitResult.elapsedSeconds) || 0;
+  if (elapsedSeconds < MIN_PARTIAL_REPEAT_WINDOW_SECONDS) {
+    return 0;
+  }
+
+  const allottedSeconds = Number(waitResult.allottedSeconds) || 0;
+  return Math.min(allottedSeconds, Math.max(1, Math.round(elapsedSeconds)));
+}
+
+async function interruptCurrentLoop({ persistRecording = false, countPartialRepeatWindow = false } = {}) {
   state.activeLoopId += 1;
   clearTurnProgress();
-  clearRepeatWindowWait();
+  const repeatWindowResult = clearRepeatWindowWait();
+  const partialSpeakingSeconds = countPartialRepeatWindow
+    ? partialSpeakingSecondsForRepeatWindow(repeatWindowResult)
+    : 0;
+  if (partialSpeakingSeconds > 0) {
+    void logSpeakingWindow(partialSpeakingSeconds);
+  }
   stopAudioPlayback();
   await stopTurnRecording({ persist: persistRecording });
 }
@@ -1245,6 +1763,7 @@ async function refreshLibrary() {
 function loadItemIntoPractice(item) {
   stopEverything();
   clearSessionRecordingState();
+  resetStatsSessionTracking();
   setRecordingStatus("");
   state.currentItem = item;
   state.currentIndex = 0;
@@ -1264,7 +1783,7 @@ function loadItemIntoPractice(item) {
   updateProgress();
 }
 
-async function playLineLoopAt(index) {
+async function playLineLoopAt(index, { countPartialRepeatWindow = false } = {}) {
   if (!currentLines().length) {
     setSourceStatus("Open or create a practice set first.");
     return;
@@ -1272,10 +1791,14 @@ async function playLineLoopAt(index) {
 
   if (state.sessionStatus === "ended") {
     clearSessionRecordingState();
+    resetStatsSessionTracking();
     setRecordingStatus("");
   }
 
-  await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
+  await interruptCurrentLoop({
+    persistRecording: hasActiveRepeatWindow(),
+    countPartialRepeatWindow,
+  });
   await runLineLoop(index);
 }
 
@@ -1287,6 +1810,7 @@ async function restartSessionFromBeginning() {
 
   await interruptCurrentLoop({ persistRecording: false });
   clearSessionRecordingState();
+  resetStatsSessionTracking();
   setRecordingStatus("");
   await runLineLoop(0);
 }
@@ -1334,12 +1858,19 @@ async function runRepeatWindowForLine(index, line, loopId, phaseText, { recordTu
     await startTurnRecording(index);
   }
   startTurnProgress(pauseSeconds, loopId);
-  await waitForRepeatWindow(pauseSeconds);
+  const repeatWindowResult = await waitForRepeatWindow(pauseSeconds);
   clearTurnProgress();
   if (recordTurn) {
     await stopTurnRecording();
   }
-  return loopId === state.activeLoopId && !state.paused;
+  const completedWindow = Boolean(repeatWindowResult)
+    && !repeatWindowResult.interrupted
+    && loopId === state.activeLoopId
+    && !state.paused;
+  if (completedWindow) {
+    void logSpeakingWindow(pauseSeconds);
+  }
+  return completedWindow;
 }
 
 function playLineAudio(line) {
@@ -1800,7 +2331,7 @@ async function handleNextAction() {
     return;
   }
 
-  await playLineLoopAt(nextIndex);
+  await playLineLoopAt(nextIndex, { countPartialRepeatWindow: true });
 }
 
 setupTabButton.addEventListener("click", async () => {
@@ -1811,11 +2342,20 @@ practiceTabButton.addEventListener("click", async () => {
   await activateTab("practice", { focus: true });
 });
 
+statsTabButton.addEventListener("click", async () => {
+  await activateTab("stats", { focus: true });
+});
+
 setupTabButton.addEventListener("keydown", handleTabNavigationKey);
 practiceTabButton.addEventListener("keydown", handleTabNavigationKey);
+statsTabButton.addEventListener("keydown", handleTabNavigationKey);
 
 saveTextButton.addEventListener("click", createFromText);
 savedSelect.addEventListener("change", openSavedItem);
+statsYearSelect.addEventListener("change", async () => {
+  state.statsSelectedYear = Number(statsYearSelect.value) || currentCalendarYear();
+  await refreshStatsSummary({ year: state.statsSelectedYear });
+});
 voiceSelect.addEventListener("change", async () => {
   await playVoicePreview(voiceSelect.value);
 });
@@ -1936,6 +2476,7 @@ async function init() {
   setRecordingIndicator(false);
   setRecordingStatus("");
   syncTabUi();
+  renderStatsSummary();
   promptInput.value = state.defaultVoicePrompt;
   setSentenceCard("Open a saved title or create a new one", "English translation will appear here", true);
   setSessionStatus("idle");
@@ -1945,7 +2486,13 @@ async function init() {
   if (state.serverStatus?.api_key_present) {
     void loadVoicePreviews({ silent: true });
   }
-  await refreshLibrary();
+  try {
+    await refreshLibrary();
+  } catch (error) {
+    savedSelect.disabled = true;
+    setSourceStatus(error?.message || "Could not reach the local server.");
+  }
+  await refreshStatsSummary({ silent: true });
   saveTextButton.disabled = !state.serverStatus?.api_key_present;
 }
 

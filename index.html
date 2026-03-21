@@ -37,6 +37,17 @@
           >
             Practice
           </button>
+          <button
+            id="statsTabButton"
+            class="tab-button"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="statsTabPanel"
+            tabindex="-1"
+          >
+            Stats
+          </button>
         </div>
       </header>
 
@@ -269,6 +280,119 @@
               </section>
             </div>
           </div>
+        </section>
+      </section>
+
+      <section
+        id="statsTabPanel"
+        class="tab-panel stats-tab-panel"
+        role="tabpanel"
+        aria-labelledby="statsTabButton"
+        hidden
+      >
+        <section class="panel stats-panel">
+          <div class="stats-header">
+            <p class="eyebrow">Stats</p>
+          </div>
+
+          <p id="statsError" class="stats-error hidden"></p>
+          <p id="statsEmpty" class="stats-empty" hidden>
+            Complete a few speaking windows in Practice to start building your history.
+          </p>
+
+          <div class="stats-grid" aria-label="Speaking totals and streaks">
+            <article class="stats-card stats-card-featured">
+              <span class="stats-label">Lifetime Speaking</span>
+              <strong id="totalSpeakingValue" class="stats-value">0m</strong>
+              <p class="stats-note">Tracked speaking time across all recorded practice days.</p>
+            </article>
+
+            <article class="stats-card stats-card-meta">
+              <label class="stats-year-picker">
+                <span class="field-label">Year</span>
+                <select id="statsYearSelect" aria-label="Select stats year"></select>
+              </label>
+              <p id="statsUpdatedAt" class="stats-updated">Loading stats...</p>
+            </article>
+
+            <article class="stats-card">
+              <span class="stats-label">Current Streak</span>
+              <strong id="currentStreakValue" class="stats-value">0 days</strong>
+              <p class="stats-note">Days in a row with at least 10 minutes of speaking.</p>
+            </article>
+
+            <article class="stats-card">
+              <span class="stats-label">Longest Streak</span>
+              <strong id="longestStreakValue" class="stats-value">0 days</strong>
+              <p class="stats-note">Your best run so far.</p>
+            </article>
+
+            <article class="stats-card">
+              <span class="stats-label">This Week</span>
+              <strong id="weeklySpeakingValue" class="stats-value">0m</strong>
+              <p id="weeklyPeriodMeta" class="stats-note">Calendar week</p>
+            </article>
+
+          </div>
+
+          <div class="stats-visual-grid" aria-label="Visual speaking charts">
+            <article class="stats-visual-card">
+              <div class="stats-visual-head">
+                <div class="stats-visual-copy">
+                  <span id="monthlyChartLabel" class="stats-label">Month</span>
+                  <strong id="monthlySpeakingValue" class="stats-value">0m</strong>
+                </div>
+                <p id="monthlyPeriodMeta" class="stats-kicker">Month</p>
+              </div>
+              <div id="monthlyBarChart" class="stats-bar-chart stats-bar-chart-month" aria-label="Monthly speaking chart"></div>
+            </article>
+
+            <article class="stats-visual-card">
+              <div class="stats-visual-head">
+                <div class="stats-visual-copy">
+                  <span id="yearlyChartLabel" class="stats-label">Year</span>
+                  <strong id="yearlySpeakingValue" class="stats-value">0m</strong>
+                </div>
+                <p id="yearlyPeriodMeta" class="stats-kicker">Year</p>
+              </div>
+              <div id="yearlyBarChart" class="stats-bar-chart stats-bar-chart-year" aria-label="Yearly speaking chart"></div>
+            </article>
+          </div>
+
+          <section class="stats-heatmap-panel" aria-labelledby="streakHeatmapTitle">
+            <div class="status-row stats-streak-header">
+              <div>
+                <p id="streakHeatmapTitle" class="field-label">Year Activity</p>
+                <p id="heatmapSubtitle" class="stats-note">
+                  GitHub-style daily activity view for the selected year.
+                </p>
+              </div>
+              <div class="stats-legend">
+                <span>Less</span>
+                <div class="stats-legend-scale" aria-hidden="true">
+                  <span class="stats-legend-cell stats-day-level-0"></span>
+                  <span class="stats-legend-cell stats-day-level-1"></span>
+                  <span class="stats-legend-cell stats-day-level-2"></span>
+                  <span class="stats-legend-cell stats-day-level-3"></span>
+                  <span class="stats-legend-cell stats-day-level-4"></span>
+                </div>
+                <span>More</span>
+              </div>
+            </div>
+            <div id="statsHeatmapMonthLabels" class="stats-heatmap-months" aria-hidden="true"></div>
+            <div class="stats-heatmap-frame">
+              <div class="stats-heatmap-weekdays" aria-hidden="true">
+                <span>Mon</span>
+                <span></span>
+                <span>Wed</span>
+                <span></span>
+                <span>Fri</span>
+                <span></span>
+                <span>Sun</span>
+              </div>
+              <div id="statsHeatmap" class="stats-heatmap" aria-label="Selected year speaking activity heatmap"></div>
+            </div>
+          </section>
         </section>
       </section>
     </main>
