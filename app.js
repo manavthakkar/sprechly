@@ -71,7 +71,7 @@ const EMPTY_PRACTICE_SENTENCE = "Select a text from the library or create a new 
 const EMPTY_PRACTICE_TRANSLATION = "English translation will appear here";
 const EMPTY_PRACTICE_TRANSCRIPT = "Text script will appear here";
 const VOCAB_TAB_LABELS = {
-  examples: "Examples",
+  usage: "Usage",
   grammar: "Grammar",
 };
 
@@ -183,7 +183,7 @@ const state = {
     surfaceWord: "",
     tokenIndex: "",
     context: "",
-    activeDetail: "examples",
+    activeDetail: "usage",
     sections: emptyVocabSections(),
     errors: {},
     loadingDetail: "",
@@ -1010,7 +1010,7 @@ function normalizeVocabTextList(items, limit = 6) {
   return values;
 }
 
-function normalizeVocabExamples(items) {
+function normalizeVocabExampleItems(items) {
   if (!Array.isArray(items)) {
     return [];
   }
@@ -1156,7 +1156,7 @@ function grammarGroupRank(title) {
   return 100;
 }
 
-function emptyVocabExamplesDetail() {
+function emptyVocabUsageDetail() {
   return {
     context_meaning: "",
     other_meanings: [],
@@ -1197,21 +1197,21 @@ function emptyVocabGrammar() {
 
 function emptyVocabSections() {
   return {
-    examples: emptyVocabExamplesDetail(),
+    usage: emptyVocabUsageDetail(),
     grammar: emptyVocabGrammar(),
   };
 }
 
-function normalizeVocabExamplesDetail(section) {
+function normalizeVocabUsageDetail(section) {
   if (!section || typeof section !== "object") {
-    return emptyVocabExamplesDetail();
+    return emptyVocabUsageDetail();
   }
 
   return {
     context_meaning: normalizeVocabText(section.context_meaning),
     other_meanings: normalizeVocabTextList(section.other_meanings),
     noun_info: normalizeVocabNounInfo(section.noun_info),
-    examples: normalizeVocabExamples(section.examples),
+    examples: normalizeVocabExampleItems(section.examples),
   };
 }
 
@@ -1248,9 +1248,9 @@ function normalizeVocabWord(token) {
 }
 
 function vocabDetailLoaded(detail, sections = state.vocab.sections) {
-  if (detail === "examples") {
-    const examples = normalizeVocabExamplesDetail(sections.examples);
-    return Boolean(examples.examples.length);
+  if (detail === "usage") {
+    const usage = normalizeVocabUsageDetail(sections.usage);
+    return Boolean(usage.examples.length);
   }
   if (detail === "grammar") {
     const grammar = normalizeVocabGrammar(sections.grammar);
@@ -1289,7 +1289,7 @@ function cachedVocabEntry(word, context) {
 
 function syncVocabSections(entry = null) {
   state.vocab.sections = {
-    examples: normalizeVocabExamplesDetail(entry?.examples),
+    usage: normalizeVocabUsageDetail(entry?.usage),
     grammar: normalizeVocabGrammar(entry?.grammar),
   };
 }
@@ -1302,16 +1302,16 @@ function mergeVocabEntry(payload) {
     context: payload.context,
     ...emptyVocabSections(),
   };
-  const nextExamples = payload.examples
-    ? normalizeVocabExamplesDetail(payload.examples)
-    : normalizeVocabExamplesDetail(existing.examples);
+  const nextUsage = payload.usage
+    ? normalizeVocabUsageDetail(payload.usage)
+    : normalizeVocabUsageDetail(existing.usage);
   const nextGrammar = payload.grammar
     ? normalizeVocabGrammar(payload.grammar)
     : normalizeVocabGrammar(existing.grammar);
   const next = {
     ...existing,
     surfaceWord: payload.surface_word || existing.surfaceWord,
-    examples: nextExamples,
+    usage: nextUsage,
     grammar: nextGrammar,
   };
   state.vocab.cache.set(key, next);
@@ -1455,37 +1455,37 @@ function appendNounInfoSection(container, nounInfo) {
   container.append(section);
 }
 
-function renderExamplesContent(container) {
-  const details = normalizeVocabExamplesDetail(state.vocab.sections.examples);
+function renderUsageContent(container) {
+  const details = normalizeVocabUsageDetail(state.vocab.sections.usage);
   appendNounInfoSection(container, details.noun_info);
   appendMeaningSummary(container, details, "");
 
   if (!details.examples.length) {
-    appendVocabStatus(container, "No examples available yet.");
+    appendVocabStatus(container, "No usage available yet.");
     return;
   }
 
-  const section = createVocabSection("Examples");
+  const section = createVocabSection("Usage");
   const list = document.createElement("div");
-  list.className = "vocab-examples";
+  list.className = "vocab-usage-list";
 
   for (const example of details.examples) {
     const item = document.createElement("article");
-    item.className = "vocab-example";
+    item.className = "vocab-usage-item";
 
     const meta = document.createElement("div");
-    meta.className = "vocab-example-meta";
+    meta.className = "vocab-usage-meta";
 
     const tense = document.createElement("span");
-    tense.className = "vocab-example-tense";
+    tense.className = "vocab-usage-tense";
     tense.textContent = example.tense;
 
     const german = document.createElement("p");
-    german.className = "vocab-example-german";
+    german.className = "vocab-usage-german";
     german.textContent = example.german;
 
     const english = document.createElement("p");
-    english.className = "vocab-example-english";
+    english.className = "vocab-usage-english";
     english.textContent = example.english;
 
     meta.append(tense);
@@ -1566,8 +1566,8 @@ function renderGrammarContent(container) {
 }
 
 function renderVocabContent(detail, container) {
-  if (detail === "examples") {
-    renderExamplesContent(container);
+  if (detail === "usage") {
+    renderUsageContent(container);
     return;
   }
 
@@ -1627,8 +1627,8 @@ function renderVocabPanel() {
     spinner.setAttribute("aria-hidden", "true");
 
     const text = document.createElement("span");
-    text.textContent = activeDetail === "examples"
-      ? "Loading meaning & examples..."
+    text.textContent = activeDetail === "usage"
+      ? "Loading meaning & usage..."
       : `Loading ${VOCAB_TAB_LABELS[activeDetail].toLowerCase()}...`;
 
     loading.append(spinner, text);
@@ -1668,7 +1668,7 @@ function resetVocabState() {
   state.vocab.surfaceWord = "";
   state.vocab.tokenIndex = "";
   state.vocab.context = "";
-  state.vocab.activeDetail = "examples";
+  state.vocab.activeDetail = "usage";
   syncVocabSections();
   state.vocab.errors = {};
   state.vocab.loadingDetail = "";
@@ -1778,13 +1778,13 @@ async function activateVocabWord(surfaceWord, tokenIndex, word, context) {
   state.vocab.surfaceWord = surfaceWord;
   state.vocab.tokenIndex = tokenIndex;
   state.vocab.context = context;
-  state.vocab.activeDetail = "examples";
+  state.vocab.activeDetail = "usage";
   state.vocab.errors = {};
   syncVocabSections(cachedVocabEntry(word, context));
-  state.vocab.loadingDetail = vocabDetailLoaded("examples") ? "" : "examples";
+  state.vocab.loadingDetail = vocabDetailLoaded("usage") ? "" : "usage";
   syncSelectedSentenceWord();
   renderContextPanel();
-  await ensureVocabDetail("examples");
+  await ensureVocabDetail("usage");
 }
 
 async function pausePlaybackForVocabLookup() {

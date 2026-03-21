@@ -62,8 +62,8 @@ JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 YEAR_RE = re.compile(r"^\d{4}$")
 WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-VOCAB_CACHE_VERSION = 8
-VOCAB_DETAIL_OPTIONS = {"examples", "grammar"}
+VOCAB_CACHE_VERSION = 9
+VOCAB_DETAIL_OPTIONS = {"usage", "grammar"}
 
 
 def utc_now_iso():
@@ -638,7 +638,7 @@ def normalize_vocab_copy_list(items, allow_empty=False, limit=6):
     raise RuntimeError("Vocabulary meanings response was invalid.")
 
 
-def empty_vocab_examples_detail():
+def empty_vocab_usage_detail():
     return {
         "context_meaning": "",
         "other_meanings": [],
@@ -661,7 +661,7 @@ def normalize_vocab_example_items(items, allow_empty=False):
     elif not isinstance(items, list):
         if allow_empty:
             return []
-        raise RuntimeError("Vocabulary examples response was invalid.")
+        raise RuntimeError("Vocabulary usage response was invalid.")
 
     examples = []
     seen = set()
@@ -686,7 +686,7 @@ def normalize_vocab_example_items(items, allow_empty=False):
         return examples
     if allow_empty:
         return []
-    raise RuntimeError("Vocabulary examples response was invalid.")
+    raise RuntimeError("Vocabulary usage response was invalid.")
 
 
 def empty_vocab_noun_info():
@@ -702,12 +702,12 @@ def normalize_vocab_noun_info(value, allow_empty=False):
     if value is None:
         if allow_empty:
             return empty_vocab_noun_info()
-        raise RuntimeError("Vocabulary examples response was invalid.")
+        raise RuntimeError("Vocabulary usage response was invalid.")
 
     if not isinstance(value, dict):
         if allow_empty:
             return empty_vocab_noun_info()
-        raise RuntimeError("Vocabulary examples response was invalid.")
+        raise RuntimeError("Vocabulary usage response was invalid.")
 
     noun_info = {
         "lemma": clean_text(value.get("lemma")),
@@ -719,7 +719,7 @@ def normalize_vocab_noun_info(value, allow_empty=False):
         return noun_info
     if allow_empty:
         return empty_vocab_noun_info()
-    raise RuntimeError("Vocabulary examples response was invalid.")
+    raise RuntimeError("Vocabulary usage response was invalid.")
 
 
 def normalize_vocab_form_items(items, allow_empty=False):
@@ -784,11 +784,11 @@ def normalize_vocab_form_groups(items, allow_empty=False):
     raise RuntimeError("Vocabulary grammar response was invalid.")
 
 
-def normalize_vocab_examples_detail(value, allow_empty=False):
+def normalize_vocab_usage_detail(value, allow_empty=False):
     if not isinstance(value, dict):
         if allow_empty:
-            return empty_vocab_examples_detail()
-        raise RuntimeError("Vocabulary examples response was invalid.")
+            return empty_vocab_usage_detail()
+        raise RuntimeError("Vocabulary usage response was invalid.")
 
     details = {
         "context_meaning": clean_response_copy(value.get("context_meaning")),
@@ -801,8 +801,8 @@ def normalize_vocab_examples_detail(value, allow_empty=False):
     if details["examples"]:
         return details
     if allow_empty:
-        return empty_vocab_examples_detail()
-    raise RuntimeError("Vocabulary examples response was invalid.")
+        return empty_vocab_usage_detail()
+    raise RuntimeError("Vocabulary usage response was invalid.")
 
 
 def normalize_vocab_grammar(value, allow_empty=False):
@@ -834,7 +834,7 @@ def default_vocab_entry(word, surface_word, context):
         "word": clean_text(word),
         "surface_word": clean_text(surface_word) or clean_text(word),
         "context": clean_text(context),
-        "examples": empty_vocab_examples_detail(),
+        "usage": empty_vocab_usage_detail(),
         "grammar": empty_vocab_grammar(),
         "created_at": now,
         "updated_at": now,
@@ -860,7 +860,7 @@ def load_vocab_entry(word, surface_word, context):
     entry["word"] = clean_text(entry.get("word") or defaults["word"])
     entry["surface_word"] = clean_text(entry.get("surface_word") or defaults["surface_word"])
     entry["context"] = clean_text(entry.get("context") or defaults["context"])
-    entry["examples"] = normalize_vocab_examples_detail(entry.get("examples"), allow_empty=True)
+    entry["usage"] = normalize_vocab_usage_detail(entry.get("usage"), allow_empty=True)
     entry["grammar"] = normalize_vocab_grammar(entry.get("grammar"), allow_empty=True)
     entry["created_at"] = clean_response_copy(entry.get("created_at")) or defaults["created_at"]
     entry["updated_at"] = clean_response_copy(entry.get("updated_at")) or entry["created_at"]
@@ -873,7 +873,7 @@ def save_vocab_entry(entry):
         "word": clean_text(entry.get("word")),
         "surface_word": clean_text(entry.get("surface_word") or entry.get("word")),
         "context": clean_text(entry.get("context")),
-        "examples": normalize_vocab_examples_detail(entry.get("examples"), allow_empty=True),
+        "usage": normalize_vocab_usage_detail(entry.get("usage"), allow_empty=True),
         "grammar": normalize_vocab_grammar(entry.get("grammar"), allow_empty=True),
         "created_at": clean_response_copy(entry.get("created_at")) or utc_now_iso(),
         "updated_at": utc_now_iso(),
@@ -884,9 +884,9 @@ def save_vocab_entry(entry):
 
 
 def vocab_detail_present(entry, detail):
-    if detail == "examples":
-        examples = normalize_vocab_examples_detail(entry.get("examples"), allow_empty=True)
-        return bool(examples["examples"])
+    if detail == "usage":
+        usage = normalize_vocab_usage_detail(entry.get("usage"), allow_empty=True)
+        return bool(usage["examples"])
     if detail == "grammar":
         grammar = normalize_vocab_grammar(entry.get("grammar"), allow_empty=True)
         return bool(
@@ -903,7 +903,7 @@ def vocab_prompt(detail, word, context):
         "Return JSON only."
     )
 
-    if detail == "examples":
+    if detail == "usage":
         payload = {
             "instruction": (
                 f"Give a concise english meaning of the word {word} as used in this sentence: "
@@ -981,8 +981,8 @@ def generate_vocab_detail(word, context, detail):
     system_prompt, user_prompt = vocab_prompt(detail, word, context)
     payload = call_responses_json(system_prompt, user_prompt)
 
-    if detail == "examples":
-        return normalize_vocab_examples_detail(payload)
+    if detail == "usage":
+        return normalize_vocab_usage_detail(payload)
     if detail == "grammar":
         return normalize_vocab_grammar(payload)
     raise RuntimeError("Unsupported vocabulary detail.")
@@ -996,7 +996,7 @@ def serialize_vocab_entry(entry, cached):
         "cached": cached,
     }
 
-    for field in ("examples", "grammar"):
+    for field in ("usage", "grammar"):
         if vocab_detail_present(entry, field):
             payload[field] = entry[field]
 
@@ -1005,7 +1005,7 @@ def serialize_vocab_entry(entry, cached):
 
 def lookup_vocab(word, surface_word, context, detail):
     if detail not in VOCAB_DETAIL_OPTIONS:
-        raise ValueError("Vocabulary detail must be one of examples or grammar.")
+        raise ValueError("Vocabulary detail must be one of usage or grammar.")
 
     normalized_word = clean_text(word)
     normalized_context = clean_text(context)
