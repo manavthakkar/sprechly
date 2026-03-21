@@ -64,6 +64,9 @@ const statsHeatmap = document.querySelector("#statsHeatmap");
 const MIN_SENTENCE_FONT_SIZE_PX = 16;
 const TEXT_FIT_TOLERANCE_PX = 1;
 const MIN_PARTIAL_REPEAT_WINDOW_SECONDS = 1;
+const EMPTY_PRACTICE_SENTENCE = "Select a text from the library or create a new one";
+const EMPTY_PRACTICE_TRANSLATION = "English translation will appear here";
+const EMPTY_PRACTICE_TRANSCRIPT = "Text script will appear here";
 
 let practiceLayoutFrame = null;
 
@@ -174,7 +177,7 @@ function currentLines() {
 }
 
 function practiceTabIsEnabled() {
-  return Boolean(state.currentItem);
+  return true;
 }
 
 function practiceTabIsVisible() {
@@ -1171,7 +1174,7 @@ function renderTranscript() {
   if (!lines.length) {
     const empty = document.createElement("p");
     empty.className = "transcript-empty";
-    empty.textContent = "Open a saved text or create a new one";
+    empty.textContent = EMPTY_PRACTICE_TRANSCRIPT;
     transcriptList.append(empty);
     return;
   }
@@ -2440,6 +2443,10 @@ window.addEventListener("keydown", async (event) => {
     return;
   }
 
+  if (!currentLines().length && !state.sessionRecordingMode) {
+    return;
+  }
+
   if (event.code === "Space") {
     event.preventDefault();
     await handlePlayPauseAction();
@@ -2478,7 +2485,7 @@ async function init() {
   syncTabUi();
   renderStatsSummary();
   promptInput.value = state.defaultVoicePrompt;
-  setSentenceCard("Open a saved title or create a new one", "English translation will appear here", true);
+  setSentenceCard(EMPTY_PRACTICE_SENTENCE, EMPTY_PRACTICE_TRANSLATION, true);
   setSessionStatus("idle");
   setPhase("Idle");
   renderTranscript();
