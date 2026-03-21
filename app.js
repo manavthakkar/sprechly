@@ -34,6 +34,9 @@ const progressPill = document.querySelector("#progressPill");
 const sourceStatus = document.querySelector("#sourceStatus");
 const practiceTitle = document.querySelector("#practiceTitle");
 const transcriptList = document.querySelector("#transcriptList");
+const transcriptPanel = document.querySelector(".transcript-panel");
+const contextPanelLabel = document.querySelector("#contextPanelLabel");
+const contextHeaderActions = document.querySelector("#contextHeaderActions");
 const controlPanel = document.querySelector(".control-panel");
 const sessionRecordingPanel = document.querySelector("#sessionRecordingPanel");
 const sessionRecordingSummary = document.querySelector("#sessionRecordingSummary");
@@ -67,6 +70,11 @@ const MIN_PARTIAL_REPEAT_WINDOW_SECONDS = 1;
 const EMPTY_PRACTICE_SENTENCE = "Select a text from the library or create a new one";
 const EMPTY_PRACTICE_TRANSLATION = "English translation will appear here";
 const EMPTY_PRACTICE_TRANSCRIPT = "Text script will appear here";
+const VOCAB_TAB_LABELS = {
+  meaning: "Meaning",
+  examples: "Examples",
+  grammar: "Grammar",
+};
 
 let practiceLayoutFrame = null;
 
@@ -170,6 +178,19 @@ const state = {
   statsNeedsRefresh: true,
   statsRequestId: 0,
   statsSessionCounted: false,
+  vocab: {
+    mode: "transcript",
+    word: "",
+    surfaceWord: "",
+    tokenIndex: "",
+    context: "",
+    activeDetail: "meaning",
+    sections: emptyVocabSections(),
+    errors: {},
+    loadingDetail: "",
+    requestId: 0,
+    cache: new Map(),
+  },
 };
 
 function currentLines() {
@@ -288,6 +309,10 @@ function setActiveTab(nextTab, { focus = false } = {}) {
 
   if (nextTab !== "setup") {
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }
+
+  if (nextTab !== "practice") {
+    clearActiveVocabHelp();
   }
 
   state.activeTab = nextTab;
@@ -897,6 +922,7 @@ function startTurnProgress(seconds, loopId) {
 function renderSentenceWords(german) {
   sentenceCard.innerHTML = "";
   const tokens = german.split(/(\s+)/);
+  let wordIndex = 0;
 
   for (const token of tokens) {
     if (!token) {
@@ -911,20 +937,791 @@ function renderSentenceWords(german) {
     const span = document.createElement("span");
     span.className = "sentence-word";
     span.textContent = token;
+    span.dataset.surfaceWord = token;
+    span.dataset.tokenIndex = String(wordIndex);
     sentenceCard.append(span);
+    wordIndex += 1;
+  }
+}
+
+function normalizeVocabText(text) {
+  return String(text || "").trim();
+}
+
+function normalizeVocabTextList(items, limit = 6) {
+  if (!Array.isArray(items)) {
+    return [];
+  }
+
+  const values = [];
+  const seen = new Set();
+
+  for (const item of items) {
+    const value = normalizeVocabText(item);
+    if (!value) {
+      continue;
+    }
+
+    const key = value.toLocaleLowerCase();
+    if (seen.has(key)) {
+      continue;
+    }
+
+    seen.add(key);
+    values.push(value);
+
+    if (values.length >= limit) {
+      break;
+    }
+  }
+
+  return values;
+}
+
+function normalizeVocabExamples(items) {
+  if (!Array.isArray(items)) {
+    return [];
+  }
+
+  const examples = [];
+  const seen = new Set();
+
+  for (const item of items) {
+    if (!item || typeof item !== "object") {
+      continue;
+    }
+
+    const german = normalizeVocabText(item.german);
+    const english = normalizeVocabText(item.english);
+    const tense = normalizeVocabText(item.tense) || "Example";
+    if (!german || !english) {
+      continue;
+    }
+
+    const key = `${german}\n${english}\n${tense}`.toLocaleLowerCase();
+    if (seen.has(key)) {
+      continue;
+    }
+
+    seen.add(key);
+    examples.push({ german, english, tense });
+
+    if (examples.length >= 5) {
+      break;
+    }
+  }
+
+  return examples;
+}
+
+function normalizeVocabForms(items) {
+  if (!Array.isArray(items)) {
+    return [];
+  }
+
+  const forms = [];
+  const seen = new Set();
+
+  for (const item of items) {
+    if (!item || typeof item !== "object") {
+      continue;
+    }
+
+    const label = normalizeVocabText(item.label);
+    const value = normalizeVocabText(item.value);
+    if (!label || !value) {
+      continue;
+    }
+
+    const key = `${label}\n${value}`.toLocaleLowerCase();
+    if (seen.has(key)) {
+      continue;
+    }
+
+    seen.add(key);
+    forms.push({ label, value });
+
+    if (forms.length >= 16) {
+      break;
+    }
+  }
+
+  return forms;
+}
+
+function normalizeVocabFormGroups(items) {
+  if (!Array.isArray(items)) {
+    return [];
+  }
+
+  const groups = [];
+  const seen = new Set();
+
+  for (const item of items) {
+    if (!item || typeof item !== "object") {
+      continue;
+    }
+
+    const title = normalizeVocabText(item.title);
+    const forms = normalizeVocabForms(item.forms);
+    if (!title || !forms.length) {
+      continue;
+    }
+
+    const key = title.toLocaleLowerCase();
+    if (seen.has(key)) {
+      continue;
+    }
+
+    seen.add(key);
+    groups.push({ title, forms });
+
+    if (groups.length >= 8) {
+      break;
+    }
+  }
+
+  return groups;
+}
+
+function normalizeGrammarGroupTitle(title) {
+  return normalizeVocabText(title)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase();
+}
+
+function grammarGroupRank(title) {
+  const normalized = normalizeGrammarGroupTitle(title);
+
+  if (normalized.includes("plusquamperfekt")) {
+    return 3;
+  }
+  if (normalized.includes("prasens") || normalized.includes("praesens")) {
+    return 0;
+  }
+  if (normalized.includes("prateritum")) {
+    return 1;
+  }
+  if (normalized === "perfekt" || normalized.startsWith("perfekt ")) {
+    return 2;
+  }
+  if (normalized.includes("futur") && (normalized.includes(" ii") || normalized.includes(" 2"))) {
+    return 5;
+  }
+  if (normalized.includes("futur")) {
+    return 4;
+  }
+  if (
+    normalized.includes("konjunktiv")
+    && (normalized.includes(" ii") || normalized.includes(" 2"))
+  ) {
+    return 7;
+  }
+  if (normalized.includes("konjunktiv")) {
+    return 6;
+  }
+  return 100;
+}
+
+function emptyVocabMeaning() {
+  return {
+    context_meaning: "",
+    other_meanings: [],
+  };
+}
+
+function emptyVocabExamplesDetail() {
+  return {
+    context_meaning: "",
+    other_meanings: [],
+    examples: [],
+  };
+}
+
+function emptyVocabGrammar() {
+  return {
+    part_of_speech: "",
+    grammar_explanation: "",
+    form_groups: [],
+  };
+}
+
+function emptyVocabSections() {
+  return {
+    meaning: emptyVocabMeaning(),
+    examples: emptyVocabExamplesDetail(),
+    grammar: emptyVocabGrammar(),
+  };
+}
+
+function normalizeVocabMeaning(section) {
+  if (!section || typeof section !== "object") {
+    return emptyVocabMeaning();
+  }
+
+  return {
+    context_meaning: normalizeVocabText(section.context_meaning),
+    other_meanings: normalizeVocabTextList(section.other_meanings),
+  };
+}
+
+function normalizeVocabExamplesDetail(section) {
+  if (!section || typeof section !== "object") {
+    return emptyVocabExamplesDetail();
+  }
+
+  return {
+    context_meaning: normalizeVocabText(section.context_meaning),
+    other_meanings: normalizeVocabTextList(section.other_meanings),
+    examples: normalizeVocabExamples(section.examples),
+  };
+}
+
+function normalizeVocabGrammar(section) {
+  if (!section || typeof section !== "object") {
+    return emptyVocabGrammar();
+  }
+
+  return {
+    part_of_speech: normalizeVocabText(section.part_of_speech),
+    grammar_explanation: normalizeVocabText(section.grammar_explanation),
+    form_groups: normalizeVocabFormGroups(section.form_groups),
+  };
+}
+
+function currentContextSentence() {
+  return currentLines()[state.currentIndex]?.german || "";
+}
+
+function vocabCacheKey(word, context) {
+  return JSON.stringify([word, context]);
+}
+
+function normalizeVocabWord(token) {
+  const normalized = String(token || "")
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")
+    .trim();
+
+  if (!normalized || !/[\p{L}]/u.test(normalized)) {
+    return "";
+  }
+
+  return normalized;
+}
+
+function vocabDetailLoaded(detail, sections = state.vocab.sections) {
+  if (detail === "meaning") {
+    return Boolean(normalizeVocabMeaning(sections.meaning).context_meaning);
+  }
+  if (detail === "examples") {
+    const examples = normalizeVocabExamplesDetail(sections.examples);
+    return Boolean(examples.examples.length);
+  }
+  if (detail === "grammar") {
+    const grammar = normalizeVocabGrammar(sections.grammar);
+    return Boolean(
+      grammar.part_of_speech
+      || grammar.grammar_explanation
+      || grammar.form_groups.length
+    );
+  }
+  return false;
+}
+
+function syncSelectedSentenceWord() {
+  sentenceCard.querySelectorAll(".sentence-word").forEach((word) => {
+    const selected = state.vocab.mode === "vocab"
+      && word instanceof HTMLElement
+      && word.dataset.tokenIndex === state.vocab.tokenIndex;
+    word.classList.toggle("selected", selected);
+  });
+}
+
+function setContextPanelMode(mode) {
+  const vocabMode = mode === "vocab";
+  transcriptPanel.classList.toggle("vocab-mode", vocabMode);
+  contextPanelLabel.textContent = vocabMode ? "Word Help" : "Context";
+}
+
+function clearContextHeaderActions() {
+  contextHeaderActions.innerHTML = "";
+  contextHeaderActions.hidden = true;
+}
+
+function cachedVocabEntry(word, context) {
+  return state.vocab.cache.get(vocabCacheKey(word, context)) || null;
+}
+
+function syncVocabSections(entry = null) {
+  state.vocab.sections = {
+    meaning: normalizeVocabMeaning(entry?.meaning),
+    examples: normalizeVocabExamplesDetail(entry?.examples),
+    grammar: normalizeVocabGrammar(entry?.grammar),
+  };
+}
+
+function mergeVocabEntry(payload) {
+  const key = vocabCacheKey(payload.word, payload.context);
+  const existing = cachedVocabEntry(payload.word, payload.context) || {
+    word: payload.word,
+    surfaceWord: payload.surface_word || payload.word,
+    context: payload.context,
+    ...emptyVocabSections(),
+  };
+  const nextMeaning = payload.meaning
+    ? normalizeVocabMeaning(payload.meaning)
+    : normalizeVocabMeaning(existing.meaning);
+  const nextExamples = payload.examples
+    ? normalizeVocabExamplesDetail(payload.examples)
+    : normalizeVocabExamplesDetail(existing.examples);
+  const nextGrammar = payload.grammar
+    ? normalizeVocabGrammar(payload.grammar)
+    : normalizeVocabGrammar(existing.grammar);
+  const next = {
+    ...existing,
+    surfaceWord: payload.surface_word || existing.surfaceWord,
+    meaning: {
+      context_meaning: nextMeaning.context_meaning || nextExamples.context_meaning || "",
+      other_meanings: nextMeaning.other_meanings.length
+        ? [...nextMeaning.other_meanings]
+        : [...nextExamples.other_meanings],
+    },
+    examples: nextExamples,
+    grammar: nextGrammar,
+  };
+  state.vocab.cache.set(key, next);
+  return next;
+}
+
+function appendVocabStatus(container, text) {
+  const status = document.createElement("p");
+  status.className = "vocab-status";
+  status.textContent = text;
+  container.append(status);
+}
+
+function createVocabSection(title) {
+  const section = document.createElement("section");
+  section.className = "vocab-section";
+
+  if (title) {
+    const heading = document.createElement("h4");
+    heading.className = "vocab-section-title";
+    heading.textContent = title;
+    section.append(heading);
+  }
+
+  return section;
+}
+
+function appendVocabTextSection(container, title, copy) {
+  const value = normalizeVocabText(copy);
+  if (!value) {
+    return;
+  }
+
+  const section = createVocabSection(title);
+  const paragraph = document.createElement("p");
+  paragraph.className = "vocab-copy";
+  paragraph.textContent = value;
+  section.append(paragraph);
+  container.append(section);
+}
+
+function appendOtherMeaningsSection(container, values) {
+  const meanings = normalizeVocabTextList(values);
+  if (!meanings.length) {
+    return;
+  }
+
+  const section = createVocabSection("Other meanings");
+  const list = document.createElement("ul");
+  list.className = "vocab-meaning-list";
+
+  for (const meaning of meanings) {
+    const item = document.createElement("li");
+    item.className = "vocab-meaning-item";
+    item.textContent = meaning;
+    list.append(item);
+  }
+
+  section.append(list);
+  container.append(section);
+}
+
+function appendMeaningSummary(container, summary, emptyMessage) {
+  const data = {
+    context_meaning: normalizeVocabText(summary?.context_meaning),
+    other_meanings: normalizeVocabTextList(summary?.other_meanings),
+  };
+
+  if (!data.context_meaning && !data.other_meanings.length) {
+    if (emptyMessage) {
+      appendVocabStatus(container, emptyMessage);
+    }
+    return false;
+  }
+
+  appendVocabTextSection(container, "Meaning in this sentence", data.context_meaning);
+  appendOtherMeaningsSection(container, data.other_meanings);
+  return true;
+}
+
+function renderMeaningContent(container) {
+  const meaning = normalizeVocabMeaning(state.vocab.sections.meaning);
+  appendMeaningSummary(container, meaning, "No meaning available yet.");
+}
+
+function renderExamplesContent(container) {
+  const details = normalizeVocabExamplesDetail(state.vocab.sections.examples);
+  const summary = details.context_meaning || details.other_meanings.length
+    ? details
+    : normalizeVocabMeaning(state.vocab.sections.meaning);
+  appendMeaningSummary(container, summary, "");
+
+  if (!details.examples.length) {
+    appendVocabStatus(container, "No examples available yet.");
+    return;
+  }
+
+  const section = createVocabSection("Examples");
+  const list = document.createElement("div");
+  list.className = "vocab-examples";
+
+  for (const example of details.examples) {
+    const item = document.createElement("article");
+    item.className = "vocab-example";
+
+    const meta = document.createElement("div");
+    meta.className = "vocab-example-meta";
+
+    const tense = document.createElement("span");
+    tense.className = "vocab-example-tense";
+    tense.textContent = example.tense;
+
+    const german = document.createElement("p");
+    german.className = "vocab-example-german";
+    german.textContent = example.german;
+
+    const english = document.createElement("p");
+    english.className = "vocab-example-english";
+    english.textContent = example.english;
+
+    meta.append(tense);
+    item.append(meta, german, english);
+    list.append(item);
+  }
+
+  section.append(list);
+  container.append(section);
+}
+
+function renderGrammarContent(container) {
+  const grammar = normalizeVocabGrammar(state.vocab.sections.grammar);
+
+  if (!grammar.part_of_speech && !grammar.grammar_explanation && !grammar.form_groups.length) {
+    appendVocabStatus(container, "No grammar details available yet.");
+    return;
+  }
+
+  if (grammar.part_of_speech) {
+    const part = document.createElement("p");
+    part.className = "vocab-grammar-part";
+    part.textContent = grammar.part_of_speech;
+    container.append(part);
+  }
+
+  if (grammar.grammar_explanation) {
+    const copy = document.createElement("p");
+    copy.className = "vocab-copy";
+    copy.textContent = grammar.grammar_explanation;
+    container.append(copy);
+  }
+
+  if (!grammar.form_groups.length) {
+    return;
+  }
+
+  const groups = document.createElement("div");
+  groups.className = "vocab-form-groups";
+  const orderedGroups = [...grammar.form_groups]
+    .map((group, index) => ({ ...group, originalIndex: index }))
+    .sort((left, right) => {
+      const rankDifference = grammarGroupRank(left.title) - grammarGroupRank(right.title);
+      if (rankDifference !== 0) {
+        return rankDifference;
+      }
+      return left.originalIndex - right.originalIndex;
+    });
+
+  for (const group of orderedGroups) {
+    const section = createVocabSection(group.title);
+    section.classList.add("vocab-form-group");
+
+    const list = document.createElement("div");
+    list.className = "vocab-forms";
+
+    for (const form of group.forms) {
+      const item = document.createElement("div");
+      item.className = "vocab-form";
+
+      const label = document.createElement("span");
+      label.className = "vocab-form-label";
+      label.textContent = form.label;
+
+      const value = document.createElement("span");
+      value.className = "vocab-form-value";
+      value.textContent = form.value;
+
+      item.append(label, value);
+      list.append(item);
+    }
+
+    section.append(list);
+    groups.append(section);
+  }
+
+  container.append(groups);
+}
+
+function renderVocabContent(detail, container) {
+  if (detail === "meaning") {
+    renderMeaningContent(container);
+    return;
+  }
+
+  if (detail === "examples") {
+    renderExamplesContent(container);
+    return;
+  }
+
+  if (detail === "grammar") {
+    renderGrammarContent(container);
+  }
+}
+
+function renderVocabHeaderActions() {
+  contextHeaderActions.innerHTML = "";
+  contextHeaderActions.hidden = false;
+
+  const closeButton = document.createElement("button");
+  closeButton.type = "button";
+  closeButton.className = "vocab-close-button";
+  closeButton.dataset.action = "close-vocab";
+  closeButton.textContent = "Back to context";
+
+  const tabs = document.createElement("div");
+  tabs.className = "vocab-tabs";
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "Word help sections");
+
+  for (const detail of Object.keys(VOCAB_TAB_LABELS)) {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = "vocab-tab";
+    tab.dataset.detail = detail;
+    tab.textContent = VOCAB_TAB_LABELS[detail];
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", state.vocab.activeDetail === detail ? "true" : "false");
+    if (state.vocab.activeDetail === detail) {
+      tab.classList.add("active");
+    }
+    tabs.append(tab);
+  }
+
+  contextHeaderActions.append(tabs, closeButton);
+}
+
+function renderVocabPanel() {
+  transcriptList.innerHTML = "";
+  renderVocabHeaderActions();
+
+  const body = document.createElement("div");
+  body.className = "vocab-content";
+
+  const activeDetail = state.vocab.activeDetail;
+  const error = state.vocab.errors[activeDetail];
+
+  if (state.vocab.loadingDetail === activeDetail && !vocabDetailLoaded(activeDetail)) {
+    const loading = document.createElement("p");
+    loading.className = "vocab-status";
+    loading.textContent = `Loading ${VOCAB_TAB_LABELS[activeDetail].toLowerCase()}...`;
+    body.append(loading);
+  } else if (error && !vocabDetailLoaded(activeDetail)) {
+    const errorCopy = document.createElement("p");
+    errorCopy.className = "vocab-status vocab-status-error";
+    errorCopy.textContent = error;
+    body.append(errorCopy);
+  } else {
+    renderVocabContent(activeDetail, body);
+  }
+
+  transcriptList.append(body);
+}
+
+function renderContextPanel() {
+  const showVocab = state.vocab.mode === "vocab"
+    && Boolean(state.vocab.word)
+    && Boolean(state.vocab.context);
+
+  setContextPanelMode(showVocab ? "vocab" : "transcript");
+
+  if (showVocab) {
+    renderVocabPanel();
+    return;
+  }
+
+  clearContextHeaderActions();
+  renderTranscript();
+}
+
+function resetVocabState() {
+  state.vocab.requestId += 1;
+  state.vocab.mode = "transcript";
+  state.vocab.word = "";
+  state.vocab.surfaceWord = "";
+  state.vocab.tokenIndex = "";
+  state.vocab.context = "";
+  state.vocab.activeDetail = "meaning";
+  syncVocabSections();
+  state.vocab.errors = {};
+  state.vocab.loadingDetail = "";
+  syncSelectedSentenceWord();
+}
+
+function clearActiveVocabHelp() {
+  if (state.vocab.mode !== "vocab") {
+    return;
+  }
+
+  resetVocabState();
+  renderContextPanel();
+}
+
+async function ensureVocabDetail(detail) {
+  if (!VOCAB_TAB_LABELS[detail] || !state.vocab.word || !state.vocab.context) {
+    return;
+  }
+
+  const cacheEntry = cachedVocabEntry(state.vocab.word, state.vocab.context);
+  if (cacheEntry && vocabDetailLoaded(detail, cacheEntry)) {
+    syncVocabSections(cacheEntry);
+    renderContextPanel();
+    return;
+  }
+
+  const requestId = state.vocab.requestId;
+  const requestWord = state.vocab.word;
+  const requestSurfaceWord = state.vocab.surfaceWord;
+  const requestContext = state.vocab.context;
+
+  state.vocab.loadingDetail = detail;
+  delete state.vocab.errors[detail];
+  renderContextPanel();
+
+  try {
+    const payload = await fetchJson("/api/vocab/lookup", {
+      word: requestWord,
+      surface_word: requestSurfaceWord,
+      context: requestContext,
+      detail,
+    }, "POST");
+
+    if (
+      requestId !== state.vocab.requestId
+      || state.vocab.mode !== "vocab"
+      || state.vocab.word !== requestWord
+      || state.vocab.context !== requestContext
+    ) {
+      return;
+    }
+
+    const entry = mergeVocabEntry(payload);
+    syncVocabSections(entry);
+    if (state.vocab.loadingDetail === detail) {
+      state.vocab.loadingDetail = "";
+    }
+    renderContextPanel();
+  } catch (error) {
+    if (
+      requestId !== state.vocab.requestId
+      || state.vocab.mode !== "vocab"
+      || state.vocab.word !== requestWord
+      || state.vocab.context !== requestContext
+    ) {
+      return;
+    }
+
+    if (state.vocab.loadingDetail === detail) {
+      state.vocab.loadingDetail = "";
+    }
+    state.vocab.errors = {
+      ...state.vocab.errors,
+      [detail]: error?.message || String(error),
+    };
+    renderContextPanel();
+  }
+}
+
+async function setActiveVocabDetail(detail) {
+  if (!VOCAB_TAB_LABELS[detail] || state.vocab.mode !== "vocab") {
+    return;
+  }
+
+  state.vocab.activeDetail = detail;
+  if (!vocabDetailLoaded(detail)) {
+    state.vocab.loadingDetail = detail;
+  }
+  renderContextPanel();
+  await ensureVocabDetail(detail);
+}
+
+async function activateVocabWord(surfaceWord, tokenIndex, word, context) {
+  if (
+    state.vocab.mode === "vocab"
+    && state.vocab.word === word
+    && state.vocab.context === context
+    && state.vocab.tokenIndex === tokenIndex
+  ) {
+    return;
+  }
+
+  state.vocab.requestId += 1;
+  state.vocab.mode = "vocab";
+  state.vocab.word = word;
+  state.vocab.surfaceWord = surfaceWord;
+  state.vocab.tokenIndex = tokenIndex;
+  state.vocab.context = context;
+  state.vocab.activeDetail = "meaning";
+  state.vocab.errors = {};
+  syncVocabSections(cachedVocabEntry(word, context));
+  state.vocab.loadingDetail = vocabDetailLoaded("meaning") ? "" : "meaning";
+  syncSelectedSentenceWord();
+  renderContextPanel();
+  await ensureVocabDetail("meaning");
+}
+
+async function pausePlaybackForVocabLookup() {
+  if (state.sessionRecordingMode && state.isPlayingSessionRecording) {
+    pauseSessionRecordingPlayback();
+    return;
+  }
+
+  if (state.sessionStatus === "running") {
+    await pauseCurrentSession();
   }
 }
 
 function setSentenceCard(german, english, muted = false) {
+  clearActiveVocabHelp();
   clearWordHighlight();
-  if (state.highlightPlayback) {
-    renderSentenceWords(german);
-  } else {
-    sentenceCard.textContent = german;
-  }
+  renderSentenceWords(german);
   translationCard.textContent = english;
   sentenceCard.classList.toggle("muted", muted);
   translationCard.classList.toggle("muted", muted);
+  sentenceCard.classList.toggle("vocab-ready", Boolean(currentContextSentence()) && !muted);
+  syncSelectedSentenceWord();
   schedulePracticeLayoutUpdate();
 }
 
@@ -1196,7 +1993,7 @@ function renderTranscript() {
     start = Math.max(0, Math.min(start, Math.max(0, lines.length - fallbackVisibleCount)));
     renderTranscriptRange(lines, start, Math.min(lines.length, start + fallbackVisibleCount));
     window.requestAnimationFrame(() => {
-      if (transcriptList.clientHeight > 0 && currentLines() === lines) {
+      if (transcriptList.clientHeight > 0 && currentLines() === lines && state.vocab.mode !== "vocab") {
         renderTranscript();
       }
     });
@@ -1306,13 +2103,13 @@ function updateProgress() {
   const lines = currentLines();
   if (!lines.length) {
     progressPill.textContent = "0 / 0";
-    renderTranscript();
+    renderContextPanel();
     updateTransportControls();
     return;
   }
 
   progressPill.textContent = `${Math.min(state.currentIndex + 1, lines.length)} / ${lines.length}`;
-  renderTranscript();
+  renderContextPanel();
   updateTransportControls();
 }
 
@@ -2426,8 +3223,65 @@ autoplayToggleButton.addEventListener("click", () => {
   updateSliderLabels();
 });
 
+sentenceCard.addEventListener("click", async (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) {
+    return;
+  }
+
+  const wordElement = target.closest(".sentence-word");
+  if (!(wordElement instanceof HTMLElement) || !sentenceCard.contains(wordElement)) {
+    return;
+  }
+
+  const context = currentContextSentence();
+  const surfaceWord = wordElement.dataset.surfaceWord || wordElement.textContent || "";
+  const tokenIndex = wordElement.dataset.tokenIndex || "";
+  const normalizedWord = normalizeVocabWord(surfaceWord);
+  if (!normalizedWord || !context) {
+    return;
+  }
+
+  await pausePlaybackForVocabLookup();
+  await activateVocabWord(surfaceWord, tokenIndex, normalizedWord, context);
+});
+
+transcriptPanel.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) {
+    return;
+  }
+
+  const closeButton = target.closest("[data-action='close-vocab']");
+  if (closeButton) {
+    clearActiveVocabHelp();
+    return;
+  }
+
+  const tab = target.closest(".vocab-tab");
+  if (!(tab instanceof HTMLElement)) {
+    return;
+  }
+
+  const detail = tab.dataset.detail;
+  if (!detail) {
+    return;
+  }
+
+  void setActiveVocabDetail(detail);
+});
+
 window.addEventListener("resize", () => {
   schedulePracticeLayoutUpdate();
+});
+
+window.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || state.vocab.mode !== "vocab") {
+    return;
+  }
+
+  event.preventDefault();
+  clearActiveVocabHelp();
 });
 
 window.addEventListener("keydown", async (event) => {
@@ -2488,7 +3342,7 @@ async function init() {
   setSentenceCard(EMPTY_PRACTICE_SENTENCE, EMPTY_PRACTICE_TRANSLATION, true);
   setSessionStatus("idle");
   setPhase("Idle");
-  renderTranscript();
+  renderContextPanel();
   await loadServerStatus();
   if (state.serverStatus?.api_key_present) {
     void loadVoicePreviews({ silent: true });
