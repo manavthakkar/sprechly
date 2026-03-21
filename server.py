@@ -62,8 +62,59 @@ JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 YEAR_RE = re.compile(r"^\d{4}$")
 WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-VOCAB_CACHE_VERSION = 5
-VOCAB_DETAIL_OPTIONS = {"meaning", "examples", "grammar"}
+VOCAB_CACHE_VERSION = 7
+VOCAB_DETAIL_OPTIONS = {"examples", "grammar"}
+VOCAB_EXAMPLE_TOKEN_RE = re.compile(r"[A-Za-zÄÖÜäöüß]+")
+VOCAB_EXAMPLE_STOPWORDS = {
+    "aber",
+    "als",
+    "also",
+    "am",
+    "an",
+    "auf",
+    "aus",
+    "bei",
+    "das",
+    "dass",
+    "dem",
+    "den",
+    "der",
+    "des",
+    "die",
+    "ein",
+    "eine",
+    "einem",
+    "einen",
+    "einer",
+    "er",
+    "es",
+    "für",
+    "hat",
+    "ich",
+    "ihm",
+    "im",
+    "in",
+    "ist",
+    "man",
+    "mit",
+    "nicht",
+    "nur",
+    "oder",
+    "sein",
+    "sie",
+    "sind",
+    "so",
+    "und",
+    "vom",
+    "von",
+    "war",
+    "wie",
+    "wir",
+    "wird",
+    "zu",
+    "zum",
+    "zur",
+}
 
 
 def utc_now_iso():
@@ -638,13 +689,6 @@ def normalize_vocab_copy_list(items, allow_empty=False, limit=6):
     raise RuntimeError("Vocabulary meanings response was invalid.")
 
 
-def empty_vocab_meaning():
-    return {
-        "context_meaning": "",
-        "other_meanings": [],
-    }
-
-
 def empty_vocab_examples_detail():
     return {
         "context_meaning": "",
@@ -693,6 +737,54 @@ def normalize_vocab_example_items(items, allow_empty=False):
     if allow_empty:
         return []
     raise RuntimeError("Vocabulary examples response was invalid.")
+
+
+def vocab_example_content_tokens(text, word):
+    normalized_word = clean_text(word).casefold()
+    tokens = []
+
+    for raw_token in VOCAB_EXAMPLE_TOKEN_RE.findall(clean_text(text)):
+        token = raw_token.casefold()
+        if (
+            not token
+            or token == normalized_word
+            or len(token) < 3
+            or token in VOCAB_EXAMPLE_STOPWORDS
+        ):
+            continue
+        tokens.append(token)
+
+    return tokens
+
+
+def vocab_examples_lack_variety(examples, word):
+    if len(examples) < 3:
+        return False
+
+    token_sets = []
+    token_counts = {}
+
+    for example in examples:
+        tokens = set(vocab_example_content_tokens(example.get("german"), word))
+        token_sets.append(tokens)
+        for token in tokens:
+            token_counts[token] = token_counts.get(token, 0) + 1
+
+    if any(count >= len(token_sets) for count in token_counts.values()):
+        return True
+
+    for index, left in enumerate(token_sets):
+        if not left:
+            continue
+        for right in token_sets[index + 1:]:
+            if not right:
+                continue
+            overlap = len(left & right)
+            union = len(left | right)
+            if union and overlap / union >= 0.75:
+                return True
+
+    return False
 
 
 def normalize_vocab_form_items(items, allow_empty=False):
@@ -757,25 +849,6 @@ def normalize_vocab_form_groups(items, allow_empty=False):
     raise RuntimeError("Vocabulary grammar response was invalid.")
 
 
-def normalize_vocab_meaning(value, allow_empty=False):
-    if not isinstance(value, dict):
-        if allow_empty:
-            return empty_vocab_meaning()
-        raise RuntimeError("Vocabulary meaning response was invalid.")
-
-    meaning = {
-        "context_meaning": clean_response_copy(value.get("context_meaning")),
-        "other_meanings": normalize_vocab_copy_list(
-            value.get("other_meanings"), allow_empty=True
-        ),
-    }
-    if meaning["context_meaning"]:
-        return meaning
-    if allow_empty:
-        return empty_vocab_meaning()
-    raise RuntimeError("Vocabulary meaning response was invalid.")
-
-
 def normalize_vocab_examples_detail(value, allow_empty=False):
     if not isinstance(value, dict):
         if allow_empty:
@@ -783,9 +856,7 @@ def normalize_vocab_examples_detail(value, allow_empty=False):
         raise RuntimeError("Vocabulary examples response was invalid.")
 
     details = {
-        "context_meaning": clean_response_copy(
-            value.get("context_meaning") or value.get("meaning")
-        ),
+        "context_meaning": clean_response_copy(value.get("context_meaning")),
         "other_meanings": normalize_vocab_copy_list(
             value.get("other_meanings"), allow_empty=True
         ),
@@ -827,7 +898,6 @@ def default_vocab_entry(word, surface_word, context):
         "word": clean_text(word),
         "surface_word": clean_text(surface_word) or clean_text(word),
         "context": clean_text(context),
-        "meaning": empty_vocab_meaning(),
         "examples": empty_vocab_examples_detail(),
         "grammar": empty_vocab_grammar(),
         "created_at": now,
@@ -854,7 +924,6 @@ def load_vocab_entry(word, surface_word, context):
     entry["word"] = clean_text(entry.get("word") or defaults["word"])
     entry["surface_word"] = clean_text(entry.get("surface_word") or defaults["surface_word"])
     entry["context"] = clean_text(entry.get("context") or defaults["context"])
-    entry["meaning"] = normalize_vocab_meaning(entry.get("meaning"), allow_empty=True)
     entry["examples"] = normalize_vocab_examples_detail(entry.get("examples"), allow_empty=True)
     entry["grammar"] = normalize_vocab_grammar(entry.get("grammar"), allow_empty=True)
     entry["created_at"] = clean_response_copy(entry.get("created_at")) or defaults["created_at"]
@@ -868,7 +937,6 @@ def save_vocab_entry(entry):
         "word": clean_text(entry.get("word")),
         "surface_word": clean_text(entry.get("surface_word") or entry.get("word")),
         "context": clean_text(entry.get("context")),
-        "meaning": normalize_vocab_meaning(entry.get("meaning"), allow_empty=True),
         "examples": normalize_vocab_examples_detail(entry.get("examples"), allow_empty=True),
         "grammar": normalize_vocab_grammar(entry.get("grammar"), allow_empty=True),
         "created_at": clean_response_copy(entry.get("created_at")) or utc_now_iso(),
@@ -880,9 +948,6 @@ def save_vocab_entry(entry):
 
 
 def vocab_detail_present(entry, detail):
-    if detail == "meaning":
-        meaning = normalize_vocab_meaning(entry.get("meaning"), allow_empty=True)
-        return bool(meaning["context_meaning"])
     if detail == "examples":
         examples = normalize_vocab_examples_detail(entry.get("examples"), allow_empty=True)
         return bool(examples["examples"])
@@ -896,38 +961,37 @@ def vocab_detail_present(entry, detail):
     return False
 
 
-def vocab_prompt(detail, word, context):
+def vocab_prompt(detail, word, context, examples_retry=False):
     system_prompt = (
         "You are a German tutor helping an English-speaking learner. "
         "Return JSON only."
     )
 
-    if detail == "meaning":
+    if detail == "examples":
+        instruction = (
+            f"Give a concise english meaning of the word {word} as used in this sentence: "
+            f"{context}. Also provide other meanings of {word} if they exist. "
+            f"Then give up to 5 distinct example sentences using {word}, with English translations, "
+            f"and use different tenses where natural. Each example must describe a clearly different "
+            f"real-world situation. Do not merely rewrite the same sentence idea in different tenses. "
+            f"Vary the subject, setting, nouns, verbs, and sentence structure. Avoid reusing the same "
+            f"non-target noun or scenario across most examples. Return JSON only with keys "
+            f"context_meaning, other_meanings, and examples. other_meanings must be an array. "
+            f"examples must be an array of objects with german, english, and tense. If tense "
+            f"variation is limited, still provide a short tense label for each example."
+        )
+        if examples_retry:
+            instruction = (
+                f"The previous examples were too similar because they reused the same scenario. "
+                f"Regenerate them for the word {word} in the sentence {context}. Each example must "
+                f"use a clearly different scenario, with different subjects, nouns, and sentence "
+                f"structure. Do not just change tense while keeping the same sentence idea. "
+                f"Avoid repeating the same non-target noun across the set. Return the same JSON "
+                f"schema with context_meaning, other_meanings, and examples."
+            )
+
         payload = {
-            "instruction": (
-                f"Give a concise english meaning of the word {word} as used in this sentence: "
-                f"{context}. Also provide other meanings of {word} if they exist. "
-                f"Return JSON only with keys context_meaning and other_meanings. "
-                f"context_meaning must be a short string. other_meanings must be an array of 0 to 5 "
-                f"distinct short meanings. If there are no other meanings, return an empty array. "
-                f"Do not repeat context_meaning inside other_meanings."
-            ),
-            "output_format": {
-                "context_meaning": "Short English meaning in this sentence.",
-                "other_meanings": ["Other common English meanings of the word, if any."],
-            },
-        }
-    elif detail == "examples":
-        payload = {
-            "instruction": (
-                f"Give a concise english meaning of the word {word} as used in this sentence: "
-                f"{context}. Also provide other meanings of {word} if they exist. "
-                f"Then give up to 5 distinct example sentences using {word}, with English translations, "
-                f"and use different tenses where natural. Return JSON only with keys context_meaning, "
-                f"other_meanings, and examples. other_meanings must be an array. examples must be an "
-                f"array of objects with german, english, and tense. If tense variation is limited, "
-                f"still provide a short tense label for each example."
-            ),
+            "instruction": instruction,
             "output_format": {
                 "context_meaning": "Short English meaning in this sentence.",
                 "other_meanings": ["Other common English meanings of the word, if any."],
@@ -980,13 +1044,23 @@ def vocab_prompt(detail, word, context):
 
 
 def generate_vocab_detail(word, context, detail):
+    if detail == "examples":
+        for attempt in range(2):
+            system_prompt, user_prompt = vocab_prompt(
+                detail,
+                word,
+                context,
+                examples_retry=attempt > 0,
+            )
+            payload = call_responses_json(system_prompt, user_prompt)
+            examples = normalize_vocab_examples_detail(payload)
+            if not vocab_examples_lack_variety(examples["examples"], word):
+                return examples
+        raise RuntimeError("Vocabulary examples were too similar. Please try again.")
+
     system_prompt, user_prompt = vocab_prompt(detail, word, context)
     payload = call_responses_json(system_prompt, user_prompt)
 
-    if detail == "meaning":
-        return normalize_vocab_meaning(payload)
-    if detail == "examples":
-        return normalize_vocab_examples_detail(payload)
     if detail == "grammar":
         return normalize_vocab_grammar(payload)
     raise RuntimeError("Unsupported vocabulary detail.")
@@ -1000,7 +1074,7 @@ def serialize_vocab_entry(entry, cached):
         "cached": cached,
     }
 
-    for field in ("meaning", "examples", "grammar"):
+    for field in ("examples", "grammar"):
         if vocab_detail_present(entry, field):
             payload[field] = entry[field]
 
@@ -1009,7 +1083,7 @@ def serialize_vocab_entry(entry, cached):
 
 def lookup_vocab(word, surface_word, context, detail):
     if detail not in VOCAB_DETAIL_OPTIONS:
-        raise ValueError("Vocabulary detail must be one of meaning, examples, or grammar.")
+        raise ValueError("Vocabulary detail must be one of examples or grammar.")
 
     normalized_word = clean_text(word)
     normalized_context = clean_text(context)

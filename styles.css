@@ -665,8 +665,34 @@ button.primary {
   color: var(--muted);
 }
 
+.vocab-status-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vocab-loading-spinner {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  border: 2px solid rgba(120, 82, 25, 0.18);
+  border-top-color: rgba(120, 82, 25, 0.72);
+  border-radius: 999px;
+  animation: vocab-spinner-rotate 0.8s linear infinite;
+}
+
 .vocab-status-error {
   color: #8c2f2a;
+}
+
+@keyframes vocab-spinner-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .vocab-meaning-list {

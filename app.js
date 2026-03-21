@@ -71,7 +71,6 @@ const EMPTY_PRACTICE_SENTENCE = "Select a text from the library or create a new 
 const EMPTY_PRACTICE_TRANSLATION = "English translation will appear here";
 const EMPTY_PRACTICE_TRANSCRIPT = "Text script will appear here";
 const VOCAB_TAB_LABELS = {
-  meaning: "Meaning",
   examples: "Examples",
   grammar: "Grammar",
 };
@@ -184,7 +183,7 @@ const state = {
     surfaceWord: "",
     tokenIndex: "",
     context: "",
-    activeDetail: "meaning",
+    activeDetail: "examples",
     sections: emptyVocabSections(),
     errors: {},
     loadingDetail: "",
@@ -1124,13 +1123,6 @@ function grammarGroupRank(title) {
   return 100;
 }
 
-function emptyVocabMeaning() {
-  return {
-    context_meaning: "",
-    other_meanings: [],
-  };
-}
-
 function emptyVocabExamplesDetail() {
   return {
     context_meaning: "",
@@ -1149,20 +1141,8 @@ function emptyVocabGrammar() {
 
 function emptyVocabSections() {
   return {
-    meaning: emptyVocabMeaning(),
     examples: emptyVocabExamplesDetail(),
     grammar: emptyVocabGrammar(),
-  };
-}
-
-function normalizeVocabMeaning(section) {
-  if (!section || typeof section !== "object") {
-    return emptyVocabMeaning();
-  }
-
-  return {
-    context_meaning: normalizeVocabText(section.context_meaning),
-    other_meanings: normalizeVocabTextList(section.other_meanings),
   };
 }
 
@@ -1211,9 +1191,6 @@ function normalizeVocabWord(token) {
 }
 
 function vocabDetailLoaded(detail, sections = state.vocab.sections) {
-  if (detail === "meaning") {
-    return Boolean(normalizeVocabMeaning(sections.meaning).context_meaning);
-  }
   if (detail === "examples") {
     const examples = normalizeVocabExamplesDetail(sections.examples);
     return Boolean(examples.examples.length);
@@ -1255,7 +1232,6 @@ function cachedVocabEntry(word, context) {
 
 function syncVocabSections(entry = null) {
   state.vocab.sections = {
-    meaning: normalizeVocabMeaning(entry?.meaning),
     examples: normalizeVocabExamplesDetail(entry?.examples),
     grammar: normalizeVocabGrammar(entry?.grammar),
   };
@@ -1269,9 +1245,6 @@ function mergeVocabEntry(payload) {
     context: payload.context,
     ...emptyVocabSections(),
   };
-  const nextMeaning = payload.meaning
-    ? normalizeVocabMeaning(payload.meaning)
-    : normalizeVocabMeaning(existing.meaning);
   const nextExamples = payload.examples
     ? normalizeVocabExamplesDetail(payload.examples)
     : normalizeVocabExamplesDetail(existing.examples);
@@ -1281,12 +1254,6 @@ function mergeVocabEntry(payload) {
   const next = {
     ...existing,
     surfaceWord: payload.surface_word || existing.surfaceWord,
-    meaning: {
-      context_meaning: nextMeaning.context_meaning || nextExamples.context_meaning || "",
-      other_meanings: nextMeaning.other_meanings.length
-        ? [...nextMeaning.other_meanings]
-        : [...nextExamples.other_meanings],
-    },
     examples: nextExamples,
     grammar: nextGrammar,
   };
@@ -1368,17 +1335,9 @@ function appendMeaningSummary(container, summary, emptyMessage) {
   return true;
 }
 
-function renderMeaningContent(container) {
-  const meaning = normalizeVocabMeaning(state.vocab.sections.meaning);
-  appendMeaningSummary(container, meaning, "No meaning available yet.");
-}
-
 function renderExamplesContent(container) {
   const details = normalizeVocabExamplesDetail(state.vocab.sections.examples);
-  const summary = details.context_meaning || details.other_meanings.length
-    ? details
-    : normalizeVocabMeaning(state.vocab.sections.meaning);
-  appendMeaningSummary(container, summary, "");
+  appendMeaningSummary(container, details, "");
 
   if (!details.examples.length) {
     appendVocabStatus(container, "No examples available yet.");
@@ -1486,11 +1445,6 @@ function renderGrammarContent(container) {
 }
 
 function renderVocabContent(detail, container) {
-  if (detail === "meaning") {
-    renderMeaningContent(container);
-    return;
-  }
-
   if (detail === "examples") {
     renderExamplesContent(container);
     return;
@@ -1545,8 +1499,16 @@ function renderVocabPanel() {
 
   if (state.vocab.loadingDetail === activeDetail && !vocabDetailLoaded(activeDetail)) {
     const loading = document.createElement("p");
-    loading.className = "vocab-status";
-    loading.textContent = `Loading ${VOCAB_TAB_LABELS[activeDetail].toLowerCase()}...`;
+    loading.className = "vocab-status vocab-status-loading";
+
+    const spinner = document.createElement("span");
+    spinner.className = "vocab-loading-spinner";
+    spinner.setAttribute("aria-hidden", "true");
+
+    const text = document.createElement("span");
+    text.textContent = `Loading ${VOCAB_TAB_LABELS[activeDetail].toLowerCase()}...`;
+
+    loading.append(spinner, text);
     body.append(loading);
   } else if (error && !vocabDetailLoaded(activeDetail)) {
     const errorCopy = document.createElement("p");
@@ -1583,7 +1545,7 @@ function resetVocabState() {
   state.vocab.surfaceWord = "";
   state.vocab.tokenIndex = "";
   state.vocab.context = "";
-  state.vocab.activeDetail = "meaning";
+  state.vocab.activeDetail = "examples";
   syncVocabSections();
   state.vocab.errors = {};
   state.vocab.loadingDetail = "";
@@ -1693,13 +1655,13 @@ async function activateVocabWord(surfaceWord, tokenIndex, word, context) {
   state.vocab.surfaceWord = surfaceWord;
   state.vocab.tokenIndex = tokenIndex;
   state.vocab.context = context;
-  state.vocab.activeDetail = "meaning";
+  state.vocab.activeDetail = "examples";
   state.vocab.errors = {};
   syncVocabSections(cachedVocabEntry(word, context));
-  state.vocab.loadingDetail = vocabDetailLoaded("meaning") ? "" : "meaning";
+  state.vocab.loadingDetail = vocabDetailLoaded("examples") ? "" : "examples";
   syncSelectedSentenceWord();
   renderContextPanel();
-  await ensureVocabDetail("meaning");
+  await ensureVocabDetail("examples");
 }
 
 async function pausePlaybackForVocabLookup() {
