@@ -1506,7 +1506,9 @@ function renderVocabPanel() {
     spinner.setAttribute("aria-hidden", "true");
 
     const text = document.createElement("span");
-    text.textContent = `Loading ${VOCAB_TAB_LABELS[activeDetail].toLowerCase()}...`;
+    text.textContent = activeDetail === "examples"
+      ? "Loading meaning & examples..."
+      : `Loading ${VOCAB_TAB_LABELS[activeDetail].toLowerCase()}...`;
 
     loading.append(spinner, text);
     body.append(loading);
