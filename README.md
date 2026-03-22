@@ -1,18 +1,29 @@
 # Sprechly
 
-Sprechly is a German shadowing app built around saved practice sets, English translations, and cached OpenAI speech.
+Sprechly is a German speaking-practice app. You paste German text, turn it into line-by-line practice with audio and English translations, record yourself while shadowing, save useful words, and track how much speaking you are doing over time.
 
-## Features
+## What You Can Do
 
-- Paste your own German text and save it under a title.
-- Choose a voice before saving: `alloy` or `echo`.
-- Translate each German line into English.
-- Generate and cache audio once for every line.
-- Save the title, content, translations, and audio references locally for future practice.
-- Reopen saved titles later without calling the API again for that saved practice.
-- Practice with browser-side playback speed control and an optional second replay after your repeat window.
+- Turn any German text into a reusable practice set.
+- Listen to each line, repeat it aloud, and control your speaking pace.
+- Record your spoken takes and build a full session recording.
+- Click words during practice to open Word Help.
+- Save words into a review deck and come back to them later.
+- Track daily speaking time, streaks, and activity history.
+- Switch between `Sky`, `Classic`, and `Dark` themes.
 
-## Getting Started
+## Before You Start
+
+You need:
+
+- Python 3
+- an `OPENAI_API_KEY` if you want to:
+  - generate new practice texts
+  - generate audio
+  - use word help
+  - use voice previews
+
+## Start the App
 
 ```bash
 cd sprechly
@@ -20,32 +31,121 @@ export OPENAI_API_KEY=your_key_here
 python3 server.py
 ```
 
-Then open `http://127.0.0.1:8000` in your browser.
+Then open:
 
-## How It Works
+```text
+http://127.0.0.1:8000
+```
 
-1. Enter a title and paste German text.
-2. Save the practice set.
-3. The app splits the text into sentence-sized lines, translates them into English, and generates speech once.
-4. The generated metadata and audio are stored locally for reuse.
-5. Later practice sessions reopen the saved title without regenerating the same content.
+If you want to run it on another port:
 
-## Configuration
+```bash
+PORT=8011 python3 server.py
+```
 
-- Voice settings are hard-coded in `server.py`:
-  - text model: `gpt-5-nano`
-  - speech model: `gpt-4o-mini-tts`
-  - selectable voices in the UI: `alloy`, `echo`
-  - default voice: `alloy`
-  - instructions: clear, standard German, slightly slower than normal conversation, distinct articulation, natural rhythm and intonation
+## How To Use Sprechly
 
-## Storage
+### 1. Create or Open a Text
 
-- Saved practice items live in `library/`.
-- Cached speech files live in `.cache/speech/`.
+Go to `Texts`.
 
-## Notes
+You can:
 
-- The playback slider changes browser playback speed only. It does not regenerate audio and does not trigger new API calls.
-- The `Replay Audio` toggle controls whether the line is played a second time after your repeat window.
-- Once a title has been created and saved, reopening it uses the saved JSON plus cached audio files instead of calling the API again.
+- create a new practice text by adding:
+  - a title
+  - a voice
+  - a German text
+  - an optional speech prompt
+- open a saved practice text from the saved list
+
+When you select a saved text, Sprechly shows a preview first. Press `Load` to open it in `Practice`.
+
+### 2. Practice Line by Line
+
+Go to `Practice`.
+
+For each line, you can:
+
+- listen to the German line
+- see the English translation
+- repeat it aloud
+- move backward or forward through the text
+- restart the session
+- end the session early
+
+You can also adjust:
+
+- playback speed
+- speaking time
+- play twice
+- word highlight
+- recording
+- autoplay
+
+If you leave `Practice` and open another tab, your session pauses instead of ending. When you return, you can continue from where you left off.
+
+### 3. Record Your Speaking
+
+If `Recording` is on, Sprechly captures your spoken takes while you practice.
+
+At the end of a session, you can:
+
+- play the stitched session recording
+- save it
+- discard it
+- go back to a line and revise it
+
+If you revise a line after finishing, Sprechly updates the session recording for you.
+
+### 4. Save Words While You Practice
+
+While practicing, click a word in the current sentence to open `Word Help`.
+
+There you can see:
+
+- usage
+- examples
+- grammar, if you open that tab
+
+If a word is useful, press `Save` to add it to your vocab deck.
+
+### 5. Review Saved Vocabulary
+
+Go to `Vocab`.
+
+There you can:
+
+- start a review session
+- reveal the answer
+- rate each card with `Again`, `Hard`, `Good`, or `Easy`
+- browse saved cards
+- search cards
+- filter by `All`, `Due`, `New`, `Learning`, or `Review`
+- export your saved deck as CSV
+
+### 6. Track Your Speaking
+
+Go to `Stats`.
+
+You can see:
+
+- lifetime speaking time
+- today
+- yesterday
+- this week
+- current streak
+- longest streak
+- month and year charts
+- yearly activity heatmap
+
+## Where Your Data Goes
+
+Sprechly stores your data locally inside the project folder.
+
+That includes:
+
+- saved practice texts
+- cached audio
+- cached word-help lookups
+- speaking stats
+- your vocab deck and review progress
