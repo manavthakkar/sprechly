@@ -50,6 +50,17 @@
             Practice
           </button>
           <button
+            id="vocabTabButton"
+            class="tab-button"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="vocabTabPanel"
+            tabindex="-1"
+          >
+            Vocab
+          </button>
+          <button
             id="statsTabButton"
             class="tab-button"
             type="button"
@@ -320,6 +331,109 @@
                 </div>
               </section>
             </div>
+          </div>
+        </section>
+      </section>
+
+      <section
+        id="vocabTabPanel"
+        class="tab-panel vocab-tab-panel"
+        role="tabpanel"
+        aria-labelledby="vocabTabButton"
+        hidden
+      >
+        <section class="panel vocab-deck-panel">
+          <div class="vocab-deck-hero">
+            <div>
+              <p class="eyebrow">Vocab</p>
+              <p class="vocab-deck-title">Saved words, review sessions, and Anki export</p>
+              <p class="vocab-deck-subtitle">
+                Save words from Practice, review what is due, then export the deck as CSV when you want it in Anki.
+              </p>
+            </div>
+            <div class="vocab-deck-actions">
+              <button id="vocabStartReviewButton" class="primary" type="button">Start Review</button>
+              <button id="vocabExportButton" type="button">Export CSV</button>
+            </div>
+          </div>
+
+          <p id="vocabDeckStatus" class="vocab-deck-status" hidden></p>
+
+          <div class="vocab-summary-grid" aria-label="Saved vocabulary totals">
+            <article class="vocab-summary-card vocab-summary-card-featured">
+              <span class="vocab-summary-label">Total Cards</span>
+              <strong id="vocabTotalValue" class="vocab-summary-value">0</strong>
+            </article>
+            <article class="vocab-summary-card">
+              <span class="vocab-summary-label">Due Now</span>
+              <strong id="vocabDueValue" class="vocab-summary-value">0</strong>
+            </article>
+            <article class="vocab-summary-card">
+              <span class="vocab-summary-label">New</span>
+              <strong id="vocabNewValue" class="vocab-summary-value">0</strong>
+            </article>
+            <article class="vocab-summary-card">
+              <span class="vocab-summary-label">Learning</span>
+              <strong id="vocabLearningValue" class="vocab-summary-value">0</strong>
+            </article>
+            <article class="vocab-summary-card">
+              <span class="vocab-summary-label">Review</span>
+              <strong id="vocabReviewValue" class="vocab-summary-value">0</strong>
+            </article>
+          </div>
+
+          <div class="vocab-deck-grid">
+            <section class="vocab-review-panel" aria-labelledby="vocabReviewHeading">
+              <div class="status-row vocab-section-head">
+                <div>
+                  <p id="vocabReviewHeading" class="field-label">Review</p>
+                  <p id="vocabReviewMeta" class="vocab-review-meta">No cards due right now.</p>
+                </div>
+                <button id="vocabRefreshButton" type="button">Refresh</button>
+              </div>
+
+              <div id="vocabReviewCard" class="vocab-review-card vocab-review-card-empty">
+                <p class="vocab-empty-copy">Save a few words in Practice to start your review deck.</p>
+              </div>
+
+              <div class="vocab-review-controls">
+                <button id="vocabRevealButton" class="primary" type="button" disabled>Reveal Answer</button>
+                <div id="vocabRatingButtons" class="vocab-rating-buttons" hidden>
+                  <button type="button" data-vocab-rating="again">Again</button>
+                  <button type="button" data-vocab-rating="hard">Hard</button>
+                  <button type="button" data-vocab-rating="good">Good</button>
+                  <button type="button" data-vocab-rating="easy">Easy</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="vocab-browser-panel" aria-labelledby="vocabBrowseHeading">
+              <div class="status-row vocab-section-head">
+                <div>
+                  <p id="vocabBrowseHeading" class="field-label">Browse</p>
+                  <p id="vocabBrowseMeta" class="vocab-browse-meta">0 saved cards.</p>
+                </div>
+              </div>
+
+              <div class="vocab-browser-controls">
+                <label class="vocab-search-field">
+                  <span class="field-label">Search</span>
+                  <input id="vocabSearchInput" type="text" placeholder="Search German, meaning, or example" />
+                </label>
+
+                <div class="vocab-filter-group" role="group" aria-label="Vocabulary filters">
+                  <button type="button" class="vocab-filter-button active" data-vocab-bucket="all" aria-pressed="true">All</button>
+                  <button type="button" class="vocab-filter-button" data-vocab-bucket="due" aria-pressed="false">Due</button>
+                  <button type="button" class="vocab-filter-button" data-vocab-bucket="new" aria-pressed="false">New</button>
+                  <button type="button" class="vocab-filter-button" data-vocab-bucket="learning" aria-pressed="false">Learning</button>
+                  <button type="button" class="vocab-filter-button" data-vocab-bucket="review" aria-pressed="false">Review</button>
+                </div>
+              </div>
+
+              <div id="vocabCardList" class="vocab-card-list">
+                <p class="vocab-empty-copy">No saved vocabulary yet.</p>
+              </div>
+            </section>
           </div>
         </section>
       </section>

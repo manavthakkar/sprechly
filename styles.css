@@ -1390,6 +1390,360 @@ button.primary {
   grid-column: 1 / -1;
 }
 
+.vocab-header-utility {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.vocab-save-button,
+.vocab-save-status {
+  flex: 0 0 auto;
+}
+
+.vocab-save-button {
+  padding: 4px 10px;
+  border: 1px solid var(--vocab-chip-border);
+  border-radius: 999px;
+  background: var(--vocab-chip-bg);
+  color: var(--accent-dark);
+  font-size: 0.82rem;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transform: none;
+}
+
+.vocab-save-button:hover:not(:disabled) {
+  transform: none;
+}
+
+.vocab-save-status {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.vocab-save-status.is-error {
+  color: var(--danger);
+}
+
+.vocab-tab-panel {
+  min-height: 0;
+}
+
+.vocab-deck-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.vocab-deck-hero {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  align-items: flex-start;
+}
+
+.vocab-deck-title,
+.vocab-deck-subtitle,
+.vocab-review-meta,
+.vocab-browse-meta,
+.vocab-empty-copy,
+.vocab-card-subtitle,
+.vocab-card-meaning,
+.vocab-card-meta,
+.vocab-card-context-text,
+.vocab-card-context-meta,
+.vocab-review-due,
+.vocab-review-hint,
+.vocab-review-copy,
+.vocab-review-context-text,
+.vocab-review-context-meta {
+  margin: 0;
+}
+
+.vocab-deck-title {
+  font-size: clamp(1.35rem, 3vw, 1.9rem);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.vocab-deck-subtitle {
+  max-width: 64ch;
+  margin-top: 8px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.vocab-deck-actions {
+  display: inline-flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.vocab-deck-status {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-strong);
+  color: var(--muted);
+}
+
+.vocab-deck-status[data-tone="error"] {
+  border-color: rgba(191, 84, 49, 0.28);
+  color: var(--danger);
+}
+
+.vocab-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.vocab-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--surface-strong);
+}
+
+.vocab-summary-card-featured {
+  background: linear-gradient(145deg, var(--surface-strong), var(--surface));
+}
+
+.vocab-summary-label {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.vocab-summary-value {
+  font-size: clamp(1.5rem, 3vw, 2.35rem);
+  line-height: 1;
+  color: var(--accent-dark);
+}
+
+.vocab-deck-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.vocab-review-panel,
+.vocab-browser-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--surface-strong);
+}
+
+.vocab-section-head {
+  align-items: flex-start;
+}
+
+.vocab-review-meta,
+.vocab-browse-meta {
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.vocab-review-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 320px;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 26px;
+  background: var(--surface);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.vocab-review-card-empty {
+  justify-content: center;
+}
+
+.vocab-card-kicker {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.vocab-review-word {
+  font-size: clamp(2rem, 5vw, 3rem);
+  line-height: 1;
+  color: var(--accent-dark);
+}
+
+.vocab-review-due,
+.vocab-review-hint,
+.vocab-review-copy,
+.vocab-review-context-meta {
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.vocab-review-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vocab-review-context,
+.vocab-review-example {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface-strong);
+}
+
+.vocab-review-context-text {
+  color: var(--text);
+  line-height: 1.55;
+}
+
+.vocab-review-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vocab-rating-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vocab-rating-buttons button {
+  min-width: 0;
+}
+
+.vocab-browser-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.vocab-search-field {
+  display: flex;
+  flex-direction: column;
+}
+
+.vocab-filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.vocab-filter-button {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  padding-inline: 14px;
+}
+
+.vocab-filter-button.active {
+  border-color: var(--tab-active-border);
+  background: var(--tab-active-bg);
+  color: var(--tab-active-text);
+  box-shadow: var(--tab-active-shadow);
+}
+
+.vocab-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vocab-card-item {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--surface);
+}
+
+.vocab-card-item.is-due {
+  border-color: var(--tab-active-border);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.06);
+}
+
+.vocab-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.vocab-card-word {
+  display: block;
+  font-size: 1.18rem;
+  color: var(--accent-dark);
+}
+
+.vocab-card-subtitle,
+.vocab-card-meta,
+.vocab-card-context-meta {
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.vocab-card-badge {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  color: var(--pill-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.vocab-card-meaning {
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.vocab-card-contexts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vocab-card-context {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface-strong);
+}
+
+.vocab-card-context-text {
+  color: var(--text);
+  line-height: 1.55;
+}
+
+.vocab-empty-copy {
+  color: var(--muted);
+  line-height: 1.55;
+}
+
 .stats-panel {
   display: flex;
   flex-direction: column;
@@ -1855,6 +2209,16 @@ button.primary {
   }
 }
 
+@media (max-width: 1080px) {
+  .vocab-summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .vocab-deck-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @keyframes mic-blink {
   0%,
   100% {
@@ -1895,7 +2259,7 @@ button.primary {
 
   .tab-button {
     width: auto;
-    flex-basis: calc(33.333% - 7px);
+    flex-basis: calc(50% - 5px);
   }
 
   .theme-switcher {
@@ -1953,6 +2317,34 @@ button.primary {
 
   .status-row,
   .transcript-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .vocab-deck-hero {
+    flex-direction: column;
+  }
+
+  .vocab-deck-actions {
+    width: 100%;
+  }
+
+  .vocab-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .vocab-review-panel,
+  .vocab-browser-panel,
+  .vocab-review-card,
+  .vocab-card-item {
+    padding: 18px;
+  }
+
+  .vocab-rating-buttons {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .vocab-card-head {
     flex-direction: column;
     align-items: stretch;
   }
@@ -2039,6 +2431,18 @@ button.primary {
 
   .tab-button {
     width: auto;
+  }
+
+  .vocab-filter-button,
+  .vocab-save-button,
+  .vocab-close-button,
+  .vocab-tab {
+    width: auto;
+  }
+
+  .vocab-summary-grid,
+  .vocab-rating-buttons {
+    grid-template-columns: 1fr;
   }
 
   .transport-button {
