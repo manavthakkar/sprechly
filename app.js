@@ -98,6 +98,7 @@ const EMPTY_PRACTICE_TRANSCRIPT = "Text script will appear here";
 const THEME_STORAGE_KEY = "sprechly-theme";
 const DEFAULT_THEME = "sky";
 const AVAILABLE_THEMES = new Set(["classic", "dark", "sky"]);
+const VOCAB_RETRY_REVEAL_MS = 90000;
 const VOCAB_TAB_LABELS = {
   usage: "Usage",
   grammar: "Grammar",
@@ -250,6 +251,7 @@ const state = {
     loadingDetail: "",
     requestId: 0,
     cache: new Map(),
+    pendingLookups: new Map(),
     savingCard: false,
     saveState: "",
     saveMessage: "",
@@ -2100,6 +2102,10 @@ function vocabCacheKey(word, context) {
   return JSON.stringify([word, context]);
 }
 
+function vocabLookupKey(word, context, detail) {
+  return JSON.stringify([word, context, detail]);
+}
+
 function normalizeVocabWord(token) {
   const normalized = String(token || "")
     .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")
@@ -2150,6 +2156,84 @@ function clearContextHeaderActions() {
 
 function cachedVocabEntry(word, context) {
   return state.vocab.cache.get(vocabCacheKey(word, context)) || null;
+}
+
+function pendingVocabLookup(word, context, detail) {
+  return state.vocab.pendingLookups.get(vocabLookupKey(word, context, detail)) || null;
+}
+
+function shouldShowVocabRetry(word, context, detail) {
+  const pending = pendingVocabLookup(word, context, detail);
+  return Boolean(pending && Date.now() - pending.startedAt >= VOCAB_RETRY_REVEAL_MS);
+}
+
+function scheduleVocabRetryReveal(word, context, detail, pendingLookup) {
+  const delay = Math.max(0, VOCAB_RETRY_REVEAL_MS - (Date.now() - pendingLookup.startedAt));
+  pendingLookup.retryRevealTimer = window.setTimeout(() => {
+    pendingLookup.retryRevealTimer = 0;
+    if (state.vocab.pendingLookups.get(vocabLookupKey(word, context, detail)) !== pendingLookup) {
+      return;
+    }
+    if (
+      state.vocab.mode !== "vocab"
+      || state.vocab.word !== word
+      || state.vocab.context !== context
+      || state.vocab.activeDetail !== detail
+      || state.vocab.loadingDetail !== detail
+      || vocabDetailLoaded(detail)
+    ) {
+      return;
+    }
+    renderContextPanel();
+  }, delay);
+}
+
+function requestVocabDetail(word, surfaceWord, context, detail, { force = false } = {}) {
+  const key = vocabLookupKey(word, context, detail);
+  const existing = pendingVocabLookup(word, context, detail);
+  if (existing && !force) {
+    return existing.promise;
+  }
+  if (existing?.retryRevealTimer) {
+    window.clearTimeout(existing.retryRevealTimer);
+    existing.retryRevealTimer = 0;
+  }
+
+  const pendingLookup = {
+    startedAt: Date.now(),
+    promise: null,
+    retryRevealTimer: 0,
+  };
+  const lookup = fetchJson("/api/vocab/lookup", {
+    word,
+    surface_word: surfaceWord,
+    context,
+    detail,
+  }, "POST")
+    .then((payload) => mergeVocabEntry(payload))
+    .finally(() => {
+      if (pendingLookup.retryRevealTimer) {
+        window.clearTimeout(pendingLookup.retryRevealTimer);
+        pendingLookup.retryRevealTimer = 0;
+      }
+      if (state.vocab.pendingLookups.get(key) === pendingLookup) {
+        state.vocab.pendingLookups.delete(key);
+      }
+    });
+
+  pendingLookup.promise = lookup;
+  state.vocab.pendingLookups.set(key, pendingLookup);
+  scheduleVocabRetryReveal(word, context, detail, pendingLookup);
+  return lookup;
+}
+
+function createVocabRetryButton() {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "vocab-retry-button";
+  button.dataset.action = "retry-vocab-detail";
+  button.textContent = "Retry";
+  return button;
 }
 
 function syncVocabSections(entry = null) {
@@ -2519,6 +2603,9 @@ function renderVocabPanel() {
   const error = state.vocab.errors[activeDetail];
 
   if (state.vocab.loadingDetail === activeDetail && !vocabDetailLoaded(activeDetail)) {
+    const loadingState = document.createElement("div");
+    loadingState.className = "vocab-status-group";
+
     const loading = document.createElement("p");
     loading.className = "vocab-status vocab-status-loading";
 
@@ -2532,12 +2619,21 @@ function renderVocabPanel() {
       : `Loading ${VOCAB_TAB_LABELS[activeDetail].toLowerCase()}...`;
 
     loading.append(spinner, text);
-    body.append(loading);
+    loadingState.append(loading);
+    if (shouldShowVocabRetry(state.vocab.word, state.vocab.context, activeDetail)) {
+      loadingState.append(createVocabRetryButton());
+    }
+    body.append(loadingState);
   } else if (error && !vocabDetailLoaded(activeDetail)) {
+    const errorState = document.createElement("div");
+    errorState.className = "vocab-status-group";
+
     const errorCopy = document.createElement("p");
     errorCopy.className = "vocab-status vocab-status-error";
     errorCopy.textContent = error;
-    body.append(errorCopy);
+
+    errorState.append(errorCopy, createVocabRetryButton());
+    body.append(errorState);
   } else {
     renderVocabContent(activeDetail, body);
   }
@@ -2587,7 +2683,7 @@ function clearActiveVocabHelp() {
   renderContextPanel();
 }
 
-async function ensureVocabDetail(detail) {
+async function ensureVocabDetail(detail, { force = false } = {}) {
   if (!VOCAB_TAB_LABELS[detail] || !state.vocab.word || !state.vocab.context) {
     return;
   }
@@ -2609,12 +2705,13 @@ async function ensureVocabDetail(detail) {
   renderContextPanel();
 
   try {
-    const payload = await fetchJson("/api/vocab/lookup", {
-      word: requestWord,
-      surface_word: requestSurfaceWord,
-      context: requestContext,
+    const entry = await requestVocabDetail(
+      requestWord,
+      requestSurfaceWord,
+      requestContext,
       detail,
-    }, "POST");
+      { force },
+    );
 
     if (
       requestId !== state.vocab.requestId
@@ -2625,7 +2722,6 @@ async function ensureVocabDetail(detail) {
       return;
     }
 
-    const entry = mergeVocabEntry(payload);
     syncVocabSections(entry);
     if (state.vocab.loadingDetail === detail) {
       state.vocab.loadingDetail = "";
@@ -2638,6 +2734,16 @@ async function ensureVocabDetail(detail) {
       || state.vocab.word !== requestWord
       || state.vocab.context !== requestContext
     ) {
+      return;
+    }
+
+    const latestEntry = cachedVocabEntry(requestWord, requestContext);
+    if (latestEntry && vocabDetailLoaded(detail, latestEntry)) {
+      syncVocabSections(latestEntry);
+      if (state.vocab.loadingDetail === detail) {
+        state.vocab.loadingDetail = "";
+      }
+      renderContextPanel();
       return;
     }
 
@@ -2663,6 +2769,14 @@ async function setActiveVocabDetail(detail) {
   }
   renderContextPanel();
   await ensureVocabDetail(detail);
+}
+
+async function retryActiveVocabDetail() {
+  if (!VOCAB_TAB_LABELS[state.vocab.activeDetail] || state.vocab.mode !== "vocab") {
+    return;
+  }
+
+  await ensureVocabDetail(state.vocab.activeDetail, { force: true });
 }
 
 async function activateVocabWord(surfaceWord, tokenIndex, word, context) {
@@ -4339,6 +4453,12 @@ transcriptPanel.addEventListener("click", (event) => {
   const saveButton = target.closest("[data-action='save-vocab']");
   if (saveButton) {
     void saveCurrentVocabCard();
+    return;
+  }
+
+  const retryButton = target.closest("[data-action='retry-vocab-detail']");
+  if (retryButton) {
+    void retryActiveVocabDetail();
     return;
   }
 

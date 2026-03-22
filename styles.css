@@ -1087,6 +1087,13 @@ button.primary {
   line-height: 1.55;
 }
 
+.vocab-status-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .vocab-section {
   display: flex;
   flex-direction: column;
@@ -1109,6 +1116,25 @@ button.primary {
   display: inline-flex;
   align-items: center;
   gap: 10px;
+}
+
+.vocab-retry-button {
+  padding: 4px 10px;
+  border: 1px solid var(--vocab-chip-border);
+  border-radius: 999px;
+  background: var(--vocab-chip-bg);
+  color: var(--accent-dark);
+  font-size: 0.82rem;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transform: none;
+}
+
+.vocab-retry-button:hover:not(:disabled) {
+  transform: none;
+  background: var(--tab-hover-bg);
+  color: var(--accent-dark);
 }
 
 .vocab-loading-spinner {

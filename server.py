@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+from socket import timeout as SocketTimeout
 from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -36,6 +37,7 @@ RESPONSES_API_URL = "https://api.openai.com/v1/responses"
 SPEECH_API_URL = "https://api.openai.com/v1/audio/speech"
 TEXT_MODEL = "gpt-5-nano"
 VOICE_MODEL = "gpt-4o-mini-tts"
+RESPONSES_API_TIMEOUT_SECONDS = 120
 DEFAULT_VOICE_NAME = "alloy"
 SUPPORTED_VOICE_OPTIONS = [
     "alloy",
@@ -572,7 +574,7 @@ def extract_json_object(text):
             raise RuntimeError("Model response was not valid JSON.") from exc
 
 
-def post_json(url, payload):
+def post_json(url, payload, timeout_seconds=None):
     api_key = require_api_key()
     request = Request(
         url,
@@ -585,12 +587,21 @@ def post_json(url, payload):
     )
 
     try:
-        with urlopen(request) as response:
+        if timeout_seconds is None:
+            response_context = urlopen(request)
+        else:
+            response_context = urlopen(request, timeout=timeout_seconds)
+        with response_context as response:
             return response.read()
+    except SocketTimeout as exc:
+        raise RuntimeError("OpenAI request timed out.") from exc
     except HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace").strip()
         raise RuntimeError(detail or "OpenAI request failed.") from exc
     except URLError as exc:
+        reason = getattr(exc, "reason", None)
+        if isinstance(reason, SocketTimeout):
+            raise RuntimeError("OpenAI request timed out.") from exc
         raise RuntimeError("Could not reach the OpenAI API.") from exc
 
 
@@ -602,7 +613,7 @@ def call_responses_json(system_prompt, user_prompt):
             {"role": "user", "content": [{"type": "input_text", "text": user_prompt}]},
         ],
     }
-    raw = post_json(RESPONSES_API_URL, payload)
+    raw = post_json(RESPONSES_API_URL, payload, timeout_seconds=RESPONSES_API_TIMEOUT_SECONDS)
     response_payload = json.loads(raw.decode("utf-8", errors="replace"))
     text = read_response_text(response_payload)
     if not text:
