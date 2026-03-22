@@ -709,6 +709,39 @@ textarea {
   flex-direction: column;
 }
 
+.saved-preview {
+  margin-top: 8px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface-strong);
+}
+
+.saved-preview-block + .saved-preview-block {
+  margin-top: 18px;
+}
+
+.saved-preview-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.05rem;
+  line-height: 1.45;
+}
+
+.saved-preview-text {
+  max-height: 300px;
+  overflow: auto;
+  white-space: pre-wrap;
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1.65;
+}
+
+.saved-actions {
+  margin-top: 14px;
+  justify-content: center;
+}
+
 .controls {
   display: flex;
   flex-wrap: wrap;
@@ -744,6 +777,23 @@ button.primary {
   border-color: transparent;
   background: var(--button-primary-bg);
   color: var(--button-primary-text);
+}
+
+button.button-loading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+button.button-loading::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: currentColor;
+  animation: vocab-spinner-rotate 0.8s linear infinite;
 }
 
 .preload-status {

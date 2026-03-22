@@ -14,6 +14,11 @@ const promptInput = document.querySelector("#promptInput");
 const textInput = document.querySelector("#textInput");
 const saveTextButton = document.querySelector("#saveTextButton");
 const savedSelect = document.querySelector("#savedSelect");
+const savedPreviewStatus = document.querySelector("#savedPreviewStatus");
+const savedPreviewSection = document.querySelector("#savedPreviewSection");
+const savedPreviewTitle = document.querySelector("#savedPreviewTitle");
+const savedPreviewText = document.querySelector("#savedPreviewText");
+const loadSavedButton = document.querySelector("#loadSavedButton");
 const rateInput = document.querySelector("#rateInput");
 const rateValue = document.querySelector("#rateValue");
 const pauseInput = document.querySelector("#pauseInput");
@@ -94,6 +99,8 @@ const themeOptionButtons = Array.from(document.querySelectorAll("[data-theme-opt
 const MIN_SENTENCE_FONT_SIZE_PX = 16;
 const TEXT_FIT_TOLERANCE_PX = 1;
 const MIN_PARTIAL_REPEAT_WINDOW_SECONDS = 1;
+const GENERATE_BUTTON_LABEL = saveTextButton.textContent.trim() || "Generate";
+const GENERATE_BUTTON_LOADING_LABEL = "Generating";
 const EMPTY_PRACTICE_SENTENCE = "Select a text from the library or create a new one";
 const EMPTY_PRACTICE_TRANSLATION = "English translation will appear here";
 const EMPTY_PRACTICE_TRANSCRIPT = "Text script will appear here";
@@ -234,7 +241,14 @@ const state = {
   voicePreviewUrls: {},
   voicePreviewPromise: null,
   voicePreviewRequestId: 0,
+  creatingText: false,
   defaultVoicePrompt: promptInput.value.trim(),
+  savedPreview: {
+    item: null,
+    loading: false,
+    message: "",
+    requestId: 0,
+  },
   statsSummary: emptyStatsSummary(),
   statsSelectedYear: currentCalendarYear(),
   statsError: "",
@@ -579,6 +593,78 @@ function normalizeUiText(text) {
 
 function setSourceStatus(text) {
   sourceStatus.textContent = normalizeUiText(text);
+}
+
+function setGenerateButtonLoading(loading) {
+  saveTextButton.classList.toggle("button-loading", loading);
+  saveTextButton.setAttribute("aria-busy", loading ? "true" : "false");
+  saveTextButton.textContent = loading ? GENERATE_BUTTON_LOADING_LABEL : GENERATE_BUTTON_LABEL;
+}
+
+function createFormIsComplete() {
+  return Boolean(titleInput.value.trim() && textInput.value.trim());
+}
+
+function syncCreateButtonState() {
+  saveTextButton.disabled = state.creatingText
+    || !state.serverStatus?.api_key_present
+    || !createFormIsComplete();
+}
+
+function savedPreviewMatchesSelection() {
+  const item = state.savedPreview.item;
+  return Boolean(item && item.slug && item.slug === savedSelect.value);
+}
+
+function previewContentForItem(item) {
+  const directContent = String(item?.content || "").trim();
+  if (directContent) {
+    return directContent;
+  }
+
+  if (Array.isArray(item?.lines) && item.lines.length) {
+    return item.lines
+      .map((line) => String(line?.german || "").trim())
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  return "No text available.";
+}
+
+function renderSavedPreview() {
+  const activeItem = savedPreviewMatchesSelection() ? state.savedPreview.item : null;
+  const message = normalizeUiText(state.savedPreview.message);
+
+  savedPreviewStatus.textContent = message;
+  savedPreviewSection.hidden = !activeItem;
+  loadSavedButton.disabled = !activeItem || state.savedPreview.loading;
+
+  if (!activeItem) {
+    savedPreviewTitle.textContent = "";
+    savedPreviewText.textContent = "";
+    return;
+  }
+
+  savedPreviewTitle.textContent = activeItem.title || "Untitled practice";
+  savedPreviewText.textContent = previewContentForItem(activeItem);
+}
+
+function clearSavedPreview({ preserveMessage = false } = {}) {
+  state.savedPreview.item = null;
+  state.savedPreview.loading = false;
+  state.savedPreview.requestId += 1;
+  if (!preserveMessage) {
+    state.savedPreview.message = "";
+  }
+  renderSavedPreview();
+}
+
+function setSavedPreviewItem(item, { message = "" } = {}) {
+  state.savedPreview.item = item;
+  state.savedPreview.loading = false;
+  state.savedPreview.message = message;
+  renderSavedPreview();
 }
 
 function renderHeaderStatus() {
@@ -3736,6 +3822,11 @@ async function refreshLibrary() {
   }
 
   savedSelect.disabled = !payload.items.length;
+  if (!payload.items.length) {
+    clearSavedPreview();
+  } else {
+    renderSavedPreview();
+  }
 }
 
 function loadItemIntoPractice(item) {
@@ -4137,7 +4228,12 @@ async function runLineLoop(index) {
 }
 
 async function createFromText() {
+  const title = titleInput.value.trim();
   const text = textInput.value.trim();
+  if (!title) {
+    setSourceStatus("Add a title first.");
+    return;
+  }
   if (!text) {
     setSourceStatus("Paste German text first.");
     return;
@@ -4147,51 +4243,71 @@ async function createFromText() {
     return;
   }
 
-  saveTextButton.disabled = true;
+  state.creatingText = true;
+  syncCreateButtonState();
+  setGenerateButtonLoading(true);
   setSourceStatus("Saving text, translating it, and generating audio...");
 
   try {
     const item = await fetchJson("/api/library/from-text", {
-      title: titleInput.value.trim(),
+      title,
       text,
       voice: voiceSelect.value,
       prompt: promptInput.value.trim(),
     }, "POST");
     await refreshLibrary();
     savedSelect.value = item.slug;
+    setSavedPreviewItem(item);
     loadItemIntoPractice(item);
     setSourceStatus(`Saved "${item.title}" • Future practice will use the saved copy`);
     setActiveTab("practice");
   } catch (error) {
     setSourceStatus(error?.message || String(error));
   } finally {
-    saveTextButton.disabled = false;
+    state.creatingText = false;
+    setGenerateButtonLoading(false);
+    syncCreateButtonState();
   }
 }
 
-async function openSavedItem() {
+async function previewSavedItem() {
   const slug = savedSelect.value;
   if (!slug) {
+    clearSavedPreview();
     return;
   }
 
-  savedSelect.disabled = true;
-  setSourceStatus("Loading saved practice...");
+  const requestId = state.savedPreview.requestId + 1;
+  state.savedPreview.requestId = requestId;
+  state.savedPreview.loading = true;
+  state.savedPreview.message = "Loading saved preview...";
+  state.savedPreview.item = null;
+  renderSavedPreview();
 
   try {
     const item = await fetchJson("/api/library/load", { slug }, "POST");
-    loadItemIntoPractice(item);
-    titleInput.value = item.title;
-    textInput.value = item.content || "";
-    voiceSelect.value = item.voice || "alloy";
-    promptInput.value = item.prompt || state.defaultVoicePrompt;
-    setSourceStatus(`Loaded "${item.title}".`);
-    setActiveTab("practice");
+    if (requestId !== state.savedPreview.requestId || savedSelect.value !== slug) {
+      return;
+    }
+    setSavedPreviewItem(item);
   } catch (error) {
-    setSourceStatus(error?.message || String(error));
-  } finally {
-    savedSelect.disabled = false;
+    if (requestId !== state.savedPreview.requestId || savedSelect.value !== slug) {
+      return;
+    }
+    state.savedPreview.loading = false;
+    state.savedPreview.item = null;
+    state.savedPreview.message = error?.message || String(error);
+    renderSavedPreview();
   }
+}
+
+function loadPreviewedItemIntoPractice() {
+  if (!savedPreviewMatchesSelection() || !state.savedPreview.item || state.savedPreview.loading) {
+    return;
+  }
+
+  loadItemIntoPractice(state.savedPreview.item);
+  setActiveTab("practice");
 }
 
 async function loadServerStatus() {
@@ -4229,7 +4345,7 @@ async function loadServerStatus() {
   } catch (_error) {
     state.serverStatus = { api_key_present: false, unreachable: true };
     setSourceStatus("Could not reach the local server.");
-    saveTextButton.disabled = true;
+    syncCreateButtonState();
     savedSelect.disabled = true;
     setVocabDeckStatus("Could not reach the local server.", "error");
     renderVocabDeck();
@@ -4348,7 +4464,10 @@ for (const button of themeOptionButtons) {
 }
 
 saveTextButton.addEventListener("click", createFromText);
-savedSelect.addEventListener("change", openSavedItem);
+titleInput.addEventListener("input", syncCreateButtonState);
+textInput.addEventListener("input", syncCreateButtonState);
+savedSelect.addEventListener("change", previewSavedItem);
+loadSavedButton.addEventListener("click", loadPreviewedItemIntoPractice);
 statsYearSelect.addEventListener("change", async () => {
   state.statsSelectedYear = Number(statsYearSelect.value) || currentCalendarYear();
   await refreshStatsSummary({ year: state.statsSelectedYear });
@@ -4616,6 +4735,7 @@ async function init() {
   setSessionStatus("idle");
   setPhase("Idle");
   renderContextPanel();
+  renderSavedPreview();
   await loadServerStatus();
   if (state.serverStatus?.api_key_present) {
     void loadVoicePreviews({ silent: true });
@@ -4624,13 +4744,16 @@ async function init() {
     await refreshLibrary();
   } catch (error) {
     savedSelect.disabled = true;
+    clearSavedPreview({ preserveMessage: true });
+    state.savedPreview.message = error?.message || "Could not reach the local server.";
+    renderSavedPreview();
     setSourceStatus(error?.message || "Could not reach the local server.");
   }
   if (serverSupportsVocabDeck()) {
     await refreshVocabDeckData({ silent: true });
   }
   await refreshStatsSummary({ silent: true });
-  saveTextButton.disabled = !state.serverStatus?.api_key_present;
+  syncCreateButtonState();
 }
 
 init();

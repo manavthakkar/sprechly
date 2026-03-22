@@ -166,6 +166,24 @@
                 </select>
               </label>
             </div>
+
+            <p id="savedPreviewStatus" class="preload-status"></p>
+
+            <section id="savedPreviewSection" class="saved-preview" hidden>
+              <div class="saved-preview-block">
+                <p class="field-label">Title</p>
+                <p id="savedPreviewTitle" class="saved-preview-title"></p>
+              </div>
+
+              <div class="saved-preview-block">
+                <p class="field-label">German Text</p>
+                <div id="savedPreviewText" class="saved-preview-text"></div>
+              </div>
+            </section>
+
+            <div class="controls saved-actions">
+              <button id="loadSavedButton" class="primary" disabled>Load</button>
+            </div>
           </div>
         </details>
       </section>
