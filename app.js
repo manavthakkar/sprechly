@@ -63,6 +63,7 @@ const monthlyBarChart = document.querySelector("#monthlyBarChart");
 const yearlyBarChart = document.querySelector("#yearlyBarChart");
 const statsHeatmapMonthLabels = document.querySelector("#statsHeatmapMonthLabels");
 const statsHeatmap = document.querySelector("#statsHeatmap");
+const themeOptionButtons = Array.from(document.querySelectorAll("[data-theme-option]"));
 
 const MIN_SENTENCE_FONT_SIZE_PX = 16;
 const TEXT_FIT_TOLERANCE_PX = 1;
@@ -70,6 +71,9 @@ const MIN_PARTIAL_REPEAT_WINDOW_SECONDS = 1;
 const EMPTY_PRACTICE_SENTENCE = "Select a text from the library or create a new one";
 const EMPTY_PRACTICE_TRANSLATION = "English translation will appear here";
 const EMPTY_PRACTICE_TRANSCRIPT = "Text script will appear here";
+const THEME_STORAGE_KEY = "sprechly-theme";
+const DEFAULT_THEME = "classic";
+const AVAILABLE_THEMES = new Set(["classic", "dark", "sky"]);
 const VOCAB_TAB_LABELS = {
   usage: "Usage",
   grammar: "Grammar",
@@ -133,6 +137,7 @@ function emptyStatsSummary(year = currentCalendarYear()) {
 
 const state = {
   activeTab: "setup",
+  theme: DEFAULT_THEME,
   currentItem: null,
   currentIndex: 0,
   paused: false,
@@ -212,6 +217,43 @@ function activeTabButton() {
     return statsTabButton;
   }
   return setupTabButton;
+}
+
+function normalizeTheme(theme) {
+  return AVAILABLE_THEMES.has(theme) ? theme : DEFAULT_THEME;
+}
+
+function storedThemePreference() {
+  try {
+    return window.localStorage.getItem(THEME_STORAGE_KEY);
+  } catch (_error) {
+    return null;
+  }
+}
+
+function syncThemeUi() {
+  for (const button of themeOptionButtons) {
+    const active = button.dataset.themeOption === state.theme;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", active ? "true" : "false");
+  }
+}
+
+function applyTheme(theme, { persist = true } = {}) {
+  const nextTheme = normalizeTheme(theme);
+  state.theme = nextTheme;
+  document.documentElement.dataset.theme = nextTheme;
+  syncThemeUi();
+
+  if (persist) {
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+    } catch (_error) {
+      // Ignore storage failures and keep the selected theme for this session.
+    }
+  }
+
+  schedulePracticeLayoutUpdate();
 }
 
 function syncTabUi() {
@@ -3236,6 +3278,12 @@ setupTabButton.addEventListener("keydown", handleTabNavigationKey);
 practiceTabButton.addEventListener("keydown", handleTabNavigationKey);
 statsTabButton.addEventListener("keydown", handleTabNavigationKey);
 
+for (const button of themeOptionButtons) {
+  button.addEventListener("click", () => {
+    applyTheme(button.dataset.themeOption);
+  });
+}
+
 saveTextButton.addEventListener("click", createFromText);
 savedSelect.addEventListener("change", openSavedItem);
 statsYearSelect.addEventListener("change", async () => {
@@ -3417,6 +3465,7 @@ window.addEventListener("beforeunload", () => {
 });
 
 async function init() {
+  applyTheme(storedThemePreference() || DEFAULT_THEME, { persist: false });
   updateSliderLabels();
   resetSessionRecordingPrompt();
   clearTurnProgress();
