@@ -68,9 +68,13 @@ const statsError = document.querySelector("#statsError");
 const statsEmpty = document.querySelector("#statsEmpty");
 const statsYearSelect = document.querySelector("#statsYearSelect");
 const totalSpeakingValue = document.querySelector("#totalSpeakingValue");
+const todaySpeakingValue = document.querySelector("#todaySpeakingValue");
+const yesterdaySpeakingValue = document.querySelector("#yesterdaySpeakingValue");
 const weeklySpeakingValue = document.querySelector("#weeklySpeakingValue");
 const monthlySpeakingValue = document.querySelector("#monthlySpeakingValue");
 const yearlySpeakingValue = document.querySelector("#yearlySpeakingValue");
+const todayPeriodMeta = document.querySelector("#todayPeriodMeta");
+const yesterdayPeriodMeta = document.querySelector("#yesterdayPeriodMeta");
 const monthlyChartLabel = document.querySelector("#monthlyChartLabel");
 const yearlyChartLabel = document.querySelector("#yearlyChartLabel");
 const currentStreakValue = document.querySelector("#currentStreakValue");
@@ -120,6 +124,20 @@ function emptyStatsSummary(year = currentCalendarYear()) {
     total_speaking_seconds: 0,
     total_sessions: 0,
     active_days: 0,
+    relative_days: {
+      today: {
+        date: "",
+        speaking_seconds: 0,
+        session_count: 0,
+        is_today: true,
+      },
+      yesterday: {
+        date: "",
+        speaking_seconds: 0,
+        session_count: 0,
+        is_today: false,
+      },
+    },
     streaks: {
       threshold_seconds: 600,
       current_days: 0,
@@ -650,6 +668,7 @@ function normalizeStatsSummary(summary) {
   const year = periods.year || {};
   const streaks = summary?.streaks || {};
   const heatmap = summary?.heatmap || {};
+  const relativeDays = summary?.relative_days || {};
   const availableYears = Array.isArray(summary?.available_years) && summary.available_years.length
     ? [...new Set(summary.available_years.map((value) => Number(value)).filter(Number.isFinite))].sort((left, right) => right - left)
     : [selectedYear];
@@ -662,6 +681,24 @@ function normalizeStatsSummary(summary) {
     total_speaking_seconds: Number(summary?.total_speaking_seconds) || 0,
     total_sessions: Number(summary?.total_sessions) || 0,
     active_days: Number(summary?.active_days) || 0,
+    relative_days: {
+      today: {
+        ...base.relative_days.today,
+        ...(relativeDays.today || {}),
+        speaking_seconds: Number(relativeDays?.today?.speaking_seconds) || 0,
+        session_count: Number(relativeDays?.today?.session_count) || 0,
+        date: String(relativeDays?.today?.date || ""),
+        is_today: true,
+      },
+      yesterday: {
+        ...base.relative_days.yesterday,
+        ...(relativeDays.yesterday || {}),
+        speaking_seconds: Number(relativeDays?.yesterday?.speaking_seconds) || 0,
+        session_count: Number(relativeDays?.yesterday?.session_count) || 0,
+        date: String(relativeDays?.yesterday?.date || ""),
+        is_today: false,
+      },
+    },
     streaks: {
       ...base.streaks,
       threshold_seconds: Number(streaks.threshold_seconds) || base.streaks.threshold_seconds,
@@ -900,10 +937,16 @@ function renderStatsSummary() {
   const week = summary.periods.week;
   const month = summary.periods.month;
   const year = summary.periods.year;
+  const todayBucket = summary.relative_days.today || week.days.find((day) => day.is_today) || null;
+  const yesterdayBucket = summary.relative_days.yesterday || null;
+  const todaySpeakingSeconds = Number(todayBucket?.speaking_seconds) || 0;
+  const yesterdaySpeakingSeconds = Number(yesterdayBucket?.speaking_seconds) || 0;
 
   populateStatsYearOptions(summary);
 
   totalSpeakingValue.textContent = formatDurationStat(summary.total_speaking_seconds);
+  todaySpeakingValue.textContent = formatDurationStat(todaySpeakingSeconds);
+  yesterdaySpeakingValue.textContent = formatDurationStat(yesterdaySpeakingSeconds);
   weeklySpeakingValue.textContent = formatDurationStat(week.speaking_seconds);
   monthlySpeakingValue.textContent = formatDurationStat(month.speaking_seconds);
   yearlySpeakingValue.textContent = formatDurationStat(year.speaking_seconds);
@@ -912,6 +955,12 @@ function renderStatsSummary() {
   currentStreakValue.textContent = `${summary.streaks.current_days} day${summary.streaks.current_days === 1 ? "" : "s"}`;
   longestStreakValue.textContent = `${summary.streaks.longest_days} day${summary.streaks.longest_days === 1 ? "" : "s"}`;
 
+  todayPeriodMeta.textContent = todayBucket?.date
+    ? `${formatStatsDateLabel(todayBucket.date)}${todaySpeakingSeconds > 0 ? ` • ${todayBucket.session_count} session${todayBucket.session_count === 1 ? "" : "s"}` : ""}`
+    : "Today";
+  yesterdayPeriodMeta.textContent = yesterdayBucket?.date
+    ? `${formatStatsDateLabel(yesterdayBucket.date)}${yesterdaySpeakingSeconds > 0 ? ` • ${yesterdayBucket.session_count} session${yesterdayBucket.session_count === 1 ? "" : "s"}` : ""}`
+    : "Yesterday";
   weeklyPeriodMeta.textContent = formatStatsRange(week.start_date, week.end_date) || "Calendar week";
   monthlyPeriodMeta.textContent = `${month.year || currentCalendarYear()}${month.active_days ? ` • ${month.active_days} active days` : ""}`;
   yearlyPeriodMeta.textContent = year.active_days ? `${year.active_days} active days` : "Calendar year";
@@ -940,7 +989,10 @@ async function refreshStatsSummary({ silent = false, year = state.statsSelectedY
   }
 
   try {
-    const summary = await fetchJson(`/api/stats/summary?year=${encodeURIComponent(String(targetYear))}`);
+    const today = statsDateKey();
+    const summary = await fetchJson(
+      `/api/stats/summary?year=${encodeURIComponent(String(targetYear))}&today=${encodeURIComponent(today)}`,
+    );
     if (requestId !== state.statsRequestId) {
       return;
     }

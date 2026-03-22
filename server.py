@@ -230,6 +230,12 @@ def normalize_stats_year(value, fallback_year):
     return year
 
 
+def resolve_stats_today(value=None):
+    if value in {None, ""}:
+        return datetime.now().date()
+    return normalize_stats_date(value)
+
+
 def bucket_for_date(buckets_by_date, bucket_date):
     bucket = buckets_by_date.get(bucket_date)
     if bucket:
@@ -238,6 +244,16 @@ def bucket_for_date(buckets_by_date, bucket_date):
         "date": bucket_date.isoformat(),
         "speaking_seconds": 0,
         "session_count": 0,
+    }
+
+
+def build_relative_day_bucket(buckets_by_date, bucket_date, today):
+    bucket = bucket_for_date(buckets_by_date, bucket_date)
+    return {
+        "date": bucket_date.isoformat(),
+        "speaking_seconds": int(bucket["speaking_seconds"]),
+        "session_count": int(bucket["session_count"]),
+        "is_today": bucket_date == today,
     }
 
 
@@ -451,11 +467,11 @@ def build_year_heatmap(buckets_by_date, year, today, streak_threshold_seconds=60
     }
 
 
-def build_stats_summary(selected_year=None):
+def build_stats_summary(selected_year=None, today_value=None):
     with STATS_LOCK:
         store = load_stats_store()
     buckets_by_date = date_bucket_map(store)
-    today = datetime.now().date()
+    today = resolve_stats_today(today_value)
     selected_year = normalize_stats_year(selected_year, today.year)
     available_years = stats_available_years(buckets_by_date, today.year, selected_year)
     streak_threshold_seconds = 600
@@ -475,6 +491,14 @@ def build_stats_summary(selected_year=None):
         "total_speaking_seconds": total_speaking_seconds,
         "total_sessions": total_sessions,
         "active_days": active_days,
+        "relative_days": {
+            "today": build_relative_day_bucket(buckets_by_date, today, today),
+            "yesterday": build_relative_day_bucket(
+                buckets_by_date,
+                today - timedelta(days=1),
+                today,
+            ),
+        },
         "periods": {
             "week": build_week_period(buckets_by_date, today),
             "month": build_month_period(buckets_by_date, today),
@@ -2091,9 +2115,12 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
     def handle_stats_summary_request(self, query):
         try:
             selected_year = None
+            today_value = None
             if query.get("year"):
                 selected_year = query["year"][0]
-            payload = build_stats_summary(selected_year=selected_year)
+            if query.get("today"):
+                today_value = query["today"][0]
+            payload = build_stats_summary(selected_year=selected_year, today_value=today_value)
         except RuntimeError as exc:
             self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
