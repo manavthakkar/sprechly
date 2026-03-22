@@ -208,6 +208,7 @@ const state = {
   currentIndex: 0,
   paused: false,
   sessionStatus: "idle",
+  completedSessionRevision: false,
   activeLoopId: 0,
   turnProgressFrame: null,
   statusPhase: "Idle",
@@ -234,6 +235,7 @@ const state = {
   sessionRecordingUrl: "",
   sessionRecordingSegments: [],
   sessionRecordingMode: false,
+  sessionRecordingPlaybackComplete: false,
   recordingLineIndex: null,
   audioContext: null,
   isPlayingSessionRecording: false,
@@ -342,6 +344,10 @@ function activeTabButton() {
     return statsTabButton;
   }
   return setupTabButton;
+}
+
+function sessionUsesCompletedLayout() {
+  return state.sessionStatus === "ended" || state.completedSessionRevision;
 }
 
 function normalizeTheme(theme) {
@@ -539,14 +545,26 @@ async function terminateActivePracticeSession() {
     return false;
   }
 
-  await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
+  const hasPartialTake = hasActiveRepeatWindow();
+  await interruptCurrentLoop({ persistRecording: hasPartialTake });
   state.paused = true;
-  setSessionStatus("ended");
+  setSessionStatus("paused");
+  setPhase("Paused", "Return to Practice and press play to replay this line.");
+  return true;
+}
 
-  const detail = state.recordedTurns.length
-    ? "Review your recording below or revisit a line with the transport controls."
-    : "Use the transport controls to revisit a line or load another practice set.";
-  setPhase("Session ended", detail);
+function preserveSessionRecordingModeForTabSwitch() {
+  if (!state.sessionRecordingMode) {
+    return false;
+  }
+
+  if (state.isPlayingSessionRecording) {
+    pauseSessionRecordingPlayback();
+    return true;
+  }
+
+  updateTransportMetadata();
+  updateTransportControls();
   return true;
 }
 
@@ -562,15 +580,13 @@ async function activateTab(nextTab, options = {}) {
   }
 
   const leavingPractice = state.activeTab === "practice" && nextTab !== "practice";
-  const terminatedSession = leavingPractice
-    ? await terminateActivePracticeSession()
-    : false;
+  if (leavingPractice) {
+    if (!preserveSessionRecordingModeForTabSwitch()) {
+      await terminateActivePracticeSession();
+    }
+  }
 
   setActiveTab(nextTab, options);
-
-  if (terminatedSession) {
-    await finalizeSessionRecording();
-  }
 
   if (state.activeTab === "stats" && state.statsNeedsRefresh) {
     await refreshStatsSummary({ silent: false });
@@ -678,12 +694,7 @@ function setRecordingStatus(text) {
 }
 
 function sessionRecordingPlaybackComplete() {
-  return Boolean(
-    state.sessionRecordingUrl
-    && Number.isFinite(state.audio.duration)
-    && state.audio.duration > 0
-    && state.audio.currentTime >= state.audio.duration - 0.05
-  );
+  return Boolean(state.sessionRecordingUrl && state.sessionRecordingPlaybackComplete);
 }
 
 function updateSessionRecordingButtonState() {
@@ -707,6 +718,7 @@ function updateSessionRecordingButtonState() {
   playSessionRecordingButton.title = label;
   playSessionRecordingButton.disabled = !state.sessionRecordingUrl
     || !state.sessionRecordingSegments.length
+    || state.completedSessionRevision
     || (state.sessionRecordingMode && state.isPlayingSessionRecording);
 }
 
@@ -1912,6 +1924,8 @@ function clearSessionRecordingState() {
   state.audio.pause();
   state.audio.currentTime = 0;
   state.sessionRecordingMode = false;
+  state.sessionRecordingPlaybackComplete = false;
+  state.completedSessionRevision = false;
   revokeSessionRecordingUrl();
   state.sessionRecordingBlob = null;
   state.sessionRecordingSegments = [];
@@ -3037,7 +3051,18 @@ function updateTransportMetadata() {
 
 function setSessionStatus(status) {
   state.sessionStatus = status;
-  controlPanel.classList.toggle("session-ended", status === "ended");
+  controlPanel.classList.toggle("session-ended", sessionUsesCompletedLayout());
+  updateTransportMetadata();
+  updateTransportControls();
+}
+
+function setCompletedSessionRevision(active) {
+  state.completedSessionRevision = active;
+  if (active) {
+    saveSessionRecordingButton.disabled = true;
+    discardSessionRecordingButton.disabled = true;
+  }
+  controlPanel.classList.toggle("session-ended", sessionUsesCompletedLayout());
   updateTransportMetadata();
   updateTransportControls();
 }
@@ -3193,7 +3218,7 @@ function updateTransportControls() {
   const recordingMode = state.sessionRecordingMode;
   const atStart = state.currentIndex <= 0;
   const atEnd = !hasLines || state.currentIndex >= lines.length - 1;
-  const ended = state.sessionStatus === "ended";
+  const ended = sessionUsesCompletedLayout();
 
   updateSliderInteractivity();
 
@@ -3772,6 +3797,7 @@ async function buildSessionRecording() {
 
 async function finalizeSessionRecording() {
   if (!state.recordedTurns.length) {
+    state.sessionRecordingPlaybackComplete = false;
     resetSessionRecordingPrompt();
     setRecordingStatus("");
     return;
@@ -3791,6 +3817,7 @@ async function finalizeSessionRecording() {
     state.sessionRecordingBlob = result.blob;
     state.sessionRecordingUrl = URL.createObjectURL(state.sessionRecordingBlob);
     state.sessionRecordingSegments = result.segments;
+    state.sessionRecordingPlaybackComplete = false;
     sessionRecordingSummary.textContent =
       `Recorded ${state.recordedTurns.length} lines • Session length: ${formatDuration(result.durationSeconds)}\nSave it or discard it`;
     updateSessionRecordingButtonState();
@@ -3801,8 +3828,42 @@ async function finalizeSessionRecording() {
   } catch (error) {
     resetSessionRecordingPrompt();
     state.sessionRecordingSegments = [];
+    state.sessionRecordingPlaybackComplete = false;
     setRecordingStatus(error?.message || "Could not build the session recording.");
   }
+}
+
+async function completeCompletedSessionRevision() {
+  const detail = state.recordedTurns.length
+    ? "Session recording updated. Use previous/play to revisit a line."
+    : "Use previous/play to revisit a line or load another practice set.";
+  state.paused = true;
+  setSessionStatus("ended");
+  setPhase("Session updated", detail);
+  await finalizeSessionRecording();
+  setCompletedSessionRevision(false);
+}
+
+function abortCompletedSessionRevision(message) {
+  const hasSessionRecording = Boolean(
+    state.sessionRecordingUrl
+    && state.sessionRecordingSegments.length,
+  );
+
+  state.paused = true;
+  setSessionStatus("ended");
+  setCompletedSessionRevision(false);
+
+  if (hasSessionRecording) {
+    sessionRecordingPanel.classList.remove("hidden");
+    saveSessionRecordingButton.disabled = false;
+    discardSessionRecordingButton.disabled = false;
+    updateSessionRecordingButtonState();
+  } else {
+    resetSessionRecordingPrompt();
+  }
+
+  setPhase("Playback failed", message);
 }
 
 async function refreshLibrary() {
@@ -3841,7 +3902,7 @@ function loadItemIntoPractice(item) {
 
   if (item.lines?.length) {
     setSentenceCard(item.lines[0].german, item.lines[0].english);
-    setPhase("Ready", "Press play when you want.");
+    setPhase("Ready", "Press play when you are ready.");
     setSessionStatus("ready");
   } else {
     setSentenceCard("No lines available", "", true);
@@ -3852,6 +3913,18 @@ function loadItemIntoPractice(item) {
   updateProgress();
 }
 
+function discardSessionRecordingAndResetPractice() {
+  const currentItem = state.currentItem;
+  if (!currentItem) {
+    clearSessionRecordingState();
+    setRecordingStatus("Session recording discarded.");
+    return;
+  }
+
+  loadItemIntoPractice(currentItem);
+  setRecordingStatus("Session recording discarded.");
+}
+
 async function playLineLoopAt(index, { countPartialRepeatWindow = false } = {}) {
   if (!currentLines().length) {
     setSourceStatus("Open or create a practice set first.");
@@ -3859,9 +3932,7 @@ async function playLineLoopAt(index, { countPartialRepeatWindow = false } = {}) 
   }
 
   if (state.sessionStatus === "ended") {
-    clearSessionRecordingState();
-    resetStatsSessionTracking();
-    setRecordingStatus("");
+    setCompletedSessionRevision(true);
   }
 
   await interruptCurrentLoop({
@@ -3903,6 +3974,7 @@ async function endCurrentSession() {
 
   await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
   state.paused = true;
+  state.completedSessionRevision = false;
   setSessionStatus("ended");
 
   const detail = state.recordedTurns.length
@@ -4076,6 +4148,7 @@ async function resumeSessionRecordingPlayback() {
 
   state.audio.defaultPlaybackRate = 1;
   state.audio.playbackRate = 1;
+  state.sessionRecordingPlaybackComplete = false;
   await state.audio.play();
   syncSessionPlaybackHighlight();
   clearSessionPlaybackTimer();
@@ -4107,6 +4180,7 @@ async function playSessionRecording() {
   try {
     stopAudioPlayback();
     state.sessionRecordingMode = true;
+    state.sessionRecordingPlaybackComplete = false;
     state.audio.src = state.sessionRecordingUrl;
     state.audio.load();
     state.audio.defaultPlaybackRate = 1;
@@ -4123,6 +4197,7 @@ async function playSessionRecording() {
     const onEnded = () => {
       cleanup();
       clearSessionPlaybackTimer();
+      state.sessionRecordingPlaybackComplete = true;
       const lastSegment = state.sessionRecordingSegments[state.sessionRecordingSegments.length - 1];
       if (lastSegment) {
         focusLine(lastSegment.lineIndex);
@@ -4137,6 +4212,7 @@ async function playSessionRecording() {
       cleanup();
       clearSessionPlaybackTimer();
       state.sessionRecordingMode = false;
+      state.sessionRecordingPlaybackComplete = false;
       updateTransportMetadata();
       updateTransportControls();
       setRecordingStatus("Could not play the session recording.");
@@ -4152,6 +4228,7 @@ async function playSessionRecording() {
     clearSessionPlaybackTimer();
     clearAudioListeners();
     state.sessionRecordingMode = false;
+    state.sessionRecordingPlaybackComplete = false;
     updateTransportMetadata();
     updateTransportControls();
     setRecordingStatus(error?.message || "Could not play the session recording.");
@@ -4161,6 +4238,7 @@ async function playSessionRecording() {
 async function completeSession() {
   await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
   state.paused = true;
+  state.completedSessionRevision = false;
   setSessionStatus("ended");
   const completionDetail = state.recordedTurns.length
     ? "Review your recording below or use previous/play to revisit a line."
@@ -4209,6 +4287,11 @@ async function runLineLoop(index) {
       }
     }
 
+    if (state.completedSessionRevision) {
+      await completeCompletedSessionRevision();
+      return;
+    }
+
     if (index === lines.length - 1) {
       await completeSession();
       return;
@@ -4222,6 +4305,11 @@ async function runLineLoop(index) {
     setSessionStatus("ready");
     setPhase("Ready for next line", "Use next or play again.");
   } catch (error) {
+    if (state.completedSessionRevision) {
+      abortCompletedSessionRevision(error?.message || String(error));
+      return;
+    }
+
     setSessionStatus(transportReadyStatus());
     setPhase("Playback failed", error?.message || String(error));
   }
@@ -4513,8 +4601,7 @@ saveSessionRecordingButton.addEventListener("click", () => {
 });
 
 discardSessionRecordingButton.addEventListener("click", () => {
-  clearSessionRecordingState();
-  setRecordingStatus("Session recording discarded.");
+  discardSessionRecordingAndResetPractice();
 });
 
 vocabStartReviewButton.addEventListener("click", async () => {
