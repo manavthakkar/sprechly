@@ -1629,12 +1629,37 @@ button.primary {
   gap: 8px;
 }
 
+.vocab-review-meaning-list {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  display: grid;
+  gap: 6px;
+}
+
+.vocab-review-meaning-item {
+  line-height: 1.55;
+}
+
 .vocab-review-context,
 .vocab-review-example {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--surface-strong);
+}
+
+.vocab-review-context-meaning {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vocab-review-context-label {
+  margin: 0;
 }
 
 .vocab-review-context-text {
