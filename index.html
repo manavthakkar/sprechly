@@ -1,9 +1,22 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="sky">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Sprechly | Deutsch Sprechen</title>
+    <script>
+      (() => {
+        try {
+          const storedTheme = window.localStorage.getItem("sprechly-theme");
+          const theme = storedTheme === "classic" || storedTheme === "dark" || storedTheme === "sky"
+            ? storedTheme
+            : "sky";
+          document.documentElement.dataset.theme = theme;
+        } catch (_error) {
+          document.documentElement.dataset.theme = "sky";
+        }
+      })();
+    </script>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -51,10 +64,10 @@
 
         <div class="theme-switcher" role="group" aria-label="Color theme">
           <button
-            class="theme-option active"
+            class="theme-option"
             type="button"
             data-theme-option="classic"
-            aria-pressed="true"
+            aria-pressed="false"
           >
             Classic
           </button>
@@ -67,10 +80,10 @@
             Dark
           </button>
           <button
-            class="theme-option"
+            class="theme-option active"
             type="button"
             data-theme-option="sky"
-            aria-pressed="false"
+            aria-pressed="true"
           >
             Sky
           </button>

@@ -72,7 +72,7 @@ const EMPTY_PRACTICE_SENTENCE = "Select a text from the library or create a new 
 const EMPTY_PRACTICE_TRANSLATION = "English translation will appear here";
 const EMPTY_PRACTICE_TRANSCRIPT = "Text script will appear here";
 const THEME_STORAGE_KEY = "sprechly-theme";
-const DEFAULT_THEME = "classic";
+const DEFAULT_THEME = "sky";
 const AVAILABLE_THEMES = new Set(["classic", "dark", "sky"]);
 const VOCAB_TAB_LABELS = {
   usage: "Usage",
