@@ -174,7 +174,7 @@
 
         <details class="panel saved-panel" open>
           <summary class="panel-summary">Open a saved practice text</summary>
-          <div class="panel-body">
+          <div class="panel-body saved-panel-body">
             <div class="saved-library-toolbar">
               <label class="saved-search-field">
                 <span class="field-label">Search Library</span>
@@ -206,26 +206,32 @@
               </label>
             </div>
 
-            <div id="savedLibraryList" class="saved-library-list">
-              <p class="saved-library-empty">No saved practice yet.</p>
-            </div>
-
-            <p id="savedPreviewStatus" class="preload-status"></p>
-
-            <section id="savedPreviewSection" class="saved-preview" hidden>
-              <div class="saved-preview-block">
-                <p class="field-label">Title</p>
-                <p id="savedPreviewTitle" class="saved-preview-title"></p>
+            <div id="savedBrowserLayout" class="saved-browser-layout">
+              <div class="saved-library-column">
+                <div id="savedLibraryList" class="saved-library-list">
+                  <p class="saved-library-empty">No saved practice yet.</p>
+                </div>
               </div>
 
-              <div class="saved-preview-block">
-                <p class="field-label">German Text</p>
-                <div id="savedPreviewText" class="saved-preview-text"></div>
-              </div>
-            </section>
+              <div class="saved-preview-column">
+                <p id="savedPreviewStatus" class="preload-status saved-preview-status"></p>
 
-            <div class="controls saved-actions">
-              <button id="loadSavedButton" class="primary" disabled>Load</button>
+                <section id="savedPreviewSection" class="saved-preview" hidden>
+                  <div class="saved-preview-block">
+                    <p class="field-label">Title</p>
+                    <p id="savedPreviewTitle" class="saved-preview-title"></p>
+                  </div>
+
+                  <div class="saved-preview-block saved-preview-text-block">
+                    <p class="field-label">German Text</p>
+                    <div id="savedPreviewText" class="saved-preview-text"></div>
+                  </div>
+                </section>
+
+                <div class="controls saved-actions">
+                  <button id="loadSavedButton" class="primary" disabled>Load</button>
+                </div>
+              </div>
             </div>
           </div>
         </details>

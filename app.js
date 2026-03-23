@@ -9,6 +9,7 @@ const practiceTabPanel = document.querySelector("#practiceTabPanel");
 const vocabTabPanel = document.querySelector("#vocabTabPanel");
 const statsTabPanel = document.querySelector("#statsTabPanel");
 const practicePanel = document.querySelector(".practice-panel");
+const savedPanel = document.querySelector(".saved-panel");
 const voiceSelect = document.querySelector("#voiceSelect");
 const tagsList = document.querySelector("#tagsList");
 const tagSuggestionSelect = document.querySelector("#tagSuggestionSelect");
@@ -21,6 +22,7 @@ const saveTextButton = document.querySelector("#saveTextButton");
 const savedSearchInput = document.querySelector("#savedSearchInput");
 const savedTagPicker = document.querySelector("#savedTagPicker");
 const savedSortSelect = document.querySelector("#savedSortSelect");
+const savedBrowserLayout = document.querySelector("#savedBrowserLayout");
 const savedLibraryList = document.querySelector("#savedLibraryList");
 const savedPreviewStatus = document.querySelector("#savedPreviewStatus");
 const savedPreviewSection = document.querySelector("#savedPreviewSection");
@@ -116,6 +118,7 @@ const THEME_STORAGE_KEY = "sprechly-theme";
 const DEFAULT_THEME = "sky";
 const AVAILABLE_THEMES = new Set(["classic", "dark", "sky"]);
 const VOCAB_RETRY_REVEAL_MS = 90000;
+const SAVED_LIBRARY_TWO_COLUMN_MIN_WIDTH_PX = 721;
 const VOCAB_TAB_LABELS = {
   usage: "Usage",
   grammar: "Grammar",
@@ -129,6 +132,7 @@ const VOCAB_BUCKET_LABELS = {
 };
 
 let practiceLayoutFrame = null;
+let savedLibraryLayoutFrame = null;
 let vocabSearchDebounceTimer = null;
 
 function currentCalendarYear() {
@@ -326,6 +330,10 @@ function practiceTabIsVisible() {
   return state.activeTab === "practice" && !practiceTabPanel.hidden;
 }
 
+function setupTabIsVisible() {
+  return state.activeTab === "setup" && !setupTabPanel.hidden;
+}
+
 function serverSupportsVocabDeck() {
   return state.serverStatus?.features?.vocab_deck === true;
 }
@@ -404,6 +412,7 @@ function applyTheme(theme, { persist = true } = {}) {
   }
 
   schedulePracticeLayoutUpdate();
+  scheduleSavedLibraryLayoutUpdate();
 }
 
 function syncTabUi() {
@@ -494,6 +503,43 @@ function schedulePracticeLayoutUpdate() {
   });
 }
 
+function savedLibraryUsesTwoColumnLayout() {
+  return window.innerWidth >= SAVED_LIBRARY_TWO_COLUMN_MIN_WIDTH_PX;
+}
+
+function updateSavedLibraryLayoutHeight() {
+  if (!(savedBrowserLayout instanceof HTMLElement)) {
+    return;
+  }
+
+  if (!setupTabIsVisible() || !(savedPanel instanceof HTMLDetailsElement) || !savedPanel.open || !savedLibraryUsesTwoColumnLayout()) {
+    savedBrowserLayout.style.height = "";
+    return;
+  }
+
+  const appShellStyles = window.getComputedStyle(appShell);
+  const bottomGap = Number.parseFloat(appShellStyles.paddingBottom) || 0;
+  const layoutTop = savedBrowserLayout.getBoundingClientRect().top;
+  const availableHeight = Math.max(1, Math.floor(window.innerHeight - layoutTop - bottomGap));
+
+  savedBrowserLayout.style.height = `${availableHeight}px`;
+}
+
+function scheduleSavedLibraryLayoutUpdate() {
+  if (!(savedBrowserLayout instanceof HTMLElement)) {
+    return;
+  }
+
+  if (savedLibraryLayoutFrame) {
+    window.cancelAnimationFrame(savedLibraryLayoutFrame);
+  }
+
+  savedLibraryLayoutFrame = window.requestAnimationFrame(() => {
+    savedLibraryLayoutFrame = null;
+    updateSavedLibraryLayoutHeight();
+  });
+}
+
 function setActiveTab(nextTab, { focus = false } = {}) {
   if (nextTab === "practice" && !practiceTabIsEnabled()) {
     return;
@@ -517,6 +563,11 @@ function setActiveTab(nextTab, { focus = false } = {}) {
 
   if (state.activeTab === "practice") {
     schedulePracticeLayoutUpdate();
+    return;
+  }
+
+  if (state.activeTab === "setup") {
+    scheduleSavedLibraryLayoutUpdate();
   }
 }
 
@@ -1092,6 +1143,7 @@ function renderSavedLibraryList() {
     copy.className = "saved-library-empty";
     copy.textContent = "Library unavailable.";
     savedLibraryList.append(copy);
+    scheduleSavedLibraryLayoutUpdate();
     return;
   }
 
@@ -1100,6 +1152,7 @@ function renderSavedLibraryList() {
     copy.className = "saved-library-empty";
     copy.textContent = "No saved practice yet.";
     savedLibraryList.append(copy);
+    scheduleSavedLibraryLayoutUpdate();
     return;
   }
 
@@ -1116,6 +1169,7 @@ function renderSavedLibraryList() {
     copy.className = "saved-library-empty";
     copy.textContent = "No practice texts match the current filters.";
     savedLibraryList.append(copy);
+    scheduleSavedLibraryLayoutUpdate();
     return;
   }
 
@@ -1191,6 +1245,8 @@ function renderSavedLibraryList() {
 
     savedLibraryList.append(card);
   }
+
+  scheduleSavedLibraryLayoutUpdate();
 }
 
 function renderSavedPreview() {
@@ -1204,11 +1260,13 @@ function renderSavedPreview() {
   if (!activeItem) {
     savedPreviewTitle.textContent = "";
     savedPreviewText.textContent = "";
+    scheduleSavedLibraryLayoutUpdate();
     return;
   }
 
   savedPreviewTitle.textContent = activeItem.title || "Untitled practice";
   savedPreviewText.textContent = previewContentForItem(activeItem);
+  scheduleSavedLibraryLayoutUpdate();
 }
 
 function clearSavedPreview({ preserveMessage = false } = {}) {
@@ -5480,6 +5538,7 @@ transcriptPanel.addEventListener("click", (event) => {
 
 window.addEventListener("resize", () => {
   schedulePracticeLayoutUpdate();
+  scheduleSavedLibraryLayoutUpdate();
 });
 
 window.addEventListener("keydown", (event) => {
@@ -5531,11 +5590,21 @@ window.addEventListener("beforeunload", () => {
     window.cancelAnimationFrame(practiceLayoutFrame);
     practiceLayoutFrame = null;
   }
+  if (savedLibraryLayoutFrame) {
+    window.cancelAnimationFrame(savedLibraryLayoutFrame);
+    savedLibraryLayoutFrame = null;
+  }
   stopEverything();
   stopVoicePreview();
   revokeSessionRecordingUrl();
   releaseMicStream();
 });
+
+if (savedPanel instanceof HTMLDetailsElement) {
+  savedPanel.addEventListener("toggle", () => {
+    scheduleSavedLibraryLayoutUpdate();
+  });
+}
 
 async function init() {
   applyTheme(storedThemePreference() || DEFAULT_THEME, { persist: false });
@@ -5574,6 +5643,7 @@ async function init() {
   }
   await refreshStatsSummary({ silent: true });
   syncCreateButtonState();
+  scheduleSavedLibraryLayoutUpdate();
 }
 
 init();
