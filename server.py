@@ -2164,10 +2164,14 @@ def save_practice_item(
     voice,
     instructions=None,
     tags=None,
+    content=None,
 ):
     slug = slugify_title(title)
     now = utc_now_iso()
     resolved_instructions = resolve_voice_instructions(instructions)
+    preserved_content = clean_multiline_text(content)
+    if not preserved_content:
+        preserved_content = "\n".join(line["german"] for line in lines)
     item = {
         "slug": slug,
         "title": clean_text(title),
@@ -2181,7 +2185,7 @@ def save_practice_item(
         "last_practiced_at": "",
         "practice_count": 0,
         "line_count": len(lines),
-        "content": "\n".join(line["german"] for line in lines),
+        "content": preserved_content,
         "lines": lines,
     }
 
@@ -2225,6 +2229,7 @@ def create_item_from_text(
         voice=selected_voice,
         instructions=resolved_instructions,
         tags=tags,
+        content=text,
     )
 
 
