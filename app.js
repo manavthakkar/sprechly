@@ -10,10 +10,18 @@ const vocabTabPanel = document.querySelector("#vocabTabPanel");
 const statsTabPanel = document.querySelector("#statsTabPanel");
 const practicePanel = document.querySelector(".practice-panel");
 const voiceSelect = document.querySelector("#voiceSelect");
+const tagsList = document.querySelector("#tagsList");
+const tagSuggestionSelect = document.querySelector("#tagSuggestionSelect");
+const addSuggestedTagButton = document.querySelector("#addSuggestedTagButton");
+const tagsInput = document.querySelector("#tagsInput");
+const addTagButton = document.querySelector("#addTagButton");
 const promptInput = document.querySelector("#promptInput");
 const textInput = document.querySelector("#textInput");
 const saveTextButton = document.querySelector("#saveTextButton");
-const savedSelect = document.querySelector("#savedSelect");
+const savedSearchInput = document.querySelector("#savedSearchInput");
+const savedTagPicker = document.querySelector("#savedTagPicker");
+const savedSortSelect = document.querySelector("#savedSortSelect");
+const savedLibraryList = document.querySelector("#savedLibraryList");
 const savedPreviewStatus = document.querySelector("#savedPreviewStatus");
 const savedPreviewSection = document.querySelector("#savedPreviewSection");
 const savedPreviewTitle = document.querySelector("#savedPreviewTitle");
@@ -244,6 +252,7 @@ const state = {
   voicePreviewPromise: null,
   voicePreviewRequestId: 0,
   creatingText: false,
+  createTags: [],
   defaultVoicePrompt: promptInput.value.trim(),
   savedPreview: {
     item: null,
@@ -251,12 +260,22 @@ const state = {
     message: "",
     requestId: 0,
   },
+  savedLibrary: {
+    items: [],
+    query: "",
+    tag: "",
+    sort: "recent",
+    selectedSlug: "",
+    disabled: false,
+  },
   statsSummary: emptyStatsSummary(),
   statsSelectedYear: currentCalendarYear(),
   statsError: "",
   statsNeedsRefresh: true,
   statsRequestId: 0,
   statsSessionCounted: false,
+  libraryPracticeTracked: false,
+  libraryPracticeTracking: false,
   vocab: {
     mode: "transcript",
     word: "",
@@ -625,11 +644,291 @@ function syncCreateButtonState() {
   saveTextButton.disabled = state.creatingText
     || !state.serverStatus?.api_key_present
     || !createFormIsComplete();
+  renderSuggestedTagPicker(
+    tagSuggestionSelect,
+    addSuggestedTagButton,
+    state.createTags,
+    state.creatingText,
+  );
+  syncTagAddButtonState(tagsInput, addTagButton, state.creatingText);
+}
+
+function libraryTagKey(tag) {
+  return String(tag || "")
+    .trim()
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
+function normalizeLibraryTags(value) {
+  const rawItems = Array.isArray(value)
+    ? value
+    : (typeof value === "string" ? value.split(/[,\n]/) : []);
+  const tags = [];
+  const seen = new Set();
+  for (const item of rawItems) {
+    const tag = String(item || "").trim();
+    if (!tag) {
+      continue;
+    }
+    const key = libraryTagKey(tag);
+    if (!key || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    tags.push(tag);
+  }
+  return tags;
+}
+
+function buildLibraryTagCatalog(items = state.savedLibrary.items) {
+  const catalog = [];
+  const seen = new Set();
+
+  for (const item of items) {
+    for (const tag of normalizeLibraryTags(item?.tags)) {
+      const key = libraryTagKey(tag);
+      if (!key || seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      catalog.push({ key, label: tag });
+    }
+  }
+
+  return catalog.sort((left, right) => left.label.localeCompare(right.label, undefined, { sensitivity: "base" }));
+}
+
+function canonicalizeLibraryTags(value, { catalog = buildLibraryTagCatalog() } = {}) {
+  const rawItems = Array.isArray(value)
+    ? value
+    : (typeof value === "string" ? value.split(/[,\n]/) : []);
+  const catalogLabels = new Map(catalog.map((entry) => [entry.key, entry.label]));
+  const tags = [];
+  const seen = new Set();
+
+  for (const item of rawItems) {
+    const tag = String(item || "").trim();
+    const key = libraryTagKey(tag);
+    if (!key || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    tags.push(catalogLabels.get(key) || tag);
+  }
+
+  return tags;
+}
+
+function legacyLibraryTagFromItem(item) {
+  const explicitLabel = String(item?.format_label || "").trim();
+  const loweredExplicit = explicitLabel.toLowerCase();
+  if (explicitLabel && loweredExplicit !== "other" && loweredExplicit !== "uncategorized") {
+    return explicitLabel;
+  }
+  const legacyValue = String((item?.format_key ?? item?.type) || "").trim();
+  const normalizedLegacy = legacyValue.toLowerCase();
+  if (!legacyValue || normalizedLegacy === "other" || normalizedLegacy === "uncategorized") {
+    return "";
+  }
+  if (normalizedLegacy === "conversation") return "Conversation";
+  if (normalizedLegacy === "podcast") return "Podcast";
+  if (normalizedLegacy === "grammar") return "Grammar";
+  if (normalizedLegacy === "news") return "News";
+  if (normalizedLegacy === "story") return "Story";
+  if (normalizedLegacy === "interview") return "Interview";
+  return legacyValue;
+}
+
+function syncTagAddButtonState(input, button, disabled = false) {
+  if (!(input instanceof HTMLInputElement) || !(button instanceof HTMLButtonElement)) {
+    return;
+  }
+  button.disabled = disabled || !String(input.value || "").trim();
+}
+
+function syncSelectAddButtonState(select, button, disabled = false) {
+  if (!(select instanceof HTMLSelectElement) || !(button instanceof HTMLButtonElement)) {
+    return;
+  }
+  button.disabled = disabled || !String(select.value || "").trim();
+}
+
+function renderTagChipList(list, tags, action, disabled = false, emptyText = "No tags yet.") {
+  if (!(list instanceof HTMLElement)) {
+    return;
+  }
+
+  list.innerHTML = "";
+  if (!tags.length) {
+    const empty = document.createElement("span");
+    empty.className = "chip-list-empty";
+    empty.textContent = emptyText;
+    list.append(empty);
+    return;
+  }
+
+  tags.forEach((tag, index) => {
+    const chip = document.createElement("span");
+    chip.className = "topic-chip";
+
+    const label = document.createElement("span");
+    label.textContent = tag;
+
+    const removeButton = document.createElement("button");
+    removeButton.type = "button";
+    removeButton.className = "topic-chip-remove";
+    removeButton.dataset.action = action;
+    removeButton.dataset.tagIndex = String(index);
+    removeButton.setAttribute("aria-label", `Remove ${tag}`);
+    removeButton.textContent = "×";
+    removeButton.disabled = disabled;
+
+    chip.append(label, removeButton);
+    list.append(chip);
+  });
+}
+
+function renderCreateTagsEditor() {
+  renderTagChipList(tagsList, state.createTags, "remove-create-tag", state.creatingText);
+  renderSuggestedTagPicker(
+    tagSuggestionSelect,
+    addSuggestedTagButton,
+    state.createTags,
+    state.creatingText,
+  );
+  syncTagAddButtonState(tagsInput, addTagButton, state.creatingText);
+}
+
+function renderSuggestedTagPicker(select, button, selectedTags, disabled = false) {
+  if (!(select instanceof HTMLSelectElement)) {
+    return;
+  }
+
+  const selectedKeys = new Set(normalizeLibraryTags(selectedTags).map(libraryTagKey));
+  const availableTags = buildLibraryTagCatalog()
+    .filter((entry) => !selectedKeys.has(entry.key))
+    .map((entry) => entry.label);
+
+  setSelectOptions(
+    select,
+    ["", ...availableTags],
+    (value) => (value ? value : "Add existing tag"),
+    "",
+  );
+  select.disabled = disabled || !availableTags.length;
+  syncSelectAddButtonState(select, button, disabled || !availableTags.length);
+}
+
+function renderSavedTagFilter(editorDisabled = false) {
+  if (!(savedTagPicker instanceof HTMLSelectElement)) {
+    return;
+  }
+
+  const availableTags = libraryTagOptions();
+  const selectedTag = libraryTagKey(state.savedLibrary.tag);
+  const hasSelectedTag = selectedTag && availableTags.some((tag) => libraryTagKey(tag) === selectedTag);
+  setSelectOptions(
+    savedTagPicker,
+    ["", ...availableTags],
+    (value) => (value ? value : "All tags"),
+    hasSelectedTag ? state.savedLibrary.tag : "",
+  );
+  savedTagPicker.disabled = editorDisabled || !availableTags.length;
+}
+
+function setCreateTags(tags) {
+  state.createTags = canonicalizeLibraryTags(tags);
+  renderCreateTagsEditor();
+}
+
+function setSavedLibraryFilterTag(tag) {
+  state.savedLibrary.tag = canonicalizeLibraryTags(tag)[0] || "";
+  renderSavedLibraryList();
+}
+
+function tagEditorValues(tags, input) {
+  const pending = String(input?.value || "").trim();
+  if (!pending) {
+    return canonicalizeLibraryTags(tags);
+  }
+  return canonicalizeLibraryTags([...canonicalizeLibraryTags(tags), pending]);
+}
+
+function addTagToEditor(kind) {
+  const nextTags = tagEditorValues(state.createTags, tagsInput);
+  if (tagsInput instanceof HTMLInputElement) {
+    tagsInput.value = "";
+  }
+  setCreateTags(nextTags);
+}
+
+function addSuggestedTagToEditor(kind) {
+  if (!(tagSuggestionSelect instanceof HTMLSelectElement)) {
+    return;
+  }
+  const pending = String(tagSuggestionSelect.value || "").trim();
+  if (!pending) {
+    return;
+  }
+  setCreateTags([...state.createTags, pending]);
+}
+
+function removeTagFromEditor(kind, index) {
+  const numericIndex = Number(index);
+  if (!Number.isInteger(numericIndex) || numericIndex < 0) {
+    return;
+  }
+
+  const nextTags = state.createTags.filter((_tag, tagIndex) => tagIndex !== numericIndex);
+  setCreateTags(nextTags);
+}
+
+function normalizeSavedLibraryItem(item, { catalog = null } = {}) {
+  const legacyFormatTag = legacyLibraryTagFromItem(item);
+  const rawTags = normalizeLibraryTags([
+    ...(Array.isArray(item?.tags) ? item.tags : []),
+    ...(Array.isArray(item?.topics) ? item.topics : []),
+    ...(legacyFormatTag ? [legacyFormatTag] : []),
+  ]);
+  return {
+    slug: String(item?.slug || "").trim(),
+    title: String(item?.title || "").trim() || "Untitled practice",
+    line_count: Math.max(0, Number(item?.line_count) || 0),
+    updated_at: String(item?.updated_at || "").trim(),
+    source_type: String(item?.source_type || "").trim() || "manual",
+    tags: catalog ? canonicalizeLibraryTags(rawTags, { catalog }) : rawTags,
+    favorite: Boolean(item?.favorite),
+    created_at: String(item?.created_at || "").trim(),
+    last_practiced_at: String(item?.last_practiced_at || "").trim(),
+    practice_count: Math.max(0, Number(item?.practice_count) || 0),
+    content: String(item?.content || ""),
+    lines: Array.isArray(item?.lines) ? item.lines : [],
+  };
+}
+
+function normalizeSavedLibraryItems(items) {
+  const normalizedItems = items.map((item) => normalizeSavedLibraryItem(item));
+  const catalog = buildLibraryTagCatalog(normalizedItems);
+  return normalizedItems.map((item) => ({
+    ...item,
+    tags: canonicalizeLibraryTags(item.tags, { catalog }),
+  }));
+}
+
+function normalizeSavedPreviewItem(item) {
+  const draftItem = normalizeSavedLibraryItem(item);
+  const catalog = buildLibraryTagCatalog([...state.savedLibrary.items, draftItem]);
+  return normalizeSavedLibraryItem(item, { catalog });
+}
+
+function currentSavedLibrarySelection() {
+  return String(state.savedLibrary.selectedSlug || "").trim();
 }
 
 function savedPreviewMatchesSelection() {
   const item = state.savedPreview.item;
-  return Boolean(item && item.slug && item.slug === savedSelect.value);
+  return Boolean(item && item.slug && item.slug === currentSavedLibrarySelection());
 }
 
 function previewContentForItem(item) {
@@ -648,13 +947,259 @@ function previewContentForItem(item) {
   return "No text available.";
 }
 
+function libraryTagOptions() {
+  return buildLibraryTagCatalog().map((entry) => entry.label);
+}
+
+function setSelectOptions(select, values, formatLabel, currentValue) {
+  select.innerHTML = "";
+  for (const value of values) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = formatLabel(value);
+    if (value === currentValue) {
+      option.selected = true;
+    }
+    select.append(option);
+  }
+}
+
+function syncSavedLibraryControls() {
+  const disabled = state.savedLibrary.disabled;
+  const hasItems = Boolean(state.savedLibrary.items.length);
+  savedSearchInput.disabled = disabled || !hasItems;
+  savedSortSelect.disabled = disabled || !hasItems;
+  renderSavedTagFilter(disabled || !hasItems);
+}
+
+function syncSavedLibraryFilterOptions() {
+  const availableTags = libraryTagOptions();
+  const availableTagKeys = new Set(availableTags.map(libraryTagKey));
+  if (!availableTagKeys.has(libraryTagKey(state.savedLibrary.tag))) {
+    state.savedLibrary.tag = "";
+  }
+  savedSearchInput.value = state.savedLibrary.query;
+  savedSortSelect.value = state.savedLibrary.sort;
+  syncSavedLibraryControls();
+}
+
+function libraryQueryMatches(item, query) {
+  if (!query) {
+    return true;
+  }
+
+  const haystack = [
+    item.title,
+    item.content,
+    item.tags.join(" "),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return haystack.includes(query);
+}
+
+function filteredSavedLibraryItems() {
+  const query = state.savedLibrary.query.trim().toLowerCase();
+  const items = state.savedLibrary.items.filter((item) => {
+    if (state.savedLibrary.tag) {
+      const itemTagKeys = new Set(item.tags.map(libraryTagKey));
+      if (!itemTagKeys.has(libraryTagKey(state.savedLibrary.tag))) {
+        return false;
+      }
+    }
+    return libraryQueryMatches(item, query);
+  });
+
+  const sorted = [...items];
+  const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+
+  sorted.sort((left, right) => {
+    if (state.savedLibrary.sort === "favorites") {
+      const favoriteDelta = Number(Boolean(right.favorite)) - Number(Boolean(left.favorite));
+      if (favoriteDelta !== 0) {
+        return favoriteDelta;
+      }
+      const updatedDelta = Date.parse(right.updated_at || "") - Date.parse(left.updated_at || "");
+      if (Number.isFinite(updatedDelta) && updatedDelta !== 0) {
+        return updatedDelta;
+      }
+      return collator.compare(left.title, right.title);
+    }
+    if (state.savedLibrary.sort === "title") {
+      return collator.compare(left.title, right.title);
+    }
+    if (state.savedLibrary.sort === "practiced") {
+      const practiceDelta = (right.practice_count || 0) - (left.practice_count || 0);
+      if (practiceDelta !== 0) {
+        return practiceDelta;
+      }
+      return collator.compare(left.title, right.title);
+    }
+    if (state.savedLibrary.sort === "newest") {
+      const createdDelta = Date.parse(right.created_at || "") - Date.parse(left.created_at || "");
+      if (Number.isFinite(createdDelta) && createdDelta !== 0) {
+        return createdDelta;
+      }
+      return collator.compare(left.title, right.title);
+    }
+    if (state.savedLibrary.sort === "shortest") {
+      const lineDelta = (left.line_count || 0) - (right.line_count || 0);
+      if (lineDelta !== 0) {
+        return lineDelta;
+      }
+      return collator.compare(left.title, right.title);
+    }
+    if (state.savedLibrary.sort === "longest") {
+      const lineDelta = (right.line_count || 0) - (left.line_count || 0);
+      if (lineDelta !== 0) {
+        return lineDelta;
+      }
+      return collator.compare(left.title, right.title);
+    }
+
+    const updatedDelta = Date.parse(right.updated_at || "") - Date.parse(left.updated_at || "");
+    if (Number.isFinite(updatedDelta) && updatedDelta !== 0) {
+      return updatedDelta;
+    }
+    return collator.compare(left.title, right.title);
+  });
+
+  return sorted;
+}
+
+function formatSavedLibraryTimestamp(value) {
+  if (!value) {
+    return "";
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return "";
+  }
+
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+  }).format(parsed);
+}
+
+function renderSavedLibraryList() {
+  syncSavedLibraryFilterOptions();
+  savedLibraryList.innerHTML = "";
+
+  if (state.savedLibrary.disabled) {
+    const copy = document.createElement("p");
+    copy.className = "saved-library-empty";
+    copy.textContent = "Library unavailable.";
+    savedLibraryList.append(copy);
+    return;
+  }
+
+  if (!state.savedLibrary.items.length) {
+    const copy = document.createElement("p");
+    copy.className = "saved-library-empty";
+    copy.textContent = "No saved practice yet.";
+    savedLibraryList.append(copy);
+    return;
+  }
+
+  const visibleItems = filteredSavedLibraryItems();
+  const selectedSlug = currentSavedLibrarySelection();
+  const selectedVisible = visibleItems.some((item) => item.slug === selectedSlug);
+  if (selectedSlug && !selectedVisible) {
+    state.savedLibrary.selectedSlug = "";
+    clearSavedPreview();
+  }
+
+  if (!visibleItems.length) {
+    const copy = document.createElement("p");
+    copy.className = "saved-library-empty";
+    copy.textContent = "No practice texts match the current filters.";
+    savedLibraryList.append(copy);
+    return;
+  }
+
+  for (const item of visibleItems) {
+    const card = document.createElement("article");
+    card.className = "saved-library-item";
+    card.dataset.savedSlug = item.slug;
+    card.tabIndex = 0;
+    card.setAttribute("role", "button");
+    card.setAttribute("aria-label", `Preview ${item.title}`);
+    if (item.slug === currentSavedLibrarySelection()) {
+      card.classList.add("active");
+    }
+
+    const head = document.createElement("div");
+    head.className = "saved-library-head";
+
+    const titleGroup = document.createElement("div");
+    titleGroup.className = "saved-library-title-group";
+
+    const title = document.createElement("strong");
+    title.className = "saved-library-title";
+    title.textContent = item.title;
+
+    const lineCount = document.createElement("span");
+    lineCount.className = "saved-library-count";
+    lineCount.textContent = `${item.line_count || (item.lines?.length || 0)} lines`;
+
+    titleGroup.append(title, lineCount);
+
+    const favoriteButton = document.createElement("button");
+    favoriteButton.type = "button";
+    favoriteButton.className = `saved-library-favorite${item.favorite ? " active" : ""}`;
+    favoriteButton.dataset.action = "toggle-saved-favorite";
+    favoriteButton.dataset.savedSlug = item.slug;
+    favoriteButton.setAttribute("aria-pressed", item.favorite ? "true" : "false");
+    favoriteButton.setAttribute("aria-label", item.favorite ? "Remove favorite" : "Add favorite");
+    favoriteButton.title = item.favorite ? "Remove favorite" : "Add favorite";
+    favoriteButton.textContent = item.favorite ? "★" : "☆";
+
+    head.append(titleGroup, favoriteButton);
+    card.append(head);
+
+    const chips = document.createElement("div");
+    chips.className = "saved-library-chips";
+
+    for (const tag of item.tags.slice(0, 4)) {
+      const tagChip = document.createElement("span");
+      tagChip.className = "saved-library-chip";
+      tagChip.textContent = tag;
+      chips.append(tagChip);
+    }
+
+    if (chips.childElementCount) {
+      card.append(chips);
+    }
+
+    const meta = document.createElement("p");
+    meta.className = "saved-library-meta";
+    const metaParts = [];
+    if (item.practice_count > 0) {
+      metaParts.push(`Practiced ${item.practice_count} time${item.practice_count === 1 ? "" : "s"}`);
+    }
+    const practicedAt = formatSavedLibraryTimestamp(item.last_practiced_at);
+    if (practicedAt) {
+      metaParts.push(`Last practiced ${practicedAt}`);
+    }
+    if (!metaParts.length) {
+      metaParts.push("Not practiced yet");
+    }
+    meta.textContent = metaParts.join(" • ");
+    card.append(meta);
+
+    savedLibraryList.append(card);
+  }
+}
+
 function renderSavedPreview() {
   const activeItem = savedPreviewMatchesSelection() ? state.savedPreview.item : null;
   const message = normalizeUiText(state.savedPreview.message);
 
   savedPreviewStatus.textContent = message;
   savedPreviewSection.hidden = !activeItem;
-  loadSavedButton.disabled = !activeItem || state.savedPreview.loading;
+  loadSavedButton.disabled = !activeItem || state.savedPreview.loading || state.savedLibrary.disabled;
 
   if (!activeItem) {
     savedPreviewTitle.textContent = "";
@@ -677,10 +1222,27 @@ function clearSavedPreview({ preserveMessage = false } = {}) {
 }
 
 function setSavedPreviewItem(item, { message = "" } = {}) {
-  state.savedPreview.item = item;
+  state.savedPreview.item = normalizeSavedPreviewItem(item);
   state.savedPreview.loading = false;
   state.savedPreview.message = message;
   renderSavedPreview();
+}
+
+function updateSavedLibraryItemMeta(slug, updates) {
+  if (!slug) {
+    return;
+  }
+
+  const index = state.savedLibrary.items.findIndex((item) => item.slug === slug);
+  if (index === -1) {
+    return;
+  }
+
+  state.savedLibrary.items.splice(index, 1, {
+    ...state.savedLibrary.items[index],
+    ...updates,
+  });
+  renderSavedLibraryList();
 }
 
 function renderHeaderStatus() {
@@ -857,6 +1419,8 @@ function setStatsError(message = "") {
 
 function resetStatsSessionTracking() {
   state.statsSessionCounted = false;
+  state.libraryPracticeTracked = false;
+  state.libraryPracticeTracking = false;
 }
 
 function populateStatsYearOptions(summary) {
@@ -1131,6 +1695,7 @@ async function logSpeakingWindow(seconds) {
       speaking_seconds: speakingSeconds,
       session_increment: sessionIncrement,
     }, "POST");
+    void markCurrentItemPracticed();
     state.statsNeedsRefresh = true;
     if (state.activeTab === "stats") {
       void refreshStatsSummary({ silent: true, year: state.statsSelectedYear });
@@ -1142,6 +1707,38 @@ async function logSpeakingWindow(seconds) {
     if (state.activeTab === "stats") {
       setStatsError(error?.message || "Could not log speaking stats.");
     }
+  }
+}
+
+async function markCurrentItemPracticed() {
+  const slug = String(state.currentItem?.slug || "").trim();
+  if (!slug || state.libraryPracticeTracked || state.libraryPracticeTracking) {
+    return;
+  }
+
+  state.libraryPracticeTracking = true;
+
+  try {
+    const payload = await fetchJson("/api/library/practice", { slug }, "POST");
+    const nextMeta = {
+      last_practiced_at: String(payload?.last_practiced_at || ""),
+      practice_count: Math.max(0, Number(payload?.practice_count) || 0),
+    };
+    if (state.currentItem?.slug === slug) {
+      state.libraryPracticeTracked = true;
+      state.currentItem.last_practiced_at = nextMeta.last_practiced_at;
+      state.currentItem.practice_count = nextMeta.practice_count;
+    }
+
+    if (state.savedPreview.item?.slug === slug) {
+      state.savedPreview.item.last_practiced_at = nextMeta.last_practiced_at;
+      state.savedPreview.item.practice_count = nextMeta.practice_count;
+    }
+    updateSavedLibraryItemMeta(slug, nextMeta);
+  } catch (_error) {
+    // Ignore metadata sync failures and retry on the next speaking window.
+  } finally {
+    state.libraryPracticeTracking = false;
   }
 }
 
@@ -3868,26 +4465,20 @@ function abortCompletedSessionRevision(message) {
 
 async function refreshLibrary() {
   const payload = await fetchJson("/api/library/list");
-  savedSelect.innerHTML = "";
+  state.savedLibrary.items = Array.isArray(payload.items)
+    ? normalizeSavedLibraryItems(payload.items)
+    : [];
+  state.savedLibrary.disabled = false;
+  setCreateTags(state.createTags);
 
-  const placeholder = document.createElement("option");
-  placeholder.value = "";
-  placeholder.textContent = payload.items.length ? "Choose a saved title" : "No saved practice yet";
-  savedSelect.append(placeholder);
-
-  for (const item of payload.items) {
-    const option = document.createElement("option");
-    option.value = item.slug;
-    option.textContent = `${item.title} · ${item.line_count} lines`;
-    savedSelect.append(option);
-  }
-
-  savedSelect.disabled = !payload.items.length;
-  if (!payload.items.length) {
+  const selectedSlug = currentSavedLibrarySelection();
+  if (selectedSlug && !state.savedLibrary.items.some((item) => item.slug === selectedSlug)) {
+    state.savedLibrary.selectedSlug = "";
     clearSavedPreview();
-  } else {
-    renderSavedPreview();
   }
+
+  renderSavedLibraryList();
+  renderSavedPreview();
 }
 
 function loadItemIntoPractice(item) {
@@ -4337,16 +4928,26 @@ async function createFromText() {
   setSourceStatus("Saving text, translating it, and generating audio...");
 
   try {
-    const item = await fetchJson("/api/library/from-text", {
+    const requestedTags = tagEditorValues(state.createTags, tagsInput);
+    const payload = {
       title,
       text,
       voice: voiceSelect.value,
       prompt: promptInput.value.trim(),
-    }, "POST");
+    };
+    if (requestedTags.length) {
+      payload.tags = requestedTags;
+    }
+
+    const item = await fetchJson("/api/library/from-text", payload, "POST");
+    state.savedLibrary.query = "";
+    state.savedLibrary.tag = "";
     await refreshLibrary();
-    savedSelect.value = item.slug;
-    setSavedPreviewItem(item);
-    loadItemIntoPractice(item);
+    state.savedLibrary.selectedSlug = item.slug;
+    renderSavedLibraryList();
+    const savedItem = normalizeSavedPreviewItem(item);
+    setSavedPreviewItem(savedItem);
+    loadItemIntoPractice(savedItem);
     setSourceStatus(`Saved "${item.title}" • Future practice will use the saved copy`);
     setActiveTab("practice");
   } catch (error) {
@@ -4358,12 +4959,22 @@ async function createFromText() {
   }
 }
 
-async function previewSavedItem() {
-  const slug = savedSelect.value;
+async function previewSavedItem(slug) {
   if (!slug) {
+    state.savedLibrary.selectedSlug = "";
+    renderSavedLibraryList();
     clearSavedPreview();
     return;
   }
+
+  if (slug === currentSavedLibrarySelection() && savedPreviewMatchesSelection()) {
+    renderSavedLibraryList();
+    renderSavedPreview();
+    return;
+  }
+
+  state.savedLibrary.selectedSlug = slug;
+  renderSavedLibraryList();
 
   const requestId = state.savedPreview.requestId + 1;
   state.savedPreview.requestId = requestId;
@@ -4374,12 +4985,12 @@ async function previewSavedItem() {
 
   try {
     const item = await fetchJson("/api/library/load", { slug }, "POST");
-    if (requestId !== state.savedPreview.requestId || savedSelect.value !== slug) {
+    if (requestId !== state.savedPreview.requestId || currentSavedLibrarySelection() !== slug) {
       return;
     }
     setSavedPreviewItem(item);
   } catch (error) {
-    if (requestId !== state.savedPreview.requestId || savedSelect.value !== slug) {
+    if (requestId !== state.savedPreview.requestId || currentSavedLibrarySelection() !== slug) {
       return;
     }
     state.savedPreview.loading = false;
@@ -4434,7 +5045,8 @@ async function loadServerStatus() {
     state.serverStatus = { api_key_present: false, unreachable: true };
     setSourceStatus("Could not reach the local server.");
     syncCreateButtonState();
-    savedSelect.disabled = true;
+    state.savedLibrary.disabled = true;
+    renderSavedLibraryList();
     setVocabDeckStatus("Could not reach the local server.", "error");
     renderVocabDeck();
   }
@@ -4554,7 +5166,125 @@ for (const button of themeOptionButtons) {
 saveTextButton.addEventListener("click", createFromText);
 titleInput.addEventListener("input", syncCreateButtonState);
 textInput.addEventListener("input", syncCreateButtonState);
-savedSelect.addEventListener("change", previewSavedItem);
+tagsInput.addEventListener("input", () => {
+  syncTagAddButtonState(tagsInput, addTagButton, state.creatingText);
+});
+tagSuggestionSelect.addEventListener("change", () => {
+  syncSelectAddButtonState(tagSuggestionSelect, addSuggestedTagButton, state.creatingText);
+});
+addSuggestedTagButton.addEventListener("click", () => {
+  addSuggestedTagToEditor("create");
+});
+tagsInput.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" && event.key !== ",") {
+    return;
+  }
+  event.preventDefault();
+  addTagToEditor("create");
+});
+addTagButton.addEventListener("click", () => {
+  addTagToEditor("create");
+});
+savedSearchInput.addEventListener("input", () => {
+  state.savedLibrary.query = savedSearchInput.value;
+  renderSavedLibraryList();
+});
+savedTagPicker.addEventListener("change", () => {
+  setSavedLibraryFilterTag(savedTagPicker.value);
+});
+savedSortSelect.addEventListener("change", () => {
+  state.savedLibrary.sort = savedSortSelect.value;
+  renderSavedLibraryList();
+});
+tagsList.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) {
+    return;
+  }
+  const button = target.closest("[data-action='remove-create-tag']");
+  if (!(button instanceof HTMLButtonElement)) {
+    return;
+  }
+  removeTagFromEditor("create", button.dataset.tagIndex);
+});
+savedLibraryList.addEventListener("click", async (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) {
+    return;
+  }
+
+  const favoriteButton = target.closest("[data-action='toggle-saved-favorite']");
+  if (favoriteButton instanceof HTMLButtonElement) {
+    const slug = String(favoriteButton.dataset.savedSlug || "").trim();
+    if (!slug) {
+      return;
+    }
+
+    const item = state.savedLibrary.items.find((entry) => entry.slug === slug);
+    if (!item) {
+      return;
+    }
+
+    try {
+      const updatedItem = normalizeSavedPreviewItem(
+        await fetchJson("/api/library/update", {
+          slug,
+          favorite: !item.favorite,
+        }, "POST"),
+      );
+      updateSavedLibraryItemMeta(slug, updatedItem);
+      if (state.savedPreview.item?.slug === slug) {
+        state.savedPreview.item = updatedItem;
+        renderSavedPreview();
+      }
+      if (state.currentItem?.slug === slug) {
+        state.currentItem = {
+          ...state.currentItem,
+          favorite: updatedItem.favorite,
+          updated_at: updatedItem.updated_at,
+        };
+      }
+    } catch (error) {
+      state.savedPreview.message = error?.message || "Could not update favorite.";
+      renderSavedPreview();
+    }
+    return;
+  }
+
+  const button = target.closest("[data-saved-slug]");
+  if (!(button instanceof HTMLElement)) {
+    return;
+  }
+
+  const slug = String(button.dataset.savedSlug || "").trim();
+  if (!slug) {
+    return;
+  }
+
+  await previewSavedItem(slug);
+});
+savedLibraryList.addEventListener("keydown", async (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) {
+    return;
+  }
+  if (event.key !== "Enter" && event.key !== " ") {
+    return;
+  }
+  if (target.closest("[data-action='toggle-saved-favorite']")) {
+    return;
+  }
+  const item = target.closest("[data-saved-slug]");
+  if (!(item instanceof HTMLElement)) {
+    return;
+  }
+  event.preventDefault();
+  const slug = String(item.dataset.savedSlug || "").trim();
+  if (!slug) {
+    return;
+  }
+  await previewSavedItem(slug);
+});
 loadSavedButton.addEventListener("click", loadPreviewedItemIntoPractice);
 statsYearSelect.addEventListener("change", async () => {
   state.statsSelectedYear = Number(statsYearSelect.value) || currentCalendarYear();
@@ -4822,6 +5552,8 @@ async function init() {
   setSessionStatus("idle");
   setPhase("Idle");
   renderContextPanel();
+  setCreateTags([]);
+  renderSavedLibraryList();
   renderSavedPreview();
   await loadServerStatus();
   if (state.serverStatus?.api_key_present) {
@@ -4830,7 +5562,8 @@ async function init() {
   try {
     await refreshLibrary();
   } catch (error) {
-    savedSelect.disabled = true;
+    state.savedLibrary.disabled = true;
+    renderSavedLibraryList();
     clearSavedPreview({ preserveMessage: true });
     state.savedPreview.message = error?.message || "Could not reach the local server.";
     renderSavedPreview();

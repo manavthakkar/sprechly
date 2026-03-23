@@ -67,6 +67,7 @@ WHITESPACE_RE = re.compile(r"\s+")
 JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 YEAR_RE = re.compile(r"^\d{4}$")
+LIBRARY_TAG_KEY_RE = re.compile(r"[_\W]+", re.UNICODE)
 WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 VOCAB_CACHE_VERSION = 9
 VOCAB_DETAIL_OPTIONS = {"usage", "grammar"}
@@ -87,6 +88,13 @@ def utc_now_iso():
 
 def clean_text(text):
     return WHITESPACE_RE.sub(" ", str(text or "").strip())
+
+
+def clean_multiline_text(text):
+    value = str(text or "")
+    if not value.strip():
+        return ""
+    return value.replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
 def clean_instructions(text):
@@ -125,6 +133,205 @@ def slugify_title(title):
 
 def saved_item_path(slug):
     return LIBRARY_DIR / f"{slug}.json"
+
+
+LIBRARY_FORMAT_LABELS = {
+    "conversation": "Conversation",
+    "podcast": "Podcast",
+    "grammar": "Grammar",
+    "news": "News",
+    "story": "Story",
+    "interview": "Interview",
+}
+
+
+def library_tag_key(tag):
+    candidate = clean_text(tag).casefold()
+    if not candidate:
+        return ""
+    return LIBRARY_TAG_KEY_RE.sub("", candidate)
+
+
+def normalize_library_tags(value):
+    if isinstance(value, list):
+        raw_items = value
+    elif isinstance(value, str):
+        raw_items = re.split(r"[,\n]", value)
+    else:
+        raw_items = []
+
+    topics = []
+    seen = set()
+    for item in raw_items:
+        tag = clean_text(item)
+        if not tag:
+            continue
+        key = library_tag_key(tag)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        topics.append(tag)
+    return topics
+
+
+def load_saved_library_entries():
+    items = []
+    for path in sorted(LIBRARY_DIR.glob("*.json")):
+        try:
+            payload = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=path.stem)
+        except json.JSONDecodeError:
+            continue
+        items.append(payload)
+    items.sort(key=lambda item: item.get("updated_at") or item.get("created_at") or "", reverse=True)
+    return items
+
+
+def build_library_tag_catalog(items):
+    catalog = {}
+    for item in items:
+        for tag in normalize_library_tags(item.get("tags")):
+            key = library_tag_key(tag)
+            if key and key not in catalog:
+                catalog[key] = tag
+    return catalog
+
+
+def library_tag_catalog():
+    return build_library_tag_catalog(load_saved_library_entries())
+
+
+def canonicalize_library_tags(value, catalog=None):
+    raw_tags = normalize_library_tags(value)
+    catalog_map = dict(catalog) if catalog is not None else library_tag_catalog()
+    tags = []
+    seen = set()
+    for tag in raw_tags:
+        key = library_tag_key(tag)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        tags.append(catalog_map.get(key) or tag)
+    return tags
+
+
+def coerce_non_negative_int_default(value, default=0):
+    try:
+        return max(0, int(round(float(value))))
+    except (TypeError, ValueError):
+        return default
+
+
+def coerce_bool_default(value, default=False):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, str):
+        candidate = value.strip().lower()
+        if candidate in {"true", "1", "yes", "on"}:
+            return True
+        if candidate in {"false", "0", "no", "off", ""}:
+            return False
+    return default
+
+
+def legacy_library_tag(format_label="", format_key="", legacy_type=""):
+    explicit = clean_text(format_label)
+    if explicit and explicit.casefold() not in {"other", "uncategorized"}:
+        return explicit
+
+    legacy_value = clean_text(format_key) or clean_text(legacy_type)
+    lowered = legacy_value.lower()
+    if not legacy_value or lowered in {"other", "uncategorized"}:
+        return ""
+    if lowered in LIBRARY_FORMAT_LABELS:
+        return LIBRARY_FORMAT_LABELS[lowered]
+    return legacy_value
+
+
+def merge_library_tags(tags=None, topics=None, format_label="", format_key="", legacy_type="", source=""):
+    merged = []
+    if isinstance(tags, list):
+        merged.extend(tags)
+    elif isinstance(tags, str):
+        merged.append(tags)
+    if isinstance(topics, list):
+        merged.extend(topics)
+    elif isinstance(topics, str):
+        merged.append(topics)
+    migrated_format_tag = legacy_library_tag(
+        format_label=format_label,
+        format_key=format_key,
+        legacy_type=legacy_type,
+    )
+    if migrated_format_tag:
+        merged.append(migrated_format_tag)
+    source_tag = clean_text(source)
+    if source_tag:
+        merged.append(source_tag)
+    return normalize_library_tags(merged)
+
+
+def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
+    raw = payload if isinstance(payload, dict) else {}
+    lines = raw.get("lines")
+    if not isinstance(lines, list):
+        lines = []
+
+    slug = clean_text(raw.get("slug")) or clean_text(slug_hint) or slugify_title(raw.get("title"))
+    title = clean_text(raw.get("title")) or slug.replace("-", " ").strip() or "Practice"
+    source_type = clean_text(raw.get("source_type")) or "manual"
+    created_at = clean_text(raw.get("created_at")) or utc_now_iso()
+    updated_at = clean_text(raw.get("updated_at")) or created_at
+    content = clean_multiline_text(raw.get("content"))
+    if not content and lines:
+        content = "\n".join(
+            clean_text(line.get("german"))
+            for line in lines
+            if isinstance(line, dict) and clean_text(line.get("german"))
+        )
+
+    return {
+        "slug": slug,
+        "title": title,
+        "source_type": source_type,
+        "tags": canonicalize_library_tags(
+            merge_library_tags(
+                tags=raw.get("tags"),
+                topics=raw.get("topics"),
+                format_label=raw.get("format_label"),
+                format_key=raw.get("format_key"),
+                legacy_type=raw.get("type"),
+                source=raw.get("source"),
+            ),
+            catalog=tag_catalog,
+        ) if tag_catalog is not None else merge_library_tags(
+            tags=raw.get("tags"),
+            topics=raw.get("topics"),
+            format_label=raw.get("format_label"),
+            format_key=raw.get("format_key"),
+            legacy_type=raw.get("type"),
+            source=raw.get("source"),
+        ),
+        "favorite": coerce_bool_default(raw.get("favorite"), False),
+        "voice": normalize_voice_name(raw.get("voice") or DEFAULT_VOICE_NAME),
+        "prompt": resolve_voice_instructions(raw.get("prompt")),
+        "created_at": created_at,
+        "updated_at": updated_at,
+        "last_practiced_at": clean_text(raw.get("last_practiced_at")),
+        "practice_count": coerce_non_negative_int_default(raw.get("practice_count"), 0),
+        "line_count": coerce_non_negative_int_default(raw.get("line_count"), len(lines) if lines else 0),
+        "content": content,
+        "lines": lines,
+    }
+
+
+def write_saved_item(item):
+    normalized = normalize_saved_item(item, slug_hint=item.get("slug") if isinstance(item, dict) else "")
+    normalized["tags"] = canonicalize_library_tags(normalized.get("tags"))
+    path = saved_item_path(normalized["slug"])
+    path.write_text(json.dumps(normalized, ensure_ascii=False, indent=2), encoding="utf-8")
+    return normalized
 
 
 def default_stats_store():
@@ -1950,18 +2157,29 @@ def derive_title(title, sentences):
     return " ".join(words[:6]) or "German Practice"
 
 
-def save_practice_item(title, lines, source_type, voice, instructions=None):
+def save_practice_item(
+    title,
+    lines,
+    source_type,
+    voice,
+    instructions=None,
+    tags=None,
+):
     slug = slugify_title(title)
-    now = datetime.now(timezone.utc).isoformat()
+    now = utc_now_iso()
     resolved_instructions = resolve_voice_instructions(instructions)
     item = {
         "slug": slug,
         "title": clean_text(title),
         "source_type": source_type,
+        "tags": normalize_library_tags(tags),
+        "favorite": False,
         "voice": normalize_voice_name(voice),
         "prompt": resolved_instructions,
         "created_at": now,
         "updated_at": now,
+        "last_practiced_at": "",
+        "practice_count": 0,
         "line_count": len(lines),
         "content": "\n".join(line["german"] for line in lines),
         "lines": lines,
@@ -1969,14 +2187,23 @@ def save_practice_item(title, lines, source_type, voice, instructions=None):
 
     path = saved_item_path(slug)
     if path.exists():
-        existing = json.loads(path.read_text(encoding="utf-8"))
+        existing = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=slug)
         item["created_at"] = existing.get("created_at", now)
+        if tags is None:
+            item["tags"] = normalize_library_tags(existing.get("tags"))
+        item["favorite"] = coerce_bool_default(existing.get("favorite"), False)
+        item["last_practiced_at"] = existing.get("last_practiced_at") or ""
+        item["practice_count"] = coerce_non_negative_int_default(existing.get("practice_count"), 0)
 
-    path.write_text(json.dumps(item, ensure_ascii=False, indent=2), encoding="utf-8")
-    return item
+    return write_saved_item(item)
 
-
-def create_item_from_text(title, text, voice, instructions=None):
+def create_item_from_text(
+    title,
+    text,
+    voice,
+    instructions=None,
+    tags=None,
+):
     german_sentences = split_sentences(text)
     if not german_sentences:
         raise RuntimeError("Paste some German text first.")
@@ -1997,6 +2224,7 @@ def create_item_from_text(title, text, voice, instructions=None):
         "manual",
         voice=selected_voice,
         instructions=resolved_instructions,
+        tags=tags,
     )
 
 
@@ -2004,27 +2232,66 @@ def load_saved_item(slug):
     path = saved_item_path(slug)
     if not path.exists():
         raise RuntimeError("Saved practice not found.")
-    return json.loads(path.read_text(encoding="utf-8"))
+    return normalize_saved_item(
+        json.loads(path.read_text(encoding="utf-8")),
+        slug_hint=slug,
+        tag_catalog=library_tag_catalog(),
+    )
 
 
 def list_saved_items():
     items = []
-    for path in sorted(LIBRARY_DIR.glob("*.json")):
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            continue
+    entries = load_saved_library_entries()
+    catalog = build_library_tag_catalog(entries)
+    for payload in entries:
         items.append(
             {
-                "slug": payload.get("slug") or path.stem,
-                "title": payload.get("title") or path.stem,
+                "slug": payload.get("slug") or "",
+                "title": payload.get("title") or "",
                 "line_count": int(payload.get("line_count") or len(payload.get("lines") or [])),
                 "updated_at": payload.get("updated_at") or payload.get("created_at") or "",
                 "source_type": payload.get("source_type") or "manual",
+                "tags": canonicalize_library_tags(payload.get("tags"), catalog=catalog),
+                "favorite": coerce_bool_default(payload.get("favorite"), False),
+                "created_at": payload.get("created_at") or "",
+                "last_practiced_at": payload.get("last_practiced_at") or "",
+                "practice_count": coerce_non_negative_int_default(payload.get("practice_count"), 0),
             }
         )
-    items.sort(key=lambda item: item.get("updated_at", ""), reverse=True)
     return items
+
+
+def mark_saved_item_practiced(slug):
+    candidate = clean_text(slug)
+    if not candidate:
+        raise RuntimeError("Saved practice slug is required.")
+
+    path = saved_item_path(candidate)
+    if not path.exists():
+        raise RuntimeError("Saved practice not found.")
+
+    item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
+    item["last_practiced_at"] = utc_now_iso()
+    item["practice_count"] = coerce_non_negative_int_default(item.get("practice_count"), 0) + 1
+    return write_saved_item(item)
+
+
+def update_saved_item_metadata(slug, tags=None, favorite=None):
+    candidate = clean_text(slug)
+    if not candidate:
+        raise RuntimeError("Saved practice slug is required.")
+
+    path = saved_item_path(candidate)
+    if not path.exists():
+        raise RuntimeError("Saved practice not found.")
+
+    item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
+    if tags is not None:
+        item["tags"] = normalize_library_tags(tags)
+    if favorite is not None:
+        item["favorite"] = coerce_bool_default(favorite, item.get("favorite", False))
+    item["updated_at"] = utc_now_iso()
+    return write_saved_item(item)
 
 
 class SprechlyHandler(SimpleHTTPRequestHandler):
@@ -2074,6 +2341,12 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return
         if self.path == "/api/library/load":
             self.handle_library_load_request()
+            return
+        if self.path == "/api/library/update":
+            self.handle_library_update_request()
+            return
+        if self.path == "/api/library/practice":
+            self.handle_library_practice_request()
             return
         if self.path == "/api/vocab/lookup":
             self.handle_vocab_lookup_request()
@@ -2186,6 +2459,15 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
                 text=str(payload.get("text") or ""),
                 voice=str(payload.get("voice") or DEFAULT_VOICE_NAME),
                 instructions=str(payload.get("prompt") or ""),
+                tags=merge_library_tags(
+                    tags=payload.get("tags"),
+                    topics=payload.get("topics"),
+                    format_label=payload.get("format_label"),
+                    format_key=payload.get("format_key"),
+                    legacy_type=payload.get("type"),
+                ) if any(
+                    key in payload for key in ("tags", "topics", "format_label", "format_key", "type")
+                ) else None,
             )
         except RuntimeError as exc:
             self.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
@@ -2206,6 +2488,54 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return
 
         self.respond_json(HTTPStatus.OK, item)
+
+    def handle_library_update_request(self):
+        payload, parse_error = self.read_json_body()
+        if parse_error:
+            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+            return
+
+        try:
+            item = update_saved_item_metadata(
+                slug=str(payload.get("slug") or ""),
+                tags=merge_library_tags(
+                    tags=payload.get("tags"),
+                    topics=payload.get("topics"),
+                    format_label=payload.get("format_label"),
+                    format_key=payload.get("format_key"),
+                    legacy_type=payload.get("type"),
+                ) if any(
+                    key in payload for key in ("tags", "topics", "format_label", "format_key", "type")
+                ) else None,
+                favorite=payload.get("favorite"),
+            )
+        except RuntimeError as exc:
+            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        self.respond_json(HTTPStatus.OK, item)
+
+    def handle_library_practice_request(self):
+        payload, parse_error = self.read_json_body()
+        if parse_error:
+            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+            return
+
+        try:
+            item = mark_saved_item_practiced(str(payload.get("slug") or ""))
+        except RuntimeError as exc:
+            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        self.respond_json(
+            HTTPStatus.OK,
+            {
+                "ok": True,
+                "slug": item["slug"],
+                "last_practiced_at": item["last_practiced_at"],
+                "practice_count": item["practice_count"],
+            },
+        )
 
     def handle_vocab_lookup_request(self):
         payload, parse_error = self.read_json_body()

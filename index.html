@@ -131,6 +131,23 @@
               </label>
 
               <label class="full-width">
+                <span class="field-label">Tags</span>
+                <div class="chip-editor">
+                  <div id="tagsList" class="chip-list" aria-live="polite"></div>
+                  <div class="chip-input-row">
+                    <select id="tagSuggestionSelect">
+                      <option value="">Add existing tag</option>
+                    </select>
+                    <button id="addSuggestedTagButton" type="button">Add existing</button>
+                  </div>
+                  <div class="chip-input-row">
+                    <input id="tagsInput" type="text" placeholder="Create a new tag" />
+                    <button id="addTagButton" type="button">Add new</button>
+                  </div>
+                </div>
+              </label>
+
+              <label class="full-width">
                 <span class="field-label">Prompt</span>
                 <textarea
                   id="promptInput"
@@ -158,13 +175,39 @@
         <details class="panel saved-panel" open>
           <summary class="panel-summary">Open a saved practice text</summary>
           <div class="panel-body">
-            <div class="saved-row">
-              <label class="saved-picker">
-                <span class="field-label">Saved Titles</span>
-                <select id="savedSelect">
-                  <option value="">No saved practice yet</option>
+            <div class="saved-library-toolbar">
+              <label class="saved-search-field">
+                <span class="field-label">Search Library</span>
+                <input
+                  id="savedSearchInput"
+                  type="text"
+                  placeholder="Search title or tag"
+                />
+              </label>
+
+              <label class="saved-tag-filter-field">
+                <span class="field-label">Tag</span>
+                <select id="savedTagPicker">
+                  <option value="">All tags</option>
                 </select>
               </label>
+
+              <label>
+                <span class="field-label">Sort</span>
+                <select id="savedSortSelect">
+                  <option value="favorites">Favorites first</option>
+                  <option value="recent">Recently updated</option>
+                  <option value="title">Title A-Z</option>
+                  <option value="practiced">Most practiced</option>
+                  <option value="newest">Newest</option>
+                  <option value="shortest">Shortest</option>
+                  <option value="longest">Longest</option>
+                </select>
+              </label>
+            </div>
+
+            <div id="savedLibraryList" class="saved-library-list">
+              <p class="saved-library-empty">No saved practice yet.</p>
             </div>
 
             <p id="savedPreviewStatus" class="preload-status"></p>
