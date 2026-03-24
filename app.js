@@ -10,7 +10,6 @@ const vocabTabPanel = document.querySelector("#vocabTabPanel");
 const statsTabPanel = document.querySelector("#statsTabPanel");
 const practicePanel = document.querySelector(".practice-panel");
 const inputPanel = document.querySelector(".input-panel");
-const savedPanel = document.querySelector(".saved-panel");
 const voiceSelect = document.querySelector("#voiceSelect");
 const tagsList = document.querySelector("#tagsList");
 const tagSuggestionSelect = document.querySelector("#tagSuggestionSelect");
@@ -514,7 +513,7 @@ function updateSavedLibraryLayoutHeight() {
     return;
   }
 
-  if (!setupTabIsVisible() || !(savedPanel instanceof HTMLDetailsElement) || !savedPanel.open || !savedLibraryUsesTwoColumnLayout()) {
+  if (!setupTabIsVisible() || !savedLibraryUsesTwoColumnLayout()) {
     savedBrowserLayout.style.height = "";
     return;
   }
@@ -543,6 +542,8 @@ function scheduleSavedLibraryLayoutUpdate() {
 }
 
 function setActiveTab(nextTab, { focus = false } = {}) {
+  const previousTab = state.activeTab;
+
   if (nextTab === "practice" && !practiceTabIsEnabled()) {
     return;
   }
@@ -569,6 +570,9 @@ function setActiveTab(nextTab, { focus = false } = {}) {
   }
 
   if (state.activeTab === "setup") {
+    if (previousTab !== "setup" && inputPanel instanceof HTMLDetailsElement) {
+      inputPanel.open = false;
+    }
     scheduleSavedLibraryLayoutUpdate();
   }
 }
@@ -5624,12 +5628,6 @@ window.addEventListener("beforeunload", () => {
   revokeSessionRecordingUrl();
   releaseMicStream();
 });
-
-if (savedPanel instanceof HTMLDetailsElement) {
-  savedPanel.addEventListener("toggle", () => {
-    scheduleSavedLibraryLayoutUpdate();
-  });
-}
 
 async function init() {
   applyTheme(storedThemePreference() || DEFAULT_THEME, { persist: false });

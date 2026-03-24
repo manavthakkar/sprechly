@@ -647,6 +647,14 @@ h1 {
   content: "-";
 }
 
+.saved-panel-heading {
+  cursor: default;
+}
+
+.saved-panel-heading::after {
+  content: none;
+}
+
 .panel-body {
   margin-top: 18px;
 }
