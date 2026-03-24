@@ -971,7 +971,7 @@ function normalizeSavedLibraryItem(item, { catalog = null } = {}) {
   ]);
   return {
     slug: String(item?.slug || "").trim(),
-    title: String(item?.title || "").trim() || "Untitled practice",
+    title: String(item?.title || "").trim() || "Untitled text",
     line_count: Math.max(0, Number(item?.line_count) || 0),
     updated_at: String(item?.updated_at || "").trim(),
     source_type: String(item?.source_type || "").trim() || "manual",
@@ -1177,7 +1177,7 @@ function renderSavedLibraryList() {
   if (!state.savedLibrary.items.length) {
     const copy = document.createElement("p");
     copy.className = "saved-library-empty";
-    copy.textContent = "No saved practice yet.";
+    copy.textContent = "No texts in your library yet.";
     savedLibraryList.append(copy);
     scheduleSavedLibraryLayoutUpdate();
     return;
@@ -1194,7 +1194,7 @@ function renderSavedLibraryList() {
   if (!visibleItems.length) {
     const copy = document.createElement("p");
     copy.className = "saved-library-empty";
-    copy.textContent = "No practice texts match the current filters.";
+    copy.textContent = "No library texts match the current filters.";
     savedLibraryList.append(copy);
     scheduleSavedLibraryLayoutUpdate();
     return;
@@ -1206,7 +1206,7 @@ function renderSavedLibraryList() {
     card.dataset.savedSlug = item.slug;
     card.tabIndex = 0;
     card.setAttribute("role", "button");
-    card.setAttribute("aria-label", `Preview ${item.title}`);
+    card.setAttribute("aria-label", `Open ${item.title}`);
     if (item.slug === currentSavedLibrarySelection()) {
       card.classList.add("active");
     }
@@ -1291,7 +1291,7 @@ function renderSavedPreview() {
     return;
   }
 
-  savedPreviewTitle.textContent = activeItem.title || "Untitled practice";
+  savedPreviewTitle.textContent = activeItem.title || "Untitled text";
   savedPreviewText.textContent = previewContentForItem(activeItem);
   scheduleSavedLibraryLayoutUpdate();
 }
@@ -5065,7 +5065,7 @@ async function previewSavedItem(slug) {
   const requestId = state.savedPreview.requestId + 1;
   state.savedPreview.requestId = requestId;
   state.savedPreview.loading = true;
-  state.savedPreview.message = "Loading saved preview...";
+  state.savedPreview.message = "Loading library text...";
   state.savedPreview.item = null;
   renderSavedPreview();
 
