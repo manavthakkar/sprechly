@@ -183,70 +183,74 @@
                 <button id="showLibraryButton" type="button">Back to Library</button>
               </div>
 
-              <div class="input-grid">
-                <label>
-                  <span class="field-label">Title</span>
-                  <input id="titleInput" type="text" placeholder="Morning routine in Berlin" />
-                </label>
+              <div id="savedCreateLayout" class="saved-create-layout">
+                <div class="input-grid saved-create-grid">
+                  <label>
+                    <span class="field-label">Title</span>
+                    <input id="titleInput" type="text" placeholder="Morning routine in Berlin" />
+                  </label>
 
-                <label>
-                  <span class="field-label">Voice</span>
-                  <select id="voiceSelect">
-                    <option value="alloy" selected>Alloy</option>
-                    <option value="ash">Ash</option>
-                    <option value="ballad">Ballad</option>
-                    <option value="coral">Coral</option>
-                    <option value="echo">Echo</option>
-                    <option value="fable">Fable</option>
-                    <option value="nova">Nova</option>
-                    <option value="onyx">Onyx</option>
-                    <option value="sage">Sage</option>
-                    <option value="shimmer">Shimmer</option>
-                    <option value="verse">Verse</option>
-                    <option value="marin">Marin</option>
-                    <option value="cedar">Cedar</option>
-                  </select>
-                </label>
+                  <label>
+                    <span class="field-label">Voice</span>
+                    <select id="voiceSelect">
+                      <option value="alloy" selected>Alloy</option>
+                      <option value="ash">Ash</option>
+                      <option value="ballad">Ballad</option>
+                      <option value="coral">Coral</option>
+                      <option value="echo">Echo</option>
+                      <option value="fable">Fable</option>
+                      <option value="nova">Nova</option>
+                      <option value="onyx">Onyx</option>
+                      <option value="sage">Sage</option>
+                      <option value="shimmer">Shimmer</option>
+                      <option value="verse">Verse</option>
+                      <option value="marin">Marin</option>
+                      <option value="cedar">Cedar</option>
+                    </select>
+                  </label>
 
-                <label class="full-width">
-                  <span class="field-label">Tags</span>
-                  <div class="chip-editor">
-                    <div id="tagsList" class="chip-list" aria-live="polite"></div>
-                    <div class="chip-input-row">
-                      <select id="tagSuggestionSelect">
-                        <option value="">Add existing tag</option>
-                      </select>
-                      <button id="addSuggestedTagButton" type="button">Add existing</button>
+                  <label class="full-width">
+                    <span class="field-label">Tags</span>
+                    <div class="chip-editor">
+                      <div id="tagsList" class="chip-list" aria-live="polite"></div>
+                      <div class="chip-input-grid">
+                        <div class="chip-input-row">
+                          <select id="tagSuggestionSelect">
+                            <option value="">Add existing tag</option>
+                          </select>
+                          <button id="addSuggestedTagButton" type="button">Add existing</button>
+                        </div>
+                        <div class="chip-input-row">
+                          <input id="tagsInput" type="text" placeholder="Create a new tag" />
+                          <button id="addTagButton" type="button">Add new</button>
+                        </div>
+                      </div>
                     </div>
-                    <div class="chip-input-row">
-                      <input id="tagsInput" type="text" placeholder="Create a new tag" />
-                      <button id="addTagButton" type="button">Add new</button>
-                    </div>
-                  </div>
-                </label>
+                  </label>
 
-                <label class="full-width">
-                  <span class="field-label">Prompt</span>
-                  <textarea
-                    id="promptInput"
-                    class="prompt-input"
-                  >Speak in clear, standard German with natural pronunciation. Use a slightly slower pace than normal conversation. Articulate each word distinctly so learners can repeat the sentence while shadowing. Maintain natural rhythm and intonation.</textarea>
-                </label>
+                  <label class="full-width">
+                    <span class="field-label">Prompt</span>
+                    <textarea
+                      id="promptInput"
+                      class="prompt-input"
+                    >Speak in clear, standard German with natural pronunciation. Use a slightly slower pace than normal conversation. Articulate each word distinctly so learners can repeat the sentence while shadowing. Maintain natural rhythm and intonation.</textarea>
+                  </label>
+                </div>
 
-                <label class="full-width">
+                <label class="saved-create-text-field">
                   <span class="field-label">German Text</span>
                   <textarea
                     id="textInput"
                     placeholder="Paste German text here. When you generate it, Sprechly will translate the text and create the audio for practice."
                   ></textarea>
                 </label>
-              </div>
 
-              <div class="controls input-actions">
-                <button id="saveTextButton" class="primary">Generate</button>
-              </div>
+                <div class="controls input-actions">
+                  <button id="saveTextButton" class="primary">Generate</button>
+                </div>
 
-              <p id="sourceStatus" class="preload-status"></p>
+                <p id="sourceStatus" class="preload-status"></p>
+              </div>
             </section>
           </div>
         </section>

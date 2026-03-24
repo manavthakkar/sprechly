@@ -25,6 +25,7 @@ const savedTagPicker = document.querySelector("#savedTagPicker");
 const savedSortSelect = document.querySelector("#savedSortSelect");
 const savedLibraryBrowserView = document.querySelector("#savedLibraryBrowserView");
 const savedLibraryCreateView = document.querySelector("#savedLibraryCreateView");
+const savedCreateLayout = document.querySelector("#savedCreateLayout");
 const savedBrowserLayout = document.querySelector("#savedBrowserLayout");
 const savedLibraryList = document.querySelector("#savedLibraryList");
 const savedPreviewStatus = document.querySelector("#savedPreviewStatus");
@@ -567,13 +568,36 @@ function updateSavedLibraryLayoutHeight() {
     return;
   }
 
-  if (!setupTabIsVisible() || !savedLibraryUsesTwoColumnLayout() || state.setupView !== "library") {
+  const createLayout = savedCreateLayout instanceof HTMLElement ? savedCreateLayout : null;
+
+  if (!setupTabIsVisible() || !savedLibraryUsesTwoColumnLayout()) {
     savedBrowserLayout.style.height = "";
+    if (createLayout) {
+      createLayout.style.height = "";
+      createLayout.style.minHeight = "";
+    }
     return;
   }
 
   const appShellStyles = window.getComputedStyle(appShell);
   const bottomGap = Number.parseFloat(appShellStyles.paddingBottom) || 0;
+
+  if (state.setupView !== "library") {
+    if (createLayout) {
+      const createLayoutTop = createLayout.getBoundingClientRect().top;
+      const availableHeight = Math.max(1, Math.floor(window.innerHeight - createLayoutTop - bottomGap));
+      createLayout.style.height = "";
+      createLayout.style.minHeight = `${availableHeight}px`;
+    }
+    savedBrowserLayout.style.height = "";
+    return;
+  }
+
+  if (createLayout) {
+    createLayout.style.height = "";
+    createLayout.style.minHeight = "";
+  }
+
   const layoutTop = savedBrowserLayout.getBoundingClientRect().top;
   const availableHeight = Math.max(1, Math.floor(window.innerHeight - layoutTop - bottomGap));
 

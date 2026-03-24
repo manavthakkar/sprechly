@@ -709,6 +709,12 @@ textarea {
   gap: 10px;
 }
 
+.chip-input-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
 .chip-list {
   display: flex;
   flex-wrap: wrap;
@@ -818,6 +824,13 @@ textarea {
   gap: 18px;
 }
 
+.saved-create-layout {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 18px;
+  min-height: 0;
+}
+
 .saved-create-header {
   display: flex;
   justify-content: space-between;
@@ -843,6 +856,30 @@ textarea {
   flex-shrink: 0;
 }
 
+.saved-create-text-field {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.saved-create-text-field textarea {
+  min-height: 220px;
+}
+
+.saved-create-layout .input-actions {
+  margin-top: 0;
+  justify-content: center;
+}
+
+.saved-create-layout .preload-status {
+  min-height: 0;
+  margin-top: 0;
+}
+
+#sourceStatus:empty {
+  display: none;
+}
+
 .saved-library-column,
 .saved-preview-column {
   min-width: 0;
@@ -852,7 +889,10 @@ textarea {
 }
 
 .saved-preview-column {
-  gap: 14px;
+  --saved-preview-footer-gap: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
 }
 
 .saved-library-list {
@@ -1003,6 +1043,10 @@ textarea {
   margin-top: 0;
 }
 
+.saved-preview-status:not(:empty) {
+  margin-bottom: 14px;
+}
+
 .saved-preview-status:empty {
   display: none;
 }
@@ -1019,7 +1063,9 @@ textarea {
 }
 
 .saved-actions {
-  margin-top: auto;
+  flex: 0 0 auto;
+  margin-top: 0;
+  padding-block: var(--saved-preview-footer-gap);
   justify-content: center;
 }
 
@@ -2508,6 +2554,13 @@ button.button-loading::before {
     width: min(1360px, calc(100vw - 40px));
   }
 
+  .saved-create-text-field textarea {
+    min-height: 200px;
+    height: 100%;
+    resize: vertical;
+    overflow: auto;
+  }
+
   .saved-browser-layout {
     grid-template-columns: var(--saved-browser-layout-columns);
     align-items: stretch;
@@ -2703,6 +2756,7 @@ button.button-loading::before {
   .saved-library-toolbar,
   .saved-library-toolbar-controls,
   .inline-action,
+  .chip-input-grid,
   .chip-input-row {
     grid-template-columns: 1fr;
   }
