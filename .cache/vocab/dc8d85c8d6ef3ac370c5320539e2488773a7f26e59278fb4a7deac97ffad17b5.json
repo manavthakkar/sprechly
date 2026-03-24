@@ -1,0 +1,54 @@
+{
+  "version": 9,
+  "word": "mittlerweile",
+  "surface_word": "mittlerweile",
+  "context": "Ich bin keine Muttersprachlerin des Deutschen, ich komme aus Frankreich, habe Deutsch aber selbstständig gelernt und unterrichte mittlerweile Französisch und Deutsch an der Universität.",
+  "usage": {
+    "context_meaning": "By now / at this point; in the meantime.",
+    "other_meanings": [
+      "in the meantime",
+      "by this time",
+      "as things have changed up to the present"
+    ],
+    "noun_info": {
+      "lemma": "",
+      "article": "",
+      "gender": "",
+      "plural": ""
+    },
+    "examples": [
+      {
+        "german": "Ich lerne mittlerweile jeden Tag Deutsch.",
+        "english": "I am now learning German every day.",
+        "tense": "Present"
+      },
+      {
+        "german": "Früher konnte ich kein Auto fahren, aber mittlerweile habe ich einen Führerschein.",
+        "english": "I couldn't drive before, but by now I have a driver's license.",
+        "tense": "Perfekt"
+      },
+      {
+        "german": "Damals wohnte ich in einer WG, mittlerweile wohne ich in meiner eigenen Wohnung.",
+        "english": "Back then I lived in a shared flat; by now I live in my own apartment.",
+        "tense": "Mixed"
+      },
+      {
+        "german": "Nächsten Monat werde ich mittlerweile meinen Abschluss gemacht haben.",
+        "english": "Next month I will by then have completed my degree.",
+        "tense": "Futur II"
+      },
+      {
+        "german": "Wenn ich früher mehr Zeit gehabt hätte, hätte ich mittlerweile mehr gelernt.",
+        "english": "If I had had more time earlier, I would have learned more by now.",
+        "tense": "Plusquamperfekt"
+      }
+    ]
+  },
+  "grammar": {
+    "part_of_speech": "",
+    "grammar_explanation": "",
+    "form_groups": []
+  },
+  "created_at": "2026-03-22T01:24:59.353522+00:00",
+  "updated_at": "2026-03-22T01:24:59.353898+00:00"
+}

@@ -2,11 +2,16 @@
   "slug": "urlaub-und-reisen",
   "title": "Urlaub und Reisen",
   "source_type": "manual",
+  "tags": [],
+  "favorite": false,
   "voice": "echo",
+  "prompt": "Speak in clear, standard German with natural pronunciation. Use a slightly slower pace than normal conversation. Articulate each word distinctly so learners can repeat the sentence while shadowing. Maintain natural rhythm and intonation.",
   "created_at": "2026-03-17T01:44:01.912249+00:00",
   "updated_at": "2026-03-17T01:44:01.912249+00:00",
+  "last_practiced_at": "2026-03-23T22:57:47.825831+00:00",
+  "practice_count": 1,
   "line_count": 15,
-  "content": "Heutzutage ist Reisen für viele Menschen sehr wichtig.\nNach einer langen Zeit von Arbeit oder Studium möchten viele Leute eine Pause machen.\nMeiner Meinung nach ist Urlaub eine gute Möglichkeit, sich zu entspannen und neue Energie zu bekommen.\nAußerdem kann man während einer Reise neue Kulturen kennenlernen und interessante Orte sehen.\nZuerst möchte ich über die Vorteile von Reisen sprechen.\nWenn man reist, kann man neue Menschen treffen und verschiedene Traditionen kennenlernen.\nAußerdem hat man die Möglichkeit, neue Gerichte zu probieren und berühmte Sehenswürdigkeiten zu besuchen.\nDeshalb finde ich, dass Reisen eine sehr interessante und lehrreiche Erfahrung ist.\nEinerseits hat Reisen viele Vorteile, andererseits gibt es auch einige Nachteile.\nZum Beispiel kann Reisen manchmal teuer sein.\nAußerdem können lange Flüge oder Verspätungen sehr stressig sein.\nTrotzdem reisen viele Menschen gern, weil die positiven Erfahrungen oft stärker sind als die Probleme.\nZum Schluss möchte ich sagen, dass Reisen eine wichtige Rolle im Leben vieler Menschen spielt.\nMeiner Meinung nach sollte jeder, wenn möglich, neue Orte entdecken und andere Kulturen erleben.\nDeshalb hoffe ich, dass ich in Zukunft noch viele Länder besuchen kann.",
+  "content": "Heutzutage ist Reisen für viele Menschen sehr wichtig. Nach einer langen Zeit von Arbeit oder Studium möchten viele Leute eine Pause machen. Meiner Meinung nach ist Urlaub eine gute Möglichkeit, sich zu entspannen und neue Energie zu bekommen. Außerdem kann man während einer Reise neue Kulturen kennenlernen und interessante Orte sehen. Zuerst möchte ich über die Vorteile von Reisen sprechen. Wenn man reist, kann man neue Menschen treffen und verschiedene Traditionen kennenlernen. Außerdem hat man die Möglichkeit, neue Gerichte zu probieren und berühmte Sehenswürdigkeiten zu besuchen. Deshalb finde ich, dass Reisen eine sehr interessante und lehrreiche Erfahrung ist. Einerseits hat Reisen viele Vorteile, andererseits gibt es auch einige Nachteile. Zum Beispiel kann Reisen manchmal teuer sein. Außerdem können lange Flüge oder Verspätungen sehr stressig sein. Trotzdem reisen viele Menschen gern, weil die positiven Erfahrungen oft stärker sind als die Probleme. Zum Schluss möchte ich sagen, dass Reisen eine wichtige Rolle im Leben vieler Menschen spielt. Meiner Meinung nach sollte jeder, wenn möglich, neue Orte entdecken und andere Kulturen erleben. Deshalb hoffe ich, dass ich in Zukunft noch viele Länder besuchen kann.",
   "lines": [
     {
       "id": 1,

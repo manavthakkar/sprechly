@@ -1,0 +1,54 @@
+{
+  "version": 9,
+  "word": "zerstört",
+  "surface_word": "zerstört",
+  "context": "Sie wollen helfen, dass es Frieden im Gazastreifen gibt, und sie wollen Häuser und Straßen dort neu bauen, weil sie durch den Krieg zerstört wurden.",
+  "usage": {
+    "context_meaning": "destroyed",
+    "other_meanings": [
+      "ruined",
+      "devastated",
+      "wrecked"
+    ],
+    "noun_info": {
+      "lemma": "",
+      "article": "",
+      "gender": "",
+      "plural": ""
+    },
+    "examples": [
+      {
+        "german": "Das Haus wird zerstört.",
+        "english": "The house is being destroyed.",
+        "tense": "Present passive"
+      },
+      {
+        "german": "Das Haus ist zerstört worden.",
+        "english": "The house has been destroyed.",
+        "tense": "Perfekt (passive)"
+      },
+      {
+        "german": "Die Stadt wurde zerstört.",
+        "english": "The city was destroyed.",
+        "tense": "Präteritum (passive)"
+      },
+      {
+        "german": "Die Brücke wird zerstört werden.",
+        "english": "The bridge will be destroyed.",
+        "tense": "Future (passive)"
+      },
+      {
+        "german": "Lass das Auto nicht zerstört werden.",
+        "english": "Don't let the car be destroyed.",
+        "tense": "Imperative (passive)"
+      }
+    ]
+  },
+  "grammar": {
+    "part_of_speech": "",
+    "grammar_explanation": "",
+    "form_groups": []
+  },
+  "created_at": "2026-03-22T01:45:44.842170+00:00",
+  "updated_at": "2026-03-22T01:45:44.842783+00:00"
+}

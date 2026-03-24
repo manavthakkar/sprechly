@@ -1,0 +1,53 @@
+{
+  "version": 9,
+  "word": "herrscht",
+  "surface_word": "herrscht",
+  "context": "Dort herrscht keine Angst oder Stress, weil wir mit der Umgebung vertraut sind, weil wir wissen, was wir tun, und weil wir wissen, was auf uns zukommt.",
+  "usage": {
+    "context_meaning": "There is no fear or stress there.",
+    "other_meanings": [
+      "to reign; to rule over (a territory or people)",
+      "to prevail; to be prevalent; to be in force or present in a mood or situation"
+    ],
+    "noun_info": {
+      "lemma": "",
+      "article": "",
+      "gender": "",
+      "plural": ""
+    },
+    "examples": [
+      {
+        "german": "In der Bibliothek herrscht heute stille Konzentration.",
+        "english": "There is quiet, focused concentration in the library today.",
+        "tense": "Present"
+      },
+      {
+        "german": "Nach dem Alarm herrschte draußen völlige Stille.",
+        "english": "After the alarm, there was complete silence outside.",
+        "tense": "Präteritum"
+      },
+      {
+        "german": "Nach dem Meeting hat dort Ruhe geherrscht.",
+        "english": "There has been calm there after the meeting.",
+        "tense": "Perfekt"
+      },
+      {
+        "german": "Morgen wird in der Schule wieder Ordnung herrschen.",
+        "english": "There will be order at school again tomorrow.",
+        "tense": "Futur I"
+      },
+      {
+        "german": "Würde dort Ruhe herrschen, könnten die Schüler besser lernen.",
+        "english": "If there were calm there, the students could learn better.",
+        "tense": "Konjunktiv II"
+      }
+    ]
+  },
+  "grammar": {
+    "part_of_speech": "",
+    "grammar_explanation": "",
+    "form_groups": []
+  },
+  "created_at": "2026-03-22T13:16:37.447499+00:00",
+  "updated_at": "2026-03-22T13:16:37.448135+00:00"
+}
