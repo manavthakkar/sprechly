@@ -797,6 +797,8 @@ textarea {
 
 .saved-library-list {
   display: grid;
+  align-content: start;
+  grid-auto-rows: max-content;
   gap: 12px;
   margin-top: 0;
   flex: 1 1 auto;
