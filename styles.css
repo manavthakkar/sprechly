@@ -752,14 +752,13 @@ textarea {
 
 .saved-library-toolbar {
   display: grid;
-  grid-template-columns: var(--saved-browser-toolbar-columns);
-  gap: 12px;
+  grid-template-columns: var(--saved-browser-layout-columns);
+  gap: 18px;
   align-items: end;
   margin-top: 0;
 }
 
 .saved-panel-body {
-  --saved-browser-toolbar-columns: minmax(0, 1.5fr) minmax(160px, 1.2fr) minmax(160px, 1.2fr) auto;
   --saved-browser-layout-columns: minmax(0, 1.5fr) minmax(160px, 1.2fr) minmax(160px, 1.2fr);
   display: flex;
   flex-direction: column;
@@ -773,6 +772,15 @@ textarea {
   flex-direction: column;
 }
 
+.saved-library-toolbar-controls {
+  display: grid;
+  grid-column: 2 / 4;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+  align-items: end;
+}
+
 .saved-tag-filter-field {
   min-width: 0;
 }
@@ -782,7 +790,10 @@ textarea {
 }
 
 .saved-library-toolbar-action button {
+  width: 100%;
   min-width: 108px;
+  padding: 16px 18px;
+  border-radius: 18px;
 }
 
 .saved-setup-view {
@@ -2690,9 +2701,18 @@ button.button-loading::before {
 
   .input-grid,
   .saved-library-toolbar,
+  .saved-library-toolbar-controls,
   .inline-action,
   .chip-input-row {
     grid-template-columns: 1fr;
+  }
+
+  .saved-library-toolbar {
+    gap: 12px;
+  }
+
+  .saved-library-toolbar-controls {
+    grid-column: auto;
   }
 
   .saved-create-header {
