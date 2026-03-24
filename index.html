@@ -102,137 +102,150 @@
       </header>
 
       <section id="setupTabPanel" class="tab-panel" role="tabpanel" aria-labelledby="setupTabButton">
-        <details class="panel input-panel">
-          <summary class="panel-summary">Create a new practice text</summary>
-          <div class="panel-body">
-            <div class="input-grid">
-              <label>
-                <span class="field-label">Title</span>
-                <input id="titleInput" type="text" placeholder="Morning routine in Berlin" />
-              </label>
-
-              <label>
-                <span class="field-label">Voice</span>
-                <select id="voiceSelect">
-                  <option value="alloy" selected>Alloy</option>
-                  <option value="ash">Ash</option>
-                  <option value="ballad">Ballad</option>
-                  <option value="coral">Coral</option>
-                  <option value="echo">Echo</option>
-                  <option value="fable">Fable</option>
-                  <option value="nova">Nova</option>
-                  <option value="onyx">Onyx</option>
-                  <option value="sage">Sage</option>
-                  <option value="shimmer">Shimmer</option>
-                  <option value="verse">Verse</option>
-                  <option value="marin">Marin</option>
-                  <option value="cedar">Cedar</option>
-                </select>
-              </label>
-
-              <label class="full-width">
-                <span class="field-label">Tags</span>
-                <div class="chip-editor">
-                  <div id="tagsList" class="chip-list" aria-live="polite"></div>
-                  <div class="chip-input-row">
-                    <select id="tagSuggestionSelect">
-                      <option value="">Add existing tag</option>
-                    </select>
-                    <button id="addSuggestedTagButton" type="button">Add existing</button>
-                  </div>
-                  <div class="chip-input-row">
-                    <input id="tagsInput" type="text" placeholder="Create a new tag" />
-                    <button id="addTagButton" type="button">Add new</button>
-                  </div>
-                </div>
-              </label>
-
-              <label class="full-width">
-                <span class="field-label">Prompt</span>
-                <textarea
-                  id="promptInput"
-                  class="prompt-input"
-                >Speak in clear, standard German with natural pronunciation. Use a slightly slower pace than normal conversation. Articulate each word distinctly so learners can repeat the sentence while shadowing. Maintain natural rhythm and intonation.</textarea>
-              </label>
-
-              <label class="full-width">
-                <span class="field-label">German Text</span>
-                <textarea
-                  id="textInput"
-                  placeholder="Paste German text here. When you generate it, Sprechly will translate the text and create the audio for practice."
-                ></textarea>
-              </label>
-            </div>
-
-            <div class="controls input-actions">
-              <button id="saveTextButton" class="primary">Generate</button>
-            </div>
-
-            <p id="sourceStatus" class="preload-status"></p>
-          </div>
-        </details>
-
         <section class="panel saved-panel">
           <div class="panel-summary saved-panel-heading">Library</div>
           <div class="panel-body saved-panel-body">
-            <div class="saved-library-toolbar">
-              <label class="saved-search-field">
-                <span class="field-label">Search Library</span>
-                <input
-                  id="savedSearchInput"
-                  type="text"
-                  placeholder="Search title or tag"
-                />
-              </label>
+            <section id="savedLibraryBrowserView" class="saved-setup-view">
+              <div class="saved-library-toolbar">
+                <label class="saved-search-field">
+                  <span class="field-label">Search Library</span>
+                  <input
+                    id="savedSearchInput"
+                    type="text"
+                    placeholder="Search title or tag"
+                  />
+                </label>
 
-              <label class="saved-tag-filter-field">
-                <span class="field-label">Tag</span>
-                <select id="savedTagPicker">
-                  <option value="">All tags</option>
-                </select>
-              </label>
+                <label class="saved-tag-filter-field">
+                  <span class="field-label">Tag</span>
+                  <select id="savedTagPicker">
+                    <option value="">All tags</option>
+                  </select>
+                </label>
 
-              <label>
-                <span class="field-label">Sort</span>
-                <select id="savedSortSelect">
-                  <option value="favorites">Favorites first</option>
-                  <option value="recent">Recently updated</option>
-                  <option value="title">Title A-Z</option>
-                  <option value="practiced">Most practiced</option>
-                  <option value="newest">Newest</option>
-                  <option value="shortest">Shortest</option>
-                  <option value="longest">Longest</option>
-                </select>
-              </label>
-            </div>
+                <label>
+                  <span class="field-label">Sort</span>
+                  <select id="savedSortSelect">
+                    <option value="favorites">Favorites first</option>
+                    <option value="recent">Recently updated</option>
+                    <option value="title">Title A-Z</option>
+                    <option value="practiced">Most practiced</option>
+                    <option value="newest">Newest</option>
+                    <option value="shortest">Shortest</option>
+                    <option value="longest">Longest</option>
+                  </select>
+                </label>
 
-            <div id="savedBrowserLayout" class="saved-browser-layout">
-              <div class="saved-library-column">
-                <div id="savedLibraryList" class="saved-library-list">
-                  <p class="saved-library-empty">No texts in your library yet.</p>
+                <div class="saved-library-toolbar-action">
+                  <span class="field-label">Create</span>
+                  <button id="showCreateTextButton" type="button">New</button>
                 </div>
               </div>
 
-              <div class="saved-preview-column">
-                <p id="savedPreviewStatus" class="preload-status saved-preview-status"></p>
-
-                <section id="savedPreviewSection" class="saved-preview" hidden>
-                  <div class="saved-preview-block">
-                    <p class="field-label">Title</p>
-                    <p id="savedPreviewTitle" class="saved-preview-title"></p>
+              <div id="savedBrowserLayout" class="saved-browser-layout">
+                <div class="saved-library-column">
+                  <div id="savedLibraryList" class="saved-library-list">
+                    <p class="saved-library-empty">No texts in your library yet.</p>
                   </div>
+                </div>
 
-                  <div class="saved-preview-block saved-preview-text-block">
-                    <p class="field-label">German Text</p>
-                    <div id="savedPreviewText" class="saved-preview-text"></div>
+                <div class="saved-preview-column">
+                  <p id="savedPreviewStatus" class="preload-status saved-preview-status"></p>
+
+                  <section id="savedPreviewSection" class="saved-preview" hidden>
+                    <div class="saved-preview-block">
+                      <p class="field-label">Title</p>
+                      <p id="savedPreviewTitle" class="saved-preview-title"></p>
+                    </div>
+
+                    <div class="saved-preview-block saved-preview-text-block">
+                      <p class="field-label">German Text</p>
+                      <div id="savedPreviewText" class="saved-preview-text"></div>
+                    </div>
+                  </section>
+
+                  <div class="controls saved-actions">
+                    <button id="loadSavedButton" class="primary" disabled>Load</button>
                   </div>
-                </section>
-
-                <div class="controls saved-actions">
-                  <button id="loadSavedButton" class="primary" disabled>Load</button>
                 </div>
               </div>
-            </div>
+            </section>
+
+            <section id="savedLibraryCreateView" class="saved-setup-view saved-create-view" hidden>
+              <div class="saved-create-header">
+                <div class="saved-create-intro">
+                  <p class="field-label">New Text</p>
+                  <p>Create a practice text and add it to your library.</p>
+                </div>
+
+                <button id="showLibraryButton" type="button">Back to Library</button>
+              </div>
+
+              <div class="input-grid">
+                <label>
+                  <span class="field-label">Title</span>
+                  <input id="titleInput" type="text" placeholder="Morning routine in Berlin" />
+                </label>
+
+                <label>
+                  <span class="field-label">Voice</span>
+                  <select id="voiceSelect">
+                    <option value="alloy" selected>Alloy</option>
+                    <option value="ash">Ash</option>
+                    <option value="ballad">Ballad</option>
+                    <option value="coral">Coral</option>
+                    <option value="echo">Echo</option>
+                    <option value="fable">Fable</option>
+                    <option value="nova">Nova</option>
+                    <option value="onyx">Onyx</option>
+                    <option value="sage">Sage</option>
+                    <option value="shimmer">Shimmer</option>
+                    <option value="verse">Verse</option>
+                    <option value="marin">Marin</option>
+                    <option value="cedar">Cedar</option>
+                  </select>
+                </label>
+
+                <label class="full-width">
+                  <span class="field-label">Tags</span>
+                  <div class="chip-editor">
+                    <div id="tagsList" class="chip-list" aria-live="polite"></div>
+                    <div class="chip-input-row">
+                      <select id="tagSuggestionSelect">
+                        <option value="">Add existing tag</option>
+                      </select>
+                      <button id="addSuggestedTagButton" type="button">Add existing</button>
+                    </div>
+                    <div class="chip-input-row">
+                      <input id="tagsInput" type="text" placeholder="Create a new tag" />
+                      <button id="addTagButton" type="button">Add new</button>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="full-width">
+                  <span class="field-label">Prompt</span>
+                  <textarea
+                    id="promptInput"
+                    class="prompt-input"
+                  >Speak in clear, standard German with natural pronunciation. Use a slightly slower pace than normal conversation. Articulate each word distinctly so learners can repeat the sentence while shadowing. Maintain natural rhythm and intonation.</textarea>
+                </label>
+
+                <label class="full-width">
+                  <span class="field-label">German Text</span>
+                  <textarea
+                    id="textInput"
+                    placeholder="Paste German text here. When you generate it, Sprechly will translate the text and create the audio for practice."
+                  ></textarea>
+                </label>
+              </div>
+
+              <div class="controls input-actions">
+                <button id="saveTextButton" class="primary">Generate</button>
+              </div>
+
+              <p id="sourceStatus" class="preload-status"></p>
+            </section>
           </div>
         </section>
       </section>

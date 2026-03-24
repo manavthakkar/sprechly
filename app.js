@@ -9,7 +9,6 @@ const practiceTabPanel = document.querySelector("#practiceTabPanel");
 const vocabTabPanel = document.querySelector("#vocabTabPanel");
 const statsTabPanel = document.querySelector("#statsTabPanel");
 const practicePanel = document.querySelector(".practice-panel");
-const inputPanel = document.querySelector(".input-panel");
 const voiceSelect = document.querySelector("#voiceSelect");
 const tagsList = document.querySelector("#tagsList");
 const tagSuggestionSelect = document.querySelector("#tagSuggestionSelect");
@@ -19,9 +18,13 @@ const addTagButton = document.querySelector("#addTagButton");
 const promptInput = document.querySelector("#promptInput");
 const textInput = document.querySelector("#textInput");
 const saveTextButton = document.querySelector("#saveTextButton");
+const showCreateTextButton = document.querySelector("#showCreateTextButton");
+const showLibraryButton = document.querySelector("#showLibraryButton");
 const savedSearchInput = document.querySelector("#savedSearchInput");
 const savedTagPicker = document.querySelector("#savedTagPicker");
 const savedSortSelect = document.querySelector("#savedSortSelect");
+const savedLibraryBrowserView = document.querySelector("#savedLibraryBrowserView");
+const savedLibraryCreateView = document.querySelector("#savedLibraryCreateView");
 const savedBrowserLayout = document.querySelector("#savedBrowserLayout");
 const savedLibraryList = document.querySelector("#savedLibraryList");
 const savedPreviewStatus = document.querySelector("#savedPreviewStatus");
@@ -256,6 +259,7 @@ const state = {
   voicePreviewPromise: null,
   voicePreviewRequestId: 0,
   creatingText: false,
+  setupView: "library",
   createTags: [],
   defaultVoice: voiceSelect.value,
   defaultVoicePrompt: promptInput.value.trim(),
@@ -508,12 +512,62 @@ function savedLibraryUsesTwoColumnLayout() {
   return window.innerWidth >= SAVED_LIBRARY_TWO_COLUMN_MIN_WIDTH_PX;
 }
 
+function syncSetupViewButtons() {
+  if (showCreateTextButton instanceof HTMLButtonElement) {
+    showCreateTextButton.disabled = state.creatingText;
+  }
+
+  if (showLibraryButton instanceof HTMLButtonElement) {
+    showLibraryButton.disabled = state.creatingText;
+  }
+}
+
+function renderSetupView() {
+  const createViewVisible = state.setupView === "create";
+
+  if (savedLibraryBrowserView instanceof HTMLElement) {
+    savedLibraryBrowserView.hidden = createViewVisible;
+  }
+
+  if (savedLibraryCreateView instanceof HTMLElement) {
+    savedLibraryCreateView.hidden = !createViewVisible;
+  }
+
+  syncSetupViewButtons();
+  scheduleSavedLibraryLayoutUpdate();
+}
+
+function setSetupView(nextView, { focus = false } = {}) {
+  const normalizedView = nextView === "create" ? "create" : "library";
+  const viewChanged = state.setupView !== normalizedView;
+  state.setupView = normalizedView;
+
+  if (viewChanged) {
+    renderSetupView();
+  } else {
+    syncSetupViewButtons();
+  }
+
+  if (!focus || !setupTabIsVisible()) {
+    return;
+  }
+
+  window.requestAnimationFrame(() => {
+    if (normalizedView === "create") {
+      titleInput.focus();
+      return;
+    }
+
+    savedSearchInput.focus();
+  });
+}
+
 function updateSavedLibraryLayoutHeight() {
   if (!(savedBrowserLayout instanceof HTMLElement)) {
     return;
   }
 
-  if (!setupTabIsVisible() || !savedLibraryUsesTwoColumnLayout()) {
+  if (!setupTabIsVisible() || !savedLibraryUsesTwoColumnLayout() || state.setupView !== "library") {
     savedBrowserLayout.style.height = "";
     return;
   }
@@ -542,8 +596,6 @@ function scheduleSavedLibraryLayoutUpdate() {
 }
 
 function setActiveTab(nextTab, { focus = false } = {}) {
-  const previousTab = state.activeTab;
-
   if (nextTab === "practice" && !practiceTabIsEnabled()) {
     return;
   }
@@ -570,9 +622,6 @@ function setActiveTab(nextTab, { focus = false } = {}) {
   }
 
   if (state.activeTab === "setup") {
-    if (previousTab !== "setup" && inputPanel instanceof HTMLDetailsElement) {
-      inputPanel.open = false;
-    }
     scheduleSavedLibraryLayoutUpdate();
   }
 }
@@ -708,6 +757,7 @@ function syncCreateButtonState() {
     state.creatingText,
   );
   syncTagAddButtonState(tagsInput, addTagButton, state.creatingText);
+  syncSetupViewButtons();
 }
 
 function resetCreateTextComposer() {
@@ -725,10 +775,6 @@ function resetCreateTextComposer() {
 
   setSourceStatus("");
   syncCreateButtonState();
-
-  if (inputPanel instanceof HTMLDetailsElement) {
-    inputPanel.open = false;
-  }
 }
 
 function libraryTagKey(tag) {
@@ -5034,8 +5080,9 @@ async function createFromText() {
     setSavedPreviewItem(savedItem);
     loadItemIntoPractice(savedItem);
     setSourceStatus(`Saved "${item.title}" • Future practice will use the saved copy`);
-    setActiveTab("practice");
     resetCreateTextComposer();
+    setSetupView("library");
+    setActiveTab("practice");
   } catch (error) {
     setSourceStatus(error?.message || String(error));
   } finally {
@@ -5247,6 +5294,18 @@ statsTabButton.addEventListener("keydown", handleTabNavigationKey);
 for (const button of themeOptionButtons) {
   button.addEventListener("click", () => {
     applyTheme(button.dataset.themeOption);
+  });
+}
+
+if (showCreateTextButton instanceof HTMLButtonElement) {
+  showCreateTextButton.addEventListener("click", () => {
+    setSetupView("create", { focus: true });
+  });
+}
+
+if (showLibraryButton instanceof HTMLButtonElement) {
+  showLibraryButton.addEventListener("click", () => {
+    setSetupView("library", { focus: true });
   });
 }
 
@@ -5645,6 +5704,7 @@ async function init() {
   setPhase("Idle");
   renderContextPanel();
   setCreateTags([]);
+  renderSetupView();
   renderSavedLibraryList();
   renderSavedPreview();
   await loadServerStatus();
