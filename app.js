@@ -9,6 +9,7 @@ const practiceTabPanel = document.querySelector("#practiceTabPanel");
 const vocabTabPanel = document.querySelector("#vocabTabPanel");
 const statsTabPanel = document.querySelector("#statsTabPanel");
 const practicePanel = document.querySelector(".practice-panel");
+const inputPanel = document.querySelector(".input-panel");
 const savedPanel = document.querySelector(".saved-panel");
 const voiceSelect = document.querySelector("#voiceSelect");
 const tagsList = document.querySelector("#tagsList");
@@ -257,6 +258,7 @@ const state = {
   voicePreviewRequestId: 0,
   creatingText: false,
   createTags: [],
+  defaultVoice: voiceSelect.value,
   defaultVoicePrompt: promptInput.value.trim(),
   savedPreview: {
     item: null,
@@ -702,6 +704,27 @@ function syncCreateButtonState() {
     state.creatingText,
   );
   syncTagAddButtonState(tagsInput, addTagButton, state.creatingText);
+}
+
+function resetCreateTextComposer() {
+  titleInput.value = "";
+  textInput.value = "";
+  tagsInput.value = "";
+  setCreateTags([]);
+  promptInput.value = state.defaultVoicePrompt;
+
+  if (Array.from(voiceSelect.options).some((option) => option.value === state.defaultVoice)) {
+    voiceSelect.value = state.defaultVoice;
+  } else if (voiceSelect.options.length) {
+    voiceSelect.selectedIndex = 0;
+  }
+
+  setSourceStatus("");
+  syncCreateButtonState();
+
+  if (inputPanel instanceof HTMLDetailsElement) {
+    inputPanel.open = false;
+  }
 }
 
 function libraryTagKey(tag) {
@@ -5008,6 +5031,7 @@ async function createFromText() {
     loadItemIntoPractice(savedItem);
     setSourceStatus(`Saved "${item.title}" • Future practice will use the saved copy`);
     setActiveTab("practice");
+    resetCreateTextComposer();
   } catch (error) {
     setSourceStatus(error?.message || String(error));
   } finally {
@@ -5088,6 +5112,7 @@ async function loadServerStatus() {
         voiceSelect.append(option);
       }
     }
+    state.defaultVoice = voiceSelect.value || state.defaultVoice;
     if (payload.warning) {
       setSourceStatus(payload.warning);
     } else {
