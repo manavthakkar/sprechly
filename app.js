@@ -9,6 +9,7 @@ const practiceTabPanel = document.querySelector("#practiceTabPanel");
 const vocabTabPanel = document.querySelector("#vocabTabPanel");
 const statsTabPanel = document.querySelector("#statsTabPanel");
 const practicePanel = document.querySelector(".practice-panel");
+const practiceLayout = document.querySelector(".practice-layout");
 const voiceSelect = document.querySelector("#voiceSelect");
 const tagsList = document.querySelector("#tagsList");
 const tagSuggestionSelect = document.querySelector("#tagSuggestionSelect");
@@ -481,16 +482,28 @@ function fitSentenceCardText() {
 }
 
 function updatePracticePanelHeight() {
+  const panel = practicePanel instanceof HTMLElement ? practicePanel : null;
+  const layout = practiceLayout instanceof HTMLElement ? practiceLayout : null;
+
+  if (!panel || !layout) {
+    return;
+  }
+
   if (!practiceTabIsVisible()) {
+    layout.style.height = "";
+    panel.style.height = "";
     return;
   }
 
   const appShellStyles = window.getComputedStyle(appShell);
+  const panelStyles = window.getComputedStyle(panel);
   const bottomGap = Number.parseFloat(appShellStyles.paddingBottom) || 0;
-  const panelTop = practicePanel.getBoundingClientRect().top;
-  const availableHeight = Math.max(1, Math.floor(window.innerHeight - panelTop - bottomGap));
+  const panelBottomPadding = Number.parseFloat(panelStyles.paddingBottom) || 0;
+  const anchorTop = panel.getBoundingClientRect().top;
+  const availableHeight = Math.max(1, Math.floor(window.innerHeight - anchorTop - bottomGap + panelBottomPadding));
 
-  practicePanel.style.height = `${availableHeight}px`;
+  layout.style.height = "";
+  panel.style.height = `${availableHeight}px`;
   fitSentenceCardText();
 }
 
@@ -643,6 +656,13 @@ function setActiveTab(nextTab, { focus = false } = {}) {
   if (state.activeTab === "practice") {
     schedulePracticeLayoutUpdate();
     return;
+  }
+
+  if (practiceLayout instanceof HTMLElement) {
+    practiceLayout.style.height = "";
+  }
+  if (practicePanel instanceof HTMLElement) {
+    practicePanel.style.height = "";
   }
 
   if (state.activeTab === "setup") {
@@ -3993,9 +4013,35 @@ function updateTransportControls() {
   endSessionButton.disabled = !hasLines || ended;
 }
 
+function scrollActiveTranscriptLine({ immediate = false } = {}) {
+  if (!(transcriptList instanceof HTMLElement)) {
+    return;
+  }
+
+  const activeLine = transcriptList.querySelector(".transcript-line.active");
+  if (!(activeLine instanceof HTMLElement)) {
+    return;
+  }
+
+  const listRect = transcriptList.getBoundingClientRect();
+  const lineRect = activeLine.getBoundingClientRect();
+  const rawTargetScrollTop = transcriptList.scrollTop
+    + (lineRect.top - listRect.top)
+    - ((transcriptList.clientHeight - activeLine.offsetHeight) / 2);
+  const maxScrollTop = Math.max(0, transcriptList.scrollHeight - transcriptList.clientHeight);
+  const targetScrollTop = Math.max(0, Math.min(rawTargetScrollTop, maxScrollTop));
+
+  transcriptList.scrollTo({
+    top: targetScrollTop,
+    behavior: immediate ? "auto" : "smooth",
+  });
+}
+
 function renderTranscript() {
-  transcriptList.innerHTML = "";
   const lines = currentLines();
+  const previousScrollTop = transcriptList.scrollTop;
+
+  transcriptList.innerHTML = "";
 
   if (!lines.length) {
     const empty = document.createElement("p");
@@ -4004,78 +4050,13 @@ function renderTranscript() {
     transcriptList.append(empty);
     return;
   }
-
-  const targetHeight = transcriptList.clientHeight;
-  if (targetHeight <= 0) {
-    const fallbackVisibleCount = 3;
-    let start = 0;
-    if (lines.length > fallbackVisibleCount) {
-      if (state.currentIndex === 0) {
-        start = 0;
-      } else if (state.currentIndex >= lines.length - 1) {
-        start = lines.length - fallbackVisibleCount;
-      } else {
-        start = state.currentIndex - 1;
-      }
-    }
-
-    start = Math.max(0, Math.min(start, Math.max(0, lines.length - fallbackVisibleCount)));
-    renderTranscriptRange(lines, start, Math.min(lines.length, start + fallbackVisibleCount));
-    window.requestAnimationFrame(() => {
-      if (transcriptList.clientHeight > 0 && currentLines() === lines && state.vocab.mode !== "vocab") {
-        renderTranscript();
-      }
-    });
-    return;
-  }
-
-  let start = state.currentIndex;
-  let end = state.currentIndex + 1;
-  renderTranscriptRange(lines, start, end);
-
-  while (start > 0 || end < lines.length) {
-    const canAddPrevious = start > 0;
-    const canAddNext = end < lines.length;
-    const preferredDirections = [];
-
-    if (canAddPrevious && canAddNext) {
-      preferredDirections.push("next", "previous");
-    } else if (canAddPrevious) {
-      preferredDirections.push("previous");
-    } else if (canAddNext) {
-      preferredDirections.push("next");
-    }
-
-    let expanded = false;
-
-    for (const direction of preferredDirections) {
-      const nextStart = direction === "previous" ? start - 1 : start;
-      const nextEnd = direction === "next" ? end + 1 : end;
-      renderTranscriptRange(lines, nextStart, nextEnd);
-
-      if (transcriptContentHeight() <= targetHeight) {
-        start = nextStart;
-        end = nextEnd;
-        expanded = true;
-        break;
-      }
-    }
-
-    if (!expanded) {
-      renderTranscriptRange(lines, start, end);
-      break;
-    }
-  }
-}
-
-function renderTranscriptRange(lines, start, end) {
-  transcriptList.innerHTML = "";
   const fragment = document.createDocumentFragment();
 
-  for (let index = start; index < end; index += 1) {
+  for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
     const item = document.createElement("div");
     item.className = "transcript-line";
+    item.dataset.lineIndex = String(index);
 
     if (index === state.currentIndex) {
       item.classList.add("active");
@@ -4104,17 +4085,20 @@ function renderTranscriptRange(lines, start, end) {
   }
 
   transcriptList.append(fragment);
-}
+  transcriptList.scrollTop = previousScrollTop;
 
-function transcriptContentHeight() {
-  const lastLine = transcriptList.lastElementChild;
-  if (!(lastLine instanceof HTMLElement)) {
-    return 0;
+  const activeLine = transcriptList.querySelector(".transcript-line.active");
+  if (!(activeLine instanceof HTMLElement) || transcriptList.clientHeight <= 0) {
+    return;
   }
 
   const listRect = transcriptList.getBoundingClientRect();
-  const lineRect = lastLine.getBoundingClientRect();
-  return Math.max(0, lineRect.bottom - listRect.top);
+  const lineRect = activeLine.getBoundingClientRect();
+  const lineFullyVisible = lineRect.top >= listRect.top && lineRect.bottom <= listRect.bottom;
+
+  if (!lineFullyVisible) {
+    scrollActiveTranscriptLine({ immediate: true });
+  }
 }
 
 function focusLine(index, { muted = false } = {}) {
@@ -4802,11 +4786,15 @@ function playLineAudio(line) {
     state.audioCleanup = cleanup;
     state.audio.defaultPlaybackRate = playbackRate;
     state.audio.playbackRate = playbackRate;
-    state.audio.play().catch((error) => {
-      cleanup();
-      clearWordHighlight();
-      reject(error);
-    });
+    state.audio.play()
+      .then(() => {
+        scrollActiveTranscriptLine();
+      })
+      .catch((error) => {
+        cleanup();
+        clearWordHighlight();
+        reject(error);
+      });
 
     if (wordSpans.length) {
       state.highlightTimer = window.setInterval(() => {
@@ -4859,6 +4847,9 @@ function syncSessionPlaybackHighlight() {
 
   if (state.currentIndex !== segment.lineIndex || sentenceCard.classList.contains("muted")) {
     focusLine(segment.lineIndex);
+    if (state.isPlayingSessionRecording) {
+      scrollActiveTranscriptLine();
+    }
   }
 }
 
@@ -4866,6 +4857,9 @@ function setSessionRecordingPlaybackState(playing) {
   state.isPlayingSessionRecording = playing;
   updateTransportMetadata();
   updateTransportControls();
+  if (playing) {
+    scrollActiveTranscriptLine();
+  }
 }
 
 function pauseSessionRecordingPlayback() {
