@@ -5,6 +5,8 @@ import io
 import json
 import os
 import re
+import shutil
+import tempfile
 from socket import timeout as SocketTimeout
 from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
@@ -62,7 +64,13 @@ DEFAULT_VOICE_INSTRUCTIONS = (
     "Maintain natural rhythm and intonation."
 )
 SPEECH_FORMAT = "mp3"
-SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?…])\s+|\n+")
+SENTENCE_SPLIT_RE = re.compile(
+    r"(?:(?<=[!?…])|(?<=[!?…][\"'\)\]»”“’])|(?<!\d\.)(?<=\.)|(?<!\d\.)(?<=\.[\"'\)\]»”“’]))\s+|\n+"
+)
+ORDERED_LIST_ITEM_RE = re.compile(r"^(\d+)([.)])\s+(.*\S.*)$")
+ORDERED_LIST_INTRO_ITEM_RE = re.compile(r"^(.*?:)\s+(\d+[.)]\s+.+)$")
+INLINE_WHITESPACE_RE = re.compile(r"[^\S\n]+")
+UPPERCASE_TOKEN_RE = re.compile(r"^[A-ZÄÖÜ]{2,}$")
 WHITESPACE_RE = re.compile(r"\s+")
 JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -76,6 +84,32 @@ VOCAB_REVIEW_RATINGS = {"again", "hard", "good", "easy"}
 VOCAB_BROWSE_BUCKETS = {"all", "due", "new", "learning", "review"}
 VOCAB_SRS_STATES = {"new", "learning", "review", "relearning"}
 VOCAB_LEARNING_STEP_MINUTES = [1, 10]
+ORDINAL_NON_LIST_FIRST_WORDS = {
+    "januar",
+    "februar",
+    "märz",
+    "maerz",
+    "april",
+    "mai",
+    "juni",
+    "juli",
+    "august",
+    "september",
+    "oktober",
+    "november",
+    "dezember",
+    "bundesliga",
+    "liga",
+    "klasse",
+    "stock",
+    "kapitel",
+    "artikel",
+    "abschnitt",
+    "teil",
+    "akt",
+    "advent",
+    "weltkrieg",
+}
 
 
 def utc_now():
@@ -101,17 +135,41 @@ def clean_instructions(text):
     return str(text or "").strip()
 
 
+def ordered_list_item_looks_non_list(text):
+    words = clean_text(text).split()
+    if not words:
+        return False
+
+    first_word = words[0].strip(".,;:!?()[]{}\"'").casefold()
+    if first_word in ORDINAL_NON_LIST_FIRST_WORDS:
+        return True
+
+    raw_first_word = words[0].strip(".,;:!?()[]{}\"'")
+    return bool(raw_first_word and UPPERCASE_TOKEN_RE.fullmatch(raw_first_word))
+
+
 def split_sentences(text):
-    cleaned = clean_text(text)
+    cleaned = clean_multiline_text(text)
     if not cleaned:
         return []
 
-    parts = [segment.strip() for segment in SENTENCE_SPLIT_RE.split(cleaned)]
-    sentences = []
-
-    for part in parts:
+    normalized = INLINE_WHITESPACE_RE.sub(" ", cleaned)
+    parts = []
+    for segment in SENTENCE_SPLIT_RE.split(normalized):
+        part = segment.strip()
         if not part:
             continue
+        intro_match = ORDERED_LIST_INTRO_ITEM_RE.fullmatch(part)
+        if intro_match:
+            parts.append(intro_match.group(1).strip())
+            parts.append(intro_match.group(2).strip())
+            continue
+        parts.append(part)
+
+    def append_sentence(sentences, part):
+        part = part.strip()
+        if not part:
+            return
         if len(part) > 320:
             fragments = [
                 fragment.strip()
@@ -120,8 +178,52 @@ def split_sentences(text):
             ]
             if len(fragments) > 1:
                 sentences.extend(fragments)
-                continue
+                return
         sentences.append(part)
+
+    sentences = []
+    index = 0
+    while index < len(parts):
+        ordered_item = ORDERED_LIST_ITEM_RE.fullmatch(parts[index])
+        if not ordered_item:
+            append_sentence(sentences, parts[index])
+            index += 1
+            continue
+
+        run_texts = []
+        run_delimiters = []
+        expected_number = int(ordered_item.group(1))
+        cursor = index
+
+        while cursor < len(parts):
+            candidate = ORDERED_LIST_ITEM_RE.fullmatch(parts[cursor])
+            if not candidate or int(candidate.group(1)) != expected_number:
+                break
+            run_delimiters.append(candidate.group(2))
+            run_texts.append(candidate.group(3).strip())
+            expected_number += 1
+            cursor += 1
+
+        previous_part = parts[index - 1] if index > 0 else ""
+        should_strip_run = (
+            len(run_texts) >= 3
+            or previous_part.endswith(":")
+            or any(delimiter == ")" for delimiter in run_delimiters)
+            or "\n" in cleaned
+            or (
+                len(run_texts) >= 2
+                and not any(ordered_list_item_looks_non_list(item_text) for item_text in run_texts)
+            )
+        )
+
+        if should_strip_run and len(run_texts) >= 2:
+            for item_text in run_texts:
+                append_sentence(sentences, item_text)
+            index = cursor
+            continue
+
+        append_sentence(sentences, parts[index])
+        index += 1
 
     return sentences
 
@@ -131,8 +233,71 @@ def slugify_title(title):
     return base or "practice"
 
 
+def saved_item_dir(slug):
+    return LIBRARY_DIR / slug
+
+
 def saved_item_path(slug):
-    return LIBRARY_DIR / f"{slug}.json"
+    return saved_item_dir(slug) / "item.json"
+
+def saved_item_audio_dir(slug):
+    return saved_item_dir(slug) / "audio"
+
+
+def saved_item_audio_filename(index):
+    return f"{index:03d}.{SPEECH_FORMAT}"
+
+
+def saved_item_audio_path(slug, filename):
+    return saved_item_audio_dir(slug) / filename
+
+
+def saved_item_audio_url(slug, filename):
+    return f"/library/{quote(slug)}/audio/{quote(filename)}"
+
+
+def saved_item_exists(slug):
+    return saved_item_dir(slug).exists()
+
+
+def speech_request_payload(text, voice=None, instructions=None):
+    normalized_text = clean_text(text)
+    if not normalized_text:
+        raise RuntimeError("Missing text for speech generation.")
+
+    selected_voice = normalize_voice_name(voice)
+    selected_instructions = resolve_voice_instructions(instructions)
+    return {
+        "text": normalized_text,
+        "voice": selected_voice,
+        "model": VOICE_MODEL,
+        "instructions": selected_instructions,
+        "format": SPEECH_FORMAT,
+    }
+
+
+def speech_cache_filename(text, voice=None, instructions=None):
+    payload = speech_request_payload(text, voice=voice, instructions=instructions)
+    return hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest() + f".{SPEECH_FORMAT}"
+
+
+def allocate_saved_item_identity(title):
+    base_title = clean_text(title) or "Practice"
+    existing_titles = {
+        clean_text(item.get("title")).casefold()
+        for item in load_saved_library_entries()
+        if clean_text(item.get("title"))
+    }
+
+    suffix = 0
+    while True:
+        candidate_title = base_title if suffix == 0 else f"{base_title} - {suffix}"
+        candidate_slug = slugify_title(candidate_title)
+        if candidate_title.casefold() not in existing_titles and not saved_item_exists(candidate_slug):
+            return candidate_title, candidate_slug
+        suffix += 1
 
 
 def validated_saved_delete_slug(slug):
@@ -185,9 +350,12 @@ def normalize_library_tags(value):
 
 def load_saved_library_entries():
     items = []
-    for path in sorted(LIBRARY_DIR.glob("*.json")):
+    for path in sorted(LIBRARY_DIR.glob("*/item.json")):
         try:
-            payload = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=path.stem)
+            payload = normalize_saved_item(
+                json.loads(path.read_text(encoding="utf-8")),
+                slug_hint=path.parent.name,
+            )
         except json.JSONDecodeError:
             continue
         items.append(payload)
@@ -335,10 +503,97 @@ def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
     }
 
 
+def audio_storage_path_from_url(audio_url):
+    parsed = urlparse(clean_text(audio_url))
+    parsed_path = unquote(parsed.path or "")
+    if not parsed_path:
+        return None
+
+    if parsed_path.startswith("/.cache/speech/"):
+        filename = Path(parsed_path).name
+        if not filename:
+            return None
+        return SPEECH_CACHE_DIR / filename
+
+    segments = [segment for segment in parsed_path.split("/") if segment]
+    if len(segments) == 4 and segments[0] == "library" and segments[2] == "audio":
+        slug = clean_text(segments[1])
+        filename = segments[3]
+        if not slug or slug in {".", ".."} or not filename:
+            return None
+        return saved_item_audio_path(slug, filename)
+
+    return None
+
+
+def localize_saved_item_lines(slug, lines, voice=None, instructions=None):
+    localized_lines = []
+    keep_filenames = set()
+    audio_dir = saved_item_audio_dir(slug)
+
+    for index, line in enumerate(lines or [], start=1):
+        if not isinstance(line, dict):
+            continue
+
+        localized = dict(line)
+        staged_audio_path = str(localized.pop("staged_audio_path", "") or "").strip()
+        filename = saved_item_audio_filename(index)
+        target_path = saved_item_audio_path(slug, filename)
+        source_path = Path(staged_audio_path) if staged_audio_path else audio_storage_path_from_url(localized.get("audio_url"))
+        expected_cache_path = None
+        german = clean_text(localized.get("german"))
+        if german:
+            expected_cache_path = SPEECH_CACHE_DIR / speech_cache_filename(
+                german,
+                voice=voice,
+                instructions=instructions,
+            )
+
+        if source_path is not None and source_path.exists():
+            audio_dir.mkdir(parents=True, exist_ok=True)
+            if source_path.resolve() != target_path.resolve():
+                if staged_audio_path:
+                    shutil.move(str(source_path), str(target_path))
+                else:
+                    shutil.copyfile(source_path, target_path)
+                    if expected_cache_path is not None and source_path == expected_cache_path:
+                        try:
+                            source_path.unlink()
+                        except OSError:
+                            pass
+            localized["audio_url"] = saved_item_audio_url(slug, filename)
+            keep_filenames.add(filename)
+        elif target_path.exists():
+            localized["audio_url"] = saved_item_audio_url(slug, filename)
+            keep_filenames.add(filename)
+
+        localized_lines.append(localized)
+
+    if audio_dir.exists():
+        for path in audio_dir.iterdir():
+            if not path.is_file() or path.name in keep_filenames:
+                continue
+            path.unlink()
+        try:
+            audio_dir.rmdir()
+        except OSError:
+            pass
+
+    return localized_lines
+
+
 def write_saved_item(item):
     normalized = normalize_saved_item(item, slug_hint=item.get("slug") if isinstance(item, dict) else "")
     normalized["tags"] = canonicalize_library_tags(normalized.get("tags"))
+    normalized["lines"] = localize_saved_item_lines(
+        normalized["slug"],
+        normalized.get("lines"),
+        voice=normalized.get("voice"),
+        instructions=normalized.get("prompt"),
+    )
+    normalized["line_count"] = len(normalized["lines"])
     path = saved_item_path(normalized["slug"])
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(normalized, ensure_ascii=False, indent=2), encoding="utf-8")
     return normalized
 
@@ -2071,13 +2326,14 @@ def export_vocab_cards_csv():
     return buffer.getvalue().encode("utf-8"), filename
 
 
-def fetch_tts_audio(text):
+def request_tts_audio(text, voice=None, instructions=None):
+    payload = speech_request_payload(text, voice=voice, instructions=instructions)
     payload = {
         "model": VOICE_MODEL,
-        "input": clean_text(text),
-        "voice": DEFAULT_VOICE_NAME,
+        "input": payload["text"],
+        "voice": payload["voice"],
         "response_format": SPEECH_FORMAT,
-        "instructions": DEFAULT_VOICE_INSTRUCTIONS,
+        "instructions": payload["instructions"],
     }
     return post_json(SPEECH_API_URL, payload)
 
@@ -2100,32 +2356,20 @@ def resolve_voice_instructions(instructions=None):
 
 
 def ensure_cached_audio(text, voice=None, instructions=None):
-    text = clean_text(text)
-    if not text:
-        raise RuntimeError("Missing text for speech generation.")
-
-    selected_voice = normalize_voice_name(voice)
-    selected_instructions = resolve_voice_instructions(instructions)
-    payload = {
-        "text": text,
-        "voice": selected_voice,
-        "model": VOICE_MODEL,
-        "instructions": selected_instructions,
-        "format": SPEECH_FORMAT,
-    }
-    cache_key = hashlib.sha256(
-        json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
-    ).hexdigest()
-    cache_path = SPEECH_CACHE_DIR / f"{cache_key}.{SPEECH_FORMAT}"
+    payload = speech_request_payload(text, voice=voice, instructions=instructions)
+    cache_path = SPEECH_CACHE_DIR / speech_cache_filename(
+        payload["text"],
+        voice=payload["voice"],
+        instructions=payload["instructions"],
+    )
     if not cache_path.exists():
-        request_payload = {
-            "model": VOICE_MODEL,
-            "input": text,
-            "voice": selected_voice,
-            "response_format": SPEECH_FORMAT,
-            "instructions": selected_instructions,
-        }
-        cache_path.write_bytes(post_json(SPEECH_API_URL, request_payload))
+        cache_path.write_bytes(
+            request_tts_audio(
+                payload["text"],
+                voice=payload["voice"],
+                instructions=payload["instructions"],
+            )
+        )
     return f"/.cache/speech/{quote(cache_path.name)}"
 
 
@@ -2159,15 +2403,28 @@ def translate_sentences(sentences):
     return [clean_text(item) for item in translations]
 
 
-def build_lines_with_audio(german_sentences, english_sentences, voice=None, instructions=None):
+def build_lines_with_staged_audio(
+    german_sentences,
+    english_sentences,
+    slug,
+    staging_audio_dir,
+    voice=None,
+    instructions=None,
+):
     lines = []
+    staging_audio_dir.mkdir(parents=True, exist_ok=True)
+
     for index, (german, english) in enumerate(zip(german_sentences, english_sentences), start=1):
+        filename = saved_item_audio_filename(index)
+        staged_audio_path = staging_audio_dir / filename
+        staged_audio_path.write_bytes(request_tts_audio(german, voice=voice, instructions=instructions))
         lines.append(
             {
                 "id": index,
                 "german": clean_text(german),
                 "english": clean_text(english),
-                "audio_url": ensure_cached_audio(german, voice=voice, instructions=instructions),
+                "audio_url": saved_item_audio_url(slug, filename),
+                "staged_audio_path": str(staged_audio_path),
             }
         )
     return lines
@@ -2226,6 +2483,7 @@ def save_practice_item(
 
     return write_saved_item(item)
 
+
 def create_item_from_text(
     title,
     text,
@@ -2238,104 +2496,62 @@ def create_item_from_text(
         raise RuntimeError("Paste some German text first.")
 
     english_sentences = translate_sentences(german_sentences)
-    resolved_title = derive_title(title, german_sentences)
+    requested_title = derive_title(title, german_sentences)
+    resolved_title, slug = allocate_saved_item_identity(requested_title)
     selected_voice = normalize_voice_name(voice)
     resolved_instructions = resolve_voice_instructions(instructions)
-    lines = build_lines_with_audio(
-        german_sentences,
-        english_sentences,
-        voice=selected_voice,
-        instructions=resolved_instructions,
-    )
-    return save_practice_item(
-        resolved_title,
-        lines,
-        "manual",
-        voice=selected_voice,
-        instructions=resolved_instructions,
-        tags=tags,
-        content=text,
-    )
+    with tempfile.TemporaryDirectory(prefix=f"sprechly-{slug}-", dir=str(CACHE_DIR)) as staging_dir:
+        lines = build_lines_with_staged_audio(
+            german_sentences,
+            english_sentences,
+            slug,
+            Path(staging_dir) / "audio",
+            voice=selected_voice,
+            instructions=resolved_instructions,
+        )
+        return save_practice_item(
+            resolved_title,
+            lines,
+            "manual",
+            voice=selected_voice,
+            instructions=resolved_instructions,
+            tags=tags,
+            content=text,
+        )
 
 
 def load_saved_item(slug):
-    path = saved_item_path(slug)
+    candidate = clean_text(slug)
+    if not candidate:
+        raise RuntimeError("Saved practice not found.")
+
+    path = saved_item_path(candidate)
     if not path.exists():
         raise RuntimeError("Saved practice not found.")
     return normalize_saved_item(
         json.loads(path.read_text(encoding="utf-8")),
-        slug_hint=slug,
+        slug_hint=candidate,
         tag_catalog=library_tag_catalog(),
     )
-
-
-def saved_item_audio_urls(item):
-    urls = []
-    seen = set()
-    lines = item.get("lines") if isinstance(item, dict) else []
-    if not isinstance(lines, list):
-        return urls
-
-    for line in lines:
-        if not isinstance(line, dict):
-            continue
-        audio_url = clean_text(line.get("audio_url"))
-        if not audio_url or audio_url in seen:
-            continue
-        seen.add(audio_url)
-        urls.append(audio_url)
-    return urls
-
-
-def saved_library_audio_url_set():
-    referenced = set()
-    for path in sorted(LIBRARY_DIR.glob("*.json")):
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            continue
-        referenced.update(saved_item_audio_urls(payload))
-    return referenced
-
-
-def speech_cache_path_from_url(audio_url):
-    parsed = urlparse(clean_text(audio_url))
-    parsed_path = unquote(parsed.path or "")
-    if not parsed_path.startswith("/.cache/speech/"):
-        return None
-
-    filename = Path(parsed_path).name
-    if not filename:
-        return None
-    return SPEECH_CACHE_DIR / filename
 
 
 def delete_saved_item(slug):
     candidate = validated_saved_delete_slug(slug)
 
-    item = load_saved_item(candidate)
-    audio_urls = saved_item_audio_urls(item)
-    path = saved_item_path(candidate)
-    if not path.exists():
+    item_dir = saved_item_dir(candidate)
+    if not item_dir.exists():
         raise RuntimeError("Saved practice not found.")
 
-    path.unlink()
-
-    remaining_audio_urls = saved_library_audio_url_set()
+    audio_dir = saved_item_audio_dir(candidate)
     deleted_audio_count = 0
-    for audio_url in audio_urls:
-        if audio_url in remaining_audio_urls:
-            continue
+    if audio_dir.exists():
+        deleted_audio_count = sum(1 for path in audio_dir.iterdir() if path.is_file())
 
-        cache_path = speech_cache_path_from_url(audio_url)
-        if cache_path is None or not cache_path.exists():
-            continue
-
+    if item_dir.exists():
         try:
-            cache_path.unlink()
-        except OSError:
-            continue
-        deleted_audio_count += 1
+            shutil.rmtree(item_dir)
+        except OSError as exc:
+            raise RuntimeError("Could not delete the saved practice.") from exc
 
     return {
         "ok": True,

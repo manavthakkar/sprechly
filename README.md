@@ -145,7 +145,8 @@ Sprechly stores your data locally inside the project folder.
 That includes:
 
 - saved practice texts
-- cached audio
+- saved practice audio
+- cached voice previews
 - cached word-help lookups
 - speaking stats
 - your vocab deck and review progress
