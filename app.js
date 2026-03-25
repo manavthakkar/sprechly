@@ -1203,6 +1203,20 @@ function filteredSavedLibraryItems() {
       }
       return collator.compare(left.title, right.title);
     }
+    if (state.savedLibrary.sort === "recent") {
+      const leftPracticedAt = Date.parse(left.last_practiced_at || "");
+      const rightPracticedAt = Date.parse(right.last_practiced_at || "");
+      const leftHasPracticeTimestamp = Number.isFinite(leftPracticedAt);
+      const rightHasPracticeTimestamp = Number.isFinite(rightPracticedAt);
+
+      if (leftHasPracticeTimestamp !== rightHasPracticeTimestamp) {
+        return Number(rightHasPracticeTimestamp) - Number(leftHasPracticeTimestamp);
+      }
+      if (leftHasPracticeTimestamp && rightHasPracticeTimestamp && rightPracticedAt !== leftPracticedAt) {
+        return rightPracticedAt - leftPracticedAt;
+      }
+      return collator.compare(left.title, right.title);
+    }
     if (state.savedLibrary.sort === "newest") {
       const createdDelta = Date.parse(right.created_at || "") - Date.parse(left.created_at || "");
       if (Number.isFinite(createdDelta) && createdDelta !== 0) {
@@ -1225,10 +1239,6 @@ function filteredSavedLibraryItems() {
       return collator.compare(left.title, right.title);
     }
 
-    const updatedDelta = Date.parse(right.updated_at || "") - Date.parse(left.updated_at || "");
-    if (Number.isFinite(updatedDelta) && updatedDelta !== 0) {
-      return updatedDelta;
-    }
     return collator.compare(left.title, right.title);
   });
 
