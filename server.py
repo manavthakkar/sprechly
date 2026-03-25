@@ -12,7 +12,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qs, quote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 from urllib.request import Request, urlopen
 
 
@@ -133,6 +133,15 @@ def slugify_title(title):
 
 def saved_item_path(slug):
     return LIBRARY_DIR / f"{slug}.json"
+
+
+def validated_saved_delete_slug(slug):
+    candidate = clean_text(slug)
+    if not candidate:
+        raise RuntimeError("Choose a saved practice to delete.")
+    if candidate in {".", ".."} or "/" in candidate or "\\" in candidate:
+        raise RuntimeError("Saved practice slug is invalid.")
+    return candidate
 
 
 LIBRARY_FORMAT_LABELS = {
@@ -2244,6 +2253,81 @@ def load_saved_item(slug):
     )
 
 
+def saved_item_audio_urls(item):
+    urls = []
+    seen = set()
+    lines = item.get("lines") if isinstance(item, dict) else []
+    if not isinstance(lines, list):
+        return urls
+
+    for line in lines:
+        if not isinstance(line, dict):
+            continue
+        audio_url = clean_text(line.get("audio_url"))
+        if not audio_url or audio_url in seen:
+            continue
+        seen.add(audio_url)
+        urls.append(audio_url)
+    return urls
+
+
+def saved_library_audio_url_set():
+    referenced = set()
+    for path in sorted(LIBRARY_DIR.glob("*.json")):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            continue
+        referenced.update(saved_item_audio_urls(payload))
+    return referenced
+
+
+def speech_cache_path_from_url(audio_url):
+    parsed = urlparse(clean_text(audio_url))
+    parsed_path = unquote(parsed.path or "")
+    if not parsed_path.startswith("/.cache/speech/"):
+        return None
+
+    filename = Path(parsed_path).name
+    if not filename:
+        return None
+    return SPEECH_CACHE_DIR / filename
+
+
+def delete_saved_item(slug):
+    candidate = validated_saved_delete_slug(slug)
+
+    item = load_saved_item(candidate)
+    audio_urls = saved_item_audio_urls(item)
+    path = saved_item_path(candidate)
+    if not path.exists():
+        raise RuntimeError("Saved practice not found.")
+
+    path.unlink()
+
+    remaining_audio_urls = saved_library_audio_url_set()
+    deleted_audio_count = 0
+    for audio_url in audio_urls:
+        if audio_url in remaining_audio_urls:
+            continue
+
+        cache_path = speech_cache_path_from_url(audio_url)
+        if cache_path is None or not cache_path.exists():
+            continue
+
+        try:
+            cache_path.unlink()
+        except OSError:
+            continue
+        deleted_audio_count += 1
+
+    return {
+        "ok": True,
+        "slug": candidate,
+        "deleted_audio_count": deleted_audio_count,
+    }
+
+
 def list_saved_items():
     items = []
     entries = load_saved_library_entries()
@@ -2350,6 +2434,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/library/update":
             self.handle_library_update_request()
             return
+        if self.path == "/api/library/delete":
+            self.handle_library_delete_request()
+            return
         if self.path == "/api/library/practice":
             self.handle_library_practice_request()
             return
@@ -2392,6 +2479,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             "default_voice_prompt": DEFAULT_VOICE_INSTRUCTIONS,
             "features": {
                 "vocab_deck": True,
+                "library_delete": True,
             },
         }
         if not api_key_present:
@@ -2519,6 +2607,26 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return
 
         self.respond_json(HTTPStatus.OK, item)
+
+    def handle_library_delete_request(self):
+        payload, parse_error = self.read_json_body()
+        if parse_error:
+            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+            return
+
+        slug = str(payload.get("slug") or "")
+        if not clean_text(slug):
+            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Choose a saved practice to delete."})
+            return
+
+        try:
+            payload = delete_saved_item(slug)
+        except RuntimeError as exc:
+            status = HTTPStatus.BAD_REQUEST if str(exc) == "Saved practice slug is invalid." else HTTPStatus.NOT_FOUND
+            self.respond_json(status, {"error": str(exc)})
+            return
+
+        self.respond_json(HTTPStatus.OK, payload)
 
     def handle_library_practice_request(self):
         payload, parse_error = self.read_json_body()

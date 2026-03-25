@@ -167,6 +167,7 @@
 
                   <div class="controls saved-actions">
                     <button id="loadSavedButton" class="primary" disabled>Load</button>
+                    <button id="deleteSavedButton" class="danger" type="button" disabled>Delete</button>
                   </div>
                 </div>
               </div>
@@ -649,6 +650,25 @@
         </section>
       </section>
     </main>
+
+    <dialog
+      id="deleteSavedDialog"
+      class="app-dialog"
+      aria-labelledby="deleteSavedDialogTitle"
+      aria-describedby="deleteSavedDialogText"
+    >
+      <section class="app-dialog-card">
+        <p class="field-label">Delete</p>
+        <h2 id="deleteSavedDialogTitle" class="app-dialog-title">Delete this text?</h2>
+        <p id="deleteSavedDialogText" class="app-dialog-copy"></p>
+        <p id="deleteSavedDialogStatus" class="app-dialog-status" hidden></p>
+
+        <div class="controls app-dialog-actions">
+          <button id="cancelDeleteSavedButton" type="button">Cancel</button>
+          <button id="confirmDeleteSavedButton" type="button" class="danger">Delete</button>
+        </div>
+      </section>
+    </dialog>
 
     <script src="./app.js"></script>
   </body>

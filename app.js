@@ -34,6 +34,13 @@ const savedPreviewSection = document.querySelector("#savedPreviewSection");
 const savedPreviewTitle = document.querySelector("#savedPreviewTitle");
 const savedPreviewText = document.querySelector("#savedPreviewText");
 const loadSavedButton = document.querySelector("#loadSavedButton");
+const deleteSavedButton = document.querySelector("#deleteSavedButton");
+const deleteSavedDialog = document.querySelector("#deleteSavedDialog");
+const deleteSavedDialogTitle = document.querySelector("#deleteSavedDialogTitle");
+const deleteSavedDialogText = document.querySelector("#deleteSavedDialogText");
+const deleteSavedDialogStatus = document.querySelector("#deleteSavedDialogStatus");
+const cancelDeleteSavedButton = document.querySelector("#cancelDeleteSavedButton");
+const confirmDeleteSavedButton = document.querySelector("#confirmDeleteSavedButton");
 const rateInput = document.querySelector("#rateInput");
 const rateValue = document.querySelector("#rateValue");
 const pauseInput = document.querySelector("#pauseInput");
@@ -279,6 +286,15 @@ const state = {
     selectedSlug: "",
     disabled: false,
   },
+  deleteDialog: {
+    open: false,
+    pending: false,
+    slug: "",
+    title: "",
+    audioCount: 0,
+    status: "",
+    returnFocus: null,
+  },
   statsSummary: emptyStatsSummary(),
   statsSelectedYear: currentCalendarYear(),
   statsError: "",
@@ -345,12 +361,28 @@ function serverSupportsVocabDeck() {
   return state.serverStatus?.features?.vocab_deck === true;
 }
 
+function serverSupportsLibraryDelete() {
+  return state.serverStatus?.features?.library_delete === true;
+}
+
 function vocabBackendNeedsRestart() {
   return Boolean(state.serverStatus) && !state.serverStatus.unreachable && !serverSupportsVocabDeck();
 }
 
 function vocabBackendRestartMessage() {
   return "Restart the local server to load the new vocab backend.";
+}
+
+function libraryDeleteBackendNeedsRestart() {
+  return Boolean(state.serverStatus) && !state.serverStatus.unreachable && !serverSupportsLibraryDelete();
+}
+
+function libraryDeleteBackendRestartMessage() {
+  return "Restart the local server to load the delete feature.";
+}
+
+function supportsDeleteDialogElement() {
+  return typeof HTMLDialogElement !== "undefined" && deleteSavedDialog instanceof HTMLDialogElement;
 }
 
 function vocabBackendUnavailableMessage() {
@@ -1090,6 +1122,24 @@ function normalizeSavedPreviewItem(item) {
   return normalizeSavedLibraryItem(item, { catalog });
 }
 
+function savedItemAudioUrls(item) {
+  if (!Array.isArray(item?.lines)) {
+    return [];
+  }
+
+  const audioUrls = [];
+  const seen = new Set();
+  for (const line of item.lines) {
+    const audioUrl = String(line?.audio_url || "").trim();
+    if (!audioUrl || seen.has(audioUrl)) {
+      continue;
+    }
+    seen.add(audioUrl);
+    audioUrls.push(audioUrl);
+  }
+  return audioUrls;
+}
+
 function currentSavedLibrarySelection() {
   return String(state.savedLibrary.selectedSlug || "").trim();
 }
@@ -1113,6 +1163,33 @@ function previewContentForItem(item) {
   }
 
   return "No text available.";
+}
+
+function deleteDialogTextForItem(title, audioCount) {
+  const safeTitle = String(title || "").trim() || "this text";
+  if (audioCount <= 0) {
+    return `This will remove "${safeTitle}" from your library.`;
+  }
+
+  return `This will remove "${safeTitle}" from your library and also delete the corresponding audio.`;
+}
+
+function deleteSuccessMessage(title, relatedAudioCount, deletedAudioCount) {
+  const safeTitle = String(title || "").trim() || "Untitled text";
+  if (relatedAudioCount <= 0) {
+    return `Deleted "${safeTitle}".`;
+  }
+
+  if (deletedAudioCount >= relatedAudioCount) {
+    return `Deleted "${safeTitle}" and ${deletedAudioCount} audio file${deletedAudioCount === 1 ? "" : "s"}.`;
+  }
+
+  if (deletedAudioCount > 0) {
+    const keptAudioCount = Math.max(0, relatedAudioCount - deletedAudioCount);
+    return `Deleted "${safeTitle}". Removed ${deletedAudioCount} audio file${deletedAudioCount === 1 ? "" : "s"} and kept ${keptAudioCount} shared audio file${keptAudioCount === 1 ? "" : "s"}.`;
+  }
+
+  return `Deleted "${safeTitle}". Kept ${relatedAudioCount} shared audio file${relatedAudioCount === 1 ? "" : "s"}.`;
 }
 
 function libraryTagOptions() {
@@ -1383,6 +1460,12 @@ function renderSavedPreview() {
   savedPreviewStatus.textContent = message;
   savedPreviewSection.hidden = !activeItem;
   loadSavedButton.disabled = !activeItem || state.savedPreview.loading || state.savedLibrary.disabled;
+  if (deleteSavedButton instanceof HTMLButtonElement) {
+    deleteSavedButton.disabled = !activeItem
+      || state.savedPreview.loading
+      || state.savedLibrary.disabled
+      || state.deleteDialog.pending;
+  }
 
   if (!activeItem) {
     savedPreviewTitle.textContent = "";
@@ -1394,6 +1477,38 @@ function renderSavedPreview() {
   savedPreviewTitle.textContent = activeItem.title || "Untitled text";
   savedPreviewText.textContent = previewContentForItem(activeItem);
   scheduleSavedLibraryLayoutUpdate();
+}
+
+function renderDeleteSavedDialog() {
+  if (!(deleteSavedDialogTitle instanceof HTMLElement) || !(deleteSavedDialogText instanceof HTMLElement)) {
+    return;
+  }
+
+  deleteSavedDialogTitle.textContent = state.deleteDialog.title
+    ? `Delete "${state.deleteDialog.title}"?`
+    : "Delete this text?";
+  deleteSavedDialogText.textContent = deleteDialogTextForItem(
+    state.deleteDialog.title,
+    state.deleteDialog.audioCount,
+  );
+
+  if (deleteSavedDialogStatus instanceof HTMLElement) {
+    const status = normalizeUiText(state.deleteDialog.status);
+    deleteSavedDialogStatus.textContent = status;
+    deleteSavedDialogStatus.hidden = !status;
+  }
+
+  if (cancelDeleteSavedButton instanceof HTMLButtonElement) {
+    cancelDeleteSavedButton.disabled = state.deleteDialog.pending;
+  }
+
+  if (confirmDeleteSavedButton instanceof HTMLButtonElement) {
+    confirmDeleteSavedButton.disabled = state.deleteDialog.pending || !state.deleteDialog.slug;
+    confirmDeleteSavedButton.classList.toggle("button-loading", state.deleteDialog.pending);
+    confirmDeleteSavedButton.textContent = state.deleteDialog.pending
+      ? "Deleting"
+      : "Delete";
+  }
 }
 
 function clearSavedPreview({ preserveMessage = false } = {}) {
@@ -1411,6 +1526,160 @@ function setSavedPreviewItem(item, { message = "" } = {}) {
   state.savedPreview.loading = false;
   state.savedPreview.message = message;
   renderSavedPreview();
+}
+
+function focusDeleteDialogPrimaryAction() {
+  window.requestAnimationFrame(() => {
+    if (cancelDeleteSavedButton instanceof HTMLButtonElement && !cancelDeleteSavedButton.disabled) {
+      cancelDeleteSavedButton.focus();
+    }
+  });
+}
+
+function closeDeleteSavedDialog({ restoreFocus = true } = {}) {
+  const returnFocusTarget = restoreFocus ? state.deleteDialog.returnFocus : null;
+  state.deleteDialog.open = false;
+  state.deleteDialog.pending = false;
+  state.deleteDialog.slug = "";
+  state.deleteDialog.title = "";
+  state.deleteDialog.audioCount = 0;
+  state.deleteDialog.status = "";
+  state.deleteDialog.returnFocus = null;
+  renderDeleteSavedDialog();
+
+  if (supportsDeleteDialogElement() && deleteSavedDialog.open) {
+    deleteSavedDialog.close();
+  }
+
+  if (!(returnFocusTarget instanceof HTMLElement)) {
+    return;
+  }
+
+  window.requestAnimationFrame(() => {
+    if (!document.contains(returnFocusTarget) || returnFocusTarget.hidden) {
+      return;
+    }
+    if ("disabled" in returnFocusTarget && returnFocusTarget.disabled) {
+      return;
+    }
+    returnFocusTarget.focus();
+  });
+}
+
+function openDeleteSavedDialog() {
+  const activeItem = savedPreviewMatchesSelection() ? state.savedPreview.item : null;
+  if (!activeItem || state.savedPreview.loading || state.savedLibrary.disabled) {
+    return;
+  }
+
+  state.deleteDialog.open = true;
+  state.deleteDialog.pending = false;
+  state.deleteDialog.slug = activeItem.slug;
+  state.deleteDialog.title = activeItem.title || "Untitled text";
+  state.deleteDialog.audioCount = savedItemAudioUrls(activeItem).length;
+  state.deleteDialog.status = "";
+  state.deleteDialog.returnFocus = deleteSavedButton instanceof HTMLButtonElement
+    ? deleteSavedButton
+    : savedSearchInput;
+
+  if (!supportsDeleteDialogElement()) {
+    const confirmed = window.confirm(
+      deleteDialogTextForItem(state.deleteDialog.title, state.deleteDialog.audioCount),
+    );
+    if (!confirmed) {
+      closeDeleteSavedDialog();
+      return;
+    }
+    void confirmDeleteSavedItem();
+    return;
+  }
+
+  renderDeleteSavedDialog();
+
+  if (!deleteSavedDialog.open) {
+    deleteSavedDialog.showModal();
+    focusDeleteDialogPrimaryAction();
+    return;
+  }
+
+  focusDeleteDialogPrimaryAction();
+}
+
+function resetLoadedPracticeItem(detail = "") {
+  stopEverything();
+  clearSessionRecordingState();
+  resetStatsSessionTracking();
+  setRecordingStatus("");
+  state.currentItem = null;
+  state.currentIndex = 0;
+  syncTabUi();
+  setSentenceCard(EMPTY_PRACTICE_SENTENCE, EMPTY_PRACTICE_TRANSLATION, true);
+  setSessionStatus("idle");
+  setPhase("Idle", detail);
+  updateProgress();
+}
+
+async function confirmDeleteSavedItem() {
+  const slug = String(state.deleteDialog.slug || "").trim();
+  if (!slug || state.deleteDialog.pending) {
+    return;
+  }
+
+  if (libraryDeleteBackendNeedsRestart()) {
+    state.deleteDialog.status = libraryDeleteBackendRestartMessage();
+    renderDeleteSavedDialog();
+    return;
+  }
+
+  const deletedTitle = state.deleteDialog.title;
+  const relatedAudioCount = state.deleteDialog.audioCount;
+  state.deleteDialog.pending = true;
+  state.deleteDialog.status = "";
+  renderDeleteSavedDialog();
+
+  let payload;
+  try {
+    payload = await fetchJson("/api/library/delete", { slug }, "POST");
+  } catch (error) {
+    state.deleteDialog.pending = false;
+    state.deleteDialog.status = error?.message || String(error);
+    renderDeleteSavedDialog();
+    return;
+  }
+
+  const successMessage = deleteSuccessMessage(
+    deletedTitle,
+    relatedAudioCount,
+    Math.max(0, Number(payload?.deleted_audio_count) || 0),
+  );
+  const deletedCurrentPractice = state.currentItem?.slug === slug;
+
+  closeDeleteSavedDialog({ restoreFocus: false });
+  state.savedLibrary.selectedSlug = "";
+  clearSavedPreview({ preserveMessage: true });
+  state.savedLibrary.items = state.savedLibrary.items.filter((item) => item.slug !== slug);
+  renderSavedLibraryList();
+
+  if (deletedCurrentPractice) {
+    resetLoadedPracticeItem("This text was deleted from the library.");
+  }
+
+  try {
+    await refreshLibrary();
+  } catch (error) {
+    state.savedPreview.message = `${successMessage} ${normalizeUiText(error?.message || "Could not refresh the library.")}`.trim();
+    renderSavedPreview();
+    return;
+  }
+
+  state.savedPreview.message = successMessage;
+  renderSavedPreview();
+
+  window.requestAnimationFrame(() => {
+    if (savedSearchInput instanceof HTMLInputElement) {
+      savedSearchInput.focus();
+    }
+  });
 }
 
 function updateSavedLibraryItemMeta(slug, updates) {
@@ -4155,8 +4424,13 @@ async function fetchJson(path, payload = null, method = "GET") {
   }
   if (!response.ok) {
     const staleVocabBackend = response.status === 404 && path.startsWith("/api/vocab");
+    const staleLibraryDeleteBackend = response.status === 404
+      && path === "/api/library/delete"
+      && body.error === "Unknown endpoint.";
     const message = staleVocabBackend
       ? vocabBackendRestartMessage()
+      : staleLibraryDeleteBackend
+        ? libraryDeleteBackendRestartMessage()
       : (body.error || response.statusText || "Request failed.");
     throw new Error(message);
   }
@@ -5460,6 +5734,35 @@ savedLibraryList.addEventListener("keydown", async (event) => {
   await previewSavedItem(slug);
 });
 loadSavedButton.addEventListener("click", loadPreviewedItemIntoPractice);
+if (deleteSavedButton instanceof HTMLButtonElement) {
+  deleteSavedButton.addEventListener("click", openDeleteSavedDialog);
+}
+if (cancelDeleteSavedButton instanceof HTMLButtonElement) {
+  cancelDeleteSavedButton.addEventListener("click", () => {
+    closeDeleteSavedDialog();
+  });
+}
+if (confirmDeleteSavedButton instanceof HTMLButtonElement) {
+  confirmDeleteSavedButton.addEventListener("click", async () => {
+    await confirmDeleteSavedItem();
+  });
+}
+if (supportsDeleteDialogElement()) {
+  deleteSavedDialog.addEventListener("cancel", (event) => {
+    if (state.deleteDialog.pending) {
+      event.preventDefault();
+      return;
+    }
+    event.preventDefault();
+    closeDeleteSavedDialog();
+  });
+  deleteSavedDialog.addEventListener("click", (event) => {
+    if (state.deleteDialog.pending || event.target !== deleteSavedDialog) {
+      return;
+    }
+    closeDeleteSavedDialog();
+  });
+}
 statsYearSelect.addEventListener("change", async () => {
   state.statsSelectedYear = Number(statsYearSelect.value) || currentCalendarYear();
   await refreshStatsSummary({ year: state.statsSelectedYear });
@@ -5735,6 +6038,7 @@ async function init() {
   renderSetupView();
   renderSavedLibraryList();
   renderSavedPreview();
+  renderDeleteSavedDialog();
   await loadServerStatus();
   if (state.serverStatus?.api_key_present) {
     void loadVoicePreviews({ silent: true });
