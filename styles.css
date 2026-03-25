@@ -483,6 +483,13 @@ input {
   box-shadow: var(--tab-active-shadow);
 }
 
+.tab-button.active:hover:not(:disabled) {
+  border-color: var(--tab-active-border);
+  background: var(--tab-active-bg);
+  color: var(--tab-active-text);
+  box-shadow: var(--tab-active-shadow);
+}
+
 .tab-button:focus-visible {
   outline: 2px solid var(--tab-focus);
   outline-offset: 2px;
@@ -525,6 +532,13 @@ input {
 }
 
 .theme-option.active {
+  border-color: var(--theme-switch-active-border);
+  background: var(--theme-switch-active-bg);
+  color: var(--theme-switch-active-text);
+  box-shadow: var(--theme-switch-active-shadow);
+}
+
+.theme-option.active:hover:not(:disabled) {
   border-color: var(--theme-switch-active-border);
   background: var(--theme-switch-active-bg);
   color: var(--theme-switch-active-text);
@@ -906,6 +920,8 @@ textarea {
   min-height: 0;
   overflow: auto;
   max-height: none;
+  padding-top: 2px;
+  padding-left: 1px;
   padding-right: 4px;
 }
 
@@ -1108,6 +1124,11 @@ button:disabled {
 
 button.primary {
   border-color: transparent;
+  background: var(--button-primary-bg);
+  color: var(--button-primary-text);
+}
+
+button.primary:hover:not(:disabled) {
   background: var(--button-primary-bg);
   color: var(--button-primary-text);
 }
@@ -2164,6 +2185,13 @@ button.button-loading::before {
 }
 
 .vocab-filter-button.active {
+  border-color: var(--tab-active-border);
+  background: var(--tab-active-bg);
+  color: var(--tab-active-text);
+  box-shadow: var(--tab-active-shadow);
+}
+
+.vocab-filter-button.active:hover:not(:disabled) {
   border-color: var(--tab-active-border);
   background: var(--tab-active-bg);
   color: var(--tab-active-text);
