@@ -658,7 +658,33 @@
                   <span id="monthlyChartLabel" class="stats-label">Month</span>
                   <strong id="monthlySpeakingValue" class="stats-value">0m</strong>
                 </div>
-                <p id="monthlyPeriodMeta" class="stats-kicker">Month</p>
+                <div class="stats-visual-actions">
+                  <p id="monthlyPeriodMeta" class="stats-kicker">Month</p>
+                  <div class="stats-month-nav" aria-label="Browse months">
+                    <button
+                      id="statsPreviousMonthButton"
+                      class="stats-month-nav-button"
+                      type="button"
+                      aria-label="Previous month"
+                      title="Previous month"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M14.5 6 8.5 12l6 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
+                      </svg>
+                    </button>
+                    <button
+                      id="statsNextMonthButton"
+                      class="stats-month-nav-button"
+                      type="button"
+                      aria-label="Next month"
+                      title="Next month"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
               </div>
               <div id="monthlyBarChart" class="stats-bar-chart stats-bar-chart-month" aria-label="Monthly speaking chart"></div>
             </article>

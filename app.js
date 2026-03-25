@@ -125,6 +125,8 @@ const longestStreakValue = document.querySelector("#longestStreakValue");
 const weeklyPeriodMeta = document.querySelector("#weeklyPeriodMeta");
 const monthlyPeriodMeta = document.querySelector("#monthlyPeriodMeta");
 const yearlyPeriodMeta = document.querySelector("#yearlyPeriodMeta");
+const statsPreviousMonthButton = document.querySelector("#statsPreviousMonthButton");
+const statsNextMonthButton = document.querySelector("#statsNextMonthButton");
 const heatmapSubtitle = document.querySelector("#heatmapSubtitle");
 const monthlyBarChart = document.querySelector("#monthlyBarChart");
 const yearlyBarChart = document.querySelector("#yearlyBarChart");
@@ -136,6 +138,7 @@ const MIN_SENTENCE_FONT_SIZE_PX = 16;
 const TEXT_FIT_TOLERANCE_PX = 1;
 const SENTENCE_TEXT_VERTICAL_SAFETY_PX = 2;
 const MIN_PARTIAL_REPEAT_WINDOW_SECONDS = 1;
+const STATS_MIN_YEAR = 2025;
 const GENERATE_BUTTON_LABEL = saveTextButton.textContent.trim() || "Generate";
 const GENERATE_BUTTON_LOADING_LABEL = "Generating";
 const EMPTY_PRACTICE_SENTENCE = "Select a text from the library or create a new one";
@@ -164,6 +167,10 @@ let vocabSearchDebounceTimer = null;
 
 function currentCalendarYear() {
   return new Date().getFullYear();
+}
+
+function currentCalendarMonth() {
+  return new Date().getMonth() + 1;
 }
 
 function emptyStatsSummary(year = currentCalendarYear()) {
@@ -205,7 +212,7 @@ function emptyStatsSummary(year = currentCalendarYear()) {
       month: {
         label: "",
         year: year,
-        month: new Date().getMonth() + 1,
+        month: currentCalendarMonth(),
         speaking_seconds: 0,
         active_days: 0,
         session_count: 0,
@@ -325,6 +332,7 @@ const state = {
   },
   statsSummary: emptyStatsSummary(),
   statsSelectedYear: currentCalendarYear(),
+  statsSelectedMonth: currentCalendarMonth(),
   statsError: "",
   statsNeedsRefresh: true,
   statsRequestId: 0,
@@ -2257,8 +2265,11 @@ function resetStatsSessionTracking() {
 
 function populateStatsYearOptions(summary) {
   const years = Array.isArray(summary.available_years) && summary.available_years.length
-    ? summary.available_years
-    : [summary.selected_year];
+    ? summary.available_years.filter((value) => Number(value) >= STATS_MIN_YEAR)
+    : [];
+  if (!years.length) {
+    years.push(Math.max(Number(summary.selected_year) || currentCalendarYear(), STATS_MIN_YEAR));
+  }
   statsYearSelect.innerHTML = "";
 
   for (const year of years) {
@@ -2269,6 +2280,90 @@ function populateStatsYearOptions(summary) {
   }
 
   statsYearSelect.value = String(summary.selected_year);
+}
+
+function normalizeStatsMonthValue(value, fallback = currentCalendarMonth()) {
+  const month = Number(value);
+  if (!Number.isFinite(month)) {
+    return fallback;
+  }
+  return Math.min(12, Math.max(1, Math.trunc(month)));
+}
+
+function normalizeStatsMonthSelection(year = state.statsSelectedYear, month = state.statsSelectedMonth) {
+  let targetYear = Number(year) || currentCalendarYear();
+  let targetMonth = normalizeStatsMonthValue(month, currentCalendarMonth());
+
+  if (targetYear < STATS_MIN_YEAR) {
+    targetYear = STATS_MIN_YEAR;
+    targetMonth = 1;
+  }
+
+  if (targetYear === currentCalendarYear() && targetMonth > currentCalendarMonth()) {
+    targetMonth = currentCalendarMonth();
+  }
+
+  return { year: targetYear, month: targetMonth };
+}
+
+function shiftStatsMonthSelection(year, month, delta) {
+  const selection = normalizeStatsMonthSelection(year, month);
+  const shifted = new Date(selection.year, selection.month - 1 + Number(delta || 0), 1);
+  return normalizeStatsMonthSelection(shifted.getFullYear(), shifted.getMonth() + 1);
+}
+
+function canAdvanceStatsMonth(year = state.statsSelectedYear, month = state.statsSelectedMonth) {
+  const selection = normalizeStatsMonthSelection(year, month);
+  return selection.year < currentCalendarYear()
+    || (selection.year === currentCalendarYear() && selection.month < currentCalendarMonth());
+}
+
+function canRetreatStatsMonth(year = state.statsSelectedYear, month = state.statsSelectedMonth) {
+  const selection = normalizeStatsMonthSelection(year, month);
+  return selection.year > STATS_MIN_YEAR
+    || (selection.year === STATS_MIN_YEAR && selection.month > 1);
+}
+
+function syncStatsSelectionFromSummary(summary = state.statsSummary) {
+  const monthPeriod = summary?.periods?.month || {};
+  const selection = normalizeStatsMonthSelection(
+    Number(monthPeriod.year) || Number(summary?.selected_year) || currentCalendarYear(),
+    monthPeriod.month,
+  );
+  state.statsSelectedYear = selection.year;
+  state.statsSelectedMonth = selection.month;
+  return selection;
+}
+
+function syncStatsMonthNavigation(selection = normalizeStatsMonthSelection()) {
+  if (statsYearSelect instanceof HTMLSelectElement) {
+    const targetValue = String(selection.year);
+    if (!Array.from(statsYearSelect.options).some((option) => option.value === targetValue)) {
+      const option = document.createElement("option");
+      option.value = targetValue;
+      option.textContent = targetValue;
+      statsYearSelect.append(option);
+      const sortedYears = Array.from(statsYearSelect.options)
+        .map((optionNode) => Number(optionNode.value))
+        .filter(Number.isFinite)
+        .sort((left, right) => right - left);
+      statsYearSelect.innerHTML = "";
+      for (const yearValue of sortedYears) {
+        const sortedOption = document.createElement("option");
+        sortedOption.value = String(yearValue);
+        sortedOption.textContent = String(yearValue);
+        statsYearSelect.append(sortedOption);
+      }
+    }
+    statsYearSelect.value = targetValue;
+  }
+
+  if (statsPreviousMonthButton instanceof HTMLButtonElement) {
+    statsPreviousMonthButton.disabled = !canRetreatStatsMonth(selection.year, selection.month);
+  }
+  if (statsNextMonthButton instanceof HTMLButtonElement) {
+    statsNextMonthButton.disabled = !canAdvanceStatsMonth(selection.year, selection.month);
+  }
 }
 
 function formatStatsUpdatedAt(value) {
@@ -2441,7 +2536,9 @@ function renderStatsSummary() {
   const todaySpeakingSeconds = Number(todayBucket?.speaking_seconds) || 0;
   const yesterdaySpeakingSeconds = Number(yesterdayBucket?.speaking_seconds) || 0;
 
+  syncStatsSelectionFromSummary(summary);
   populateStatsYearOptions(summary);
+  syncStatsMonthNavigation({ year: month.year, month: month.month });
 
   totalSpeakingValue.textContent = formatDurationStat(summary.total_speaking_seconds);
   todaySpeakingValue.textContent = formatDurationStat(todaySpeakingSeconds);
@@ -2478,10 +2575,32 @@ function renderStatsSummary() {
   renderStatsHeatmap(summary.heatmap);
 }
 
-async function refreshStatsSummary({ silent = false, year = state.statsSelectedYear } = {}) {
+async function shiftVisibleStatsMonth(delta) {
+  const direction = Number(delta) || 0;
+  if (!direction) {
+    return;
+  }
+  if (direction < 0 && !canRetreatStatsMonth()) {
+    return;
+  }
+  if (direction > 0 && !canAdvanceStatsMonth()) {
+    return;
+  }
+
+  const selection = shiftStatsMonthSelection(state.statsSelectedYear, state.statsSelectedMonth, direction);
+  await refreshStatsSummary({ year: selection.year, month: selection.month });
+}
+
+async function refreshStatsSummary({
+  silent = false,
+  year = state.statsSelectedYear,
+  month = state.statsSelectedMonth,
+} = {}) {
   const requestId = ++state.statsRequestId;
-  const targetYear = Number(year) || state.statsSelectedYear || currentCalendarYear();
-  state.statsSelectedYear = targetYear;
+  const selection = normalizeStatsMonthSelection(year, month);
+  state.statsSelectedYear = selection.year;
+  state.statsSelectedMonth = selection.month;
+  syncStatsMonthNavigation(selection);
 
   if (!silent) {
     statsUpdatedAt.textContent = "Loading stats...";
@@ -2490,20 +2609,21 @@ async function refreshStatsSummary({ silent = false, year = state.statsSelectedY
   try {
     const today = statsDateKey();
     const summary = await fetchJson(
-      `/api/stats/summary?year=${encodeURIComponent(String(targetYear))}&today=${encodeURIComponent(today)}`,
+      `/api/stats/summary?year=${encodeURIComponent(String(selection.year))}&month=${encodeURIComponent(String(selection.month))}&today=${encodeURIComponent(today)}`,
     );
     if (requestId !== state.statsRequestId) {
       return;
     }
 
     state.statsSummary = normalizeStatsSummary(summary);
-    state.statsSelectedYear = state.statsSummary.selected_year;
+    syncStatsSelectionFromSummary(state.statsSummary);
     state.statsNeedsRefresh = false;
     setStatsError("");
   } catch (error) {
     if (requestId !== state.statsRequestId) {
       return;
     }
+    syncStatsSelectionFromSummary(state.statsSummary);
     setStatsError(error?.message || "Could not load stats.");
   }
 
@@ -6482,9 +6602,22 @@ if (supportsSavedPreviewDiscardDialogElement()) {
   });
 }
 statsYearSelect.addEventListener("change", async () => {
-  state.statsSelectedYear = Number(statsYearSelect.value) || currentCalendarYear();
-  await refreshStatsSummary({ year: state.statsSelectedYear });
+  const selection = normalizeStatsMonthSelection(
+    Number(statsYearSelect.value) || currentCalendarYear(),
+    state.statsSelectedMonth,
+  );
+  await refreshStatsSummary({ year: selection.year, month: selection.month });
 });
+if (statsPreviousMonthButton instanceof HTMLButtonElement) {
+  statsPreviousMonthButton.addEventListener("click", async () => {
+    await shiftVisibleStatsMonth(-1);
+  });
+}
+if (statsNextMonthButton instanceof HTMLButtonElement) {
+  statsNextMonthButton.addEventListener("click", async () => {
+    await shiftVisibleStatsMonth(1);
+  });
+}
 voiceSelect.addEventListener("change", async () => {
   await playVoicePreview(voiceSelect.value);
 });

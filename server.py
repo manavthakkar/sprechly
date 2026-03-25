@@ -448,6 +448,20 @@ def normalize_stats_year(value, fallback_year):
     return year
 
 
+def normalize_stats_month(value, fallback_month):
+    if value in {None, ""}:
+        return fallback_month
+
+    candidate = str(value).strip()
+    if not candidate.isdigit():
+        raise RuntimeError("Stats month must use MM.")
+
+    month = int(candidate)
+    if month < 1 or month > 12:
+        raise RuntimeError("Stats month is out of range.")
+    return month
+
+
 def resolve_stats_today(value=None):
     if value in {None, ""}:
         return datetime.now().date()
@@ -553,15 +567,16 @@ def build_week_period(buckets_by_date, today):
     }
 
 
-def build_month_period(buckets_by_date, today):
-    days_in_month = calendar.monthrange(today.year, today.month)[1]
+def build_month_period(buckets_by_date, year, month, today):
+    period_start = datetime(year, month, 1).date()
+    days_in_month = calendar.monthrange(year, month)[1]
     days = []
     speaking_seconds = 0
     active_days = 0
     session_count = 0
 
     for day_number in range(1, days_in_month + 1):
-        bucket_date = today.replace(day=day_number)
+        bucket_date = period_start.replace(day=day_number)
         bucket = bucket_for_date(buckets_by_date, bucket_date)
         day_seconds = int(bucket["speaking_seconds"])
         speaking_seconds += day_seconds
@@ -582,9 +597,9 @@ def build_month_period(buckets_by_date, today):
         )
 
     return {
-        "label": f"{calendar.month_name[today.month]} {today.year}",
-        "year": today.year,
-        "month": today.month,
+        "label": f"{calendar.month_name[month]} {year}",
+        "year": year,
+        "month": month,
         "speaking_seconds": speaking_seconds,
         "active_days": active_days,
         "session_count": session_count,
@@ -685,12 +700,13 @@ def build_year_heatmap(buckets_by_date, year, today, streak_threshold_seconds=60
     }
 
 
-def build_stats_summary(selected_year=None, today_value=None):
+def build_stats_summary(selected_year=None, selected_month=None, today_value=None):
     with STATS_LOCK:
         store = load_stats_store()
     buckets_by_date = date_bucket_map(store)
     today = resolve_stats_today(today_value)
     selected_year = normalize_stats_year(selected_year, today.year)
+    selected_month = normalize_stats_month(selected_month, today.month)
     available_years = stats_available_years(buckets_by_date, today.year, selected_year)
     streak_threshold_seconds = 600
     current_streak, longest_streak = streak_lengths(
@@ -719,7 +735,7 @@ def build_stats_summary(selected_year=None, today_value=None):
         },
         "periods": {
             "week": build_week_period(buckets_by_date, today),
-            "month": build_month_period(buckets_by_date, today),
+            "month": build_month_period(buckets_by_date, selected_year, selected_month, today),
             "year": build_year_period(buckets_by_date, selected_year, today),
         },
         "streaks": {
@@ -2492,12 +2508,19 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
     def handle_stats_summary_request(self, query):
         try:
             selected_year = None
+            selected_month = None
             today_value = None
             if query.get("year"):
                 selected_year = query["year"][0]
+            if query.get("month"):
+                selected_month = query["month"][0]
             if query.get("today"):
                 today_value = query["today"][0]
-            payload = build_stats_summary(selected_year=selected_year, today_value=today_value)
+            payload = build_stats_summary(
+                selected_year=selected_year,
+                selected_month=selected_month,
+                today_value=today_value,
+            )
         except RuntimeError as exc:
             self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return

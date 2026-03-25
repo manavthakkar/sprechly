@@ -2504,12 +2504,53 @@ button.button-loading::before {
   min-width: 0;
 }
 
+.stats-visual-actions {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 12px;
+  min-width: 0;
+}
+
 .stats-kicker {
   margin: 0;
   color: var(--stats-accent-strong);
   font-size: 0.9rem;
   line-height: 1.4;
   text-align: right;
+}
+
+.stats-month-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stats-month-nav-button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--stats-accent-strong);
+  box-shadow: none;
+}
+
+.stats-month-nav-button svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+}
+
+.stats-month-nav-button:hover:not(:disabled) {
+  background: transparent;
+  opacity: 0.76;
+  transform: none;
+}
+
+.stats-month-nav-button:disabled {
+  opacity: 0.42;
 }
 
 .stats-streak-header {
@@ -3096,6 +3137,11 @@ button.button-loading::before {
   .stats-visual-head {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .stats-visual-actions {
+    justify-content: space-between;
+    align-items: center;
   }
 
   .stats-kicker {
