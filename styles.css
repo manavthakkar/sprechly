@@ -1307,12 +1307,46 @@ button.button-loading::before {
 }
 
 .sentence-card {
+  position: relative;
   min-height: 0;
   height: clamp(132px, 18vh, 220px);
   background: var(--sentence-bg);
   font-size: clamp(1.35rem, 2.6vw, 2rem);
   line-height: 1.45;
   overflow-wrap: anywhere;
+}
+
+.sentence-card-copy {
+  position: relative;
+  z-index: 0;
+}
+
+.sentence-card-compare-button {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--card-border);
+  background: var(--transport-button-bg);
+  color: var(--accent-dark);
+}
+
+.sentence-card-compare-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sentence-card-compare-button.is-playing {
+  color: var(--transport-primary-text);
+  background: var(--transport-primary-bg);
+  box-shadow: var(--transport-primary-shadow);
 }
 
 .sentence-word {
