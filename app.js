@@ -31,8 +31,19 @@ const savedBrowserLayout = document.querySelector("#savedBrowserLayout");
 const savedLibraryList = document.querySelector("#savedLibraryList");
 const savedPreviewStatus = document.querySelector("#savedPreviewStatus");
 const savedPreviewSection = document.querySelector("#savedPreviewSection");
+const savedPreviewEditSection = document.querySelector("#savedPreviewEditSection");
 const savedPreviewTitle = document.querySelector("#savedPreviewTitle");
 const savedPreviewText = document.querySelector("#savedPreviewText");
+const savedPreviewActions = document.querySelector("#savedPreviewActions");
+const editSavedButton = document.querySelector("#editSavedButton");
+const savedPreviewEditTitle = document.querySelector("#savedPreviewEditTitle");
+const savedPreviewTagsList = document.querySelector("#savedPreviewTagsList");
+const savedPreviewTagSuggestionSelect = document.querySelector("#savedPreviewTagSuggestionSelect");
+const savedPreviewAddSuggestedTagButton = document.querySelector("#savedPreviewAddSuggestedTagButton");
+const savedPreviewTagsInput = document.querySelector("#savedPreviewTagsInput");
+const savedPreviewAddTagButton = document.querySelector("#savedPreviewAddTagButton");
+const backSavedPreviewButton = document.querySelector("#backSavedPreviewButton");
+const saveSavedPreviewButton = document.querySelector("#saveSavedPreviewButton");
 const loadSavedButton = document.querySelector("#loadSavedButton");
 const deleteSavedButton = document.querySelector("#deleteSavedButton");
 const deleteSavedDialog = document.querySelector("#deleteSavedDialog");
@@ -41,6 +52,9 @@ const deleteSavedDialogText = document.querySelector("#deleteSavedDialogText");
 const deleteSavedDialogStatus = document.querySelector("#deleteSavedDialogStatus");
 const cancelDeleteSavedButton = document.querySelector("#cancelDeleteSavedButton");
 const confirmDeleteSavedButton = document.querySelector("#confirmDeleteSavedButton");
+const discardSavedPreviewDialog = document.querySelector("#discardSavedPreviewDialog");
+const cancelDiscardSavedPreviewButton = document.querySelector("#cancelDiscardSavedPreviewButton");
+const confirmDiscardSavedPreviewButton = document.querySelector("#confirmDiscardSavedPreviewButton");
 const rateInput = document.querySelector("#rateInput");
 const rateValue = document.querySelector("#rateValue");
 const pauseInput = document.querySelector("#pauseInput");
@@ -281,6 +295,12 @@ const state = {
     message: "",
     requestId: 0,
   },
+  savedPreviewEdit: {
+    editing: false,
+    saving: false,
+    tags: [],
+    initialTags: [],
+  },
   savedLibrary: {
     items: [],
     query: "",
@@ -296,6 +316,11 @@ const state = {
     title: "",
     audioCount: 0,
     status: "",
+    returnFocus: null,
+  },
+  savedPreviewDiscardDialog: {
+    open: false,
+    requestedSlug: "",
     returnFocus: null,
   },
   statsSummary: emptyStatsSummary(),
@@ -388,8 +413,16 @@ function libraryDeleteBackendRestartMessage() {
   return "Restart the local server to load the delete feature.";
 }
 
+function supportsDialogElement(dialog) {
+  return typeof HTMLDialogElement !== "undefined" && dialog instanceof HTMLDialogElement;
+}
+
 function supportsDeleteDialogElement() {
-  return typeof HTMLDialogElement !== "undefined" && deleteSavedDialog instanceof HTMLDialogElement;
+  return supportsDialogElement(deleteSavedDialog);
+}
+
+function supportsSavedPreviewDiscardDialogElement() {
+  return supportsDialogElement(discardSavedPreviewDialog);
 }
 
 function vocabBackendUnavailableMessage() {
@@ -579,8 +612,10 @@ function savedLibraryUsesTwoColumnLayout() {
 }
 
 function syncSetupViewButtons() {
+  const previewEditLocked = state.setupView === "library"
+    && (state.savedPreviewEdit.editing || state.savedPreviewEdit.saving);
   if (showCreateTextButton instanceof HTMLButtonElement) {
-    showCreateTextButton.disabled = state.creatingText;
+    showCreateTextButton.disabled = state.creatingText || previewEditLocked;
   }
 
   if (showLibraryButton instanceof HTMLButtonElement) {
@@ -1018,14 +1053,7 @@ function renderTagChipList(list, tags, action, disabled = false, emptyText = "No
 }
 
 function renderCreateTagsEditor() {
-  renderTagChipList(tagsList, state.createTags, "remove-create-tag", state.creatingText);
-  renderSuggestedTagPicker(
-    tagSuggestionSelect,
-    addSuggestedTagButton,
-    state.createTags,
-    state.creatingText,
-  );
-  syncTagAddButtonState(tagsInput, addTagButton, state.creatingText);
+  renderTagEditor("create");
 }
 
 function renderSuggestedTagPicker(select, button, selectedTags, disabled = false) {
@@ -1046,6 +1074,54 @@ function renderSuggestedTagPicker(select, button, selectedTags, disabled = false
   );
   select.disabled = disabled || !availableTags.length;
   syncSelectAddButtonState(select, button, disabled || !availableTags.length);
+}
+
+function tagEditorConfig(kind) {
+  if (kind === "create") {
+    return {
+      tags: state.createTags,
+      setTags: setCreateTags,
+      list: tagsList,
+      select: tagSuggestionSelect,
+      addSuggestedButton: addSuggestedTagButton,
+      input: tagsInput,
+      addButton: addTagButton,
+      removeAction: "remove-create-tag",
+      disabled: state.creatingText,
+    };
+  }
+
+  if (kind === "saved-preview") {
+    return {
+      tags: state.savedPreviewEdit.tags,
+      setTags: setSavedPreviewEditTags,
+      list: savedPreviewTagsList,
+      select: savedPreviewTagSuggestionSelect,
+      addSuggestedButton: savedPreviewAddSuggestedTagButton,
+      input: savedPreviewTagsInput,
+      addButton: savedPreviewAddTagButton,
+      removeAction: "remove-saved-preview-tag",
+      disabled: state.savedPreviewEdit.saving || state.savedLibrary.disabled,
+    };
+  }
+
+  return null;
+}
+
+function renderTagEditor(kind) {
+  const config = tagEditorConfig(kind);
+  if (!config) {
+    return;
+  }
+
+  renderTagChipList(config.list, config.tags, config.removeAction, config.disabled);
+  renderSuggestedTagPicker(
+    config.select,
+    config.addSuggestedButton,
+    config.tags,
+    config.disabled,
+  );
+  syncTagAddButtonState(config.input, config.addButton, config.disabled);
 }
 
 function renderSavedTagFilter(editorDisabled = false) {
@@ -1070,6 +1146,11 @@ function setCreateTags(tags) {
   renderCreateTagsEditor();
 }
 
+function setSavedPreviewEditTags(tags) {
+  state.savedPreviewEdit.tags = canonicalizeLibraryTags(tags);
+  renderSavedPreview();
+}
+
 function setSavedLibraryFilterTag(tag) {
   state.savedLibrary.tag = canonicalizeLibraryTags(tag)[0] || "";
   renderSavedLibraryList();
@@ -1084,32 +1165,43 @@ function tagEditorValues(tags, input) {
 }
 
 function addTagToEditor(kind) {
-  const nextTags = tagEditorValues(state.createTags, tagsInput);
-  if (tagsInput instanceof HTMLInputElement) {
-    tagsInput.value = "";
+  const config = tagEditorConfig(kind);
+  if (!config) {
+    return;
   }
-  setCreateTags(nextTags);
+
+  const nextTags = tagEditorValues(config.tags, config.input);
+  if (config.input instanceof HTMLInputElement) {
+    config.input.value = "";
+  }
+  config.setTags(nextTags);
 }
 
 function addSuggestedTagToEditor(kind) {
-  if (!(tagSuggestionSelect instanceof HTMLSelectElement)) {
+  const config = tagEditorConfig(kind);
+  if (!config || !(config.select instanceof HTMLSelectElement)) {
     return;
   }
-  const pending = String(tagSuggestionSelect.value || "").trim();
+  const pending = String(config.select.value || "").trim();
   if (!pending) {
     return;
   }
-  setCreateTags([...state.createTags, pending]);
+  config.setTags([...config.tags, pending]);
 }
 
 function removeTagFromEditor(kind, index) {
+  const config = tagEditorConfig(kind);
+  if (!config) {
+    return;
+  }
+
   const numericIndex = Number(index);
   if (!Number.isInteger(numericIndex) || numericIndex < 0) {
     return;
   }
 
-  const nextTags = state.createTags.filter((_tag, tagIndex) => tagIndex !== numericIndex);
-  setCreateTags(nextTags);
+  const nextTags = config.tags.filter((_tag, tagIndex) => tagIndex !== numericIndex);
+  config.setTags(nextTags);
 }
 
 function normalizeSavedLibraryItem(item, { catalog = null } = {}) {
@@ -1177,6 +1269,162 @@ function savedPreviewMatchesSelection() {
   return Boolean(item && item.slug && item.slug === currentSavedLibrarySelection());
 }
 
+function activeSavedPreviewItem() {
+  return savedPreviewMatchesSelection() ? state.savedPreview.item : null;
+}
+
+function tagListSignature(tags) {
+  return canonicalizeLibraryTags(tags).map(libraryTagKey).join("\n");
+}
+
+function savedPreviewEditHasChanges() {
+  return state.savedPreviewEdit.editing
+    && tagListSignature(state.savedPreviewEdit.tags) !== tagListSignature(state.savedPreviewEdit.initialTags);
+}
+
+function resetSavedPreviewEditState({ closeDiscardDialog = true } = {}) {
+  state.savedPreviewEdit.editing = false;
+  state.savedPreviewEdit.saving = false;
+  state.savedPreviewEdit.tags = [];
+  state.savedPreviewEdit.initialTags = [];
+
+  if (!closeDiscardDialog) {
+    return;
+  }
+
+  state.savedPreviewDiscardDialog.open = false;
+  state.savedPreviewDiscardDialog.requestedSlug = "";
+  state.savedPreviewDiscardDialog.returnFocus = null;
+  if (supportsSavedPreviewDiscardDialogElement() && discardSavedPreviewDialog.open) {
+    discardSavedPreviewDialog.close();
+  }
+}
+
+function focusSavedPreviewDiscardDialogPrimaryAction() {
+  window.requestAnimationFrame(() => {
+    if (
+      cancelDiscardSavedPreviewButton instanceof HTMLButtonElement
+      && !cancelDiscardSavedPreviewButton.disabled
+    ) {
+      cancelDiscardSavedPreviewButton.focus();
+    }
+  });
+}
+
+function closeSavedPreviewDiscardDialog({ restoreFocus = true } = {}) {
+  const returnFocusTarget = restoreFocus ? state.savedPreviewDiscardDialog.returnFocus : null;
+  state.savedPreviewDiscardDialog.open = false;
+  state.savedPreviewDiscardDialog.requestedSlug = "";
+  state.savedPreviewDiscardDialog.returnFocus = null;
+
+  if (supportsSavedPreviewDiscardDialogElement() && discardSavedPreviewDialog.open) {
+    discardSavedPreviewDialog.close();
+  }
+
+  if (!(returnFocusTarget instanceof HTMLElement)) {
+    return;
+  }
+
+  window.requestAnimationFrame(() => {
+    if (!document.contains(returnFocusTarget) || returnFocusTarget.hidden) {
+      return;
+    }
+    if ("disabled" in returnFocusTarget && returnFocusTarget.disabled) {
+      return;
+    }
+    returnFocusTarget.focus();
+  });
+}
+
+function openSavedPreviewDiscardDialog({ requestedSlug = "", returnFocus = null } = {}) {
+  state.savedPreviewDiscardDialog.open = true;
+  state.savedPreviewDiscardDialog.requestedSlug = String(requestedSlug || "").trim();
+  state.savedPreviewDiscardDialog.returnFocus = returnFocus instanceof HTMLElement
+    ? returnFocus
+    : backSavedPreviewButton;
+
+  if (!supportsSavedPreviewDiscardDialogElement()) {
+    const confirmed = window.confirm("Discard your unsaved tag changes?");
+    if (!confirmed) {
+      closeSavedPreviewDiscardDialog();
+      return;
+    }
+    void confirmDiscardSavedPreviewChanges();
+    return;
+  }
+
+  if (!discardSavedPreviewDialog.open) {
+    discardSavedPreviewDialog.showModal();
+    focusSavedPreviewDiscardDialogPrimaryAction();
+    return;
+  }
+
+  focusSavedPreviewDiscardDialogPrimaryAction();
+}
+
+function openSavedPreviewEditMode() {
+  const activeItem = activeSavedPreviewItem();
+  if (!activeItem || state.savedPreview.loading || state.savedLibrary.disabled) {
+    return;
+  }
+
+  state.savedPreviewEdit.editing = true;
+  state.savedPreviewEdit.saving = false;
+  state.savedPreviewEdit.initialTags = canonicalizeLibraryTags(activeItem.tags);
+  state.savedPreviewEdit.tags = canonicalizeLibraryTags(activeItem.tags);
+  state.savedPreview.message = "";
+  renderSavedLibraryList();
+  renderSavedPreview();
+
+  window.requestAnimationFrame(() => {
+    if (savedPreviewTagsInput instanceof HTMLInputElement && !savedPreviewTagsInput.disabled) {
+      savedPreviewTagsInput.focus();
+    }
+  });
+}
+
+async function requestExitSavedPreviewEdit({ requestedSlug = "", returnFocus = null } = {}) {
+  if (!state.savedPreviewEdit.editing || state.savedPreviewEdit.saving) {
+    return;
+  }
+
+  const nextSlug = String(requestedSlug || "").trim();
+  if (!savedPreviewEditHasChanges()) {
+    resetSavedPreviewEditState();
+    renderSavedLibraryList();
+    renderSavedPreview();
+
+    if (nextSlug) {
+      await previewSavedItem(nextSlug);
+      return;
+    }
+
+    const focusTarget = returnFocus instanceof HTMLElement ? returnFocus : editSavedButton;
+    if (focusTarget instanceof HTMLElement) {
+      window.requestAnimationFrame(() => {
+        if (document.contains(focusTarget) && !focusTarget.hidden && !focusTarget.disabled) {
+          focusTarget.focus();
+        }
+      });
+    }
+    return;
+  }
+
+  openSavedPreviewDiscardDialog({ requestedSlug: nextSlug, returnFocus });
+}
+
+async function confirmDiscardSavedPreviewChanges() {
+  const nextSlug = state.savedPreviewDiscardDialog.requestedSlug;
+  closeSavedPreviewDiscardDialog({ restoreFocus: false });
+  resetSavedPreviewEditState({ closeDiscardDialog: false });
+  renderSavedLibraryList();
+  renderSavedPreview();
+
+  if (nextSlug) {
+    await previewSavedItem(nextSlug);
+  }
+}
+
 function previewContentForItem(item) {
   const directContent = String(item?.content || "").trim();
   if (directContent) {
@@ -1220,6 +1468,10 @@ function deleteSuccessMessage(title, relatedAudioCount, deletedAudioCount) {
   return `Deleted "${safeTitle}". Kept ${relatedAudioCount} shared audio file${relatedAudioCount === 1 ? "" : "s"}.`;
 }
 
+function savedPreviewTagSuccessMessage() {
+  return "Updated tags.";
+}
+
 function libraryTagOptions() {
   return buildLibraryTagCatalog().map((entry) => entry.label);
 }
@@ -1238,7 +1490,7 @@ function setSelectOptions(select, values, formatLabel, currentValue) {
 }
 
 function syncSavedLibraryControls() {
-  const disabled = state.savedLibrary.disabled;
+  const disabled = state.savedLibrary.disabled || state.savedPreviewEdit.editing || state.savedPreviewEdit.saving;
   const hasItems = Boolean(state.savedLibrary.items.length);
   savedSearchInput.disabled = disabled || !hasItems;
   savedSortSelect.disabled = disabled || !hasItems;
@@ -1441,6 +1693,7 @@ function renderSavedLibraryList() {
     favoriteButton.setAttribute("aria-label", item.favorite ? "Remove favorite" : "Add favorite");
     favoriteButton.title = item.favorite ? "Remove favorite" : "Add favorite";
     favoriteButton.textContent = item.favorite ? "★" : "☆";
+    favoriteButton.disabled = state.savedPreviewEdit.editing || state.savedPreviewEdit.saving;
 
     head.append(titleGroup, favoriteButton);
     card.append(head);
@@ -1482,28 +1735,61 @@ function renderSavedLibraryList() {
 }
 
 function renderSavedPreview() {
-  const activeItem = savedPreviewMatchesSelection() ? state.savedPreview.item : null;
+  const activeItem = activeSavedPreviewItem();
   const message = normalizeUiText(state.savedPreview.message);
+  const editing = Boolean(activeItem && state.savedPreviewEdit.editing);
+  const previewDisabled = !activeItem || state.savedPreview.loading || state.savedLibrary.disabled;
 
+  syncSavedLibraryControls();
+  syncSetupViewButtons();
   savedPreviewStatus.textContent = message;
-  savedPreviewSection.hidden = !activeItem;
-  loadSavedButton.disabled = !activeItem || state.savedPreview.loading || state.savedLibrary.disabled;
+  savedPreviewSection.hidden = editing;
+  if (savedPreviewEditSection instanceof HTMLElement) {
+    savedPreviewEditSection.hidden = !activeItem || !editing;
+  }
+  if (savedPreviewActions instanceof HTMLElement) {
+    savedPreviewActions.hidden = !activeItem || editing;
+  }
+  loadSavedButton.disabled = previewDisabled;
   if (deleteSavedButton instanceof HTMLButtonElement) {
-    deleteSavedButton.disabled = !activeItem
-      || state.savedPreview.loading
-      || state.savedLibrary.disabled
+    deleteSavedButton.disabled = previewDisabled
       || state.deleteDialog.pending;
+  }
+  if (editSavedButton instanceof HTMLButtonElement) {
+    editSavedButton.disabled = previewDisabled || state.savedPreviewEdit.saving;
+    editSavedButton.hidden = !activeItem;
+  }
+  if (backSavedPreviewButton instanceof HTMLButtonElement) {
+    backSavedPreviewButton.disabled = !editing || state.savedPreviewEdit.saving;
+  }
+  if (saveSavedPreviewButton instanceof HTMLButtonElement) {
+    saveSavedPreviewButton.disabled = !editing
+      || state.savedPreviewEdit.saving
+      || state.savedLibrary.disabled
+      || !savedPreviewEditHasChanges();
+    saveSavedPreviewButton.classList.toggle("button-loading", state.savedPreviewEdit.saving);
+    saveSavedPreviewButton.textContent = state.savedPreviewEdit.saving ? "Saving" : "Save";
   }
 
   if (!activeItem) {
+    if (savedPreviewEditTitle instanceof HTMLElement) {
+      savedPreviewEditTitle.textContent = "";
+    }
     savedPreviewTitle.textContent = "";
     savedPreviewText.textContent = "";
+    renderTagEditor("saved-preview");
     scheduleSavedLibraryLayoutUpdate();
     return;
   }
 
   savedPreviewTitle.textContent = activeItem.title || "Untitled text";
   savedPreviewText.textContent = previewContentForItem(activeItem);
+  if (savedPreviewEditTitle instanceof HTMLElement) {
+    savedPreviewEditTitle.textContent = activeItem.title || "Untitled text";
+  }
+  if (editing) {
+    renderTagEditor("saved-preview");
+  }
   scheduleSavedLibraryLayoutUpdate();
 }
 
@@ -1540,6 +1826,7 @@ function renderDeleteSavedDialog() {
 }
 
 function clearSavedPreview({ preserveMessage = false } = {}) {
+  resetSavedPreviewEditState();
   state.savedPreview.item = null;
   state.savedPreview.loading = false;
   state.savedPreview.requestId += 1;
@@ -1550,6 +1837,7 @@ function clearSavedPreview({ preserveMessage = false } = {}) {
 }
 
 function setSavedPreviewItem(item, { message = "" } = {}) {
+  resetSavedPreviewEditState();
   state.savedPreview.item = normalizeSavedPreviewItem(item);
   state.savedPreview.loading = false;
   state.savedPreview.message = message;
@@ -1708,6 +1996,65 @@ async function confirmDeleteSavedItem() {
       savedSearchInput.focus();
     }
   });
+}
+
+async function saveSavedPreviewTags() {
+  const activeItem = activeSavedPreviewItem();
+  if (
+    !activeItem
+    || !state.savedPreviewEdit.editing
+    || state.savedPreviewEdit.saving
+    || state.savedLibrary.disabled
+  ) {
+    return;
+  }
+
+  if (!savedPreviewEditHasChanges()) {
+    resetSavedPreviewEditState();
+    renderSavedLibraryList();
+    renderSavedPreview();
+    return;
+  }
+
+  state.savedPreviewEdit.saving = true;
+  state.savedPreview.message = "";
+  renderSavedLibraryList();
+  renderSavedPreview();
+
+  let updatedItem;
+  try {
+    updatedItem = normalizeSavedPreviewItem(
+      await fetchJson("/api/library/update", {
+        slug: activeItem.slug,
+        tags: state.savedPreviewEdit.tags,
+      }, "POST"),
+    );
+  } catch (error) {
+    state.savedPreviewEdit.saving = false;
+    state.savedPreview.message = error?.message || "Could not update tags.";
+    renderSavedLibraryList();
+    renderSavedPreview();
+    return;
+  }
+
+  resetSavedPreviewEditState();
+  state.savedPreview.item = updatedItem;
+  state.savedPreview.message = savedPreviewTagSuccessMessage();
+  updateSavedLibraryItemMeta(activeItem.slug, updatedItem);
+
+  if (state.currentItem?.slug === activeItem.slug) {
+    state.currentItem = {
+      ...state.currentItem,
+      tags: updatedItem.tags,
+      updated_at: updatedItem.updated_at,
+    };
+  }
+
+  if (currentSavedLibrarySelection() !== activeItem.slug) {
+    state.savedPreview.item = null;
+  }
+
+  renderSavedPreview();
 }
 
 function updateSavedLibraryItemMeta(slug, updates) {
@@ -5649,6 +5996,20 @@ async function createFromText() {
   }
 }
 
+async function requestSavedPreviewSelection(slug, returnFocus = null) {
+  const nextSlug = String(slug || "").trim();
+  if (!nextSlug) {
+    return;
+  }
+
+  if (state.savedPreviewEdit.editing && nextSlug !== currentSavedLibrarySelection()) {
+    openSavedPreviewDiscardDialog({ requestedSlug: nextSlug, returnFocus });
+    return;
+  }
+
+  await previewSavedItem(nextSlug);
+}
+
 async function previewSavedItem(slug) {
   if (!slug) {
     state.savedLibrary.selectedSlug = "";
@@ -5884,12 +6245,35 @@ textInput.addEventListener("input", syncCreateButtonState);
 tagsInput.addEventListener("input", () => {
   syncTagAddButtonState(tagsInput, addTagButton, state.creatingText);
 });
+if (savedPreviewTagsInput instanceof HTMLInputElement) {
+  savedPreviewTagsInput.addEventListener("input", () => {
+    syncTagAddButtonState(
+      savedPreviewTagsInput,
+      savedPreviewAddTagButton,
+      state.savedPreviewEdit.saving || state.savedLibrary.disabled,
+    );
+  });
+}
 tagSuggestionSelect.addEventListener("change", () => {
   syncSelectAddButtonState(tagSuggestionSelect, addSuggestedTagButton, state.creatingText);
 });
+if (savedPreviewTagSuggestionSelect instanceof HTMLSelectElement) {
+  savedPreviewTagSuggestionSelect.addEventListener("change", () => {
+    syncSelectAddButtonState(
+      savedPreviewTagSuggestionSelect,
+      savedPreviewAddSuggestedTagButton,
+      state.savedPreviewEdit.saving || state.savedLibrary.disabled,
+    );
+  });
+}
 addSuggestedTagButton.addEventListener("click", () => {
   addSuggestedTagToEditor("create");
 });
+if (savedPreviewAddSuggestedTagButton instanceof HTMLButtonElement) {
+  savedPreviewAddSuggestedTagButton.addEventListener("click", () => {
+    addSuggestedTagToEditor("saved-preview");
+  });
+}
 tagsInput.addEventListener("keydown", (event) => {
   if (event.key !== "Enter" && event.key !== ",") {
     return;
@@ -5897,9 +6281,23 @@ tagsInput.addEventListener("keydown", (event) => {
   event.preventDefault();
   addTagToEditor("create");
 });
+if (savedPreviewTagsInput instanceof HTMLInputElement) {
+  savedPreviewTagsInput.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== ",") {
+      return;
+    }
+    event.preventDefault();
+    addTagToEditor("saved-preview");
+  });
+}
 addTagButton.addEventListener("click", () => {
   addTagToEditor("create");
 });
+if (savedPreviewAddTagButton instanceof HTMLButtonElement) {
+  savedPreviewAddTagButton.addEventListener("click", () => {
+    addTagToEditor("saved-preview");
+  });
+}
 savedSearchInput.addEventListener("input", () => {
   state.savedLibrary.query = savedSearchInput.value;
   renderSavedLibraryList();
@@ -5922,6 +6320,19 @@ tagsList.addEventListener("click", (event) => {
   }
   removeTagFromEditor("create", button.dataset.tagIndex);
 });
+if (savedPreviewTagsList instanceof HTMLElement) {
+  savedPreviewTagsList.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    const button = target.closest("[data-action='remove-saved-preview-tag']");
+    if (!(button instanceof HTMLButtonElement)) {
+      return;
+    }
+    removeTagFromEditor("saved-preview", button.dataset.tagIndex);
+  });
+}
 savedLibraryList.addEventListener("click", async (event) => {
   const target = event.target;
   if (!(target instanceof Element)) {
@@ -5930,6 +6341,10 @@ savedLibraryList.addEventListener("click", async (event) => {
 
   const favoriteButton = target.closest("[data-action='toggle-saved-favorite']");
   if (favoriteButton instanceof HTMLButtonElement) {
+    if (state.savedPreviewEdit.editing || state.savedPreviewEdit.saving) {
+      return;
+    }
+
     const slug = String(favoriteButton.dataset.savedSlug || "").trim();
     if (!slug) {
       return;
@@ -5976,7 +6391,7 @@ savedLibraryList.addEventListener("click", async (event) => {
     return;
   }
 
-  await previewSavedItem(slug);
+  await requestSavedPreviewSelection(slug, button);
 });
 savedLibraryList.addEventListener("keydown", async (event) => {
   const target = event.target;
@@ -5998,8 +6413,21 @@ savedLibraryList.addEventListener("keydown", async (event) => {
   if (!slug) {
     return;
   }
-  await previewSavedItem(slug);
+  await requestSavedPreviewSelection(slug, item);
 });
+if (editSavedButton instanceof HTMLButtonElement) {
+  editSavedButton.addEventListener("click", openSavedPreviewEditMode);
+}
+if (backSavedPreviewButton instanceof HTMLButtonElement) {
+  backSavedPreviewButton.addEventListener("click", async () => {
+    await requestExitSavedPreviewEdit({ returnFocus: editSavedButton });
+  });
+}
+if (saveSavedPreviewButton instanceof HTMLButtonElement) {
+  saveSavedPreviewButton.addEventListener("click", async () => {
+    await saveSavedPreviewTags();
+  });
+}
 loadSavedButton.addEventListener("click", loadPreviewedItemIntoPractice);
 if (deleteSavedButton instanceof HTMLButtonElement) {
   deleteSavedButton.addEventListener("click", openDeleteSavedDialog);
@@ -6012,6 +6440,16 @@ if (cancelDeleteSavedButton instanceof HTMLButtonElement) {
 if (confirmDeleteSavedButton instanceof HTMLButtonElement) {
   confirmDeleteSavedButton.addEventListener("click", async () => {
     await confirmDeleteSavedItem();
+  });
+}
+if (cancelDiscardSavedPreviewButton instanceof HTMLButtonElement) {
+  cancelDiscardSavedPreviewButton.addEventListener("click", () => {
+    closeSavedPreviewDiscardDialog();
+  });
+}
+if (confirmDiscardSavedPreviewButton instanceof HTMLButtonElement) {
+  confirmDiscardSavedPreviewButton.addEventListener("click", async () => {
+    await confirmDiscardSavedPreviewChanges();
   });
 }
 if (supportsDeleteDialogElement()) {
@@ -6028,6 +6466,19 @@ if (supportsDeleteDialogElement()) {
       return;
     }
     closeDeleteSavedDialog();
+  });
+}
+if (supportsSavedPreviewDiscardDialogElement()) {
+  discardSavedPreviewDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeSavedPreviewDiscardDialog();
+  });
+
+  discardSavedPreviewDialog.addEventListener("click", (event) => {
+    if (event.target !== discardSavedPreviewDialog) {
+      return;
+    }
+    closeSavedPreviewDiscardDialog();
   });
 }
 statsYearSelect.addEventListener("change", async () => {

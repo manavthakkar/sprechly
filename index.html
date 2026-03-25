@@ -155,7 +155,35 @@
 
                   <section id="savedPreviewSection" class="saved-preview" hidden>
                     <div class="saved-preview-block">
-                      <p class="field-label">Title</p>
+                      <div class="saved-preview-header">
+                        <p class="field-label">Title</p>
+                        <button
+                          id="editSavedButton"
+                          class="saved-preview-icon-button"
+                          type="button"
+                          aria-label="Edit tags"
+                          title="Edit tags"
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              d="M4.5 19.5 8.7 18.6 18.9 8.4a1.5 1.5 0 0 0 0-2.1l-1.2-1.2a1.5 1.5 0 0 0-2.1 0L5.4 15.3 4.5 19.5Z"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              stroke-width="1.8"
+                            ></path>
+                            <path
+                              d="M13.8 6.9 17.1 10.2"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              stroke-width="1.8"
+                            ></path>
+                          </svg>
+                        </button>
+                      </div>
                       <p id="savedPreviewTitle" class="saved-preview-title"></p>
                     </div>
 
@@ -165,7 +193,41 @@
                     </div>
                   </section>
 
-                  <div class="controls saved-actions">
+                  <section id="savedPreviewEditSection" class="saved-preview saved-preview-edit" hidden>
+                    <div class="saved-preview-edit-header">
+                      <div class="saved-preview-edit-intro">
+                        <p class="field-label">Edit Tags</p>
+                        <p id="savedPreviewEditTitle" class="saved-preview-edit-title"></p>
+                      </div>
+
+                      <button id="backSavedPreviewButton" type="button">Back to Preview</button>
+                    </div>
+
+                    <div class="saved-preview-block">
+                      <p class="field-label">Tags</p>
+                      <div class="chip-editor">
+                        <div id="savedPreviewTagsList" class="chip-list" aria-live="polite"></div>
+                        <div class="chip-input-grid">
+                          <div class="chip-input-row">
+                            <select id="savedPreviewTagSuggestionSelect">
+                              <option value="">Add existing tag</option>
+                            </select>
+                            <button id="savedPreviewAddSuggestedTagButton" type="button">Add existing</button>
+                          </div>
+                          <div class="chip-input-row">
+                            <input id="savedPreviewTagsInput" type="text" placeholder="Create a new tag" />
+                            <button id="savedPreviewAddTagButton" type="button">Add new</button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="controls saved-actions saved-edit-actions">
+                      <button id="saveSavedPreviewButton" class="primary" type="button">Save</button>
+                    </div>
+                  </section>
+
+                  <div id="savedPreviewActions" class="controls saved-actions">
                     <button id="loadSavedButton" class="primary" disabled>Load</button>
                     <button id="deleteSavedButton" class="danger" type="button" disabled>Delete</button>
                   </div>
@@ -666,6 +728,26 @@
         <div class="controls app-dialog-actions">
           <button id="cancelDeleteSavedButton" type="button">Cancel</button>
           <button id="confirmDeleteSavedButton" type="button" class="danger">Delete</button>
+        </div>
+      </section>
+    </dialog>
+
+    <dialog
+      id="discardSavedPreviewDialog"
+      class="app-dialog"
+      aria-labelledby="discardSavedPreviewDialogTitle"
+      aria-describedby="discardSavedPreviewDialogText"
+    >
+      <section class="app-dialog-card">
+        <p class="field-label">Discard Changes</p>
+        <h2 id="discardSavedPreviewDialogTitle" class="app-dialog-title">Discard tag changes?</h2>
+        <p id="discardSavedPreviewDialogText" class="app-dialog-copy">
+          Your unsaved tag changes will be lost.
+        </p>
+
+        <div class="controls app-dialog-actions">
+          <button id="cancelDiscardSavedPreviewButton" type="button">Keep Editing</button>
+          <button id="confirmDiscardSavedPreviewButton" type="button" class="danger">Discard</button>
         </div>
       </section>
     </dialog>
