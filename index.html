@@ -307,8 +307,23 @@
                   ></textarea>
                 </label>
 
+                <section id="createPreviewPanel" class="create-preview" aria-labelledby="createPreviewLabel">
+                  <div class="create-preview-header">
+                    <div class="create-preview-intro">
+                      <p id="createPreviewLabel" class="field-label">Line Preview</p>
+                      <p id="createPreviewSummary" class="create-preview-summary">
+                        Paste German text to preview the line breaks before generating audio and translations.
+                      </p>
+                    </div>
+                  </div>
+
+                  <p id="createPreviewStatus" class="preload-status create-preview-status" aria-live="polite"></p>
+                  <ol id="createPreviewList" class="create-preview-list"></ol>
+                </section>
+
                 <div class="controls input-actions">
-                  <button id="saveTextButton" class="primary">Generate</button>
+                  <button id="previewLinesButton" type="button">Preview lines</button>
+                  <button id="saveTextButton" class="primary" type="button">Generate</button>
                 </div>
 
                 <p id="sourceStatus" class="preload-status"></p>

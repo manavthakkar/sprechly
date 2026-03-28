@@ -18,6 +18,11 @@ const tagsInput = document.querySelector("#tagsInput");
 const addTagButton = document.querySelector("#addTagButton");
 const promptInput = document.querySelector("#promptInput");
 const textInput = document.querySelector("#textInput");
+const createPreviewPanel = document.querySelector("#createPreviewPanel");
+const createPreviewSummary = document.querySelector("#createPreviewSummary");
+const createPreviewStatus = document.querySelector("#createPreviewStatus");
+const createPreviewList = document.querySelector("#createPreviewList");
+const previewLinesButton = document.querySelector("#previewLinesButton");
 const saveTextButton = document.querySelector("#saveTextButton");
 const showCreateTextButton = document.querySelector("#showCreateTextButton");
 const showLibraryButton = document.querySelector("#showLibraryButton");
@@ -139,11 +144,16 @@ const TEXT_FIT_TOLERANCE_PX = 1;
 const SENTENCE_TEXT_VERTICAL_SAFETY_PX = 2;
 const MIN_PARTIAL_REPEAT_WINDOW_SECONDS = 1;
 const STATS_MIN_YEAR = 2025;
+const PREVIEW_LINES_BUTTON_LABEL = previewLinesButton?.textContent.trim() || "Preview lines";
+const PREVIEW_LINES_BUTTON_LOADING_LABEL = "Previewing";
 const GENERATE_BUTTON_LABEL = saveTextButton.textContent.trim() || "Generate";
 const GENERATE_BUTTON_LOADING_LABEL = "Generating";
 const EMPTY_PRACTICE_SENTENCE = "Select a text from the library or create a new one";
 const EMPTY_PRACTICE_TRANSLATION = "English translation will appear here";
 const EMPTY_PRACTICE_TRANSCRIPT = "Text script will appear here";
+const EMPTY_CREATE_PREVIEW_SUMMARY = "Paste German text to preview the line breaks before generating audio and translations.";
+const CREATE_PREVIEW_QUEUED_MESSAGE = "Updating preview...";
+const CREATE_PREVIEW_DEBOUNCE_MS = 280;
 const THEME_STORAGE_KEY = "sprechly-theme";
 const DEFAULT_THEME = "sky";
 const AVAILABLE_THEMES = new Set(["classic", "dark", "sky"]);
@@ -163,6 +173,7 @@ const VOCAB_BUCKET_LABELS = {
 
 let practiceLayoutFrame = null;
 let savedLibraryLayoutFrame = null;
+let createPreviewDebounceTimer = null;
 let vocabSearchDebounceTimer = null;
 
 function currentCalendarYear() {
@@ -292,6 +303,14 @@ const state = {
   voicePreviewPromise: null,
   voicePreviewRequestId: 0,
   creatingText: false,
+  createPreview: {
+    loading: false,
+    lines: [],
+    lineCount: 0,
+    message: "",
+    stale: false,
+    requestId: 0,
+  },
   setupView: "library",
   createTags: [],
   defaultVoice: voiceSelect.value,
@@ -889,11 +908,115 @@ function setGenerateButtonLoading(loading) {
   saveTextButton.textContent = loading ? GENERATE_BUTTON_LOADING_LABEL : GENERATE_BUTTON_LABEL;
 }
 
+function setPreviewLinesButtonLoading(loading) {
+  if (!(previewLinesButton instanceof HTMLButtonElement)) {
+    return;
+  }
+
+  previewLinesButton.classList.toggle("button-loading", loading);
+  previewLinesButton.setAttribute("aria-busy", loading ? "true" : "false");
+  previewLinesButton.textContent = loading ? PREVIEW_LINES_BUTTON_LOADING_LABEL : PREVIEW_LINES_BUTTON_LABEL;
+}
+
+function createPreviewHasLines() {
+  return Array.isArray(state.createPreview.lines) && state.createPreview.lines.length > 0;
+}
+
+function renderCreatePreview() {
+  if (
+    !(createPreviewPanel instanceof HTMLElement)
+    || !(createPreviewSummary instanceof HTMLElement)
+    || !(createPreviewStatus instanceof HTMLElement)
+    || !(createPreviewList instanceof HTMLOListElement)
+  ) {
+    return;
+  }
+
+  const hasLines = createPreviewHasLines();
+  const lineCount = Math.max(0, Number(state.createPreview.lineCount) || state.createPreview.lines.length);
+  createPreviewPanel.classList.toggle("is-stale", state.createPreview.stale && hasLines);
+  createPreviewSummary.textContent = hasLines
+    ? `${lineCount} ${lineCount === 1 ? "line" : "lines"}`
+    : EMPTY_CREATE_PREVIEW_SUMMARY;
+  createPreviewStatus.textContent = String(state.createPreview.message || "").trim();
+  createPreviewList.replaceChildren();
+
+  if (hasLines) {
+    for (const line of state.createPreview.lines) {
+      const item = document.createElement("li");
+      item.textContent = line;
+      createPreviewList.append(item);
+    }
+  }
+
+  scheduleSavedLibraryLayoutUpdate();
+}
+
+function clearCreatePreviewDebounce() {
+  if (!createPreviewDebounceTimer) {
+    return;
+  }
+
+  window.clearTimeout(createPreviewDebounceTimer);
+  createPreviewDebounceTimer = null;
+}
+
+function resetCreatePreview({ render = true, syncButtons = true } = {}) {
+  clearCreatePreviewDebounce();
+  state.createPreview.requestId += 1;
+  state.createPreview.loading = false;
+  state.createPreview.lines = [];
+  state.createPreview.lineCount = 0;
+  state.createPreview.message = "";
+  state.createPreview.stale = false;
+
+  if (render) {
+    setPreviewLinesButtonLoading(false);
+    renderCreatePreview();
+  }
+  if (syncButtons) {
+    syncCreateButtonState();
+  }
+}
+
+function invalidateCreatePreview() {
+  const text = textInput.value.trim();
+  clearCreatePreviewDebounce();
+  if (!text) {
+    resetCreatePreview();
+    return;
+  }
+
+  const hasExistingLines = createPreviewHasLines();
+  state.createPreview.requestId += 1;
+  state.createPreview.loading = false;
+  state.createPreview.stale = hasExistingLines;
+  state.createPreview.message = CREATE_PREVIEW_QUEUED_MESSAGE;
+  if (!hasExistingLines) {
+    state.createPreview.lines = [];
+    state.createPreview.lineCount = 0;
+  }
+
+  setPreviewLinesButtonLoading(false);
+  renderCreatePreview();
+  syncCreateButtonState();
+  createPreviewDebounceTimer = window.setTimeout(() => {
+    createPreviewDebounceTimer = null;
+    void previewLinesFromText();
+  }, CREATE_PREVIEW_DEBOUNCE_MS);
+}
+
 function createFormIsComplete() {
   return Boolean(titleInput.value.trim() && textInput.value.trim());
 }
 
 function syncCreateButtonState() {
+  if (previewLinesButton instanceof HTMLButtonElement) {
+    previewLinesButton.disabled = state.creatingText
+      || state.createPreview.loading
+      || !textInput.value.trim();
+    setPreviewLinesButtonLoading(state.createPreview.loading);
+  }
   saveTextButton.disabled = state.creatingText
     || !state.serverStatus?.api_key_present
     || !createFormIsComplete();
@@ -912,6 +1035,7 @@ function resetCreateTextComposer() {
   textInput.value = "";
   tagsInput.value = "";
   setCreateTags([]);
+  resetCreatePreview({ render: true, syncButtons: false });
   promptInput.value = state.defaultVoicePrompt;
 
   if (Array.from(voiceSelect.options).some((option) => option.value === state.defaultVoice)) {
@@ -6061,6 +6185,63 @@ async function runLineLoop(index) {
   }
 }
 
+async function previewLinesFromText() {
+  const text = textInput.value.trim();
+  if (!text) {
+    state.createPreview.lines = [];
+    state.createPreview.lineCount = 0;
+    state.createPreview.message = "Paste German text first.";
+    state.createPreview.stale = false;
+    renderCreatePreview();
+    syncCreateButtonState();
+    return;
+  }
+
+  const requestId = state.createPreview.requestId + 1;
+  const preserveExistingLinesOnError = !state.createPreview.stale && createPreviewHasLines();
+  state.createPreview.requestId = requestId;
+  state.createPreview.loading = true;
+  state.createPreview.message = "Checking line breaks...";
+  renderCreatePreview();
+  syncCreateButtonState();
+
+  try {
+    const payload = await fetchJson("/api/library/preview-lines", { text }, "POST");
+    if (requestId !== state.createPreview.requestId) {
+      return;
+    }
+
+    const lines = Array.isArray(payload?.lines)
+      ? payload.lines
+        .map((line) => String(line || "").trim())
+        .filter(Boolean)
+      : [];
+    state.createPreview.lines = lines;
+    state.createPreview.lineCount = Math.max(0, Number(payload?.line_count) || lines.length);
+    state.createPreview.message = "";
+    state.createPreview.stale = false;
+  } catch (error) {
+    if (requestId !== state.createPreview.requestId) {
+      return;
+    }
+
+    if (!preserveExistingLinesOnError) {
+      state.createPreview.lines = [];
+      state.createPreview.lineCount = 0;
+      state.createPreview.stale = false;
+    }
+    state.createPreview.message = error?.message || "Could not preview the line breaks.";
+  } finally {
+    if (requestId !== state.createPreview.requestId) {
+      return;
+    }
+
+    state.createPreview.loading = false;
+    renderCreatePreview();
+    syncCreateButtonState();
+  }
+}
+
 async function createFromText() {
   const title = titleInput.value.trim();
   const text = textInput.value.trim();
@@ -6359,9 +6540,18 @@ if (showLibraryButton instanceof HTMLButtonElement) {
   });
 }
 
+if (previewLinesButton instanceof HTMLButtonElement) {
+  previewLinesButton.addEventListener("click", async () => {
+    clearCreatePreviewDebounce();
+    await previewLinesFromText();
+  });
+}
+
 saveTextButton.addEventListener("click", createFromText);
 titleInput.addEventListener("input", syncCreateButtonState);
-textInput.addEventListener("input", syncCreateButtonState);
+textInput.addEventListener("input", () => {
+  invalidateCreatePreview();
+});
 tagsInput.addEventListener("input", () => {
   syncTagAddButtonState(tagsInput, addTagButton, state.creatingText);
 });
@@ -6875,6 +7065,7 @@ window.addEventListener("beforeunload", () => {
     window.cancelAnimationFrame(savedLibraryLayoutFrame);
     savedLibraryLayoutFrame = null;
   }
+  clearCreatePreviewDebounce();
   stopEverything();
   stopVoicePreview();
   revokeSessionRecordingUrl();
@@ -6897,6 +7088,7 @@ async function init() {
   setPhase("Idle");
   renderContextPanel();
   setCreateTags([]);
+  renderCreatePreview();
   renderSetupView();
   renderSavedLibraryList();
   renderSavedPreview();

@@ -41,6 +41,8 @@ TEXT_MODEL = "gpt-5-nano"
 VOICE_MODEL = "gpt-4o-mini-tts"
 RESPONSES_API_TIMEOUT_SECONDS = 120
 DEFAULT_VOICE_NAME = "alloy"
+TRANSLATION_BATCH_SIZE = 10
+TRANSLATION_MAX_ATTEMPTS = 2
 SUPPORTED_VOICE_OPTIONS = [
     "alloy",
     "ash",
@@ -226,6 +228,17 @@ def split_sentences(text):
         index += 1
 
     return sentences
+
+
+def preview_lines_from_text(text):
+    german_sentences = split_sentences(text)
+    if not german_sentences:
+        raise ValueError("Paste German text first.")
+
+    return {
+        "line_count": len(german_sentences),
+        "lines": german_sentences,
+    }
 
 
 def slugify_title(title):
@@ -2386,21 +2399,82 @@ def translate_sentences(sentences):
 
     system_prompt = (
         "You translate German into natural English for language learners. "
-        "Return JSON only."
+        "Return JSON only. Preserve one output item per input item. "
+        "Do not merge, split, omit, or reorder items."
     )
-    user_prompt = json.dumps(
-        {
-            "task": "Translate each German sentence into natural English. Keep the same order.",
-            "sentences": sentences,
-            "output_format": {"translations": ["English sentence 1", "English sentence 2"]},
-        },
-        ensure_ascii=False,
-    )
-    payload = call_responses_json(system_prompt, user_prompt)
-    translations = payload.get("translations")
-    if not isinstance(translations, list) or len(translations) != len(sentences):
-        raise RuntimeError("Translation response did not match the sentence count.")
-    return [clean_text(item) for item in translations]
+
+    def parse_translation_batch(payload, batch_items):
+        translations = payload.get("translations")
+        if not isinstance(translations, list):
+            return None
+
+        expected_ids = [item["id"] for item in batch_items]
+        translated_by_id = {}
+        for item in translations:
+            if not isinstance(item, dict):
+                return None
+            try:
+                item_id = int(item.get("id"))
+            except (TypeError, ValueError):
+                return None
+            if item_id not in expected_ids or item_id in translated_by_id:
+                return None
+
+            english = clean_text(item.get("english"))
+            if not english:
+                return None
+            translated_by_id[item_id] = english
+
+        if len(translated_by_id) != len(batch_items):
+            return None
+        return [translated_by_id[item_id] for item_id in expected_ids]
+
+    def translate_batch(batch_sentences, start_index):
+        batch_items = [
+            {"id": start_index + offset, "german": sentence}
+            for offset, sentence in enumerate(batch_sentences)
+        ]
+
+        for attempt in range(TRANSLATION_MAX_ATTEMPTS):
+            user_prompt = json.dumps(
+                {
+                    "task": "Translate each German sentence into natural English. Keep the same order.",
+                    "requirements": [
+                        f"Return exactly {len(batch_items)} translations.",
+                        "Include every id exactly once.",
+                        "Keep each translation aligned to the matching German sentence.",
+                    ],
+                    "items": batch_items,
+                    "output_format": {
+                        "translations": [
+                            {"id": batch_items[0]["id"], "english": "English sentence"}
+                        ]
+                    },
+                    "retry_reason": (
+                        "The previous response did not preserve the required item count or ids."
+                        if attempt > 0 else ""
+                    ),
+                },
+                ensure_ascii=False,
+            )
+            payload = call_responses_json(system_prompt, user_prompt)
+            translations = parse_translation_batch(payload, batch_items)
+            if translations is not None:
+                return translations
+
+        if len(batch_items) == 1:
+            raise RuntimeError("Translation response did not match the sentence count.")
+
+        recovered = []
+        for offset, sentence in enumerate(batch_sentences):
+            recovered.extend(translate_batch([sentence], start_index + offset))
+        return recovered
+
+    translated = []
+    for index in range(0, len(sentences), TRANSLATION_BATCH_SIZE):
+        batch = sentences[index:index + TRANSLATION_BATCH_SIZE]
+        translated.extend(translate_batch(batch, index + 1))
+    return translated
 
 
 def build_lines_with_staged_audio(
@@ -2491,9 +2565,7 @@ def create_item_from_text(
     instructions=None,
     tags=None,
 ):
-    german_sentences = split_sentences(text)
-    if not german_sentences:
-        raise RuntimeError("Paste some German text first.")
+    german_sentences = preview_lines_from_text(text)["lines"]
 
     english_sentences = translate_sentences(german_sentences)
     requested_title = derive_title(title, german_sentences)
@@ -2657,6 +2729,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/stats/log":
             self.handle_stats_log_request()
             return
+        if self.path == "/api/library/preview-lines":
+            self.handle_library_preview_lines_request()
+            return
         if self.path == "/api/library/from-text":
             self.handle_text_create_request()
             return
@@ -2779,6 +2854,20 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             },
         )
 
+    def handle_library_preview_lines_request(self):
+        payload, parse_error = self.read_json_body()
+        if parse_error:
+            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+            return
+
+        try:
+            preview = preview_lines_from_text(str(payload.get("text") or ""))
+        except ValueError as exc:
+            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        self.respond_json(HTTPStatus.OK, preview)
+
     def handle_text_create_request(self):
         payload, parse_error = self.read_json_body()
         if parse_error:
@@ -2801,6 +2890,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
                     key in payload for key in ("tags", "topics", "format_label", "format_key", "type")
                 ) else None,
             )
+        except ValueError as exc:
+            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
         except RuntimeError as exc:
             self.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
             return

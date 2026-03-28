@@ -881,9 +881,74 @@ textarea {
   min-height: 220px;
 }
 
+.create-preview {
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface-strong);
+  display: grid;
+  gap: 14px;
+}
+
+.create-preview.is-stale {
+  border-style: dashed;
+}
+
+.create-preview-header,
+.create-preview-intro {
+  display: grid;
+  gap: 6px;
+}
+
+.create-preview-intro p,
+.create-preview-summary,
+.create-preview-list {
+  margin: 0;
+}
+
+.create-preview-summary {
+  color: var(--muted);
+  font-size: 0.96rem;
+  line-height: 1.5;
+}
+
+.create-preview-status {
+  min-height: 0;
+  margin-top: 0;
+}
+
+.create-preview-status:empty {
+  display: none;
+}
+
+.create-preview-list {
+  display: grid;
+  gap: 10px;
+  padding-left: 1.4rem;
+  color: var(--text);
+  line-height: 1.6;
+}
+
+.create-preview-list:empty {
+  display: none;
+}
+
+.create-preview-list li {
+  padding-left: 4px;
+  overflow-wrap: anywhere;
+}
+
+.create-preview.is-stale .create-preview-list {
+  opacity: 0.72;
+}
+
 .saved-create-layout .input-actions {
   margin-top: 0;
   justify-content: center;
+}
+
+.saved-create-layout .input-actions button {
+  min-width: 160px;
 }
 
 .saved-create-layout .preload-status {
@@ -3015,6 +3080,10 @@ button.button-loading::before {
 
   .saved-library-toolbar-action button,
   .saved-create-header button {
+    width: 100%;
+  }
+
+  .saved-create-layout .input-actions button {
     width: 100%;
   }
 
