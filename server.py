@@ -2404,7 +2404,12 @@ def translate_sentences(sentences):
     )
 
     def parse_translation_batch(payload, batch_items):
-        translations = payload.get("translations")
+        if isinstance(payload, list):
+            translations = payload
+        elif isinstance(payload, dict):
+            translations = payload.get("translations")
+        else:
+            return None
         if not isinstance(translations, list):
             return None
 
