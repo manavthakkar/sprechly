@@ -69,6 +69,7 @@ SPEECH_FORMAT = "mp3"
 SENTENCE_SPLIT_RE = re.compile(
     r"(?:(?<=[!?…])|(?<=[!?…][\"'\)\]»”“’])|(?<!\d\.)(?<=\.)|(?<!\d\.)(?<=\.[\"'\)\]»”“’]))\s+|\n+"
 )
+SPEAKER_PREFIX_RE = re.compile(r"^\s*([^:\n：]+?)\s*[:：]\s*(.*)$")
 ORDERED_LIST_ITEM_RE = re.compile(r"^(\d+)([.)])\s+(.*\S.*)$")
 ORDERED_LIST_INTRO_ITEM_RE = re.compile(r"^(.*?:)\s+(\d+[.)]\s+.+)$")
 INLINE_WHITESPACE_RE = re.compile(r"[^\S\n]+")
@@ -237,8 +238,81 @@ def preview_lines_from_text(text):
 
     return {
         "line_count": len(german_sentences),
-        "lines": german_sentences,
+        "lines": [{"text": sentence} for sentence in german_sentences],
     }
+
+
+def normalize_speaker_slot(value):
+    try:
+        candidate = int(value)
+    except (TypeError, ValueError):
+        return None
+    return candidate if candidate in {0, 1} else None
+
+
+def parse_conversation_turns(text):
+    cleaned = clean_multiline_text(text)
+    if not cleaned:
+        raise ValueError("Paste German text first.")
+
+    turns = []
+    speaker_slots = {}
+    speaker_order = []
+
+    for line_number, raw_line in enumerate(cleaned.split("\n"), start=1):
+        candidate = raw_line.strip()
+        if not candidate:
+            continue
+
+        match = SPEAKER_PREFIX_RE.fullmatch(raw_line)
+        if not match:
+            raise ValueError(f"Conversation line {line_number} must use 'Speaker: text'.")
+
+        speaker_label = clean_text(match.group(1))
+        utterance = clean_text(match.group(2))
+        if not utterance:
+            raise ValueError(f"Conversation line {line_number} needs text after the speaker name.")
+
+        speaker_key = speaker_label.casefold()
+        if speaker_key not in speaker_slots:
+            if len(speaker_slots) >= 2:
+                raise ValueError("Conversation mode supports exactly 2 speakers.")
+            speaker_slots[speaker_key] = len(speaker_slots)
+            speaker_order.append(speaker_label)
+
+        turns.append(
+            {
+                "german": utterance,
+                "speaker_slot": speaker_slots[speaker_key],
+            }
+        )
+
+    if not turns:
+        raise ValueError("Paste German text first.")
+    if len(speaker_slots) < 2:
+        raise ValueError("Conversation mode needs exactly 2 speakers.")
+
+    return {
+        "turns": turns,
+        "speakers": speaker_order,
+    }
+
+
+def preview_line_items_from_text(text, conversation_enabled=False):
+    if coerce_bool_default(conversation_enabled, False):
+        parsed = parse_conversation_turns(text)
+        return {
+            "line_count": len(parsed["turns"]),
+            "lines": [
+                {
+                    "text": turn["german"],
+                    "speaker_slot": turn["speaker_slot"],
+                    "speaker_name": parsed["speakers"][turn["speaker_slot"]],
+                }
+                for turn in parsed["turns"]
+            ],
+        }
+    return preview_lines_from_text(text)
 
 
 def slugify_title(title):
@@ -462,6 +536,43 @@ def merge_library_tags(tags=None, topics=None, format_label="", format_key="", l
     return normalize_library_tags(merged)
 
 
+def normalize_secondary_voice_name(secondary_voice, primary_voice=None):
+    selected_primary = normalize_voice_name(primary_voice)
+    candidate = clean_text(secondary_voice).lower()
+    if candidate in SUPPORTED_VOICE_OPTIONS and candidate != selected_primary:
+        return candidate
+    for option in SUPPORTED_VOICE_OPTIONS:
+        if option != selected_primary:
+            return option
+    return selected_primary
+
+
+def normalize_saved_item_lines(lines, default_voice=None):
+    normalized_lines = []
+    for index, line in enumerate(lines or [], start=1):
+        if not isinstance(line, dict):
+            continue
+
+        normalized_line = {
+            "id": coerce_non_negative_int_default(line.get("id"), index),
+            "german": clean_text(line.get("german")),
+            "english": clean_text(line.get("english")),
+            "audio_url": clean_text(line.get("audio_url")),
+            "voice": normalize_voice_name(line.get("voice") or default_voice),
+        }
+        speaker_slot = normalize_speaker_slot(line.get("speaker_slot"))
+        if speaker_slot is not None:
+            normalized_line["speaker_slot"] = speaker_slot
+        speaker_name = clean_text(line.get("speaker_name"))
+        if speaker_name:
+            normalized_line["speaker_name"] = speaker_name
+        staged_audio_path = str(line.get("staged_audio_path") or "").strip()
+        if staged_audio_path:
+            normalized_line["staged_audio_path"] = staged_audio_path
+        normalized_lines.append(normalized_line)
+    return normalized_lines
+
+
 def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
     raw = payload if isinstance(payload, dict) else {}
     lines = raw.get("lines")
@@ -473,13 +584,23 @@ def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
     source_type = clean_text(raw.get("source_type")) or "manual"
     created_at = clean_text(raw.get("created_at")) or utc_now_iso()
     updated_at = clean_text(raw.get("updated_at")) or created_at
+    primary_voice = normalize_voice_name(raw.get("voice") or DEFAULT_VOICE_NAME)
+    conversation_enabled = coerce_bool_default(raw.get("conversation_enabled"), False)
     content = clean_multiline_text(raw.get("content"))
     if not content and lines:
-        content = "\n".join(
-            clean_text(line.get("german"))
-            for line in lines
-            if isinstance(line, dict) and clean_text(line.get("german"))
-        )
+        fallback_lines = []
+        for line in lines:
+            if not isinstance(line, dict):
+                continue
+            german = clean_text(line.get("german"))
+            if not german:
+                continue
+            speaker_name = clean_text(line.get("speaker_name"))
+            if conversation_enabled and speaker_name:
+                fallback_lines.append(f"{speaker_name}: {german}")
+            else:
+                fallback_lines.append(german)
+        content = "\n".join(fallback_lines)
 
     return {
         "slug": slug,
@@ -504,7 +625,10 @@ def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
             source=raw.get("source"),
         ),
         "favorite": coerce_bool_default(raw.get("favorite"), False),
-        "voice": normalize_voice_name(raw.get("voice") or DEFAULT_VOICE_NAME),
+        "voice": primary_voice,
+        "secondary_voice": normalize_secondary_voice_name(raw.get("secondary_voice"), primary_voice)
+        if conversation_enabled else "",
+        "conversation_enabled": conversation_enabled,
         "prompt": resolve_voice_instructions(raw.get("prompt")),
         "created_at": created_at,
         "updated_at": updated_at,
@@ -512,7 +636,7 @@ def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
         "practice_count": coerce_non_negative_int_default(raw.get("practice_count"), 0),
         "line_count": coerce_non_negative_int_default(raw.get("line_count"), len(lines) if lines else 0),
         "content": content,
-        "lines": lines,
+        "lines": normalize_saved_item_lines(lines, default_voice=primary_voice),
     }
 
 
@@ -539,7 +663,7 @@ def audio_storage_path_from_url(audio_url):
     return None
 
 
-def localize_saved_item_lines(slug, lines, voice=None, instructions=None):
+def localize_saved_item_lines(slug, lines, default_voice=None, instructions=None):
     localized_lines = []
     keep_filenames = set()
     audio_dir = saved_item_audio_dir(slug)
@@ -555,10 +679,12 @@ def localize_saved_item_lines(slug, lines, voice=None, instructions=None):
         source_path = Path(staged_audio_path) if staged_audio_path else audio_storage_path_from_url(localized.get("audio_url"))
         expected_cache_path = None
         german = clean_text(localized.get("german"))
+        selected_voice = normalize_voice_name(localized.get("voice") or default_voice)
+        localized["voice"] = selected_voice
         if german:
             expected_cache_path = SPEECH_CACHE_DIR / speech_cache_filename(
                 german,
-                voice=voice,
+                voice=selected_voice,
                 instructions=instructions,
             )
 
@@ -601,7 +727,7 @@ def write_saved_item(item):
     normalized["lines"] = localize_saved_item_lines(
         normalized["slug"],
         normalized.get("lines"),
-        voice=normalized.get("voice"),
+        default_voice=normalized.get("voice"),
         instructions=normalized.get("prompt"),
     )
     normalized["line_count"] = len(normalized["lines"])
@@ -2483,29 +2609,39 @@ def translate_sentences(sentences):
 
 
 def build_lines_with_staged_audio(
-    german_sentences,
-    english_sentences,
+    line_blueprints,
     slug,
     staging_audio_dir,
-    voice=None,
     instructions=None,
 ):
     lines = []
     staging_audio_dir.mkdir(parents=True, exist_ok=True)
 
-    for index, (german, english) in enumerate(zip(german_sentences, english_sentences), start=1):
+    for index, blueprint in enumerate(line_blueprints, start=1):
+        if not isinstance(blueprint, dict):
+            continue
+
+        german = clean_text(blueprint.get("german"))
+        english = clean_text(blueprint.get("english"))
+        selected_voice = normalize_voice_name(blueprint.get("voice"))
         filename = saved_item_audio_filename(index)
         staged_audio_path = staging_audio_dir / filename
-        staged_audio_path.write_bytes(request_tts_audio(german, voice=voice, instructions=instructions))
-        lines.append(
-            {
-                "id": index,
-                "german": clean_text(german),
-                "english": clean_text(english),
-                "audio_url": saved_item_audio_url(slug, filename),
-                "staged_audio_path": str(staged_audio_path),
-            }
-        )
+        staged_audio_path.write_bytes(request_tts_audio(german, voice=selected_voice, instructions=instructions))
+        line = {
+            "id": index,
+            "german": german,
+            "english": english,
+            "voice": selected_voice,
+            "audio_url": saved_item_audio_url(slug, filename),
+            "staged_audio_path": str(staged_audio_path),
+        }
+        speaker_slot = normalize_speaker_slot(blueprint.get("speaker_slot"))
+        if speaker_slot is not None:
+            line["speaker_slot"] = speaker_slot
+        speaker_name = clean_text(blueprint.get("speaker_name"))
+        if speaker_name:
+            line["speaker_name"] = speaker_name
+        lines.append(line)
     return lines
 
 
@@ -2518,11 +2654,51 @@ def derive_title(title, sentences):
     return " ".join(words[:6]) or "German Practice"
 
 
+def build_line_blueprints_from_text(text, voice, secondary_voice=None, conversation_enabled=False):
+    selected_voice = normalize_voice_name(voice)
+    if coerce_bool_default(conversation_enabled, False):
+        parsed = parse_conversation_turns(text)
+        selected_secondary_voice = normalize_secondary_voice_name(secondary_voice, selected_voice)
+        if selected_voice == selected_secondary_voice:
+            raise ValueError("Choose two different voices for conversation mode.")
+
+        line_blueprints = []
+        for turn in parsed["turns"]:
+            speaker_slot = normalize_speaker_slot(turn.get("speaker_slot")) or 0
+            line_blueprints.append(
+                {
+                    "german": turn["german"],
+                    "voice": selected_voice if speaker_slot == 0 else selected_secondary_voice,
+                    "speaker_slot": speaker_slot,
+                    "speaker_name": parsed["speakers"][speaker_slot],
+                }
+            )
+        return {
+            "line_blueprints": line_blueprints,
+            "content": clean_multiline_text(text),
+            "secondary_voice": selected_secondary_voice,
+            "conversation_enabled": True,
+        }
+
+    german_sentences = split_sentences(text)
+    if not german_sentences:
+        raise ValueError("Paste German text first.")
+
+    return {
+        "line_blueprints": [{"german": sentence, "voice": selected_voice} for sentence in german_sentences],
+        "content": text,
+        "secondary_voice": "",
+        "conversation_enabled": False,
+    }
+
+
 def save_practice_item(
     title,
     lines,
     source_type,
     voice,
+    secondary_voice=None,
+    conversation_enabled=False,
     instructions=None,
     tags=None,
     content=None,
@@ -2540,6 +2716,9 @@ def save_practice_item(
         "tags": normalize_library_tags(tags),
         "favorite": False,
         "voice": normalize_voice_name(voice),
+        "secondary_voice": normalize_secondary_voice_name(secondary_voice, voice)
+        if coerce_bool_default(conversation_enabled, False) else "",
+        "conversation_enabled": coerce_bool_default(conversation_enabled, False),
         "prompt": resolved_instructions,
         "created_at": now,
         "updated_at": now,
@@ -2567,23 +2746,32 @@ def create_item_from_text(
     title,
     text,
     voice,
+    secondary_voice=None,
+    conversation_enabled=False,
     instructions=None,
     tags=None,
 ):
-    german_sentences = preview_lines_from_text(text)["lines"]
-
+    selected_voice = normalize_voice_name(voice)
+    resolved_input = build_line_blueprints_from_text(
+        text,
+        selected_voice,
+        secondary_voice=secondary_voice,
+        conversation_enabled=conversation_enabled,
+    )
+    line_blueprints = resolved_input["line_blueprints"]
+    german_sentences = [line["german"] for line in line_blueprints]
     english_sentences = translate_sentences(german_sentences)
+    for blueprint, english in zip(line_blueprints, english_sentences):
+        blueprint["english"] = english
+
     requested_title = derive_title(title, german_sentences)
     resolved_title, slug = allocate_saved_item_identity(requested_title)
-    selected_voice = normalize_voice_name(voice)
     resolved_instructions = resolve_voice_instructions(instructions)
     with tempfile.TemporaryDirectory(prefix=f"sprechly-{slug}-", dir=str(CACHE_DIR)) as staging_dir:
         lines = build_lines_with_staged_audio(
-            german_sentences,
-            english_sentences,
+            line_blueprints,
             slug,
             Path(staging_dir) / "audio",
-            voice=selected_voice,
             instructions=resolved_instructions,
         )
         return save_practice_item(
@@ -2591,9 +2779,11 @@ def create_item_from_text(
             lines,
             "manual",
             voice=selected_voice,
+            secondary_voice=resolved_input["secondary_voice"],
+            conversation_enabled=resolved_input["conversation_enabled"],
             instructions=resolved_instructions,
             tags=tags,
-            content=text,
+            content=resolved_input["content"],
         )
 
 
@@ -2866,7 +3056,10 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return
 
         try:
-            preview = preview_lines_from_text(str(payload.get("text") or ""))
+            preview = preview_line_items_from_text(
+                str(payload.get("text") or ""),
+                conversation_enabled=payload.get("conversation_enabled"),
+            )
         except ValueError as exc:
             self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
@@ -2884,6 +3077,8 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
                 title=str(payload.get("title") or ""),
                 text=str(payload.get("text") or ""),
                 voice=str(payload.get("voice") or DEFAULT_VOICE_NAME),
+                secondary_voice=str(payload.get("secondary_voice") or ""),
+                conversation_enabled=payload.get("conversation_enabled"),
                 instructions=str(payload.get("prompt") or ""),
                 tags=merge_library_tags(
                     tags=payload.get("tags"),

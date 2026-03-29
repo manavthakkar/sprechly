@@ -11,6 +11,11 @@ const statsTabPanel = document.querySelector("#statsTabPanel");
 const practicePanel = document.querySelector(".practice-panel");
 const practiceLayout = document.querySelector(".practice-layout");
 const voiceSelect = document.querySelector("#voiceSelect");
+const conversationToggle = document.querySelector("#conversationToggle");
+const conversationDetails = document.querySelector("#conversationDetails");
+const secondaryVoiceField = document.querySelector("#secondaryVoiceField");
+const secondaryVoiceSelect = document.querySelector("#secondaryVoiceSelect");
+const conversationHelpText = document.querySelector("#conversationHelpText");
 const tagsList = document.querySelector("#tagsList");
 const tagSuggestionSelect = document.querySelector("#tagSuggestionSelect");
 const addSuggestedTagButton = document.querySelector("#addSuggestedTagButton");
@@ -143,6 +148,10 @@ const MIN_SENTENCE_FONT_SIZE_PX = 16;
 const TEXT_FIT_TOLERANCE_PX = 1;
 const SENTENCE_TEXT_VERTICAL_SAFETY_PX = 2;
 const MIN_PARTIAL_REPEAT_WINDOW_SECONDS = 1;
+const MIN_REPEAT_WINDOW_SECONDS = 2;
+const MAX_REPEAT_WINDOW_SECONDS = 24;
+const REPEAT_WINDOW_WORD_SECONDS = 0.85;
+const REPEAT_WINDOW_AUDIO_BUFFER_SECONDS = 1;
 const STATS_MIN_YEAR = 2025;
 const PREVIEW_LINES_BUTTON_LABEL = previewLinesButton?.textContent.trim() || "Preview lines";
 const PREVIEW_LINES_BUTTON_LOADING_LABEL = "Previewing";
@@ -152,6 +161,7 @@ const EMPTY_PRACTICE_SENTENCE = "Select a text from the library or create a new 
 const EMPTY_PRACTICE_TRANSLATION = "English translation will appear here";
 const EMPTY_PRACTICE_TRANSCRIPT = "Text script will appear here";
 const EMPTY_CREATE_PREVIEW_SUMMARY = "Paste German text to preview the line breaks before generating audio and translations.";
+const EMPTY_CREATE_PREVIEW_CONVERSATION_SUMMARY = "Paste dialogue with one speaker-prefixed turn per line to preview alternating voices.";
 const CREATE_PREVIEW_QUEUED_MESSAGE = "Updating preview...";
 const CREATE_PREVIEW_DEBOUNCE_MS = 280;
 const THEME_STORAGE_KEY = "sprechly-theme";
@@ -314,6 +324,7 @@ const state = {
   setupView: "library",
   createTags: [],
   defaultVoice: voiceSelect.value,
+  defaultSecondaryVoice: secondaryVoiceSelect?.value || "",
   defaultVoicePrompt: promptInput.value.trim(),
   savedPreview: {
     item: null,
@@ -922,6 +933,120 @@ function createPreviewHasLines() {
   return Array.isArray(state.createPreview.lines) && state.createPreview.lines.length > 0;
 }
 
+function conversationModeEnabled() {
+  return conversationToggle instanceof HTMLInputElement && conversationToggle.checked;
+}
+
+function createPreviewEmptySummaryText() {
+  return conversationModeEnabled()
+    ? EMPTY_CREATE_PREVIEW_CONVERSATION_SUMMARY
+    : EMPTY_CREATE_PREVIEW_SUMMARY;
+}
+
+function normalizeCreatePreviewLines(lines) {
+  if (!Array.isArray(lines)) {
+    return [];
+  }
+
+  return lines
+    .map((line) => {
+      if (line && typeof line === "object" && !Array.isArray(line)) {
+        const text = String(line.text ?? line.german ?? "").trim();
+        if (!text) {
+          return null;
+        }
+        const speakerSlot = Number(line.speaker_slot);
+        return {
+          text,
+          speakerSlot: speakerSlot === 0 || speakerSlot === 1 ? speakerSlot : null,
+          speakerName: String(line.speaker_name || "").trim(),
+        };
+      }
+
+      const text = String(line || "").trim();
+      if (!text) {
+        return null;
+      }
+      return { text, speakerSlot: null, speakerName: "" };
+    })
+    .filter(Boolean);
+}
+
+function createPreviewBadgeLabel(speakerSlot, speakerName = "") {
+  const normalizedSpeakerName = String(speakerName || "").trim();
+  if (normalizedSpeakerName) {
+    return normalizedSpeakerName;
+  }
+  return speakerSlot === 1 ? "Voice 2" : "Voice 1";
+}
+
+function availableVoiceOptions(source = secondaryVoiceSelect) {
+  if (Array.isArray(source)) {
+    return source
+      .map((option) => String(option || "").trim())
+      .filter(Boolean);
+  }
+  if (!(source instanceof HTMLSelectElement)) {
+    return [];
+  }
+  return Array.from(source.options)
+    .map((option) => String(option.value || "").trim())
+    .filter(Boolean);
+}
+
+function firstAlternativeVoice(primaryVoice, preferredVoice = "", optionsSource = secondaryVoiceSelect) {
+  const options = availableVoiceOptions(optionsSource);
+  if (!options.length) {
+    return "";
+  }
+  if (preferredVoice && preferredVoice !== primaryVoice && options.includes(preferredVoice)) {
+    return preferredVoice;
+  }
+  return options.find((voice) => voice !== primaryVoice) || options[0];
+}
+
+function syncConversationCreateState() {
+  const enabled = conversationModeEnabled();
+
+  if (conversationDetails instanceof HTMLElement) {
+    conversationDetails.hidden = !enabled;
+  }
+  if (secondaryVoiceField instanceof HTMLElement) {
+    secondaryVoiceField.hidden = false;
+  }
+  if (conversationHelpText instanceof HTMLElement) {
+    conversationHelpText.hidden = false;
+  }
+  if (secondaryVoiceSelect instanceof HTMLSelectElement) {
+    const nextSecondaryVoice = firstAlternativeVoice(
+      voiceSelect.value,
+      secondaryVoiceSelect.value || state.defaultSecondaryVoice,
+      secondaryVoiceSelect,
+    );
+    if (nextSecondaryVoice) {
+      secondaryVoiceSelect.value = nextSecondaryVoice;
+    }
+    secondaryVoiceSelect.disabled = !enabled || availableVoiceOptions(secondaryVoiceSelect).length <= 1;
+  }
+}
+
+function populateVoiceOptions(selectElement, voices, selectedVoice = "") {
+  if (!(selectElement instanceof HTMLSelectElement)) {
+    return;
+  }
+
+  const voiceOptions = Array.isArray(voices) ? voices : [];
+  const resolvedSelection = voiceOptions.includes(selectedVoice) ? selectedVoice : (voiceOptions[0] || "");
+  selectElement.innerHTML = "";
+  for (const voice of voiceOptions) {
+    const option = document.createElement("option");
+    option.value = voice;
+    option.textContent = voice.charAt(0).toUpperCase() + voice.slice(1);
+    option.selected = voice === resolvedSelection;
+    selectElement.append(option);
+  }
+}
+
 function renderCreatePreview() {
   if (
     !(createPreviewPanel instanceof HTMLElement)
@@ -936,15 +1061,36 @@ function renderCreatePreview() {
   const lineCount = Math.max(0, Number(state.createPreview.lineCount) || state.createPreview.lines.length);
   createPreviewPanel.classList.toggle("is-stale", state.createPreview.stale && hasLines);
   createPreviewSummary.textContent = hasLines
-    ? `${lineCount} ${lineCount === 1 ? "line" : "lines"}`
-    : EMPTY_CREATE_PREVIEW_SUMMARY;
+    ? (conversationModeEnabled()
+      ? `${lineCount} ${lineCount === 1 ? "turn" : "turns"} • alternating voices`
+      : `${lineCount} ${lineCount === 1 ? "line" : "lines"}`)
+    : createPreviewEmptySummaryText();
   createPreviewStatus.textContent = String(state.createPreview.message || "").trim();
   createPreviewList.replaceChildren();
 
   if (hasLines) {
     for (const line of state.createPreview.lines) {
       const item = document.createElement("li");
-      item.textContent = line;
+      if (conversationModeEnabled() && (line?.speakerSlot === 0 || line?.speakerSlot === 1)) {
+        const wrapper = document.createElement("div");
+        wrapper.className = "create-preview-line";
+
+        const badge = document.createElement("span");
+        badge.className = "create-preview-line-badge";
+        if (line.speakerName) {
+          badge.classList.add("create-preview-line-badge-name");
+        }
+        badge.textContent = createPreviewBadgeLabel(line.speakerSlot, line.speakerName);
+
+        const text = document.createElement("span");
+        text.className = "create-preview-line-text";
+        text.textContent = line.text;
+
+        wrapper.append(badge, text);
+        item.append(wrapper);
+      } else {
+        item.textContent = line?.text || "";
+      }
       createPreviewList.append(item);
     }
   }
@@ -1037,13 +1183,27 @@ function resetCreateTextComposer() {
   setCreateTags([]);
   resetCreatePreview({ render: true, syncButtons: false });
   promptInput.value = state.defaultVoicePrompt;
+  if (conversationToggle instanceof HTMLInputElement) {
+    conversationToggle.checked = false;
+  }
 
   if (Array.from(voiceSelect.options).some((option) => option.value === state.defaultVoice)) {
     voiceSelect.value = state.defaultVoice;
   } else if (voiceSelect.options.length) {
     voiceSelect.selectedIndex = 0;
   }
+  if (secondaryVoiceSelect instanceof HTMLSelectElement) {
+    const nextSecondaryVoice = firstAlternativeVoice(
+      voiceSelect.value,
+      state.defaultSecondaryVoice,
+      secondaryVoiceSelect,
+    );
+    if (nextSecondaryVoice) {
+      secondaryVoiceSelect.value = nextSecondaryVoice;
+    }
+  }
 
+  syncConversationCreateState();
   setSourceStatus("");
   syncCreateButtonState();
 }
@@ -1354,6 +1514,10 @@ function normalizeSavedLibraryItem(item, { catalog = null } = {}) {
     created_at: String(item?.created_at || "").trim(),
     last_practiced_at: String(item?.last_practiced_at || "").trim(),
     practice_count: Math.max(0, Number(item?.practice_count) || 0),
+    voice: String(item?.voice || "").trim(),
+    secondary_voice: String(item?.secondary_voice || "").trim(),
+    conversation_enabled: Boolean(item?.conversation_enabled),
+    prompt: String(item?.prompt || "").trim(),
     content: String(item?.content || ""),
     lines: Array.isArray(item?.lines) ? item.lines : [],
   };
@@ -5812,12 +5976,31 @@ async function endCurrentSession() {
   await finalizeSessionRecording();
 }
 
+function currentPlaybackDurationSeconds(playbackRate = Number(rateInput.value) || 1) {
+  const audioDuration = Number(state.audio.duration);
+  if (!Number.isFinite(audioDuration) || audioDuration <= 0) {
+    return 0;
+  }
+  return audioDuration / (playbackRate > 0 ? playbackRate : 1);
+}
+
 function repeatSecondsForLine(line) {
   const words = line.german.split(/\s+/).filter(Boolean).length;
   const playbackRate = Number(rateInput.value) || 1;
-  const allowance = Number(pauseInput.value);
-  const baseline = Math.max(2, Math.ceil((words * 0.85) / playbackRate));
-  return Math.max(2, Math.min(14, Math.round(baseline * allowance)));
+  const allowance = Number(pauseInput.value) || 1;
+  const playbackDurationSeconds = currentPlaybackDurationSeconds(playbackRate);
+  const wordEstimateSeconds = Math.max(
+    MIN_REPEAT_WINDOW_SECONDS,
+    Math.ceil((words * REPEAT_WINDOW_WORD_SECONDS) / playbackRate),
+  );
+  const audioBasedSeconds = playbackDurationSeconds > 0
+    ? Math.ceil(playbackDurationSeconds + REPEAT_WINDOW_AUDIO_BUFFER_SECONDS)
+    : 0;
+  const baselineSeconds = Math.max(wordEstimateSeconds, audioBasedSeconds);
+  return Math.max(
+    MIN_REPEAT_WINDOW_SECONDS,
+    Math.min(MAX_REPEAT_WINDOW_SECONDS, Math.round(baselineSeconds * allowance)),
+  );
 }
 
 async function runRepeatWindowForLine(index, line, loopId, phaseText, { recordTurn = true } = {}) {
@@ -6187,6 +6370,7 @@ async function runLineLoop(index) {
 
 async function previewLinesFromText() {
   const text = textInput.value.trim();
+  const conversationEnabled = conversationModeEnabled();
   if (!text) {
     state.createPreview.lines = [];
     state.createPreview.lineCount = 0;
@@ -6201,21 +6385,20 @@ async function previewLinesFromText() {
   const preserveExistingLinesOnError = !state.createPreview.stale && createPreviewHasLines();
   state.createPreview.requestId = requestId;
   state.createPreview.loading = true;
-  state.createPreview.message = "Checking line breaks...";
+  state.createPreview.message = conversationEnabled ? "Checking dialogue turns..." : "Checking line breaks...";
   renderCreatePreview();
   syncCreateButtonState();
 
   try {
-    const payload = await fetchJson("/api/library/preview-lines", { text }, "POST");
+    const payload = await fetchJson("/api/library/preview-lines", {
+      text,
+      conversation_enabled: conversationEnabled,
+    }, "POST");
     if (requestId !== state.createPreview.requestId) {
       return;
     }
 
-    const lines = Array.isArray(payload?.lines)
-      ? payload.lines
-        .map((line) => String(line || "").trim())
-        .filter(Boolean)
-      : [];
+    const lines = normalizeCreatePreviewLines(payload?.lines);
     state.createPreview.lines = lines;
     state.createPreview.lineCount = Math.max(0, Number(payload?.line_count) || lines.length);
     state.createPreview.message = "";
@@ -6245,6 +6428,7 @@ async function previewLinesFromText() {
 async function createFromText() {
   const title = titleInput.value.trim();
   const text = textInput.value.trim();
+  const conversationEnabled = conversationModeEnabled();
   if (!title) {
     setSourceStatus("Add a title first.");
     return;
@@ -6271,6 +6455,10 @@ async function createFromText() {
       voice: voiceSelect.value,
       prompt: promptInput.value.trim(),
     };
+    if (conversationEnabled && secondaryVoiceSelect instanceof HTMLSelectElement) {
+      payload.conversation_enabled = true;
+      payload.secondary_voice = secondaryVoiceSelect.value;
+    }
     if (requestedTags.length) {
       payload.tags = requestedTags;
     }
@@ -6371,18 +6559,24 @@ async function loadServerStatus() {
       promptInput.value = state.defaultVoicePrompt;
     }
     if (Array.isArray(payload.voice_options) && payload.voice_options.length) {
-      voiceSelect.innerHTML = "";
-      for (const voice of payload.voice_options) {
-        const option = document.createElement("option");
-        option.value = voice;
-        option.textContent = voice.charAt(0).toUpperCase() + voice.slice(1);
-        if (voice === payload.default_voice) {
-          option.selected = true;
-        }
-        voiceSelect.append(option);
-      }
+      const previousVoice = voiceSelect.value;
+      const previousSecondaryVoice = secondaryVoiceSelect?.value || "";
+      const nextPrimaryVoice = payload.voice_options.includes(previousVoice) ? previousVoice : payload.default_voice;
+      populateVoiceOptions(voiceSelect, payload.voice_options, nextPrimaryVoice);
+      const nextSecondaryVoice = firstAlternativeVoice(
+        voiceSelect.value,
+        previousSecondaryVoice || state.defaultSecondaryVoice || payload.default_voice,
+        payload.voice_options,
+      );
+      populateVoiceOptions(secondaryVoiceSelect, payload.voice_options, nextSecondaryVoice);
     }
     state.defaultVoice = voiceSelect.value || state.defaultVoice;
+    state.defaultSecondaryVoice = firstAlternativeVoice(
+      state.defaultVoice,
+      secondaryVoiceSelect?.value || state.defaultSecondaryVoice,
+      secondaryVoiceSelect,
+    );
+    syncConversationCreateState();
     if (payload.warning) {
       setSourceStatus(payload.warning);
     } else {
@@ -6552,6 +6746,16 @@ titleInput.addEventListener("input", syncCreateButtonState);
 textInput.addEventListener("input", () => {
   invalidateCreatePreview();
 });
+if (conversationToggle instanceof HTMLInputElement) {
+  conversationToggle.addEventListener("input", () => {
+    syncConversationCreateState();
+    invalidateCreatePreview();
+  });
+  conversationToggle.addEventListener("change", () => {
+    syncConversationCreateState();
+    invalidateCreatePreview();
+  });
+}
 tagsInput.addEventListener("input", () => {
   syncTagAddButtonState(tagsInput, addTagButton, state.creatingText);
 });
@@ -6809,8 +7013,15 @@ if (statsNextMonthButton instanceof HTMLButtonElement) {
   });
 }
 voiceSelect.addEventListener("change", async () => {
+  syncConversationCreateState();
   await playVoicePreview(voiceSelect.value);
 });
+if (secondaryVoiceSelect instanceof HTMLSelectElement) {
+  secondaryVoiceSelect.addEventListener("change", async () => {
+    syncConversationCreateState();
+    await playVoicePreview(secondaryVoiceSelect.value);
+  });
+}
 
 previousButton.addEventListener("click", handlePreviousAction);
 
@@ -7088,6 +7299,7 @@ async function init() {
   setPhase("Idle");
   renderContextPanel();
   setCreateTags([]);
+  syncConversationCreateState();
   renderCreatePreview();
   renderSetupView();
   renderSavedLibraryList();
@@ -7113,6 +7325,15 @@ async function init() {
   await refreshStatsSummary({ silent: true });
   syncCreateButtonState();
   scheduleSavedLibraryLayoutUpdate();
+  window.setTimeout(() => {
+    syncConversationCreateState();
+    renderCreatePreview();
+  }, 0);
 }
+
+window.addEventListener("pageshow", () => {
+  syncConversationCreateState();
+  renderCreatePreview();
+});
 
 init();

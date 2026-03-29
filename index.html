@@ -271,6 +271,45 @@
                     </select>
                   </label>
 
+                  <section class="full-width saved-create-conversation-panel" aria-labelledby="conversationLabel">
+                    <div class="saved-create-conversation-header">
+                      <span id="conversationLabel" class="field-label">Conversation</span>
+                    </div>
+
+                    <label class="saved-create-conversation-choice" for="conversationToggle">
+                      <input id="conversationToggle" type="checkbox" />
+                      <span class="saved-create-conversation-copy">
+                        <strong>Use two alternating voices</strong>
+                        <span>Turn on dialogue mode for texts with two speakers.</span>
+                      </span>
+                    </label>
+
+                    <div id="conversationDetails" class="saved-create-conversation-details" hidden>
+                      <p id="conversationHelpText" class="saved-create-conversation-help">
+                        Write one speaker-prefixed turn per line, like <code>Anna: Guten Morgen</code>. Conversation mode expects exactly two speakers.
+                      </p>
+
+                      <label id="secondaryVoiceField" class="saved-create-conversation-voice">
+                        <span class="field-label">Second Voice</span>
+                        <select id="secondaryVoiceSelect">
+                          <option value="alloy">Alloy</option>
+                          <option value="ash" selected>Ash</option>
+                          <option value="ballad">Ballad</option>
+                          <option value="coral">Coral</option>
+                          <option value="echo">Echo</option>
+                          <option value="fable">Fable</option>
+                          <option value="nova">Nova</option>
+                          <option value="onyx">Onyx</option>
+                          <option value="sage">Sage</option>
+                          <option value="shimmer">Shimmer</option>
+                          <option value="verse">Verse</option>
+                          <option value="marin">Marin</option>
+                          <option value="cedar">Cedar</option>
+                        </select>
+                      </label>
+                    </div>
+                  </section>
+
                   <label class="full-width">
                     <span class="field-label">Tags</span>
                     <div class="chip-editor">
