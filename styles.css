@@ -2445,14 +2445,6 @@ button.button-loading::before {
   --stats-accent-strong: var(--accent-dark);
 }
 
-.stats-header {
-  margin-bottom: 6px;
-}
-
-.stats-header .eyebrow {
-  margin-bottom: 0;
-}
-
 .stats-year-picker {
   display: flex;
   flex-direction: column;
