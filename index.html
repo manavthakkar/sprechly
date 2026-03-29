@@ -157,32 +157,71 @@
                     <div class="saved-preview-block">
                       <div class="saved-preview-header">
                         <p class="field-label">Title</p>
-                        <button
-                          id="editSavedButton"
-                          class="saved-preview-icon-button"
-                          type="button"
-                          aria-label="Edit tags"
-                          title="Edit tags"
-                        >
-                          <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path
-                              d="M4.5 19.5 8.7 18.6 18.9 8.4a1.5 1.5 0 0 0 0-2.1l-1.2-1.2a1.5 1.5 0 0 0-2.1 0L5.4 15.3 4.5 19.5Z"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                              stroke-width="1.8"
-                            ></path>
-                            <path
-                              d="M13.8 6.9 17.1 10.2"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                              stroke-width="1.8"
-                            ></path>
-                          </svg>
-                        </button>
+                        <div class="saved-preview-header-actions">
+                          <span id="savedPreviewSourceButtonWrap" class="saved-preview-icon-button-wrap" hidden>
+                            <button
+                              id="savedPreviewSourceButton"
+                              class="saved-preview-icon-button"
+                              type="button"
+                              aria-label="Open source"
+                              title=""
+                            >
+                              <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path
+                                  d="M10.8 13.2 13.2 10.8"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  stroke-width="1.8"
+                                ></path>
+                                <path
+                                  d="M8.1 15.9 6.3 17.7a3 3 0 0 1-4.2 0 3 3 0 0 1 0-4.2l3.3-3.3a3 3 0 0 1 4.2 0"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  stroke-width="1.8"
+                                ></path>
+                                <path
+                                  d="m15.9 8.1 1.8-1.8a3 3 0 0 1 4.2 0 3 3 0 0 1 0 4.2l-3.3 3.3a3 3 0 0 1-4.2 0"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  stroke-width="1.8"
+                                ></path>
+                              </svg>
+                            </button>
+                          </span>
+
+                          <button
+                            id="editSavedButton"
+                            class="saved-preview-icon-button"
+                            type="button"
+                            aria-label="Edit source and tags"
+                            title="Edit source and tags"
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path
+                                d="M4.5 19.5 8.7 18.6 18.9 8.4a1.5 1.5 0 0 0 0-2.1l-1.2-1.2a1.5 1.5 0 0 0-2.1 0L5.4 15.3 4.5 19.5Z"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                stroke-width="1.8"
+                              ></path>
+                              <path
+                                d="M13.8 6.9 17.1 10.2"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                stroke-width="1.8"
+                              ></path>
+                            </svg>
+                          </button>
+                        </div>
                       </div>
                       <p id="savedPreviewTitle" class="saved-preview-title"></p>
                     </div>
@@ -196,11 +235,22 @@
                   <section id="savedPreviewEditSection" class="saved-preview saved-preview-edit" hidden>
                     <div class="saved-preview-edit-header">
                       <div class="saved-preview-edit-intro">
-                        <p class="field-label">Edit Tags</p>
+                        <p class="field-label">Edit Details</p>
                         <p id="savedPreviewEditTitle" class="saved-preview-edit-title"></p>
                       </div>
 
                       <button id="backSavedPreviewButton" type="button">Back to Preview</button>
+                    </div>
+
+                    <div class="saved-preview-block">
+                      <label for="savedPreviewSourceInput">
+                        <span class="field-label">Source</span>
+                      </label>
+                      <input
+                        id="savedPreviewSourceInput"
+                        type="text"
+                        placeholder="https://example.com or book / lesson name"
+                      />
                     </div>
 
                     <div class="saved-preview-block">
@@ -248,7 +298,7 @@
               <div id="savedCreateLayout" class="saved-create-layout">
                 <div class="input-grid saved-create-grid">
                   <label>
-                    <span class="field-label">Title</span>
+                    <span class="field-label">Title <span class="required-indicator" aria-hidden="true">*</span></span>
                     <input id="titleInput" type="text" placeholder="Morning routine in Berlin" />
                   </label>
 
@@ -330,6 +380,15 @@
                   </label>
 
                   <label class="full-width">
+                    <span class="field-label">Source</span>
+                    <input
+                      id="sourceInput"
+                      type="text"
+                      placeholder="https://example.com or book / lesson name"
+                    />
+                  </label>
+
+                  <label class="full-width">
                     <span class="field-label">Prompt</span>
                     <textarea
                       id="promptInput"
@@ -339,7 +398,7 @@
                 </div>
 
                 <label class="saved-create-text-field">
-                  <span class="field-label">German Text</span>
+                  <span class="field-label">German Text <span class="required-indicator" aria-hidden="true">*</span></span>
                   <textarea
                     id="textInput"
                     placeholder="Paste German text here. When you generate it, Sprechly will translate the text and create the audio for practice."

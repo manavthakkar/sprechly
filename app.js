@@ -21,6 +21,7 @@ const tagSuggestionSelect = document.querySelector("#tagSuggestionSelect");
 const addSuggestedTagButton = document.querySelector("#addSuggestedTagButton");
 const tagsInput = document.querySelector("#tagsInput");
 const addTagButton = document.querySelector("#addTagButton");
+const sourceInput = document.querySelector("#sourceInput");
 const promptInput = document.querySelector("#promptInput");
 const textInput = document.querySelector("#textInput");
 const createPreviewPanel = document.querySelector("#createPreviewPanel");
@@ -42,11 +43,14 @@ const savedLibraryList = document.querySelector("#savedLibraryList");
 const savedPreviewStatus = document.querySelector("#savedPreviewStatus");
 const savedPreviewSection = document.querySelector("#savedPreviewSection");
 const savedPreviewEditSection = document.querySelector("#savedPreviewEditSection");
+const savedPreviewSourceButtonWrap = document.querySelector("#savedPreviewSourceButtonWrap");
+const savedPreviewSourceButton = document.querySelector("#savedPreviewSourceButton");
 const savedPreviewTitle = document.querySelector("#savedPreviewTitle");
 const savedPreviewText = document.querySelector("#savedPreviewText");
 const savedPreviewActions = document.querySelector("#savedPreviewActions");
 const editSavedButton = document.querySelector("#editSavedButton");
 const savedPreviewEditTitle = document.querySelector("#savedPreviewEditTitle");
+const savedPreviewSourceInput = document.querySelector("#savedPreviewSourceInput");
 const savedPreviewTagsList = document.querySelector("#savedPreviewTagsList");
 const savedPreviewTagSuggestionSelect = document.querySelector("#savedPreviewTagSuggestionSelect");
 const savedPreviewAddSuggestedTagButton = document.querySelector("#savedPreviewAddSuggestedTagButton");
@@ -335,6 +339,8 @@ const state = {
   savedPreviewEdit: {
     editing: false,
     saving: false,
+    source: "",
+    initialSource: "",
     tags: [],
     initialTags: [],
   },
@@ -909,6 +915,28 @@ function normalizeUiText(text) {
     .replace(/\.$/u, "");
 }
 
+function normalizeSourceText(source) {
+  return String(source || "").trim();
+}
+
+function sourceLinkHref(source) {
+  const candidate = normalizeSourceText(source);
+  if (!candidate) {
+    return "";
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    const protocol = parsed.protocol.toLowerCase();
+    if (protocol !== "http:" && protocol !== "https:") {
+      return "";
+    }
+    return parsed.href;
+  } catch (_error) {
+    return "";
+  }
+}
+
 function setSourceStatus(text) {
   sourceStatus.textContent = normalizeUiText(text);
 }
@@ -1180,6 +1208,9 @@ function resetCreateTextComposer() {
   titleInput.value = "";
   textInput.value = "";
   tagsInput.value = "";
+  if (sourceInput instanceof HTMLInputElement) {
+    sourceInput.value = "";
+  }
   setCreateTags([]);
   resetCreatePreview({ render: true, syncButtons: false });
   promptInput.value = state.defaultVoicePrompt;
@@ -1509,6 +1540,7 @@ function normalizeSavedLibraryItem(item, { catalog = null } = {}) {
     line_count: Math.max(0, Number(item?.line_count) || 0),
     updated_at: String(item?.updated_at || "").trim(),
     source_type: String(item?.source_type || "").trim() || "manual",
+    source: normalizeSourceText(item?.source),
     tags: catalog ? canonicalizeLibraryTags(rawTags, { catalog }) : rawTags,
     favorite: Boolean(item?.favorite),
     created_at: String(item?.created_at || "").trim(),
@@ -1574,13 +1606,19 @@ function tagListSignature(tags) {
 }
 
 function savedPreviewEditHasChanges() {
+  const sourceChanged = normalizeSourceText(state.savedPreviewEdit.source)
+    !== normalizeSourceText(state.savedPreviewEdit.initialSource);
+  const tagsChanged = tagListSignature(state.savedPreviewEdit.tags)
+    !== tagListSignature(state.savedPreviewEdit.initialTags);
   return state.savedPreviewEdit.editing
-    && tagListSignature(state.savedPreviewEdit.tags) !== tagListSignature(state.savedPreviewEdit.initialTags);
+    && (sourceChanged || tagsChanged);
 }
 
 function resetSavedPreviewEditState({ closeDiscardDialog = true } = {}) {
   state.savedPreviewEdit.editing = false;
   state.savedPreviewEdit.saving = false;
+  state.savedPreviewEdit.source = "";
+  state.savedPreviewEdit.initialSource = "";
   state.savedPreviewEdit.tags = [];
   state.savedPreviewEdit.initialTags = [];
 
@@ -1640,7 +1678,7 @@ function openSavedPreviewDiscardDialog({ requestedSlug = "", returnFocus = null 
     : backSavedPreviewButton;
 
   if (!supportsSavedPreviewDiscardDialogElement()) {
-    const confirmed = window.confirm("Discard your unsaved tag changes?");
+    const confirmed = window.confirm("Discard your unsaved source and tag changes?");
     if (!confirmed) {
       closeSavedPreviewDiscardDialog();
       return;
@@ -1666,6 +1704,8 @@ function openSavedPreviewEditMode() {
 
   state.savedPreviewEdit.editing = true;
   state.savedPreviewEdit.saving = false;
+  state.savedPreviewEdit.initialSource = normalizeSourceText(activeItem.source);
+  state.savedPreviewEdit.source = normalizeSourceText(activeItem.source);
   state.savedPreviewEdit.initialTags = canonicalizeLibraryTags(activeItem.tags);
   state.savedPreviewEdit.tags = canonicalizeLibraryTags(activeItem.tags);
   state.savedPreview.message = "";
@@ -1673,8 +1713,8 @@ function openSavedPreviewEditMode() {
   renderSavedPreview();
 
   window.requestAnimationFrame(() => {
-    if (savedPreviewTagsInput instanceof HTMLInputElement && !savedPreviewTagsInput.disabled) {
-      savedPreviewTagsInput.focus();
+    if (savedPreviewSourceInput instanceof HTMLInputElement && !savedPreviewSourceInput.disabled) {
+      savedPreviewSourceInput.focus();
     }
   });
 }
@@ -1764,8 +1804,23 @@ function deleteSuccessMessage(title, relatedAudioCount, deletedAudioCount) {
   return `Deleted "${safeTitle}". Kept ${relatedAudioCount} shared audio file${relatedAudioCount === 1 ? "" : "s"}.`;
 }
 
-function savedPreviewTagSuccessMessage() {
-  return "Updated tags.";
+function savedPreviewMetadataSuccessMessage() {
+  return "Updated source and tags.";
+}
+
+function syncSavedPreviewSaveButtonState() {
+  if (!(saveSavedPreviewButton instanceof HTMLButtonElement)) {
+    return;
+  }
+
+  const activeItem = activeSavedPreviewItem();
+  const editing = Boolean(activeItem && state.savedPreviewEdit.editing);
+  saveSavedPreviewButton.disabled = !editing
+    || state.savedPreviewEdit.saving
+    || state.savedLibrary.disabled
+    || !savedPreviewEditHasChanges();
+  saveSavedPreviewButton.classList.toggle("button-loading", state.savedPreviewEdit.saving);
+  saveSavedPreviewButton.textContent = state.savedPreviewEdit.saving ? "Saving" : "Save";
 }
 
 function libraryTagOptions() {
@@ -2058,16 +2113,23 @@ function renderSavedPreview() {
   if (backSavedPreviewButton instanceof HTMLButtonElement) {
     backSavedPreviewButton.disabled = !editing || state.savedPreviewEdit.saving;
   }
-  if (saveSavedPreviewButton instanceof HTMLButtonElement) {
-    saveSavedPreviewButton.disabled = !editing
-      || state.savedPreviewEdit.saving
-      || state.savedLibrary.disabled
-      || !savedPreviewEditHasChanges();
-    saveSavedPreviewButton.classList.toggle("button-loading", state.savedPreviewEdit.saving);
-    saveSavedPreviewButton.textContent = state.savedPreviewEdit.saving ? "Saving" : "Save";
+  if (savedPreviewSourceInput instanceof HTMLInputElement) {
+    savedPreviewSourceInput.disabled = !editing || state.savedPreviewEdit.saving || state.savedLibrary.disabled;
+    savedPreviewSourceInput.value = editing ? state.savedPreviewEdit.source : "";
   }
+  syncSavedPreviewSaveButtonState();
 
   if (!activeItem) {
+    if (savedPreviewSourceButtonWrap instanceof HTMLElement) {
+      savedPreviewSourceButtonWrap.hidden = true;
+      savedPreviewSourceButtonWrap.title = "";
+    }
+    if (savedPreviewSourceButton instanceof HTMLButtonElement) {
+      savedPreviewSourceButton.disabled = true;
+      savedPreviewSourceButton.dataset.href = "";
+      savedPreviewSourceButton.title = "";
+      savedPreviewSourceButton.setAttribute("aria-label", "Open source");
+    }
     if (savedPreviewEditTitle instanceof HTMLElement) {
       savedPreviewEditTitle.textContent = "";
     }
@@ -2078,8 +2140,20 @@ function renderSavedPreview() {
     return;
   }
 
+  const source = normalizeSourceText(activeItem.source);
+  const sourceHref = sourceLinkHref(source);
   savedPreviewTitle.textContent = activeItem.title || "Untitled text";
   savedPreviewText.textContent = previewContentForItem(activeItem);
+  if (savedPreviewSourceButtonWrap instanceof HTMLElement) {
+    savedPreviewSourceButtonWrap.hidden = !source;
+    savedPreviewSourceButtonWrap.title = source;
+  }
+  if (savedPreviewSourceButton instanceof HTMLButtonElement) {
+    savedPreviewSourceButton.disabled = previewDisabled || !sourceHref;
+    savedPreviewSourceButton.dataset.href = sourceHref;
+    savedPreviewSourceButton.title = source;
+    savedPreviewSourceButton.setAttribute("aria-label", sourceHref ? "Open source link" : "Source information");
+  }
   if (savedPreviewEditTitle instanceof HTMLElement) {
     savedPreviewEditTitle.textContent = activeItem.title || "Untitled text";
   }
@@ -2294,7 +2368,7 @@ async function confirmDeleteSavedItem() {
   });
 }
 
-async function saveSavedPreviewTags() {
+async function saveSavedPreviewMetadata() {
   const activeItem = activeSavedPreviewItem();
   if (
     !activeItem
@@ -2322,12 +2396,13 @@ async function saveSavedPreviewTags() {
     updatedItem = normalizeSavedPreviewItem(
       await fetchJson("/api/library/update", {
         slug: activeItem.slug,
+        source: normalizeSourceText(state.savedPreviewEdit.source),
         tags: state.savedPreviewEdit.tags,
       }, "POST"),
     );
   } catch (error) {
     state.savedPreviewEdit.saving = false;
-    state.savedPreview.message = error?.message || "Could not update tags.";
+    state.savedPreview.message = error?.message || "Could not update source and tags.";
     renderSavedLibraryList();
     renderSavedPreview();
     return;
@@ -2335,12 +2410,13 @@ async function saveSavedPreviewTags() {
 
   resetSavedPreviewEditState();
   state.savedPreview.item = updatedItem;
-  state.savedPreview.message = savedPreviewTagSuccessMessage();
+  state.savedPreview.message = savedPreviewMetadataSuccessMessage();
   updateSavedLibraryItemMeta(activeItem.slug, updatedItem);
 
   if (state.currentItem?.slug === activeItem.slug) {
     state.currentItem = {
       ...state.currentItem,
+      source: updatedItem.source,
       tags: updatedItem.tags,
       updated_at: updatedItem.updated_at,
     };
@@ -6449,6 +6525,7 @@ async function createFromText() {
 
   try {
     const requestedTags = tagEditorValues(state.createTags, tagsInput);
+    const requestedSource = normalizeSourceText(sourceInput?.value);
     const payload = {
       title,
       text,
@@ -6461,6 +6538,9 @@ async function createFromText() {
     }
     if (requestedTags.length) {
       payload.tags = requestedTags;
+    }
+    if (requestedSource) {
+      payload.source = requestedSource;
     }
 
     const item = await fetchJson("/api/library/from-text", payload, "POST");
@@ -6932,6 +7012,20 @@ savedLibraryList.addEventListener("keydown", async (event) => {
 if (editSavedButton instanceof HTMLButtonElement) {
   editSavedButton.addEventListener("click", openSavedPreviewEditMode);
 }
+if (savedPreviewSourceButton instanceof HTMLButtonElement) {
+  savedPreviewSourceButton.addEventListener("click", () => {
+    if (savedPreviewSourceButton.disabled) {
+      return;
+    }
+
+    const sourceHref = String(savedPreviewSourceButton.dataset.href || "").trim();
+    if (!sourceHref) {
+      return;
+    }
+
+    window.open(sourceHref, "_blank", "noopener,noreferrer");
+  });
+}
 if (backSavedPreviewButton instanceof HTMLButtonElement) {
   backSavedPreviewButton.addEventListener("click", async () => {
     await requestExitSavedPreviewEdit({ returnFocus: editSavedButton });
@@ -6939,7 +7033,13 @@ if (backSavedPreviewButton instanceof HTMLButtonElement) {
 }
 if (saveSavedPreviewButton instanceof HTMLButtonElement) {
   saveSavedPreviewButton.addEventListener("click", async () => {
-    await saveSavedPreviewTags();
+    await saveSavedPreviewMetadata();
+  });
+}
+if (savedPreviewSourceInput instanceof HTMLInputElement) {
+  savedPreviewSourceInput.addEventListener("input", () => {
+    state.savedPreviewEdit.source = savedPreviewSourceInput.value;
+    syncSavedPreviewSaveButtonState();
   });
 }
 loadSavedButton.addEventListener("click", loadPreviewedItemIntoPractice);

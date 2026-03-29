@@ -681,6 +681,10 @@ h1 {
   color: var(--accent-dark);
 }
 
+.required-indicator {
+  color: var(--error);
+}
+
 textarea,
 input[type="text"],
 select {
@@ -1249,12 +1253,26 @@ textarea {
   line-height: 1.45;
 }
 
+.saved-preview-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.saved-preview-icon-button-wrap {
+  display: flex;
+}
+
 .saved-preview-icon-button {
   flex-shrink: 0;
   width: 40px;
   height: 40px;
   padding: 0;
   border-radius: 999px;
+}
+
+.saved-preview-icon-button[disabled] {
+  pointer-events: none;
 }
 
 .saved-preview-icon-button svg,

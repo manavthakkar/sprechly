@@ -513,7 +513,7 @@ def legacy_library_tag(format_label="", format_key="", legacy_type=""):
     return legacy_value
 
 
-def merge_library_tags(tags=None, topics=None, format_label="", format_key="", legacy_type="", source=""):
+def merge_library_tags(tags=None, topics=None, format_label="", format_key="", legacy_type=""):
     merged = []
     if isinstance(tags, list):
         merged.extend(tags)
@@ -530,9 +530,6 @@ def merge_library_tags(tags=None, topics=None, format_label="", format_key="", l
     )
     if migrated_format_tag:
         merged.append(migrated_format_tag)
-    source_tag = clean_text(source)
-    if source_tag:
-        merged.append(source_tag)
     return normalize_library_tags(merged)
 
 
@@ -582,6 +579,7 @@ def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
     slug = clean_text(raw.get("slug")) or clean_text(slug_hint) or slugify_title(raw.get("title"))
     title = clean_text(raw.get("title")) or slug.replace("-", " ").strip() or "Practice"
     source_type = clean_text(raw.get("source_type")) or "manual"
+    source = clean_text(raw.get("source"))
     created_at = clean_text(raw.get("created_at")) or utc_now_iso()
     updated_at = clean_text(raw.get("updated_at")) or created_at
     primary_voice = normalize_voice_name(raw.get("voice") or DEFAULT_VOICE_NAME)
@@ -606,6 +604,7 @@ def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
         "slug": slug,
         "title": title,
         "source_type": source_type,
+        "source": source,
         "tags": canonicalize_library_tags(
             merge_library_tags(
                 tags=raw.get("tags"),
@@ -613,7 +612,6 @@ def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
                 format_label=raw.get("format_label"),
                 format_key=raw.get("format_key"),
                 legacy_type=raw.get("type"),
-                source=raw.get("source"),
             ),
             catalog=tag_catalog,
         ) if tag_catalog is not None else merge_library_tags(
@@ -622,7 +620,6 @@ def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
             format_label=raw.get("format_label"),
             format_key=raw.get("format_key"),
             legacy_type=raw.get("type"),
-            source=raw.get("source"),
         ),
         "favorite": coerce_bool_default(raw.get("favorite"), False),
         "voice": primary_voice,
@@ -2702,6 +2699,7 @@ def save_practice_item(
     instructions=None,
     tags=None,
     content=None,
+    source=None,
 ):
     slug = slugify_title(title)
     now = utc_now_iso()
@@ -2713,6 +2711,7 @@ def save_practice_item(
         "slug": slug,
         "title": clean_text(title),
         "source_type": source_type,
+        "source": clean_text(source),
         "tags": normalize_library_tags(tags),
         "favorite": False,
         "voice": normalize_voice_name(voice),
@@ -2735,6 +2734,8 @@ def save_practice_item(
         item["created_at"] = existing.get("created_at", now)
         if tags is None:
             item["tags"] = normalize_library_tags(existing.get("tags"))
+        if source is None:
+            item["source"] = clean_text(existing.get("source"))
         item["favorite"] = coerce_bool_default(existing.get("favorite"), False)
         item["last_practiced_at"] = existing.get("last_practiced_at") or ""
         item["practice_count"] = coerce_non_negative_int_default(existing.get("practice_count"), 0)
@@ -2750,6 +2751,7 @@ def create_item_from_text(
     conversation_enabled=False,
     instructions=None,
     tags=None,
+    source=None,
 ):
     selected_voice = normalize_voice_name(voice)
     resolved_input = build_line_blueprints_from_text(
@@ -2784,6 +2786,7 @@ def create_item_from_text(
             instructions=resolved_instructions,
             tags=tags,
             content=resolved_input["content"],
+            source=source,
         )
 
 
@@ -2839,6 +2842,7 @@ def list_saved_items():
                 "line_count": int(payload.get("line_count") or len(payload.get("lines") or [])),
                 "updated_at": payload.get("updated_at") or payload.get("created_at") or "",
                 "source_type": payload.get("source_type") or "manual",
+                "source": clean_text(payload.get("source")),
                 "tags": canonicalize_library_tags(payload.get("tags"), catalog=catalog),
                 "favorite": coerce_bool_default(payload.get("favorite"), False),
                 "created_at": payload.get("created_at") or "",
@@ -2864,7 +2868,7 @@ def mark_saved_item_practiced(slug):
     return write_saved_item(item)
 
 
-def update_saved_item_metadata(slug, tags=None, favorite=None):
+def update_saved_item_metadata(slug, tags=None, favorite=None, source=None):
     candidate = clean_text(slug)
     if not candidate:
         raise RuntimeError("Saved practice slug is required.")
@@ -2876,6 +2880,8 @@ def update_saved_item_metadata(slug, tags=None, favorite=None):
     item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
     if tags is not None:
         item["tags"] = normalize_library_tags(tags)
+    if source is not None:
+        item["source"] = clean_text(source)
     if favorite is not None:
         item["favorite"] = coerce_bool_default(favorite, item.get("favorite", False))
     item["updated_at"] = utc_now_iso()
@@ -3080,6 +3086,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
                 secondary_voice=str(payload.get("secondary_voice") or ""),
                 conversation_enabled=payload.get("conversation_enabled"),
                 instructions=str(payload.get("prompt") or ""),
+                source=payload.get("source") if "source" in payload else None,
                 tags=merge_library_tags(
                     tags=payload.get("tags"),
                     topics=payload.get("topics"),
@@ -3132,6 +3139,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
                     key in payload for key in ("tags", "topics", "format_label", "format_key", "type")
                 ) else None,
                 favorite=payload.get("favorite"),
+                source=payload.get("source") if "source" in payload else None,
             )
         except RuntimeError as exc:
             self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
