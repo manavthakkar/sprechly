@@ -21,15 +21,14 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent
 CACHE_DIR = ROOT / ".cache"
-SPEECH_CACHE_DIR = CACHE_DIR / "speech"
 VOCAB_CACHE_DIR = CACHE_DIR / "vocab"
+VOICE_PREVIEW_DIR = ROOT / "assets" / "voice-previews"
 LIBRARY_DIR = ROOT / "library"
 APP_DATA_DIR = ROOT / ".data"
 STATS_PATH = APP_DATA_DIR / "stats.json"
 VOCAB_DECK_DIR = APP_DATA_DIR / "vocab_deck"
 VOCAB_DECK_CARDS_DIR = VOCAB_DECK_DIR / "cards"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
-SPEECH_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 VOCAB_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
 APP_DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -369,13 +368,6 @@ def speech_request_payload(text, voice=None, instructions=None):
     }
 
 
-def speech_cache_filename(text, voice=None, instructions=None):
-    payload = speech_request_payload(text, voice=voice, instructions=instructions)
-    return hashlib.sha256(
-        json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
-    ).hexdigest() + f".{SPEECH_FORMAT}"
-
-
 def allocate_saved_item_identity(title):
     base_title = clean_text(title) or "Practice"
     existing_titles = {
@@ -649,12 +641,6 @@ def audio_storage_path_from_url(audio_url):
     if not parsed_path:
         return None
 
-    if parsed_path.startswith("/.cache/speech/"):
-        filename = Path(parsed_path).name
-        if not filename:
-            return None
-        return SPEECH_CACHE_DIR / filename
-
     segments = [segment for segment in parsed_path.split("/") if segment]
     if len(segments) == 4 and segments[0] == "library" and segments[2] == "audio":
         slug = clean_text(segments[1])
@@ -680,16 +666,8 @@ def localize_saved_item_lines(slug, lines, default_voice=None, instructions=None
         filename = saved_item_audio_filename(index)
         target_path = saved_item_audio_path(slug, filename)
         source_path = Path(staged_audio_path) if staged_audio_path else audio_storage_path_from_url(localized.get("audio_url"))
-        expected_cache_path = None
-        german = clean_text(localized.get("german"))
         selected_voice = normalize_voice_name(localized.get("voice") or default_voice)
         localized["voice"] = selected_voice
-        if german:
-            expected_cache_path = SPEECH_CACHE_DIR / speech_cache_filename(
-                german,
-                voice=selected_voice,
-                instructions=instructions,
-            )
 
         if source_path is not None and source_path.exists():
             audio_dir.mkdir(parents=True, exist_ok=True)
@@ -698,11 +676,6 @@ def localize_saved_item_lines(slug, lines, default_voice=None, instructions=None
                     shutil.move(str(source_path), str(target_path))
                 else:
                     shutil.copyfile(source_path, target_path)
-                    if expected_cache_path is not None and source_path == expected_cache_path:
-                        try:
-                            source_path.unlink()
-                        except OSError:
-                            pass
             localized["audio_url"] = saved_item_audio_url(slug, filename)
             keep_filenames.add(filename)
         elif target_path.exists():
@@ -1148,26 +1121,6 @@ def build_stats_summary(selected_year=None, selected_month=None, today_value=Non
         ),
         "updated_at": store.get("updated_at") or utc_now_iso(),
     }
-
-
-def speech_cache_key(text):
-    payload = {
-        "text": clean_text(text),
-        "voice": DEFAULT_VOICE_NAME,
-        "model": VOICE_MODEL,
-        "instructions": DEFAULT_VOICE_INSTRUCTIONS,
-        "format": SPEECH_FORMAT,
-    }
-    serialized = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
-    return hashlib.sha256(serialized).hexdigest()
-
-
-def speech_cache_path(text):
-    return SPEECH_CACHE_DIR / f"{speech_cache_key(text)}.{SPEECH_FORMAT}"
-
-
-def speech_cache_url(text):
-    return f"/.cache/speech/{quote(speech_cache_path(text).name)}"
 
 
 def require_api_key():
@@ -2581,9 +2534,16 @@ def normalize_voice_name(voice):
     return DEFAULT_VOICE_NAME
 
 
-def voice_preview_text(voice):
-    selected_voice = normalize_voice_name(voice)
-    return VOICE_PREVIEW_TEMPLATE.format(voice_name=selected_voice)
+def voice_preview_asset_filename(voice):
+    return f"{normalize_voice_name(voice)}.{SPEECH_FORMAT}"
+
+
+def voice_preview_asset_path(voice):
+    return VOICE_PREVIEW_DIR / voice_preview_asset_filename(voice)
+
+
+def voice_preview_asset_url(voice):
+    return f"/assets/voice-previews/{quote(voice_preview_asset_filename(voice))}"
 
 
 def resolve_voice_instructions(instructions=None):
@@ -2591,29 +2551,14 @@ def resolve_voice_instructions(instructions=None):
     return candidate or DEFAULT_VOICE_INSTRUCTIONS
 
 
-def ensure_cached_audio(text, voice=None, instructions=None):
-    payload = speech_request_payload(text, voice=voice, instructions=instructions)
-    cache_path = SPEECH_CACHE_DIR / speech_cache_filename(
-        payload["text"],
-        voice=payload["voice"],
-        instructions=payload["instructions"],
-    )
-    if not cache_path.exists():
-        cache_path.write_bytes(
-            request_tts_audio(
-                payload["text"],
-                voice=payload["voice"],
-                instructions=payload["instructions"],
-            )
-        )
-    return f"/.cache/speech/{quote(cache_path.name)}"
-
-
 def build_voice_preview_urls():
-    return {
-        voice: ensure_cached_audio(voice_preview_text(voice), voice=voice)
-        for voice in SUPPORTED_VOICE_OPTIONS
-    }
+    preview_urls = {}
+    for voice in SUPPORTED_VOICE_OPTIONS:
+        path = voice_preview_asset_path(voice)
+        if not path.exists():
+            raise RuntimeError(f"Voice preview asset is missing: {path.name}")
+        preview_urls[voice] = voice_preview_asset_url(voice)
+    return preview_urls
 
 
 def translate_sentences(sentences):
@@ -3105,7 +3050,8 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         payload = {
             "ready": True,
             "api_key_present": api_key_present,
-            "cache_dir": str(SPEECH_CACHE_DIR),
+            "cache_dir": str(CACHE_DIR),
+            "voice_preview_dir": str(VOICE_PREVIEW_DIR),
             "library_dir": str(LIBRARY_DIR),
             "stats_path": str(STATS_PATH),
             "saved_count": len(list_saved_items()),
@@ -3426,7 +3372,7 @@ def main():
     port = int(os.environ.get("PORT", "8000"))
     server = ThreadingHTTPServer(("127.0.0.1", port), SprechlyHandler)
     print(f"Serving Sprechly on http://127.0.0.1:{port}")
-    print(f"Speech cache directory: {SPEECH_CACHE_DIR}")
+    print(f"Voice preview directory: {VOICE_PREVIEW_DIR}")
     print(f"Vocabulary cache directory: {VOCAB_CACHE_DIR}")
     print(f"Library directory: {LIBRARY_DIR}")
     server.serve_forever()

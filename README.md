@@ -21,7 +21,6 @@ You need:
   - generate new practice texts
   - generate audio
   - use word help
-  - use voice previews
 
 ## Start the App
 
@@ -146,7 +145,7 @@ That includes:
 
 - saved practice texts
 - saved practice audio
-- cached voice previews
+- bundled voice previews
 - cached word-help lookups
 - speaking stats
 - your vocab deck and review progress, stored as one JSON file per saved card
