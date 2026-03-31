@@ -235,8 +235,10 @@ def split_sentences(text):
     return sentences
 
 
-def preview_lines_from_text(text):
-    german_sentences = split_sentences(text)
+def preview_lines_from_text(text, line_texts=None):
+    german_sentences = normalize_line_text_items(line_texts)
+    if german_sentences is None:
+        german_sentences = split_sentences(text)
     if not german_sentences:
         raise ValueError("Paste German text first.")
 
@@ -302,7 +304,7 @@ def parse_conversation_turns(text):
     }
 
 
-def preview_line_items_from_text(text, conversation_enabled=False):
+def preview_line_items_from_text(text, conversation_enabled=False, line_texts=None):
     if coerce_bool_default(conversation_enabled, False):
         parsed = parse_conversation_turns(text)
         return {
@@ -316,7 +318,7 @@ def preview_line_items_from_text(text, conversation_enabled=False):
                 for turn in parsed["turns"]
             ],
         }
-    return preview_lines_from_text(text)
+    return preview_lines_from_text(text, line_texts=line_texts)
 
 
 def slugify_title(title):
@@ -2749,7 +2751,31 @@ def derive_title(title, sentences):
     return " ".join(words[:6]) or "German Practice"
 
 
-def build_line_blueprints_from_text(text, voice, secondary_voice=None, conversation_enabled=False):
+def normalize_line_text_items(items):
+    if items is None:
+        return None
+    if not isinstance(items, list):
+        raise ValueError("Line preview payload was invalid.")
+
+    normalized = []
+    for item in items:
+        text = clean_text(item)
+        if not text:
+            continue
+        normalized.append(text)
+
+    if not normalized:
+        raise ValueError("Line preview payload was invalid.")
+    return normalized
+
+
+def build_line_blueprints_from_text(
+    text,
+    voice,
+    secondary_voice=None,
+    conversation_enabled=False,
+    line_texts=None,
+):
     selected_voice = normalize_voice_name(voice)
     if coerce_bool_default(conversation_enabled, False):
         parsed = parse_conversation_turns(text)
@@ -2775,7 +2801,8 @@ def build_line_blueprints_from_text(text, voice, secondary_voice=None, conversat
             "conversation_enabled": True,
         }
 
-    german_sentences = split_sentences(text)
+    explicit_lines = normalize_line_text_items(line_texts)
+    german_sentences = explicit_lines if explicit_lines is not None else split_sentences(text)
     if not german_sentences:
         raise ValueError("Paste German text first.")
 
@@ -2850,6 +2877,7 @@ def create_item_from_text(
     instructions=None,
     tags=None,
     source=None,
+    line_texts=None,
 ):
     selected_voice = normalize_voice_name(voice)
     resolved_input = build_line_blueprints_from_text(
@@ -2857,6 +2885,7 @@ def create_item_from_text(
         selected_voice,
         secondary_voice=secondary_voice,
         conversation_enabled=conversation_enabled,
+        line_texts=line_texts,
     )
     line_blueprints = resolved_input["line_blueprints"]
     german_sentences = [line["german"] for line in line_blueprints]
@@ -3163,6 +3192,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             preview = preview_line_items_from_text(
                 str(payload.get("text") or ""),
                 conversation_enabled=payload.get("conversation_enabled"),
+                line_texts=payload.get("line_texts"),
             )
         except ValueError as exc:
             self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
@@ -3185,6 +3215,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
                 conversation_enabled=payload.get("conversation_enabled"),
                 instructions=str(payload.get("prompt") or ""),
                 source=payload.get("source") if "source" in payload else None,
+                line_texts=payload.get("line_texts"),
                 tags=merge_library_tags(
                     tags=payload.get("tags"),
                     topics=payload.get("topics"),

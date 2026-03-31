@@ -971,10 +971,18 @@ textarea {
   border-style: dashed;
 }
 
-.create-preview-header,
+.create-preview-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
 .create-preview-intro {
   display: grid;
   gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .create-preview-intro p,
@@ -998,10 +1006,25 @@ textarea {
   display: none;
 }
 
+.create-preview-undo-button {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 76px;
+  padding: 10px 14px;
+}
+
 .create-preview-list {
   display: grid;
   gap: 10px;
-  padding-left: 1.4rem;
+  padding-left: 0;
+  padding-right: 8px;
+  max-height: min(40vh, 340px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   color: var(--text);
   line-height: 1.6;
 }
@@ -1011,7 +1034,7 @@ textarea {
 }
 
 .create-preview-list li {
-  padding-left: 4px;
+  list-style: none;
   overflow-wrap: anywhere;
 }
 
@@ -1020,6 +1043,19 @@ textarea {
   align-items: flex-start;
   gap: 10px;
   min-width: 0;
+}
+
+.create-preview-line-mergeable {
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.create-preview-line-index {
+  flex: 0 0 auto;
+  min-width: 2.2rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .create-preview-line-badge {
@@ -1052,8 +1088,77 @@ textarea {
   min-width: 0;
 }
 
+.create-preview-merge-button {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px solid var(--button-border);
+  border-radius: 999px;
+  background: var(--button-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 140ms ease;
+}
+
+.create-preview-merge-button svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+  flex: 0 0 auto;
+}
+
+.create-preview-merge-button-label {
+  white-space: nowrap;
+}
+
+.create-preview-merge-button:hover {
+  background: var(--button-hover-bg);
+  border-color: color-mix(in srgb, var(--button-border) 72%, var(--accent) 28%);
+  transform: translateY(-1px);
+}
+
+.create-preview-merge-button:focus-visible {
+  outline: 2px solid var(--tab-focus);
+  outline-offset: 2px;
+}
+
 .create-preview.is-stale .create-preview-list {
   opacity: 0.72;
+}
+
+@media (max-width: 700px) {
+  .create-preview-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .create-preview-line-mergeable {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .create-preview-line-index {
+    min-width: 0;
+    text-align: left;
+  }
+
+  #createPreviewUndoButton {
+    align-self: flex-start;
+  }
+
+  .create-preview-merge-button {
+    align-self: flex-start;
+  }
 }
 
 .saved-create-layout .input-actions {

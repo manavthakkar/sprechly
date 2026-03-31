@@ -26,6 +26,7 @@ const promptInput = document.querySelector("#promptInput");
 const textInput = document.querySelector("#textInput");
 const createPreviewPanel = document.querySelector("#createPreviewPanel");
 const createPreviewSummary = document.querySelector("#createPreviewSummary");
+const createPreviewUndoButton = document.querySelector("#createPreviewUndoButton");
 const createPreviewStatus = document.querySelector("#createPreviewStatus");
 const createPreviewList = document.querySelector("#createPreviewList");
 const previewLinesButton = document.querySelector("#previewLinesButton");
@@ -321,6 +322,7 @@ const state = {
     loading: false,
     lines: [],
     lineCount: 0,
+    undoStack: [],
     message: "",
     stale: false,
     requestId: 0,
@@ -1000,6 +1002,119 @@ function normalizeCreatePreviewLines(lines) {
     .filter(Boolean);
 }
 
+function createPreviewCanMergeLines() {
+  return !conversationModeEnabled()
+    && createPreviewHasLines()
+    && !state.createPreview.loading
+    && !state.createPreview.stale;
+}
+
+function createPreviewCanUndoMerge() {
+  return !conversationModeEnabled()
+    && Array.isArray(state.createPreview.undoStack)
+    && state.createPreview.undoStack.length > 0
+    && !state.createPreview.loading
+    && !state.createPreview.stale;
+}
+
+function shouldReuseCreatePreviewLines() {
+  return !conversationModeEnabled()
+    && createPreviewHasLines()
+    && !state.createPreview.loading
+    && !state.createPreview.stale;
+}
+
+function clearCreatePreviewUndoHistory() {
+  state.createPreview.undoStack = [];
+}
+
+function serializeCreatePreviewLines(lines = state.createPreview.lines) {
+  if (!Array.isArray(lines)) {
+    return "";
+  }
+
+  return lines
+    .map((line) => String(line?.text || "").trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+function applyCreatePreviewMerge(index) {
+  if (!createPreviewCanMergeLines()) {
+    return;
+  }
+
+  const mergeIndex = Number(index);
+  if (!Number.isInteger(mergeIndex) || mergeIndex < 0) {
+    return;
+  }
+
+  const current = state.createPreview.lines[mergeIndex];
+  const next = state.createPreview.lines[mergeIndex + 1];
+  if (!current || !next) {
+    return;
+  }
+
+  const mergedText = [current.text, next.text]
+    .map((value) => String(value || "").trim())
+    .filter(Boolean)
+    .join(" ");
+  if (!mergedText) {
+    return;
+  }
+
+  state.createPreview.undoStack.push({
+    lines: state.createPreview.lines.map((line) => ({
+      text: String(line?.text || "").trim(),
+      speakerSlot: line?.speakerSlot === 0 || line?.speakerSlot === 1 ? line.speakerSlot : null,
+      speakerName: String(line?.speakerName || "").trim(),
+    })),
+    lineCount: state.createPreview.lineCount || state.createPreview.lines.length,
+    textareaValue: textInput.value,
+  });
+
+  const nextLines = [...state.createPreview.lines];
+  nextLines.splice(mergeIndex, 2, {
+    text: mergedText,
+    speakerSlot: null,
+    speakerName: "",
+  });
+
+  clearCreatePreviewDebounce();
+  state.createPreview.lines = nextLines;
+  state.createPreview.lineCount = nextLines.length;
+  state.createPreview.message = "";
+  state.createPreview.stale = false;
+  textInput.value = serializeCreatePreviewLines(nextLines);
+  renderCreatePreview();
+  syncCreateButtonState();
+}
+
+function undoCreatePreviewMerge() {
+  if (!createPreviewCanUndoMerge()) {
+    return;
+  }
+
+  const previousState = state.createPreview.undoStack.pop();
+  if (!previousState || !Array.isArray(previousState.lines)) {
+    clearCreatePreviewUndoHistory();
+    renderCreatePreview();
+    syncCreateButtonState();
+    return;
+  }
+
+  clearCreatePreviewDebounce();
+  state.createPreview.lines = previousState.lines;
+  state.createPreview.lineCount = Math.max(0, Number(previousState.lineCount) || previousState.lines.length);
+  state.createPreview.message = "";
+  state.createPreview.stale = false;
+  textInput.value = typeof previousState.textareaValue === "string"
+    ? previousState.textareaValue
+    : serializeCreatePreviewLines(previousState.lines);
+  renderCreatePreview();
+  syncCreateButtonState();
+}
+
 function createPreviewBadgeLabel(speakerSlot, speakerName = "") {
   const normalizedSpeakerName = String(speakerName || "").trim();
   if (normalizedSpeakerName) {
@@ -1079,6 +1194,7 @@ function renderCreatePreview() {
   if (
     !(createPreviewPanel instanceof HTMLElement)
     || !(createPreviewSummary instanceof HTMLElement)
+    || !(createPreviewUndoButton instanceof HTMLButtonElement)
     || !(createPreviewStatus instanceof HTMLElement)
     || !(createPreviewList instanceof HTMLOListElement)
   ) {
@@ -1093,12 +1209,17 @@ function renderCreatePreview() {
       ? `${lineCount} ${lineCount === 1 ? "turn" : "turns"} • alternating voices`
       : `${lineCount} ${lineCount === 1 ? "line" : "lines"}`)
     : createPreviewEmptySummaryText();
+  createPreviewUndoButton.disabled = !createPreviewCanUndoMerge();
   createPreviewStatus.textContent = String(state.createPreview.message || "").trim();
   createPreviewList.replaceChildren();
 
   if (hasLines) {
-    for (const line of state.createPreview.lines) {
+    const mergeEnabled = createPreviewCanMergeLines();
+    for (const [index, line] of state.createPreview.lines.entries()) {
       const item = document.createElement("li");
+      const lineNumber = document.createElement("span");
+      lineNumber.className = "create-preview-line-index";
+      lineNumber.textContent = `${index + 1}.`;
       if (conversationModeEnabled() && (line?.speakerSlot === 0 || line?.speakerSlot === 1)) {
         const wrapper = document.createElement("div");
         wrapper.className = "create-preview-line";
@@ -1114,10 +1235,52 @@ function renderCreatePreview() {
         text.className = "create-preview-line-text";
         text.textContent = line.text;
 
-        wrapper.append(badge, text);
+        wrapper.append(lineNumber, badge, text);
         item.append(wrapper);
       } else {
-        item.textContent = line?.text || "";
+        const wrapper = document.createElement("div");
+        wrapper.className = "create-preview-line create-preview-line-mergeable";
+
+        wrapper.append(lineNumber);
+
+        const text = document.createElement("span");
+        text.className = "create-preview-line-text";
+        text.textContent = line?.text || "";
+        wrapper.append(text);
+
+        if (mergeEnabled && index < state.createPreview.lines.length - 1) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "create-preview-merge-button";
+          button.dataset.action = "merge-create-preview-line";
+          button.dataset.lineIndex = String(index);
+          button.setAttribute("aria-label", `Merge line ${index + 1} with line ${index + 2}`);
+          button.title = `Merge line ${index + 1} with line ${index + 2}`;
+          button.innerHTML = `
+            <span class="create-preview-merge-button-label">Merge</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M6.2 8.2h7.4v8.1"
+                fill="none"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="1.8"
+              ></path>
+              <path
+                d="m10.9 13.5 2.7 2.8 2.8-2.8"
+                fill="none"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="1.8"
+              ></path>
+            </svg>
+          `;
+          wrapper.append(button);
+        }
+
+        item.append(wrapper);
       }
       createPreviewList.append(item);
     }
@@ -1141,6 +1304,7 @@ function resetCreatePreview({ render = true, syncButtons = true } = {}) {
   state.createPreview.loading = false;
   state.createPreview.lines = [];
   state.createPreview.lineCount = 0;
+  clearCreatePreviewUndoHistory();
   state.createPreview.message = "";
   state.createPreview.stale = false;
 
@@ -1164,6 +1328,7 @@ function invalidateCreatePreview() {
   const hasExistingLines = createPreviewHasLines();
   state.createPreview.requestId += 1;
   state.createPreview.loading = false;
+  clearCreatePreviewUndoHistory();
   state.createPreview.stale = hasExistingLines;
   state.createPreview.message = CREATE_PREVIEW_QUEUED_MESSAGE;
   if (!hasExistingLines) {
@@ -6447,6 +6612,7 @@ async function runLineLoop(index) {
 async function previewLinesFromText() {
   const text = textInput.value.trim();
   const conversationEnabled = conversationModeEnabled();
+  const shouldReusePreviewLines = shouldReuseCreatePreviewLines();
   if (!text) {
     state.createPreview.lines = [];
     state.createPreview.lineCount = 0;
@@ -6469,6 +6635,9 @@ async function previewLinesFromText() {
     const payload = await fetchJson("/api/library/preview-lines", {
       text,
       conversation_enabled: conversationEnabled,
+      ...(shouldReusePreviewLines
+        ? { line_texts: state.createPreview.lines.map((line) => line.text) }
+        : {}),
     }, "POST");
     if (requestId !== state.createPreview.requestId) {
       return;
@@ -6477,6 +6646,7 @@ async function previewLinesFromText() {
     const lines = normalizeCreatePreviewLines(payload?.lines);
     state.createPreview.lines = lines;
     state.createPreview.lineCount = Math.max(0, Number(payload?.line_count) || lines.length);
+    clearCreatePreviewUndoHistory();
     state.createPreview.message = "";
     state.createPreview.stale = false;
   } catch (error) {
@@ -6505,6 +6675,7 @@ async function createFromText() {
   const title = titleInput.value.trim();
   const text = textInput.value.trim();
   const conversationEnabled = conversationModeEnabled();
+  const shouldUsePreviewLines = shouldReuseCreatePreviewLines();
   if (!title) {
     setSourceStatus("Add a title first.");
     return;
@@ -6532,6 +6703,9 @@ async function createFromText() {
       voice: voiceSelect.value,
       prompt: promptInput.value.trim(),
     };
+    if (shouldUsePreviewLines) {
+      payload.line_texts = state.createPreview.lines.map((line) => line.text);
+    }
     if (conversationEnabled && secondaryVoiceSelect instanceof HTMLSelectElement) {
       payload.conversation_enabled = true;
       payload.secondary_voice = secondaryVoiceSelect.value;
@@ -6820,6 +6994,11 @@ if (previewLinesButton instanceof HTMLButtonElement) {
     await previewLinesFromText();
   });
 }
+if (createPreviewUndoButton instanceof HTMLButtonElement) {
+  createPreviewUndoButton.addEventListener("click", () => {
+    undoCreatePreviewMerge();
+  });
+}
 
 saveTextButton.addEventListener("click", createFromText);
 titleInput.addEventListener("input", syncCreateButtonState);
@@ -6914,6 +7093,19 @@ tagsList.addEventListener("click", (event) => {
   }
   removeTagFromEditor("create", button.dataset.tagIndex);
 });
+if (createPreviewList instanceof HTMLOListElement) {
+  createPreviewList.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) {
+      return;
+    }
+    const button = target.closest("[data-action='merge-create-preview-line']");
+    if (!(button instanceof HTMLButtonElement)) {
+      return;
+    }
+    applyCreatePreviewMerge(button.dataset.lineIndex);
+  });
+}
 if (savedPreviewTagsList instanceof HTMLElement) {
   savedPreviewTagsList.addEventListener("click", (event) => {
     const target = event.target;
