@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import tempfile
+import uuid
 from socket import timeout as SocketTimeout
 from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
@@ -25,12 +26,14 @@ VOCAB_CACHE_DIR = CACHE_DIR / "vocab"
 LIBRARY_DIR = ROOT / "library"
 APP_DATA_DIR = ROOT / ".data"
 STATS_PATH = APP_DATA_DIR / "stats.json"
-VOCAB_DECK_PATH = APP_DATA_DIR / "vocab_deck.json"
+VOCAB_DECK_DIR = APP_DATA_DIR / "vocab_deck"
+VOCAB_DECK_CARDS_DIR = VOCAB_DECK_DIR / "cards"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 SPEECH_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 VOCAB_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
 APP_DATA_DIR.mkdir(parents=True, exist_ok=True)
+VOCAB_DECK_CARDS_DIR.mkdir(parents=True, exist_ok=True)
 STATS_LOCK = Lock()
 VOCAB_CACHE_LOCK = Lock()
 VOCAB_DECK_LOCK = Lock()
@@ -79,6 +82,7 @@ JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 YEAR_RE = re.compile(r"^\d{4}$")
 LIBRARY_TAG_KEY_RE = re.compile(r"[_\W]+", re.UNICODE)
+VOCAB_CARD_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{7,127}$")
 WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 VOCAB_CACHE_VERSION = 9
 VOCAB_DETAIL_OPTIONS = {"usage", "grammar"}
@@ -1717,6 +1721,27 @@ def default_vocab_srs_state(created_at):
     }
 
 
+def vocab_card_id_is_valid(value):
+    candidate = clean_text(value).lower()
+    return bool(candidate) and bool(VOCAB_CARD_ID_RE.fullmatch(candidate))
+
+
+def new_vocab_card_id():
+    return uuid.uuid4().hex
+
+
+def normalize_vocab_card_id(value, fallback=""):
+    candidate = clean_text(value).lower()
+    if candidate and VOCAB_CARD_ID_RE.fullmatch(candidate):
+        return candidate
+
+    fallback_candidate = clean_text(fallback).lower()
+    if fallback_candidate and VOCAB_CARD_ID_RE.fullmatch(fallback_candidate):
+        return fallback_candidate
+
+    return new_vocab_card_id()
+
+
 def normalize_vocab_deck_key(word):
     # Preserve case-sensitive distinctions like Sie/sie and Morgen/morgen.
     normalized = clean_text(word)
@@ -1853,11 +1878,12 @@ def normalize_vocab_srs_state(value, created_at):
     }
 
 
-def default_vocab_card(word, surface_word):
+def default_vocab_card(word, surface_word, card_id=""):
     now = utc_now_iso()
     normalized_word = clean_text(word)
     display_word = clean_text(surface_word) or normalized_word
     return {
+        "id": normalize_vocab_card_id(card_id),
         "key": normalize_vocab_deck_key(normalized_word or display_word),
         "word": normalized_word or display_word,
         "surface_word": display_word or normalized_word,
@@ -1958,7 +1984,7 @@ def merge_vocab_grammar(existing_grammar, incoming_grammar):
     }
 
 
-def normalize_vocab_card(value):
+def normalize_vocab_card(value, fallback_id=""):
     if not isinstance(value, dict):
         raise RuntimeError("Vocabulary card payload was invalid.")
 
@@ -1966,8 +1992,9 @@ def normalize_vocab_card(value):
     stored_key = clean_text(value.get("key"))
     surface_word = clean_text(value.get("surface_word") or normalized_word or stored_key)
     identity_word = normalized_word or stored_key or surface_word
-    card = default_vocab_card(identity_word, surface_word)
+    card = default_vocab_card(identity_word, surface_word, card_id=fallback_id)
 
+    card["id"] = normalize_vocab_card_id(value.get("id"), fallback=card["id"])
     card["key"] = normalize_vocab_deck_key(card["word"] or identity_word)
     card["word"] = normalized_word or card["word"]
     card["surface_word"] = surface_word or card["surface_word"]
@@ -2001,51 +2028,124 @@ def default_vocab_deck_store():
     }
 
 
-def load_vocab_deck_store():
-    if not VOCAB_DECK_PATH.exists():
-        return default_vocab_deck_store()
+def vocab_deck_card_filename(card_id):
+    return f"{normalize_vocab_card_id(card_id)}.json"
 
+
+def vocab_deck_card_path(card_id):
+    return VOCAB_DECK_CARDS_DIR / vocab_deck_card_filename(card_id)
+
+
+def iter_vocab_deck_card_paths():
+    return sorted(VOCAB_DECK_CARDS_DIR.glob("*.json"))
+
+
+def read_vocab_deck_card_payload(path):
     try:
-        payload = json.loads(VOCAB_DECK_PATH.read_text(encoding="utf-8"))
+        payload = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
-        raise RuntimeError("Saved vocabulary data is invalid.") from exc
+        raise RuntimeError(f"Saved vocabulary card file is invalid: {path.name}") from exc
 
-    if payload.get("version") != VOCAB_DECK_VERSION:
-        return default_vocab_deck_store()
+    if not isinstance(payload, dict):
+        raise RuntimeError(f"Saved vocabulary card file is invalid: {path.name}")
+    return payload
 
+
+def load_vocab_deck_card_from_path(path):
+    try:
+        payload = read_vocab_deck_card_payload(path)
+        return normalize_vocab_card(payload, fallback_id=path.stem)
+    except RuntimeError as exc:
+        if str(exc).startswith("Saved vocabulary card file is invalid:"):
+            raise
+        raise RuntimeError(f"Saved vocabulary card file is invalid: {path.name}") from exc
+
+
+def save_vocab_deck_card(card):
+    normalized = normalize_vocab_card(card)
+    VOCAB_DECK_CARDS_DIR.mkdir(parents=True, exist_ok=True)
+    path = vocab_deck_card_path(normalized["id"])
+    body = json.dumps(normalized, ensure_ascii=False, indent=2)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w",
+            encoding="utf-8",
+            dir=VOCAB_DECK_CARDS_DIR,
+            prefix=f"{path.stem}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            handle.write(body)
+            handle.flush()
+            os.fsync(handle.fileno())
+            temp_path = Path(handle.name)
+        os.replace(temp_path, path)
+    finally:
+        if temp_path and temp_path.exists():
+            temp_path.unlink()
+    return normalized
+
+
+def load_vocab_deck_store():
     cards = {}
-    for key, value in (payload.get("cards") or {}).items():
+
+    for path in iter_vocab_deck_card_paths():
+        payload = read_vocab_deck_card_payload(path)
         try:
-            card = normalize_vocab_card(value)
-        except RuntimeError:
-            continue
-        cards[card["key"]] = card
+            card = normalize_vocab_card(payload, fallback_id=path.stem)
+        except RuntimeError as exc:
+            raise RuntimeError(f"Saved vocabulary card file is invalid: {path.name}") from exc
+
+        if not vocab_card_id_is_valid(payload.get("id")):
+            save_vocab_deck_card(card)
+
+        key = card["key"]
+        previous = cards.get(key)
+        if previous:
+            previous_updated_at = parse_iso_datetime(
+                previous.get("updated_at"),
+                fallback=parse_iso_datetime(previous.get("created_at"), fallback=utc_now()),
+            ) or utc_now()
+            next_updated_at = parse_iso_datetime(
+                card.get("updated_at"),
+                fallback=parse_iso_datetime(card.get("created_at"), fallback=utc_now()),
+            ) or utc_now()
+            if previous_updated_at >= next_updated_at:
+                continue
+
+        cards[key] = card
+
+    created_at = utc_now_iso()
+    updated_at = created_at
+    if cards:
+        created_card = min(
+            cards.values(),
+            key=lambda card: parse_iso_datetime(
+                card.get("created_at"),
+                fallback=parse_iso_datetime(card.get("updated_at"), fallback=utc_now()),
+            ) or utc_now(),
+        )
+        updated_card = max(
+            cards.values(),
+            key=lambda card: parse_iso_datetime(
+                card.get("updated_at"),
+                fallback=parse_iso_datetime(card.get("created_at"), fallback=utc_now()),
+            ) or utc_now(),
+        )
+        created_at = clean_response_copy(created_card.get("created_at")) or created_at
+        updated_at = (
+            clean_response_copy(updated_card.get("updated_at"))
+            or clean_response_copy(updated_card.get("created_at"))
+            or updated_at
+        )
 
     return {
         "version": VOCAB_DECK_VERSION,
-        "created_at": clean_response_copy(payload.get("created_at")) or utc_now_iso(),
-        "updated_at": clean_response_copy(payload.get("updated_at")) or utc_now_iso(),
+        "created_at": created_at,
+        "updated_at": updated_at,
         "cards": cards,
     }
-
-
-def save_vocab_deck_store(payload):
-    normalized_cards = {}
-    for key, value in (payload.get("cards") or {}).items():
-        card = normalize_vocab_card(value)
-        normalized_cards[card["key"]] = card
-
-    document = {
-        "version": VOCAB_DECK_VERSION,
-        "created_at": clean_response_copy(payload.get("created_at")) or utc_now_iso(),
-        "updated_at": utc_now_iso(),
-        "cards": normalized_cards,
-    }
-    VOCAB_DECK_PATH.write_text(
-        json.dumps(document, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    return document
 
 
 def parse_iso_datetime(value, fallback=None):
@@ -2096,6 +2196,7 @@ def merge_vocab_contexts(existing_contexts, incoming_context):
 def serialize_vocab_card(card):
     normalized = normalize_vocab_card(card)
     return {
+        "id": normalized["id"],
         "key": normalized["key"],
         "word": normalized["word"],
         "surface_word": normalized["surface_word"],
@@ -2265,15 +2366,12 @@ def save_vocab_card(
         card["contexts"] = merge_vocab_contexts(card["contexts"], incoming_context)
         card["saved_count"] = max(int(card.get("saved_count") or 0) + 1, len(card["contexts"]))
         card["updated_at"] = utc_now_iso()
-        store["cards"][key] = card
-        saved_store = save_vocab_deck_store(store)
-        saved_card = normalize_vocab_card(saved_store["cards"][key])
+        saved_card = save_vocab_deck_card(card)
+        store["cards"][key] = saved_card
 
     return {
         "card": serialize_vocab_card(saved_card),
-        "summary": build_vocab_deck_summary(
-            [normalize_vocab_card(card) for card in saved_store["cards"].values()]
-        ),
+        "summary": build_vocab_deck_summary(list(store["cards"].values())),
     }
 
 
@@ -2386,12 +2484,12 @@ def submit_vocab_review(card_key, rating):
         if not card:
             raise RuntimeError("Vocabulary card not found.")
         updated_card = schedule_reviewed_vocab_card(card, rating)
-        store["cards"][normalized_key] = updated_card
-        saved_store = save_vocab_deck_store(store)
+        saved_card = save_vocab_deck_card(updated_card)
+        store["cards"][normalized_key] = saved_card
 
-    cards = [normalize_vocab_card(value) for value in saved_store["cards"].values()]
+    cards = [normalize_vocab_card(value) for value in store["cards"].values()]
     return {
-        "card": serialize_vocab_card(saved_store["cards"][normalized_key]),
+        "card": serialize_vocab_card(saved_card),
         "summary": build_vocab_deck_summary(cards),
     }
 

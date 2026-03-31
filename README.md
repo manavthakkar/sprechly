@@ -149,4 +149,4 @@ That includes:
 - cached voice previews
 - cached word-help lookups
 - speaking stats
-- your vocab deck and review progress
+- your vocab deck and review progress, stored as one JSON file per saved card
