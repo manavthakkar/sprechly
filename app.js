@@ -4834,6 +4834,10 @@ function renderVocabHeaderActions() {
     tabs.append(tab);
   }
 
+  const tabsGroup = document.createElement("div");
+  tabsGroup.className = "vocab-header-tabs";
+  tabsGroup.append(tabs);
+
   const saveButton = document.createElement("button");
   saveButton.type = "button";
   saveButton.className = "vocab-save-button";
@@ -4856,19 +4860,23 @@ function renderVocabHeaderActions() {
   utility.className = "vocab-header-utility";
   utility.append(saveButton, closeButton);
 
+  const status = document.createElement("span");
+  status.className = "vocab-save-status";
   if (state.vocab.saveMessage) {
-    const status = document.createElement("span");
-    status.className = `vocab-save-status${state.vocab.saveState === "error" ? " is-error" : ""}`;
     status.textContent = state.vocab.saveMessage;
-    utility.append(status);
+    if (state.vocab.saveState === "error") {
+      status.classList.add("is-error");
+    }
   } else if (backendUnsupported) {
-    const status = document.createElement("span");
-    status.className = "vocab-save-status is-error";
+    status.classList.add("is-error");
     status.textContent = vocabBackendRestartMessage();
-    utility.append(status);
+  } else {
+    status.classList.add("is-empty");
+    status.setAttribute("aria-hidden", "true");
   }
+  tabsGroup.append(status, tabs);
 
-  contextHeaderActions.append(tabs, utility);
+  contextHeaderActions.append(tabsGroup, utility);
 }
 
 function renderVocabPanel() {

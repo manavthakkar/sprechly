@@ -1909,6 +1909,15 @@ button.button-loading::before {
   flex: 0 1 auto;
 }
 
+.vocab-header-tabs {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .vocab-tab {
   padding: 4px 8px;
   border: 1px solid var(--vocab-tab-border);
@@ -2295,6 +2304,10 @@ button.button-loading::before {
 }
 
 .vocab-save-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 9ch;
   padding: 4px 10px;
   border: 1px solid var(--vocab-chip-border);
   border-radius: 999px;
@@ -2312,8 +2325,17 @@ button.button-loading::before {
 }
 
 .vocab-save-status {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 14ch;
+  min-block-size: 1lh;
+  white-space: nowrap;
   color: var(--muted);
   font-size: 0.82rem;
+}
+
+.vocab-save-status.is-empty {
+  visibility: hidden;
 }
 
 .vocab-save-status.is-error {
