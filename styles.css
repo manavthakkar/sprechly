@@ -2153,6 +2153,88 @@ button.button-loading::before {
   font-weight: 600;
 }
 
+.vocab-ask-section,
+.vocab-ask-history {
+  gap: 12px;
+}
+
+.vocab-ask-context,
+.vocab-ask-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--vocab-usage-border);
+  background: var(--vocab-usage-bg);
+}
+
+.vocab-ask-item.is-latest {
+  border-color: var(--vocab-tab-active-border);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--vocab-tab-active-border) 45%, transparent);
+}
+
+.vocab-ask-context-label,
+.vocab-ask-sentence,
+.vocab-ask-question,
+.vocab-ask-answer {
+  margin: 0;
+}
+
+.vocab-ask-word {
+  margin: -2px 0 2px;
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.vocab-ask-sentence,
+.vocab-ask-question,
+.vocab-ask-answer {
+  color: var(--text);
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.vocab-ask-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vocab-ask-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vocab-ask-input {
+  min-height: 88px;
+  resize: vertical;
+  border-radius: 14px;
+}
+
+.vocab-ask-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.vocab-ask-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vocab-ask-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .control-panel {
   margin-top: 20px;
   display: flex;

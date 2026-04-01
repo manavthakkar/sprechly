@@ -86,6 +86,7 @@ WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 VOCAB_CACHE_VERSION = 9
 VOCAB_DETAIL_OPTIONS = {"usage", "grammar"}
 VOCAB_DECK_VERSION = 1
+VOCAB_ASK_HISTORY_LIMIT = 24
 VOCAB_REVIEW_RATINGS = {"again", "hard", "good", "easy"}
 VOCAB_BROWSE_BUCKETS = {"all", "due", "new", "learning", "review"}
 VOCAB_SRS_STATES = {"new", "learning", "review", "relearning"}
@@ -1285,6 +1286,69 @@ def empty_vocab_grammar():
     }
 
 
+def normalize_vocab_ask_item(value, allow_empty=False):
+    if not isinstance(value, dict):
+        if allow_empty:
+            return None
+        raise RuntimeError("Vocabulary Ask history payload was invalid.")
+
+    question = clean_multiline_text(value.get("question"))
+    answer = clean_multiline_text(value.get("answer"))
+    if not question or not answer:
+        if allow_empty:
+            return None
+        raise RuntimeError("Vocabulary Ask history payload was invalid.")
+
+    ask_id = clean_text(value.get("id")).lower() or uuid.uuid4().hex
+    saved_at = clean_response_copy(value.get("saved_at")) or utc_now_iso()
+    return {
+        "id": ask_id,
+        "question": question,
+        "answer": answer,
+        "saved_at": saved_at,
+    }
+
+
+def normalize_vocab_ask_history(items, allow_empty=False, limit=VOCAB_ASK_HISTORY_LIMIT):
+    if not isinstance(items, list):
+        if allow_empty:
+            return []
+        raise RuntimeError("Vocabulary Ask history payload was invalid.")
+
+    history = []
+    seen_ids = set()
+
+    for item in items:
+        normalized = normalize_vocab_ask_item(item, allow_empty=True)
+        if not normalized:
+            continue
+
+        ask_id = normalized["id"]
+        if ask_id in seen_ids:
+            continue
+        seen_ids.add(ask_id)
+        history.append(normalized)
+
+    history.sort(
+        key=lambda item: (item.get("saved_at") or "", item.get("id") or ""),
+        reverse=True,
+    )
+
+    if history:
+        return history[:limit]
+    if allow_empty:
+        return []
+    raise RuntimeError("Vocabulary Ask history payload was invalid.")
+
+
+def merge_vocab_ask_history(existing_history, incoming_history, limit=VOCAB_ASK_HISTORY_LIMIT):
+    return normalize_vocab_ask_history(
+        list(existing_history or []) + list(incoming_history or []),
+        allow_empty=True,
+        limit=limit,
+    )
+
+
 def normalize_vocab_example_items(items, allow_empty=False):
     if isinstance(items, dict):
         items = [items]
@@ -1466,6 +1530,7 @@ def default_vocab_entry(word, surface_word, context):
         "context": clean_text(context),
         "usage": empty_vocab_usage_detail(),
         "grammar": empty_vocab_grammar(),
+        "ask_history": [],
         "created_at": now,
         "updated_at": now,
     }
@@ -1492,6 +1557,7 @@ def load_vocab_entry(word, surface_word, context):
     entry["context"] = clean_text(entry.get("context") or defaults["context"])
     entry["usage"] = normalize_vocab_usage_detail(entry.get("usage"), allow_empty=True)
     entry["grammar"] = normalize_vocab_grammar(entry.get("grammar"), allow_empty=True)
+    entry["ask_history"] = normalize_vocab_ask_history(entry.get("ask_history"), allow_empty=True)
     entry["created_at"] = clean_response_copy(entry.get("created_at")) or defaults["created_at"]
     entry["updated_at"] = clean_response_copy(entry.get("updated_at")) or entry["created_at"]
     return entry
@@ -1505,6 +1571,7 @@ def save_vocab_entry(entry):
         "context": clean_text(entry.get("context")),
         "usage": normalize_vocab_usage_detail(entry.get("usage"), allow_empty=True),
         "grammar": normalize_vocab_grammar(entry.get("grammar"), allow_empty=True),
+        "ask_history": normalize_vocab_ask_history(entry.get("ask_history"), allow_empty=True),
         "created_at": clean_response_copy(entry.get("created_at")) or utc_now_iso(),
         "updated_at": utc_now_iso(),
     }
@@ -1618,12 +1685,42 @@ def generate_vocab_detail(word, context, detail):
     raise RuntimeError("Unsupported vocabulary detail.")
 
 
+def vocab_ask_prompt(word, context, question):
+    system_prompt = (
+        "You are a German tutor helping an English-speaking learner. "
+        "Answer clearly and concisely. Return JSON only."
+    )
+    payload = {
+        "instruction": (
+            f"The learner clicked the word {word} in this German sentence: {context}. "
+            f"They asked this question about the word in this sentence: {question}. "
+            f"Answer in plain English, focused on this exact sentence context. "
+            f"If helpful, include a very short German example or contrast, but stay concise. "
+            f"Return JSON only with the key answer."
+        ),
+        "output_format": {
+            "answer": "Concise English answer about the clicked word in this sentence."
+        },
+    }
+    return system_prompt, json.dumps(payload, ensure_ascii=False)
+
+
+def generate_vocab_ask_answer(word, context, question):
+    system_prompt, user_prompt = vocab_ask_prompt(word, context, question)
+    payload = call_responses_json(system_prompt, user_prompt)
+    answer = clean_multiline_text(payload.get("answer"))
+    if not answer:
+        raise RuntimeError("Vocabulary Ask response was invalid.")
+    return answer
+
+
 def serialize_vocab_entry(entry, cached):
     payload = {
         "word": entry["word"],
         "surface_word": entry["surface_word"],
         "context": entry["context"],
         "cached": cached,
+        "ask_history": normalize_vocab_ask_history(entry.get("ask_history"), allow_empty=True),
     }
 
     for field in ("usage", "grammar"):
@@ -1660,6 +1757,64 @@ def lookup_vocab(word, surface_word, context, detail):
         entry[detail] = value
         saved_entry = save_vocab_entry(entry)
         return serialize_vocab_entry(saved_entry, cached=False)
+
+
+def ask_vocab(word, surface_word, context, question):
+    normalized_word = clean_text(word)
+    normalized_context = clean_text(context)
+    normalized_surface_word = clean_text(surface_word) or normalized_word
+    normalized_question = clean_multiline_text(question)
+    if not normalized_word:
+        raise ValueError("Vocabulary word is required.")
+    if not normalized_context:
+        raise ValueError("Vocabulary context is required.")
+    if not normalized_question:
+        raise ValueError("Ask a question about this sentence.")
+
+    answer = generate_vocab_ask_answer(normalized_word, normalized_context, normalized_question)
+    ask_item = {
+        "id": uuid.uuid4().hex,
+        "question": normalized_question,
+        "answer": answer,
+        "saved_at": utc_now_iso(),
+    }
+
+    with VOCAB_CACHE_LOCK:
+        entry = load_vocab_entry(normalized_word, normalized_surface_word, normalized_context)
+        entry["surface_word"] = normalized_surface_word
+        entry["ask_history"] = merge_vocab_ask_history(entry.get("ask_history"), [ask_item])
+        saved_entry = save_vocab_entry(entry)
+
+    return {
+        **serialize_vocab_entry(saved_entry, cached=False),
+        "latest_ask_id": ask_item["id"],
+    }
+
+
+def discard_vocab_ask(word, surface_word, context, ask_id):
+    normalized_word = clean_text(word)
+    normalized_context = clean_text(context)
+    normalized_surface_word = clean_text(surface_word) or normalized_word
+    normalized_ask_id = clean_text(ask_id).lower()
+    if not normalized_word:
+        raise ValueError("Vocabulary word is required.")
+    if not normalized_context:
+        raise ValueError("Vocabulary context is required.")
+    if not normalized_ask_id:
+        raise ValueError("Ask entry is required.")
+
+    with VOCAB_CACHE_LOCK:
+        entry = load_vocab_entry(normalized_word, normalized_surface_word, normalized_context)
+        history = normalize_vocab_ask_history(entry.get("ask_history"), allow_empty=True)
+        next_history = [item for item in history if item.get("id") != normalized_ask_id]
+        if len(next_history) == len(history):
+            raise ValueError("Ask entry not found.")
+
+        entry["surface_word"] = normalized_surface_word
+        entry["ask_history"] = next_history
+        saved_entry = save_vocab_entry(entry)
+
+    return serialize_vocab_entry(saved_entry, cached=False)
 
 
 def default_vocab_srs_state(created_at):
@@ -1737,6 +1892,10 @@ def normalize_vocab_context_items(items, allow_empty=False):
                 "context_meaning": context_meaning,
                 "surface_word": surface_word,
                 "saved_at": saved_at,
+                "ask_history": normalize_vocab_ask_history(
+                    item.get("ask_history"),
+                    allow_empty=True,
+                ),
             }
         )
         if len(contexts) >= 24:
@@ -1936,6 +2095,31 @@ def merge_vocab_grammar(existing_grammar, incoming_grammar):
         "part_of_speech": existing["part_of_speech"] or incoming["part_of_speech"],
         "grammar_explanation": existing["grammar_explanation"] or incoming["grammar_explanation"],
         "form_groups": merge_vocab_form_groups(existing["form_groups"], incoming["form_groups"]),
+    }
+
+
+def merge_vocab_context_item(existing_context, incoming_context):
+    existing = existing_context if isinstance(existing_context, dict) else {}
+    incoming = incoming_context if isinstance(incoming_context, dict) else {}
+
+    existing_saved_at = clean_response_copy(existing.get("saved_at"))
+    incoming_saved_at = clean_response_copy(incoming.get("saved_at"))
+    latest_saved_at = existing_saved_at or incoming_saved_at or utc_now_iso()
+    if incoming_saved_at and incoming_saved_at > latest_saved_at:
+        latest_saved_at = incoming_saved_at
+
+    return {
+        "context": clean_text(existing.get("context") or incoming.get("context")),
+        "source_title": clean_text(incoming.get("source_title") or existing.get("source_title")),
+        "context_meaning": clean_response_copy(
+            incoming.get("context_meaning") or existing.get("context_meaning")
+        ),
+        "surface_word": clean_text(incoming.get("surface_word") or existing.get("surface_word")),
+        "saved_at": latest_saved_at,
+        "ask_history": merge_vocab_ask_history(
+            existing.get("ask_history"),
+            incoming.get("ask_history"),
+        ),
     }
 
 
@@ -2139,10 +2323,25 @@ def vocab_card_is_due(card, now=None):
 
 def merge_vocab_contexts(existing_contexts, incoming_context):
     contexts = normalize_vocab_context_items(existing_contexts, allow_empty=True)
-    if incoming_context:
-        contexts = normalize_vocab_context_items(contexts + [incoming_context], allow_empty=True)
+    incoming_items = [incoming_context] if incoming_context else []
+
+    merged = {}
+    for item in contexts + incoming_items:
+        if not isinstance(item, dict):
+            continue
+        context = clean_text(item.get("context"))
+        source_title = clean_text(item.get("source_title"))
+        if not context:
+            continue
+
+        key = f"{context}\n{source_title.casefold()}"
+        if key in merged:
+            merged[key] = merge_vocab_context_item(merged[key], item)
+        else:
+            merged[key] = merge_vocab_context_item({}, item)
+
     return sorted(
-        contexts,
+        normalize_vocab_context_items(list(merged.values()), allow_empty=True),
         key=lambda item: (item.get("saved_at") or "", item.get("context") or ""),
         reverse=True,
     )
@@ -2157,7 +2356,16 @@ def serialize_vocab_card(card):
         "surface_word": normalized["surface_word"],
         "usage": normalized["usage"],
         "grammar": normalized["grammar"],
-        "contexts": normalized["contexts"],
+        "contexts": [
+            {
+                "context": context.get("context", ""),
+                "source_title": context.get("source_title", ""),
+                "context_meaning": context.get("context_meaning", ""),
+                "surface_word": context.get("surface_word", ""),
+                "saved_at": context.get("saved_at", ""),
+            }
+            for context in normalized["contexts"]
+        ],
         "saved_count": normalized["saved_count"],
         "created_at": normalized["created_at"],
         "updated_at": normalized["updated_at"],
@@ -2319,6 +2527,8 @@ def save_vocab_card(
         card["usage"] = merge_vocab_usage(card["usage"], incoming_usage)
         card["grammar"] = merge_vocab_grammar(card["grammar"], incoming_grammar)
         card["contexts"] = merge_vocab_contexts(card["contexts"], incoming_context)
+        for context_item in card["contexts"]:
+            context_item["ask_history"] = []
         card["saved_count"] = max(int(card.get("saved_count") or 0) + 1, len(card["contexts"]))
         card["updated_at"] = utc_now_iso()
         saved_card = save_vocab_deck_card(card)
@@ -3023,6 +3233,12 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/vocab/lookup":
             self.handle_vocab_lookup_request()
             return
+        if self.path == "/api/vocab/ask":
+            self.handle_vocab_ask_request()
+            return
+        if self.path == "/api/vocab/ask/discard":
+            self.handle_vocab_ask_discard_request()
+            return
         if self.path == "/api/vocab/save":
             self.handle_vocab_save_request()
             return
@@ -3058,10 +3274,6 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             "voice_options": SUPPORTED_VOICE_OPTIONS,
             "default_voice": DEFAULT_VOICE_NAME,
             "default_voice_prompt": DEFAULT_VOICE_INSTRUCTIONS,
-            "features": {
-                "vocab_deck": True,
-                "library_delete": True,
-            },
         }
         if not api_key_present:
             payload["warning"] = "OPENAI_API_KEY is not set. You can still load saved practice."
@@ -3276,6 +3488,50 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
                 surface_word=str(payload.get("surface_word") or ""),
                 context=str(payload.get("context") or ""),
                 detail=str(payload.get("detail") or "").strip().lower(),
+            )
+        except ValueError as exc:
+            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        except RuntimeError as exc:
+            self.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            return
+
+        self.respond_json(HTTPStatus.OK, item)
+
+    def handle_vocab_ask_request(self):
+        payload, parse_error = self.read_json_body()
+        if parse_error:
+            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+            return
+
+        try:
+            item = ask_vocab(
+                word=str(payload.get("word") or ""),
+                surface_word=str(payload.get("surface_word") or ""),
+                context=str(payload.get("context") or ""),
+                question=str(payload.get("question") or ""),
+            )
+        except ValueError as exc:
+            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        except RuntimeError as exc:
+            self.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            return
+
+        self.respond_json(HTTPStatus.OK, item)
+
+    def handle_vocab_ask_discard_request(self):
+        payload, parse_error = self.read_json_body()
+        if parse_error:
+            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+            return
+
+        try:
+            item = discard_vocab_ask(
+                word=str(payload.get("word") or ""),
+                surface_word=str(payload.get("surface_word") or ""),
+                context=str(payload.get("context") or ""),
+                ask_id=str(payload.get("ask_id") or ""),
             )
         except ValueError as exc:
             self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
