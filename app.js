@@ -290,6 +290,10 @@ const state = {
   serverStatus: null,
   audio: new Audio(),
   previewAudio: new Audio(),
+  previewAudioCleanup: null,
+  previewAudioObjectUrl: "",
+  previewAudioMode: "",
+  previewAudioLineIndex: null,
   repeatPlayback: false,
   highlightPlayback: true,
   recordingEnabled: false,
@@ -423,6 +427,25 @@ function currentLines() {
 
 function currentLine() {
   return currentLines()[state.currentIndex] || null;
+}
+
+function recordedTurnForLineIndex(lineIndex) {
+  return state.recordedTurns.find((turn) => turn.lineIndex === lineIndex) || null;
+}
+
+function transcriptPreviewVisible() {
+  return state.vocab.mode !== "vocab";
+}
+
+function refreshTranscriptIfVisible({ suppressActiveLineScroll = false } = {}) {
+  if (transcriptPreviewVisible()) {
+    renderTranscript({ suppressActiveLineScroll });
+  }
+}
+
+function recordedTurnPreviewPlaying(lineIndex) {
+  return state.previewAudioMode === "recorded-line"
+    && state.previewAudioLineIndex === lineIndex;
 }
 
 function practiceTabIsEnabled() {
@@ -866,6 +889,7 @@ async function activateTab(nextTab, options = {}) {
 
   const leavingPractice = state.activeTab === "practice" && nextTab !== "practice";
   if (leavingPractice) {
+    stopVoicePreview();
     if (!await preserveSessionRecordingModeForTabSwitch()) {
       await terminateActivePracticeSession();
     }
@@ -4061,10 +4085,114 @@ function clearAudioListeners() {
   cleanup();
 }
 
-function stopVoicePreview() {
-  state.voicePreviewRequestId += 1;
+function revokePreviewAudioObjectUrl() {
+  if (state.previewAudioObjectUrl) {
+    URL.revokeObjectURL(state.previewAudioObjectUrl);
+    state.previewAudioObjectUrl = "";
+  }
+}
+
+function clearPreviewAudioListeners() {
+  if (!state.previewAudioCleanup) {
+    return;
+  }
+
+  const cleanup = state.previewAudioCleanup;
+  state.previewAudioCleanup = null;
+  cleanup();
+}
+
+function syncPreviewAudioPlayback(mode = "", lineIndex = null) {
+  const nextMode = String(mode || "");
+  const nextLineIndex = Number.isInteger(lineIndex) ? lineIndex : null;
+  const changed = state.previewAudioMode !== nextMode
+    || state.previewAudioLineIndex !== nextLineIndex;
+
+  state.previewAudioMode = nextMode;
+  state.previewAudioLineIndex = nextLineIndex;
+
+  if (changed) {
+    refreshTranscriptIfVisible({ suppressActiveLineScroll: true });
+  }
+}
+
+function stopPreviewAudio() {
+  clearPreviewAudioListeners();
   state.previewAudio.pause();
   state.previewAudio.currentTime = 0;
+  state.previewAudio.removeAttribute("src");
+  state.previewAudio.load();
+  revokePreviewAudioObjectUrl();
+  syncPreviewAudioPlayback();
+}
+
+function stopVoicePreview() {
+  state.voicePreviewRequestId += 1;
+  stopPreviewAudio();
+}
+
+function previewPlaybackInterrupted(error) {
+  const message = String(error?.message || "");
+  return error?.name === "AbortError" || /interrupted|aborted/i.test(message);
+}
+
+async function startPreviewAudio(url, { mode = "", lineIndex = null, objectUrl = "" } = {}) {
+  stopPreviewAudio();
+
+  if (objectUrl) {
+    state.previewAudioObjectUrl = objectUrl;
+  }
+
+  const previewIsCurrent = () => state.previewAudioCleanup === cleanup;
+
+  const cleanup = () => {
+    state.previewAudio.removeEventListener("ended", onEnded);
+    state.previewAudio.removeEventListener("error", onError);
+    if (state.previewAudioCleanup === cleanup) {
+      state.previewAudioCleanup = null;
+    }
+  };
+
+  const reset = () => {
+    if (!previewIsCurrent()) {
+      return;
+    }
+
+    cleanup();
+    state.previewAudio.pause();
+    state.previewAudio.currentTime = 0;
+    state.previewAudio.removeAttribute("src");
+    state.previewAudio.load();
+    revokePreviewAudioObjectUrl();
+    syncPreviewAudioPlayback();
+  };
+
+  const onEnded = () => {
+    reset();
+  };
+
+  const onError = () => {
+    reset();
+  };
+
+  state.previewAudio.src = url;
+  state.previewAudio.load();
+  state.previewAudio.defaultPlaybackRate = 1;
+  state.previewAudio.playbackRate = 1;
+  state.previewAudio.addEventListener("ended", onEnded, { once: true });
+  state.previewAudio.addEventListener("error", onError, { once: true });
+  state.previewAudioCleanup = cleanup;
+  syncPreviewAudioPlayback(mode, lineIndex);
+
+  try {
+    await state.previewAudio.play();
+    return true;
+  } catch (error) {
+    if (previewIsCurrent()) {
+      reset();
+    }
+    throw error;
+  }
 }
 
 function clearSessionPlaybackTimer() {
@@ -4077,6 +4205,7 @@ function clearSessionPlaybackTimer() {
 }
 
 function clearSessionRecordingState() {
+  stopVoicePreview();
   clearSessionPlaybackTimer();
   clearAudioListeners();
   state.audio.pause();
@@ -4094,6 +4223,7 @@ function clearSessionRecordingState() {
   resetSessionRecordingPrompt();
   updateTransportMetadata();
   updateTransportControls();
+  refreshTranscriptIfVisible();
 }
 
 function clearWordHighlight() {
@@ -5443,6 +5573,22 @@ async function pausePlaybackForVocabLookup() {
   }
 }
 
+async function pausePlaybackForRecordedTurnPreview() {
+  if (state.compareSourceAudioPlaying) {
+    await cancelCompareSourceAudioPlayback();
+    return;
+  }
+
+  if (state.sessionRecordingMode && state.isPlayingSessionRecording) {
+    pauseSessionRecordingPlayback();
+    return;
+  }
+
+  if (state.sessionStatus === "running") {
+    await pauseCurrentSession();
+  }
+}
+
 function setSentenceCard(german, english, muted = false) {
   clearActiveVocabHelp();
   clearWordHighlight();
@@ -5744,7 +5890,34 @@ function scrollActiveTranscriptLine({ immediate = false } = {}) {
   });
 }
 
-function renderTranscript() {
+function createTranscriptRecordingButton(lineIndex) {
+  const button = document.createElement("button");
+  const playing = recordedTurnPreviewPlaying(lineIndex);
+  const label = playing
+    ? `Playing recording for line ${lineIndex + 1}`
+    : `Play recording for line ${lineIndex + 1}`;
+
+  button.type = "button";
+  button.className = "transcript-recording-button";
+  if (playing) {
+    button.classList.add("active");
+  }
+  button.dataset.action = "play-recorded-turn";
+  button.dataset.lineIndex = String(lineIndex);
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.innerHTML = `
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4.8 14.5h3.4l4.1 3.7a.8.8 0 0 0 1.34-.59V6.42a.8.8 0 0 0-1.34-.6L8.2 9.5H4.8A1.8 1.8 0 0 0 3 11.3v1.4a1.8 1.8 0 0 0 1.8 1.8z" fill="currentColor"></path>
+      <path d="M16.5 9a4.7 4.7 0 0 1 0 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"></path>
+      <path d="M18.95 6.65a8 8 0 0 1 0 10.7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"></path>
+    </svg>
+  `;
+
+  return button;
+}
+
+function renderTranscript({ suppressActiveLineScroll = false } = {}) {
   const lines = currentLines();
   const previousScrollTop = transcriptList.scrollTop;
 
@@ -5771,9 +5944,17 @@ function renderTranscript() {
       item.classList.add("past");
     }
 
-    const meta = document.createElement("span");
-    meta.className = "transcript-index";
-    meta.textContent = `${index + 1}`;
+    const meta = document.createElement("div");
+    meta.className = "transcript-meta";
+
+    const lineNumber = document.createElement("span");
+    lineNumber.className = "transcript-index";
+    lineNumber.textContent = `${index + 1}`;
+    meta.append(lineNumber);
+
+    if (recordedTurnForLineIndex(index)) {
+      meta.append(createTranscriptRecordingButton(index));
+    }
 
     const content = document.createElement("div");
     content.className = "transcript-copy";
@@ -5803,7 +5984,7 @@ function renderTranscript() {
   const lineRect = activeLine.getBoundingClientRect();
   const lineFullyVisible = lineRect.top >= listRect.top && lineRect.bottom <= listRect.bottom;
 
-  if (!lineFullyVisible) {
+  if (!suppressActiveLineScroll && !lineFullyVisible) {
     scrollActiveTranscriptLine({ immediate: true });
   }
 }
@@ -6036,18 +6217,39 @@ async function playVoicePreview(voice) {
       return;
     }
 
-    state.previewAudio.pause();
-    state.previewAudio.currentTime = 0;
-    state.previewAudio.src = previewUrl;
-    state.previewAudio.load();
-    state.previewAudio.defaultPlaybackRate = 1;
-    state.previewAudio.playbackRate = 1;
-    await state.previewAudio.play();
+    await startPreviewAudio(previewUrl, { mode: "voice" });
   } catch (error) {
     if (requestId !== state.voicePreviewRequestId) {
       return;
     }
+    if (previewPlaybackInterrupted(error)) {
+      return;
+    }
     setSourceStatus(error?.message || String(error));
+  }
+}
+
+async function playRecordedTurnForLine(lineIndex) {
+  await pausePlaybackForRecordedTurnPreview();
+  const turn = recordedTurnForLineIndex(lineIndex);
+  if (!turn?.blob) {
+    return;
+  }
+
+  stopVoicePreview();
+
+  try {
+    const previewUrl = URL.createObjectURL(turn.blob);
+    await startPreviewAudio(previewUrl, {
+      mode: "recorded-line",
+      lineIndex,
+      objectUrl: previewUrl,
+    });
+  } catch (error) {
+    if (previewPlaybackInterrupted(error)) {
+      return;
+    }
+    setRecordingStatus(error?.message || `Could not play line ${lineIndex + 1}.`);
   }
 }
 
@@ -6176,6 +6378,7 @@ function stopTurnRecording({ persist = true } = {}) {
           state.recordedTurns.splice(existingIndex, 1, nextTurn);
           setRecordingStatus(`Updated line ${lineIndex + 1}.`);
         }
+        refreshTranscriptIfVisible();
         resolve(true);
         return;
       }
@@ -6748,6 +6951,8 @@ async function resumeSessionRecordingPlayback() {
     return;
   }
 
+  stopVoicePreview();
+
   if (
     Number.isFinite(state.audio.duration)
     && state.audio.duration > 0
@@ -6833,6 +7038,7 @@ function seekSessionRecordingSegment(index) {
     return;
   }
 
+  stopVoicePreview();
   state.audio.currentTime = segment.startSeconds;
   syncSessionPlaybackHighlight();
   updateTransportControls();
@@ -7810,6 +8016,16 @@ sentenceCard.addEventListener("click", async (event) => {
 transcriptPanel.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof Element)) {
+    return;
+  }
+
+  const recordedTurnButton = target.closest("[data-action='play-recorded-turn']");
+  if (recordedTurnButton instanceof HTMLButtonElement) {
+    event.preventDefault();
+    const lineIndex = Number.parseInt(recordedTurnButton.dataset.lineIndex || "", 10);
+    if (Number.isInteger(lineIndex)) {
+      void playRecordedTurnForLine(lineIndex);
+    }
     return;
   }
 

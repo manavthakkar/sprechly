@@ -1837,15 +1837,62 @@ button.button-loading::before {
   opacity: 0.78;
 }
 
+.transcript-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
 .transcript-index {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 28px;
   min-height: 28px;
+  box-sizing: border-box;
   border-radius: 999px;
   background: var(--transcript-index-bg);
   color: var(--accent-dark);
   font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.transcript-recording-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent-dark);
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.transcript-recording-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.transcript-recording-button:hover,
+.transcript-recording-button:focus-visible,
+.transcript-recording-button.active {
+  background: var(--transcript-index-bg);
+  color: var(--text);
+}
+
+.transcript-recording-button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 65%, white 35%);
+  outline-offset: 2px;
+}
+
+.transcript-recording-button:active {
+  transform: scale(0.96);
 }
 
 .transcript-copy {
