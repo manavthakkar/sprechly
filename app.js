@@ -2263,7 +2263,7 @@ function renderSavedPreview() {
     savedPreviewEditSection.hidden = !activeItem || !editing;
   }
   if (savedPreviewActions instanceof HTMLElement) {
-    savedPreviewActions.hidden = !activeItem || editing;
+    savedPreviewActions.hidden = editing;
   }
   loadSavedButton.disabled = previewDisabled;
   if (deleteSavedButton instanceof HTMLButtonElement) {
