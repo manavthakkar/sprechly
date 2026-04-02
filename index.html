@@ -221,6 +221,58 @@
                               ></path>
                             </svg>
                           </button>
+
+                          <button
+                            id="deleteSavedButton"
+                            class="saved-preview-icon-button saved-preview-icon-button-danger"
+                            type="button"
+                            aria-label="Delete text"
+                            title="Delete text"
+                            hidden
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path
+                                d="M4.5 7.5h15"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                stroke-width="1.8"
+                              ></path>
+                              <path
+                                d="M9.3 3.9h5.4"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                stroke-width="1.8"
+                              ></path>
+                              <path
+                                d="M7.2 7.5v10.2A1.8 1.8 0 0 0 9 19.5h6a1.8 1.8 0 0 0 1.8-1.8V7.5"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                stroke-width="1.8"
+                              ></path>
+                              <path
+                                d="M10.2 10.8v4.8"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                stroke-width="1.8"
+                              ></path>
+                              <path
+                                d="M13.8 10.8v4.8"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                stroke-width="1.8"
+                              ></path>
+                            </svg>
+                          </button>
                         </div>
                       </div>
                       <p id="savedPreviewTitle" class="saved-preview-title"></p>
@@ -278,8 +330,18 @@
                   </section>
 
                   <div id="savedPreviewActions" class="controls saved-actions">
-                    <button id="loadSavedButton" class="primary" disabled>Load</button>
-                    <button id="deleteSavedButton" class="danger" type="button" disabled>Delete</button>
+                    <button
+                      id="loadSavedButton"
+                      class="transport-button transport-button-primary saved-preview-play-button"
+                      type="button"
+                      aria-label="Open in practice"
+                      title="Open in practice"
+                      disabled
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M8.5 6.3v11.4c0 0.66 0.73 1.08 1.31 0.74l8.28-5.7a0.86 0.86 0 0 0 0-1.42L9.81 5.56A0.86 0.86 0 0 0 8.5 6.3z" fill="currentColor"></path>
+                      </svg>
+                    </button>
                   </div>
                 </div>
               </div>

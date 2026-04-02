@@ -1947,7 +1947,7 @@ function deleteDialogTextForItem(title, audioCount) {
     return `This will remove "${safeTitle}" from your library.`;
   }
 
-  return `This will remove "${safeTitle}" from your library and also delete the corresponding audio.`;
+  return `This will remove "${safeTitle}" from your library and also delete the associated audio.`;
 }
 
 function deleteSuccessMessage(title, relatedAudioCount, deletedAudioCount) {
@@ -2267,6 +2267,7 @@ function renderSavedPreview() {
   }
   loadSavedButton.disabled = previewDisabled;
   if (deleteSavedButton instanceof HTMLButtonElement) {
+    deleteSavedButton.hidden = !activeItem;
     deleteSavedButton.disabled = previewDisabled
       || state.deleteDialog.pending;
   }

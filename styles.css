@@ -1376,6 +1376,16 @@ textarea {
   border-radius: 999px;
 }
 
+.saved-preview-icon-button-danger {
+  color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 22%, var(--button-border));
+}
+
+.saved-preview-icon-button-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--error) 10%, var(--button-hover-bg));
+  border-color: color-mix(in srgb, var(--error) 34%, var(--button-border));
+}
+
 .saved-preview-icon-button[disabled] {
   pointer-events: none;
 }
@@ -1441,9 +1451,14 @@ textarea {
   justify-content: center;
 }
 
-.saved-actions button {
+.saved-actions button:not(.transport-button) {
   width: 85px;
   border-radius: 18px;
+}
+
+.saved-preview-play-button {
+  align-self: center;
+  margin-inline: auto;
 }
 
 .controls {
@@ -2376,6 +2391,11 @@ button.button-loading::before {
   box-shadow: var(--transport-primary-shadow);
 }
 
+.saved-preview-play-button.transport-button-primary {
+  width: 104px;
+  height: 54px;
+}
+
 .transport-button-end {
   color: var(--transport-end-text);
   background: var(--transport-end-bg);
@@ -3290,6 +3310,11 @@ button.button-loading::before {
     height: 60px;
   }
 
+  .saved-preview-play-button.transport-button-primary {
+    width: 96px;
+    height: 48px;
+  }
+
   .transport-button svg {
     width: 22px;
     height: 22px;
@@ -3507,6 +3532,11 @@ button.button-loading::before {
     height: 58px;
   }
 
+  .saved-preview-play-button.transport-button-primary {
+    width: 92px;
+    height: 48px;
+  }
+
   .status-row,
   .transcript-header {
     flex-direction: column;
@@ -3648,5 +3678,9 @@ button.button-loading::before {
 
   .transport-button-primary {
     width: 58px;
+  }
+
+  .saved-preview-play-button.transport-button-primary {
+    width: 92px;
   }
 }
