@@ -84,6 +84,10 @@ const playPauseButton = document.querySelector("#playPauseButton");
 const nextButton = document.querySelector("#nextButton");
 const endSessionButton = document.querySelector("#endSessionButton");
 const sentenceCard = document.querySelector("#sentenceCard");
+const grammarLegendButton = document.querySelector("#grammarLegendButton");
+const grammarLegendDialog = document.querySelector("#grammarLegendDialog");
+const grammarMainToggleButton = document.querySelector("#grammarMainToggleButton");
+const grammarTranscriptToggleButton = document.querySelector("#grammarTranscriptToggleButton");
 const turnProgress = document.querySelector("#turnProgress");
 const turnProgressFill = document.querySelector("#turnProgressFill");
 const translationCard = document.querySelector("#translationCard");
@@ -170,6 +174,8 @@ const EMPTY_CREATE_PREVIEW_CONVERSATION_SUMMARY = "Paste dialogue with one speak
 const CREATE_PREVIEW_QUEUED_MESSAGE = "Updating preview...";
 const CREATE_PREVIEW_DEBOUNCE_MS = 280;
 const THEME_STORAGE_KEY = "sprechly-theme";
+const GRAMMAR_HINTS_MAIN_STORAGE_KEY = "sprechly-grammar-hints-main";
+const GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY = "sprechly-grammar-hints-transcript";
 const DEFAULT_THEME = "sky";
 const AVAILABLE_THEMES = new Set(["classic", "dark", "sky"]);
 const VOCAB_RETRY_REVEAL_MS = 90000;
@@ -186,6 +192,9 @@ const VOCAB_BUCKET_LABELS = {
   learning: "Learning",
   review: "Review",
 };
+const PRACTICE_TEXT_SEGMENT_RE = /\s+|\d+(?:[.,:/-]\d+)*|[\p{L}]+(?:[-’'][\p{L}]+)*|[^\s]/gu;
+const GRAMMAR_HIGHLIGHT_TYPES = new Set(["noun_gender", "adjective_ending"]);
+const GRAMMAR_GENDER_VALUES = new Set(["masculine", "feminine", "neuter"]);
 
 let practiceLayoutFrame = null;
 let savedLibraryLayoutFrame = null;
@@ -296,6 +305,8 @@ const state = {
   previewAudioLineIndex: null,
   repeatPlayback: false,
   highlightPlayback: true,
+  showGrammarHintsMain: true,
+  showGrammarHintsTranscript: true,
   recordingEnabled: false,
   autoplayEnabled: false,
   highlightTimer: null,
@@ -429,6 +440,14 @@ function currentLine() {
   return currentLines()[state.currentIndex] || null;
 }
 
+function lineHasGrammarAnnotations(line) {
+  return Boolean(line?.annotations?.highlights?.length);
+}
+
+function currentItemHasGrammarAnnotations() {
+  return currentLines().some((line) => lineHasGrammarAnnotations(line));
+}
+
 function recordedTurnForLineIndex(lineIndex) {
   return state.recordedTurns.find((turn) => turn.lineIndex === lineIndex) || null;
 }
@@ -466,6 +485,10 @@ function supportsDialogElement(dialog) {
 
 function supportsDeleteDialogElement() {
   return supportsDialogElement(deleteSavedDialog);
+}
+
+function supportsGrammarLegendDialogElement() {
+  return supportsDialogElement(grammarLegendDialog);
 }
 
 function supportsSavedPreviewDiscardDialogElement() {
@@ -510,6 +533,34 @@ function storedThemePreference() {
   } catch (_error) {
     return null;
   }
+}
+
+function storedBooleanPreference(key, fallback = true) {
+  try {
+    const value = window.localStorage.getItem(key);
+    if (value === "true") {
+      return true;
+    }
+    if (value === "false") {
+      return false;
+    }
+  } catch (_error) {
+    return fallback;
+  }
+  return fallback;
+}
+
+function persistBooleanPreference(key, value) {
+  try {
+    window.localStorage.setItem(key, value ? "true" : "false");
+  } catch (_error) {
+    // Ignore storage failures and keep the selected setting for this session.
+  }
+}
+
+function loadPersistedGrammarHintSettings() {
+  state.showGrammarHintsMain = storedBooleanPreference(GRAMMAR_HINTS_MAIN_STORAGE_KEY, true);
+  state.showGrammarHintsTranscript = storedBooleanPreference(GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY, true);
 }
 
 function syncThemeUi() {
@@ -999,6 +1050,208 @@ function normalizeCreatePreviewLines(lines) {
       return { text, speakerSlot: null, speakerName: "" };
     })
     .filter(Boolean);
+}
+
+function tokenizePracticeGerman(text) {
+  const value = String(text || "");
+  const segments = [];
+  const tokens = [];
+  let wordIndex = 0;
+  const matches = value.match(PRACTICE_TEXT_SEGMENT_RE) || [];
+
+  for (const part of matches) {
+    if (!part) {
+      continue;
+    }
+
+    if (/^\s+$/u.test(part)) {
+      segments.push({
+        text: part,
+        kind: "whitespace",
+        tokenIndex: -1,
+        wordIndex: null,
+      });
+      continue;
+    }
+
+    const isWord = /[\p{L}\d]/u.test(part);
+    const tokenIndex = tokens.length;
+    tokens.push(part);
+    segments.push({
+      text: part,
+      kind: isWord ? "word" : "punctuation",
+      tokenIndex,
+      wordIndex: isWord ? wordIndex : null,
+    });
+    if (isWord) {
+      wordIndex += 1;
+    }
+  }
+
+  return { segments, tokens };
+}
+
+function normalizeAnnotationTokens(tokens) {
+  if (!Array.isArray(tokens)) {
+    return [];
+  }
+
+  return tokens
+    .map((token) => String(token ?? ""))
+    .filter((token) => token && !/^\s+$/u.test(token));
+}
+
+function normalizeGrammarHighlight(value, tokens) {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const type = String(value.type || "").trim();
+  if (!GRAMMAR_HIGHLIGHT_TYPES.has(type)) {
+    return null;
+  }
+
+  const tokenIndex = Number.parseInt(value.token_index, 10);
+  if (!Number.isInteger(tokenIndex) || tokenIndex < 0 || tokenIndex >= tokens.length) {
+    return null;
+  }
+
+  const tokenText = tokens[tokenIndex];
+  const normalized = {
+    type,
+    token_index: tokenIndex,
+    surface: String(value.surface || "").trim() || tokenText,
+  };
+
+  const groupId = String(value.group_id || "").trim();
+  if (groupId) {
+    normalized.group_id = groupId;
+  }
+
+  if (type === "noun_gender") {
+    const gender = String(value.gender || "").trim().toLocaleLowerCase();
+    if (!GRAMMAR_GENDER_VALUES.has(gender)) {
+      return null;
+    }
+    normalized.gender = gender;
+    const article = String(value.article || "").trim();
+    if (article) {
+      normalized.article = article;
+    }
+    return normalized;
+  }
+
+  const suffixText = String(value.suffix_text || "");
+  const suffixStart = Number.parseInt(value.suffix_start, 10);
+  if (!suffixText) {
+    return null;
+  }
+  if (!Number.isInteger(suffixStart) || suffixStart <= 0 || suffixStart >= tokenText.length) {
+    return null;
+  }
+  if (tokenText.slice(suffixStart, suffixStart + suffixText.length) !== suffixText) {
+    return null;
+  }
+
+  normalized.suffix_start = suffixStart;
+  normalized.suffix_text = suffixText;
+  return normalized;
+}
+
+function normalizePracticeLineAnnotations(value, german) {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const tokenized = tokenizePracticeGerman(german);
+  const providedTokens = normalizeAnnotationTokens(value.tokens);
+  const tokens = providedTokens.length ? providedTokens : tokenized.tokens;
+  if (!tokens.length || tokens.length !== tokenized.tokens.length) {
+    return null;
+  }
+
+  for (let index = 0; index < tokens.length; index += 1) {
+    if (tokens[index] !== tokenized.tokens[index]) {
+      return null;
+    }
+  }
+
+  if (!Array.isArray(value.highlights)) {
+    return null;
+  }
+
+  const highlights = [];
+  const seen = new Set();
+  for (const item of value.highlights) {
+    const normalized = normalizeGrammarHighlight(item, tokens);
+    if (!normalized) {
+      continue;
+    }
+
+    const dedupeKey = JSON.stringify(normalized);
+    if (seen.has(dedupeKey)) {
+      continue;
+    }
+    seen.add(dedupeKey);
+    highlights.push(normalized);
+  }
+
+  if (!highlights.length) {
+    return null;
+  }
+
+  return { tokens, highlights };
+}
+
+function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
+  if (!line || typeof line !== "object" || Array.isArray(line)) {
+    return null;
+  }
+
+  const german = String(line.german || "").trim();
+  if (!german) {
+    return null;
+  }
+
+  const normalizedLine = {
+    id: Math.max(0, Number(line.id) || fallbackId),
+    german,
+    english: String(line.english || "").trim(),
+    audio_url: String(line.audio_url || "").trim(),
+    voice: String(line.voice || defaultVoice || "").trim(),
+  };
+
+  const speakerSlot = Number(line.speaker_slot);
+  if (speakerSlot === 0 || speakerSlot === 1) {
+    normalizedLine.speaker_slot = speakerSlot;
+  }
+
+  const speakerName = String(line.speaker_name || "").trim();
+  if (speakerName) {
+    normalizedLine.speaker_name = speakerName;
+  }
+
+  const annotations = normalizePracticeLineAnnotations(line.annotations, german);
+  if (annotations) {
+    normalizedLine.annotations = annotations;
+  }
+
+  return normalizedLine;
+}
+
+function normalizePracticeLines(lines, defaultVoice = "") {
+  if (!Array.isArray(lines)) {
+    return [];
+  }
+
+  const normalized = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = normalizePracticeLine(lines[index], index + 1, defaultVoice);
+    if (line) {
+      normalized.push(line);
+    }
+  }
+  return normalized;
 }
 
 function createPreviewCanMergeLines() {
@@ -1698,10 +1951,12 @@ function normalizeSavedLibraryItem(item, { catalog = null } = {}) {
     ...(Array.isArray(item?.topics) ? item.topics : []),
     ...(legacyFormatTag ? [legacyFormatTag] : []),
   ]);
+  const defaultVoice = String(item?.voice || "").trim();
+  const lines = normalizePracticeLines(item?.lines, defaultVoice);
   return {
     slug: String(item?.slug || "").trim(),
     title: String(item?.title || "").trim() || "Untitled text",
-    line_count: Math.max(0, Number(item?.line_count) || 0),
+    line_count: Math.max(0, Number(item?.line_count) || lines.length),
     updated_at: String(item?.updated_at || "").trim(),
     source_type: String(item?.source_type || "").trim() || "manual",
     source: normalizeSourceText(item?.source),
@@ -1715,7 +1970,7 @@ function normalizeSavedLibraryItem(item, { catalog = null } = {}) {
     conversation_enabled: Boolean(item?.conversation_enabled),
     prompt: String(item?.prompt || "").trim(),
     content: String(item?.content || ""),
-    lines: Array.isArray(item?.lines) ? item.lines : [],
+    lines,
   };
 }
 
@@ -2464,6 +2719,7 @@ function resetLoadedPracticeItem(detail = "") {
   state.currentItem = null;
   state.currentIndex = 0;
   syncTabUi();
+  updateSliderLabels();
   setSentenceCard(EMPTY_PRACTICE_SENTENCE, EMPTY_PRACTICE_TRANSLATION, true);
   setSessionStatus("idle");
   setPhase("Idle", detail);
@@ -4269,32 +4525,226 @@ function startTurnProgress(seconds, loopId) {
   });
 }
 
-function renderSentenceWords(german) {
-  sentenceCard.innerHTML = "";
-  const copy = document.createElement("div");
-  copy.className = "sentence-card-copy";
-  const tokens = german.split(/(\s+)/);
-  let wordIndex = 0;
+function grammarHintsEnabledForLine(line, showGrammarHints = false) {
+  return showGrammarHints && lineHasGrammarAnnotations(line);
+}
 
-  for (const token of tokens) {
-    if (!token) {
+function grammarHighlightMap(annotations) {
+  const map = new Map();
+  if (!annotations?.highlights?.length) {
+    return map;
+  }
+
+  for (const highlight of annotations.highlights) {
+    const entry = map.get(highlight.token_index) || { nounGender: null, adjectiveEnding: null };
+    if (highlight.type === "noun_gender" && !entry.nounGender) {
+      entry.nounGender = highlight;
+    } else if (highlight.type === "adjective_ending" && !entry.adjectiveEnding) {
+      entry.adjectiveEnding = highlight;
+    }
+    map.set(highlight.token_index, entry);
+  }
+
+  return map;
+}
+
+function createAnnotatedTokenContent(tokenText, tokenHighlight) {
+  if (!tokenHighlight?.nounGender && !tokenHighlight?.adjectiveEnding) {
+    return document.createTextNode(tokenText);
+  }
+
+  const copy = document.createElement("span");
+  copy.className = "grammar-token";
+
+  if (tokenHighlight.nounGender) {
+    copy.classList.add(
+      "grammar-token-gender",
+      `grammar-token-gender-${tokenHighlight.nounGender.gender}`,
+    );
+    copy.textContent = tokenText;
+    return copy;
+  }
+
+  const suffixStart = tokenHighlight.adjectiveEnding?.suffix_start;
+  const suffixText = tokenHighlight.adjectiveEnding?.suffix_text || "";
+  if (!Number.isInteger(suffixStart) || !suffixText) {
+    copy.textContent = tokenText;
+    return copy;
+  }
+
+  const stem = document.createElement("span");
+  stem.className = "grammar-token-stem";
+  stem.textContent = tokenText.slice(0, suffixStart);
+
+  const ending = document.createElement("span");
+  ending.className = "grammar-token-adjective-ending";
+  ending.textContent = suffixText;
+
+  const tail = tokenText.slice(suffixStart + suffixText.length);
+  copy.append(stem, ending);
+  if (tail) {
+    copy.append(document.createTextNode(tail));
+  }
+  return copy;
+}
+
+function createPracticeGermanFragment(
+  german,
+  line,
+  { interactive = false, className = "", showGrammarHints = false } = {},
+) {
+  const fragment = document.createDocumentFragment();
+  const tokenized = tokenizePracticeGerman(german);
+  const annotations = grammarHintsEnabledForLine(line, showGrammarHints) ? line.annotations : null;
+  const highlightMap = grammarHighlightMap(annotations);
+
+  for (const segment of tokenized.segments) {
+    if (segment.kind === "whitespace") {
+      fragment.append(document.createTextNode(segment.text));
       continue;
     }
 
-    if (/^\s+$/.test(token)) {
-      copy.append(document.createTextNode(token));
+    if (interactive && segment.kind === "word") {
+      const span = document.createElement("span");
+      span.className = "sentence-word";
+      span.dataset.surfaceWord = segment.text;
+      span.dataset.tokenIndex = String(segment.wordIndex);
+      span.append(createAnnotatedTokenContent(segment.text, highlightMap.get(segment.tokenIndex)));
+      fragment.append(span);
+      continue;
+    }
+
+    if (!className && !highlightMap.has(segment.tokenIndex)) {
+      fragment.append(document.createTextNode(segment.text));
       continue;
     }
 
     const span = document.createElement("span");
-    span.className = "sentence-word";
-    span.textContent = token;
-    span.dataset.surfaceWord = token;
-    span.dataset.tokenIndex = String(wordIndex);
-    copy.append(span);
-    wordIndex += 1;
+    if (className) {
+      span.className = className;
+    }
+    span.append(createAnnotatedTokenContent(segment.text, highlightMap.get(segment.tokenIndex)));
+    fragment.append(span);
   }
 
+  return fragment;
+}
+
+function focusGrammarLegendDialogPrimaryAction() {
+  window.requestAnimationFrame(() => {
+    if (
+      grammarMainToggleButton instanceof HTMLButtonElement
+      && !grammarMainToggleButton.disabled
+    ) {
+      grammarMainToggleButton.focus();
+      return;
+    }
+
+    if (
+      grammarTranscriptToggleButton instanceof HTMLButtonElement
+      && !grammarTranscriptToggleButton.disabled
+    ) {
+      grammarTranscriptToggleButton.focus();
+    }
+  });
+}
+
+function renderGrammarHintDialogControls() {
+  const hintsAvailable = currentItemHasGrammarAnnotations();
+
+  if (grammarMainToggleButton instanceof HTMLButtonElement) {
+    grammarMainToggleButton.textContent = state.showGrammarHintsMain ? "On" : "Off";
+    grammarMainToggleButton.disabled = !hintsAvailable;
+    grammarMainToggleButton.title = hintsAvailable
+      ? "Show grammar hints in the main text."
+      : "Grammar hints not available for this text";
+    grammarMainToggleButton.setAttribute("aria-label", "Main text grammar hints");
+    grammarMainToggleButton.setAttribute("aria-pressed", state.showGrammarHintsMain ? "true" : "false");
+  }
+
+  if (grammarTranscriptToggleButton instanceof HTMLButtonElement) {
+    grammarTranscriptToggleButton.textContent = state.showGrammarHintsTranscript ? "On" : "Off";
+    grammarTranscriptToggleButton.disabled = !hintsAvailable;
+    grammarTranscriptToggleButton.title = hintsAvailable
+      ? "Show grammar hints in the context and script transcript."
+      : "Grammar hints not available for this text";
+    grammarTranscriptToggleButton.setAttribute("aria-label", "Context and script grammar hints");
+    grammarTranscriptToggleButton.setAttribute("aria-pressed", state.showGrammarHintsTranscript ? "true" : "false");
+  }
+}
+
+function closeGrammarLegendDialog({ restoreFocus = true } = {}) {
+  if (supportsGrammarLegendDialogElement() && grammarLegendDialog.open) {
+    grammarLegendDialog.close();
+  }
+
+  if (
+    !restoreFocus
+    || !(grammarLegendButton instanceof HTMLButtonElement)
+    || grammarLegendButton.hidden
+    || grammarLegendButton.disabled
+  ) {
+    return;
+  }
+
+  window.requestAnimationFrame(() => {
+    if (!document.contains(grammarLegendButton)) {
+      return;
+    }
+    grammarLegendButton.focus();
+  });
+}
+
+function openGrammarLegendDialog() {
+  if (
+    !(grammarLegendButton instanceof HTMLButtonElement)
+    || grammarLegendButton.hidden
+    || grammarLegendButton.disabled
+  ) {
+    return;
+  }
+
+  if (!supportsGrammarLegendDialogElement()) {
+    window.alert(
+      "Masculine: solid blue underline\n"
+      + "Feminine: dotted pink underline\n"
+      + "Neuter: solid green underline\n"
+      + "Adjective ending: highlighted suffix",
+    );
+    return;
+  }
+
+  renderGrammarHintDialogControls();
+  if (!grammarLegendDialog.open) {
+    grammarLegendDialog.showModal();
+  }
+  focusGrammarLegendDialogPrimaryAction();
+}
+
+function renderGrammarLegendButton(_line, muted = false) {
+  if (!(grammarLegendButton instanceof HTMLButtonElement)) {
+    return;
+  }
+
+  const visible = currentItemHasGrammarAnnotations();
+  grammarLegendButton.hidden = !visible;
+  grammarLegendButton.disabled = !visible;
+  grammarLegendButton.title = "Grammar hints settings";
+  grammarLegendButton.setAttribute("aria-label", "Grammar hints settings");
+
+  if (!visible) {
+    closeGrammarLegendDialog({ restoreFocus: false });
+  }
+}
+
+function renderSentenceWords(german, line = null) {
+  sentenceCard.innerHTML = "";
+  const copy = document.createElement("div");
+  copy.className = "sentence-card-copy";
+  copy.append(createPracticeGermanFragment(german, line, {
+    interactive: true,
+    showGrammarHints: state.showGrammarHintsMain,
+  }));
   sentenceCard.append(copy);
 }
 
@@ -5590,17 +6040,44 @@ async function pausePlaybackForRecordedTurnPreview() {
   }
 }
 
-function setSentenceCard(german, english, muted = false) {
-  clearActiveVocabHelp();
+async function pausePlaybackForGrammarDialog() {
+  if (state.compareSourceAudioPlaying) {
+    await cancelCompareSourceAudioPlayback();
+    return;
+  }
+
+  if (state.sessionRecordingMode && state.isPlayingSessionRecording) {
+    pauseSessionRecordingPlayback();
+    return;
+  }
+
+  if (state.sessionStatus === "running") {
+    await pauseCurrentSession();
+  }
+}
+
+function setSentenceCard(german, english, muted = false, line = null, { preserveVocabHelp = false } = {}) {
+  if (!preserveVocabHelp) {
+    clearActiveVocabHelp();
+  }
   clearWordHighlight();
-  renderSentenceWords(german);
+  renderSentenceWords(german, line);
   translationCard.textContent = english;
   sentenceCard.classList.toggle("muted", muted);
   translationCard.classList.toggle("muted", muted);
   sentenceCard.classList.toggle("vocab-ready", Boolean(currentContextSentence()) && !muted);
+  renderGrammarLegendButton(line, muted);
   renderSentenceCompareControl();
   syncSelectedSentenceWord();
   schedulePracticeLayoutUpdate();
+}
+
+function setSentenceCardFromLine(line, muted = false, options = {}) {
+  if (!line) {
+    setSentenceCard(EMPTY_PRACTICE_SENTENCE, EMPTY_PRACTICE_TRANSLATION, true, null, options);
+    return;
+  }
+  setSentenceCard(line.german, line.english, muted, line, options);
 }
 
 function setPhase(text, detail = "") {
@@ -5820,6 +6297,7 @@ function updateSliderLabels() {
   autoplayToggleButton.title = "Advance to the next sentence automatically.";
   autoplayToggleButton.setAttribute("aria-label", "Autoplay");
   autoplayToggleButton.setAttribute("aria-pressed", state.autoplayEnabled ? "true" : "false");
+  renderGrammarHintDialogControls();
 }
 
 function updateSliderInteractivity() {
@@ -5962,7 +6440,10 @@ function renderTranscript({ suppressActiveLineScroll = false } = {}) {
 
     const german = document.createElement("p");
     german.className = "transcript-text";
-    german.textContent = line.german;
+    german.append(createPracticeGermanFragment(line.german, line, {
+      className: "transcript-token",
+      showGrammarHints: state.showGrammarHintsTranscript,
+    }));
 
     const english = document.createElement("p");
     english.className = "transcript-translation";
@@ -5998,7 +6479,7 @@ function focusLine(index, { muted = false } = {}) {
 
   state.currentIndex = index;
   updateProgress();
-  setSentenceCard(line.german, line.english, muted);
+  setSentenceCardFromLine(line, muted);
 }
 
 function updateProgress() {
@@ -6674,9 +7155,10 @@ function loadItemIntoPractice(item) {
   state.currentIndex = 0;
   state.paused = false;
   syncTabUi();
+  updateSliderLabels();
 
   if (item.lines?.length) {
-    setSentenceCard(item.lines[0].german, item.lines[0].english);
+    setSentenceCardFromLine(item.lines[0]);
     setPhase("Ready", "Press play when you are ready.");
     setSessionStatus("ready");
   } else {
@@ -7101,7 +7583,7 @@ async function runLineLoop(index) {
   const currentLine = lines[index];
   setSessionStatus("running");
 
-  setSentenceCard(currentLine.german, currentLine.english);
+  setSentenceCardFromLine(currentLine);
 
   try {
     setPhase("Listen");
@@ -7237,7 +7719,7 @@ async function createFromText() {
   state.creatingText = true;
   syncCreateButtonState();
   setGenerateButtonLoading(true);
-  setSourceStatus("Saving text, translating it, and generating audio...");
+  setSourceStatus("Saving text, translating it, generating audio, and preparing grammar hints...");
 
   try {
     const requestedTags = tagEditorValues(state.createTags, tagsInput);
@@ -7828,6 +8310,19 @@ if (supportsSavedPreviewDiscardDialogElement()) {
     closeSavedPreviewDiscardDialog();
   });
 }
+if (supportsGrammarLegendDialogElement()) {
+  grammarLegendDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeGrammarLegendDialog();
+  });
+
+  grammarLegendDialog.addEventListener("click", (event) => {
+    if (event.target !== grammarLegendDialog) {
+      return;
+    }
+    closeGrammarLegendDialog();
+  });
+}
 statsYearSelect.addEventListener("change", async () => {
   const selection = normalizeStatsMonthSelection(
     Number(statsYearSelect.value) || currentCalendarYear(),
@@ -7968,10 +8463,49 @@ highlightToggleButton.addEventListener("click", () => {
   state.highlightPlayback = !state.highlightPlayback;
   const currentLine = currentLines()[state.currentIndex];
   if (currentLine) {
-    setSentenceCard(currentLine.german, currentLine.english);
+    setSentenceCardFromLine(currentLine);
   }
   updateSliderLabels();
 });
+if (grammarLegendButton instanceof HTMLButtonElement) {
+  grammarLegendButton.addEventListener("click", async () => {
+    await pausePlaybackForGrammarDialog();
+    openGrammarLegendDialog();
+  });
+}
+if (grammarMainToggleButton instanceof HTMLButtonElement) {
+  grammarMainToggleButton.addEventListener("click", () => {
+    if (!currentItemHasGrammarAnnotations()) {
+      return;
+    }
+
+    state.showGrammarHintsMain = !state.showGrammarHintsMain;
+    persistBooleanPreference(GRAMMAR_HINTS_MAIN_STORAGE_KEY, state.showGrammarHintsMain);
+    renderGrammarHintDialogControls();
+
+    const line = currentLine();
+    if (line && !sentenceCard.classList.contains("muted")) {
+      setSentenceCardFromLine(line, false, { preserveVocabHelp: true });
+    } else {
+      renderGrammarLegendButton(line, sentenceCard.classList.contains("muted"));
+    }
+  });
+}
+if (grammarTranscriptToggleButton instanceof HTMLButtonElement) {
+  grammarTranscriptToggleButton.addEventListener("click", () => {
+    if (!currentItemHasGrammarAnnotations()) {
+      return;
+    }
+
+    state.showGrammarHintsTranscript = !state.showGrammarHintsTranscript;
+    persistBooleanPreference(
+      GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY,
+      state.showGrammarHintsTranscript,
+    );
+    renderGrammarHintDialogControls();
+    refreshTranscriptIfVisible({ suppressActiveLineScroll: true });
+  });
+}
 recordingToggleButton.addEventListener("click", async () => {
   await setRecordingEnabled(!state.recordingEnabled);
 });
@@ -8159,6 +8693,7 @@ window.addEventListener("beforeunload", () => {
 
 async function init() {
   applyTheme(storedThemePreference() || DEFAULT_THEME, { persist: false });
+  loadPersistedGrammarHintSettings();
   updateSliderLabels();
   resetSessionRecordingPrompt();
   clearTurnProgress();

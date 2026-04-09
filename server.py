@@ -45,6 +45,8 @@ RESPONSES_API_TIMEOUT_SECONDS = 120
 DEFAULT_VOICE_NAME = "alloy"
 TRANSLATION_BATCH_SIZE = 10
 TRANSLATION_MAX_ATTEMPTS = 2
+GRAMMAR_ANNOTATION_BATCH_SIZE = 8
+GRAMMAR_ANNOTATION_MAX_ATTEMPTS = 2
 SUPPORTED_VOICE_OPTIONS = [
     "alloy",
     "ash",
@@ -78,6 +80,10 @@ INLINE_WHITESPACE_RE = re.compile(r"[^\S\n]+")
 UPPERCASE_TOKEN_RE = re.compile(r"^[A-ZÄÖÜ]{2,}$")
 WHITESPACE_RE = re.compile(r"\s+")
 JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
+GRAMMAR_TOKEN_RE = re.compile(
+    r"\d+(?:[.,:/-]\d+)*|[^\W\d_]+(?:[-’'][^\W\d_]+)*|[^\s]",
+    re.UNICODE,
+)
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 YEAR_RE = re.compile(r"^\d{4}$")
 LIBRARY_TAG_KEY_RE = re.compile(r"[_\W]+", re.UNICODE)
@@ -91,6 +97,8 @@ VOCAB_REVIEW_RATINGS = {"again", "hard", "good", "easy"}
 VOCAB_BROWSE_BUCKETS = {"all", "due", "new", "learning", "review"}
 VOCAB_SRS_STATES = {"new", "learning", "review", "relearning"}
 VOCAB_LEARNING_STEP_MINUTES = [1, 10]
+GRAMMAR_HIGHLIGHT_TYPES = {"noun_gender", "adjective_ending"}
+GRAMMAR_GENDER_VALUES = {"masculine", "feminine", "neuter"}
 ORDINAL_NON_LIST_FIRST_WORDS = {
     "januar",
     "februar",
@@ -140,6 +148,111 @@ def clean_multiline_text(text):
 
 def clean_instructions(text):
     return str(text or "").strip()
+
+
+def tokenize_grammar_line(text):
+    return GRAMMAR_TOKEN_RE.findall(str(text or ""))
+
+
+def empty_line_annotations():
+    return {
+        "tokens": [],
+        "highlights": [],
+    }
+
+
+def normalize_line_annotation_highlight(value, tokens):
+    if not isinstance(value, dict):
+        return None
+
+    highlight_type = clean_text(value.get("type"))
+    if highlight_type not in GRAMMAR_HIGHLIGHT_TYPES:
+        return None
+
+    try:
+        token_index = int(value.get("token_index"))
+    except (TypeError, ValueError):
+        return None
+    if token_index < 0 or token_index >= len(tokens):
+        return None
+
+    token_text = tokens[token_index]
+    normalized = {
+        "type": highlight_type,
+        "token_index": token_index,
+        "surface": clean_text(value.get("surface")) or token_text,
+    }
+
+    group_id = clean_text(value.get("group_id"))
+    if group_id:
+        normalized["group_id"] = group_id
+
+    if highlight_type == "noun_gender":
+        gender = clean_text(value.get("gender")).casefold()
+        if gender not in GRAMMAR_GENDER_VALUES:
+            return None
+        normalized["gender"] = gender
+        article = clean_text(value.get("article"))
+        if article:
+            normalized["article"] = article
+        return normalized
+
+    suffix_text = str(value.get("suffix_text") or "")
+    try:
+        suffix_start = int(value.get("suffix_start"))
+    except (TypeError, ValueError):
+        suffix_start = -1
+
+    if not suffix_text:
+        return None
+    if suffix_start <= 0 or suffix_start >= len(token_text):
+        return None
+    if token_text[suffix_start:suffix_start + len(suffix_text)] != suffix_text:
+        return None
+
+    normalized["suffix_start"] = suffix_start
+    normalized["suffix_text"] = suffix_text
+    return normalized
+
+
+def normalize_line_annotations(value, german_text, allow_empty=False):
+    tokens = tokenize_grammar_line(german_text)
+    if not isinstance(value, dict):
+        return empty_line_annotations() if allow_empty else None
+
+    candidate_tokens = value.get("tokens")
+    if isinstance(candidate_tokens, list):
+        provided_tokens = [
+            str(token)
+            for token in candidate_tokens
+            if str(token or "") and not str(token).isspace()
+        ]
+        if provided_tokens != tokens:
+            return empty_line_annotations() if allow_empty else None
+
+    raw_highlights = value.get("highlights")
+    if not isinstance(raw_highlights, list):
+        return empty_line_annotations() if allow_empty else None
+
+    normalized_highlights = []
+    seen = set()
+    for item in raw_highlights:
+        normalized = normalize_line_annotation_highlight(item, tokens)
+        if not normalized:
+            continue
+        dedupe_key = json.dumps(normalized, ensure_ascii=False, sort_keys=True)
+        if dedupe_key in seen:
+            continue
+        seen.add(dedupe_key)
+        normalized_highlights.append(normalized)
+
+    if normalized_highlights:
+        return {
+            "tokens": tokens,
+            "highlights": normalized_highlights,
+        }
+
+    return empty_line_annotations() if allow_empty else None
 
 
 def ordered_list_item_looks_non_list(text):
@@ -549,9 +662,10 @@ def normalize_saved_item_lines(lines, default_voice=None):
         if not isinstance(line, dict):
             continue
 
+        german = clean_text(line.get("german"))
         normalized_line = {
             "id": coerce_non_negative_int_default(line.get("id"), index),
-            "german": clean_text(line.get("german")),
+            "german": german,
             "english": clean_text(line.get("english")),
             "audio_url": clean_text(line.get("audio_url")),
             "voice": normalize_voice_name(line.get("voice") or default_voice),
@@ -565,6 +679,9 @@ def normalize_saved_item_lines(lines, default_voice=None):
         staged_audio_path = str(line.get("staged_audio_path") or "").strip()
         if staged_audio_path:
             normalized_line["staged_audio_path"] = staged_audio_path
+        annotations = normalize_line_annotations(line.get("annotations"), german)
+        if annotations and annotations["highlights"]:
+            normalized_line["annotations"] = annotations
         normalized_lines.append(normalized_line)
     return normalized_lines
 
@@ -2860,6 +2977,158 @@ def translate_sentences(sentences):
     return translated
 
 
+def annotate_practice_lines(sentences):
+    if not sentences:
+        return []
+
+    system_prompt = (
+        "You are a German tutor preparing inline grammar hints for a learner. "
+        "Return JSON only. Preserve one output item per input item. "
+        "Do not merge, split, omit, or reorder items."
+    )
+
+    def parse_annotation_batch(payload, batch_items):
+        if isinstance(payload, list):
+            annotations = payload
+        elif isinstance(payload, dict):
+            annotations = payload.get("annotations")
+        else:
+            return None
+        if not isinstance(annotations, list):
+            return None
+
+        expected_ids = [item["id"] for item in batch_items]
+        item_by_id = {item["id"]: item for item in batch_items}
+        normalized_by_id = {}
+
+        for item in annotations:
+            if not isinstance(item, dict):
+                return None
+            try:
+                item_id = int(item.get("id"))
+            except (TypeError, ValueError):
+                return None
+            if item_id not in item_by_id or item_id in normalized_by_id:
+                return None
+            if not isinstance(item.get("highlights"), list):
+                return None
+
+            normalized = normalize_line_annotations(
+                {
+                    "tokens": item_by_id[item_id]["tokens"],
+                    "highlights": item.get("highlights"),
+                },
+                item_by_id[item_id]["german"],
+                allow_empty=True,
+            )
+            if normalized is None:
+                return None
+            if item.get("highlights") and not normalized["highlights"]:
+                return None
+            normalized_by_id[item_id] = normalized
+
+        if len(normalized_by_id) != len(batch_items):
+            return None
+
+        ordered = []
+        for item_id in expected_ids:
+            normalized = normalized_by_id[item_id]
+            ordered.append(normalized if normalized["highlights"] else None)
+        return ordered
+
+    def annotate_batch(batch_sentences, start_index):
+        batch_items = [
+            {
+                "id": start_index + offset,
+                "german": sentence,
+                "tokens": tokenize_grammar_line(sentence),
+            }
+            for offset, sentence in enumerate(batch_sentences)
+        ]
+
+        for attempt in range(GRAMMAR_ANNOTATION_MAX_ATTEMPTS):
+            user_prompt = json.dumps(
+                {
+                    "task": (
+                        "Annotate each German practice line for inline grammar highlighting. "
+                        "Use only the provided token indexes."
+                    ),
+                    "requirements": [
+                        f"Return exactly {len(batch_items)} annotation items.",
+                        "Include every id exactly once.",
+                        "Use only the provided token indexes.",
+                        (
+                            "Use noun_gender only for visible noun phrase tokens whose gender is clear in"
+                            " context. Highlight the noun itself and also any article or determiner token"
+                            " in the same phrase that visibly marks the same gender."
+                        ),
+                        (
+                            "Use adjective_ending only for visibly inflected attributive adjective endings."
+                            " Do not mark predicate adjectives, adverbs, or whole tokens."
+                        ),
+                        (
+                            "Do not invent singular gender for plural noun phrases. If a line has no valid"
+                            " highlights, return an empty highlights array."
+                        ),
+                        "For adjective_ending, suffix_start must point to the first character of the ending.",
+                    ],
+                    "items": batch_items,
+                    "output_format": {
+                        "annotations": [
+                            {
+                                "id": batch_items[0]["id"],
+                                "highlights": [
+                                    {
+                                        "type": "noun_gender",
+                                        "token_index": 0,
+                                        "gender": "masculine",
+                                        "surface": batch_items[0]["tokens"][0] if batch_items[0]["tokens"] else "",
+                                    },
+                                    {
+                                        "type": "adjective_ending",
+                                        "token_index": 1,
+                                        "suffix_start": 4,
+                                        "suffix_text": "en",
+                                        "surface": batch_items[0]["tokens"][1] if len(batch_items[0]["tokens"]) > 1 else "",
+                                    },
+                                ],
+                            }
+                        ]
+                    },
+                    "retry_reason": (
+                        "The previous response did not preserve the required ids or valid token indexes."
+                        if attempt > 0 else ""
+                    ),
+                },
+                ensure_ascii=False,
+            )
+
+            try:
+                payload = call_responses_json(system_prompt, user_prompt)
+            except RuntimeError:
+                if len(batch_items) == 1:
+                    return [None]
+                break
+
+            annotations = parse_annotation_batch(payload, batch_items)
+            if annotations is not None:
+                return annotations
+
+        if len(batch_items) == 1:
+            return [None]
+
+        recovered = []
+        for offset, sentence in enumerate(batch_sentences):
+            recovered.extend(annotate_batch([sentence], start_index + offset))
+        return recovered
+
+    annotated = []
+    for index in range(0, len(sentences), GRAMMAR_ANNOTATION_BATCH_SIZE):
+        batch = sentences[index:index + GRAMMAR_ANNOTATION_BATCH_SIZE]
+        annotated.extend(annotate_batch(batch, index + 1))
+    return annotated
+
+
 def build_lines_with_staged_audio(
     line_blueprints,
     slug,
@@ -2887,6 +3156,9 @@ def build_lines_with_staged_audio(
             "audio_url": saved_item_audio_url(slug, filename),
             "staged_audio_path": str(staged_audio_path),
         }
+        annotations = normalize_line_annotations(blueprint.get("annotations"), german)
+        if annotations and annotations["highlights"]:
+            line["annotations"] = annotations
         speaker_slot = normalize_speaker_slot(blueprint.get("speaker_slot"))
         if speaker_slot is not None:
             line["speaker_slot"] = speaker_slot
@@ -3045,8 +3317,11 @@ def create_item_from_text(
     line_blueprints = resolved_input["line_blueprints"]
     german_sentences = [line["german"] for line in line_blueprints]
     english_sentences = translate_sentences(german_sentences)
-    for blueprint, english in zip(line_blueprints, english_sentences):
+    line_annotations = annotate_practice_lines(german_sentences)
+    for blueprint, english, annotations in zip(line_blueprints, english_sentences, line_annotations):
         blueprint["english"] = english
+        if annotations and annotations["highlights"]:
+            blueprint["annotations"] = annotations
 
     requested_title = derive_title(title, german_sentences)
     resolved_title, slug = allocate_saved_item_identity(requested_title)

@@ -524,6 +524,7 @@
                       <path d="M9 20h6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
                     </svg>
                   </span>
+                  <button id="grammarLegendButton" class="toggle-card-info-button" type="button" hidden aria-label="Grammar hints settings" title="Grammar hints settings">i</button>
                   <span id="progressPill" class="pill">0 / 0</span>
                 </div>
               </div>
@@ -955,6 +956,61 @@
         <div class="controls app-dialog-actions">
           <button id="cancelDiscardSavedPreviewButton" type="button">Keep Editing</button>
           <button id="confirmDiscardSavedPreviewButton" type="button" class="danger">Discard</button>
+        </div>
+      </section>
+    </dialog>
+
+    <dialog
+      id="grammarLegendDialog"
+      class="app-dialog"
+      aria-labelledby="grammarLegendDialogTitle"
+      aria-describedby="grammarLegendDialogText"
+    >
+      <section class="app-dialog-card">
+        <p class="field-label">Grammar Hints</p>
+        <h2 id="grammarLegendDialogTitle" class="app-dialog-title">Grammar hints and legend</h2>
+        <p id="grammarLegendDialogText" class="app-dialog-copy">
+          The legend shows what each highlight means. Choose where grammar hints appear below.
+        </p>
+
+        <p class="field-label">Legend</p>
+        <div id="grammarLegend" class="grammar-legend" aria-label="Grammar highlight legend">
+          <span class="grammar-legend-item">
+            <span class="grammar-legend-swatch grammar-legend-swatch-masculine" aria-hidden="true">der</span>
+            <span>Masculine</span>
+          </span>
+          <span class="grammar-legend-item">
+            <span class="grammar-legend-swatch grammar-legend-swatch-feminine" aria-hidden="true">die</span>
+            <span>Feminine</span>
+          </span>
+          <span class="grammar-legend-item">
+            <span class="grammar-legend-swatch grammar-legend-swatch-neuter" aria-hidden="true">das</span>
+            <span>Neuter</span>
+          </span>
+          <span class="grammar-legend-item">
+            <span class="grammar-legend-swatch grammar-legend-swatch-adjective" aria-hidden="true">-en</span>
+            <span>Adjective ending</span>
+          </span>
+        </div>
+
+        <div class="grammar-dialog-settings" aria-label="Grammar hint settings">
+          <p class="field-label">Show Hints In</p>
+
+          <div class="grammar-dialog-setting">
+            <div class="grammar-dialog-setting-copy">
+              <p class="grammar-dialog-setting-label">Main Text</p>
+              <p class="grammar-dialog-setting-note">Top German sentence card</p>
+            </div>
+            <button id="grammarMainToggleButton" type="button">On</button>
+          </div>
+
+          <div class="grammar-dialog-setting">
+            <div class="grammar-dialog-setting-copy">
+              <p class="grammar-dialog-setting-label">Context / Script</p>
+              <p class="grammar-dialog-setting-note">Transcript line list below</p>
+            </div>
+            <button id="grammarTranscriptToggleButton" type="button">On</button>
+          </div>
         </div>
       </section>
     </dialog>
