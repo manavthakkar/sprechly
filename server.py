@@ -682,6 +682,9 @@ def normalize_saved_item_lines(lines, default_voice=None):
         annotations = normalize_line_annotations(line.get("annotations"), german)
         if annotations and annotations["highlights"]:
             normalized_line["annotations"] = annotations
+        note_markdown = clean_multiline_text(line.get("note_markdown"))
+        if note_markdown:
+            normalized_line["note_markdown"] = note_markdown
         normalized_lines.append(normalized_line)
     return normalized_lines
 
@@ -3445,6 +3448,42 @@ def update_saved_item_metadata(slug, tags=None, favorite=None, source=None):
     return write_saved_item(item)
 
 
+def update_saved_item_line_note(slug, line_id, note_markdown):
+    candidate = clean_text(slug)
+    if not candidate:
+        raise RuntimeError("Saved practice slug is required.")
+
+    path = saved_item_path(candidate)
+    if not path.exists():
+        raise RuntimeError("Saved practice not found.")
+
+    try:
+        resolved_line_id = int(line_id)
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("Saved practice line is invalid.") from exc
+    if resolved_line_id < 0:
+        raise RuntimeError("Saved practice line is invalid.")
+
+    item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
+    target_line = None
+    for line in item.get("lines", []):
+        if coerce_non_negative_int_default(line.get("id"), 0) == resolved_line_id:
+            target_line = line
+            break
+
+    if target_line is None:
+        raise RuntimeError("Saved practice line not found.")
+
+    cleaned_note = clean_multiline_text(note_markdown)
+    if cleaned_note:
+        target_line["note_markdown"] = cleaned_note
+    else:
+        target_line.pop("note_markdown", None)
+
+    item["updated_at"] = utc_now_iso()
+    return write_saved_item(item)
+
+
 class SprechlyHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
@@ -3498,6 +3537,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return
         if self.path == "/api/library/update":
             self.handle_library_update_request()
+            return
+        if self.path == "/api/library/line-note":
+            self.handle_library_line_note_request()
             return
         if self.path == "/api/library/delete":
             self.handle_library_delete_request()
@@ -3702,6 +3744,24 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
                 ) else None,
                 favorite=payload.get("favorite"),
                 source=payload.get("source") if "source" in payload else None,
+            )
+        except RuntimeError as exc:
+            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        self.respond_json(HTTPStatus.OK, item)
+
+    def handle_library_line_note_request(self):
+        payload, parse_error = self.read_json_body()
+        if parse_error:
+            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+            return
+
+        try:
+            item = update_saved_item_line_note(
+                slug=str(payload.get("slug") or ""),
+                line_id=payload.get("line_id"),
+                note_markdown=payload.get("note_markdown"),
             )
         except RuntimeError as exc:
             self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

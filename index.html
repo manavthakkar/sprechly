@@ -553,7 +553,15 @@
             <div class="practice-controls-column">
               <section class="control-panel">
                 <div class="control-panel-header">
-                  <p class="field-label">Control Panel</p>
+                  <p id="practiceSidebarLabel" class="field-label">Control Panel</p>
+                  <div class="control-panel-header-actions">
+                    <button id="openNotesButton" type="button">Notes</button>
+                    <div id="notesModeToggle" class="notes-mode-toggle" role="tablist" aria-label="Notes view" hidden>
+                      <button id="notesEditModeButton" type="button" role="tab" aria-selected="true">Edit</button>
+                      <button id="notesPreviewModeButton" type="button" role="tab" aria-selected="false">Preview</button>
+                    </div>
+                    <button id="backToControlsButton" type="button" hidden>Back to Control Panel</button>
+                  </div>
                 </div>
 
                 <div class="transport-bar" aria-label="Session controls">
@@ -602,65 +610,108 @@
                       <path d="M7.75 7.75h5.5a5 5 0 1 1 0 10h-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"></path>
                     </svg>
                   </button>
+
+                  <span id="transportNotesDivider" class="transport-divider" aria-hidden="true" hidden></span>
+
+                  <button id="copySentenceButton" class="transport-button" type="button" aria-label="Copy current sentence" title="Copy current sentence" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="9" y="7" width="9" height="11" rx="1.9" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></rect>
+                      <path d="M7 15.5H6.4A1.9 1.9 0 0 1 4.5 13.6V6.4A1.9 1.9 0 0 1 6.4 4.5h6.2A1.9 1.9 0 0 1 14.5 6.4V7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
+                    </svg>
+                  </button>
+
+                  <button id="copySentencePromptButton" class="transport-button" type="button" aria-label="Copy current sentence with tutor prompt" title="Copy current sentence with tutor prompt" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="6" y="4.5" width="12" height="15" rx="2.1" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></rect>
+                      <path d="M9 9h6M9 12h6M9 15h3.4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
+                      <path d="M18 16.5h1.5M20.25 16.5h1.5M19.5 15.75v1.5M19.5 18v1.5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"></path>
+                    </svg>
+                  </button>
                 </div>
 
-                <div class="control-grid">
-                  <label class="control-card slider-card" title="Adjust playback speed for sentence audio.">
-                    <span>Playback</span>
-                    <input
-                      id="rateInput"
-                      type="range"
-                      min="0.8"
-                      max="2.0"
-                      step="0.05"
-                      value="1.0"
-                      title="Adjust playback speed for sentence audio."
-                    />
-                    <strong id="rateValue">1.00x</strong>
-                  </label>
+                <div id="controlPanelContent" class="control-panel-content">
+                  <div class="control-grid">
+                    <label class="control-card slider-card" title="Adjust playback speed for sentence audio.">
+                      <span>Playback</span>
+                      <input
+                        id="rateInput"
+                        type="range"
+                        min="0.8"
+                        max="2.0"
+                        step="0.05"
+                        value="1.0"
+                        title="Adjust playback speed for sentence audio."
+                      />
+                      <strong id="rateValue">1.00x</strong>
+                    </label>
 
-                  <label class="control-card slider-card" title="Adjust how much time you get to repeat aloud.">
-                    <span>Speaking Time</span>
-                    <input
-                      id="pauseInput"
-                      type="range"
-                      min="0.5"
-                      max="1.5"
-                      step="0.1"
-                      value="1.0"
-                      title="Adjust how much time you get to repeat aloud."
-                    />
-                    <strong id="pauseValue">1.0x</strong>
-                  </label>
+                    <label class="control-card slider-card" title="Adjust how much time you get to repeat aloud.">
+                      <span>Speaking Time</span>
+                      <input
+                        id="pauseInput"
+                        type="range"
+                        min="0.5"
+                        max="1.5"
+                        step="0.1"
+                        value="1.0"
+                        title="Adjust how much time you get to repeat aloud."
+                      />
+                      <strong id="pauseValue">1.0x</strong>
+                    </label>
 
-                  <div class="control-card toggle-card">
-                    <span>Play Twice</span>
-                    <button id="repeatToggleButton" type="button">Off</button>
+                    <div class="control-card toggle-card">
+                      <span>Play Twice</span>
+                      <button id="repeatToggleButton" type="button">Off</button>
+                    </div>
+
+                    <div class="control-card toggle-card">
+                      <span>Word Highlight</span>
+                      <button id="highlightToggleButton" type="button">On</button>
+                    </div>
+
+                    <div class="control-card toggle-card">
+                      <span>Recording</span>
+                      <button id="recordingToggleButton" type="button">Off</button>
+                    </div>
+
+                    <div class="control-card toggle-card">
+                      <span>Autoplay</span>
+                      <button id="autoplayToggleButton" type="button">Off</button>
+                    </div>
                   </div>
 
-                  <div class="control-card toggle-card">
-                    <span>Word Highlight</span>
-                    <button id="highlightToggleButton" type="button">On</button>
-                  </div>
-
-                  <div class="control-card toggle-card">
-                    <span>Recording</span>
-                    <button id="recordingToggleButton" type="button">Off</button>
-                  </div>
-
-                  <div class="control-card toggle-card">
-                    <span>Autoplay</span>
-                    <button id="autoplayToggleButton" type="button">Off</button>
+                  <div id="sessionRecordingPanel" class="session-recording-panel hidden">
+                    <p class="field-label">Session Recording</p>
+                    <p id="sessionRecordingSummary" class="session-recording-summary"></p>
+                    <div class="session-recording-actions">
+                      <button id="playSessionRecordingButton">Play session recording</button>
+                      <button id="saveSessionRecordingButton" class="primary">Save recording</button>
+                      <button id="discardSessionRecordingButton">Discard</button>
+                    </div>
                   </div>
                 </div>
 
-                <div id="sessionRecordingPanel" class="session-recording-panel hidden">
-                  <p class="field-label">Session Recording</p>
-                  <p id="sessionRecordingSummary" class="session-recording-summary"></p>
-                  <div class="session-recording-actions">
-                    <button id="playSessionRecordingButton">Play session recording</button>
-                    <button id="saveSessionRecordingButton" class="primary">Save recording</button>
-                    <button id="discardSessionRecordingButton">Discard</button>
+                <div id="notesPanelContent" class="notes-panel" hidden>
+                  <label id="notesEditorField" class="notes-editor-field">
+                    <textarea
+                      id="notesTextarea"
+                      class="notes-textarea"
+                      rows="10"
+                      placeholder="Add a note for this line using markdown."
+                    ></textarea>
+                  </label>
+
+                  <section id="notesPreviewSection" class="notes-preview-section" hidden aria-live="polite">
+                    <div id="notesPreview" class="notes-preview">
+                      <p class="notes-empty">Preview will appear here.</p>
+                    </div>
+                  </section>
+
+                  <p id="notesStatus" class="notes-status" aria-live="polite"></p>
+
+                  <div id="notesActions" class="notes-actions">
+                    <button id="saveNoteButton" class="primary" type="button">Save note</button>
+                    <button id="clearNoteButton" type="button">Clear note</button>
                   </div>
                 </div>
               </section>
@@ -956,6 +1007,27 @@
         <div class="controls app-dialog-actions">
           <button id="cancelDiscardSavedPreviewButton" type="button">Keep Editing</button>
           <button id="confirmDiscardSavedPreviewButton" type="button" class="danger">Discard</button>
+        </div>
+      </section>
+    </dialog>
+
+    <dialog
+      id="clearNoteDialog"
+      class="app-dialog"
+      aria-labelledby="clearNoteDialogTitle"
+      aria-describedby="clearNoteDialogText"
+    >
+      <section class="app-dialog-card">
+        <p class="field-label">Clear Note</p>
+        <h2 id="clearNoteDialogTitle" class="app-dialog-title">Clear this note?</h2>
+        <p id="clearNoteDialogText" class="app-dialog-copy">
+          This will remove the note for the current line.
+        </p>
+        <p id="clearNoteDialogStatus" class="app-dialog-status" hidden></p>
+
+        <div class="controls app-dialog-actions">
+          <button id="cancelClearNoteButton" type="button">Cancel</button>
+          <button id="confirmClearNoteButton" type="button" class="danger">Clear</button>
         </div>
       </section>
     </dialog>

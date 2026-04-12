@@ -70,6 +70,10 @@ const confirmDeleteSavedButton = document.querySelector("#confirmDeleteSavedButt
 const discardSavedPreviewDialog = document.querySelector("#discardSavedPreviewDialog");
 const cancelDiscardSavedPreviewButton = document.querySelector("#cancelDiscardSavedPreviewButton");
 const confirmDiscardSavedPreviewButton = document.querySelector("#confirmDiscardSavedPreviewButton");
+const clearNoteDialog = document.querySelector("#clearNoteDialog");
+const clearNoteDialogStatus = document.querySelector("#clearNoteDialogStatus");
+const cancelClearNoteButton = document.querySelector("#cancelClearNoteButton");
+const confirmClearNoteButton = document.querySelector("#confirmClearNoteButton");
 const rateInput = document.querySelector("#rateInput");
 const rateValue = document.querySelector("#rateValue");
 const pauseInput = document.querySelector("#pauseInput");
@@ -83,6 +87,8 @@ const restartButton = document.querySelector("#restartButton");
 const playPauseButton = document.querySelector("#playPauseButton");
 const nextButton = document.querySelector("#nextButton");
 const endSessionButton = document.querySelector("#endSessionButton");
+const copySentenceButton = document.querySelector("#copySentenceButton");
+const copySentencePromptButton = document.querySelector("#copySentencePromptButton");
 const sentenceCard = document.querySelector("#sentenceCard");
 const grammarLegendButton = document.querySelector("#grammarLegendButton");
 const grammarLegendDialog = document.querySelector("#grammarLegendDialog");
@@ -100,6 +106,23 @@ const transcriptPanel = document.querySelector(".transcript-panel");
 const contextPanelLabel = document.querySelector("#contextPanelLabel");
 const contextHeaderActions = document.querySelector("#contextHeaderActions");
 const controlPanel = document.querySelector(".control-panel");
+const practiceSidebarLabel = document.querySelector("#practiceSidebarLabel");
+const openNotesButton = document.querySelector("#openNotesButton");
+const notesModeToggle = document.querySelector("#notesModeToggle");
+const backToControlsButton = document.querySelector("#backToControlsButton");
+const controlPanelContent = document.querySelector("#controlPanelContent");
+const notesPanelContent = document.querySelector("#notesPanelContent");
+const transportNotesDivider = document.querySelector("#transportNotesDivider");
+const notesEditModeButton = document.querySelector("#notesEditModeButton");
+const notesPreviewModeButton = document.querySelector("#notesPreviewModeButton");
+const notesEditorField = document.querySelector("#notesEditorField");
+const notesTextarea = document.querySelector("#notesTextarea");
+const notesPreviewSection = document.querySelector("#notesPreviewSection");
+const notesPreview = document.querySelector("#notesPreview");
+const notesStatus = document.querySelector("#notesStatus");
+const notesActions = document.querySelector("#notesActions");
+const saveNoteButton = document.querySelector("#saveNoteButton");
+const clearNoteButton = document.querySelector("#clearNoteButton");
 const sessionRecordingPanel = document.querySelector("#sessionRecordingPanel");
 const sessionRecordingSummary = document.querySelector("#sessionRecordingSummary");
 const playSessionRecordingButton = document.querySelector("#playSessionRecordingButton");
@@ -384,6 +407,25 @@ const state = {
     requestedSlug: "",
     returnFocus: null,
   },
+  clearNoteDialog: {
+    open: false,
+    pending: false,
+    slug: "",
+    lineId: 0,
+    persisted: false,
+    status: "",
+    returnFocus: null,
+  },
+  practiceSidebarMode: "control",
+  notes: {
+    draftLineId: 0,
+    draftMarkdown: "",
+    lineDrafts: new Map(),
+    viewMode: "edit",
+    saving: false,
+    status: "",
+    error: false,
+  },
   statsSummary: emptyStatsSummary(),
   statsSelectedYear: currentCalendarYear(),
   statsSelectedMonth: currentCalendarMonth(),
@@ -440,6 +482,146 @@ function currentLine() {
   return currentLines()[state.currentIndex] || null;
 }
 
+function currentLineNoteMarkdown() {
+  return normalizePracticeLineNote(currentLine()?.note_markdown);
+}
+
+function currentLineDisplayNoteMarkdown() {
+  const line = currentLine();
+  if (!line) {
+    return "";
+  }
+  if (state.notes.draftLineId === line.id) {
+    return normalizePracticeLineNote(state.notes.draftMarkdown);
+  }
+  if (state.notes.lineDrafts.has(line.id)) {
+    return normalizePracticeLineNote(state.notes.lineDrafts.get(line.id) || "");
+  }
+  return normalizePracticeLineNote(line.note_markdown);
+}
+
+async function writeClipboardText(text) {
+  const value = String(text || "");
+  if (!value) {
+    throw new Error("Nothing to copy");
+  }
+
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return;
+    } catch {
+      // Fall back to the legacy copy path in restricted browsers/webviews.
+    }
+  }
+
+  const input = document.createElement("textarea");
+  input.value = value;
+  input.setAttribute("readonly", "readonly");
+  input.style.position = "fixed";
+  input.style.top = "-9999px";
+  input.style.left = "-9999px";
+  document.body.append(input);
+  input.focus();
+  input.select();
+
+  try {
+    if (!document.execCommand("copy")) {
+      throw new Error("Could not copy sentence");
+    }
+  } finally {
+    input.remove();
+  }
+}
+
+function buildSentenceNotesPrompt(sentence) {
+  const promptSentence = String(sentence || "").trim();
+  return [
+    "You are a German language tutor helping a learner understand sentences in depth.",
+    "",
+    "I will give you a German sentence. Please analyze it in a structured and beginner-friendly way.",
+    "",
+    "Respond with only the requested analysis.",
+    "Do not add praise, greetings, conversational filler, or closing remarks.",
+    "Do not say things like \"Great sentence\", \"Let's break it down\", or \"If you want, I can...\".",
+    "Start directly with section 1.",
+    "",
+    "For the given sentence, provide:",
+    "",
+    "1. **Full translation**",
+    "   - Natural English translation",
+    "   - Literal (word-for-word) translation if different",
+    "",
+    "2. **Sentence structure**",
+    "   - Identify subject, verb(s), object(s)",
+    "   - Explain word order (especially verb position)",
+    "",
+    "3. **Word-by-word breakdown**",
+    "   For each word:",
+    "   - Base form (infinitive or root noun)",
+    "   - Part of speech",
+    "   - Meaning",
+    "   - Case, gender, number (for nouns/articles)",
+    "   - Conjugation details (for verbs)",
+    "",
+    "4. **Grammar explanations**",
+    "   - Cases used (nominative, accusative, dative, genitive)",
+    "   - Why those cases are used",
+    "   - Any prepositions and what case they require",
+    "   - Verb placement rules",
+    "",
+    "5. **Key grammar concepts**",
+    "   - Identify any important grammar rules (e.g. separable verbs, modal verbs, subordinate clauses, etc.)",
+    "   - Explain them simply",
+    "",
+    "6. **Alternative phrasing**",
+    "   - Give 2-3 similar sentences with slight variations",
+    "",
+    "7. **Practice tips**",
+    "   - What should I focus on to learn from this sentence?",
+    "",
+    "Keep explanations clear and simple, but thorough.",
+    "",
+    `Sentence: "${promptSentence}"`,
+  ].join("\n");
+}
+
+function practiceLineById(lineId) {
+  const normalizedLineId = Number(lineId) || 0;
+  if (!normalizedLineId) {
+    return null;
+  }
+  return currentLines().find((line) => line.id === normalizedLineId) || null;
+}
+
+function clearAllNotesDrafts() {
+  state.notes.draftLineId = 0;
+  state.notes.draftMarkdown = "";
+  state.notes.lineDrafts.clear();
+}
+
+function syncNotesDraftCache(lineId, draftMarkdown) {
+  const normalizedLineId = Number(lineId) || 0;
+  if (!normalizedLineId) {
+    return;
+  }
+
+  const line = practiceLineById(normalizedLineId);
+  if (!line) {
+    state.notes.lineDrafts.delete(normalizedLineId);
+    return;
+  }
+
+  const normalizedDraftMarkdown = normalizePracticeNoteDraftValue(draftMarkdown);
+  const savedNote = normalizePracticeLineNote(line.note_markdown);
+  if (normalizePracticeLineNote(normalizedDraftMarkdown) === savedNote) {
+    state.notes.lineDrafts.delete(normalizedLineId);
+    return;
+  }
+
+  state.notes.lineDrafts.set(normalizedLineId, normalizedDraftMarkdown);
+}
+
 function lineHasGrammarAnnotations(line) {
   return Boolean(line?.annotations?.highlights?.length);
 }
@@ -493,6 +675,10 @@ function supportsGrammarLegendDialogElement() {
 
 function supportsSavedPreviewDiscardDialogElement() {
   return supportsDialogElement(discardSavedPreviewDialog);
+}
+
+function supportsClearNoteDialogElement() {
+  return supportsDialogElement(clearNoteDialog);
 }
 
 function vocabBackendUnavailableMessage() {
@@ -1203,6 +1389,12 @@ function normalizePracticeLineAnnotations(value, german) {
   return { tokens, highlights };
 }
 
+function normalizePracticeLineNote(value) {
+  return String(value || "")
+    .replace(/\r\n?/gu, "\n")
+    .trim();
+}
+
 function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
   if (!line || typeof line !== "object" || Array.isArray(line)) {
     return null;
@@ -1234,6 +1426,11 @@ function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
   const annotations = normalizePracticeLineAnnotations(line.annotations, german);
   if (annotations) {
     normalizedLine.annotations = annotations;
+  }
+
+  const noteMarkdown = normalizePracticeLineNote(line.note_markdown);
+  if (noteMarkdown) {
+    normalizedLine.note_markdown = noteMarkdown;
   }
 
   return normalizedLine;
@@ -2712,18 +2909,23 @@ function openDeleteSavedDialog() {
 }
 
 function resetLoadedPracticeItem(detail = "") {
+  closeClearNoteDialog({ restoreFocus: false });
   stopEverything();
   clearSessionRecordingState();
   resetStatsSessionTracking();
   setRecordingStatus("");
   state.currentItem = null;
   state.currentIndex = 0;
+  state.practiceSidebarMode = "control";
+  clearAllNotesDrafts();
+  syncNotesDraftForCurrentLine({ preserveViewMode: false, resetStatus: true });
   syncTabUi();
   updateSliderLabels();
   setSentenceCard(EMPTY_PRACTICE_SENTENCE, EMPTY_PRACTICE_TRANSLATION, true);
   setSessionStatus("idle");
   setPhase("Idle", detail);
   updateProgress();
+  renderPracticeSidebar();
 }
 
 async function confirmDeleteSavedItem() {
@@ -2781,6 +2983,157 @@ async function confirmDeleteSavedItem() {
       savedSearchInput.focus();
     }
   });
+}
+
+function renderClearNoteDialog() {
+  const status = normalizeUiText(state.clearNoteDialog.status);
+
+  if (clearNoteDialogStatus instanceof HTMLElement) {
+    clearNoteDialogStatus.textContent = status;
+    clearNoteDialogStatus.hidden = !status;
+  }
+
+  if (cancelClearNoteButton instanceof HTMLButtonElement) {
+    cancelClearNoteButton.disabled = state.clearNoteDialog.pending;
+  }
+
+  if (confirmClearNoteButton instanceof HTMLButtonElement) {
+    confirmClearNoteButton.disabled = state.clearNoteDialog.pending || !state.clearNoteDialog.lineId;
+    confirmClearNoteButton.classList.toggle("button-loading", state.clearNoteDialog.pending);
+    confirmClearNoteButton.textContent = state.clearNoteDialog.pending ? "Clearing" : "Clear";
+  }
+}
+
+function focusClearNoteDialogPrimaryAction() {
+  window.requestAnimationFrame(() => {
+    if (cancelClearNoteButton instanceof HTMLButtonElement && !cancelClearNoteButton.disabled) {
+      cancelClearNoteButton.focus();
+    }
+  });
+}
+
+function closeClearNoteDialog({ restoreFocus = true } = {}) {
+  const returnFocusTarget = restoreFocus ? state.clearNoteDialog.returnFocus : null;
+  state.clearNoteDialog.open = false;
+  state.clearNoteDialog.pending = false;
+  state.clearNoteDialog.slug = "";
+  state.clearNoteDialog.lineId = 0;
+  state.clearNoteDialog.persisted = false;
+  state.clearNoteDialog.status = "";
+  state.clearNoteDialog.returnFocus = null;
+  renderClearNoteDialog();
+
+  if (supportsClearNoteDialogElement() && clearNoteDialog.open) {
+    clearNoteDialog.close();
+  }
+
+  if (!(returnFocusTarget instanceof HTMLElement)) {
+    return;
+  }
+
+  window.requestAnimationFrame(() => {
+    if (!document.contains(returnFocusTarget) || returnFocusTarget.hidden) {
+      return;
+    }
+    if ("disabled" in returnFocusTarget && returnFocusTarget.disabled) {
+      return;
+    }
+    returnFocusTarget.focus();
+  });
+}
+
+function openClearNoteDialog() {
+  const line = currentLine();
+  const slug = String(state.currentItem?.slug || "").trim();
+  const savedNote = currentLineNoteMarkdown();
+  const draftNote = normalizePracticeLineNote(state.notes.draftMarkdown);
+  const hasAnythingToClear = Boolean(savedNote || draftNote);
+  if (!line || !hasAnythingToClear || state.notes.saving) {
+    return;
+  }
+
+  state.clearNoteDialog.open = true;
+  state.clearNoteDialog.pending = false;
+  state.clearNoteDialog.slug = slug;
+  state.clearNoteDialog.lineId = line.id;
+  state.clearNoteDialog.persisted = Boolean(savedNote);
+  state.clearNoteDialog.status = "";
+  state.clearNoteDialog.returnFocus = clearNoteButton instanceof HTMLButtonElement
+    ? clearNoteButton
+    : notesTextarea;
+
+  if (!supportsClearNoteDialogElement()) {
+    const confirmed = window.confirm("Clear this note? This will remove the note for the current line.");
+    if (!confirmed) {
+      closeClearNoteDialog();
+      return;
+    }
+    void confirmClearNote();
+    return;
+  }
+
+  renderClearNoteDialog();
+
+  if (!clearNoteDialog.open) {
+    clearNoteDialog.showModal();
+    focusClearNoteDialogPrimaryAction();
+    return;
+  }
+
+  focusClearNoteDialogPrimaryAction();
+}
+
+async function confirmClearNote() {
+  const slug = String(state.clearNoteDialog.slug || "").trim();
+  const lineId = Number(state.clearNoteDialog.lineId) || 0;
+  if (!lineId || state.clearNoteDialog.pending) {
+    return;
+  }
+
+  if (!state.clearNoteDialog.persisted) {
+    state.notes.draftMarkdown = "";
+    syncNotesDraftCache(lineId, "");
+    state.notes.viewMode = "edit";
+    state.notes.status = "";
+    state.notes.error = false;
+    closeClearNoteDialog({ restoreFocus: false });
+    renderPracticeSidebar();
+    return;
+  }
+
+  state.clearNoteDialog.pending = true;
+  state.clearNoteDialog.status = "";
+  state.notes.saving = true;
+  renderClearNoteDialog();
+  renderPracticeNotes();
+
+  try {
+    const updatedItem = await fetchJson("/api/library/line-note", {
+      slug,
+      line_id: lineId,
+      note_markdown: "",
+    }, "POST");
+    applyUpdatedLineNoteItem(updatedItem);
+    state.notes.lineDrafts.delete(lineId);
+    closeClearNoteDialog({ restoreFocus: false });
+    syncNotesDraftForCurrentLine({
+      preserveViewMode: false,
+      resetStatus: false,
+      persistCurrentDraft: false,
+    });
+    state.notes.viewMode = "edit";
+    state.notes.status = "Note cleared";
+    state.notes.error = false;
+  } catch (error) {
+    state.clearNoteDialog.pending = false;
+    state.clearNoteDialog.status = error?.message || "Could not clear note";
+    state.notes.error = true;
+    renderClearNoteDialog();
+    return;
+  } finally {
+    state.notes.saving = false;
+    renderPracticeSidebar();
+  }
 }
 
 async function saveSavedPreviewMetadata() {
@@ -2859,6 +3212,678 @@ function updateSavedLibraryItemMeta(slug, updates) {
     ...updates,
   });
   renderSavedLibraryList();
+}
+
+function normalizePracticeNoteDraftValue(value) {
+  return String(value || "").replace(/\r\n?/gu, "\n");
+}
+
+function noteDraftDirty() {
+  const line = currentLine();
+  if (!line || state.notes.draftLineId !== line.id) {
+    return false;
+  }
+  return normalizePracticeLineNote(state.notes.draftMarkdown) !== currentLineNoteMarkdown();
+}
+
+function normalizeMarkdownHref(href) {
+  const candidate = String(href || "").trim();
+  if (!candidate) {
+    return "";
+  }
+
+  try {
+    const parsed = new URL(candidate, window.location.href);
+    const protocol = parsed.protocol.toLowerCase();
+    if (protocol !== "http:" && protocol !== "https:" && protocol !== "mailto:") {
+      return "";
+    }
+    return parsed.href;
+  } catch (_error) {
+    return "";
+  }
+}
+
+function findInlineMarkdownToken(text, startIndex = 0) {
+  for (let index = startIndex; index < text.length; index += 1) {
+    if (text[index] === "`") {
+      const endIndex = text.indexOf("`", index + 1);
+      if (endIndex > index + 1) {
+        return {
+          type: "code",
+          index,
+          end: endIndex + 1,
+          raw: text.slice(index, endIndex + 1),
+          content: text.slice(index + 1, endIndex),
+        };
+      }
+    }
+
+    if (text[index] === "[") {
+      const labelEnd = text.indexOf("]", index + 1);
+      if (labelEnd > index + 1 && text[labelEnd + 1] === "(") {
+        const hrefEnd = text.indexOf(")", labelEnd + 2);
+        if (hrefEnd > labelEnd + 2) {
+          return {
+            type: "link",
+            index,
+            end: hrefEnd + 1,
+            raw: text.slice(index, hrefEnd + 1),
+            label: text.slice(index + 1, labelEnd),
+            href: text.slice(labelEnd + 2, hrefEnd),
+          };
+        }
+      }
+    }
+
+    const doubleDelimiter = text.slice(index, index + 2);
+    if (doubleDelimiter === "**" || doubleDelimiter === "__") {
+      const endIndex = text.indexOf(doubleDelimiter, index + 2);
+      if (endIndex > index + 2) {
+        return {
+          type: "strong",
+          index,
+          end: endIndex + 2,
+          raw: text.slice(index, endIndex + 2),
+          content: text.slice(index + 2, endIndex),
+        };
+      }
+    }
+
+    if ((text[index] === "*" || text[index] === "_") && text[index + 1] !== text[index]) {
+      const endIndex = text.indexOf(text[index], index + 1);
+      if (endIndex > index + 1) {
+        return {
+          type: "emphasis",
+          index,
+          end: endIndex + 1,
+          raw: text.slice(index, endIndex + 1),
+          content: text.slice(index + 1, endIndex),
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
+function appendInlineMarkdown(target, text) {
+  const source = String(text || "");
+  let cursor = 0;
+
+  while (cursor < source.length) {
+    const token = findInlineMarkdownToken(source, cursor);
+    if (!token) {
+      target.append(document.createTextNode(source.slice(cursor)));
+      return;
+    }
+
+    if (token.index > cursor) {
+      target.append(document.createTextNode(source.slice(cursor, token.index)));
+    }
+
+    if (token.type === "code") {
+      const code = document.createElement("code");
+      code.textContent = token.content;
+      target.append(code);
+    } else if (token.type === "link") {
+      const href = normalizeMarkdownHref(token.href);
+      if (!href) {
+        target.append(document.createTextNode(token.raw));
+      } else {
+        const link = document.createElement("a");
+        link.href = href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        appendInlineMarkdown(link, token.label);
+        target.append(link);
+      }
+    } else if (token.type === "strong") {
+      const strong = document.createElement("strong");
+      appendInlineMarkdown(strong, token.content);
+      target.append(strong);
+    } else if (token.type === "emphasis") {
+      const emphasis = document.createElement("em");
+      appendInlineMarkdown(emphasis, token.content);
+      target.append(emphasis);
+    } else {
+      target.append(document.createTextNode(token.raw));
+    }
+
+    cursor = token.end;
+  }
+}
+
+function createMarkdownParagraph(lines) {
+  const paragraph = document.createElement("p");
+  lines.forEach((line, index) => {
+    if (index > 0) {
+      paragraph.append(document.createElement("br"));
+    }
+    appendInlineMarkdown(paragraph, line);
+  });
+  return paragraph;
+}
+
+function createMarkdownList(lines, ordered = false) {
+  const list = document.createElement(ordered ? "ol" : "ul");
+  for (const line of lines) {
+    const item = document.createElement("li");
+    const text = ordered
+      ? line.replace(/^\s*\d+\.\s+/u, "")
+      : line.replace(/^\s*[-*+]\s+/u, "");
+    appendInlineMarkdown(item, text);
+    list.append(item);
+  }
+  return list;
+}
+
+function parseMarkdownTableRow(line) {
+  const source = String(line || "").trim();
+  if (!source.includes("|")) {
+    return null;
+  }
+
+  let working = source;
+  if (working.startsWith("|")) {
+    working = working.slice(1);
+  }
+  if (working.endsWith("|")) {
+    working = working.slice(0, -1);
+  }
+
+  const cells = [];
+  let current = "";
+  let escaped = false;
+  for (const char of working) {
+    if (escaped) {
+      current += char;
+      escaped = false;
+      continue;
+    }
+    if (char === "\\") {
+      escaped = true;
+      continue;
+    }
+    if (char === "|") {
+      cells.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += char;
+  }
+  cells.push(current.trim());
+
+  return cells.length ? cells : null;
+}
+
+function parseMarkdownTableAlignments(line) {
+  const cells = parseMarkdownTableRow(line);
+  if (!cells || !cells.length) {
+    return null;
+  }
+
+  const alignments = [];
+  for (const cell of cells) {
+    const trimmed = cell.replace(/\s+/gu, "");
+    if (!/^:?-{3,}:?$/u.test(trimmed)) {
+      return null;
+    }
+
+    if (trimmed.startsWith(":") && trimmed.endsWith(":")) {
+      alignments.push("center");
+    } else if (trimmed.endsWith(":")) {
+      alignments.push("right");
+    } else {
+      alignments.push("left");
+    }
+  }
+
+  return alignments;
+}
+
+function parseMarkdownTable(lines, startIndex) {
+  if (startIndex < 0 || startIndex + 1 >= lines.length) {
+    return null;
+  }
+
+  const headerCells = parseMarkdownTableRow(lines[startIndex]);
+  const alignments = parseMarkdownTableAlignments(lines[startIndex + 1]);
+  if (!headerCells || !alignments || !headerCells.length || headerCells.length !== alignments.length) {
+    return null;
+  }
+
+  const bodyRows = [];
+  let nextIndex = startIndex + 2;
+  while (nextIndex < lines.length) {
+    const rowLine = lines[nextIndex];
+    if (!String(rowLine || "").trim()) {
+      break;
+    }
+    const cells = parseMarkdownTableRow(rowLine);
+    if (!cells || cells.length !== headerCells.length) {
+      break;
+    }
+    bodyRows.push(cells);
+    nextIndex += 1;
+  }
+
+  return {
+    headerCells,
+    alignments,
+    bodyRows,
+    nextIndex,
+  };
+}
+
+function createMarkdownTable(headerCells, alignments, bodyRows) {
+  const table = document.createElement("table");
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+
+  headerCells.forEach((cell, index) => {
+    const heading = document.createElement("th");
+    heading.scope = "col";
+    heading.style.textAlign = alignments[index] || "left";
+    appendInlineMarkdown(heading, cell);
+    headRow.append(heading);
+  });
+
+  thead.append(headRow);
+  table.append(thead);
+
+  if (bodyRows.length) {
+    const tbody = document.createElement("tbody");
+    for (const row of bodyRows) {
+      const tableRow = document.createElement("tr");
+      row.forEach((cell, index) => {
+        const data = document.createElement("td");
+        data.style.textAlign = alignments[index] || "left";
+        appendInlineMarkdown(data, cell);
+        tableRow.append(data);
+      });
+      tbody.append(tableRow);
+    }
+    table.append(tbody);
+  }
+
+  return table;
+}
+
+function markdownLineIsHorizontalRule(line) {
+  return /^\s*((-\s*){3,}|(\*\s*){3,}|(_\s*){3,})\s*$/u.test(line);
+}
+
+function renderMarkdownPreview(container, markdown, { emptyMessage = "No note saved for this line yet." } = {}) {
+  if (!(container instanceof HTMLElement)) {
+    return;
+  }
+
+  const source = normalizePracticeNoteDraftValue(markdown);
+  const trimmed = normalizePracticeLineNote(source);
+  container.replaceChildren();
+
+  if (!trimmed) {
+    const empty = document.createElement("p");
+    empty.className = "notes-empty";
+    empty.textContent = emptyMessage;
+    container.append(empty);
+    return;
+  }
+
+  const lines = source.split("\n");
+  const nodes = [];
+  let index = 0;
+
+  while (index < lines.length) {
+    const line = lines[index];
+    const trimmedLine = line.trim();
+
+    if (!trimmedLine) {
+      index += 1;
+      continue;
+    }
+
+    if (/^\s*```/u.test(trimmedLine)) {
+      const codeLines = [];
+      index += 1;
+      while (index < lines.length && !/^\s*```/u.test(lines[index].trim())) {
+        codeLines.push(lines[index]);
+        index += 1;
+      }
+      if (index < lines.length) {
+        index += 1;
+      }
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      code.textContent = codeLines.join("\n");
+      pre.append(code);
+      nodes.push(pre);
+      continue;
+    }
+
+    const headingMatch = trimmedLine.match(/^(#{1,3})\s+(.*)$/u);
+    if (headingMatch) {
+      const heading = document.createElement(`h${headingMatch[1].length}`);
+      appendInlineMarkdown(heading, headingMatch[2]);
+      nodes.push(heading);
+      index += 1;
+      continue;
+    }
+
+    const table = parseMarkdownTable(lines, index);
+    if (table) {
+      nodes.push(createMarkdownTable(table.headerCells, table.alignments, table.bodyRows));
+      index = table.nextIndex;
+      continue;
+    }
+
+    if (markdownLineIsHorizontalRule(line)) {
+      nodes.push(document.createElement("hr"));
+      index += 1;
+      continue;
+    }
+
+    if (/^\s*[-*+]\s+.+$/u.test(line)) {
+      const listLines = [];
+      while (index < lines.length && /^\s*[-*+]\s+.+$/u.test(lines[index])) {
+        listLines.push(lines[index]);
+        index += 1;
+      }
+      nodes.push(createMarkdownList(listLines));
+      continue;
+    }
+
+    if (/^\s*\d+\.\s+.+$/u.test(line)) {
+      const listLines = [];
+      while (index < lines.length && /^\s*\d+\.\s+.+$/u.test(lines[index])) {
+        listLines.push(lines[index]);
+        index += 1;
+      }
+      nodes.push(createMarkdownList(listLines, true));
+      continue;
+    }
+
+    const paragraphLines = [line];
+    index += 1;
+    while (index < lines.length) {
+      const nextLine = lines[index];
+      const nextTrimmedLine = nextLine.trim();
+      if (
+        !nextTrimmedLine
+        || /^\s*```/u.test(nextTrimmedLine)
+        || /^(#{1,3})\s+(.*)$/u.test(nextTrimmedLine)
+        || parseMarkdownTable(lines, index)
+        || markdownLineIsHorizontalRule(nextLine)
+        || /^\s*[-*+]\s+.+$/u.test(nextLine)
+        || /^\s*\d+\.\s+.+$/u.test(nextLine)
+      ) {
+        break;
+      }
+      paragraphLines.push(nextLine);
+      index += 1;
+    }
+    nodes.push(createMarkdownParagraph(paragraphLines));
+  }
+
+  container.append(...nodes);
+}
+
+function syncNotesDraftForCurrentLine({
+  preserveViewMode = false,
+  resetStatus = true,
+  persistCurrentDraft = true,
+} = {}) {
+  if (persistCurrentDraft) {
+    syncNotesDraftCache(state.notes.draftLineId, state.notes.draftMarkdown);
+  }
+
+  const line = currentLine();
+  const lineId = line?.id || 0;
+  const savedNote = normalizePracticeLineNote(line?.note_markdown);
+  const hasCachedDraft = Boolean(lineId) && state.notes.lineDrafts.has(lineId);
+  state.notes.draftLineId = lineId;
+  state.notes.draftMarkdown = hasCachedDraft
+    ? state.notes.lineDrafts.get(lineId) || ""
+    : savedNote;
+  if (!preserveViewMode) {
+    state.notes.viewMode = hasCachedDraft ? "edit" : (savedNote ? "preview" : "edit");
+  }
+  if (resetStatus) {
+    state.notes.status = "";
+    state.notes.error = false;
+  }
+}
+
+function renderPracticeNotes() {
+  const line = currentLine();
+  const hasActiveLine = Boolean(state.currentItem && line);
+  const previewMode = state.notes.viewMode === "preview";
+  const dirty = noteDraftDirty();
+  const savedNote = currentLineNoteMarkdown();
+  const draftNote = normalizePracticeLineNote(state.notes.draftMarkdown);
+  const requiresClearAction = !draftNote && Boolean(savedNote);
+
+  if (notesTextarea instanceof HTMLTextAreaElement) {
+    const nextValue = hasActiveLine ? state.notes.draftMarkdown : "";
+    if (notesTextarea.value !== nextValue) {
+      notesTextarea.value = nextValue;
+    }
+    notesTextarea.disabled = !hasActiveLine || state.notes.saving || previewMode;
+  }
+  if (notesEditModeButton instanceof HTMLButtonElement) {
+    notesEditModeButton.classList.toggle("active", !previewMode);
+    notesEditModeButton.setAttribute("aria-selected", previewMode ? "false" : "true");
+    notesEditModeButton.disabled = !hasActiveLine || state.notes.saving;
+  }
+  if (notesPreviewModeButton instanceof HTMLButtonElement) {
+    notesPreviewModeButton.classList.toggle("active", previewMode);
+    notesPreviewModeButton.setAttribute("aria-selected", previewMode ? "true" : "false");
+    notesPreviewModeButton.disabled = !hasActiveLine || state.notes.saving;
+  }
+  if (notesEditorField instanceof HTMLElement) {
+    notesEditorField.hidden = previewMode;
+  }
+  if (notesPreviewSection instanceof HTMLElement) {
+    notesPreviewSection.hidden = !previewMode;
+  }
+  if (notesActions instanceof HTMLElement) {
+    notesActions.hidden = previewMode;
+  }
+  if (saveNoteButton instanceof HTMLButtonElement) {
+    saveNoteButton.disabled = !hasActiveLine || state.notes.saving || !dirty || requiresClearAction;
+    saveNoteButton.textContent = state.notes.saving
+      ? "Saving..."
+      : (savedNote ? "Update note" : "Save note");
+  }
+  if (clearNoteButton instanceof HTMLButtonElement) {
+    clearNoteButton.disabled = !hasActiveLine || state.notes.saving || (!draftNote && !savedNote);
+  }
+  if (notesStatus instanceof HTMLElement) {
+    const helperStatus = !state.notes.status
+      ? (requiresClearAction ? "Use Clear note to remove this note" : (dirty ? "Unsaved changes" : ""))
+      : "";
+    notesStatus.textContent = normalizeUiText(state.notes.status || helperStatus);
+    notesStatus.classList.toggle("is-error", state.notes.error);
+  }
+
+  renderMarkdownPreview(notesPreview, hasActiveLine ? state.notes.draftMarkdown : "", {
+    emptyMessage: hasActiveLine
+      ? "No note saved for this line yet."
+      : "Open or create a practice set first.",
+  });
+}
+
+function renderPracticeSidebar() {
+  const notesMode = state.practiceSidebarMode === "notes";
+  const hasCurrentLineNote = Boolean(currentLineDisplayNoteMarkdown());
+
+  if (practiceSidebarLabel instanceof HTMLElement) {
+    practiceSidebarLabel.hidden = notesMode;
+    practiceSidebarLabel.textContent = "Control Panel";
+  }
+  if (openNotesButton instanceof HTMLButtonElement) {
+    openNotesButton.hidden = notesMode;
+    openNotesButton.disabled = !currentLine() || state.notes.saving;
+    openNotesButton.textContent = hasCurrentLineNote ? "Show note" : "Add note";
+    openNotesButton.setAttribute("aria-label", hasCurrentLineNote ? "Show note" : "Add note");
+    openNotesButton.title = hasCurrentLineNote ? "Show note" : "Add note";
+  }
+  if (notesModeToggle instanceof HTMLElement) {
+    notesModeToggle.hidden = !notesMode;
+  }
+  if (transportNotesDivider instanceof HTMLElement) {
+    transportNotesDivider.hidden = !notesMode;
+  }
+  if (copySentenceButton instanceof HTMLButtonElement) {
+    copySentenceButton.hidden = !notesMode;
+    copySentenceButton.disabled = !currentLine();
+  }
+  if (copySentencePromptButton instanceof HTMLButtonElement) {
+    copySentencePromptButton.hidden = !notesMode;
+    copySentencePromptButton.disabled = !currentLine();
+  }
+  if (backToControlsButton instanceof HTMLButtonElement) {
+    backToControlsButton.hidden = !notesMode;
+    backToControlsButton.disabled = false;
+  }
+  if (controlPanelContent instanceof HTMLElement) {
+    controlPanelContent.hidden = notesMode;
+  }
+  if (notesPanelContent instanceof HTMLElement) {
+    notesPanelContent.hidden = !notesMode;
+  }
+  controlPanel.classList.toggle("notes-mode", notesMode);
+  renderPracticeNotes();
+}
+
+function setPracticeSidebarMode(mode) {
+  const nextMode = mode === "notes" ? "notes" : "control";
+  if (nextMode === "notes") {
+    syncNotesDraftForCurrentLine({ preserveViewMode: false, resetStatus: true });
+  } else {
+    state.notes.status = "";
+    state.notes.error = false;
+  }
+  state.practiceSidebarMode = nextMode;
+  renderPracticeSidebar();
+}
+
+function setPracticeNotesViewMode(mode) {
+  const nextMode = mode === "preview" ? "preview" : "edit";
+  if (state.notes.viewMode === nextMode) {
+    return;
+  }
+  state.notes.viewMode = nextMode;
+  renderPracticeNotes();
+}
+
+function applyUpdatedLineNoteItem(item) {
+  const updatedItem = normalizeSavedPreviewItem(item);
+  updateSavedLibraryItemMeta(updatedItem.slug, {
+    updated_at: updatedItem.updated_at,
+    line_count: updatedItem.line_count,
+  });
+
+  if (state.savedPreview.item?.slug === updatedItem.slug) {
+    state.savedPreview.item = updatedItem;
+    renderSavedPreview();
+  }
+
+  if (state.currentItem?.slug === updatedItem.slug) {
+    state.currentItem = {
+      ...state.currentItem,
+      lines: updatedItem.lines,
+      updated_at: updatedItem.updated_at,
+    };
+  }
+}
+
+async function saveCurrentLineNote() {
+  const line = currentLine();
+  const slug = String(state.currentItem?.slug || "").trim();
+  if (!line || !slug) {
+    state.notes.status = "Open or create a practice set first";
+    state.notes.error = true;
+    renderPracticeNotes();
+    return;
+  }
+
+  state.notes.saving = true;
+  state.notes.status = "";
+  state.notes.error = false;
+  renderPracticeNotes();
+
+  try {
+    const updatedItem = await fetchJson("/api/library/line-note", {
+      slug,
+      line_id: line.id,
+      note_markdown: state.notes.draftMarkdown,
+    }, "POST");
+    applyUpdatedLineNoteItem(updatedItem);
+    state.notes.lineDrafts.delete(line.id);
+    syncNotesDraftForCurrentLine({
+      preserveViewMode: state.notes.viewMode === "preview",
+      resetStatus: false,
+      persistCurrentDraft: false,
+    });
+    state.notes.status = normalizePracticeLineNote(state.notes.draftMarkdown)
+      ? "Note saved"
+      : "Note cleared";
+    state.notes.error = false;
+  } catch (error) {
+    state.notes.status = error?.message || "Could not save note";
+    state.notes.error = true;
+  } finally {
+    state.notes.saving = false;
+    renderPracticeSidebar();
+  }
+}
+
+function clearCurrentLineNoteDraft() {
+  openClearNoteDialog();
+}
+
+async function copyCurrentLineSentence() {
+  const line = currentLine();
+  if (!line?.german) {
+    state.notes.status = "No active sentence to copy";
+    state.notes.error = true;
+    renderPracticeNotes();
+    return;
+  }
+
+  try {
+    await writeClipboardText(line.german);
+    state.notes.status = "Sentence copied";
+    state.notes.error = false;
+  } catch (error) {
+    state.notes.status = error?.message || "Could not copy sentence";
+    state.notes.error = true;
+  }
+
+  renderPracticeNotes();
+}
+
+async function copyCurrentLineSentenceWithPrompt() {
+  const line = currentLine();
+  if (!line?.german) {
+    state.notes.status = "No active sentence to copy";
+    state.notes.error = true;
+    renderPracticeNotes();
+    return;
+  }
+
+  try {
+    await writeClipboardText(buildSentenceNotesPrompt(line.german));
+    state.notes.status = "Sentence prompt copied";
+    state.notes.error = false;
+  } catch (error) {
+    state.notes.status = error?.message || "Could not copy sentence prompt";
+    state.notes.error = true;
+  }
+
+  renderPracticeNotes();
 }
 
 function renderHeaderStatus() {
@@ -6480,6 +7505,11 @@ function focusLine(index, { muted = false } = {}) {
   state.currentIndex = index;
   updateProgress();
   setSentenceCardFromLine(line, muted);
+  syncNotesDraftForCurrentLine({
+    preserveViewMode: state.practiceSidebarMode === "notes",
+    resetStatus: true,
+  });
+  renderPracticeSidebar();
 }
 
 function updateProgress() {
@@ -7147,6 +8177,7 @@ async function refreshLibrary() {
 }
 
 function loadItemIntoPractice(item) {
+  closeClearNoteDialog({ restoreFocus: false });
   stopEverything();
   clearSessionRecordingState();
   resetStatsSessionTracking();
@@ -7154,6 +8185,9 @@ function loadItemIntoPractice(item) {
   state.currentItem = item;
   state.currentIndex = 0;
   state.paused = false;
+  state.practiceSidebarMode = "control";
+  clearAllNotesDrafts();
+  syncNotesDraftForCurrentLine({ preserveViewMode: false, resetStatus: true });
   syncTabUi();
   updateSliderLabels();
 
@@ -7168,6 +8202,7 @@ function loadItemIntoPractice(item) {
   }
 
   updateProgress();
+  renderPracticeSidebar();
 }
 
 function discardSessionRecordingAndResetPractice() {
@@ -7577,13 +8612,10 @@ async function runLineLoop(index) {
   }
 
   state.paused = false;
-  state.currentIndex = index;
-  updateProgress();
   const loopId = ++state.activeLoopId;
   const currentLine = lines[index];
   setSessionStatus("running");
-
-  setSentenceCardFromLine(currentLine);
+  focusLine(index);
 
   try {
     setPhase("Listen");
@@ -8281,6 +9313,16 @@ if (confirmDiscardSavedPreviewButton instanceof HTMLButtonElement) {
     await confirmDiscardSavedPreviewChanges();
   });
 }
+if (cancelClearNoteButton instanceof HTMLButtonElement) {
+  cancelClearNoteButton.addEventListener("click", () => {
+    closeClearNoteDialog();
+  });
+}
+if (confirmClearNoteButton instanceof HTMLButtonElement) {
+  confirmClearNoteButton.addEventListener("click", async () => {
+    await confirmClearNote();
+  });
+}
 if (supportsDeleteDialogElement()) {
   deleteSavedDialog.addEventListener("cancel", (event) => {
     if (state.deleteDialog.pending) {
@@ -8308,6 +9350,23 @@ if (supportsSavedPreviewDiscardDialogElement()) {
       return;
     }
     closeSavedPreviewDiscardDialog();
+  });
+}
+if (supportsClearNoteDialogElement()) {
+  clearNoteDialog.addEventListener("cancel", (event) => {
+    if (state.clearNoteDialog.pending) {
+      event.preventDefault();
+      return;
+    }
+    event.preventDefault();
+    closeClearNoteDialog();
+  });
+
+  clearNoteDialog.addEventListener("click", (event) => {
+    if (state.clearNoteDialog.pending || event.target !== clearNoteDialog) {
+      return;
+    }
+    closeClearNoteDialog();
   });
 }
 if (supportsGrammarLegendDialogElement()) {
@@ -8356,6 +9415,16 @@ previousButton.addEventListener("click", handlePreviousAction);
 restartButton.addEventListener("click", async () => {
   await restartSessionFromBeginning();
 });
+if (copySentenceButton instanceof HTMLButtonElement) {
+  copySentenceButton.addEventListener("click", async () => {
+    await copyCurrentLineSentence();
+  });
+}
+if (copySentencePromptButton instanceof HTMLButtonElement) {
+  copySentencePromptButton.addEventListener("click", async () => {
+    await copyCurrentLineSentenceWithPrompt();
+  });
+}
 
 playPauseButton.addEventListener("click", handlePlayPauseAction);
 
@@ -8390,6 +9459,46 @@ saveSessionRecordingButton.addEventListener("click", () => {
 discardSessionRecordingButton.addEventListener("click", () => {
   discardSessionRecordingAndResetPractice();
 });
+
+if (openNotesButton instanceof HTMLButtonElement) {
+  openNotesButton.addEventListener("click", () => {
+    setPracticeSidebarMode("notes");
+  });
+}
+if (backToControlsButton instanceof HTMLButtonElement) {
+  backToControlsButton.addEventListener("click", () => {
+    setPracticeSidebarMode("control");
+  });
+}
+if (notesEditModeButton instanceof HTMLButtonElement) {
+  notesEditModeButton.addEventListener("click", () => {
+    setPracticeNotesViewMode("edit");
+  });
+}
+if (notesPreviewModeButton instanceof HTMLButtonElement) {
+  notesPreviewModeButton.addEventListener("click", () => {
+    setPracticeNotesViewMode("preview");
+  });
+}
+if (notesTextarea instanceof HTMLTextAreaElement) {
+  notesTextarea.addEventListener("input", () => {
+    state.notes.draftMarkdown = normalizePracticeNoteDraftValue(notesTextarea.value);
+    syncNotesDraftCache(state.notes.draftLineId, state.notes.draftMarkdown);
+    state.notes.status = "";
+    state.notes.error = false;
+    renderPracticeNotes();
+  });
+}
+if (saveNoteButton instanceof HTMLButtonElement) {
+  saveNoteButton.addEventListener("click", async () => {
+    await saveCurrentLineNote();
+  });
+}
+if (clearNoteButton instanceof HTMLButtonElement) {
+  clearNoteButton.addEventListener("click", () => {
+    clearCurrentLineNoteDraft();
+  });
+}
 
 vocabStartReviewButton.addEventListener("click", async () => {
   state.vocabDeck.review.active = true;
@@ -8696,6 +9805,8 @@ async function init() {
   loadPersistedGrammarHintSettings();
   updateSliderLabels();
   resetSessionRecordingPrompt();
+  clearAllNotesDrafts();
+  syncNotesDraftForCurrentLine({ preserveViewMode: false, resetStatus: true });
   clearTurnProgress();
   setRecordingIndicator(false);
   setRecordingStatus("");
@@ -8713,7 +9824,9 @@ async function init() {
   renderSetupView();
   renderSavedLibraryList();
   renderSavedPreview();
+  renderPracticeSidebar();
   renderDeleteSavedDialog();
+  renderClearNoteDialog();
   await loadServerStatus();
   if (state.serverStatus?.api_key_present) {
     void loadVoicePreviews({ silent: true });
