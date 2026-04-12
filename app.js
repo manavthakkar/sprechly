@@ -3562,7 +3562,7 @@ function renderMarkdownPreview(container, markdown, { emptyMessage = "No note sa
       continue;
     }
 
-    const headingMatch = trimmedLine.match(/^(#{1,3})\s+(.*)$/u);
+    const headingMatch = trimmedLine.match(/^(#{1,4})\s+(.*)$/u);
     if (headingMatch) {
       const heading = document.createElement(`h${headingMatch[1].length}`);
       appendInlineMarkdown(heading, headingMatch[2]);
@@ -3612,7 +3612,7 @@ function renderMarkdownPreview(container, markdown, { emptyMessage = "No note sa
       if (
         !nextTrimmedLine
         || /^\s*```/u.test(nextTrimmedLine)
-        || /^(#{1,3})\s+(.*)$/u.test(nextTrimmedLine)
+        || /^(#{1,4})\s+(.*)$/u.test(nextTrimmedLine)
         || parseMarkdownTable(lines, index)
         || markdownLineIsHorizontalRule(nextLine)
         || /^\s*[-*+]\s+.+$/u.test(nextLine)
