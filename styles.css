@@ -2678,7 +2678,7 @@ button.button-loading::before {
 .control-panel.notes-mode .transport-divider {
   width: 1px;
   height: 26px;
-  margin: 0 2px;
+  margin: 0 9px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--transport-bar-border) 82%, var(--text) 18%);
   opacity: 0.9;
