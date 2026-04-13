@@ -993,6 +993,11 @@ def stats_available_years(buckets_by_date, current_year, selected_year):
 def streak_lengths(buckets_by_date, today, threshold_seconds=600):
     current = 0
     probe = today
+    today_bucket = buckets_by_date.get(today)
+
+    # An unfinished day should not break an existing streak.
+    if not today_bucket or today_bucket["speaking_seconds"] < threshold_seconds:
+        probe = today - timedelta(days=1)
 
     while True:
         bucket = buckets_by_date.get(probe)
