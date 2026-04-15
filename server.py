@@ -84,6 +84,7 @@ GRAMMAR_TOKEN_RE = re.compile(
     r"\d+(?:[.,:/-]\d+)*|[^\W\d_]+(?:[-’'][^\W\d_]+)*|[^\s]",
     re.UNICODE,
 )
+GRAMMAR_WORD_TOKEN_RE = re.compile(r"^[^\W\d_]+(?:[-’'][^\W\d_]+)*$", re.UNICODE)
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 YEAR_RE = re.compile(r"^\d{4}$")
 LIBRARY_TAG_KEY_RE = re.compile(r"[_\W]+", re.UNICODE)
@@ -97,8 +98,8 @@ VOCAB_REVIEW_RATINGS = {"again", "hard", "good", "easy"}
 VOCAB_BROWSE_BUCKETS = {"all", "due", "new", "learning", "review"}
 VOCAB_SRS_STATES = {"new", "learning", "review", "relearning"}
 VOCAB_LEARNING_STEP_MINUTES = [1, 10]
-GRAMMAR_HIGHLIGHT_TYPES = {"noun_gender", "adjective_ending"}
-GRAMMAR_GENDER_VALUES = {"masculine", "feminine", "neuter"}
+GRAMMAR_HIGHLIGHT_TYPES = {"noun_gender"}
+GRAMMAR_GENDER_VALUES = {"masculine", "feminine", "neuter", "plural"}
 ORDINAL_NON_LIST_FIRST_WORDS = {
     "januar",
     "februar",
@@ -161,6 +162,33 @@ def empty_line_annotations():
     }
 
 
+def is_grammar_word_token(token):
+    return bool(GRAMMAR_WORD_TOKEN_RE.fullmatch(str(token or "")))
+
+
+def sort_annotation_highlights(highlights):
+    return sorted(
+        highlights,
+        key=lambda item: (
+            int(item.get("token_index", -1)),
+            0 if item.get("type") == "noun_gender" else 1,
+            clean_text(item.get("surface")),
+        ),
+    )
+
+
+def resolved_line_annotations(value, german_text, preserve_empty=False):
+    if not isinstance(value, dict):
+        return None
+
+    normalized = normalize_line_annotations(value, german_text, allow_empty=True)
+    if not normalized:
+        return empty_line_annotations() if preserve_empty else None
+    if normalized["highlights"]:
+        return normalized
+    return empty_line_annotations() if preserve_empty else None
+
+
 def normalize_line_annotation_highlight(value, tokens):
     if not isinstance(value, dict):
         return None
@@ -197,22 +225,7 @@ def normalize_line_annotation_highlight(value, tokens):
             normalized["article"] = article
         return normalized
 
-    suffix_text = str(value.get("suffix_text") or "")
-    try:
-        suffix_start = int(value.get("suffix_start"))
-    except (TypeError, ValueError):
-        suffix_start = -1
-
-    if not suffix_text:
-        return None
-    if suffix_start <= 0 or suffix_start >= len(token_text):
-        return None
-    if token_text[suffix_start:suffix_start + len(suffix_text)] != suffix_text:
-        return None
-
-    normalized["suffix_start"] = suffix_start
-    normalized["suffix_text"] = suffix_text
-    return normalized
+    return None
 
 
 def normalize_line_annotations(value, german_text, allow_empty=False):
@@ -249,10 +262,98 @@ def normalize_line_annotations(value, german_text, allow_empty=False):
     if normalized_highlights:
         return {
             "tokens": tokens,
-            "highlights": normalized_highlights,
+            "highlights": sort_annotation_highlights(normalized_highlights),
         }
 
     return empty_line_annotations() if allow_empty else None
+
+
+def annotation_batch_items(lines):
+    items = []
+    for line in lines or []:
+        if not isinstance(line, dict):
+            continue
+        try:
+            line_id = int(line.get("id"))
+        except (TypeError, ValueError):
+            continue
+        german = clean_text(line.get("german"))
+        if not german:
+            continue
+        items.append(
+            {
+                "id": line_id,
+                "german": german,
+                "tokens": tokenize_grammar_line(german),
+            }
+        )
+    return items
+
+
+def normalized_annotation_payload(payload, batch_items):
+    if isinstance(payload, list):
+        annotations = payload
+    elif isinstance(payload, dict):
+        annotations = payload.get("annotations")
+    else:
+        raise RuntimeError("Grammar annotations must be a JSON object or annotations array.")
+
+    if not isinstance(annotations, list):
+        raise RuntimeError("Grammar annotations must include an annotations array.")
+
+    expected_ids = [item["id"] for item in batch_items]
+    item_by_id = {item["id"]: item for item in batch_items}
+    normalized_by_id = {}
+
+    for item in annotations:
+        if not isinstance(item, dict):
+            raise RuntimeError("Grammar annotations were invalid.")
+        try:
+            item_id = int(item.get("id"))
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError("Grammar annotations must use numeric line ids.") from exc
+        if item_id not in item_by_id or item_id in normalized_by_id:
+            raise RuntimeError("Grammar annotations must include every line id exactly once.")
+        if not isinstance(item.get("highlights"), list):
+            raise RuntimeError(f"Grammar annotations for line {item_id} were invalid.")
+
+        normalized = normalize_line_annotations(
+            {
+                "tokens": item_by_id[item_id]["tokens"],
+                "highlights": item.get("highlights"),
+            },
+            item_by_id[item_id]["german"],
+            allow_empty=True,
+        )
+        if normalized is None:
+            raise RuntimeError(f"Grammar annotations for line {item_id} were invalid.")
+        if item.get("highlights") and not normalized["highlights"]:
+            raise RuntimeError(f"Grammar annotations for line {item_id} were invalid.")
+
+        resolved = resolved_line_annotations(
+            normalized,
+            item_by_id[item_id]["german"],
+            preserve_empty=True,
+        )
+        normalized_by_id[item_id] = resolved if resolved is not None else normalized
+
+    if len(normalized_by_id) != len(batch_items):
+        raise RuntimeError("Grammar annotations must include every line id exactly once.")
+
+    ordered = []
+    for item_id in expected_ids:
+        ordered.append(normalized_by_id[item_id])
+    return ordered
+
+
+def parse_annotation_import_payload(value):
+    candidate = str(value or "").strip()
+    if not candidate:
+        raise RuntimeError("Paste the annotation JSON first.")
+    try:
+        return extract_json_object(candidate)
+    except RuntimeError as exc:
+        raise RuntimeError("Pasted grammar annotations were not valid JSON.") from exc
 
 
 def ordered_list_item_looks_non_list(text):
@@ -679,8 +780,12 @@ def normalize_saved_item_lines(lines, default_voice=None):
         staged_audio_path = str(line.get("staged_audio_path") or "").strip()
         if staged_audio_path:
             normalized_line["staged_audio_path"] = staged_audio_path
-        annotations = normalize_line_annotations(line.get("annotations"), german)
-        if annotations and annotations["highlights"]:
+        annotations = resolved_line_annotations(
+            line.get("annotations"),
+            german,
+            preserve_empty="annotations" in line,
+        )
+        if annotations is not None:
             normalized_line["annotations"] = annotations
         note_markdown = clean_multiline_text(line.get("note_markdown"))
         if note_markdown:
@@ -3033,15 +3138,18 @@ def annotate_practice_lines(sentences):
                 return None
             if item.get("highlights") and not normalized["highlights"]:
                 return None
-            normalized_by_id[item_id] = normalized
+            normalized_by_id[item_id] = resolved_line_annotations(
+                normalized,
+                item_by_id[item_id]["german"],
+                preserve_empty=True,
+            ) or normalized
 
         if len(normalized_by_id) != len(batch_items):
             return None
 
         ordered = []
         for item_id in expected_ids:
-            normalized = normalized_by_id[item_id]
-            ordered.append(normalized if normalized["highlights"] else None)
+            ordered.append(normalized_by_id[item_id])
         return ordered
 
     def annotate_batch(batch_sentences, start_index):
@@ -3071,33 +3179,32 @@ def annotate_practice_lines(sentences):
                             " in the same phrase that visibly marks the same gender."
                         ),
                         (
-                            "Use adjective_ending only for visibly inflected attributive adjective endings."
-                            " Do not mark predicate adjectives, adverbs, or whole tokens."
+                            "Use only noun_gender highlights. Allowed gender values are masculine,"
+                            " feminine, neuter, and plural."
                         ),
                         (
-                            "Do not invent singular gender for plural noun phrases. If a line has no valid"
-                            " highlights, return an empty highlights array."
+                            "For plural noun phrases, use gender plural for the noun itself and any"
+                            " article or determiner token in the same phrase that clearly marks plural."
                         ),
-                        "For adjective_ending, suffix_start must point to the first character of the ending.",
+                        "If a line has no valid noun highlights, return an empty highlights array.",
                     ],
                     "items": batch_items,
                     "output_format": {
                         "annotations": [
                             {
-                                "id": batch_items[0]["id"],
+                                "id": 1,
                                 "highlights": [
                                     {
                                         "type": "noun_gender",
                                         "token_index": 0,
-                                        "gender": "masculine",
-                                        "surface": batch_items[0]["tokens"][0] if batch_items[0]["tokens"] else "",
+                                        "gender": "plural",
+                                        "surface": "Die",
                                     },
                                     {
-                                        "type": "adjective_ending",
+                                        "type": "noun_gender",
                                         "token_index": 1,
-                                        "suffix_start": 4,
-                                        "suffix_text": "en",
-                                        "surface": batch_items[0]["tokens"][1] if len(batch_items[0]["tokens"]) > 1 else "",
+                                        "gender": "plural",
+                                        "surface": "Kinder",
                                     },
                                 ],
                             }
@@ -3164,8 +3271,12 @@ def build_lines_with_staged_audio(
             "audio_url": saved_item_audio_url(slug, filename),
             "staged_audio_path": str(staged_audio_path),
         }
-        annotations = normalize_line_annotations(blueprint.get("annotations"), german)
-        if annotations and annotations["highlights"]:
+        annotations = resolved_line_annotations(
+            blueprint.get("annotations"),
+            german,
+            preserve_empty="annotations" in blueprint,
+        )
+        if annotations is not None:
             line["annotations"] = annotations
         speaker_slot = normalize_speaker_slot(blueprint.get("speaker_slot"))
         if speaker_slot is not None:
@@ -3325,11 +3436,8 @@ def create_item_from_text(
     line_blueprints = resolved_input["line_blueprints"]
     german_sentences = [line["german"] for line in line_blueprints]
     english_sentences = translate_sentences(german_sentences)
-    line_annotations = annotate_practice_lines(german_sentences)
-    for blueprint, english, annotations in zip(line_blueprints, english_sentences, line_annotations):
+    for blueprint, english in zip(line_blueprints, english_sentences):
         blueprint["english"] = english
-        if annotations and annotations["highlights"]:
-            blueprint["annotations"] = annotations
 
     requested_title = derive_title(title, german_sentences)
     resolved_title, slug = allocate_saved_item_identity(requested_title)
@@ -3489,6 +3597,38 @@ def update_saved_item_line_note(slug, line_id, note_markdown):
     return write_saved_item(item)
 
 
+def update_saved_item_annotations_from_import(slug, annotation_text):
+    candidate = clean_text(slug)
+    if not candidate:
+        raise RuntimeError("Saved practice slug is required.")
+
+    path = saved_item_path(candidate)
+    if not path.exists():
+        raise RuntimeError("Saved practice not found.")
+
+    payload = parse_annotation_import_payload(annotation_text)
+    item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
+    batch_items = annotation_batch_items(item.get("lines"))
+    if not batch_items:
+        raise RuntimeError("Saved practice has no lines to annotate.")
+
+    ordered_annotations = normalized_annotation_payload(payload, batch_items)
+    annotations_by_id = {
+        batch_item["id"]: annotation
+        for batch_item, annotation in zip(batch_items, ordered_annotations)
+    }
+
+    for line in item.get("lines", []):
+        line_id = coerce_non_negative_int_default(line.get("id"), 0)
+        line.pop("annotations", None)
+        annotation = annotations_by_id.get(line_id)
+        if annotation is not None:
+            line["annotations"] = annotation
+
+    item["updated_at"] = utc_now_iso()
+    return write_saved_item(item)
+
+
 class SprechlyHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
@@ -3545,6 +3685,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return
         if self.path == "/api/library/line-note":
             self.handle_library_line_note_request()
+            return
+        if self.path == "/api/library/annotations/import":
+            self.handle_library_annotation_import_request()
             return
         if self.path == "/api/library/delete":
             self.handle_library_delete_request()
@@ -3767,6 +3910,23 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
                 slug=str(payload.get("slug") or ""),
                 line_id=payload.get("line_id"),
                 note_markdown=payload.get("note_markdown"),
+            )
+        except RuntimeError as exc:
+            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        self.respond_json(HTTPStatus.OK, item)
+
+    def handle_library_annotation_import_request(self):
+        payload, parse_error = self.read_json_body()
+        if parse_error:
+            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+            return
+
+        try:
+            item = update_saved_item_annotations_from_import(
+                slug=str(payload.get("slug") or ""),
+                annotation_text=payload.get("annotation_text"),
             )
         except RuntimeError as exc:
             self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

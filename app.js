@@ -92,6 +92,14 @@ const copySentencePromptButton = document.querySelector("#copySentencePromptButt
 const sentenceCard = document.querySelector("#sentenceCard");
 const grammarLegendButton = document.querySelector("#grammarLegendButton");
 const grammarLegendDialog = document.querySelector("#grammarLegendDialog");
+const grammarLegendDialogTitle = document.querySelector("#grammarLegendDialogTitle");
+const grammarLegendDialogText = document.querySelector("#grammarLegendDialogText");
+const grammarDialogStatus = document.querySelector("#grammarDialogStatus");
+const grammarImportPanel = document.querySelector("#grammarImportPanel");
+const grammarExistingPanel = document.querySelector("#grammarExistingPanel");
+const grammarCopyPromptButton = document.querySelector("#grammarCopyPromptButton");
+const grammarImportTextarea = document.querySelector("#grammarImportTextarea");
+const grammarImportButton = document.querySelector("#grammarImportButton");
 const grammarMainToggleButton = document.querySelector("#grammarMainToggleButton");
 const grammarTranscriptToggleButton = document.querySelector("#grammarTranscriptToggleButton");
 const turnProgress = document.querySelector("#turnProgress");
@@ -216,8 +224,8 @@ const VOCAB_BUCKET_LABELS = {
   review: "Review",
 };
 const PRACTICE_TEXT_SEGMENT_RE = /\s+|\d+(?:[.,:/-]\d+)*|[\p{L}]+(?:[-’'][\p{L}]+)*|[^\s]/gu;
-const GRAMMAR_HIGHLIGHT_TYPES = new Set(["noun_gender", "adjective_ending"]);
-const GRAMMAR_GENDER_VALUES = new Set(["masculine", "feminine", "neuter"]);
+const GRAMMAR_HIGHLIGHT_TYPES = new Set(["noun_gender"]);
+const GRAMMAR_GENDER_VALUES = new Set(["masculine", "feminine", "neuter", "plural"]);
 
 let practiceLayoutFrame = null;
 let savedLibraryLayoutFrame = null;
@@ -415,6 +423,13 @@ const state = {
     persisted: false,
     status: "",
     returnFocus: null,
+  },
+  grammarImport: {
+    text: "",
+    importing: false,
+    requestId: 0,
+    status: "",
+    error: false,
   },
   practiceSidebarMode: "control",
   notes: {
@@ -621,8 +636,119 @@ function lineHasGrammarAnnotations(line) {
   return Boolean(line?.annotations?.highlights?.length);
 }
 
+function lineHasStoredGrammarAnnotations(line) {
+  return Boolean(line?.annotations && Array.isArray(line.annotations.highlights));
+}
+
 function currentItemHasGrammarAnnotations() {
   return currentLines().some((line) => lineHasGrammarAnnotations(line));
+}
+
+function currentItemHasStoredGrammarAnnotations() {
+  return currentLines().some((line) => lineHasStoredGrammarAnnotations(line));
+}
+
+function currentItemSupportsGrammarHints() {
+  return Boolean(String(state.currentItem?.slug || "").trim() && currentLines().length);
+}
+
+function currentItemCanImportGrammarAnnotations() {
+  return currentItemSupportsGrammarHints();
+}
+
+function currentItemNeedsGrammarImport() {
+  return currentItemCanImportGrammarAnnotations()
+    && !currentItemHasStoredGrammarAnnotations();
+}
+
+function resetGrammarImportState({ clearText = true, invalidatePending = false } = {}) {
+  if (clearText) {
+    state.grammarImport.text = "";
+  }
+  if (invalidatePending) {
+    state.grammarImport.requestId += 1;
+  }
+  state.grammarImport.importing = false;
+  state.grammarImport.status = "";
+  state.grammarImport.error = false;
+}
+
+function setGrammarImportStatus(text, { error = false } = {}) {
+  state.grammarImport.status = String(text || "").trim();
+  state.grammarImport.error = error && Boolean(state.grammarImport.status);
+}
+
+function grammarAnnotationPromptItems(item) {
+  if (!Array.isArray(item?.lines)) {
+    return [];
+  }
+  return item.lines.map((line) => ({
+    id: Number(line?.id) || 0,
+    german: String(line?.german || "").trim(),
+    tokens: tokenizePracticeGerman(line?.german || "").tokens,
+  })).filter((line) => line.id > 0 && line.german && line.tokens.length);
+}
+
+function buildGrammarAnnotationPrompt(item) {
+  const promptItems = grammarAnnotationPromptItems(item);
+
+  return [
+    "You are a German tutor preparing inline grammar hints for a learner.",
+    "",
+    "Return final JSON only.",
+    "Do not output analysis, reasoning, notes, explanations, or status messages.",
+    "Do not write prose before or after the JSON.",
+    "Do not mention fixes, errors, or line numbers in prose.",
+    "Do not wrap the response in markdown code fences.",
+    "The first character of your response must be { and the last character must be }.",
+    "Your response must be directly parseable by JSON.parse without any cleanup.",
+    "Preserve one output item per input item. Do not merge, split, omit, or reorder items.",
+    "",
+    "Requirements:",
+    `- Return exactly ${promptItems.length} annotation items inside {\"annotations\":[...]}.`,
+    "- Include every id exactly once.",
+    "- Use only the provided token indexes.",
+    "- Use noun_gender only for visible noun phrase tokens whose gender is clear in context. Highlight the noun itself and also any article or determiner token in the same phrase that visibly marks the same gender.",
+    "- Allowed gender values are masculine, feminine, neuter, and plural.",
+    "- For plural noun phrases, use gender plural for the noun itself and any article or determiner token in the same phrase that clearly marks plural. Do not assign masculine, feminine, or neuter to plural noun phrases.",
+    "- If a line has no valid noun highlights, return an empty highlights array.",
+    "",
+    "Output schema example:",
+    JSON.stringify(
+      {
+        annotations: [
+          {
+            id: 1,
+            highlights: [
+              {
+                type: "noun_gender",
+                token_index: 0,
+                gender: "plural",
+                surface: "Die",
+              },
+              {
+                type: "noun_gender",
+                token_index: 1,
+                gender: "plural",
+                surface: "Kinder",
+              },
+            ],
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+    "",
+    `Text title: ${String(item?.title || "").trim()}`,
+    `Text slug: ${String(item?.slug || "").trim()}`,
+    "",
+    "Full text:",
+    promptItems.map((line) => line.german).join("\n"),
+    "",
+    "Line items:",
+    JSON.stringify({ annotations_request: promptItems }, null, 2),
+  ].join("\n");
 }
 
 function recordedTurnForLineIndex(lineIndex) {
@@ -1321,21 +1447,6 @@ function normalizeGrammarHighlight(value, tokens) {
     }
     return normalized;
   }
-
-  const suffixText = String(value.suffix_text || "");
-  const suffixStart = Number.parseInt(value.suffix_start, 10);
-  if (!suffixText) {
-    return null;
-  }
-  if (!Number.isInteger(suffixStart) || suffixStart <= 0 || suffixStart >= tokenText.length) {
-    return null;
-  }
-  if (tokenText.slice(suffixStart, suffixStart + suffixText.length) !== suffixText) {
-    return null;
-  }
-
-  normalized.suffix_start = suffixStart;
-  normalized.suffix_text = suffixText;
   return normalized;
 }
 
@@ -1375,10 +1486,6 @@ function normalizePracticeLineAnnotations(value, german) {
     }
     seen.add(dedupeKey);
     highlights.push(normalized);
-  }
-
-  if (!highlights.length) {
-    return null;
   }
 
   return { tokens, highlights };
@@ -3773,25 +3880,47 @@ function setPracticeNotesViewMode(mode) {
   renderPracticeNotes();
 }
 
-function applyUpdatedLineNoteItem(item) {
+function applyUpdatedSavedItem(item, { rerenderPractice = false } = {}) {
   const updatedItem = normalizeSavedPreviewItem(item);
-  updateSavedLibraryItemMeta(updatedItem.slug, {
-    updated_at: updatedItem.updated_at,
-    line_count: updatedItem.line_count,
-  });
+  updateSavedLibraryItemMeta(updatedItem.slug, updatedItem);
 
   if (state.savedPreview.item?.slug === updatedItem.slug) {
     state.savedPreview.item = updatedItem;
-    renderSavedPreview();
   }
 
   if (state.currentItem?.slug === updatedItem.slug) {
-    state.currentItem = {
-      ...state.currentItem,
-      lines: updatedItem.lines,
-      updated_at: updatedItem.updated_at,
-    };
+    const currentLineId = Number(currentLine()?.id) || 0;
+    state.currentItem = updatedItem;
+    const nextIndex = updatedItem.lines.findIndex((line) => line.id === currentLineId);
+    if (nextIndex >= 0) {
+      state.currentIndex = nextIndex;
+    } else if (updatedItem.lines.length) {
+      state.currentIndex = Math.min(state.currentIndex, updatedItem.lines.length - 1);
+    } else {
+      state.currentIndex = 0;
+    }
   }
+
+  renderSavedLibraryList();
+  renderSavedPreview();
+
+  if (!rerenderPractice || state.currentItem?.slug !== updatedItem.slug) {
+    return updatedItem;
+  }
+
+  const activeLine = currentLine();
+  if (activeLine) {
+    setSentenceCardFromLine(activeLine, sentenceCard.classList.contains("muted"), { preserveVocabHelp: true });
+  } else {
+    setSentenceCard(EMPTY_PRACTICE_SENTENCE, EMPTY_PRACTICE_TRANSLATION, true, null, { preserveVocabHelp: true });
+  }
+  updateProgress();
+  renderPracticeSidebar();
+  return updatedItem;
+}
+
+function applyUpdatedLineNoteItem(item) {
+  applyUpdatedSavedItem(item, { rerenderPractice: false });
 }
 
 async function saveCurrentLineNote() {
@@ -5556,55 +5685,26 @@ function grammarHighlightMap(annotations) {
   }
 
   for (const highlight of annotations.highlights) {
-    const entry = map.get(highlight.token_index) || { nounGender: null, adjectiveEnding: null };
-    if (highlight.type === "noun_gender" && !entry.nounGender) {
-      entry.nounGender = highlight;
-    } else if (highlight.type === "adjective_ending" && !entry.adjectiveEnding) {
-      entry.adjectiveEnding = highlight;
+    if (highlight.type === "noun_gender" && !map.has(highlight.token_index)) {
+      map.set(highlight.token_index, highlight);
     }
-    map.set(highlight.token_index, entry);
   }
 
   return map;
 }
 
 function createAnnotatedTokenContent(tokenText, tokenHighlight) {
-  if (!tokenHighlight?.nounGender && !tokenHighlight?.adjectiveEnding) {
+  if (!tokenHighlight?.gender) {
     return document.createTextNode(tokenText);
   }
 
   const copy = document.createElement("span");
   copy.className = "grammar-token";
-
-  if (tokenHighlight.nounGender) {
-    copy.classList.add(
-      "grammar-token-gender",
-      `grammar-token-gender-${tokenHighlight.nounGender.gender}`,
-    );
-    copy.textContent = tokenText;
-    return copy;
-  }
-
-  const suffixStart = tokenHighlight.adjectiveEnding?.suffix_start;
-  const suffixText = tokenHighlight.adjectiveEnding?.suffix_text || "";
-  if (!Number.isInteger(suffixStart) || !suffixText) {
-    copy.textContent = tokenText;
-    return copy;
-  }
-
-  const stem = document.createElement("span");
-  stem.className = "grammar-token-stem";
-  stem.textContent = tokenText.slice(0, suffixStart);
-
-  const ending = document.createElement("span");
-  ending.className = "grammar-token-adjective-ending";
-  ending.textContent = suffixText;
-
-  const tail = tokenText.slice(suffixStart + suffixText.length);
-  copy.append(stem, ending);
-  if (tail) {
-    copy.append(document.createTextNode(tail));
-  }
+  copy.classList.add(
+    "grammar-token-gender",
+    `grammar-token-gender-${tokenHighlight.gender}`,
+  );
+  copy.textContent = tokenText;
   return copy;
 }
 
@@ -5653,6 +5753,16 @@ function createPracticeGermanFragment(
 function focusGrammarLegendDialogPrimaryAction() {
   window.requestAnimationFrame(() => {
     if (
+      currentItemCanImportGrammarAnnotations()
+      && !currentItemHasGrammarAnnotations()
+      && grammarCopyPromptButton instanceof HTMLButtonElement
+      && !grammarCopyPromptButton.disabled
+    ) {
+      grammarCopyPromptButton.focus();
+      return;
+    }
+
+    if (
       grammarMainToggleButton instanceof HTMLButtonElement
       && !grammarMainToggleButton.disabled
     ) {
@@ -5665,6 +5775,14 @@ function focusGrammarLegendDialogPrimaryAction() {
       && !grammarTranscriptToggleButton.disabled
     ) {
       grammarTranscriptToggleButton.focus();
+      return;
+    }
+
+    if (
+      grammarImportButton instanceof HTMLButtonElement
+      && !grammarImportButton.disabled
+    ) {
+      grammarImportButton.focus();
     }
   });
 }
@@ -5693,9 +5811,149 @@ function renderGrammarHintDialogControls() {
   }
 }
 
+function renderGrammarLegendDialog() {
+  const hasCurrentItem = currentItemCanImportGrammarAnnotations();
+  const needsImport = currentItemNeedsGrammarImport();
+  const hasStoredHints = currentItemHasStoredGrammarAnnotations();
+  const hasVisibleHints = currentItemHasGrammarAnnotations();
+
+  if (grammarLegendDialogTitle instanceof HTMLElement) {
+    grammarLegendDialogTitle.textContent = needsImport
+      ? "Import grammar hints"
+      : (hasVisibleHints ? "Grammar hints and legend" : "Replace grammar hints");
+  }
+
+  if (grammarLegendDialogText instanceof HTMLElement) {
+    if (!hasCurrentItem) {
+      grammarLegendDialogText.textContent = "Open or create a practice set first.";
+    } else if (needsImport) {
+      grammarLegendDialogText.textContent = "This text has no grammar hints yet. Copy the prompt, ask any LLM, and paste the JSON response here.";
+    } else if (hasStoredHints && !hasVisibleHints) {
+      grammarLegendDialogText.textContent = "Imported annotations for this text did not produce any inline grammar hints. Paste new JSON below to replace them.";
+    } else {
+      grammarLegendDialogText.textContent = "The legend shows what each highlight means. Choose where grammar hints appear below, or paste new JSON to replace the current annotations.";
+    }
+  }
+
+  if (grammarImportPanel instanceof HTMLElement) {
+    grammarImportPanel.hidden = !hasCurrentItem;
+  }
+  if (grammarExistingPanel instanceof HTMLElement) {
+    grammarExistingPanel.hidden = !hasVisibleHints;
+  }
+
+  if (grammarCopyPromptButton instanceof HTMLButtonElement) {
+    grammarCopyPromptButton.disabled = !hasCurrentItem || state.grammarImport.importing;
+  }
+  if (grammarImportTextarea instanceof HTMLTextAreaElement) {
+    if (grammarImportTextarea.value !== state.grammarImport.text) {
+      grammarImportTextarea.value = state.grammarImport.text;
+    }
+    grammarImportTextarea.disabled = !hasCurrentItem || state.grammarImport.importing;
+  }
+  if (grammarImportButton instanceof HTMLButtonElement) {
+    grammarImportButton.disabled = !hasCurrentItem
+      || state.grammarImport.importing
+      || !state.grammarImport.text.trim();
+    grammarImportButton.classList.toggle("button-loading", state.grammarImport.importing);
+    grammarImportButton.textContent = state.grammarImport.importing
+      ? "Importing..."
+      : (hasStoredHints ? "Replace Annotations" : "Import Annotations");
+  }
+  if (grammarDialogStatus instanceof HTMLElement) {
+    const status = String(state.grammarImport.status || "").trim();
+    grammarDialogStatus.textContent = status;
+    grammarDialogStatus.hidden = !status;
+    grammarDialogStatus.classList.toggle("is-success", Boolean(status) && !state.grammarImport.error);
+  }
+
+  renderGrammarHintDialogControls();
+}
+
+async function copyGrammarAnnotationPrompt() {
+  const item = state.currentItem;
+  if (!currentItemSupportsGrammarHints() || !item) {
+    setGrammarImportStatus("Open or create a practice set first.", { error: true });
+    renderGrammarLegendDialog();
+    return;
+  }
+
+  try {
+    await writeClipboardText(buildGrammarAnnotationPrompt(item));
+    setGrammarImportStatus("Grammar prompt copied");
+  } catch (error) {
+    setGrammarImportStatus(error?.message || "Could not copy grammar prompt.", { error: true });
+  }
+
+  renderGrammarLegendDialog();
+}
+
+async function importGrammarAnnotations() {
+  const slug = String(state.currentItem?.slug || "").trim();
+  if (!currentItemCanImportGrammarAnnotations() || !slug) {
+    setGrammarImportStatus("Open a saved text with lines first.", { error: true });
+    renderGrammarLegendDialog();
+    return;
+  }
+
+  if (!state.grammarImport.text.trim()) {
+    setGrammarImportStatus("Paste the annotation JSON first.", { error: true });
+    renderGrammarLegendDialog();
+    return;
+  }
+
+  const annotationText = state.grammarImport.text;
+  const replacingExistingAnnotations = currentItemHasStoredGrammarAnnotations();
+  const requestId = state.grammarImport.requestId + 1;
+  state.grammarImport.requestId = requestId;
+  state.grammarImport.importing = true;
+  setGrammarImportStatus("");
+  renderGrammarLegendDialog();
+
+  try {
+    const updatedItem = await fetchJson("/api/library/annotations/import", {
+      slug,
+      annotation_text: annotationText,
+    }, "POST");
+    if (
+      requestId !== state.grammarImport.requestId
+      || String(state.currentItem?.slug || "").trim() !== slug
+    ) {
+      return;
+    }
+    applyUpdatedSavedItem(updatedItem, { rerenderPractice: true });
+    state.grammarImport.text = "";
+    setGrammarImportStatus(replacingExistingAnnotations ? "Grammar hints replaced." : "Grammar hints imported.");
+  } catch (error) {
+    if (
+      requestId !== state.grammarImport.requestId
+      || String(state.currentItem?.slug || "").trim() !== slug
+    ) {
+      return;
+    }
+    setGrammarImportStatus(error?.message || "Could not import grammar hints.", { error: true });
+  } finally {
+    if (
+      requestId !== state.grammarImport.requestId
+      || String(state.currentItem?.slug || "").trim() !== slug
+    ) {
+      return;
+    }
+    state.grammarImport.importing = false;
+    renderGrammarLegendDialog();
+  }
+}
+
 function closeGrammarLegendDialog({ restoreFocus = true } = {}) {
   if (supportsGrammarLegendDialogElement() && grammarLegendDialog.open) {
     grammarLegendDialog.close();
+  }
+
+  if (!state.grammarImport.importing) {
+    setGrammarImportStatus("");
+    if (!currentItemCanImportGrammarAnnotations()) {
+      state.grammarImport.text = "";
+    }
   }
 
   if (
@@ -5726,15 +5984,17 @@ function openGrammarLegendDialog() {
 
   if (!supportsGrammarLegendDialogElement()) {
     window.alert(
-      "Masculine: solid blue underline\n"
-      + "Feminine: dotted pink underline\n"
-      + "Neuter: solid green underline\n"
-      + "Adjective ending: highlighted suffix",
+      currentItemCanImportGrammarAnnotations() && !currentItemHasGrammarAnnotations()
+        ? "This text has no visible grammar hints yet. Open Sprechly in a browser with dialog support to copy a prompt, paste JSON from an LLM, and import or replace annotations."
+        : "Masculine: solid blue underline\n"
+          + "Feminine: dotted pink underline\n"
+          + "Neuter: solid green underline\n"
+          + "Plural: dashed amber underline",
     );
     return;
   }
 
-  renderGrammarHintDialogControls();
+  renderGrammarLegendDialog();
   if (!grammarLegendDialog.open) {
     grammarLegendDialog.showModal();
   }
@@ -5746,11 +6006,18 @@ function renderGrammarLegendButton(_line, muted = false) {
     return;
   }
 
-  const visible = currentItemHasGrammarAnnotations();
+  const visible = currentItemSupportsGrammarHints();
   grammarLegendButton.hidden = !visible;
   grammarLegendButton.disabled = !visible;
-  grammarLegendButton.title = "Grammar hints settings";
-  grammarLegendButton.setAttribute("aria-label", "Grammar hints settings");
+  grammarLegendButton.title = currentItemHasGrammarAnnotations()
+    ? "Grammar hints settings"
+    : (currentItemHasStoredGrammarAnnotations() ? "Replace grammar hints" : "Import grammar hints");
+  grammarLegendButton.setAttribute(
+    "aria-label",
+    currentItemHasGrammarAnnotations()
+      ? "Grammar hints settings"
+      : (currentItemHasStoredGrammarAnnotations() ? "Replace grammar hints" : "Import grammar hints"),
+  );
 
   if (!visible) {
     closeGrammarLegendDialog({ restoreFocus: false });
@@ -8173,10 +8440,12 @@ async function refreshLibrary() {
 
 function loadItemIntoPractice(item) {
   closeClearNoteDialog({ restoreFocus: false });
+  closeGrammarLegendDialog({ restoreFocus: false });
   stopEverything();
   clearSessionRecordingState();
   resetStatsSessionTracking();
   setRecordingStatus("");
+  resetGrammarImportState({ invalidatePending: true });
   state.currentItem = item;
   state.currentIndex = 0;
   state.paused = false;
@@ -8746,7 +9015,7 @@ async function createFromText() {
   state.creatingText = true;
   syncCreateButtonState();
   setGenerateButtonLoading(true);
-  setSourceStatus("Saving text, translating it, generating audio, and preparing grammar hints...");
+  setSourceStatus("Saving text, translating it, and generating audio...");
 
   try {
     const requestedTags = tagEditorValues(state.createTags, tagsInput);
@@ -9575,6 +9844,25 @@ if (grammarLegendButton instanceof HTMLButtonElement) {
   grammarLegendButton.addEventListener("click", async () => {
     await pausePlaybackForGrammarDialog();
     openGrammarLegendDialog();
+  });
+}
+if (grammarCopyPromptButton instanceof HTMLButtonElement) {
+  grammarCopyPromptButton.addEventListener("click", async () => {
+    await copyGrammarAnnotationPrompt();
+  });
+}
+if (grammarImportTextarea instanceof HTMLTextAreaElement) {
+  grammarImportTextarea.addEventListener("input", () => {
+    state.grammarImport.text = grammarImportTextarea.value;
+    if (state.grammarImport.error && state.grammarImport.status) {
+      setGrammarImportStatus("");
+    }
+    renderGrammarLegendDialog();
+  });
+}
+if (grammarImportButton instanceof HTMLButtonElement) {
+  grammarImportButton.addEventListener("click", async () => {
+    await importGrammarAnnotations();
   });
 }
 if (grammarMainToggleButton instanceof HTMLButtonElement) {

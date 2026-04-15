@@ -1044,46 +1044,65 @@
         <p id="grammarLegendDialogText" class="app-dialog-copy">
           The legend shows what each highlight means. Choose where grammar hints appear below.
         </p>
+        <p id="grammarDialogStatus" class="app-dialog-status" hidden></p>
 
-        <p class="field-label">Legend</p>
-        <div id="grammarLegend" class="grammar-legend" aria-label="Grammar highlight legend">
-          <span class="grammar-legend-item">
-            <span class="grammar-legend-swatch grammar-legend-swatch-masculine" aria-hidden="true">der</span>
-            <span>Masculine</span>
-          </span>
-          <span class="grammar-legend-item">
-            <span class="grammar-legend-swatch grammar-legend-swatch-feminine" aria-hidden="true">die</span>
-            <span>Feminine</span>
-          </span>
-          <span class="grammar-legend-item">
-            <span class="grammar-legend-swatch grammar-legend-swatch-neuter" aria-hidden="true">das</span>
-            <span>Neuter</span>
-          </span>
-          <span class="grammar-legend-item">
-            <span class="grammar-legend-swatch grammar-legend-swatch-adjective" aria-hidden="true">-en</span>
-            <span>Adjective ending</span>
-          </span>
-        </div>
+        <section id="grammarImportPanel" class="grammar-dialog-import" hidden>
+          <div class="grammar-dialog-import-actions">
+            <button id="grammarCopyPromptButton" type="button">Copy Prompt</button>
+          </div>
+          <label class="field-label" for="grammarImportTextarea">Paste LLM JSON</label>
+          <textarea
+            id="grammarImportTextarea"
+            class="grammar-import-textarea"
+            placeholder='{"annotations":[{"id":1,"highlights":[...]}]}'
+            spellcheck="false"
+          ></textarea>
+          <div class="controls app-dialog-actions">
+            <button id="grammarImportButton" type="button">Import Annotations</button>
+          </div>
+        </section>
 
-        <div class="grammar-dialog-settings" aria-label="Grammar hint settings">
-          <p class="field-label">Show Hints In</p>
-
-          <div class="grammar-dialog-setting">
-            <div class="grammar-dialog-setting-copy">
-              <p class="grammar-dialog-setting-label">Main Text</p>
-              <p class="grammar-dialog-setting-note">Top German sentence card</p>
-            </div>
-            <button id="grammarMainToggleButton" type="button">On</button>
+        <section id="grammarExistingPanel" hidden>
+          <p class="field-label">Legend</p>
+          <div id="grammarLegend" class="grammar-legend" aria-label="Grammar highlight legend">
+            <span class="grammar-legend-item">
+              <span class="grammar-legend-swatch grammar-legend-swatch-masculine" aria-hidden="true">der</span>
+              <span>Masculine</span>
+            </span>
+            <span class="grammar-legend-item">
+              <span class="grammar-legend-swatch grammar-legend-swatch-feminine" aria-hidden="true">die</span>
+              <span>Feminine</span>
+            </span>
+            <span class="grammar-legend-item">
+              <span class="grammar-legend-swatch grammar-legend-swatch-neuter" aria-hidden="true">das</span>
+              <span>Neuter</span>
+            </span>
+            <span class="grammar-legend-item">
+              <span class="grammar-legend-swatch grammar-legend-swatch-plural" aria-hidden="true">pl</span>
+              <span>Plural</span>
+            </span>
           </div>
 
-          <div class="grammar-dialog-setting">
-            <div class="grammar-dialog-setting-copy">
-              <p class="grammar-dialog-setting-label">Context / Script</p>
-              <p class="grammar-dialog-setting-note">Transcript line list below</p>
+          <div class="grammar-dialog-settings" aria-label="Grammar hint settings">
+            <p class="field-label">Show Hints In</p>
+
+            <div class="grammar-dialog-setting">
+              <div class="grammar-dialog-setting-copy">
+                <p class="grammar-dialog-setting-label">Main Text</p>
+                <p class="grammar-dialog-setting-note">Top German sentence card</p>
+              </div>
+              <button id="grammarMainToggleButton" type="button">On</button>
             </div>
-            <button id="grammarTranscriptToggleButton" type="button">On</button>
+
+            <div class="grammar-dialog-setting">
+              <div class="grammar-dialog-setting-copy">
+                <p class="grammar-dialog-setting-label">Context / Script</p>
+                <p class="grammar-dialog-setting-note">Transcript line list below</p>
+              </div>
+              <button id="grammarTranscriptToggleButton" type="button">On</button>
+            </div>
           </div>
-        </div>
+        </section>
       </section>
     </dialog>
 
