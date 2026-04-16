@@ -140,6 +140,11 @@
                     <span class="field-label">Create</span>
                     <button id="showCreateTextButton" type="button">New</button>
                   </div>
+
+                  <div class="saved-library-toolbar-action">
+                    <span class="field-label">Speech</span>
+                    <button id="showSpeechModeButton" type="button">Mode</button>
+                  </div>
                 </div>
               </div>
 
@@ -499,6 +504,35 @@
                 <p id="sourceStatus" class="preload-status"></p>
               </div>
             </section>
+
+            <section id="savedLibrarySpeechView" class="saved-setup-view saved-create-view" hidden>
+              <div class="saved-create-header">
+                <div class="saved-create-intro">
+                  <p class="field-label">Speech Mode</p>
+                  <p>Paste your own German script and start a no-audio reading session. This script stays only for the current browser session.</p>
+                </div>
+
+                <button id="showLibraryFromSpeechButton" type="button">Back to Library</button>
+              </div>
+
+              <div id="savedSpeechLayout" class="saved-speech-layout">
+                <label class="saved-create-text-field" for="speechTextInput">
+                  <span class="field-label">German Script</span>
+                  <textarea
+                    id="speechTextInput"
+                    class="speech-script-textarea"
+                    placeholder="Paste the German script you want to read aloud."
+                    spellcheck="false"
+                  ></textarea>
+                </label>
+
+                <div class="controls input-actions">
+                  <button id="startSpeechButton" class="primary" type="button">Start Speech</button>
+                </div>
+
+                <p id="speechStatus" class="preload-status" aria-live="polite"></p>
+              </div>
+            </section>
           </div>
         </section>
       </section>
@@ -564,7 +598,7 @@
                   </div>
                 </div>
 
-                <div class="transport-bar" aria-label="Session controls">
+                <div id="transportBar" class="transport-bar" aria-label="Session controls">
                   <button id="previousButton" class="transport-button" type="button" aria-label="Previous line" aria-keyshortcuts="ArrowLeft" title="Previous line (Left Arrow)" disabled>
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <rect x="5" y="6" width="2.5" height="12" rx="1.2" fill="currentColor"></rect>
@@ -688,6 +722,65 @@
                       <button id="saveSessionRecordingButton" class="primary">Save recording</button>
                       <button id="discardSessionRecordingButton">Discard</button>
                     </div>
+                  </div>
+                </div>
+
+                <div id="speechControlPanel" class="speech-control-panel" hidden>
+                  <div class="control-card speech-speed-card">
+                    <span>Highlight Speed</span>
+                    <div class="speech-speed-actions" role="group" aria-label="Speech highlight speed controls">
+                      <button id="speechSpeedDecreaseButton" type="button" aria-label="Decrease highlight speed" title="Decrease highlight speed">-</button>
+                      <strong id="speechSpeedValue">1.00x</strong>
+                      <button id="speechSpeedIncreaseButton" type="button" aria-label="Increase highlight speed" title="Increase highlight speed">+</button>
+                    </div>
+                  </div>
+
+                  <div class="control-card toggle-card speech-autoscroll-card">
+                    <span>Autoscroll</span>
+                    <button id="speechAutoscrollButton" type="button">Off</button>
+                  </div>
+
+                  <div class="speech-control-actions">
+                    <button
+                      id="speechRestartButton"
+                      class="transport-button"
+                      type="button"
+                      aria-label="Restart speech highlight"
+                      title="Restart speech highlight"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M7.5 7.75V4.75L4.5 7.75l3 3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"></path>
+                        <path d="M7.75 7.75h5.5a5 5 0 1 1 0 10h-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"></path>
+                      </svg>
+                    </button>
+                    <button
+                      id="speechPlayPauseButton"
+                      class="transport-button transport-button-primary speech-transport-button"
+                      type="button"
+                      data-mode="play"
+                      aria-label="Play speech highlight"
+                      title="Play speech highlight"
+                    >
+                      <svg class="transport-icon transport-icon-play" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M8.5 6.3v11.4c0 0.66 0.73 1.08 1.31 0.74l8.28-5.7a0.86 0.86 0 0 0 0-1.42L9.81 5.56A0.86 0.86 0 0 0 8.5 6.3z" fill="currentColor"></path>
+                      </svg>
+                      <svg class="transport-icon transport-icon-pause" viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="7" y="6" width="3.8" height="12" rx="1.4" fill="currentColor"></rect>
+                        <rect x="13.2" y="6" width="3.8" height="12" rx="1.4" fill="currentColor"></rect>
+                      </svg>
+                    </button>
+                    <button
+                      id="exitSpeechButton"
+                      class="transport-button transport-button-end"
+                      type="button"
+                      aria-label="Exit speech mode"
+                      title="Exit speech mode"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M7 7 17 17" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"></path>
+                        <path d="M17 7 7 17" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"></path>
+                      </svg>
+                    </button>
                   </div>
                 </div>
 

@@ -10,6 +10,7 @@ const vocabTabPanel = document.querySelector("#vocabTabPanel");
 const statsTabPanel = document.querySelector("#statsTabPanel");
 const practicePanel = document.querySelector(".practice-panel");
 const practiceLayout = document.querySelector(".practice-layout");
+const practiceReadingColumn = document.querySelector(".practice-reading-column");
 const voiceSelect = document.querySelector("#voiceSelect");
 const conversationToggle = document.querySelector("#conversationToggle");
 const conversationDetails = document.querySelector("#conversationDetails");
@@ -32,13 +33,20 @@ const createPreviewList = document.querySelector("#createPreviewList");
 const previewLinesButton = document.querySelector("#previewLinesButton");
 const saveTextButton = document.querySelector("#saveTextButton");
 const showCreateTextButton = document.querySelector("#showCreateTextButton");
+const showSpeechModeButton = document.querySelector("#showSpeechModeButton");
 const showLibraryButton = document.querySelector("#showLibraryButton");
+const showLibraryFromSpeechButton = document.querySelector("#showLibraryFromSpeechButton");
+const speechTextInput = document.querySelector("#speechTextInput");
+const startSpeechButton = document.querySelector("#startSpeechButton");
+const speechStatus = document.querySelector("#speechStatus");
 const savedSearchInput = document.querySelector("#savedSearchInput");
 const savedTagPicker = document.querySelector("#savedTagPicker");
 const savedSortSelect = document.querySelector("#savedSortSelect");
 const savedLibraryBrowserView = document.querySelector("#savedLibraryBrowserView");
 const savedLibraryCreateView = document.querySelector("#savedLibraryCreateView");
+const savedLibrarySpeechView = document.querySelector("#savedLibrarySpeechView");
 const savedCreateLayout = document.querySelector("#savedCreateLayout");
+const savedSpeechLayout = document.querySelector("#savedSpeechLayout");
 const savedBrowserLayout = document.querySelector("#savedBrowserLayout");
 const savedLibraryList = document.querySelector("#savedLibraryList");
 const savedPreviewStatus = document.querySelector("#savedPreviewStatus");
@@ -118,7 +126,16 @@ const practiceSidebarLabel = document.querySelector("#practiceSidebarLabel");
 const openNotesButton = document.querySelector("#openNotesButton");
 const notesModeToggle = document.querySelector("#notesModeToggle");
 const backToControlsButton = document.querySelector("#backToControlsButton");
+const transportBar = document.querySelector("#transportBar");
 const controlPanelContent = document.querySelector("#controlPanelContent");
+const speechControlPanel = document.querySelector("#speechControlPanel");
+const speechSpeedDecreaseButton = document.querySelector("#speechSpeedDecreaseButton");
+const speechSpeedValue = document.querySelector("#speechSpeedValue");
+const speechSpeedIncreaseButton = document.querySelector("#speechSpeedIncreaseButton");
+const speechAutoscrollButton = document.querySelector("#speechAutoscrollButton");
+const speechRestartButton = document.querySelector("#speechRestartButton");
+const speechPlayPauseButton = document.querySelector("#speechPlayPauseButton");
+const exitSpeechButton = document.querySelector("#exitSpeechButton");
 const notesPanelContent = document.querySelector("#notesPanelContent");
 const transportNotesDivider = document.querySelector("#transportNotesDivider");
 const notesEditModeButton = document.querySelector("#notesEditModeButton");
@@ -197,6 +214,8 @@ const PREVIEW_LINES_BUTTON_LABEL = previewLinesButton?.textContent.trim() || "Pr
 const PREVIEW_LINES_BUTTON_LOADING_LABEL = "Previewing";
 const GENERATE_BUTTON_LABEL = saveTextButton.textContent.trim() || "Generate";
 const GENERATE_BUTTON_LOADING_LABEL = "Generating";
+const START_SPEECH_BUTTON_LABEL = startSpeechButton?.textContent.trim() || "Start Speech";
+const START_SPEECH_BUTTON_LOADING_LABEL = "Starting";
 const EMPTY_PRACTICE_SENTENCE = "Select a text from the library or create a new one";
 const EMPTY_PRACTICE_TRANSLATION = "English translation will appear here";
 const EMPTY_PRACTICE_TRANSCRIPT = "Text script will appear here";
@@ -204,6 +223,9 @@ const EMPTY_CREATE_PREVIEW_SUMMARY = "Paste German text to preview the line brea
 const EMPTY_CREATE_PREVIEW_CONVERSATION_SUMMARY = "Paste dialogue with one speaker-prefixed turn per line to preview alternating voices.";
 const CREATE_PREVIEW_QUEUED_MESSAGE = "Updating preview...";
 const CREATE_PREVIEW_DEBOUNCE_MS = 280;
+const SPEECH_SPEED_MIN = 0.6;
+const SPEECH_SPEED_MAX = 2.0;
+const SPEECH_SPEED_STEP = 0.1;
 const THEME_STORAGE_KEY = "sprechly-theme";
 const GRAMMAR_HINTS_MAIN_STORAGE_KEY = "sprechly-grammar-hints-main";
 const GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY = "sprechly-grammar-hints-transcript";
@@ -374,7 +396,19 @@ const state = {
     stale: false,
     requestId: 0,
   },
+  speech: {
+    text: "",
+    loading: false,
+    status: "",
+    error: false,
+    requestId: 0,
+    playing: false,
+    wordIndex: -1,
+    speed: 1,
+    autoscrollEnabled: false,
+  },
   setupView: "library",
+  practiceSessionType: "saved",
   createTags: [],
   defaultVoice: voiceSelect.value,
   defaultSecondaryVoice: secondaryVoiceSelect?.value || "",
@@ -491,6 +525,10 @@ const state = {
 
 function currentLines() {
   return state.currentItem?.lines || [];
+}
+
+function currentSessionIsSpeech() {
+  return state.practiceSessionType === "speech";
 }
 
 function currentLine() {
@@ -940,6 +978,10 @@ function sentenceCardTextFits() {
 function fitSentenceCardText() {
   sentenceCard.style.fontSize = "";
 
+  if (currentSessionIsSpeech()) {
+    return;
+  }
+
   const computedFontSize = Number.parseFloat(window.getComputedStyle(sentenceCard).fontSize);
   if (!Number.isFinite(computedFontSize) || computedFontSize <= 0) {
     return;
@@ -992,6 +1034,9 @@ function updatePracticePanelHeight() {
   layout.style.height = "";
   panel.style.height = `${availableHeight}px`;
   fitSentenceCardText();
+  centerSpeechFocusWord({
+    behavior: state.speech.playing ? "smooth" : "auto",
+  });
 }
 
 function schedulePracticeLayoutUpdate() {
@@ -1019,29 +1064,42 @@ function syncSetupViewButtons() {
   if (showCreateTextButton instanceof HTMLButtonElement) {
     showCreateTextButton.disabled = state.creatingText || previewEditLocked;
   }
+  if (showSpeechModeButton instanceof HTMLButtonElement) {
+    showSpeechModeButton.disabled = previewEditLocked || state.speech.loading;
+  }
 
   if (showLibraryButton instanceof HTMLButtonElement) {
     showLibraryButton.disabled = state.creatingText;
+  }
+  if (showLibraryFromSpeechButton instanceof HTMLButtonElement) {
+    showLibraryFromSpeechButton.disabled = state.speech.loading;
   }
 }
 
 function renderSetupView() {
   const createViewVisible = state.setupView === "create";
+  const speechViewVisible = state.setupView === "speech";
 
   if (savedLibraryBrowserView instanceof HTMLElement) {
-    savedLibraryBrowserView.hidden = createViewVisible;
+    savedLibraryBrowserView.hidden = createViewVisible || speechViewVisible;
   }
 
   if (savedLibraryCreateView instanceof HTMLElement) {
     savedLibraryCreateView.hidden = !createViewVisible;
   }
+  if (savedLibrarySpeechView instanceof HTMLElement) {
+    savedLibrarySpeechView.hidden = !speechViewVisible;
+  }
 
+  syncSpeechComposer();
   syncSetupViewButtons();
   scheduleSavedLibraryLayoutUpdate();
 }
 
 function setSetupView(nextView, { focus = false } = {}) {
-  const normalizedView = nextView === "create" ? "create" : "library";
+  const normalizedView = nextView === "create"
+    ? "create"
+    : (nextView === "speech" ? "speech" : "library");
   const viewChanged = state.setupView !== normalizedView;
   state.setupView = normalizedView;
 
@@ -1061,6 +1119,11 @@ function setSetupView(nextView, { focus = false } = {}) {
       return;
     }
 
+    if (normalizedView === "speech") {
+      speechTextInput?.focus();
+      return;
+    }
+
     savedSearchInput.focus();
   });
 }
@@ -1071,12 +1134,18 @@ function updateSavedLibraryLayoutHeight() {
   }
 
   const createLayout = savedCreateLayout instanceof HTMLElement ? savedCreateLayout : null;
+  const speechLayout = savedSpeechLayout instanceof HTMLElement ? savedSpeechLayout : null;
+  const activeSetupLayout = state.setupView === "speech" ? speechLayout : createLayout;
 
   if (!setupTabIsVisible() || !savedLibraryUsesTwoColumnLayout()) {
     savedBrowserLayout.style.height = "";
     if (createLayout) {
       createLayout.style.height = "";
       createLayout.style.minHeight = "";
+    }
+    if (speechLayout) {
+      speechLayout.style.height = "";
+      speechLayout.style.minHeight = "";
     }
     return;
   }
@@ -1085,11 +1154,19 @@ function updateSavedLibraryLayoutHeight() {
   const bottomGap = Number.parseFloat(appShellStyles.paddingBottom) || 0;
 
   if (state.setupView !== "library") {
-    if (createLayout) {
-      const createLayoutTop = createLayout.getBoundingClientRect().top;
-      const availableHeight = Math.max(1, Math.floor(window.innerHeight - createLayoutTop - bottomGap));
+    if (activeSetupLayout) {
+      const layoutTop = activeSetupLayout.getBoundingClientRect().top;
+      const availableHeight = Math.max(1, Math.floor(window.innerHeight - layoutTop - bottomGap));
+      activeSetupLayout.style.height = "";
+      activeSetupLayout.style.minHeight = `${availableHeight}px`;
+    }
+    if (createLayout && createLayout !== activeSetupLayout) {
       createLayout.style.height = "";
-      createLayout.style.minHeight = `${availableHeight}px`;
+      createLayout.style.minHeight = "";
+    }
+    if (speechLayout && speechLayout !== activeSetupLayout) {
+      speechLayout.style.height = "";
+      speechLayout.style.minHeight = "";
     }
     savedBrowserLayout.style.height = "";
     return;
@@ -1098,6 +1175,10 @@ function updateSavedLibraryLayoutHeight() {
   if (createLayout) {
     createLayout.style.height = "";
     createLayout.style.minHeight = "";
+  }
+  if (speechLayout) {
+    speechLayout.style.height = "";
+    speechLayout.style.minHeight = "";
   }
 
   const layoutTop = savedBrowserLayout.getBoundingClientRect().top;
@@ -1193,6 +1274,7 @@ function handleTabNavigationKey(event) {
 
 function hasOngoingPracticeActivity() {
   return state.sessionStatus === "running"
+    || (currentSessionIsSpeech() && state.speech.playing)
     || hasActiveRepeatWindow()
     || state.sessionRecordingMode
     || state.isPlayingSessionRecording;
@@ -1201,6 +1283,11 @@ function hasOngoingPracticeActivity() {
 async function terminateActivePracticeSession() {
   if (!currentLines().length || !hasOngoingPracticeActivity()) {
     return false;
+  }
+
+  if (currentSessionIsSpeech()) {
+    pauseSpeechWordPlayback();
+    return true;
   }
 
   const hasPartialTake = hasActiveRepeatWindow();
@@ -1357,6 +1444,470 @@ function normalizeCreatePreviewLines(lines) {
       return { text, speakerSlot: null, speakerName: "" };
     })
     .filter(Boolean);
+}
+
+function normalizeSpeechScriptText(value) {
+  return String(value || "").replace(/\r\n?/gu, "\n");
+}
+
+function setSpeechStatus(text, { error = false } = {}) {
+  state.speech.status = normalizeUiText(text);
+  state.speech.error = error && Boolean(state.speech.status);
+}
+
+function setStartSpeechButtonLoading(loading) {
+  if (!(startSpeechButton instanceof HTMLButtonElement)) {
+    return;
+  }
+
+  startSpeechButton.classList.toggle("button-loading", loading);
+  startSpeechButton.setAttribute("aria-busy", loading ? "true" : "false");
+  startSpeechButton.textContent = loading ? START_SPEECH_BUTTON_LOADING_LABEL : START_SPEECH_BUTTON_LABEL;
+}
+
+function syncSpeechComposer() {
+  const loading = state.speech.loading;
+  const hasText = Boolean(state.speech.text.trim());
+
+  if (speechTextInput instanceof HTMLTextAreaElement && speechTextInput.value !== state.speech.text) {
+    speechTextInput.value = state.speech.text;
+  }
+  if (speechTextInput instanceof HTMLTextAreaElement) {
+    speechTextInput.disabled = loading;
+  }
+  if (speechStatus instanceof HTMLElement) {
+    speechStatus.textContent = state.speech.status;
+    speechStatus.classList.toggle("is-error", state.speech.error);
+  }
+
+  setStartSpeechButtonLoading(loading);
+  if (startSpeechButton instanceof HTMLButtonElement) {
+    startSpeechButton.disabled = loading || !hasText;
+  }
+}
+
+function resetSpeechPlaybackState({ resetSpeed = false } = {}) {
+  if (state.highlightTimer) {
+    window.clearInterval(state.highlightTimer);
+    state.highlightTimer = null;
+  }
+  state.speech.playing = false;
+  state.speech.wordIndex = -1;
+  syncSpeechPlayPauseButtonState();
+  if (resetSpeed) {
+    state.speech.speed = 1;
+  }
+}
+
+function speechWordCount(line = currentLine()) {
+  return tokenizePracticeGerman(line?.german || "").segments
+    .filter((segment) => segment.kind === "word")
+    .length;
+}
+
+function speechWordProgressValue(totalWords = speechWordCount()) {
+  if (!totalWords) {
+    return 0;
+  }
+  if (state.speech.wordIndex >= totalWords) {
+    return totalWords;
+  }
+  return state.speech.wordIndex >= 0
+    ? Math.min(totalWords, state.speech.wordIndex + 1)
+    : 0;
+}
+
+function speechHighlightIntervalMs() {
+  const speed = Number.isFinite(state.speech.speed) && state.speech.speed > 0
+    ? state.speech.speed
+    : 1;
+  return Math.max(120, Math.round(380 / speed));
+}
+
+function speechWordElements() {
+  return Array.from(sentenceCard.querySelectorAll(".sentence-word"));
+}
+
+function speechAutoscrollEnabled() {
+  return currentSessionIsSpeech() && state.speech.autoscrollEnabled;
+}
+
+function speechScrollContainer() {
+  return sentenceCard instanceof HTMLElement ? sentenceCard : null;
+}
+
+function speechTextContainer() {
+  const copy = sentenceCard.querySelector(".sentence-card-copy");
+  return copy instanceof HTMLElement ? copy : null;
+}
+
+function speechFocusWordElement() {
+  const words = speechWordElements();
+  if (!words.length) {
+    return null;
+  }
+  if (state.speech.wordIndex < 0) {
+    return words[0];
+  }
+  if (state.speech.wordIndex >= words.length) {
+    return words[words.length - 1];
+  }
+  return words[state.speech.wordIndex];
+}
+
+function syncSpeechScrollPadding() {
+  const container = speechScrollContainer();
+  const copy = speechTextContainer();
+  sentenceCard.classList.toggle("speech-autoscroll", speechAutoscrollEnabled());
+
+  if (!(container instanceof HTMLElement) || !(copy instanceof HTMLElement) || !speechAutoscrollEnabled()) {
+    if (copy instanceof HTMLElement) {
+      copy.style.paddingTop = "";
+      copy.style.paddingBottom = "";
+    }
+    return;
+  }
+
+  const anchorWord = speechFocusWordElement() || speechWordElements()[0] || null;
+  const fallbackLineHeight = Number.parseFloat(window.getComputedStyle(container).lineHeight) || 0;
+  const anchorHeight = anchorWord instanceof HTMLElement
+    ? anchorWord.offsetHeight
+    : fallbackLineHeight;
+  const spacer = Math.max(0, Math.round((container.clientHeight - anchorHeight) / 2));
+
+  copy.style.paddingTop = "0px";
+  copy.style.paddingBottom = `${spacer}px`;
+}
+
+function centerSpeechFocusWord({ behavior = "auto", force = false } = {}) {
+  if ((!speechAutoscrollEnabled() && !force) || !currentSessionIsSpeech()) {
+    return;
+  }
+
+  const container = speechScrollContainer();
+  syncSpeechScrollPadding();
+  const word = speechFocusWordElement();
+  if (!(container instanceof HTMLElement) || !(word instanceof HTMLElement)) {
+    return;
+  }
+
+  const containerRect = container.getBoundingClientRect();
+  const wordRect = word.getBoundingClientRect();
+  const rawTargetScrollTop = container.scrollTop
+    + (wordRect.top - containerRect.top)
+    - ((container.clientHeight - wordRect.height) / 2);
+  const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+  const targetScrollTop = Math.max(0, Math.min(rawTargetScrollTop, maxScrollTop));
+
+  container.scrollTo({
+    top: targetScrollTop,
+    behavior,
+  });
+}
+
+function resetSpeechScrollPosition() {
+  const container = speechScrollContainer();
+  if (!(container instanceof HTMLElement) || !currentSessionIsSpeech()) {
+    return;
+  }
+
+  syncSpeechScrollPadding();
+
+  if (speechAutoscrollEnabled()) {
+    centerSpeechFocusWord({ behavior: "auto", force: true });
+    return;
+  }
+
+  container.scrollTo({
+    top: 0,
+    behavior: "auto",
+  });
+}
+
+function clearWordHighlightClasses() {
+  sentenceCard.querySelectorAll(".sentence-word").forEach((word) => {
+    word.classList.remove("active", "spoken");
+  });
+}
+
+function applySpeechWordHighlight() {
+  const words = speechWordElements();
+  const totalWords = words.length;
+  const completed = totalWords > 0 && state.speech.wordIndex >= totalWords;
+
+  words.forEach((word, index) => {
+    const active = !completed
+      && state.speech.wordIndex >= 0
+      && state.speech.wordIndex < totalWords
+      && index === state.speech.wordIndex;
+    const spoken = completed || index < state.speech.wordIndex;
+    word.classList.toggle("active", active);
+    word.classList.toggle("spoken", spoken);
+  });
+}
+
+function syncSpeechPlaybackTimer() {
+  if (state.highlightTimer) {
+    window.clearInterval(state.highlightTimer);
+    state.highlightTimer = null;
+  }
+
+  if (!currentSessionIsSpeech() || !state.speech.playing) {
+    return;
+  }
+
+  state.highlightTimer = window.setInterval(() => {
+    advanceSpeechWordPlayback();
+  }, speechHighlightIntervalMs());
+}
+
+function speechPlaybackComplete(totalWords = speechWordCount()) {
+  return totalWords > 0 && state.speech.wordIndex >= totalWords;
+}
+
+function setSpeechPracticePhase() {
+  const totalWords = speechWordCount();
+  const progress = speechWordProgressValue(totalWords);
+  if (!totalWords) {
+    setPhase("Speech mode", "Paste a script with German words to begin.");
+    return;
+  }
+
+  if (speechPlaybackComplete(totalWords)) {
+    setPhase("Speech complete", "Restart or press play to run the script again.");
+    return;
+  }
+
+  if (state.speech.playing) {
+    setPhase("Speech mode", `Following word ${Math.max(1, progress)} of ${totalWords}.`);
+    return;
+  }
+
+  if (progress > 0) {
+    setPhase("Speech paused", `Paused at word ${progress} of ${totalWords}.`);
+    return;
+  }
+
+  setPhase("Speech mode", "Press play to follow your script word by word.");
+}
+
+function pauseSpeechWordPlayback() {
+  if (!currentSessionIsSpeech()) {
+    return;
+  }
+
+  if (state.highlightTimer) {
+    window.clearInterval(state.highlightTimer);
+    state.highlightTimer = null;
+  }
+
+  state.speech.playing = false;
+  applySpeechWordHighlight();
+  syncSpeechPlayPauseButtonState();
+  centerSpeechFocusWord({ behavior: "auto" });
+  setSessionStatus("ready");
+  setSpeechPracticePhase();
+  updateProgress();
+  renderPracticeSidebar();
+}
+
+function pauseSpeechPlaybackForBackground() {
+  if (!currentSessionIsSpeech() || !state.speech.playing) {
+    return;
+  }
+
+  pauseSpeechWordPlayback();
+}
+
+function advanceSpeechWordPlayback() {
+  if (!currentSessionIsSpeech()) {
+    resetSpeechPlaybackState();
+    return;
+  }
+
+  const totalWords = speechWordCount();
+  if (!totalWords) {
+    pauseSpeechWordPlayback();
+    return;
+  }
+
+  if (state.speech.wordIndex >= totalWords - 1) {
+    state.speech.wordIndex = totalWords;
+    state.speech.playing = false;
+    if (state.highlightTimer) {
+      window.clearInterval(state.highlightTimer);
+      state.highlightTimer = null;
+    }
+    applySpeechWordHighlight();
+    syncSpeechPlayPauseButtonState();
+    centerSpeechFocusWord({ behavior: "smooth" });
+    setSessionStatus("ready");
+    setSpeechPracticePhase();
+    updateProgress();
+    return;
+  }
+
+  state.speech.wordIndex += 1;
+  applySpeechWordHighlight();
+  centerSpeechFocusWord({ behavior: "smooth" });
+  setSpeechPracticePhase();
+  updateProgress();
+}
+
+function startSpeechWordPlayback({ restart = false } = {}) {
+  if (!currentSessionIsSpeech()) {
+    return;
+  }
+
+  const totalWords = speechWordCount();
+  if (!totalWords) {
+    setSpeechPracticePhase();
+    updateProgress();
+    return;
+  }
+
+  if (restart || speechPlaybackComplete(totalWords)) {
+    state.speech.wordIndex = -1;
+    clearWordHighlightClasses();
+  }
+
+  state.speech.playing = true;
+  syncSpeechPlayPauseButtonState();
+  setSessionStatus("running");
+
+  if (state.speech.wordIndex < 0) {
+    advanceSpeechWordPlayback();
+  } else {
+    applySpeechWordHighlight();
+    centerSpeechFocusWord({ behavior: "smooth" });
+    setSpeechPracticePhase();
+    updateProgress();
+  }
+
+  if (state.speech.playing) {
+    syncSpeechPlaybackTimer();
+  }
+}
+
+function restartSpeechWordPlayback() {
+  if (!currentSessionIsSpeech()) {
+    return;
+  }
+
+  if (state.highlightTimer) {
+    window.clearInterval(state.highlightTimer);
+    state.highlightTimer = null;
+  }
+  state.speech.playing = false;
+  state.speech.wordIndex = -1;
+  clearWordHighlightClasses();
+  syncSpeechPlayPauseButtonState();
+  resetSpeechScrollPosition();
+  setSessionStatus("ready");
+  setSpeechPracticePhase();
+  updateProgress();
+}
+
+function clampSpeechSpeed(value) {
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue) || numericValue <= 0) {
+    return 1;
+  }
+
+  const steppedValue = Math.round(numericValue / SPEECH_SPEED_STEP) * SPEECH_SPEED_STEP;
+  return Math.max(SPEECH_SPEED_MIN, Math.min(SPEECH_SPEED_MAX, steppedValue));
+}
+
+function setSpeechSpeed(nextSpeed) {
+  state.speech.speed = clampSpeechSpeed(nextSpeed);
+  syncSpeechSpeedControl();
+  if (currentSessionIsSpeech() && state.speech.playing) {
+    syncSpeechPlaybackTimer();
+  }
+}
+
+function adjustSpeechSpeed(delta) {
+  setSpeechSpeed(state.speech.speed + delta);
+}
+
+function syncSpeechAutoscrollToggle() {
+  if (!(speechAutoscrollButton instanceof HTMLButtonElement)) {
+    return;
+  }
+
+  const hasScript = currentSessionIsSpeech() && speechWordCount() > 0;
+  speechAutoscrollButton.disabled = !hasScript;
+  speechAutoscrollButton.textContent = state.speech.autoscrollEnabled ? "On" : "Off";
+  speechAutoscrollButton.title = state.speech.autoscrollEnabled
+    ? "Keep the highlighted word centered while the script scrolls."
+    : "Scroll the script like end credits and keep the highlighted word centered.";
+  speechAutoscrollButton.setAttribute("aria-label", "Speech autoscroll");
+  speechAutoscrollButton.setAttribute("aria-pressed", state.speech.autoscrollEnabled ? "true" : "false");
+}
+
+function setSpeechAutoscrollEnabled(enabled) {
+  state.speech.autoscrollEnabled = Boolean(enabled);
+  syncSpeechScrollPadding();
+  syncSpeechAutoscrollToggle();
+
+  if (!currentSessionIsSpeech() || !state.speech.autoscrollEnabled) {
+    return;
+  }
+
+  centerSpeechFocusWord({
+    behavior: state.speech.playing ? "smooth" : "auto",
+    force: true,
+  });
+}
+
+function syncSpeechSpeedControl() {
+  const speed = clampSpeechSpeed(state.speech.speed);
+  const controlsEnabled = currentSessionIsSpeech() && !state.speech.loading && speechWordCount() > 0;
+
+  state.speech.speed = speed;
+
+  if (speechSpeedDecreaseButton instanceof HTMLButtonElement) {
+    speechSpeedDecreaseButton.disabled = !controlsEnabled || speed <= SPEECH_SPEED_MIN;
+  }
+
+  if (speechSpeedValue instanceof HTMLElement) {
+    speechSpeedValue.textContent = `${speed.toFixed(1)}x`;
+  }
+
+  if (speechSpeedIncreaseButton instanceof HTMLButtonElement) {
+    speechSpeedIncreaseButton.disabled = !controlsEnabled || speed >= SPEECH_SPEED_MAX;
+  }
+}
+
+function buildSpeechPracticeItem(text) {
+  const script = normalizeSpeechScriptText(text);
+  return {
+    slug: "",
+    title: "Speech Mode",
+    line_count: script ? 1 : 0,
+    updated_at: "",
+    source_type: "speech",
+    source: "",
+    tags: [],
+    favorite: false,
+    created_at: "",
+    last_practiced_at: "",
+    practice_count: 0,
+    voice: "",
+    secondary_voice: "",
+    conversation_enabled: false,
+    prompt: "",
+    content: script,
+    lines: script
+      ? [{
+        id: 1,
+        german: script,
+        english: "",
+        audio_url: "",
+        voice: "",
+      }]
+      : [],
+  };
 }
 
 function tokenizePracticeGerman(text) {
@@ -3014,8 +3565,10 @@ function resetLoadedPracticeItem(detail = "") {
   closeClearNoteDialog({ restoreFocus: false });
   stopEverything();
   clearSessionRecordingState();
+  resetSpeechPlaybackState();
   resetStatsSessionTracking();
   setRecordingStatus("");
+  state.practiceSessionType = "saved";
   state.currentItem = null;
   state.currentIndex = 0;
   state.practiceSidebarMode = "control";
@@ -3816,50 +4369,136 @@ function renderPracticeNotes() {
   });
 }
 
+function syncSpeechPlayPauseButtonState() {
+  if (!(speechPlayPauseButton instanceof HTMLButtonElement)) {
+    return;
+  }
+
+  const totalWords = speechWordCount();
+  const progress = speechWordProgressValue(totalWords);
+  const sessionReady = currentSessionIsSpeech() && totalWords > 0;
+  const completed = speechPlaybackComplete(totalWords);
+  const actionLabel = state.speech.playing
+    ? "Pause speech highlight"
+    : (completed ? "Play speech highlight again" : (progress > 0 ? "Resume speech highlight" : "Play speech highlight"));
+  const mode = state.speech.playing ? "pause" : "play";
+
+  speechPlayPauseButton.disabled = !sessionReady;
+  speechPlayPauseButton.dataset.mode = mode;
+  speechPlayPauseButton.setAttribute("data-mode", mode);
+  speechPlayPauseButton.setAttribute("aria-label", actionLabel);
+  speechPlayPauseButton.title = actionLabel;
+
+  const playIcon = speechPlayPauseButton.querySelector(".transport-icon-play");
+  const pauseIcon = speechPlayPauseButton.querySelector(".transport-icon-pause");
+  if (playIcon instanceof SVGElement) {
+    playIcon.hidden = mode !== "play";
+  }
+  if (pauseIcon instanceof SVGElement) {
+    pauseIcon.hidden = mode !== "pause";
+  }
+}
+
+function renderSpeechControls() {
+  const totalWords = speechWordCount();
+  const sessionReady = currentSessionIsSpeech() && totalWords > 0;
+  if (speechRestartButton instanceof HTMLButtonElement) {
+    speechRestartButton.disabled = !sessionReady;
+  }
+  syncSpeechPlayPauseButtonState();
+  if (exitSpeechButton instanceof HTMLButtonElement) {
+    exitSpeechButton.disabled = !currentSessionIsSpeech();
+  }
+  syncSpeechAutoscrollToggle();
+  syncSpeechSpeedControl();
+}
+
+function renderPracticeReadingLayout() {
+  const speechSession = currentSessionIsSpeech();
+  const showVocab = state.vocab.mode === "vocab"
+    && Boolean(state.vocab.word)
+    && Boolean(state.vocab.context);
+  const showTranscriptPanel = !speechSession || showVocab;
+
+  if (practiceReadingColumn instanceof HTMLElement) {
+    practiceReadingColumn.classList.toggle("speech-mode", speechSession);
+  }
+  sentenceCard.classList.toggle("speech-session", speechSession);
+  if (translationCard instanceof HTMLElement) {
+    translationCard.hidden = speechSession;
+  }
+  if (turnProgress instanceof HTMLElement) {
+    turnProgress.hidden = speechSession;
+  }
+  if (transcriptPanel instanceof HTMLElement) {
+    transcriptPanel.hidden = !showTranscriptPanel;
+  }
+  syncSpeechScrollPadding();
+}
+
 function renderPracticeSidebar() {
-  const notesMode = state.practiceSidebarMode === "notes";
+  const speechSession = currentSessionIsSpeech();
+  const notesMode = !speechSession && state.practiceSidebarMode === "notes";
   const hasCurrentLineNote = Boolean(currentLineDisplayNoteMarkdown());
 
   if (practiceSidebarLabel instanceof HTMLElement) {
     practiceSidebarLabel.hidden = notesMode;
-    practiceSidebarLabel.textContent = "Control Panel";
+    practiceSidebarLabel.textContent = speechSession ? "Speech Mode" : "Control Panel";
   }
   if (openNotesButton instanceof HTMLButtonElement) {
-    openNotesButton.hidden = notesMode;
-    openNotesButton.disabled = !currentLine() || state.notes.saving;
+    openNotesButton.hidden = notesMode || speechSession;
+    openNotesButton.disabled = speechSession || !currentLine() || state.notes.saving;
     openNotesButton.textContent = hasCurrentLineNote ? "Show note" : "Add note";
     openNotesButton.setAttribute("aria-label", hasCurrentLineNote ? "Show note" : "Add note");
     openNotesButton.title = hasCurrentLineNote ? "Show note" : "Add note";
   }
   if (notesModeToggle instanceof HTMLElement) {
-    notesModeToggle.hidden = !notesMode;
+    notesModeToggle.hidden = speechSession || !notesMode;
   }
   if (transportNotesDivider instanceof HTMLElement) {
-    transportNotesDivider.hidden = !notesMode;
+    transportNotesDivider.hidden = speechSession || !notesMode;
   }
   if (copySentenceButton instanceof HTMLButtonElement) {
-    copySentenceButton.hidden = !notesMode;
+    copySentenceButton.hidden = speechSession || !notesMode;
     copySentenceButton.disabled = !currentLine();
   }
   if (copySentencePromptButton instanceof HTMLButtonElement) {
-    copySentencePromptButton.hidden = !notesMode;
+    copySentencePromptButton.hidden = speechSession || !notesMode;
     copySentencePromptButton.disabled = !currentLine();
   }
   if (backToControlsButton instanceof HTMLButtonElement) {
-    backToControlsButton.hidden = !notesMode;
+    backToControlsButton.hidden = speechSession || !notesMode;
     backToControlsButton.disabled = false;
   }
+  if (transportBar instanceof HTMLElement) {
+    transportBar.hidden = speechSession;
+  }
   if (controlPanelContent instanceof HTMLElement) {
-    controlPanelContent.hidden = notesMode;
+    controlPanelContent.hidden = speechSession || notesMode;
+  }
+  if (speechControlPanel instanceof HTMLElement) {
+    speechControlPanel.hidden = !speechSession || notesMode;
   }
   if (notesPanelContent instanceof HTMLElement) {
-    notesPanelContent.hidden = !notesMode;
+    notesPanelContent.hidden = speechSession || !notesMode;
   }
-  controlPanel.classList.toggle("notes-mode", notesMode);
+  if (sessionRecordingPanel instanceof HTMLElement) {
+    sessionRecordingPanel.classList.toggle("speech-hidden", speechSession);
+  }
+  controlPanel.classList.toggle("notes-mode", !speechSession && notesMode);
+  controlPanel.classList.toggle("speech-mode", speechSession);
+  renderPracticeReadingLayout();
+  renderSpeechControls();
   renderPracticeNotes();
 }
 
 function setPracticeSidebarMode(mode) {
+  if (currentSessionIsSpeech()) {
+    state.practiceSidebarMode = "control";
+    renderPracticeSidebar();
+    return;
+  }
+
   const nextMode = mode === "notes" ? "notes" : "control";
   if (nextMode === "notes") {
     syncNotesDraftForCurrentLine({ preserveViewMode: false, resetStatus: true });
@@ -5638,9 +6277,7 @@ function clearWordHighlight() {
     state.highlightTimer = null;
   }
 
-  sentenceCard.querySelectorAll(".sentence-word").forEach((word) => {
-    word.classList.remove("active", "spoken");
-  });
+  clearWordHighlightClasses();
 }
 
 function clearTurnProgress() {
@@ -6441,7 +7078,7 @@ function syncSelectedSentenceWord() {
 function setContextPanelMode(mode) {
   const vocabMode = mode === "vocab";
   transcriptPanel.classList.toggle("vocab-mode", vocabMode);
-  contextPanelLabel.textContent = vocabMode ? "Word Help" : "Context";
+  contextPanelLabel.textContent = vocabMode ? "Word Help" : (currentSessionIsSpeech() ? "Script" : "Context");
 }
 
 function clearContextHeaderActions() {
@@ -7124,6 +7761,7 @@ function renderContextPanel() {
     && Boolean(state.vocab.context);
 
   setContextPanelMode(showVocab ? "vocab" : "transcript");
+  renderPracticeReadingLayout();
 
   if (showVocab) {
     renderVocabPanel();
@@ -7301,6 +7939,11 @@ async function activateVocabWord(surfaceWord, tokenIndex, word, context) {
 }
 
 async function pausePlaybackForVocabLookup() {
+  if (currentSessionIsSpeech() && state.speech.playing) {
+    pauseSpeechWordPlayback();
+    return;
+  }
+
   if (state.sessionRecordingMode && state.isPlayingSessionRecording) {
     pauseSessionRecordingPlayback();
     return;
@@ -7328,6 +7971,11 @@ async function pausePlaybackForRecordedTurnPreview() {
 }
 
 async function pausePlaybackForGrammarDialog() {
+  if (currentSessionIsSpeech() && state.speech.playing) {
+    pauseSpeechWordPlayback();
+    return;
+  }
+
   if (state.compareSourceAudioPlaying) {
     await cancelCompareSourceAudioPlayback();
     return;
@@ -7349,10 +7997,17 @@ function setSentenceCard(german, english, muted = false, line = null, { preserve
   }
   clearWordHighlight();
   renderSentenceWords(german, line);
+  if (currentSessionIsSpeech()) {
+    applySpeechWordHighlight();
+    syncSpeechScrollPadding();
+    if (state.speech.playing) {
+      syncSpeechPlaybackTimer();
+    }
+  }
   translationCard.textContent = english;
   sentenceCard.classList.toggle("muted", muted);
   translationCard.classList.toggle("muted", muted);
-  sentenceCard.classList.toggle("vocab-ready", Boolean(currentContextSentence()) && !muted);
+  sentenceCard.classList.toggle("vocab-ready", !currentSessionIsSpeech() && Boolean(currentContextSentence()) && !muted);
   renderGrammarLegendButton(line, muted);
   renderSentenceCompareControl();
   syncSelectedSentenceWord();
@@ -7558,6 +8213,9 @@ function stopEverything() {
   clearRepeatWindowWait();
   stopVoicePreview();
   stopAudioPlayback();
+  if (currentSessionIsSpeech()) {
+    resetSpeechPlaybackState();
+  }
   stopTurnRecording({ persist: false });
 }
 
@@ -7584,6 +8242,7 @@ function updateSliderLabels() {
   autoplayToggleButton.title = "Advance to the next sentence automatically.";
   autoplayToggleButton.setAttribute("aria-label", "Autoplay");
   autoplayToggleButton.setAttribute("aria-pressed", state.autoplayEnabled ? "true" : "false");
+  syncSpeechSpeedControl();
   renderGrammarHintDialogControls();
 }
 
@@ -7603,6 +8262,15 @@ function updateTransportControls() {
   const ended = sessionUsesCompletedLayout();
 
   updateSliderInteractivity();
+
+  if (currentSessionIsSpeech()) {
+    previousButton.disabled = true;
+    restartButton.disabled = true;
+    playPauseButton.disabled = true;
+    nextButton.disabled = true;
+    endSessionButton.disabled = true;
+    return;
+  }
 
   if (recordingMode) {
     const hasSegments = Boolean(state.sessionRecordingSegments.length);
@@ -7703,6 +8371,9 @@ function renderTranscript({ suppressActiveLineScroll = false } = {}) {
     const item = document.createElement("div");
     item.className = "transcript-line";
     item.dataset.lineIndex = String(index);
+    if (currentSessionIsSpeech()) {
+      item.classList.add("clickable");
+    }
 
     if (index === state.currentIndex) {
       item.classList.add("active");
@@ -7736,7 +8407,10 @@ function renderTranscript({ suppressActiveLineScroll = false } = {}) {
     english.className = "transcript-translation";
     english.textContent = line.english;
 
-    content.append(german, english);
+    content.append(german);
+    if (line.english) {
+      content.append(english);
+    }
     item.append(meta, content);
     fragment.append(item);
   }
@@ -7765,6 +8439,9 @@ function focusLine(index, { muted = false } = {}) {
   }
 
   state.currentIndex = index;
+  if (currentSessionIsSpeech()) {
+    setSpeechPracticePhase();
+  }
   updateProgress();
   setSentenceCardFromLine(line, muted);
   syncNotesDraftForCurrentLine({
@@ -7779,6 +8456,16 @@ function updateProgress() {
   if (!lines.length) {
     progressPill.textContent = "0 / 0";
     renderContextPanel();
+    renderSpeechControls();
+    updateTransportControls();
+    return;
+  }
+
+  if (currentSessionIsSpeech()) {
+    const totalWords = speechWordCount();
+    const progress = speechWordProgressValue(totalWords);
+    progressPill.textContent = totalWords ? `${progress} / ${totalWords} words` : "Speech";
+    renderSpeechControls();
     updateTransportControls();
     return;
   }
@@ -8438,14 +9125,16 @@ async function refreshLibrary() {
   renderSavedPreview();
 }
 
-function loadItemIntoPractice(item) {
+function loadItemIntoPractice(item, { sessionType = "saved" } = {}) {
   closeClearNoteDialog({ restoreFocus: false });
   closeGrammarLegendDialog({ restoreFocus: false });
   stopEverything();
   clearSessionRecordingState();
+  resetSpeechPlaybackState();
   resetStatsSessionTracking();
   setRecordingStatus("");
   resetGrammarImportState({ invalidatePending: true });
+  state.practiceSessionType = sessionType === "speech" ? "speech" : "saved";
   state.currentItem = item;
   state.currentIndex = 0;
   state.paused = false;
@@ -8457,11 +9146,15 @@ function loadItemIntoPractice(item) {
 
   if (item.lines?.length) {
     setSentenceCardFromLine(item.lines[0]);
-    setPhase("Ready", "Press play when you are ready.");
+    if (currentSessionIsSpeech()) {
+      setSpeechPracticePhase();
+    } else {
+      setPhase("Ready", "Press play when you are ready.");
+    }
     setSessionStatus("ready");
   } else {
     setSentenceCard("No lines available", "", true);
-    setPhase("Idle");
+    setPhase(currentSessionIsSpeech() ? "Speech mode" : "Idle");
     setSessionStatus("idle");
   }
 
@@ -9062,6 +9755,63 @@ async function createFromText() {
   }
 }
 
+async function startSpeechPractice() {
+  const text = normalizeSpeechScriptText(state.speech.text);
+  if (!text.trim()) {
+    setSpeechStatus("Paste German text first.", { error: true });
+    syncSpeechComposer();
+    return;
+  }
+
+  const requestId = state.speech.requestId + 1;
+  state.speech.requestId = requestId;
+  state.speech.loading = true;
+  setSpeechStatus("Preparing speech script...");
+  syncSpeechComposer();
+  syncSetupViewButtons();
+
+  try {
+    const speechItem = buildSpeechPracticeItem(text);
+    resetSpeechPlaybackState();
+    loadItemIntoPractice(speechItem, { sessionType: "speech" });
+    setSpeechStatus("Speech session ready.");
+    setSetupView("speech");
+    setActiveTab("practice");
+  } catch (error) {
+    if (requestId !== state.speech.requestId) {
+      return;
+    }
+    setSpeechStatus(error?.message || "Could not start speech mode.", { error: true });
+  } finally {
+    if (requestId !== state.speech.requestId) {
+      return;
+    }
+    state.speech.loading = false;
+    syncSpeechComposer();
+    syncSetupViewButtons();
+    if (currentSessionIsSpeech()) {
+      renderPracticeSidebar();
+    }
+  }
+}
+
+async function exitSpeechPractice() {
+  if (!currentSessionIsSpeech()) {
+    return;
+  }
+
+  resetSpeechPlaybackState();
+  clearWordHighlight();
+  if (currentLine()) {
+    setSentenceCardFromLine(currentLine(), false, { preserveVocabHelp: true });
+    setSpeechPracticePhase();
+    updateProgress();
+  }
+  setSetupView("speech");
+  await activateTab("setup");
+  setSetupView("speech", { focus: true });
+}
+
 async function requestSavedPreviewSelection(slug, returnFocus = null) {
   const nextSlug = String(slug || "").trim();
   if (!nextSlug) {
@@ -9189,6 +9939,10 @@ async function handlePreviousAction() {
     return;
   }
 
+  if (currentSessionIsSpeech()) {
+    return;
+  }
+
   if (state.sessionRecordingMode) {
     const segmentIndex = currentSessionRecordingSegmentIndex();
     if (segmentIndex <= 0) {
@@ -9209,6 +9963,15 @@ async function handlePreviousAction() {
 
 async function handlePlayPauseAction() {
   if (state.compareSourceAudioPlaying) {
+    return;
+  }
+
+  if (currentSessionIsSpeech()) {
+    if (state.speech.playing) {
+      pauseSpeechWordPlayback();
+      return;
+    }
+    startSpeechWordPlayback();
     return;
   }
 
@@ -9241,6 +10004,10 @@ async function handlePlayPauseAction() {
 
 async function handleNextAction() {
   if (state.compareSourceAudioPlaying) {
+    return;
+  }
+
+  if (currentSessionIsSpeech()) {
     return;
   }
 
@@ -9301,9 +10068,49 @@ if (showCreateTextButton instanceof HTMLButtonElement) {
   });
 }
 
+if (showSpeechModeButton instanceof HTMLButtonElement) {
+  showSpeechModeButton.addEventListener("click", () => {
+    setSetupView("speech", { focus: true });
+  });
+}
+
 if (showLibraryButton instanceof HTMLButtonElement) {
   showLibraryButton.addEventListener("click", () => {
     setSetupView("library", { focus: true });
+  });
+}
+if (showLibraryFromSpeechButton instanceof HTMLButtonElement) {
+  showLibraryFromSpeechButton.addEventListener("click", () => {
+    setSetupView("library", { focus: true });
+  });
+}
+if (speechTextInput instanceof HTMLTextAreaElement) {
+  speechTextInput.addEventListener("input", () => {
+    state.speech.text = normalizeSpeechScriptText(speechTextInput.value);
+    if (state.speech.error && state.speech.status) {
+      setSpeechStatus("");
+    }
+    syncSpeechComposer();
+  });
+}
+if (startSpeechButton instanceof HTMLButtonElement) {
+  startSpeechButton.addEventListener("click", async () => {
+    await startSpeechPractice();
+  });
+}
+if (speechSpeedDecreaseButton instanceof HTMLButtonElement) {
+  speechSpeedDecreaseButton.addEventListener("click", () => {
+    adjustSpeechSpeed(-SPEECH_SPEED_STEP);
+  });
+}
+if (speechSpeedIncreaseButton instanceof HTMLButtonElement) {
+  speechSpeedIncreaseButton.addEventListener("click", () => {
+    adjustSpeechSpeed(SPEECH_SPEED_STEP);
+  });
+}
+if (speechAutoscrollButton instanceof HTMLButtonElement) {
+  speechAutoscrollButton.addEventListener("click", () => {
+    setSpeechAutoscrollEnabled(!state.speech.autoscrollEnabled);
   });
 }
 
@@ -9679,6 +10486,11 @@ previousButton.addEventListener("click", handlePreviousAction);
 restartButton.addEventListener("click", async () => {
   await restartSessionFromBeginning();
 });
+if (speechRestartButton instanceof HTMLButtonElement) {
+  speechRestartButton.addEventListener("click", () => {
+    restartSpeechWordPlayback();
+  });
+}
 if (copySentenceButton instanceof HTMLButtonElement) {
   copySentenceButton.addEventListener("click", async () => {
     await copyCurrentLineSentence();
@@ -9691,12 +10503,22 @@ if (copySentencePromptButton instanceof HTMLButtonElement) {
 }
 
 playPauseButton.addEventListener("click", handlePlayPauseAction);
+if (speechPlayPauseButton instanceof HTMLButtonElement) {
+  speechPlayPauseButton.addEventListener("click", async () => {
+    await handlePlayPauseAction();
+  });
+}
 
 nextButton.addEventListener("click", handleNextAction);
 
 endSessionButton.addEventListener("click", async () => {
   await endCurrentSession();
 });
+if (exitSpeechButton instanceof HTMLButtonElement) {
+  exitSpeechButton.addEventListener("click", async () => {
+    await exitSpeechPractice();
+  });
+}
 
 playSessionRecordingButton.addEventListener("click", async () => {
   await playSessionRecording();
@@ -9923,6 +10745,10 @@ sentenceCard.addEventListener("click", async (event) => {
     return;
   }
 
+  if (currentSessionIsSpeech()) {
+    return;
+  }
+
   const wordElement = target.closest(".sentence-word");
   if (!(wordElement instanceof HTMLElement) || !sentenceCard.contains(wordElement)) {
     return;
@@ -9952,6 +10778,15 @@ transcriptPanel.addEventListener("click", (event) => {
     const lineIndex = Number.parseInt(recordedTurnButton.dataset.lineIndex || "", 10);
     if (Number.isInteger(lineIndex)) {
       void playRecordedTurnForLine(lineIndex);
+    }
+    return;
+  }
+
+  const transcriptLine = target.closest(".transcript-line");
+  if (currentSessionIsSpeech() && transcriptLine instanceof HTMLElement) {
+    const lineIndex = Number.parseInt(transcriptLine.dataset.lineIndex || "", 10);
+    if (Number.isInteger(lineIndex)) {
+      focusLine(lineIndex);
     }
     return;
   }
@@ -10021,6 +10856,27 @@ transcriptPanel.addEventListener("input", (event) => {
 window.addEventListener("resize", () => {
   schedulePracticeLayoutUpdate();
   scheduleSavedLibraryLayoutUpdate();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    pauseSpeechPlaybackForBackground();
+    return;
+  }
+
+  syncSpeechPlayPauseButtonState();
+});
+
+window.addEventListener("blur", () => {
+  pauseSpeechPlaybackForBackground();
+});
+
+window.addEventListener("focus", () => {
+  syncSpeechPlayPauseButtonState();
+});
+
+window.addEventListener("pagehide", () => {
+  pauseSpeechPlaybackForBackground();
 });
 
 window.addEventListener("keydown", (event) => {

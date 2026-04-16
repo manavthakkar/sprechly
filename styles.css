@@ -812,7 +812,7 @@ textarea {
 .saved-library-toolbar-controls {
   display: grid;
   grid-column: 2 / 4;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
   gap: 12px;
   min-width: 0;
   align-items: end;
@@ -862,6 +862,13 @@ textarea {
   min-height: 0;
 }
 
+.saved-speech-layout {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  gap: 18px;
+  min-height: 0;
+}
+
 .saved-create-header {
   display: flex;
   justify-content: space-between;
@@ -895,6 +902,11 @@ textarea {
 
 .saved-create-text-field textarea {
   min-height: 220px;
+}
+
+.speech-script-textarea {
+  min-height: 320px;
+  resize: vertical;
 }
 
 .saved-create-conversation-panel,
@@ -1173,16 +1185,19 @@ textarea {
   }
 }
 
-.saved-create-layout .input-actions {
+.saved-create-layout .input-actions,
+.saved-speech-layout .input-actions {
   margin-top: 0;
   justify-content: center;
 }
 
-.saved-create-layout .input-actions button {
+.saved-create-layout .input-actions button,
+.saved-speech-layout .input-actions button {
   min-width: 160px;
 }
 
-.saved-create-layout .preload-status {
+.saved-create-layout .preload-status,
+.saved-speech-layout .preload-status {
   min-height: 0;
   margin-top: 0;
 }
@@ -1556,6 +1571,10 @@ button.button-loading::before {
   color: var(--muted);
 }
 
+.preload-status.is-error {
+  color: var(--error);
+}
+
 .status-row {
   display: flex;
   justify-content: space-between;
@@ -1705,6 +1724,17 @@ button.button-loading::before {
 .sentence-card-copy {
   position: relative;
   z-index: 0;
+}
+
+.practice-reading-column .sentence-card.speech-session {
+  flex: 1 1 auto;
+  height: auto;
+  max-height: none;
+  overflow: auto;
+}
+
+.sentence-card.speech-session .sentence-card-copy {
+  white-space: pre-wrap;
 }
 
 .grammar-dialog-settings {
@@ -1973,6 +2003,10 @@ button.button-loading::before {
   overflow: hidden;
 }
 
+.transcript-panel[hidden] {
+  display: none !important;
+}
+
 .transcript-panel.vocab-mode {
   background: var(--transcript-panel-vocab-bg);
 }
@@ -2007,6 +2041,10 @@ button.button-loading::before {
   border-radius: 14px;
   background: var(--transcript-line-bg);
   color: var(--muted);
+}
+
+.transcript-line.clickable {
+  cursor: pointer;
 }
 
 .transcript-line.active {
@@ -2565,7 +2603,8 @@ button.button-loading::before {
 .notes-mode-toggle[hidden],
 .notes-editor-field[hidden],
 .notes-preview-section[hidden],
-.notes-actions[hidden] {
+.notes-actions[hidden],
+.speech-control-panel[hidden] {
   display: none !important;
 }
 
@@ -2642,6 +2681,10 @@ button.button-loading::before {
   border: 1px solid var(--transport-bar-border);
   background: var(--transport-bar-bg);
   box-shadow: var(--transport-bar-shadow);
+}
+
+.transport-bar[hidden] {
+  display: none !important;
 }
 
 .transport-button {
@@ -2745,6 +2788,10 @@ button.button-loading::before {
   display: none;
 }
 
+.session-recording-panel.speech-hidden {
+  display: none !important;
+}
+
 .session-recording-summary {
   margin: 8px 0 0;
   color: var(--muted);
@@ -2761,6 +2808,56 @@ button.button-loading::before {
 
 .session-recording-actions button {
   width: 100%;
+}
+
+.speech-control-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.speech-speed-actions {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.speech-speed-actions strong {
+  text-align: center;
+  font-size: 1.1rem;
+  color: var(--accent-dark);
+}
+
+.speech-speed-actions button {
+  min-width: 44px;
+  padding: 0;
+  aspect-ratio: 1 / 1;
+  border-radius: 999px;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.speech-control-actions {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+}
+
+.speech-transport-button {
+  width: 68px !important;
+  height: 68px;
+  justify-self: center;
+}
+
+.speech-control-actions .transport-button {
+  justify-self: center;
+}
+
+#speechPlayPauseButton[data-mode="play"] .transport-icon-pause,
+#speechPlayPauseButton[data-mode="pause"] .transport-icon-play {
+  display: none;
 }
 
 .session-recording-actions button:first-child {
@@ -4032,8 +4129,13 @@ button.button-loading::before {
     width: 100%;
   }
 
-  .saved-create-layout .input-actions button {
+  .saved-create-layout .input-actions button,
+  .saved-speech-layout .input-actions button {
     width: 100%;
+  }
+
+  .speech-control-actions {
+    grid-template-columns: 1fr;
   }
 
   .saved-actions {
