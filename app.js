@@ -133,9 +133,10 @@ const speechSpeedDecreaseButton = document.querySelector("#speechSpeedDecreaseBu
 const speechSpeedValue = document.querySelector("#speechSpeedValue");
 const speechSpeedIncreaseButton = document.querySelector("#speechSpeedIncreaseButton");
 const speechAutoscrollButton = document.querySelector("#speechAutoscrollButton");
-const speechRestartButton = document.querySelector("#speechRestartButton");
+const speechRecordingToggleButton = document.querySelector("#speechRecordingToggleButton");
 const speechPlayPauseButton = document.querySelector("#speechPlayPauseButton");
 const exitSpeechButton = document.querySelector("#exitSpeechButton");
+const endSpeechButton = document.querySelector("#endSpeechButton");
 const notesPanelContent = document.querySelector("#notesPanelContent");
 const transportNotesDivider = document.querySelector("#transportNotesDivider");
 const notesEditModeButton = document.querySelector("#notesEditModeButton");
@@ -226,6 +227,7 @@ const CREATE_PREVIEW_DEBOUNCE_MS = 280;
 const SPEECH_SPEED_MIN = 0.6;
 const SPEECH_SPEED_MAX = 2.0;
 const SPEECH_SPEED_STEP = 0.1;
+const SPEECH_RECORDING_LINE_INDEX = 0;
 const THEME_STORAGE_KEY = "sprechly-theme";
 const GRAMMAR_HINTS_MAIN_STORAGE_KEY = "sprechly-grammar-hints-main";
 const GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY = "sprechly-grammar-hints-transcript";
@@ -408,6 +410,8 @@ const state = {
     wordIndex: -1,
     speed: 1,
     autoscrollEnabled: false,
+    finalizingTake: false,
+    recordingSegments: [],
   },
   setupView: "library",
   practiceSessionType: "saved",
@@ -1288,7 +1292,7 @@ async function terminateActivePracticeSession() {
   }
 
   if (currentSessionIsSpeech()) {
-    pauseSpeechWordPlayback();
+    await pauseSpeechWordPlayback();
     return true;
   }
 
@@ -1496,6 +1500,7 @@ function resetSpeechPlaybackState({ resetSpeed = false } = {}) {
   cancelSpeechScrollAnimation();
   state.speechTickStartedAt = 0;
   state.speech.playing = false;
+  state.speech.finalizingTake = false;
   state.speech.wordIndex = -1;
   syncSpeechPlayPauseButtonState();
   if (resetSpeed) {
@@ -1534,6 +1539,24 @@ function speechWordElements() {
 
 function speechAutoscrollEnabled() {
   return currentSessionIsSpeech() && state.speech.autoscrollEnabled;
+}
+
+function speechRecordingDraftAvailable(blobs = state.speech.recordingSegments) {
+  return Array.isArray(blobs) && blobs.some((blob) => blob instanceof Blob && blob.size > 0);
+}
+
+function speechRecordingReviewReady() {
+  return Boolean(state.sessionRecordingUrl && state.sessionRecordingSegments.length);
+}
+
+function speechRecordingActive() {
+  return currentSessionIsSpeech()
+    && state.recordingLineIndex === SPEECH_RECORDING_LINE_INDEX
+    && Boolean(state.mediaRecorder);
+}
+
+function speechTakeFinalizing() {
+  return currentSessionIsSpeech() && state.speech.finalizingTake;
 }
 
 function speechScrollContainer() {
@@ -1781,7 +1804,7 @@ function setSpeechPracticePhase() {
   }
 
   if (speechPlaybackComplete(totalWords)) {
-    setPhase("Speech complete", "Restart or press play to run the script again.");
+    setPhase("Speech complete", "Press play to run the script again or use the stop button to reset.");
     return;
   }
 
@@ -1798,11 +1821,7 @@ function setSpeechPracticePhase() {
   setPhase("Speech mode", "Press play to follow your script word by word.");
 }
 
-function pauseSpeechWordPlayback() {
-  if (!currentSessionIsSpeech()) {
-    return;
-  }
-
+function stopSpeechPlaybackUi({ markComplete = false, focusBehavior = "auto" } = {}) {
   if (state.highlightTimer) {
     window.clearInterval(state.highlightTimer);
     state.highlightTimer = null;
@@ -1811,21 +1830,76 @@ function pauseSpeechWordPlayback() {
   cancelSpeechScrollAnimation();
   state.speechTickStartedAt = 0;
   state.speech.playing = false;
+
+  if (markComplete) {
+    const totalWords = speechWordCount();
+    if (totalWords) {
+      state.speech.wordIndex = totalWords;
+    }
+  }
+
   applySpeechWordHighlight();
   syncSpeechPlayPauseButtonState();
-  centerSpeechFocusWord({ behavior: "auto" });
+  centerSpeechFocusWord({ behavior: focusBehavior });
   setSessionStatus("ready");
   setSpeechPracticePhase();
   updateProgress();
   renderPracticeSidebar();
 }
 
-function pauseSpeechPlaybackForBackground() {
-  if (!currentSessionIsSpeech() || !state.speech.playing) {
+async function pauseSpeechWordPlayback({ persistRecording = true } = {}) {
+  if (!currentSessionIsSpeech()) {
     return;
   }
 
-  pauseSpeechWordPlayback();
+  if (speechTakeFinalizing()) {
+    return;
+  }
+
+  stopSpeechPlaybackUi();
+  const persisted = await stopSpeechTurnRecording({ persist: persistRecording });
+  if (state.recordingEnabled && (persisted || speechRecordingDraftAvailable())) {
+    setRecordingStatus(
+      persistRecording ? "Speech recording paused." : "Recording enabled.",
+    );
+  } else if (!state.recordingEnabled) {
+    setRecordingStatus("");
+  }
+}
+
+function pauseSpeechPlaybackForBackground() {
+  if (!currentSessionIsSpeech() || (!state.speech.playing && !speechRecordingActive())) {
+    return;
+  }
+
+  void pauseSpeechWordPlayback();
+}
+
+async function completeSpeechTakeAfterPlayback() {
+  if (!currentSessionIsSpeech() || speechTakeFinalizing()) {
+    return false;
+  }
+
+  state.speech.finalizingTake = true;
+  stopSpeechPlaybackUi({ markComplete: true, focusBehavior: "smooth" });
+  setPhase("Finishing speech recording", "Preparing it for review.");
+  setRecordingStatus("Finishing your speech recording...");
+
+  let finalized = false;
+
+  try {
+    finalized = await finalizeSpeechTake();
+    return finalized;
+  } finally {
+    state.speech.finalizingTake = false;
+    if (!finalized) {
+      if (state.statusRecording === "Finishing your speech recording...") {
+        setRecordingStatus(state.recordingEnabled ? "Recording enabled." : "");
+      }
+      setSpeechPracticePhase();
+    }
+    renderSpeechControls();
+  }
 }
 
 function advanceSpeechWordPlayback() {
@@ -1836,24 +1910,16 @@ function advanceSpeechWordPlayback() {
 
   const totalWords = speechWordCount();
   if (!totalWords) {
-    pauseSpeechWordPlayback();
+    void pauseSpeechWordPlayback();
     return;
   }
 
   if (state.speech.wordIndex >= totalWords - 1) {
-    state.speech.wordIndex = totalWords;
-    state.speechTickStartedAt = 0;
-    state.speech.playing = false;
-    if (state.highlightTimer) {
-      window.clearInterval(state.highlightTimer);
-      state.highlightTimer = null;
+    if (state.recordingEnabled) {
+      void completeSpeechTakeAfterPlayback();
+    } else {
+      stopSpeechPlaybackUi({ markComplete: true, focusBehavior: "smooth" });
     }
-    applySpeechWordHighlight();
-    syncSpeechPlayPauseButtonState();
-    centerSpeechFocusWord({ behavior: "smooth" });
-    setSessionStatus("ready");
-    setSpeechPracticePhase();
-    updateProgress();
     return;
   }
 
@@ -1865,8 +1931,13 @@ function advanceSpeechWordPlayback() {
   updateProgress();
 }
 
-function startSpeechWordPlayback({ restart = false } = {}) {
+async function startSpeechWordPlayback({ restart = false } = {}) {
   if (!currentSessionIsSpeech()) {
+    return;
+  }
+
+  if (speechTakeFinalizing()) {
+    setRecordingStatus("Finishing your speech recording...");
     return;
   }
 
@@ -1877,11 +1948,14 @@ function startSpeechWordPlayback({ restart = false } = {}) {
     return;
   }
 
+  const restartingTake = restart || speechPlaybackComplete(totalWords) || state.speech.wordIndex < 0;
+
   if (restart || speechPlaybackComplete(totalWords)) {
     state.speech.wordIndex = -1;
     clearWordHighlightClasses();
   }
 
+  await startSpeechTurnRecording({ restartTake: restartingTake });
   state.speech.playing = true;
   state.speechTickStartedAt = window.performance.now();
   syncSpeechPlayPauseButtonState();
@@ -1901,11 +1975,18 @@ function startSpeechWordPlayback({ restart = false } = {}) {
   }
 }
 
-function restartSpeechWordPlayback() {
+async function resetSpeechWordPlayback() {
   if (!currentSessionIsSpeech()) {
     return;
   }
 
+  if (speechTakeFinalizing()) {
+    setRecordingStatus("Finishing your speech recording...");
+    return;
+  }
+
+  await stopSpeechTurnRecording({ persist: false });
+  clearSpeechRecordingDraft();
   if (state.highlightTimer) {
     window.clearInterval(state.highlightTimer);
     state.highlightTimer = null;
@@ -1918,6 +1999,7 @@ function restartSpeechWordPlayback() {
   syncSpeechPlayPauseButtonState();
   resetSpeechScrollPosition();
   setSessionStatus("ready");
+  setRecordingStatus(state.recordingEnabled ? "Recording enabled." : "");
   setSpeechPracticePhase();
   updateProgress();
 }
@@ -1958,7 +2040,10 @@ function syncSpeechAutoscrollToggle() {
   }
 
   const hasScript = currentSessionIsSpeech() && speechWordCount() > 0;
-  speechAutoscrollButton.disabled = !hasScript;
+  speechAutoscrollButton.disabled = !hasScript
+    || state.sessionRecordingMode
+    || state.compareSourceAudioPlaying
+    || speechTakeFinalizing();
   speechAutoscrollButton.textContent = state.speech.autoscrollEnabled ? "On" : "Off";
   speechAutoscrollButton.title = state.speech.autoscrollEnabled
     ? "Keep the highlighted word centered while the script scrolls."
@@ -1984,7 +2069,12 @@ function setSpeechAutoscrollEnabled(enabled) {
 
 function syncSpeechSpeedControl() {
   const speed = clampSpeechSpeed(state.speech.speed);
-  const controlsEnabled = currentSessionIsSpeech() && !state.speech.loading && speechWordCount() > 0;
+  const controlsEnabled = currentSessionIsSpeech()
+    && !state.speech.loading
+    && speechWordCount() > 0
+    && !state.sessionRecordingMode
+    && !state.compareSourceAudioPlaying
+    && !speechTakeFinalizing();
 
   state.speech.speed = speed;
 
@@ -1999,6 +2089,42 @@ function syncSpeechSpeedControl() {
   if (speechSpeedIncreaseButton instanceof HTMLButtonElement) {
     speechSpeedIncreaseButton.disabled = !controlsEnabled || speed >= SPEECH_SPEED_MAX;
   }
+}
+
+function syncSpeechRecordingToggle() {
+  if (!(speechRecordingToggleButton instanceof HTMLButtonElement)) {
+    return;
+  }
+
+  const available = currentSessionIsSpeech() && speechWordCount() > 0;
+  speechRecordingToggleButton.disabled = !available
+    || state.sessionRecordingMode
+    || state.compareSourceAudioPlaying
+    || speechTakeFinalizing();
+  speechRecordingToggleButton.textContent = state.recordingEnabled ? "On" : "Off";
+  speechRecordingToggleButton.title = "Record your speech take while the script runs.";
+  speechRecordingToggleButton.setAttribute("aria-label", "Speech recording");
+  speechRecordingToggleButton.setAttribute("aria-pressed", state.recordingEnabled ? "true" : "false");
+}
+
+function syncEndSpeechButton() {
+  if (!(endSpeechButton instanceof HTMLButtonElement)) {
+    return;
+  }
+
+  const hasScript = currentSessionIsSpeech() && speechWordCount() > 0;
+  const controlsBusy = state.sessionRecordingMode || state.compareSourceAudioPlaying || speechTakeFinalizing();
+  let actionLabel = "End speech";
+  if (speechTakeFinalizing()) {
+    actionLabel = "Finishing speech recording";
+  } else if (!state.recordingEnabled || speechRecordingReviewReady()) {
+    actionLabel = "Reset speech";
+  }
+
+  endSpeechButton.hidden = !currentSessionIsSpeech();
+  endSpeechButton.disabled = !hasScript || controlsBusy;
+  endSpeechButton.setAttribute("aria-label", actionLabel);
+  endSpeechButton.title = actionLabel;
 }
 
 function buildSpeechPracticeItem(text) {
@@ -4496,16 +4622,63 @@ function syncSpeechPlayPauseButtonState() {
     return;
   }
 
+  if (speechTakeFinalizing()) {
+    speechPlayPauseButton.disabled = true;
+    speechPlayPauseButton.dataset.mode = "play";
+    speechPlayPauseButton.setAttribute("data-mode", "play");
+    speechPlayPauseButton.setAttribute("aria-label", "Finishing speech recording");
+    speechPlayPauseButton.title = "Finishing speech recording";
+
+    const finalizingPlayIcon = speechPlayPauseButton.querySelector(".transport-icon-play");
+    const finalizingPauseIcon = speechPlayPauseButton.querySelector(".transport-icon-pause");
+    if (finalizingPlayIcon instanceof SVGElement) {
+      finalizingPlayIcon.hidden = false;
+    }
+    if (finalizingPauseIcon instanceof SVGElement) {
+      finalizingPauseIcon.hidden = true;
+    }
+    return;
+  }
+
+  if (currentSessionIsSpeech() && state.sessionRecordingMode) {
+    const recordingLabel = currentPracticeRecordingLabel();
+    const actionLabel = state.isPlayingSessionRecording
+      ? `Pause ${recordingLabel}`
+      : (sessionRecordingPlaybackComplete() ? `Replay ${recordingLabel}` : `Resume ${recordingLabel}`);
+    const mode = state.isPlayingSessionRecording ? "pause" : "play";
+
+    speechPlayPauseButton.disabled = !state.sessionRecordingUrl
+      || !state.sessionRecordingSegments.length
+      || state.compareSourceAudioPlaying;
+    speechPlayPauseButton.dataset.mode = mode;
+    speechPlayPauseButton.setAttribute("data-mode", mode);
+    speechPlayPauseButton.setAttribute("aria-label", actionLabel);
+    speechPlayPauseButton.title = actionLabel;
+
+    const recordingPlayIcon = speechPlayPauseButton.querySelector(".transport-icon-play");
+    const recordingPauseIcon = speechPlayPauseButton.querySelector(".transport-icon-pause");
+    if (recordingPlayIcon instanceof SVGElement) {
+      recordingPlayIcon.hidden = mode !== "play";
+    }
+    if (recordingPauseIcon instanceof SVGElement) {
+      recordingPauseIcon.hidden = mode !== "pause";
+    }
+    return;
+  }
+
   const totalWords = speechWordCount();
   const progress = speechWordProgressValue(totalWords);
   const sessionReady = currentSessionIsSpeech() && totalWords > 0;
   const completed = speechPlaybackComplete(totalWords);
-  const actionLabel = state.speech.playing
-    ? "Pause speech highlight"
-    : (completed ? "Play speech highlight again" : (progress > 0 ? "Resume speech highlight" : "Play speech highlight"));
+  const unavailable = state.compareSourceAudioPlaying;
+  const actionLabel = unavailable
+    ? "Speech highlight unavailable during recording playback"
+    : (state.speech.playing
+      ? "Pause speech highlight"
+      : (completed ? "Play speech highlight again" : (progress > 0 ? "Resume speech highlight" : "Play speech highlight")));
   const mode = state.speech.playing ? "pause" : "play";
 
-  speechPlayPauseButton.disabled = !sessionReady;
+  speechPlayPauseButton.disabled = !sessionReady || unavailable;
   speechPlayPauseButton.dataset.mode = mode;
   speechPlayPauseButton.setAttribute("data-mode", mode);
   speechPlayPauseButton.setAttribute("aria-label", actionLabel);
@@ -4522,17 +4695,14 @@ function syncSpeechPlayPauseButtonState() {
 }
 
 function renderSpeechControls() {
-  const totalWords = speechWordCount();
-  const sessionReady = currentSessionIsSpeech() && totalWords > 0;
-  if (speechRestartButton instanceof HTMLButtonElement) {
-    speechRestartButton.disabled = !sessionReady;
-  }
   syncSpeechPlayPauseButtonState();
   if (exitSpeechButton instanceof HTMLButtonElement) {
-    exitSpeechButton.disabled = !currentSessionIsSpeech();
+    exitSpeechButton.disabled = !currentSessionIsSpeech() || speechTakeFinalizing();
   }
   syncSpeechAutoscrollToggle();
   syncSpeechSpeedControl();
+  syncSpeechRecordingToggle();
+  syncEndSpeechButton();
 }
 
 function renderPracticeReadingLayout() {
@@ -4603,9 +4773,6 @@ function renderPracticeSidebar() {
   }
   if (notesPanelContent instanceof HTMLElement) {
     notesPanelContent.hidden = speechSession || !notesMode;
-  }
-  if (sessionRecordingPanel instanceof HTMLElement) {
-    sessionRecordingPanel.classList.toggle("speech-hidden", speechSession);
   }
   controlPanel.classList.toggle("notes-mode", !speechSession && notesMode);
   controlPanel.classList.toggle("speech-mode", speechSession);
@@ -4781,26 +4948,32 @@ function setRecordingStatus(text) {
   renderHeaderStatus();
 }
 
+function currentPracticeRecordingLabel({ capitalize = false } = {}) {
+  const label = currentSessionIsSpeech() ? "speech recording" : "session recording";
+  return capitalize ? `${label.charAt(0).toUpperCase()}${label.slice(1)}` : label;
+}
+
 function sessionRecordingPlaybackComplete() {
   return Boolean(state.sessionRecordingUrl && state.sessionRecordingPlaybackComplete);
 }
 
 function updateSessionRecordingButtonState() {
-  let label = "Play session recording";
+  const recordingLabel = currentPracticeRecordingLabel();
+  let label = `Play ${recordingLabel}`;
 
   if (state.compareSourceAudioPlaying) {
     label = "Playing original line audio";
   } else if (state.sessionRecordingMode && state.isPlayingSessionRecording) {
-    label = "Playing session recording";
+    label = `Playing ${recordingLabel}`;
   } else if (sessionRecordingPlaybackComplete()) {
-    label = "Replay session recording";
+    label = `Replay ${recordingLabel}`;
   } else if (
     state.sessionRecordingMode
     && state.sessionRecordingUrl
     && Number.isFinite(state.audio.currentTime)
     && state.audio.currentTime > 0
   ) {
-    label = "Restart session recording";
+    label = `Restart ${recordingLabel}`;
   }
 
   playSessionRecordingButton.textContent = label;
@@ -4811,11 +4984,20 @@ function updateSessionRecordingButtonState() {
     || state.compareSourceAudioPlaying
     || state.completedSessionRevision
     || (state.sessionRecordingMode && state.isPlayingSessionRecording);
+  renderSpeechControls();
 }
 
 function setRecordingIndicator(active) {
   recordingIndicator.classList.toggle("active", active);
   recordingIndicator.setAttribute("aria-hidden", active ? "false" : "true");
+}
+
+function sessionRecordingSummaryText(durationSeconds) {
+  if (currentSessionIsSpeech()) {
+    return `Speech take • Length: ${formatDuration(durationSeconds)}\nSave it or discard it`;
+  }
+
+  return `Recorded ${state.recordedTurns.length} lines • Session length: ${formatDuration(durationSeconds)}\nSave it or discard it`;
 }
 
 function formatDuration(seconds) {
@@ -6387,6 +6569,8 @@ function clearSessionRecordingState() {
   state.sessionRecordingSegments = [];
   state.recordedTurns = [];
   state.recordingLineIndex = null;
+  state.speech.finalizingTake = false;
+  state.speech.recordingSegments = [];
   resetSessionRecordingPrompt();
   updateTransportMetadata();
   updateTransportControls();
@@ -8062,7 +8246,7 @@ async function activateVocabWord(surfaceWord, tokenIndex, word, context) {
 
 async function pausePlaybackForVocabLookup() {
   if (currentSessionIsSpeech() && state.speech.playing) {
-    pauseSpeechWordPlayback();
+    await pauseSpeechWordPlayback();
     return;
   }
 
@@ -8094,7 +8278,7 @@ async function pausePlaybackForRecordedTurnPreview() {
 
 async function pausePlaybackForGrammarDialog() {
   if (currentSessionIsSpeech() && state.speech.playing) {
-    pauseSpeechWordPlayback();
+    await pauseSpeechWordPlayback();
     return;
   }
 
@@ -8364,6 +8548,8 @@ function updateSliderLabels() {
   autoplayToggleButton.title = "Advance to the next sentence automatically.";
   autoplayToggleButton.setAttribute("aria-label", "Autoplay");
   autoplayToggleButton.setAttribute("aria-pressed", state.autoplayEnabled ? "true" : "false");
+  syncSpeechRecordingToggle();
+  syncEndSpeechButton();
   syncSpeechSpeedControl();
   renderGrammarHintDialogControls();
 }
@@ -8633,13 +8819,21 @@ function attachSessionRecordingAudioListeners() {
   const onEnded = () => {
     cleanup();
     clearSessionPlaybackTimer();
+    if (currentSessionIsSpeech()) {
+      state.sessionRecordingMode = false;
+    }
     state.sessionRecordingPlaybackComplete = true;
     const lastSegment = state.sessionRecordingSegments[state.sessionRecordingSegments.length - 1];
     if (lastSegment) {
       focusLine(lastSegment.lineIndex);
     }
-    setPhase("Session recording complete", "Use play to hear it again.");
-    setRecordingStatus("Session recording is ready.");
+    setPhase(
+      currentSessionIsSpeech() ? "Speech recording complete" : "Session recording complete",
+      currentSessionIsSpeech()
+        ? "Use the recording button to hear it again."
+        : "Use play to hear it again.",
+    );
+    setRecordingStatus(`${currentPracticeRecordingLabel({ capitalize: true })} is ready.`);
     updateTransportMetadata();
     updateTransportControls();
   };
@@ -8652,7 +8846,7 @@ function attachSessionRecordingAudioListeners() {
     state.compareSourceAudioPlaying = false;
     updateTransportMetadata();
     updateTransportControls();
-    setRecordingStatus("Could not play the session recording.");
+    setRecordingStatus(`Could not play the ${currentPracticeRecordingLabel()}.`);
   };
 
   state.audio.addEventListener("ended", onEnded, { once: true });
@@ -8865,6 +9059,148 @@ function mediaRecorderOptions() {
   return {};
 }
 
+function clearSavedSessionRecordingArtifacts() {
+  clearSessionPlaybackTimer();
+  clearAudioListeners();
+  state.audio.pause();
+  state.audio.currentTime = 0;
+  state.sessionRecordingMode = false;
+  state.sessionRecordingPlaybackComplete = false;
+  revokeSessionRecordingUrl();
+  state.sessionRecordingBlob = null;
+  state.sessionRecordingSegments = [];
+  state.recordedTurns = [];
+  resetSessionRecordingPrompt();
+  updateTransportMetadata();
+  updateTransportControls();
+  refreshTranscriptIfVisible({ suppressActiveLineScroll: true });
+}
+
+function clearSpeechRecordingDraft({ preserveReview = false } = {}) {
+  state.speech.recordingSegments = [];
+  if (!preserveReview) {
+    clearSavedSessionRecordingArtifacts();
+  }
+}
+
+async function buildMergedAudioBlob(blobs) {
+  if (!Array.isArray(blobs) || !blobs.length) {
+    return null;
+  }
+
+  const context = await audioContextInstance();
+  const buffers = [];
+
+  for (const blob of blobs) {
+    if (!(blob instanceof Blob) || !blob.size) {
+      continue;
+    }
+    const audioData = await blob.arrayBuffer();
+    const decoded = await context.decodeAudioData(audioData.slice(0));
+    buffers.push(trimAudioBuffer(decoded));
+  }
+
+  if (!buffers.length) {
+    return null;
+  }
+
+  const merged = mergeAudioBuffers(buffers);
+  return {
+    blob: audioBufferToWavBlob(merged),
+    durationSeconds: merged.duration,
+  };
+}
+
+async function buildSpeechRecordingResult(blobs = state.speech.recordingSegments) {
+  if (!speechRecordingDraftAvailable(blobs)) {
+    return;
+  }
+
+  const merged = await buildMergedAudioBlob(blobs);
+  if (!merged) {
+    return;
+  }
+
+  return {
+    ...merged,
+    segments: [{
+      lineIndex: SPEECH_RECORDING_LINE_INDEX,
+      startSeconds: 0,
+      endSeconds: merged.durationSeconds,
+    }],
+  };
+}
+
+async function finalizeSpeechDraftRecording(blobs = state.speech.recordingSegments) {
+  try {
+    const result = await buildSpeechRecordingResult(blobs);
+    if (!result) {
+      clearSavedSessionRecordingArtifacts();
+      return false;
+    }
+
+    state.recordedTurns = [{
+      lineIndex: SPEECH_RECORDING_LINE_INDEX,
+      blob: result.blob,
+    }];
+
+    await finalizeSessionRecording({ preparedResult: result });
+    return true;
+  } catch (error) {
+    clearSavedSessionRecordingArtifacts();
+    setRecordingStatus(error?.message || `Could not build the ${currentPracticeRecordingLabel()}.`);
+    return false;
+  }
+}
+
+async function finalizeSpeechTake() {
+  if (speechRecordingActive()) {
+    await stopSpeechTurnRecording({ persist: true });
+  }
+
+  const recordedBlobs = state.speech.recordingSegments.filter(
+    (blob) => blob instanceof Blob && blob.size > 0,
+  );
+
+  if (!recordedBlobs.length) {
+    return false;
+  }
+
+  return finalizeSpeechDraftRecording(recordedBlobs);
+}
+
+async function startSpeechTurnRecording({ restartTake = false } = {}) {
+  if (!currentSessionIsSpeech() || !state.recordingEnabled || speechRecordingActive()) {
+    return false;
+  }
+
+  const started = await startTurnRecording(SPEECH_RECORDING_LINE_INDEX);
+  if (!started) {
+    return false;
+  }
+
+  if (restartTake) {
+    clearSpeechRecordingDraft();
+  }
+
+  setRecordingStatus("Recording your speech take...");
+  return true;
+}
+
+async function stopSpeechTurnRecording({ persist = true } = {}) {
+  if (!speechRecordingActive()) {
+    return false;
+  }
+
+  const result = await stopTurnRecording({ persist: false, suppressStatus: true });
+  if (!persist || !result.blob?.size) {
+    return false;
+  }
+
+  state.speech.recordingSegments.push(result.blob);
+  return true;
+}
+
 async function startTurnRecording(lineIndex) {
   if (!state.recordingEnabled) {
     setRecordingIndicator(false);
@@ -8899,6 +9235,11 @@ async function startTurnRecording(lineIndex) {
 }
 
 async function setRecordingEnabled(enabled) {
+  if (currentSessionIsSpeech() && speechTakeFinalizing()) {
+    setRecordingStatus("Finishing your speech recording...");
+    return false;
+  }
+
   if (enabled) {
     if (!window.MediaRecorder) {
       setRecordingStatus("Recording unavailable in this browser.");
@@ -8909,8 +9250,17 @@ async function setRecordingEnabled(enabled) {
     try {
       await ensureMicStream();
       state.recordingEnabled = true;
-      setRecordingStatus("Recording enabled.");
       updateSliderLabels();
+      if (
+        currentSessionIsSpeech()
+        && state.speech.playing
+        && !state.sessionRecordingMode
+        && !state.compareSourceAudioPlaying
+      ) {
+        await startSpeechTurnRecording();
+      } else {
+        setRecordingStatus("Recording enabled.");
+      }
       return true;
     } catch (error) {
       state.recordingEnabled = false;
@@ -8922,18 +9272,23 @@ async function setRecordingEnabled(enabled) {
   }
 
   state.recordingEnabled = false;
-  await stopTurnRecording({ persist: false });
+  if (currentSessionIsSpeech()) {
+    await stopSpeechTurnRecording({ persist: false });
+    clearSpeechRecordingDraft({ preserveReview: speechRecordingReviewReady() });
+  } else {
+    await stopTurnRecording({ persist: false });
+  }
   releaseMicStream();
   setRecordingStatus("Recording off.");
   updateSliderLabels();
   return true;
 }
 
-function stopTurnRecording({ persist = true } = {}) {
+function stopTurnRecording({ persist = true, suppressStatus = false } = {}) {
   const recorder = state.mediaRecorder;
   if (!recorder) {
     setRecordingIndicator(false);
-    return Promise.resolve(false);
+    return Promise.resolve({ persisted: false, blob: null, lineIndex: null });
   }
 
   return new Promise((resolve) => {
@@ -8962,12 +9317,14 @@ function stopTurnRecording({ persist = true } = {}) {
           setRecordingStatus(`Updated line ${lineIndex + 1}.`);
         }
         refreshTranscriptIfVisible();
-        resolve(true);
+        resolve({ persisted: true, blob, lineIndex });
         return;
       }
 
-      setRecordingStatus(persist ? "" : "Recording stopped.");
-      resolve(false);
+      if (!suppressStatus) {
+        setRecordingStatus(persist ? "" : "Recording stopped.");
+      }
+      resolve({ persisted: false, blob, lineIndex });
     };
 
     if (recorder.state === "inactive") {
@@ -9158,19 +9515,21 @@ async function buildSessionRecording() {
   };
 }
 
-async function finalizeSessionRecording() {
-  if (!state.recordedTurns.length) {
+async function finalizeSessionRecording({ preparedResult = null } = {}) {
+  if (!preparedResult && !state.recordedTurns.length) {
     state.sessionRecordingPlaybackComplete = false;
     resetSessionRecordingPrompt();
     setRecordingStatus("");
     return;
   }
 
-  setRecordingStatus("Preparing your full session recording...");
+  setRecordingStatus(
+    currentSessionIsSpeech() ? "Preparing your speech recording..." : "Preparing your full session recording...",
+  );
 
   try {
     revokeSessionRecordingUrl();
-    const result = await buildSessionRecording();
+    const result = preparedResult || await buildSessionRecording();
     if (!result) {
       resetSessionRecordingPrompt();
       setRecordingStatus("");
@@ -9181,18 +9540,17 @@ async function finalizeSessionRecording() {
     state.sessionRecordingUrl = URL.createObjectURL(state.sessionRecordingBlob);
     state.sessionRecordingSegments = result.segments;
     state.sessionRecordingPlaybackComplete = false;
-    sessionRecordingSummary.textContent =
-      `Recorded ${state.recordedTurns.length} lines • Session length: ${formatDuration(result.durationSeconds)}\nSave it or discard it`;
+    sessionRecordingSummary.textContent = sessionRecordingSummaryText(result.durationSeconds);
     updateSessionRecordingButtonState();
     saveSessionRecordingButton.disabled = false;
     discardSessionRecordingButton.disabled = false;
     sessionRecordingPanel.classList.remove("hidden");
-    setRecordingStatus("Session recording is ready.");
+    setRecordingStatus(`${currentPracticeRecordingLabel({ capitalize: true })} is ready.`);
   } catch (error) {
     resetSessionRecordingPrompt();
     state.sessionRecordingSegments = [];
     state.sessionRecordingPlaybackComplete = false;
-    setRecordingStatus(error?.message || "Could not build the session recording.");
+    setRecordingStatus(error?.message || `Could not build the ${currentPracticeRecordingLabel()}.`);
   }
 }
 
@@ -9286,14 +9644,16 @@ function loadItemIntoPractice(item, { sessionType = "saved" } = {}) {
 
 function discardSessionRecordingAndResetPractice() {
   const currentItem = state.currentItem;
+  const speechSession = currentSessionIsSpeech();
+  const statusText = `${currentPracticeRecordingLabel({ capitalize: true })} discarded.`;
   if (!currentItem) {
     clearSessionRecordingState();
-    setRecordingStatus("Session recording discarded.");
+    setRecordingStatus(statusText);
     return;
   }
 
-  loadItemIntoPractice(currentItem);
-  setRecordingStatus("Session recording discarded.");
+  loadItemIntoPractice(currentItem, { sessionType: speechSession ? "speech" : "saved" });
+  setRecordingStatus(statusText);
 }
 
 async function playLineLoopAt(index, { countPartialRepeatWindow = false } = {}) {
@@ -9539,7 +9899,12 @@ function pauseSessionRecordingPlayback() {
 
   clearSessionPlaybackTimer();
   state.audio.pause();
-  setPhase("Recording paused", "Press play to resume your stitched session audio.");
+  setPhase(
+    "Recording paused",
+    currentSessionIsSpeech()
+      ? "Press play to resume your speech recording."
+      : "Press play to resume your stitched session audio.",
+  );
   setSessionRecordingPlaybackState(false);
 }
 
@@ -9622,7 +9987,12 @@ async function playCurrentLineSourceAudioForComparison() {
     return;
   }
 
-  setPhase("Recording paused", "Press play to resume your stitched session audio.");
+  setPhase(
+    "Recording paused",
+    currentSessionIsSpeech()
+      ? "Press play to resume your speech recording."
+      : "Press play to resume your stitched session audio.",
+  );
 
   if (comparisonError) {
     setRecordingStatus("Could not play the original line audio.");
@@ -9647,7 +10017,11 @@ async function playSessionRecording() {
   }
 
   stopVoicePreview();
-  await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
+  if (currentSessionIsSpeech()) {
+    await pauseSpeechWordPlayback();
+  } else {
+    await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
+  }
   focusLine(state.sessionRecordingSegments[0].lineIndex);
 
   try {
@@ -9666,7 +10040,7 @@ async function playSessionRecording() {
     state.compareSourceAudioPlaying = false;
     updateTransportMetadata();
     updateTransportControls();
-    setRecordingStatus(error?.message || "Could not play the session recording.");
+    setRecordingStatus(error?.message || `Could not play the ${currentPracticeRecordingLabel()}.`);
   }
 }
 
@@ -9917,11 +10291,39 @@ async function startSpeechPractice() {
   }
 }
 
+async function endSpeechPractice() {
+  if (!currentSessionIsSpeech()) {
+    return;
+  }
+
+  if (speechTakeFinalizing()) {
+    setRecordingStatus("Finishing your speech recording...");
+    return;
+  }
+
+  if (!state.recordingEnabled || speechRecordingReviewReady()) {
+    await resetSpeechWordPlayback();
+    return;
+  }
+
+  stopSpeechPlaybackUi({ markComplete: true, focusBehavior: "smooth" });
+  const finalized = await finalizeSpeechTake();
+  if (!finalized) {
+    await resetSpeechWordPlayback();
+  }
+}
+
 async function exitSpeechPractice() {
   if (!currentSessionIsSpeech()) {
     return;
   }
 
+  if (speechTakeFinalizing()) {
+    setRecordingStatus("Finishing your speech recording...");
+    return;
+  }
+
+  await pauseSpeechWordPlayback();
   resetSpeechPlaybackState();
   clearWordHighlight();
   if (currentLine()) {
@@ -10061,10 +10463,6 @@ async function handlePreviousAction() {
     return;
   }
 
-  if (currentSessionIsSpeech()) {
-    return;
-  }
-
   if (state.sessionRecordingMode) {
     const segmentIndex = currentSessionRecordingSegmentIndex();
     if (segmentIndex <= 0) {
@@ -10072,6 +10470,10 @@ async function handlePreviousAction() {
     }
 
     seekSessionRecordingSegment(segmentIndex - 1);
+    return;
+  }
+
+  if (currentSessionIsSpeech()) {
     return;
   }
 
@@ -10085,15 +10487,6 @@ async function handlePreviousAction() {
 
 async function handlePlayPauseAction() {
   if (state.compareSourceAudioPlaying) {
-    return;
-  }
-
-  if (currentSessionIsSpeech()) {
-    if (state.speech.playing) {
-      pauseSpeechWordPlayback();
-      return;
-    }
-    startSpeechWordPlayback();
     return;
   }
 
@@ -10111,8 +10504,17 @@ async function handlePlayPauseAction() {
       state.sessionRecordingMode = false;
       updateTransportMetadata();
       updateTransportControls();
-      setRecordingStatus(error?.message || "Could not play the session recording.");
+      setRecordingStatus(error?.message || `Could not play the ${currentPracticeRecordingLabel()}.`);
     }
+    return;
+  }
+
+  if (currentSessionIsSpeech()) {
+    if (state.speech.playing) {
+      await pauseSpeechWordPlayback();
+      return;
+    }
+    await startSpeechWordPlayback();
     return;
   }
 
@@ -10129,10 +10531,6 @@ async function handleNextAction() {
     return;
   }
 
-  if (currentSessionIsSpeech()) {
-    return;
-  }
-
   if (state.sessionRecordingMode) {
     const segmentIndex = currentSessionRecordingSegmentIndex();
     if (segmentIndex === -1 || segmentIndex >= state.sessionRecordingSegments.length - 1) {
@@ -10140,6 +10538,10 @@ async function handleNextAction() {
     }
 
     seekSessionRecordingSegment(segmentIndex + 1);
+    return;
+  }
+
+  if (currentSessionIsSpeech()) {
     return;
   }
 
@@ -10233,6 +10635,11 @@ if (speechSpeedIncreaseButton instanceof HTMLButtonElement) {
 if (speechAutoscrollButton instanceof HTMLButtonElement) {
   speechAutoscrollButton.addEventListener("click", () => {
     setSpeechAutoscrollEnabled(!state.speech.autoscrollEnabled);
+  });
+}
+if (speechRecordingToggleButton instanceof HTMLButtonElement) {
+  speechRecordingToggleButton.addEventListener("click", async () => {
+    await setRecordingEnabled(!state.recordingEnabled);
   });
 }
 
@@ -10608,11 +11015,6 @@ previousButton.addEventListener("click", handlePreviousAction);
 restartButton.addEventListener("click", async () => {
   await restartSessionFromBeginning();
 });
-if (speechRestartButton instanceof HTMLButtonElement) {
-  speechRestartButton.addEventListener("click", () => {
-    restartSpeechWordPlayback();
-  });
-}
 if (copySentenceButton instanceof HTMLButtonElement) {
   copySentenceButton.addEventListener("click", async () => {
     await copyCurrentLineSentence();
@@ -10641,6 +11043,11 @@ if (exitSpeechButton instanceof HTMLButtonElement) {
     await exitSpeechPractice();
   });
 }
+if (endSpeechButton instanceof HTMLButtonElement) {
+  endSpeechButton.addEventListener("click", async () => {
+    await endSpeechPractice();
+  });
+}
 
 playSessionRecordingButton.addEventListener("click", async () => {
   await playSessionRecording();
@@ -10661,7 +11068,7 @@ saveSessionRecordingButton.addEventListener("click", () => {
   document.body.append(link);
   link.click();
   link.remove();
-  setRecordingStatus("Session recording downloaded.");
+  setRecordingStatus(`${currentPracticeRecordingLabel({ capitalize: true })} downloaded.`);
 });
 
 discardSessionRecordingButton.addEventListener("click", () => {
