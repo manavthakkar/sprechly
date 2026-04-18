@@ -137,6 +137,9 @@ const speechRecordingToggleButton = document.querySelector("#speechRecordingTogg
 const speechPlayPauseButton = document.querySelector("#speechPlayPauseButton");
 const exitSpeechButton = document.querySelector("#exitSpeechButton");
 const endSpeechButton = document.querySelector("#endSpeechButton");
+const speechRecordingPreviewCard = document.querySelector("#speechRecordingPreviewCard");
+const speechRecordingPreviewToggleButton = document.querySelector("#speechRecordingPreviewToggleButton");
+const speechRecordingPreviewVideo = document.querySelector("#speechRecordingPreviewVideo");
 const notesPanelContent = document.querySelector("#notesPanelContent");
 const transportNotesDivider = document.querySelector("#transportNotesDivider");
 const notesEditModeButton = document.querySelector("#notesEditModeButton");
@@ -151,6 +154,7 @@ const saveNoteButton = document.querySelector("#saveNoteButton");
 const clearNoteButton = document.querySelector("#clearNoteButton");
 const sessionRecordingPanel = document.querySelector("#sessionRecordingPanel");
 const sessionRecordingSummary = document.querySelector("#sessionRecordingSummary");
+const sessionRecordingVideo = document.querySelector("#sessionRecordingVideo");
 const playSessionRecordingButton = document.querySelector("#playSessionRecordingButton");
 const saveSessionRecordingButton = document.querySelector("#saveSessionRecordingButton");
 const discardSessionRecordingButton = document.querySelector("#discardSessionRecordingButton");
@@ -373,10 +377,12 @@ const state = {
   repeatWindowStartedAt: 0,
   repeatWindowSeconds: 0,
   micStream: null,
+  captureStreamMode: "off",
   mediaRecorder: null,
   currentRecordingChunks: [],
   recordedTurns: [],
   sessionRecordingBlob: null,
+  sessionRecordingKind: "audio",
   sessionRecordingUrl: "",
   sessionRecordingSegments: [],
   sessionRecordingMode: false,
@@ -387,6 +393,7 @@ const state = {
   audioContext: null,
   isPlayingSessionRecording: false,
   audioCleanup: null,
+  sessionRecordingVideoCleanup: null,
   voicePreviewUrls: {},
   voicePreviewPromise: null,
   voicePreviewRequestId: 0,
@@ -410,6 +417,9 @@ const state = {
     wordIndex: -1,
     speed: 1,
     autoscrollEnabled: false,
+    recordingMode: "off",
+    previewMinimized: false,
+    draftKind: "off",
     finalizingTake: false,
     recordingSegments: [],
   },
@@ -1541,12 +1551,77 @@ function speechAutoscrollEnabled() {
   return currentSessionIsSpeech() && state.speech.autoscrollEnabled;
 }
 
+function normalizeSpeechRecordingMode(mode) {
+  if (mode === "video") {
+    return "video";
+  }
+  if (mode === "audio") {
+    return "audio";
+  }
+  return "off";
+}
+
+function speechRecordingModeValue() {
+  return normalizeSpeechRecordingMode(state.speech.recordingMode);
+}
+
+function speechRecordingEnabled() {
+  return speechRecordingModeValue() !== "off";
+}
+
+function speechRecordingUsesVideo() {
+  return speechRecordingModeValue() === "video";
+}
+
+function speechDraftUsesVideo() {
+  return state.speech.draftKind === "video";
+}
+
+function speechRecordingModeLabel(mode = speechRecordingModeValue()) {
+  if (mode === "video") {
+    return "Video";
+  }
+  if (mode === "audio") {
+    return "Audio";
+  }
+  return "Off";
+}
+
+function nextSpeechRecordingMode(mode = speechRecordingModeValue()) {
+  if (mode === "off") {
+    return "audio";
+  }
+  if (mode === "audio") {
+    return "video";
+  }
+  return "off";
+}
+
+function streamHasVideoTrack(stream = state.micStream) {
+  return stream instanceof MediaStream && stream.getVideoTracks().some((track) => track.readyState === "live");
+}
+
 function speechRecordingDraftAvailable(blobs = state.speech.recordingSegments) {
+  if (speechDraftUsesVideo()) {
+    return speechRecordingActive()
+      || (Array.isArray(blobs) && blobs.some((blob) => blob instanceof Blob && blob.size > 0));
+  }
+
   return Array.isArray(blobs) && blobs.some((blob) => blob instanceof Blob && blob.size > 0);
 }
 
 function speechRecordingReviewReady() {
   return Boolean(state.sessionRecordingUrl && state.sessionRecordingSegments.length);
+}
+
+function speechRecordingStatusText(mode = speechRecordingModeValue()) {
+  if (mode === "video") {
+    return "Video recording enabled.";
+  }
+  if (mode === "audio") {
+    return "Audio recording enabled.";
+  }
+  return "";
 }
 
 function speechRecordingActive() {
@@ -1804,7 +1879,7 @@ function setSpeechPracticePhase() {
   }
 
   if (speechPlaybackComplete(totalWords)) {
-    setPhase("Speech complete", "Press play to run the script again or use the stop button to reset.");
+    setPhase("Speech complete");
     return;
   }
 
@@ -1857,12 +1932,14 @@ async function pauseSpeechWordPlayback({ persistRecording = true } = {}) {
   }
 
   stopSpeechPlaybackUi();
-  const persisted = await stopSpeechTurnRecording({ persist: persistRecording });
-  if (state.recordingEnabled && (persisted || speechRecordingDraftAvailable())) {
+  const persisted = speechDraftUsesVideo() && persistRecording
+    ? await pauseSpeechVideoTurnRecording()
+    : await stopSpeechTurnRecording({ persist: persistRecording });
+  if (speechRecordingEnabled() && (persisted || speechRecordingDraftAvailable())) {
     setRecordingStatus(
-      persistRecording ? "Speech recording paused." : "Recording enabled.",
+      persistRecording ? "Speech recording paused." : speechRecordingStatusText(),
     );
-  } else if (!state.recordingEnabled) {
+  } else if (!speechRecordingEnabled()) {
     setRecordingStatus("");
   }
 }
@@ -1894,7 +1971,7 @@ async function completeSpeechTakeAfterPlayback() {
     state.speech.finalizingTake = false;
     if (!finalized) {
       if (state.statusRecording === "Finishing your speech recording...") {
-        setRecordingStatus(state.recordingEnabled ? "Recording enabled." : "");
+        setRecordingStatus(speechRecordingStatusText());
       }
       setSpeechPracticePhase();
     }
@@ -1915,7 +1992,7 @@ function advanceSpeechWordPlayback() {
   }
 
   if (state.speech.wordIndex >= totalWords - 1) {
-    if (state.recordingEnabled) {
+    if (speechRecordingEnabled()) {
       void completeSpeechTakeAfterPlayback();
     } else {
       stopSpeechPlaybackUi({ markComplete: true, focusBehavior: "smooth" });
@@ -1959,6 +2036,7 @@ async function startSpeechWordPlayback({ restart = false } = {}) {
   state.speech.playing = true;
   state.speechTickStartedAt = window.performance.now();
   syncSpeechPlayPauseButtonState();
+  syncSpeechRecordingPreview();
   setSessionStatus("running");
 
   if (state.speech.wordIndex < 0) {
@@ -1999,7 +2077,7 @@ async function resetSpeechWordPlayback() {
   syncSpeechPlayPauseButtonState();
   resetSpeechScrollPosition();
   setSessionStatus("ready");
-  setRecordingStatus(state.recordingEnabled ? "Recording enabled." : "");
+  setRecordingStatus(speechRecordingStatusText());
   setSpeechPracticePhase();
   updateProgress();
 }
@@ -2097,14 +2175,18 @@ function syncSpeechRecordingToggle() {
   }
 
   const available = currentSessionIsSpeech() && speechWordCount() > 0;
+  const mode = speechRecordingModeValue();
+  const nextMode = nextSpeechRecordingMode(mode);
+  const modeLabel = speechRecordingModeLabel(mode);
+  const nextLabel = speechRecordingModeLabel(nextMode);
   speechRecordingToggleButton.disabled = !available
     || state.sessionRecordingMode
     || state.compareSourceAudioPlaying
     || speechTakeFinalizing();
-  speechRecordingToggleButton.textContent = state.recordingEnabled ? "On" : "Off";
-  speechRecordingToggleButton.title = "Record your speech take while the script runs.";
-  speechRecordingToggleButton.setAttribute("aria-label", "Speech recording");
-  speechRecordingToggleButton.setAttribute("aria-pressed", state.recordingEnabled ? "true" : "false");
+  speechRecordingToggleButton.textContent = modeLabel;
+  speechRecordingToggleButton.title = `Speech recording mode: ${modeLabel}. Click to switch to ${nextLabel}.`;
+  speechRecordingToggleButton.setAttribute("aria-label", `Speech recording mode ${modeLabel}. Click to switch to ${nextLabel}.`);
+  speechRecordingToggleButton.removeAttribute("aria-pressed");
 }
 
 function syncEndSpeechButton() {
@@ -2117,7 +2199,7 @@ function syncEndSpeechButton() {
   let actionLabel = "End speech";
   if (speechTakeFinalizing()) {
     actionLabel = "Finishing speech recording";
-  } else if (!state.recordingEnabled || speechRecordingReviewReady()) {
+  } else if (!speechRecordingEnabled() || speechRecordingReviewReady()) {
     actionLabel = "Reset speech";
   }
 
@@ -4779,6 +4861,7 @@ function renderPracticeSidebar() {
   renderPracticeReadingLayout();
   renderSpeechControls();
   renderPracticeNotes();
+  syncSpeechRecordingPreview();
 }
 
 function setPracticeSidebarMode(mode) {
@@ -4957,6 +5040,61 @@ function sessionRecordingPlaybackComplete() {
   return Boolean(state.sessionRecordingUrl && state.sessionRecordingPlaybackComplete);
 }
 
+function sessionRecordingUsesVideo() {
+  return state.sessionRecordingKind === "video";
+}
+
+function sessionRecordingPlaybackElement() {
+  if (sessionRecordingUsesVideo()) {
+    return sessionRecordingVideo instanceof HTMLVideoElement ? sessionRecordingVideo : null;
+  }
+
+  return state.audio;
+}
+
+function sessionRecordingPlaybackCurrentTime() {
+  const element = sessionRecordingPlaybackElement();
+  if (!(element instanceof HTMLMediaElement)) {
+    return 0;
+  }
+
+  return Number.isFinite(element.currentTime) ? element.currentTime : 0;
+}
+
+function sessionRecordingDownloadExtension() {
+  const type = String(state.sessionRecordingBlob?.type || "").toLowerCase();
+  if (sessionRecordingUsesVideo()) {
+    return type.includes("mp4") ? "mp4" : "webm";
+  }
+  if (type.includes("mpeg") || type.includes("mp3")) {
+    return "mp3";
+  }
+  if (type.includes("mp4")) {
+    return "m4a";
+  }
+  return "wav";
+}
+
+function syncSessionRecordingMediaDisplay() {
+  if (!(sessionRecordingVideo instanceof HTMLVideoElement)) {
+    return;
+  }
+
+  const showVideo = Boolean(state.sessionRecordingUrl) && sessionRecordingUsesVideo();
+  sessionRecordingVideo.hidden = !showVideo;
+  if (!showVideo) {
+    sessionRecordingVideo.pause();
+    sessionRecordingVideo.removeAttribute("src");
+    sessionRecordingVideo.load();
+    return;
+  }
+
+  if (sessionRecordingVideo.src !== state.sessionRecordingUrl) {
+    sessionRecordingVideo.src = state.sessionRecordingUrl;
+    sessionRecordingVideo.load();
+  }
+}
+
 function updateSessionRecordingButtonState() {
   const recordingLabel = currentPracticeRecordingLabel();
   let label = `Play ${recordingLabel}`;
@@ -4970,8 +5108,7 @@ function updateSessionRecordingButtonState() {
   } else if (
     state.sessionRecordingMode
     && state.sessionRecordingUrl
-    && Number.isFinite(state.audio.currentTime)
-    && state.audio.currentTime > 0
+    && sessionRecordingPlaybackCurrentTime() > 0
   ) {
     label = `Restart ${recordingLabel}`;
   }
@@ -4994,7 +5131,8 @@ function setRecordingIndicator(active) {
 
 function sessionRecordingSummaryText(durationSeconds) {
   if (currentSessionIsSpeech()) {
-    return `Speech take • Length: ${formatDuration(durationSeconds)}\nSave it or discard it`;
+    const mediaLabel = sessionRecordingUsesVideo() ? "Video speech take" : "Speech take";
+    return `${mediaLabel} • Length: ${formatDuration(durationSeconds)}`;
   }
 
   return `Recorded ${state.recordedTurns.length} lines • Session length: ${formatDuration(durationSeconds)}\nSave it or discard it`;
@@ -6412,6 +6550,7 @@ async function submitCurrentVocabReview(rating) {
 function resetSessionRecordingPrompt() {
   sessionRecordingPanel.classList.add("hidden");
   sessionRecordingSummary.textContent = "";
+  syncSessionRecordingMediaDisplay();
   updateSessionRecordingButtonState();
   saveSessionRecordingButton.disabled = true;
   discardSessionRecordingButton.disabled = true;
@@ -6431,6 +6570,16 @@ function clearAudioListeners() {
 
   const cleanup = state.audioCleanup;
   state.audioCleanup = null;
+  cleanup();
+}
+
+function clearSessionRecordingVideoListeners() {
+  if (!state.sessionRecordingVideoCleanup) {
+    return;
+  }
+
+  const cleanup = state.sessionRecordingVideoCleanup;
+  state.sessionRecordingVideoCleanup = null;
   cleanup();
 }
 
@@ -6557,8 +6706,15 @@ function clearSessionRecordingState() {
   stopVoicePreview();
   clearSessionPlaybackTimer();
   clearAudioListeners();
+  clearSessionRecordingVideoListeners();
   state.audio.pause();
   state.audio.currentTime = 0;
+  if (sessionRecordingVideo instanceof HTMLVideoElement) {
+    sessionRecordingVideo.pause();
+    sessionRecordingVideo.currentTime = 0;
+    sessionRecordingVideo.removeAttribute("src");
+    sessionRecordingVideo.load();
+  }
   state.sessionRecordingMode = false;
   state.sessionRecordingPlaybackComplete = false;
   state.compareSourceAudioRequestId += 1;
@@ -6566,10 +6722,12 @@ function clearSessionRecordingState() {
   state.completedSessionRevision = false;
   revokeSessionRecordingUrl();
   state.sessionRecordingBlob = null;
+  state.sessionRecordingKind = "audio";
   state.sessionRecordingSegments = [];
   state.recordedTurns = [];
   state.recordingLineIndex = null;
   state.speech.finalizingTake = false;
+  state.speech.draftKind = "off";
   state.speech.recordingSegments = [];
   resetSessionRecordingPrompt();
   updateTransportMetadata();
@@ -8356,7 +8514,7 @@ function sessionRecordingSegmentIndexAtTime(seconds) {
 }
 
 function currentSessionRecordingSegmentIndex() {
-  return sessionRecordingSegmentIndexAtTime(state.audio.currentTime);
+  return sessionRecordingSegmentIndexAtTime(sessionRecordingPlaybackCurrentTime());
 }
 
 function updateTransportMetadata() {
@@ -8491,20 +8649,34 @@ async function interruptCurrentLoop({ persistRecording = false, countPartialRepe
 }
 
 function releaseMicStream() {
+  if (speechRecordingPreviewVideo instanceof HTMLVideoElement) {
+    speechRecordingPreviewVideo.pause();
+    speechRecordingPreviewVideo.srcObject = null;
+  }
+
   if (!state.micStream) {
+    state.captureStreamMode = "off";
+    syncSpeechRecordingPreview();
     return;
   }
 
   state.micStream.getTracks().forEach((track) => track.stop());
   state.micStream = null;
+  state.captureStreamMode = "off";
+  syncSpeechRecordingPreview();
 }
 
 function stopAudioPlayback() {
   clearAudioListeners();
+  clearSessionRecordingVideoListeners();
   clearWordHighlight();
   clearSessionPlaybackTimer();
   state.audio.pause();
   state.audio.currentTime = 0;
+  if (sessionRecordingVideo instanceof HTMLVideoElement) {
+    sessionRecordingVideo.pause();
+    sessionRecordingVideo.currentTime = 0;
+  }
   state.sessionRecordingMode = false;
   state.compareSourceAudioRequestId += 1;
   state.compareSourceAudioPlaying = false;
@@ -8854,15 +9026,65 @@ function attachSessionRecordingAudioListeners() {
   state.audioCleanup = cleanup;
 }
 
-function waitForAudioMetadata(audioElement) {
-  if (audioElement.readyState >= 1) {
+function attachSessionRecordingVideoListeners() {
+  if (!(sessionRecordingVideo instanceof HTMLVideoElement)) {
+    return;
+  }
+
+  const cleanup = () => {
+    sessionRecordingVideo.removeEventListener("ended", onEnded);
+    sessionRecordingVideo.removeEventListener("error", onError);
+    if (state.sessionRecordingVideoCleanup === cleanup) {
+      state.sessionRecordingVideoCleanup = null;
+    }
+  };
+
+  const onEnded = () => {
+    cleanup();
+    clearSessionPlaybackTimer();
+    if (currentSessionIsSpeech()) {
+      state.sessionRecordingMode = false;
+    }
+    state.sessionRecordingPlaybackComplete = true;
+    const lastSegment = state.sessionRecordingSegments[state.sessionRecordingSegments.length - 1];
+    if (lastSegment) {
+      focusLine(lastSegment.lineIndex);
+    }
+    setPhase("Speech recording complete", "Use play to watch it again.");
+    setRecordingStatus(`${currentPracticeRecordingLabel({ capitalize: true })} is ready.`);
+    updateTransportMetadata();
+    updateTransportControls();
+  };
+
+  const onError = () => {
+    cleanup();
+    clearSessionPlaybackTimer();
+    state.sessionRecordingMode = false;
+    state.sessionRecordingPlaybackComplete = false;
+    state.compareSourceAudioPlaying = false;
+    updateTransportMetadata();
+    updateTransportControls();
+    setRecordingStatus(`Could not play the ${currentPracticeRecordingLabel()}.`);
+  };
+
+  sessionRecordingVideo.addEventListener("ended", onEnded, { once: true });
+  sessionRecordingVideo.addEventListener("error", onError, { once: true });
+  state.sessionRecordingVideoCleanup = cleanup;
+}
+
+function waitForMediaMetadata(mediaElement) {
+  if (!(mediaElement instanceof HTMLMediaElement)) {
+    return Promise.reject(new Error("Could not prepare the session recording."));
+  }
+
+  if (mediaElement.readyState >= 1) {
     return Promise.resolve();
   }
 
   return new Promise((resolve, reject) => {
     const cleanup = () => {
-      audioElement.removeEventListener("loadedmetadata", onLoadedMetadata);
-      audioElement.removeEventListener("error", onError);
+      mediaElement.removeEventListener("loadedmetadata", onLoadedMetadata);
+      mediaElement.removeEventListener("error", onError);
     };
 
     const onLoadedMetadata = () => {
@@ -8875,9 +9097,13 @@ function waitForAudioMetadata(audioElement) {
       reject(new Error("Could not prepare the session recording."));
     };
 
-    audioElement.addEventListener("loadedmetadata", onLoadedMetadata, { once: true });
-    audioElement.addEventListener("error", onError, { once: true });
+    mediaElement.addEventListener("loadedmetadata", onLoadedMetadata, { once: true });
+    mediaElement.addEventListener("error", onError, { once: true });
   });
+}
+
+function waitForAudioMetadata(audioElement) {
+  return waitForMediaMetadata(audioElement);
 }
 
 function sessionRecordingRestoreTimeForLineIndex(lineIndex, fallbackTime = 0) {
@@ -8894,6 +9120,7 @@ async function prepareSessionRecordingAudio(currentTime = 0) {
   }
 
   clearAudioListeners();
+  clearSessionRecordingVideoListeners();
   clearSessionPlaybackTimer();
   state.audio.pause();
   state.audio.currentTime = 0;
@@ -8912,6 +9139,34 @@ async function prepareSessionRecordingAudio(currentTime = 0) {
   }
 
   attachSessionRecordingAudioListeners();
+}
+
+async function prepareSessionRecordingVideo(currentTime = 0) {
+  if (!state.sessionRecordingUrl || !(sessionRecordingVideo instanceof HTMLVideoElement)) {
+    throw new Error("Session recording unavailable.");
+  }
+
+  clearAudioListeners();
+  clearSessionRecordingVideoListeners();
+  clearSessionPlaybackTimer();
+  sessionRecordingVideo.pause();
+  sessionRecordingVideo.currentTime = 0;
+
+  if (sessionRecordingVideo.src !== state.sessionRecordingUrl) {
+    sessionRecordingVideo.src = state.sessionRecordingUrl;
+    sessionRecordingVideo.load();
+  }
+
+  const targetTime = Number.isFinite(currentTime) ? Math.max(0, currentTime) : 0;
+  if (targetTime > 0) {
+    await waitForMediaMetadata(sessionRecordingVideo);
+    const maxSeekTime = Number.isFinite(sessionRecordingVideo.duration) && sessionRecordingVideo.duration > 0
+      ? Math.max(0, sessionRecordingVideo.duration - 0.05)
+      : targetTime;
+    sessionRecordingVideo.currentTime = Math.min(targetTime, maxSeekTime);
+  }
+
+  attachSessionRecordingVideoListeners();
 }
 
 async function cancelCompareSourceAudioPlayback({
@@ -9030,25 +9285,60 @@ async function playRecordedTurnForLine(lineIndex) {
   }
 }
 
-async function ensureMicStream() {
+async function ensureCaptureStream({ video = false } = {}) {
   if (state.micStream?.active) {
-    return state.micStream;
+    const currentMode = streamHasVideoTrack(state.micStream) ? "video" : "audio";
+    if ((video && currentMode === "video") || (!video && currentMode === "audio")) {
+      state.captureStreamMode = currentMode;
+      syncSpeechRecordingPreview();
+      return state.micStream;
+    }
+
+    releaseMicStream();
   }
 
   if (!navigator.mediaDevices?.getUserMedia) {
-    throw new Error("This browser does not support microphone recording.");
+    throw new Error(video
+      ? "This browser does not support camera and microphone recording."
+      : "This browser does not support microphone recording.");
   }
 
-  state.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  state.micStream = await navigator.mediaDevices.getUserMedia(
+    video
+      ? {
+        audio: true,
+        video: {
+          facingMode: "user",
+        },
+      }
+      : { audio: true },
+  );
+  state.captureStreamMode = video ? "video" : "audio";
+  syncSpeechRecordingPreview();
   return state.micStream;
 }
 
-function mediaRecorderOptions() {
-  const candidates = [
-    "audio/webm;codecs=opus",
-    "audio/webm",
-    "audio/mp4",
-  ];
+async function ensureMicStream() {
+  return ensureCaptureStream({ video: false });
+}
+
+async function ensureSpeechCaptureStream() {
+  return ensureCaptureStream({ video: speechRecordingUsesVideo() });
+}
+
+function mediaRecorderOptions({ video = false } = {}) {
+  const candidates = video
+    ? [
+      "video/mp4",
+      "video/webm;codecs=vp9,opus",
+      "video/webm;codecs=vp8,opus",
+      "video/webm",
+    ]
+    : [
+      "audio/webm;codecs=opus",
+      "audio/webm",
+      "audio/mp4",
+    ];
 
   for (const mimeType of candidates) {
     if (window.MediaRecorder?.isTypeSupported?.(mimeType)) {
@@ -9059,15 +9349,79 @@ function mediaRecorderOptions() {
   return {};
 }
 
+function syncSpeechRecordingPreview() {
+  if (!(speechRecordingPreviewCard instanceof HTMLElement) || !(speechRecordingPreviewVideo instanceof HTMLVideoElement)) {
+    return;
+  }
+
+  const showPreview = currentSessionIsSpeech()
+    && speechRecordingUsesVideo()
+    && state.captureStreamMode === "video"
+    && state.micStream?.active
+    && !speechTakeFinalizing()
+    && !speechPlaybackComplete()
+    && !speechRecordingReviewReady();
+  const showVideo = showPreview && !state.speech.previewMinimized;
+  const freezePreview = showVideo
+    && speechDraftUsesVideo()
+    && !state.speech.playing
+    && speechRecordingDraftAvailable();
+
+  speechRecordingPreviewCard.hidden = !showPreview;
+  if (speechRecordingPreviewToggleButton instanceof HTMLButtonElement) {
+    const actionLabel = state.speech.previewMinimized ? "Show" : "Minimize";
+    speechRecordingPreviewToggleButton.textContent = state.speech.previewMinimized ? "+" : "−";
+    speechRecordingPreviewToggleButton.disabled = !showPreview;
+    speechRecordingPreviewToggleButton.setAttribute("aria-label", `${actionLabel} video preview`);
+    speechRecordingPreviewToggleButton.title = `${actionLabel} video preview`;
+  }
+
+  speechRecordingPreviewVideo.hidden = !showVideo;
+  if (!showVideo) {
+    speechRecordingPreviewVideo.pause();
+    if (!showPreview) {
+      speechRecordingPreviewVideo.srcObject = null;
+    }
+    return;
+  }
+
+  if (speechRecordingPreviewVideo.srcObject !== state.micStream) {
+    speechRecordingPreviewVideo.srcObject = state.micStream;
+  }
+
+  if (freezePreview) {
+    speechRecordingPreviewVideo.pause();
+    return;
+  }
+
+  const previewPlayback = speechRecordingPreviewVideo.play();
+  if (previewPlayback?.catch) {
+    previewPlayback.catch(() => {});
+  }
+}
+
+function toggleSpeechRecordingPreviewMinimized() {
+  state.speech.previewMinimized = !state.speech.previewMinimized;
+  syncSpeechRecordingPreview();
+}
+
 function clearSavedSessionRecordingArtifacts() {
   clearSessionPlaybackTimer();
   clearAudioListeners();
+  clearSessionRecordingVideoListeners();
   state.audio.pause();
   state.audio.currentTime = 0;
+  if (sessionRecordingVideo instanceof HTMLVideoElement) {
+    sessionRecordingVideo.pause();
+    sessionRecordingVideo.currentTime = 0;
+    sessionRecordingVideo.removeAttribute("src");
+    sessionRecordingVideo.load();
+  }
   state.sessionRecordingMode = false;
   state.sessionRecordingPlaybackComplete = false;
   revokeSessionRecordingUrl();
   state.sessionRecordingBlob = null;
+  state.sessionRecordingKind = "audio";
   state.sessionRecordingSegments = [];
   state.recordedTurns = [];
   resetSessionRecordingPrompt();
@@ -9078,6 +9432,7 @@ function clearSavedSessionRecordingArtifacts() {
 
 function clearSpeechRecordingDraft({ preserveReview = false } = {}) {
   state.speech.recordingSegments = [];
+  state.speech.draftKind = "off";
   if (!preserveReview) {
     clearSavedSessionRecordingArtifacts();
   }
@@ -9111,9 +9466,60 @@ async function buildMergedAudioBlob(blobs) {
   };
 }
 
-async function buildSpeechRecordingResult(blobs = state.speech.recordingSegments) {
+async function mediaBlobDurationSeconds(blob, tagName = "audio") {
+  if (!(blob instanceof Blob) || !blob.size) {
+    return 0;
+  }
+
+  const mediaElement = document.createElement(tagName);
+  mediaElement.preload = "metadata";
+  if (mediaElement instanceof HTMLVideoElement) {
+    mediaElement.playsInline = true;
+    mediaElement.muted = true;
+  }
+
+  const objectUrl = URL.createObjectURL(blob);
+  mediaElement.src = objectUrl;
+  mediaElement.load();
+
+  try {
+    await waitForMediaMetadata(mediaElement);
+    return Number.isFinite(mediaElement.duration) && mediaElement.duration > 0
+      ? mediaElement.duration
+      : 0;
+  } finally {
+    mediaElement.pause();
+    mediaElement.removeAttribute("src");
+    mediaElement.load();
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+async function buildSpeechRecordingResult({
+  blobs = state.speech.recordingSegments,
+  kind = state.speech.draftKind,
+} = {}) {
   if (!speechRecordingDraftAvailable(blobs)) {
     return;
+  }
+
+  if (kind === "video") {
+    const [blob] = blobs.filter((entry) => entry instanceof Blob && entry.size > 0);
+    if (!blob) {
+      return;
+    }
+
+    const durationSeconds = await mediaBlobDurationSeconds(blob, "video");
+    return {
+      kind: "video",
+      blob,
+      durationSeconds,
+      segments: [{
+        lineIndex: SPEECH_RECORDING_LINE_INDEX,
+        startSeconds: 0,
+        endSeconds: durationSeconds,
+      }],
+    };
   }
 
   const merged = await buildMergedAudioBlob(blobs);
@@ -9122,6 +9528,7 @@ async function buildSpeechRecordingResult(blobs = state.speech.recordingSegments
   }
 
   return {
+    kind: "audio",
     ...merged,
     segments: [{
       lineIndex: SPEECH_RECORDING_LINE_INDEX,
@@ -9131,9 +9538,12 @@ async function buildSpeechRecordingResult(blobs = state.speech.recordingSegments
   };
 }
 
-async function finalizeSpeechDraftRecording(blobs = state.speech.recordingSegments) {
+async function finalizeSpeechDraftRecording({
+  blobs = state.speech.recordingSegments,
+  kind = state.speech.draftKind,
+} = {}) {
   try {
-    const result = await buildSpeechRecordingResult(blobs);
+    const result = await buildSpeechRecordingResult({ blobs, kind });
     if (!result) {
       clearSavedSessionRecordingArtifacts();
       return false;
@@ -9145,6 +9555,9 @@ async function finalizeSpeechDraftRecording(blobs = state.speech.recordingSegmen
     }];
 
     await finalizeSessionRecording({ preparedResult: result });
+    if (kind === "video" || state.captureStreamMode === "video") {
+      releaseMicStream();
+    }
     return true;
   } catch (error) {
     clearSavedSessionRecordingArtifacts();
@@ -9153,7 +9566,101 @@ async function finalizeSpeechDraftRecording(blobs = state.speech.recordingSegmen
   }
 }
 
+function pauseSpeechVideoTurnRecording() {
+  if (!speechDraftUsesVideo() || !speechRecordingActive()) {
+    return Promise.resolve(false);
+  }
+
+  const recorder = state.mediaRecorder;
+  if (!recorder || recorder.state !== "recording") {
+    setRecordingIndicator(false);
+    return Promise.resolve(recorder?.state === "paused");
+  }
+
+  return new Promise((resolve) => {
+    const cleanup = () => {
+      recorder.removeEventListener("pause", onPause);
+      recorder.removeEventListener("error", onError);
+    };
+
+    const onPause = () => {
+      cleanup();
+      setRecordingIndicator(false);
+      resolve(true);
+    };
+
+    const onError = () => {
+      cleanup();
+      setRecordingIndicator(false);
+      resolve(false);
+    };
+
+    recorder.addEventListener("pause", onPause, { once: true });
+    recorder.addEventListener("error", onError, { once: true });
+    try {
+      recorder.requestData?.();
+    } catch (_error) {
+      // Ignore: some browsers reject requestData() during transitions.
+    }
+    try {
+      recorder.pause();
+    } catch (_error) {
+      cleanup();
+      resolve(false);
+    }
+  });
+}
+
+function resumeSpeechVideoTurnRecording() {
+  if (!speechDraftUsesVideo() || !speechRecordingActive()) {
+    return Promise.resolve(false);
+  }
+
+  const recorder = state.mediaRecorder;
+  if (!recorder) {
+    return Promise.resolve(false);
+  }
+
+  if (recorder.state === "recording") {
+    setRecordingIndicator(true);
+    return Promise.resolve(true);
+  }
+
+  if (recorder.state !== "paused") {
+    return Promise.resolve(false);
+  }
+
+  return new Promise((resolve) => {
+    const cleanup = () => {
+      recorder.removeEventListener("resume", onResume);
+      recorder.removeEventListener("error", onError);
+    };
+
+    const onResume = () => {
+      cleanup();
+      setRecordingIndicator(true);
+      resolve(true);
+    };
+
+    const onError = () => {
+      cleanup();
+      setRecordingIndicator(false);
+      resolve(false);
+    };
+
+    recorder.addEventListener("resume", onResume, { once: true });
+    recorder.addEventListener("error", onError, { once: true });
+    try {
+      recorder.resume();
+    } catch (_error) {
+      cleanup();
+      resolve(false);
+    }
+  });
+}
+
 async function finalizeSpeechTake() {
+  const draftKind = state.speech.draftKind;
   if (speechRecordingActive()) {
     await stopSpeechTurnRecording({ persist: true });
   }
@@ -9166,15 +9673,33 @@ async function finalizeSpeechTake() {
     return false;
   }
 
-  return finalizeSpeechDraftRecording(recordedBlobs);
+  return finalizeSpeechDraftRecording({ blobs: recordedBlobs, kind: draftKind });
 }
 
 async function startSpeechTurnRecording({ restartTake = false } = {}) {
-  if (!currentSessionIsSpeech() || !state.recordingEnabled || speechRecordingActive()) {
+  if (!currentSessionIsSpeech() || !speechRecordingEnabled()) {
     return false;
   }
 
-  const started = await startTurnRecording(SPEECH_RECORDING_LINE_INDEX);
+  const recordingMode = speechRecordingModeValue();
+
+  if (recordingMode === "video" && speechDraftUsesVideo() && speechRecordingActive()) {
+    const resumed = await resumeSpeechVideoTurnRecording();
+    if (resumed) {
+      setRecordingStatus("Recording your speech take...");
+    }
+    return resumed;
+  }
+
+  if (speechRecordingActive()) {
+    return false;
+  }
+
+  const started = await startTurnRecording(SPEECH_RECORDING_LINE_INDEX, {
+    enabled: true,
+    video: recordingMode === "video",
+    statusText: "Recording your speech take...",
+  });
   if (!started) {
     return false;
   }
@@ -9183,6 +9708,7 @@ async function startSpeechTurnRecording({ restartTake = false } = {}) {
     clearSpeechRecordingDraft();
   }
 
+  state.speech.draftKind = recordingMode;
   setRecordingStatus("Recording your speech take...");
   return true;
 }
@@ -9194,15 +9720,24 @@ async function stopSpeechTurnRecording({ persist = true } = {}) {
 
   const result = await stopTurnRecording({ persist: false, suppressStatus: true });
   if (!persist || !result.blob?.size) {
+    state.speech.draftKind = "off";
     return false;
   }
 
-  state.speech.recordingSegments.push(result.blob);
+  if (speechDraftUsesVideo()) {
+    state.speech.recordingSegments = [result.blob];
+  } else {
+    state.speech.recordingSegments.push(result.blob);
+  }
   return true;
 }
 
-async function startTurnRecording(lineIndex) {
-  if (!state.recordingEnabled) {
+async function startTurnRecording(lineIndex, {
+  enabled = state.recordingEnabled,
+  video = false,
+  statusText = `Recording your turn for line ${lineIndex + 1}...`,
+} = {}) {
+  if (!enabled) {
     setRecordingIndicator(false);
     return false;
   }
@@ -9214,10 +9749,10 @@ async function startTurnRecording(lineIndex) {
   }
 
   try {
-    const stream = await ensureMicStream();
+    const stream = await ensureCaptureStream({ video });
     state.currentRecordingChunks = [];
     state.recordingLineIndex = lineIndex;
-    state.mediaRecorder = new MediaRecorder(stream, mediaRecorderOptions());
+    state.mediaRecorder = new MediaRecorder(stream, mediaRecorderOptions({ video }));
     state.mediaRecorder.addEventListener("dataavailable", (event) => {
       if (event.data?.size) {
         state.currentRecordingChunks.push(event.data);
@@ -9225,21 +9760,16 @@ async function startTurnRecording(lineIndex) {
     });
     state.mediaRecorder.start();
     setRecordingIndicator(true);
-    setRecordingStatus(`Recording your turn for line ${lineIndex + 1}...`);
+    setRecordingStatus(statusText);
     return true;
   } catch (error) {
     setRecordingIndicator(false);
-    setRecordingStatus(error?.message || "Microphone access failed.");
+    setRecordingStatus(error?.message || (video ? "Camera and microphone access failed." : "Microphone access failed."));
     return false;
   }
 }
 
 async function setRecordingEnabled(enabled) {
-  if (currentSessionIsSpeech() && speechTakeFinalizing()) {
-    setRecordingStatus("Finishing your speech recording...");
-    return false;
-  }
-
   if (enabled) {
     if (!window.MediaRecorder) {
       setRecordingStatus("Recording unavailable in this browser.");
@@ -9251,16 +9781,7 @@ async function setRecordingEnabled(enabled) {
       await ensureMicStream();
       state.recordingEnabled = true;
       updateSliderLabels();
-      if (
-        currentSessionIsSpeech()
-        && state.speech.playing
-        && !state.sessionRecordingMode
-        && !state.compareSourceAudioPlaying
-      ) {
-        await startSpeechTurnRecording();
-      } else {
-        setRecordingStatus("Recording enabled.");
-      }
+      setRecordingStatus("Recording enabled.");
       return true;
     } catch (error) {
       state.recordingEnabled = false;
@@ -9272,16 +9793,87 @@ async function setRecordingEnabled(enabled) {
   }
 
   state.recordingEnabled = false;
-  if (currentSessionIsSpeech()) {
-    await stopSpeechTurnRecording({ persist: false });
-    clearSpeechRecordingDraft({ preserveReview: speechRecordingReviewReady() });
-  } else {
-    await stopTurnRecording({ persist: false });
-  }
+  await stopTurnRecording({ persist: false });
   releaseMicStream();
   setRecordingStatus("Recording off.");
   updateSliderLabels();
   return true;
+}
+
+async function setSpeechRecordingMode(mode) {
+  if (!currentSessionIsSpeech()) {
+    return false;
+  }
+
+  if (speechTakeFinalizing()) {
+    setRecordingStatus("Finishing your speech recording...");
+    return false;
+  }
+
+  const nextMode = normalizeSpeechRecordingMode(mode);
+  const previousMode = speechRecordingModeValue();
+  if (nextMode === previousMode) {
+    renderSpeechControls();
+    syncSpeechRecordingPreview();
+    return true;
+  }
+
+  const wasPlaying = state.speech.playing && !state.sessionRecordingMode && !state.compareSourceAudioPlaying;
+  const replacingDraft = speechRecordingDraftAvailable() || speechRecordingActive();
+  const shouldRestartTake = replacingDraft
+    || speechRecordingReviewReady()
+    || speechPlaybackComplete()
+    || state.speech.wordIndex < 0;
+
+  await stopSpeechTurnRecording({ persist: false });
+  clearSpeechRecordingDraft({ preserveReview: true });
+
+  if (nextMode === "off") {
+    state.speech.recordingMode = "off";
+    releaseMicStream();
+    setRecordingStatus("Recording off.");
+    renderSpeechControls();
+    return true;
+  }
+
+  try {
+    state.speech.recordingMode = nextMode;
+    await ensureCaptureStream({ video: nextMode === "video" });
+    if (wasPlaying) {
+      const started = await startSpeechTurnRecording({ restartTake: shouldRestartTake });
+      if (!started) {
+        throw new Error(`${speechRecordingModeLabel(nextMode)} recording failed.`);
+      }
+    } else {
+      setRecordingStatus(speechRecordingStatusText(nextMode));
+    }
+    renderSpeechControls();
+    syncSpeechRecordingPreview();
+    return true;
+  } catch (error) {
+    state.speech.recordingMode = previousMode;
+    if (previousMode === "off") {
+      releaseMicStream();
+    } else {
+      try {
+        await ensureCaptureStream({ video: previousMode === "video" });
+        if (wasPlaying) {
+          await startSpeechTurnRecording({ restartTake: shouldRestartTake });
+        }
+      } catch (_restoreError) {
+        state.speech.recordingMode = "off";
+        releaseMicStream();
+      }
+    }
+    renderSpeechControls();
+    syncSpeechRecordingPreview();
+    setRecordingStatus(error?.message || `${speechRecordingModeLabel(nextMode)} recording failed.`);
+    return false;
+  }
+}
+
+async function cycleSpeechRecordingMode() {
+  return setSpeechRecordingMode(nextSpeechRecordingMode());
 }
 
 function stopTurnRecording({ persist = true, suppressStatus = false } = {}) {
@@ -9294,8 +9886,10 @@ function stopTurnRecording({ persist = true, suppressStatus = false } = {}) {
   return new Promise((resolve) => {
     const lineIndex = state.recordingLineIndex;
     const finalize = () => {
+      const fallbackMimeType = recorder.mimeType
+        || (streamHasVideoTrack(recorder.stream) ? "video/webm" : "audio/webm");
       const blob = state.currentRecordingChunks.length
-        ? new Blob(state.currentRecordingChunks, { type: recorder.mimeType || "audio/webm" })
+        ? new Blob(state.currentRecordingChunks, { type: fallbackMimeType })
         : null;
 
       state.mediaRecorder = null;
@@ -9509,6 +10103,7 @@ async function buildSessionRecording() {
   const segments = recordedLineSegments(buffers, turnsInLineOrder);
   const merged = mergeAudioBuffers(buffers);
   return {
+    kind: "audio",
     blob: audioBufferToWavBlob(merged),
     durationSeconds: merged.duration,
     segments,
@@ -9537,9 +10132,11 @@ async function finalizeSessionRecording({ preparedResult = null } = {}) {
     }
 
     state.sessionRecordingBlob = result.blob;
+    state.sessionRecordingKind = result.kind || "audio";
     state.sessionRecordingUrl = URL.createObjectURL(state.sessionRecordingBlob);
     state.sessionRecordingSegments = result.segments;
     state.sessionRecordingPlaybackComplete = false;
+    syncSessionRecordingMediaDisplay();
     sessionRecordingSummary.textContent = sessionRecordingSummaryText(result.durationSeconds);
     updateSessionRecordingButtonState();
     saveSessionRecordingButton.disabled = false;
@@ -9548,6 +10145,7 @@ async function finalizeSessionRecording({ preparedResult = null } = {}) {
     setRecordingStatus(`${currentPracticeRecordingLabel({ capitalize: true })} is ready.`);
   } catch (error) {
     resetSessionRecordingPrompt();
+    state.sessionRecordingKind = "audio";
     state.sessionRecordingSegments = [];
     state.sessionRecordingPlaybackComplete = false;
     setRecordingStatus(error?.message || `Could not build the ${currentPracticeRecordingLabel()}.`);
@@ -9606,6 +10204,7 @@ async function refreshLibrary() {
 }
 
 function loadItemIntoPractice(item, { sessionType = "saved" } = {}) {
+  const previousSessionWasSpeech = currentSessionIsSpeech();
   closeClearNoteDialog({ restoreFocus: false });
   closeGrammarLegendDialog({ restoreFocus: false });
   stopEverything();
@@ -9615,6 +10214,10 @@ function loadItemIntoPractice(item, { sessionType = "saved" } = {}) {
   setRecordingStatus("");
   resetGrammarImportState({ invalidatePending: true });
   state.practiceSessionType = sessionType === "speech" ? "speech" : "saved";
+  if (previousSessionWasSpeech) {
+    state.speech.recordingMode = "off";
+    releaseMicStream();
+  }
   state.currentItem = item;
   state.currentIndex = 0;
   state.paused = false;
@@ -9898,7 +10501,10 @@ function pauseSessionRecordingPlayback() {
   }
 
   clearSessionPlaybackTimer();
-  state.audio.pause();
+  const playbackElement = sessionRecordingPlaybackElement();
+  if (playbackElement instanceof HTMLMediaElement) {
+    playbackElement.pause();
+  }
   setPhase(
     "Recording paused",
     currentSessionIsSpeech()
@@ -9914,23 +10520,36 @@ async function resumeSessionRecordingPlayback() {
   }
 
   stopVoicePreview();
-
-  if (
-    Number.isFinite(state.audio.duration)
-    && state.audio.duration > 0
-    && state.audio.currentTime >= state.audio.duration - 0.05
-  ) {
-    state.audio.currentTime = 0;
+  const playbackElement = sessionRecordingPlaybackElement();
+  if (!(playbackElement instanceof HTMLMediaElement)) {
+    throw new Error("Session recording unavailable.");
   }
 
-  state.audio.defaultPlaybackRate = 1;
-  state.audio.playbackRate = 1;
+  if (
+    Number.isFinite(playbackElement.duration)
+    && playbackElement.duration > 0
+    && playbackElement.currentTime >= playbackElement.duration - 0.05
+  ) {
+    playbackElement.currentTime = 0;
+  }
+
+  playbackElement.defaultPlaybackRate = 1;
+  playbackElement.playbackRate = 1;
   state.sessionRecordingPlaybackComplete = false;
-  await state.audio.play();
-  syncSessionPlaybackHighlight();
+  await playbackElement.play();
+  if (!sessionRecordingUsesVideo()) {
+    syncSessionPlaybackHighlight();
+  }
   clearSessionPlaybackTimer();
-  state.sessionPlaybackTimer = window.setInterval(syncSessionPlaybackHighlight, 80);
-  setPhase("Playing your recording", "The highlight follows your stitched session audio.");
+  if (!sessionRecordingUsesVideo()) {
+    state.sessionPlaybackTimer = window.setInterval(syncSessionPlaybackHighlight, 80);
+  }
+  setPhase(
+    "Playing your recording",
+    sessionRecordingUsesVideo()
+      ? "Watching your recorded speech take."
+      : "The highlight follows your stitched session audio.",
+  );
   setSessionRecordingPlaybackState(true);
 }
 
@@ -10006,8 +10625,15 @@ function seekSessionRecordingSegment(index) {
   }
 
   stopVoicePreview();
-  state.audio.currentTime = segment.startSeconds;
-  syncSessionPlaybackHighlight();
+  const playbackElement = sessionRecordingPlaybackElement();
+  if (!(playbackElement instanceof HTMLMediaElement)) {
+    return;
+  }
+
+  playbackElement.currentTime = segment.startSeconds;
+  if (!sessionRecordingUsesVideo()) {
+    syncSessionPlaybackHighlight();
+  }
   updateTransportControls();
 }
 
@@ -10028,13 +10654,18 @@ async function playSessionRecording() {
     stopAudioPlayback();
     state.sessionRecordingMode = true;
     state.sessionRecordingPlaybackComplete = false;
-    await prepareSessionRecordingAudio();
+    if (sessionRecordingUsesVideo()) {
+      await prepareSessionRecordingVideo();
+    } else {
+      await prepareSessionRecordingAudio();
+    }
     updateTransportMetadata();
     updateTransportControls();
     await resumeSessionRecordingPlayback();
   } catch (error) {
     clearSessionPlaybackTimer();
     clearAudioListeners();
+    clearSessionRecordingVideoListeners();
     state.sessionRecordingMode = false;
     state.sessionRecordingPlaybackComplete = false;
     state.compareSourceAudioPlaying = false;
@@ -10301,7 +10932,7 @@ async function endSpeechPractice() {
     return;
   }
 
-  if (!state.recordingEnabled || speechRecordingReviewReady()) {
+  if (!speechRecordingEnabled() || speechRecordingReviewReady()) {
     await resetSpeechWordPlayback();
     return;
   }
@@ -10501,7 +11132,9 @@ async function handlePlayPauseAction() {
     } catch (error) {
       clearSessionPlaybackTimer();
       clearAudioListeners();
+      clearSessionRecordingVideoListeners();
       state.sessionRecordingMode = false;
+      state.sessionRecordingPlaybackComplete = false;
       updateTransportMetadata();
       updateTransportControls();
       setRecordingStatus(error?.message || `Could not play the ${currentPracticeRecordingLabel()}.`);
@@ -10639,7 +11272,12 @@ if (speechAutoscrollButton instanceof HTMLButtonElement) {
 }
 if (speechRecordingToggleButton instanceof HTMLButtonElement) {
   speechRecordingToggleButton.addEventListener("click", async () => {
-    await setRecordingEnabled(!state.recordingEnabled);
+    await cycleSpeechRecordingMode();
+  });
+}
+if (speechRecordingPreviewToggleButton instanceof HTMLButtonElement) {
+  speechRecordingPreviewToggleButton.addEventListener("click", () => {
+    toggleSpeechRecordingPreviewMinimized();
   });
 }
 
@@ -11062,9 +11700,14 @@ saveSessionRecordingButton.addEventListener("click", () => {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "") || "sprechly-session";
+  const timestamp = new Date()
+    .toISOString()
+    .replace(/\.\d{3}Z$/, "Z")
+    .replace(/[:T]/g, "-")
+    .toLowerCase();
   const link = document.createElement("a");
   link.href = state.sessionRecordingUrl;
-  link.download = `${baseName}-session.wav`;
+  link.download = `${baseName}-session-${timestamp}.${sessionRecordingDownloadExtension()}`;
   document.body.append(link);
   link.click();
   link.remove();

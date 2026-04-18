@@ -2799,6 +2799,19 @@ button.button-loading::before {
   white-space: pre-line;
 }
 
+.session-recording-video {
+  width: 100%;
+  margin-top: 14px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.82);
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.session-recording-video[hidden] {
+  display: none !important;
+}
+
 .session-recording-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2813,6 +2826,65 @@ button.button-loading::before {
 .speech-control-panel {
   display: grid;
   gap: 16px;
+}
+
+.speech-recording-preview-card {
+  width: 100%;
+  margin-top: auto;
+  padding-top: 18px;
+  display: grid;
+  gap: 10px;
+  align-self: stretch;
+}
+
+.speech-recording-preview-card[hidden] {
+  display: none !important;
+}
+
+.speech-recording-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.speech-recording-preview-card .field-label {
+  margin: 0;
+}
+
+.speech-recording-preview-header button {
+  flex-shrink: 0;
+  min-width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.3rem;
+  line-height: 1;
+  display: inline-grid;
+  place-items: center;
+  box-shadow: none;
+}
+
+.speech-recording-preview-header button:hover:not(:disabled) {
+  transform: none;
+  background: transparent;
+  color: var(--text);
+}
+
+.speech-recording-preview-video {
+  width: 100%;
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.88);
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.18);
+}
+
+.speech-recording-preview-video[hidden] {
+  display: none !important;
 }
 
 .speech-control-settings {

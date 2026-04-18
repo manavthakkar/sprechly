@@ -811,11 +811,33 @@
                 <div id="sessionRecordingPanel" class="session-recording-panel hidden">
                   <p class="field-label">Session Recording</p>
                   <p id="sessionRecordingSummary" class="session-recording-summary"></p>
+                  <video
+                    id="sessionRecordingVideo"
+                    class="session-recording-video"
+                    playsinline
+                    preload="metadata"
+                    hidden
+                  ></video>
                   <div class="session-recording-actions">
                     <button id="playSessionRecordingButton">Play session recording</button>
                     <button id="saveSessionRecordingButton" class="primary">Save recording</button>
                     <button id="discardSessionRecordingButton">Discard</button>
                   </div>
+                </div>
+
+                <div id="speechRecordingPreviewCard" class="speech-recording-preview-card" hidden>
+                  <div class="speech-recording-preview-header">
+                    <p class="field-label">Video Preview</p>
+                    <button id="speechRecordingPreviewToggleButton" type="button" aria-label="Minimize video preview" title="Minimize video preview">−</button>
+                  </div>
+                  <video
+                    id="speechRecordingPreviewVideo"
+                    class="speech-recording-preview-video"
+                    autoplay
+                    muted
+                    playsinline
+                    hidden
+                  ></video>
                 </div>
               </section>
             </div>
