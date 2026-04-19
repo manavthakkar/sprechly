@@ -762,13 +762,13 @@ def normalize_secondary_voice_name(secondary_voice, primary_voice=None):
     return selected_primary
 
 
-def normalize_saved_item_lines(lines, default_voice=None):
+def normalize_saved_item_lines(lines, default_voice=None, preserve_german_format=False):
     normalized_lines = []
     for index, line in enumerate(lines or [], start=1):
         if not isinstance(line, dict):
             continue
 
-        german = clean_text(line.get("german"))
+        german = clean_multiline_text(line.get("german")) if preserve_german_format else clean_text(line.get("german"))
         normalized_line = {
             "id": coerce_non_negative_int_default(line.get("id"), index),
             "german": german,
@@ -795,8 +795,50 @@ def normalize_saved_item_lines(lines, default_voice=None):
         note_markdown = clean_multiline_text(line.get("note_markdown"))
         if note_markdown:
             normalized_line["note_markdown"] = note_markdown
+        speech_meanings = normalize_line_speech_meanings(line.get("speech_meanings"))
+        if speech_meanings:
+            normalized_line["speech_meanings"] = speech_meanings
         normalized_lines.append(normalized_line)
     return normalized_lines
+
+
+def normalize_line_speech_meanings(items):
+    if not isinstance(items, list):
+        return []
+
+    meanings = []
+    seen = set()
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        key = clean_text(item.get("key"))
+        meaning_markdown = clean_multiline_text(item.get("meaning_markdown"))
+        context = clean_text(item.get("context"))
+        if not key or not meaning_markdown or not context:
+            continue
+        dedupe_key = key.casefold()
+        if dedupe_key in seen:
+            continue
+        seen.add(dedupe_key)
+        token_index = clean_text(item.get("token_index"))
+        word = clean_text(item.get("word"))
+        surface_word = clean_text(item.get("surface_word")) or word
+        lemma = normalize_vocab_lemma(item.get("lemma")) or lemma_from_meaning_markdown(meaning_markdown)
+        meanings.append(
+            {
+                "key": key,
+                "token_index": token_index,
+                "word": word,
+                "surface_word": surface_word,
+                "context": context,
+                "lemma": lemma,
+                "meaning_markdown": meaning_markdown,
+                "updated_at": clean_response_copy(item.get("updated_at")) or utc_now_iso(),
+            }
+        )
+
+    meanings.sort(key=lambda item: (item.get("updated_at") or "", item.get("key") or ""), reverse=True)
+    return meanings
 
 
 def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
@@ -819,7 +861,7 @@ def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
         for line in lines:
             if not isinstance(line, dict):
                 continue
-            german = clean_text(line.get("german"))
+            german = clean_multiline_text(line.get("german")) if source_type == "speech" else clean_text(line.get("german"))
             if not german:
                 continue
             speaker_name = clean_text(line.get("speaker_name"))
@@ -828,6 +870,12 @@ def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
             else:
                 fallback_lines.append(german)
         content = "\n".join(fallback_lines)
+    normalized_lines = normalize_saved_item_lines(
+        lines,
+        default_voice=primary_voice,
+        preserve_german_format=source_type == "speech",
+    )
+    has_audio = any(clean_text(line.get("audio_url")) for line in normalized_lines)
 
     return {
         "slug": slug,
@@ -860,9 +908,10 @@ def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
         "updated_at": updated_at,
         "last_practiced_at": clean_text(raw.get("last_practiced_at")),
         "practice_count": coerce_non_negative_int_default(raw.get("practice_count"), 0),
-        "line_count": coerce_non_negative_int_default(raw.get("line_count"), len(lines) if lines else 0),
+        "line_count": coerce_non_negative_int_default(raw.get("line_count"), len(normalized_lines)),
+        "has_audio": has_audio,
         "content": content,
-        "lines": normalize_saved_item_lines(lines, default_voice=primary_voice),
+        "lines": normalized_lines,
     }
 
 
@@ -3574,6 +3623,34 @@ def create_item_from_text(
         )
 
 
+def create_speech_text_item(title, text, tags=None, source=None):
+    script = clean_multiline_text(text)
+    if not clean_text(title):
+        raise ValueError("Add a title first.")
+    if not script:
+        raise ValueError("Paste German text first.")
+
+    resolved_title, _slug = allocate_saved_item_identity(clean_text(title))
+    lines = [
+        {
+            "id": 1,
+            "german": script,
+            "english": "",
+            "audio_url": "",
+            "voice": "",
+        }
+    ]
+    return save_practice_item(
+        resolved_title,
+        lines,
+        "speech",
+        voice=DEFAULT_VOICE_NAME,
+        tags=tags,
+        content=script,
+        source=source,
+    )
+
+
 def load_saved_item(slug):
     candidate = clean_text(slug)
     if not candidate:
@@ -3628,6 +3705,7 @@ def list_saved_items():
                 "source_type": payload.get("source_type") or "manual",
                 "source": clean_text(payload.get("source")),
                 "tags": canonicalize_library_tags(payload.get("tags"), catalog=catalog),
+                "has_audio": coerce_bool_default(payload.get("has_audio"), False),
                 "favorite": coerce_bool_default(payload.get("favorite"), False),
                 "created_at": payload.get("created_at") or "",
                 "last_practiced_at": payload.get("last_practiced_at") or "",
@@ -3708,7 +3786,172 @@ def update_saved_item_line_note(slug, line_id, note_markdown):
     return write_saved_item(item)
 
 
-def update_saved_item_annotations_from_import(slug, annotation_text):
+def speech_meaning_storage_key(line_id, token_index, surface_word, context):
+    return json.dumps(
+        [
+            coerce_non_negative_int_default(line_id, 0),
+            clean_text(token_index),
+            clean_text(surface_word),
+            clean_text(context),
+        ],
+        ensure_ascii=False,
+    )
+
+
+def update_saved_item_speech_meaning(
+    slug,
+    line_id,
+    key="",
+    token_index="",
+    word="",
+    surface_word="",
+    context="",
+    lemma="",
+    meaning_markdown="",
+):
+    candidate = clean_text(slug)
+    if not candidate:
+        raise RuntimeError("Saved practice slug is required.")
+
+    path = saved_item_path(candidate)
+    if not path.exists():
+        raise RuntimeError("Saved practice not found.")
+
+    try:
+        resolved_line_id = int(line_id)
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("Saved practice line is invalid.") from exc
+    if resolved_line_id < 0:
+        raise RuntimeError("Saved practice line is invalid.")
+
+    normalized_context = clean_text(context)
+    normalized_surface_word = clean_text(surface_word) or clean_text(word)
+    normalized_key = clean_text(key) or speech_meaning_storage_key(
+        resolved_line_id,
+        token_index,
+        normalized_surface_word,
+        normalized_context,
+    )
+    if not normalized_key:
+        raise RuntimeError("Speech meaning key is required.")
+
+    item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
+    target_line = None
+    for line in item.get("lines", []):
+        if coerce_non_negative_int_default(line.get("id"), 0) == resolved_line_id:
+            target_line = line
+            break
+
+    if target_line is None:
+        raise RuntimeError("Saved practice line not found.")
+
+    meanings = [
+        meaning
+        for meaning in normalize_line_speech_meanings(target_line.get("speech_meanings"))
+        if clean_text(meaning.get("key")).casefold() != normalized_key.casefold()
+    ]
+
+    cleaned_meaning = clean_multiline_text(meaning_markdown)
+    if cleaned_meaning:
+        meanings.insert(
+            0,
+            {
+                "key": normalized_key,
+                "token_index": clean_text(token_index),
+                "word": clean_text(word),
+                "surface_word": normalized_surface_word,
+                "context": normalized_context,
+                "lemma": normalize_vocab_lemma(lemma) or lemma_from_meaning_markdown(cleaned_meaning),
+                "meaning_markdown": cleaned_meaning,
+                "updated_at": utc_now_iso(),
+            },
+        )
+
+    if meanings:
+        target_line["speech_meanings"] = meanings
+    else:
+        target_line.pop("speech_meanings", None)
+
+    item["updated_at"] = utc_now_iso()
+    return write_saved_item(item)
+
+
+def speech_script_from_saved_item(item):
+    content = clean_multiline_text(item.get("content"))
+    source_type = clean_text(item.get("source_type")).casefold()
+    if source_type == "speech" and content:
+        return content
+
+    script_lines = []
+    for line in item.get("lines", []):
+        if not isinstance(line, dict):
+            continue
+        german = clean_multiline_text(line.get("german")) if source_type == "speech" else clean_text(line.get("german"))
+        if german:
+            script_lines.append(german)
+    return "\n".join(script_lines) or content
+
+
+def speech_annotation_batch_items(item):
+    script = speech_script_from_saved_item(item)
+    tokens = tokenize_grammar_line(script)
+    if not script or not tokens:
+        return []
+    return [
+        {
+            "id": 1,
+            "german": script,
+            "tokens": tokens,
+        }
+    ]
+
+
+def split_speech_annotation_by_source_line(lines, speech_annotation):
+    source_items = annotation_batch_items(lines)
+    if not source_items:
+        raise RuntimeError("Saved practice has no lines to annotate.")
+
+    speech_tokens = list(speech_annotation.get("tokens") or [])
+    source_tokens = []
+    for item in source_items:
+        source_tokens.extend(item["tokens"])
+    if source_tokens != speech_tokens:
+        raise RuntimeError("Speech grammar annotations could not be mapped to saved lines.")
+
+    highlights_by_line_id = {item["id"]: [] for item in source_items}
+    ranges = []
+    token_offset = 0
+    for item in source_items:
+        token_count = len(item["tokens"])
+        ranges.append((item, token_offset, token_offset + token_count))
+        token_offset += token_count
+
+    for highlight in speech_annotation.get("highlights", []):
+        try:
+            token_index = int(highlight.get("token_index"))
+        except (TypeError, ValueError):
+            continue
+        for item, start, end in ranges:
+            if start <= token_index < end:
+                localized = dict(highlight)
+                localized["token_index"] = token_index - start
+                highlights_by_line_id[item["id"]].append(localized)
+                break
+
+    annotations_by_id = {}
+    for item in source_items:
+        annotations_by_id[item["id"]] = resolved_line_annotations(
+            {
+                "tokens": item["tokens"],
+                "highlights": highlights_by_line_id[item["id"]],
+            },
+            item["german"],
+            preserve_empty=True,
+        )
+    return annotations_by_id
+
+
+def update_saved_item_annotations_from_import(slug, annotation_text, speech_mode=False):
     candidate = clean_text(slug)
     if not candidate:
         raise RuntimeError("Saved practice slug is required.")
@@ -3719,15 +3962,21 @@ def update_saved_item_annotations_from_import(slug, annotation_text):
 
     payload = parse_annotation_import_payload(annotation_text)
     item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
-    batch_items = annotation_batch_items(item.get("lines"))
+    batch_items = speech_annotation_batch_items(item) if speech_mode else annotation_batch_items(item.get("lines"))
     if not batch_items:
         raise RuntimeError("Saved practice has no lines to annotate.")
 
     ordered_annotations = normalized_annotation_payload(payload, batch_items)
-    annotations_by_id = {
-        batch_item["id"]: annotation
-        for batch_item, annotation in zip(batch_items, ordered_annotations)
-    }
+    if speech_mode:
+        annotations_by_id = split_speech_annotation_by_source_line(
+            item.get("lines"),
+            ordered_annotations[0],
+        )
+    else:
+        annotations_by_id = {
+            batch_item["id"]: annotation
+            for batch_item, annotation in zip(batch_items, ordered_annotations)
+        }
 
     for line in item.get("lines", []):
         line_id = coerce_non_negative_int_default(line.get("id"), 0)
@@ -3788,6 +4037,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/library/from-text":
             self.handle_text_create_request()
             return
+        if self.path == "/api/library/speech-text":
+            self.handle_speech_text_create_request()
+            return
         if self.path == "/api/library/load":
             self.handle_library_load_request()
             return
@@ -3796,6 +4048,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return
         if self.path == "/api/library/line-note":
             self.handle_library_line_note_request()
+            return
+        if self.path == "/api/library/speech-meaning":
+            self.handle_library_speech_meaning_request()
             return
         if self.path == "/api/library/annotations/import":
             self.handle_library_annotation_import_request()
@@ -3972,6 +4227,36 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
         self.respond_json(HTTPStatus.OK, item)
 
+    def handle_speech_text_create_request(self):
+        payload, parse_error = self.read_json_body()
+        if parse_error:
+            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+            return
+
+        try:
+            item = create_speech_text_item(
+                title=str(payload.get("title") or ""),
+                text=str(payload.get("text") or ""),
+                source=payload.get("source") if "source" in payload else None,
+                tags=merge_library_tags(
+                    tags=payload.get("tags"),
+                    topics=payload.get("topics"),
+                    format_label=payload.get("format_label"),
+                    format_key=payload.get("format_key"),
+                    legacy_type=payload.get("type"),
+                ) if any(
+                    key in payload for key in ("tags", "topics", "format_label", "format_key", "type")
+                ) else None,
+            )
+        except ValueError as exc:
+            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        except RuntimeError as exc:
+            self.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            return
+
+        self.respond_json(HTTPStatus.OK, item)
+
     def handle_library_load_request(self):
         payload, parse_error = self.read_json_body()
         if parse_error:
@@ -4031,6 +4316,30 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
         self.respond_json(HTTPStatus.OK, item)
 
+    def handle_library_speech_meaning_request(self):
+        payload, parse_error = self.read_json_body()
+        if parse_error:
+            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+            return
+
+        try:
+            item = update_saved_item_speech_meaning(
+                slug=str(payload.get("slug") or ""),
+                line_id=payload.get("line_id"),
+                key=str(payload.get("key") or ""),
+                token_index=str(payload.get("token_index") or ""),
+                word=str(payload.get("word") or ""),
+                surface_word=str(payload.get("surface_word") or ""),
+                context=str(payload.get("context") or ""),
+                lemma=str(payload.get("lemma") or ""),
+                meaning_markdown=str(payload.get("meaning_markdown") or ""),
+            )
+        except RuntimeError as exc:
+            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        self.respond_json(HTTPStatus.OK, item)
+
     def handle_library_annotation_import_request(self):
         payload, parse_error = self.read_json_body()
         if parse_error:
@@ -4041,6 +4350,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             item = update_saved_item_annotations_from_import(
                 slug=str(payload.get("slug") or ""),
                 annotation_text=payload.get("annotation_text"),
+                speech_mode=coerce_bool_default(payload.get("speech_mode"), False),
             )
         except RuntimeError as exc:
             self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

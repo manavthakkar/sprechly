@@ -36,6 +36,13 @@ const showCreateTextButton = document.querySelector("#showCreateTextButton");
 const showSpeechModeButton = document.querySelector("#showSpeechModeButton");
 const showLibraryButton = document.querySelector("#showLibraryButton");
 const showLibraryFromSpeechButton = document.querySelector("#showLibraryFromSpeechButton");
+const speechTitleInput = document.querySelector("#speechTitleInput");
+const speechSourceInput = document.querySelector("#speechSourceInput");
+const speechTagsList = document.querySelector("#speechTagsList");
+const speechTagSuggestionSelect = document.querySelector("#speechTagSuggestionSelect");
+const speechAddSuggestedTagButton = document.querySelector("#speechAddSuggestedTagButton");
+const speechTagsInput = document.querySelector("#speechTagsInput");
+const speechAddTagButton = document.querySelector("#speechAddTagButton");
 const speechTextInput = document.querySelector("#speechTextInput");
 const startSpeechButton = document.querySelector("#startSpeechButton");
 const speechStatus = document.querySelector("#speechStatus");
@@ -68,7 +75,12 @@ const savedPreviewAddTagButton = document.querySelector("#savedPreviewAddTagButt
 const backSavedPreviewButton = document.querySelector("#backSavedPreviewButton");
 const saveSavedPreviewButton = document.querySelector("#saveSavedPreviewButton");
 const loadSavedButton = document.querySelector("#loadSavedButton");
+const openSavedSpeechButton = document.querySelector("#openSavedSpeechButton");
 const deleteSavedButton = document.querySelector("#deleteSavedButton");
+const createChoiceDialog = document.querySelector("#createChoiceDialog");
+const chooseAudioTextButton = document.querySelector("#chooseAudioTextButton");
+const chooseSpeechTextButton = document.querySelector("#chooseSpeechTextButton");
+const cancelCreateChoiceButton = document.querySelector("#cancelCreateChoiceButton");
 const deleteSavedDialog = document.querySelector("#deleteSavedDialog");
 const deleteSavedDialogTitle = document.querySelector("#deleteSavedDialogTitle");
 const deleteSavedDialogText = document.querySelector("#deleteSavedDialogText");
@@ -221,7 +233,7 @@ const PREVIEW_LINES_BUTTON_LOADING_LABEL = "Previewing";
 const GENERATE_BUTTON_LABEL = saveTextButton.textContent.trim() || "Generate";
 const GENERATE_BUTTON_LOADING_LABEL = "Generating";
 const START_SPEECH_BUTTON_LABEL = startSpeechButton?.textContent.trim() || "Start Speech";
-const START_SPEECH_BUTTON_LOADING_LABEL = "Starting";
+const START_SPEECH_BUTTON_LOADING_LABEL = "Saving";
 const EMPTY_PRACTICE_SENTENCE = "Select a text from the library or create a new one";
 const EMPTY_PRACTICE_TRANSLATION = "English translation will appear here";
 const EMPTY_PRACTICE_TRANSCRIPT = "Text script will appear here";
@@ -263,6 +275,7 @@ let practiceLayoutFrame = null;
 let savedLibraryLayoutFrame = null;
 let createPreviewDebounceTimer = null;
 let vocabSearchDebounceTimer = null;
+const speechMeaningPersistTimers = new Map();
 
 function currentCalendarYear() {
   return new Date().getFullYear();
@@ -430,6 +443,7 @@ const state = {
   setupView: "library",
   practiceSessionType: "saved",
   createTags: [],
+  speechTags: [],
   defaultVoice: voiceSelect.value,
   defaultSecondaryVoice: secondaryVoiceSelect?.value || "",
   defaultVoicePrompt: promptInput.value.trim(),
@@ -454,6 +468,10 @@ const state = {
     sort: "recent",
     selectedSlug: "",
     disabled: false,
+  },
+  createChoiceDialog: {
+    open: false,
+    returnFocus: null,
   },
   deleteDialog: {
     open: false,
@@ -904,6 +922,10 @@ function supportsDialogElement(dialog) {
   return typeof HTMLDialogElement !== "undefined" && dialog instanceof HTMLDialogElement;
 }
 
+function supportsCreateChoiceDialogElement() {
+  return supportsDialogElement(createChoiceDialog);
+}
+
 function supportsDeleteDialogElement() {
   return supportsDialogElement(deleteSavedDialog);
 }
@@ -1142,7 +1164,7 @@ function syncSetupViewButtons() {
   const previewEditLocked = state.setupView === "library"
     && (state.savedPreviewEdit.editing || state.savedPreviewEdit.saving);
   if (showCreateTextButton instanceof HTMLButtonElement) {
-    showCreateTextButton.disabled = state.creatingText || previewEditLocked;
+    showCreateTextButton.disabled = state.creatingText || previewEditLocked || state.speech.loading;
   }
   if (showSpeechModeButton instanceof HTMLButtonElement) {
     showSpeechModeButton.disabled = previewEditLocked || state.speech.loading;
@@ -1200,12 +1222,80 @@ function setSetupView(nextView, { focus = false } = {}) {
     }
 
     if (normalizedView === "speech") {
-      speechTextInput?.focus();
+      speechTitleInput?.focus();
       return;
     }
 
     savedSearchInput.focus();
   });
+}
+
+function focusCreateChoiceDialogPrimaryAction() {
+  window.requestAnimationFrame(() => {
+    if (
+      chooseAudioTextButton instanceof HTMLButtonElement
+      && !chooseAudioTextButton.disabled
+    ) {
+      chooseAudioTextButton.focus();
+    }
+  });
+}
+
+function closeCreateChoiceDialog({ restoreFocus = true } = {}) {
+  const returnFocusTarget = restoreFocus ? state.createChoiceDialog.returnFocus : null;
+  state.createChoiceDialog.open = false;
+  state.createChoiceDialog.returnFocus = null;
+
+  if (supportsCreateChoiceDialogElement() && createChoiceDialog.open) {
+    createChoiceDialog.close();
+  }
+
+  if (!(returnFocusTarget instanceof HTMLElement)) {
+    return;
+  }
+
+  window.requestAnimationFrame(() => {
+    if (!document.contains(returnFocusTarget) || returnFocusTarget.hidden) {
+      return;
+    }
+    if ("disabled" in returnFocusTarget && returnFocusTarget.disabled) {
+      return;
+    }
+    returnFocusTarget.focus();
+  });
+}
+
+function openCreateChoiceDialog() {
+  if (state.creatingText || state.speech.loading || state.savedPreviewEdit.editing || state.savedPreviewEdit.saving) {
+    return;
+  }
+
+  state.createChoiceDialog.open = true;
+  state.createChoiceDialog.returnFocus = showCreateTextButton instanceof HTMLButtonElement
+    ? showCreateTextButton
+    : null;
+
+  if (!supportsCreateChoiceDialogElement()) {
+    const speechOnly = window.confirm(
+      "Create a text-only speech script? Press Cancel for Audio + Text.",
+    );
+    closeCreateChoiceDialog({ restoreFocus: false });
+    setSetupView(speechOnly ? "speech" : "create", { focus: true });
+    return;
+  }
+
+  if (!createChoiceDialog.open) {
+    createChoiceDialog.showModal();
+    focusCreateChoiceDialogPrimaryAction();
+    return;
+  }
+
+  focusCreateChoiceDialogPrimaryAction();
+}
+
+function chooseCreateType(setupView) {
+  closeCreateChoiceDialog({ restoreFocus: false });
+  setSetupView(setupView, { focus: true });
 }
 
 function updateSavedLibraryLayoutHeight() {
@@ -1548,7 +1638,14 @@ function setStartSpeechButtonLoading(loading) {
 function syncSpeechComposer() {
   const loading = state.speech.loading;
   const hasText = Boolean(state.speech.text.trim());
+  const hasTitle = Boolean(speechTitleInput?.value?.trim());
 
+  if (speechTitleInput instanceof HTMLInputElement) {
+    speechTitleInput.disabled = loading;
+  }
+  if (speechSourceInput instanceof HTMLInputElement) {
+    speechSourceInput.disabled = loading;
+  }
   if (speechTextInput instanceof HTMLTextAreaElement && speechTextInput.value !== state.speech.text) {
     speechTextInput.value = state.speech.text;
   }
@@ -1562,8 +1659,25 @@ function syncSpeechComposer() {
 
   setStartSpeechButtonLoading(loading);
   if (startSpeechButton instanceof HTMLButtonElement) {
-    startSpeechButton.disabled = loading || !hasText;
+    startSpeechButton.disabled = loading || !hasTitle || !hasText;
   }
+  renderTagEditor("speech");
+}
+
+function resetSpeechTextComposer() {
+  if (speechTitleInput instanceof HTMLInputElement) {
+    speechTitleInput.value = "";
+  }
+  if (speechSourceInput instanceof HTMLInputElement) {
+    speechSourceInput.value = "";
+  }
+  if (speechTagsInput instanceof HTMLInputElement) {
+    speechTagsInput.value = "";
+  }
+  state.speech.text = "";
+  setSpeechTags([]);
+  setSpeechStatus("");
+  syncSpeechComposer();
 }
 
 function resetSpeechPlaybackState({ resetSpeed = false } = {}) {
@@ -2304,6 +2418,153 @@ function buildSpeechPracticeItem(text) {
   };
 }
 
+function speechScriptFromSavedItem(item) {
+  const content = normalizeSpeechScriptText(item?.content || "").trim();
+  const sourceType = String(item?.source_type || "").trim().toLocaleLowerCase();
+  if (sourceType === "speech" && content) {
+    return content;
+  }
+  if (!Array.isArray(item?.lines)) {
+    return content;
+  }
+  const scriptFromLines = item.lines
+    .map((line) => normalizeSpeechScriptText(line?.german || "").trim())
+    .filter(Boolean)
+    .join("\n");
+  return scriptFromLines || content;
+}
+
+function flattenedSpeechMeaningsForSavedItem(item) {
+  if (!Array.isArray(item?.lines)) {
+    return [];
+  }
+
+  const meanings = [];
+  const seen = new Set();
+  for (const line of item.lines) {
+    for (const meaning of normalizePracticeLineSpeechMeanings(line?.speech_meanings)) {
+      const key = String(meaning.key || "").trim();
+      if (!key || seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      meanings.push(meaning);
+    }
+  }
+  return meanings;
+}
+
+function speechSourceLinesForSavedItem(item) {
+  if (!Array.isArray(item?.lines)) {
+    return [];
+  }
+  return item.lines
+    .map((line) => ({
+      id: Math.max(0, Number(line?.id) || 0),
+      german: normalizeSpeechScriptText(line?.german || "").trim(),
+      speech_meanings: normalizePracticeLineSpeechMeanings(line?.speech_meanings),
+    }))
+    .filter((line) => line.id && line.german);
+}
+
+function speechSourceLinesFromPracticeItem(item) {
+  const speechLine = Array.isArray(item?.lines) ? item.lines[0] : null;
+  if (!Array.isArray(speechLine?.speech_source_lines)) {
+    return [];
+  }
+
+  return speechLine.speech_source_lines
+    .map((line) => ({
+      id: Math.max(0, Number(line?.id) || 0),
+      german: normalizeSpeechScriptText(line?.german || "").trim(),
+      speech_meanings: normalizePracticeLineSpeechMeanings(line?.speech_meanings),
+    }))
+    .filter((line) => line.id && line.german);
+}
+
+function speechAnnotationsForSavedItem(item, script) {
+  const lines = Array.isArray(item?.lines) ? item.lines : [];
+  const scriptTokens = tokenizePracticeGerman(script).tokens;
+  if (!lines.length || !scriptTokens.length) {
+    return null;
+  }
+
+  const highlights = [];
+  let sawStoredAnnotations = false;
+  let tokenOffset = 0;
+
+  for (const line of lines) {
+    const german = normalizeSpeechScriptText(line?.german || "").trim();
+    if (!german) {
+      continue;
+    }
+
+    const lineTokens = tokenizePracticeGerman(german).tokens;
+    if (!lineTokens.length) {
+      continue;
+    }
+
+    for (let index = 0; index < lineTokens.length; index += 1) {
+      if (scriptTokens[tokenOffset + index] !== lineTokens[index]) {
+        return null;
+      }
+    }
+
+    if (lineHasStoredGrammarAnnotations(line)) {
+      sawStoredAnnotations = true;
+      for (const highlight of line.annotations.highlights || []) {
+        highlights.push({
+          ...highlight,
+          token_index: Number(highlight.token_index) + tokenOffset,
+        });
+      }
+    }
+
+    tokenOffset += lineTokens.length;
+  }
+
+  if (tokenOffset !== scriptTokens.length || !sawStoredAnnotations) {
+    return null;
+  }
+
+  return {
+    tokens: scriptTokens,
+    highlights,
+  };
+}
+
+function speechPracticeItemFromSavedItem(item) {
+  const existingSourceLines = speechSourceLinesFromPracticeItem(item);
+  const normalized = normalizeSavedPreviewItem(item);
+  const script = speechScriptFromSavedItem(normalized);
+  const speechMeanings = flattenedSpeechMeaningsForSavedItem(normalized);
+  const speechAnnotations = speechAnnotationsForSavedItem(normalized, script);
+  const speechLine = {
+    id: 1,
+    german: script,
+    english: "",
+    audio_url: "",
+    voice: "",
+    speech_source_lines: existingSourceLines.length
+      ? existingSourceLines
+      : speechSourceLinesForSavedItem(normalized),
+  };
+  if (speechMeanings.length) {
+    speechLine.speech_meanings = speechMeanings;
+  }
+  if (speechAnnotations) {
+    speechLine.annotations = speechAnnotations;
+  }
+
+  return {
+    ...normalized,
+    source_type: normalized.source_type || "speech",
+    content: script,
+    line_count: script ? 1 : 0,
+    lines: script ? [speechLine] : [],
+  };
+}
+
 function tokenizePracticeGerman(text) {
   const value = String(text || "");
   const segments = [];
@@ -2482,6 +2743,50 @@ function normalizePracticeLineNote(value) {
     .trim();
 }
 
+function normalizePracticeLineSpeechMeanings(items) {
+  if (!Array.isArray(items)) {
+    return [];
+  }
+
+  const meanings = [];
+  const seen = new Set();
+  for (const item of items) {
+    if (!item || typeof item !== "object") {
+      continue;
+    }
+    const key = String(item.key || "").trim();
+    const meaningMarkdown = normalizePracticeLineNote(item.meaning_markdown);
+    const context = String(item.context || "").trim();
+    if (!key || !meaningMarkdown || !context) {
+      continue;
+    }
+    const dedupeKey = key.toLocaleLowerCase();
+    if (seen.has(dedupeKey)) {
+      continue;
+    }
+    seen.add(dedupeKey);
+    meanings.push({
+      key,
+      token_index: normalizeSpeechMeaningTokenIndex(item.token_index),
+      word: String(item.word || "").trim(),
+      surface_word: String(item.surface_word || item.word || "").trim(),
+      context,
+      lemma: normalizeVocabLemma(item.lemma) || lemmaFromMeaningMarkdown(meaningMarkdown),
+      meaning_markdown: meaningMarkdown,
+      updated_at: String(item.updated_at || "").trim(),
+    });
+  }
+
+  meanings.sort((left, right) => {
+    const updatedComparison = right.updated_at.localeCompare(left.updated_at);
+    if (updatedComparison !== 0) {
+      return updatedComparison;
+    }
+    return right.key.localeCompare(left.key);
+  });
+  return meanings;
+}
+
 function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
   if (!line || typeof line !== "object" || Array.isArray(line)) {
     return null;
@@ -2518,6 +2823,10 @@ function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
   const noteMarkdown = normalizePracticeLineNote(line.note_markdown);
   if (noteMarkdown) {
     normalizedLine.note_markdown = noteMarkdown;
+  }
+  const speechMeanings = normalizePracticeLineSpeechMeanings(line.speech_meanings);
+  if (speechMeanings.length) {
+    normalizedLine.speech_meanings = speechMeanings;
   }
 
   return normalizedLine;
@@ -3115,6 +3424,20 @@ function tagEditorConfig(kind) {
     };
   }
 
+  if (kind === "speech") {
+    return {
+      tags: state.speechTags,
+      setTags: setSpeechTags,
+      list: speechTagsList,
+      select: speechTagSuggestionSelect,
+      addSuggestedButton: speechAddSuggestedTagButton,
+      input: speechTagsInput,
+      addButton: speechAddTagButton,
+      removeAction: "remove-speech-tag",
+      disabled: state.speech.loading,
+    };
+  }
+
   if (kind === "saved-preview") {
     return {
       tags: state.savedPreviewEdit.tags,
@@ -3168,6 +3491,12 @@ function renderSavedTagFilter(editorDisabled = false) {
 function setCreateTags(tags) {
   state.createTags = canonicalizeLibraryTags(tags);
   renderCreateTagsEditor();
+}
+
+function setSpeechTags(tags) {
+  state.speechTags = canonicalizeLibraryTags(tags);
+  renderTagEditor("speech");
+  syncSpeechComposer();
 }
 
 function setSavedPreviewEditTags(tags) {
@@ -3237,6 +3566,9 @@ function normalizeSavedLibraryItem(item, { catalog = null } = {}) {
   ]);
   const defaultVoice = String(item?.voice || "").trim();
   const lines = normalizePracticeLines(item?.lines, defaultVoice);
+  const hasAudio = Object.prototype.hasOwnProperty.call(item || {}, "has_audio")
+    ? Boolean(item?.has_audio)
+    : lines.some((line) => Boolean(String(line.audio_url || "").trim()));
   return {
     slug: String(item?.slug || "").trim(),
     title: String(item?.title || "").trim() || "Untitled text",
@@ -3245,6 +3577,7 @@ function normalizeSavedLibraryItem(item, { catalog = null } = {}) {
     source_type: String(item?.source_type || "").trim() || "manual",
     source: normalizeSourceText(item?.source),
     tags: catalog ? canonicalizeLibraryTags(rawTags, { catalog }) : rawTags,
+    has_audio: hasAudio,
     favorite: Boolean(item?.favorite),
     created_at: String(item?.created_at || "").trim(),
     last_practiced_at: String(item?.last_practiced_at || "").trim(),
@@ -3289,6 +3622,13 @@ function savedItemAudioUrls(item) {
     audioUrls.push(audioUrl);
   }
   return audioUrls;
+}
+
+function savedItemHasAudio(item) {
+  if (Object.prototype.hasOwnProperty.call(item || {}, "has_audio")) {
+    return Boolean(item?.has_audio);
+  }
+  return savedItemAudioUrls(item).length > 0;
 }
 
 function currentSavedLibrarySelection() {
@@ -3580,6 +3920,12 @@ function libraryQueryMatches(item, query) {
 function filteredSavedLibraryItems() {
   const query = state.savedLibrary.query.trim().toLowerCase();
   const items = state.savedLibrary.items.filter((item) => {
+    if (state.savedLibrary.sort === "with-audio" && !savedItemHasAudio(item)) {
+      return false;
+    }
+    if (state.savedLibrary.sort === "without-audio" && savedItemHasAudio(item)) {
+      return false;
+    }
     if (state.savedLibrary.tag) {
       const itemTagKeys = new Set(item.tags.map(libraryTagKey));
       if (!itemTagKeys.has(libraryTagKey(state.savedLibrary.tag))) {
@@ -3591,9 +3937,12 @@ function filteredSavedLibraryItems() {
 
   const sorted = [...items];
   const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+  const sortMode = ["with-audio", "without-audio"].includes(state.savedLibrary.sort)
+    ? "recent"
+    : state.savedLibrary.sort;
 
   sorted.sort((left, right) => {
-    if (state.savedLibrary.sort === "favorites") {
+    if (sortMode === "favorites") {
       const favoriteDelta = Number(Boolean(right.favorite)) - Number(Boolean(left.favorite));
       if (favoriteDelta !== 0) {
         return favoriteDelta;
@@ -3604,17 +3953,17 @@ function filteredSavedLibraryItems() {
       }
       return collator.compare(left.title, right.title);
     }
-    if (state.savedLibrary.sort === "title") {
+    if (sortMode === "title") {
       return collator.compare(left.title, right.title);
     }
-    if (state.savedLibrary.sort === "practiced") {
+    if (sortMode === "practiced") {
       const practiceDelta = (right.practice_count || 0) - (left.practice_count || 0);
       if (practiceDelta !== 0) {
         return practiceDelta;
       }
       return collator.compare(left.title, right.title);
     }
-    if (state.savedLibrary.sort === "recent") {
+    if (sortMode === "recent") {
       const leftPracticedAt = Date.parse(left.last_practiced_at || "");
       const rightPracticedAt = Date.parse(right.last_practiced_at || "");
       const leftHasPracticeTimestamp = Number.isFinite(leftPracticedAt);
@@ -3628,21 +3977,21 @@ function filteredSavedLibraryItems() {
       }
       return collator.compare(left.title, right.title);
     }
-    if (state.savedLibrary.sort === "newest") {
+    if (sortMode === "newest") {
       const createdDelta = Date.parse(right.created_at || "") - Date.parse(left.created_at || "");
       if (Number.isFinite(createdDelta) && createdDelta !== 0) {
         return createdDelta;
       }
       return collator.compare(left.title, right.title);
     }
-    if (state.savedLibrary.sort === "shortest") {
+    if (sortMode === "shortest") {
       const lineDelta = (left.line_count || 0) - (right.line_count || 0);
       if (lineDelta !== 0) {
         return lineDelta;
       }
       return collator.compare(left.title, right.title);
     }
-    if (state.savedLibrary.sort === "longest") {
+    if (sortMode === "longest") {
       const lineDelta = (right.line_count || 0) - (left.line_count || 0);
       if (lineDelta !== 0) {
         return lineDelta;
@@ -3732,11 +4081,32 @@ function renderSavedLibraryList() {
     title.className = "saved-library-title";
     title.textContent = item.title;
 
+    const hasAudio = savedItemHasAudio(item);
     const lineCount = document.createElement("span");
     lineCount.className = "saved-library-count";
     lineCount.textContent = `${item.line_count || (item.lines?.length || 0)} lines`;
 
-    titleGroup.append(title, lineCount);
+    const mediaBadge = document.createElement("span");
+    mediaBadge.className = `saved-library-media-badge${hasAudio ? " has-audio" : " speech-only"}`;
+    mediaBadge.title = hasAudio ? "Text with audio" : "Speech text without audio";
+    mediaBadge.setAttribute("aria-label", mediaBadge.title);
+    mediaBadge.innerHTML = hasAudio
+      ? `
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 9.5v5h3.3l4.2 3.3c.55.43 1.35.04 1.35-.67V6.87c0-.71-.8-1.1-1.35-.67L8.3 9.5H5z" fill="currentColor"></path>
+          <path d="M16.2 8.3a5 5 0 0 1 0 7.4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
+        </svg>
+      `
+      : `
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 5.5h12M6 9.5h12M6 13.5h9M6 17.5h7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
+        </svg>
+      `;
+
+    titleGroup.append(title);
+    if (hasAudio) {
+      titleGroup.append(lineCount);
+    }
 
     const favoriteButton = document.createElement("button");
     favoriteButton.type = "button";
@@ -3749,7 +4119,11 @@ function renderSavedLibraryList() {
     favoriteButton.textContent = item.favorite ? "★" : "☆";
     favoriteButton.disabled = state.savedPreviewEdit.editing || state.savedPreviewEdit.saving;
 
-    head.append(titleGroup, favoriteButton);
+    const headSide = document.createElement("div");
+    headSide.className = "saved-library-head-side";
+    headSide.append(favoriteButton);
+
+    head.append(titleGroup, headSide);
     card.append(head);
 
     const chips = document.createElement("div");
@@ -3780,7 +4154,11 @@ function renderSavedLibraryList() {
       metaParts.push("Not practiced yet");
     }
     meta.textContent = metaParts.join(" • ");
-    card.append(meta);
+
+    const footer = document.createElement("div");
+    footer.className = "saved-library-footer";
+    footer.append(meta, mediaBadge);
+    card.append(footer);
 
     savedLibraryList.append(card);
   }
@@ -3804,7 +4182,18 @@ function renderSavedPreview() {
   if (savedPreviewActions instanceof HTMLElement) {
     savedPreviewActions.hidden = editing;
   }
-  loadSavedButton.disabled = previewDisabled;
+  const activeItemHasAudio = activeItem ? savedItemHasAudio(activeItem) : false;
+  loadSavedButton.disabled = previewDisabled || !activeItemHasAudio;
+  loadSavedButton.title = activeItem && !activeItemHasAudio
+    ? "No audio available for this text"
+    : "Open in practice";
+  loadSavedButton.setAttribute("aria-label", loadSavedButton.title);
+  if (openSavedSpeechButton instanceof HTMLButtonElement) {
+    openSavedSpeechButton.disabled = previewDisabled;
+    openSavedSpeechButton.hidden = !activeItem;
+    openSavedSpeechButton.title = "Open in speech mode";
+    openSavedSpeechButton.setAttribute("aria-label", "Open in speech mode");
+  }
   if (deleteSavedButton instanceof HTMLButtonElement) {
     deleteSavedButton.hidden = !activeItem;
     deleteSavedButton.disabled = previewDisabled
@@ -5019,12 +5408,16 @@ function renderSpeechMeaningHeaderControls() {
   if (notesEditModeButton instanceof HTMLButtonElement) {
     notesEditModeButton.classList.toggle("active", !previewMode);
     notesEditModeButton.setAttribute("aria-selected", previewMode ? "false" : "true");
-    notesEditModeButton.disabled = state.vocab.meaning.asking || state.vocab.savingCard;
+    notesEditModeButton.disabled = state.vocab.meaning.asking
+      || state.vocab.meaning.saving
+      || state.vocab.savingCard;
   }
   if (notesPreviewModeButton instanceof HTMLButtonElement) {
     notesPreviewModeButton.classList.toggle("active", previewMode);
     notesPreviewModeButton.setAttribute("aria-selected", previewMode ? "true" : "false");
-    notesPreviewModeButton.disabled = state.vocab.meaning.asking || state.vocab.savingCard;
+    notesPreviewModeButton.disabled = state.vocab.meaning.asking
+      || state.vocab.meaning.saving
+      || state.vocab.savingCard;
   }
 }
 
@@ -5047,14 +5440,19 @@ function applyUpdatedSavedItem(item, { rerenderPractice = false } = {}) {
 
   if (state.currentItem?.slug === updatedItem.slug) {
     const currentLineId = Number(currentLine()?.id) || 0;
-    state.currentItem = updatedItem;
-    const nextIndex = updatedItem.lines.findIndex((line) => line.id === currentLineId);
-    if (nextIndex >= 0) {
-      state.currentIndex = nextIndex;
-    } else if (updatedItem.lines.length) {
-      state.currentIndex = Math.min(state.currentIndex, updatedItem.lines.length - 1);
-    } else {
+    const speechSession = currentSessionIsSpeech();
+    state.currentItem = speechSession ? speechPracticeItemFromSavedItem(updatedItem) : updatedItem;
+    if (speechSession) {
       state.currentIndex = 0;
+    } else {
+      const nextIndex = updatedItem.lines.findIndex((line) => line.id === currentLineId);
+      if (nextIndex >= 0) {
+        state.currentIndex = nextIndex;
+      } else if (updatedItem.lines.length) {
+        state.currentIndex = Math.min(state.currentIndex, updatedItem.lines.length - 1);
+      } else {
+        state.currentIndex = 0;
+      }
     }
   }
 
@@ -6569,6 +6967,10 @@ async function saveCurrentVocabCard() {
     return;
   }
 
+  if (currentSessionIsSpeech() && state.vocab.meaning.saving) {
+    return;
+  }
+
   if (!currentSessionIsSpeech() && !vocabDetailLoaded("usage")) {
     await ensureVocabDetail("usage");
     if (!vocabDetailLoaded("usage")) {
@@ -6642,6 +7044,7 @@ async function askSpeechMeaningAi() {
     || !state.vocab.word
     || !state.vocab.context
     || state.vocab.meaning.asking
+    || state.vocab.meaning.saving
   ) {
     return;
   }
@@ -6657,12 +7060,7 @@ async function askSpeechMeaningAi() {
   const requestWord = state.vocab.word;
   const requestSurfaceWord = state.vocab.surfaceWord;
   const requestContext = state.vocab.context;
-  const key = speechMeaningRequestKey({
-    word: requestWord,
-    surfaceWord: requestSurfaceWord,
-    context: requestContext,
-    prompt,
-  });
+  const key = currentSpeechMeaningRequestKey(prompt);
   let entry = state.vocab.meaningRequests.get(key);
 
   if (!entry || entry.status === "rejected") {
@@ -7103,6 +7501,14 @@ function createPracticeGermanFragment(
   const tokenized = tokenizePracticeGerman(german);
   const annotations = grammarHintsEnabledForLine(line, showGrammarHints) ? line.annotations : null;
   const highlightMap = grammarHighlightMap(annotations);
+  const savedMeaningKeys = new Set();
+  const speechMeanings = Array.isArray(line?.speech_meanings) ? line.speech_meanings : [];
+  for (const meaning of speechMeanings) {
+    const key = String(meaning?.key || "").trim();
+    if (key) {
+      savedMeaningKeys.add(key);
+    }
+  }
 
   for (const segment of tokenized.segments) {
     if (segment.kind === "whitespace") {
@@ -7115,7 +7521,17 @@ function createPracticeGermanFragment(
       span.className = "sentence-word";
       span.dataset.surfaceWord = segment.text;
       span.dataset.tokenIndex = String(segment.wordIndex);
-      span.dataset.contextSentence = sentenceContextForSegment(german, segment);
+      const contextSentence = sentenceContextForSegment(german, segment);
+      span.dataset.contextSentence = contextSentence;
+      const meaningKey = speechMeaningPersistenceKey({
+        lineId: speechMeaningSourceLineIdForLineContext(line, contextSentence),
+        tokenIndex: segment.wordIndex,
+        surfaceWord: segment.text,
+        context: contextSentence,
+      });
+      if (savedMeaningKeys.has(meaningKey)) {
+        span.classList.add("has-meaning");
+      }
       span.append(createAnnotatedTokenContent(segment.text, highlightMap.get(segment.tokenIndex)));
       fragment.append(span);
       continue;
@@ -7176,20 +7592,37 @@ function focusGrammarLegendDialogPrimaryAction() {
 
 function renderGrammarHintDialogControls() {
   const hintsAvailable = currentItemHasGrammarAnnotations();
+  const speechSession = currentSessionIsSpeech();
 
   if (grammarMainToggleButton instanceof HTMLButtonElement) {
+    const mainSetting = grammarMainToggleButton.closest(".grammar-dialog-setting");
+    const mainLabel = mainSetting?.querySelector(".grammar-dialog-setting-label");
+    const mainNote = mainSetting?.querySelector(".grammar-dialog-setting-note");
+    if (mainLabel instanceof HTMLElement) {
+      mainLabel.textContent = speechSession ? "Speech Script" : "Main Text";
+    }
+    if (mainNote instanceof HTMLElement) {
+      mainNote.textContent = speechSession ? "Speech mode text" : "Top German sentence card";
+    }
     grammarMainToggleButton.textContent = state.showGrammarHintsMain ? "On" : "Off";
     grammarMainToggleButton.disabled = !hintsAvailable;
     grammarMainToggleButton.title = hintsAvailable
-      ? "Show grammar hints in the main text."
+      ? (speechSession ? "Show grammar hints in the speech script." : "Show grammar hints in the main text.")
       : "Grammar hints not available for this text";
-    grammarMainToggleButton.setAttribute("aria-label", "Main text grammar hints");
+    grammarMainToggleButton.setAttribute(
+      "aria-label",
+      speechSession ? "Speech script grammar hints" : "Main text grammar hints",
+    );
     grammarMainToggleButton.setAttribute("aria-pressed", state.showGrammarHintsMain ? "true" : "false");
   }
 
   if (grammarTranscriptToggleButton instanceof HTMLButtonElement) {
+    const transcriptSetting = grammarTranscriptToggleButton.closest(".grammar-dialog-setting");
+    if (transcriptSetting instanceof HTMLElement) {
+      transcriptSetting.hidden = speechSession;
+    }
     grammarTranscriptToggleButton.textContent = state.showGrammarHintsTranscript ? "On" : "Off";
-    grammarTranscriptToggleButton.disabled = !hintsAvailable;
+    grammarTranscriptToggleButton.disabled = speechSession || !hintsAvailable;
     grammarTranscriptToggleButton.title = hintsAvailable
       ? "Show grammar hints in the context and script transcript."
       : "Grammar hints not available for this text";
@@ -7203,6 +7636,7 @@ function renderGrammarLegendDialog() {
   const needsImport = currentItemNeedsGrammarImport();
   const hasStoredHints = currentItemHasStoredGrammarAnnotations();
   const hasVisibleHints = currentItemHasGrammarAnnotations();
+  const speechSession = currentSessionIsSpeech();
 
   if (grammarLegendDialogTitle instanceof HTMLElement) {
     grammarLegendDialogTitle.textContent = needsImport
@@ -7217,6 +7651,8 @@ function renderGrammarLegendDialog() {
       grammarLegendDialogText.textContent = "This text has no grammar hints yet. Copy the prompt, ask any LLM, and paste the JSON response here.";
     } else if (hasStoredHints && !hasVisibleHints) {
       grammarLegendDialogText.textContent = "Imported annotations for this text did not produce any inline grammar hints. Paste new JSON below to replace them.";
+    } else if (speechSession) {
+      grammarLegendDialogText.textContent = "The legend shows what each highlight means. Choose whether grammar hints appear in the speech script, or paste new JSON to replace the current annotations.";
     } else {
       grammarLegendDialogText.textContent = "The legend shows what each highlight means. Choose where grammar hints appear below, or paste new JSON to replace the current annotations.";
     }
@@ -7301,6 +7737,7 @@ async function importGrammarAnnotations() {
     const updatedItem = await fetchJson("/api/library/annotations/import", {
       slug,
       annotation_text: annotationText,
+      speech_mode: currentSessionIsSpeech(),
     }, "POST");
     if (
       requestId !== state.grammarImport.requestId
@@ -7629,6 +8066,7 @@ function emptyVocabMeaningState() {
     lemma: "",
     viewMode: "edit",
     asking: false,
+    saving: false,
     requestId: 0,
     status: "",
     error: false,
@@ -8434,8 +8872,21 @@ function currentSpeechMeaningPrompt() {
   });
 }
 
-function speechMeaningRequestKey({ word = "", surfaceWord = "", context = "", prompt = "" } = {}) {
+function normalizeSpeechMeaningTokenIndex(value) {
+  return value === null || value === undefined ? "" : String(value).trim();
+}
+
+function speechMeaningRequestKey({
+  word = "",
+  surfaceWord = "",
+  context = "",
+  prompt = "",
+  lineId = speechMeaningSourceLineIdForContext(context),
+  tokenIndex = state.vocab.tokenIndex,
+} = {}) {
   return JSON.stringify([
+    Math.max(0, Number(lineId) || 0),
+    normalizeSpeechMeaningTokenIndex(tokenIndex),
     String(word || "").trim(),
     String(surfaceWord || word || "").trim(),
     String(context || "").trim(),
@@ -8445,11 +8896,253 @@ function speechMeaningRequestKey({ word = "", surfaceWord = "", context = "", pr
 
 function currentSpeechMeaningRequestKey(prompt = currentSpeechMeaningPrompt()) {
   return speechMeaningRequestKey({
+    lineId: speechMeaningSourceLineIdForContext(state.vocab.context),
+    tokenIndex: state.vocab.tokenIndex,
     word: state.vocab.word,
     surfaceWord: state.vocab.surfaceWord,
     context: state.vocab.context,
     prompt,
   });
+}
+
+function normalizedSpeechMeaningContext(value) {
+  return String(value || "").replace(/\s+/gu, " ").trim();
+}
+
+function speechMeaningSourceLineIdForLineContext(line, context = "") {
+  const fallbackLineId = Math.max(0, Number(line?.id) || 0);
+  const normalizedContext = normalizedSpeechMeaningContext(context);
+  const sourceLines = Array.isArray(line?.speech_source_lines)
+    ? line.speech_source_lines
+    : [];
+  if (!normalizedContext || !sourceLines.length) {
+    return fallbackLineId;
+  }
+
+  const sourceLine = sourceLines.find((line) => (
+    Math.max(0, Number(line?.id) || 0)
+    && normalizedSpeechMeaningContext(line?.german).includes(normalizedContext)
+  ));
+  return Math.max(0, Number(sourceLine?.id) || fallbackLineId);
+}
+
+function speechMeaningSourceLineIdForContext(context = state.vocab.context) {
+  return speechMeaningSourceLineIdForLineContext(currentLine(), context);
+}
+
+function speechMeaningPersistenceKey({
+  lineId = speechMeaningSourceLineIdForContext(),
+  tokenIndex = state.vocab.tokenIndex,
+  surfaceWord = state.vocab.surfaceWord,
+  context = state.vocab.context,
+} = {}) {
+  return JSON.stringify([
+    Math.max(0, Number(lineId) || 0),
+    normalizeSpeechMeaningTokenIndex(tokenIndex),
+    String(surfaceWord || "").trim(),
+    String(context || "").trim(),
+  ]);
+}
+
+function currentSpeechMeaningPersistenceKey() {
+  return speechMeaningPersistenceKey();
+}
+
+function persistedSpeechMeaningForActiveWord() {
+  const line = currentLine();
+  if (!line || !Array.isArray(line.speech_meanings)) {
+    return null;
+  }
+  const key = currentSpeechMeaningPersistenceKey();
+  const exact = line.speech_meanings.find((item) => item.key === key);
+  if (exact) {
+    return exact;
+  }
+
+  const normalizedContext = normalizedSpeechMeaningContext(state.vocab.context);
+  const surface = normalizeVocabWord(state.vocab.surfaceWord || state.vocab.word).toLocaleLowerCase();
+  const tokenIndex = normalizeSpeechMeaningTokenIndex(state.vocab.tokenIndex);
+  if (!normalizedContext || !surface) {
+    return null;
+  }
+
+  return line.speech_meanings.find((item) => (
+    normalizedSpeechMeaningContext(item.context) === normalizedContext
+    && normalizeVocabWord(item.surface_word || item.word).toLocaleLowerCase() === surface
+    && (!normalizeSpeechMeaningTokenIndex(item.token_index) || normalizeSpeechMeaningTokenIndex(item.token_index) === tokenIndex)
+  )) || null;
+}
+
+function restorePersistedSpeechMeaningForActiveWord() {
+  if (!speechMeaningActive()) {
+    return false;
+  }
+
+  const meaning = persistedSpeechMeaningForActiveWord();
+  if (!meaning || !normalizePracticeLineNote(meaning.meaning_markdown)) {
+    return false;
+  }
+
+  const draftMarkdown = normalizePracticeNoteDraftValue(meaning.meaning_markdown);
+  state.vocab.meaning.draftMarkdown = draftMarkdown;
+  state.vocab.meaning.lemma = normalizeVocabLemma(meaning.lemma)
+    || lemmaFromMeaningMarkdown(draftMarkdown);
+  state.vocab.meaning.viewMode = "preview";
+  state.vocab.meaning.asking = false;
+  state.vocab.meaning.status = "";
+  state.vocab.meaning.error = false;
+  saveSpeechMeaningDraftForActiveWord();
+  return true;
+}
+
+function currentSpeechMeaningSavedMarkdown() {
+  return normalizePracticeLineNote(persistedSpeechMeaningForActiveWord()?.meaning_markdown);
+}
+
+function speechMeaningDraftDirty() {
+  const draft = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
+  return draft !== currentSpeechMeaningSavedMarkdown();
+}
+
+function speechMeaningHasSavableChange() {
+  const draft = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
+  const saved = currentSpeechMeaningSavedMarkdown();
+  return draft !== saved && (Boolean(draft) || Boolean(saved));
+}
+
+function currentSpeechMeaningPersistPayload() {
+  const line = currentLine();
+  const slug = String(state.currentItem?.slug || "").trim();
+  if (!currentSessionIsSpeech() || state.vocab.mode !== "vocab" || !line || !slug) {
+    return null;
+  }
+
+  const meaningMarkdown = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
+  const lineId = speechMeaningSourceLineIdForContext(state.vocab.context);
+  const key = speechMeaningPersistenceKey({
+    lineId,
+    tokenIndex: state.vocab.tokenIndex,
+    surfaceWord: state.vocab.surfaceWord || state.vocab.word,
+    context: state.vocab.context,
+  });
+  return {
+    slug,
+    line_id: lineId,
+    key,
+    token_index: state.vocab.tokenIndex,
+    word: state.vocab.word,
+    surface_word: state.vocab.surfaceWord || state.vocab.word,
+    context: state.vocab.context,
+    lemma: normalizeVocabLemma(state.vocab.meaning.lemma) || lemmaFromMeaningMarkdown(meaningMarkdown),
+    meaning_markdown: meaningMarkdown,
+  };
+}
+
+function currentSpeechMeaningStillMatchesPersistPayload(payload) {
+  return currentSessionIsSpeech()
+    && state.vocab.mode === "vocab"
+    && String(state.currentItem?.slug || "").trim() === String(payload?.slug || "").trim()
+    && currentSpeechMeaningPersistenceKey() === String(payload?.key || "");
+}
+
+async function persistSpeechMeaningPayload(payload) {
+  if (!payload) {
+    return false;
+  }
+
+  try {
+    const updatedItem = await fetchJson("/api/library/speech-meaning", payload, "POST");
+    applyUpdatedSavedItem(updatedItem, { rerenderPractice: false });
+    if (currentSpeechMeaningStillMatchesPersistPayload(payload) && !state.vocab.meaning.asking) {
+      const activeLine = currentLine();
+      if (activeLine) {
+        setSentenceCardFromLine(activeLine, sentenceCard.classList.contains("muted"), { preserveVocabHelp: true });
+      }
+      state.vocab.meaning.status = payload.meaning_markdown ? "Meaning saved" : "Meaning cleared";
+      state.vocab.meaning.error = false;
+      renderContextPanel();
+    }
+    return true;
+  } catch (error) {
+    if (currentSpeechMeaningStillMatchesPersistPayload(payload)) {
+      state.vocab.meaning.status = error?.message || "Could not save meaning.";
+      state.vocab.meaning.error = true;
+      renderContextPanel();
+    }
+    return false;
+  }
+}
+
+async function saveSpeechMeaningForActiveWord() {
+  if (!speechMeaningActive()) {
+    return;
+  }
+
+  if (vocabBackendBlocked()) {
+    state.vocab.meaning.status = vocabBackendUnavailableMessage();
+    state.vocab.meaning.error = true;
+    renderContextPanel();
+    return;
+  }
+
+  const payload = currentSpeechMeaningPersistPayload();
+  const draft = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
+  const savedMeaning = currentSpeechMeaningSavedMarkdown();
+  if (!payload || (!draft && !savedMeaning)) {
+    state.vocab.meaning.status = "Add a meaning before saving.";
+    state.vocab.meaning.error = true;
+    renderContextPanel();
+    return;
+  }
+
+  if (!speechMeaningHasSavableChange()) {
+    state.vocab.meaning.status = "Meaning already saved";
+    state.vocab.meaning.error = false;
+    renderContextPanel();
+    return;
+  }
+
+  state.vocab.meaning.saving = true;
+  state.vocab.meaning.status = "";
+  state.vocab.meaning.error = false;
+  renderContextPanel();
+
+  const saved = await persistSpeechMeaningPayload(payload);
+
+  if (!currentSpeechMeaningStillMatchesPersistPayload(payload)) {
+    return;
+  }
+
+  state.vocab.meaning.saving = false;
+  if (saved) {
+    state.vocab.meaning.viewMode = "preview";
+  }
+  renderContextPanel();
+}
+
+function schedulePersistSpeechMeaningForActiveWord({ delay = 600 } = {}) {
+  const payload = currentSpeechMeaningPersistPayload();
+  if (!payload) {
+    return;
+  }
+
+  const timerKey = `${payload.slug}\n${payload.key}`;
+  const existingTimer = speechMeaningPersistTimers.get(timerKey);
+  if (existingTimer) {
+    window.clearTimeout(existingTimer);
+  }
+
+  const run = () => {
+    speechMeaningPersistTimers.delete(timerKey);
+    void persistSpeechMeaningPayload(payload);
+  };
+
+  if (delay <= 0) {
+    run();
+    return;
+  }
+
+  speechMeaningPersistTimers.set(timerKey, window.setTimeout(run, delay));
 }
 
 function saveSpeechMeaningDraftForActiveWord() {
@@ -8621,11 +9314,25 @@ function syncSpeechMeaningInputDependentUi() {
     });
   }
 
+  const draft = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
+  const hasSavableChange = speechMeaningHasSavableChange();
+  const meaningSaveButton = root.querySelector("[data-action='save-speech-meaning']");
+  if (meaningSaveButton instanceof HTMLButtonElement) {
+    meaningSaveButton.disabled = vocabBackendBlocked()
+      || state.vocab.meaning.asking
+      || state.vocab.meaning.saving
+      || state.vocab.savingCard
+      || !hasSavableChange;
+    meaningSaveButton.textContent = currentSpeechMeaningSavedMarkdown() && !hasSavableChange
+      ? "Meaning saved"
+      : "Save meaning";
+  }
+
   const saveButton = root.querySelector("[data-action='save-vocab']");
   if (saveButton instanceof HTMLButtonElement) {
-    const draft = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
     saveButton.disabled = vocabBackendBlocked()
       || state.vocab.meaning.asking
+      || state.vocab.meaning.saving
       || state.vocab.savingCard
       || !draft;
   }
@@ -8682,7 +9389,10 @@ function renderSpeechMeaningTransportControls() {
   const copyButton = createSpeechMeaningTransportButton({
     action: "copy-speech-meaning-prompt",
     label: "Copy meaning prompt",
-    disabled: meaningState.asking || state.vocab.savingCard || !currentSpeechMeaningPrompt(),
+    disabled: meaningState.asking
+      || meaningState.saving
+      || state.vocab.savingCard
+      || !currentSpeechMeaningPrompt(),
     icon: `
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <rect x="8" y="7" width="10" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"></rect>
@@ -8698,7 +9408,7 @@ function renderSpeechMeaningTransportControls() {
     action: "ask-speech-meaning",
     label: meaningState.asking ? "Asking AI" : "Ask AI",
     title: meaningState.asking ? SPEECH_MEANING_LOADING_MESSAGE : "Ask AI",
-    disabled: vocabBackendBlocked() || meaningState.asking || state.vocab.savingCard,
+    disabled: vocabBackendBlocked() || meaningState.asking || meaningState.saving || state.vocab.savingCard,
     loading: meaningState.asking,
     icon: `
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -8734,6 +9444,8 @@ function renderSpeechMeaningPanel() {
   const backendBlocked = vocabBackendBlocked();
   const selectedWord = state.vocab.surfaceWord || state.vocab.word;
   const draft = normalizePracticeLineNote(meaningState.draftMarkdown);
+  const draftDirty = speechMeaningDraftDirty();
+  const savedMeaning = currentSpeechMeaningSavedMarkdown();
   const previewMode = meaningState.viewMode === "preview" && !meaningState.asking;
 
   const body = document.createElement("div");
@@ -8772,7 +9484,7 @@ function renderSpeechMeaningPanel() {
   textarea.rows = 8;
   textarea.placeholder = "Enter the meaning as a Markdown by copying the prompt or just ask AI.";
   textarea.value = meaningState.asking ? SPEECH_MEANING_LOADING_MESSAGE : meaningState.draftMarkdown;
-  textarea.disabled = meaningState.asking || state.vocab.savingCard;
+  textarea.disabled = meaningState.asking || meaningState.saving || state.vocab.savingCard;
   textarea.setAttribute("aria-label", "Meaning markdown");
   if (meaningState.asking) {
     textarea.setAttribute("aria-busy", "true");
@@ -8834,11 +9546,31 @@ function renderSpeechMeaningPanel() {
   const controls = document.createElement("div");
   controls.className = "notes-actions speech-meaning-controls";
 
+  const saveMeaningButton = document.createElement("button");
+  saveMeaningButton.type = "button";
+  saveMeaningButton.className = "primary speech-meaning-library-save-button";
+  saveMeaningButton.dataset.action = "save-speech-meaning";
+  saveMeaningButton.disabled = backendBlocked
+    || meaningState.asking
+    || meaningState.saving
+    || state.vocab.savingCard
+    || !speechMeaningHasSavableChange();
+  saveMeaningButton.textContent = meaningState.saving
+    ? "Saving..."
+    : (savedMeaning && !draftDirty ? "Meaning saved" : "Save meaning");
+  saveMeaningButton.addEventListener("click", () => {
+    void saveSpeechMeaningForActiveWord();
+  });
+
   const saveButton = document.createElement("button");
   saveButton.type = "button";
   saveButton.className = "primary speech-meaning-save-button";
   saveButton.dataset.action = "save-vocab";
-  saveButton.disabled = backendBlocked || meaningState.asking || state.vocab.savingCard || !draft;
+  saveButton.disabled = backendBlocked
+    || meaningState.asking
+    || meaningState.saving
+    || state.vocab.savingCard
+    || !draft;
   saveButton.textContent = state.vocab.savingCard
     ? "Saving..."
     : (state.vocab.saveState === "saved" ? "Saved" : "Save as flash card");
@@ -8846,7 +9578,7 @@ function renderSpeechMeaningPanel() {
     void saveCurrentVocabCard();
   });
 
-  controls.append(saveButton);
+  controls.append(saveMeaningButton, saveButton);
   controls.hidden = previewMode;
   body.append(controls);
   speechControlPanel.append(body);
@@ -9205,7 +9937,8 @@ function activateSpeechMeaningWord(surfaceWord, tokenIndex, word, context) {
   syncVocabSections(cachedVocabEntry(word, context));
   syncSelectedSentenceWord();
   const restoredDraft = restoreSpeechMeaningDraftForActiveWord();
-  if (restoredDraft || !resumeSpeechMeaningRequestForActiveWord()) {
+  const restoredPersisted = !restoredDraft && restorePersistedSpeechMeaningForActiveWord();
+  if (restoredDraft || restoredPersisted || !resumeSpeechMeaningRequestForActiveWord()) {
     renderContextPanel();
   }
 }
@@ -11014,6 +11747,8 @@ async function refreshLibrary() {
 
 function loadItemIntoPractice(item, { sessionType = "saved" } = {}) {
   const previousSessionWasSpeech = currentSessionIsSpeech();
+  const speechSession = sessionType === "speech";
+  const practiceItem = speechSession ? speechPracticeItemFromSavedItem(item) : item;
   closeClearNoteDialog({ restoreFocus: false });
   closeGrammarLegendDialog({ restoreFocus: false });
   stopEverything();
@@ -11022,12 +11757,12 @@ function loadItemIntoPractice(item, { sessionType = "saved" } = {}) {
   resetStatsSessionTracking();
   setRecordingStatus("");
   resetGrammarImportState({ invalidatePending: true });
-  state.practiceSessionType = sessionType === "speech" ? "speech" : "saved";
+  state.practiceSessionType = speechSession ? "speech" : "saved";
   if (previousSessionWasSpeech) {
     state.speech.recordingMode = "off";
     releaseMicStream();
   }
-  state.currentItem = item;
+  state.currentItem = practiceItem;
   state.currentIndex = 0;
   state.paused = false;
   state.practiceSidebarMode = "control";
@@ -11036,8 +11771,8 @@ function loadItemIntoPractice(item, { sessionType = "saved" } = {}) {
   syncTabUi();
   updateSliderLabels();
 
-  if (item.lines?.length) {
-    setSentenceCardFromLine(item.lines[0]);
+  if (practiceItem.lines?.length) {
+    setSentenceCardFromLine(practiceItem.lines[0]);
     if (currentSessionIsSpeech()) {
       setSpeechPracticePhase();
     } else {
@@ -11692,7 +12427,13 @@ async function createFromText() {
 }
 
 async function startSpeechPractice() {
+  const title = String(speechTitleInput?.value || "").trim();
   const text = normalizeSpeechScriptText(state.speech.text);
+  if (!title) {
+    setSpeechStatus("Add a title first.", { error: true });
+    syncSpeechComposer();
+    return;
+  }
   if (!text.trim()) {
     setSpeechStatus("Paste German text first.", { error: true });
     syncSpeechComposer();
@@ -11702,14 +12443,32 @@ async function startSpeechPractice() {
   const requestId = state.speech.requestId + 1;
   state.speech.requestId = requestId;
   state.speech.loading = true;
-  setSpeechStatus("Preparing speech script...");
+  setSpeechStatus("Saving speech text...");
   syncSpeechComposer();
   syncSetupViewButtons();
 
   try {
-    const speechItem = buildSpeechPracticeItem(text);
+    const requestedTags = tagEditorValues(state.speechTags, speechTagsInput);
+    const requestedSource = normalizeSourceText(speechSourceInput?.value);
+    const item = await fetchJson("/api/library/speech-text", {
+      title,
+      text,
+      ...(requestedTags.length ? { tags: requestedTags } : {}),
+      ...(requestedSource ? { source: requestedSource } : {}),
+    }, "POST");
+    if (requestId !== state.speech.requestId) {
+      return;
+    }
+    state.savedLibrary.query = "";
+    state.savedLibrary.tag = "";
+    await refreshLibrary();
+    state.savedLibrary.selectedSlug = item.slug;
+    renderSavedLibraryList();
+    const speechItem = normalizeSavedPreviewItem(item);
+    setSavedPreviewItem(speechItem);
     resetSpeechPlaybackState();
     loadItemIntoPractice(speechItem, { sessionType: "speech" });
+    resetSpeechTextComposer();
     setSpeechStatus("Speech session ready.");
     setSetupView("speech");
     setActiveTab("practice");
@@ -11771,9 +12530,9 @@ async function exitSpeechPractice() {
     setSpeechPracticePhase();
     updateProgress();
   }
-  setSetupView("speech");
+  setSetupView("library");
   await activateTab("setup");
-  setSetupView("speech", { focus: true });
+  setSetupView("library", { focus: true });
 }
 
 async function requestSavedPreviewSelection(slug, returnFocus = null) {
@@ -11836,7 +12595,22 @@ function loadPreviewedItemIntoPractice() {
     return;
   }
 
+  if (!savedItemHasAudio(state.savedPreview.item)) {
+    state.savedPreview.message = "No audio available for this text.";
+    renderSavedPreview();
+    return;
+  }
+
   loadItemIntoPractice(state.savedPreview.item);
+  setActiveTab("practice");
+}
+
+function loadPreviewedItemIntoSpeechPractice() {
+  if (!savedPreviewMatchesSelection() || !state.savedPreview.item || state.savedPreview.loading) {
+    return;
+  }
+
+  loadItemIntoPractice(state.savedPreview.item, { sessionType: "speech" });
   setActiveTab("practice");
 }
 
@@ -12030,13 +12804,31 @@ for (const button of themeOptionButtons) {
 
 if (showCreateTextButton instanceof HTMLButtonElement) {
   showCreateTextButton.addEventListener("click", () => {
-    setSetupView("create", { focus: true });
+    openCreateChoiceDialog();
   });
 }
 
 if (showSpeechModeButton instanceof HTMLButtonElement) {
   showSpeechModeButton.addEventListener("click", () => {
     setSetupView("speech", { focus: true });
+  });
+}
+
+if (chooseAudioTextButton instanceof HTMLButtonElement) {
+  chooseAudioTextButton.addEventListener("click", () => {
+    chooseCreateType("create");
+  });
+}
+
+if (chooseSpeechTextButton instanceof HTMLButtonElement) {
+  chooseSpeechTextButton.addEventListener("click", () => {
+    chooseCreateType("speech");
+  });
+}
+
+if (cancelCreateChoiceButton instanceof HTMLButtonElement) {
+  cancelCreateChoiceButton.addEventListener("click", () => {
+    closeCreateChoiceDialog();
   });
 }
 
@@ -12048,6 +12840,14 @@ if (showLibraryButton instanceof HTMLButtonElement) {
 if (showLibraryFromSpeechButton instanceof HTMLButtonElement) {
   showLibraryFromSpeechButton.addEventListener("click", () => {
     setSetupView("library", { focus: true });
+  });
+}
+if (speechTitleInput instanceof HTMLInputElement) {
+  speechTitleInput.addEventListener("input", () => {
+    if (state.speech.error && state.speech.status) {
+      setSpeechStatus("");
+    }
+    syncSpeechComposer();
   });
 }
 if (speechTextInput instanceof HTMLTextAreaElement) {
@@ -12120,6 +12920,11 @@ if (conversationToggle instanceof HTMLInputElement) {
 tagsInput.addEventListener("input", () => {
   syncTagAddButtonState(tagsInput, addTagButton, state.creatingText);
 });
+if (speechTagsInput instanceof HTMLInputElement) {
+  speechTagsInput.addEventListener("input", () => {
+    syncTagAddButtonState(speechTagsInput, speechAddTagButton, state.speech.loading);
+  });
+}
 if (savedPreviewTagsInput instanceof HTMLInputElement) {
   savedPreviewTagsInput.addEventListener("input", () => {
     syncTagAddButtonState(
@@ -12132,6 +12937,11 @@ if (savedPreviewTagsInput instanceof HTMLInputElement) {
 tagSuggestionSelect.addEventListener("change", () => {
   syncSelectAddButtonState(tagSuggestionSelect, addSuggestedTagButton, state.creatingText);
 });
+if (speechTagSuggestionSelect instanceof HTMLSelectElement) {
+  speechTagSuggestionSelect.addEventListener("change", () => {
+    syncSelectAddButtonState(speechTagSuggestionSelect, speechAddSuggestedTagButton, state.speech.loading);
+  });
+}
 if (savedPreviewTagSuggestionSelect instanceof HTMLSelectElement) {
   savedPreviewTagSuggestionSelect.addEventListener("change", () => {
     syncSelectAddButtonState(
@@ -12144,6 +12954,11 @@ if (savedPreviewTagSuggestionSelect instanceof HTMLSelectElement) {
 addSuggestedTagButton.addEventListener("click", () => {
   addSuggestedTagToEditor("create");
 });
+if (speechAddSuggestedTagButton instanceof HTMLButtonElement) {
+  speechAddSuggestedTagButton.addEventListener("click", () => {
+    addSuggestedTagToEditor("speech");
+  });
+}
 if (savedPreviewAddSuggestedTagButton instanceof HTMLButtonElement) {
   savedPreviewAddSuggestedTagButton.addEventListener("click", () => {
     addSuggestedTagToEditor("saved-preview");
@@ -12156,6 +12971,15 @@ tagsInput.addEventListener("keydown", (event) => {
   event.preventDefault();
   addTagToEditor("create");
 });
+if (speechTagsInput instanceof HTMLInputElement) {
+  speechTagsInput.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== ",") {
+      return;
+    }
+    event.preventDefault();
+    addTagToEditor("speech");
+  });
+}
 if (savedPreviewTagsInput instanceof HTMLInputElement) {
   savedPreviewTagsInput.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== ",") {
@@ -12168,6 +12992,11 @@ if (savedPreviewTagsInput instanceof HTMLInputElement) {
 addTagButton.addEventListener("click", () => {
   addTagToEditor("create");
 });
+if (speechAddTagButton instanceof HTMLButtonElement) {
+  speechAddTagButton.addEventListener("click", () => {
+    addTagToEditor("speech");
+  });
+}
 if (savedPreviewAddTagButton instanceof HTMLButtonElement) {
   savedPreviewAddTagButton.addEventListener("click", () => {
     addTagToEditor("saved-preview");
@@ -12195,6 +13024,19 @@ tagsList.addEventListener("click", (event) => {
   }
   removeTagFromEditor("create", button.dataset.tagIndex);
 });
+if (speechTagsList instanceof HTMLElement) {
+  speechTagsList.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    const button = target.closest("[data-action='remove-speech-tag']");
+    if (!(button instanceof HTMLButtonElement)) {
+      return;
+    }
+    removeTagFromEditor("speech", button.dataset.tagIndex);
+  });
+}
 if (createPreviewList instanceof HTMLOListElement) {
   createPreviewList.addEventListener("click", (event) => {
     const target = event.target;
@@ -12337,6 +13179,9 @@ if (savedPreviewSourceInput instanceof HTMLInputElement) {
   });
 }
 loadSavedButton.addEventListener("click", loadPreviewedItemIntoPractice);
+if (openSavedSpeechButton instanceof HTMLButtonElement) {
+  openSavedSpeechButton.addEventListener("click", loadPreviewedItemIntoSpeechPractice);
+}
 if (deleteSavedButton instanceof HTMLButtonElement) {
   deleteSavedButton.addEventListener("click", openDeleteSavedDialog);
 }
@@ -12368,6 +13213,19 @@ if (cancelClearNoteButton instanceof HTMLButtonElement) {
 if (confirmClearNoteButton instanceof HTMLButtonElement) {
   confirmClearNoteButton.addEventListener("click", async () => {
     await confirmClearNote();
+  });
+}
+if (supportsCreateChoiceDialogElement()) {
+  createChoiceDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeCreateChoiceDialog();
+  });
+
+  createChoiceDialog.addEventListener("click", (event) => {
+    if (event.target !== createChoiceDialog) {
+      return;
+    }
+    closeCreateChoiceDialog();
   });
 }
 if (supportsDeleteDialogElement()) {
@@ -12755,6 +13613,15 @@ sentenceCard.addEventListener("click", async (event) => {
 
   await pausePlaybackForVocabLookup();
   if (currentSessionIsSpeech()) {
+    const clickedWordIndex = Number.parseInt(tokenIndex, 10);
+    if (Number.isInteger(clickedWordIndex) && clickedWordIndex >= 0) {
+      state.speech.wordIndex = clickedWordIndex;
+      state.speechTickStartedAt = 0;
+      clearWordHighlightClasses();
+      syncSpeechPlayPauseButtonState();
+      setSpeechPracticePhase();
+      updateProgress();
+    }
     activateSpeechMeaningWord(surfaceWord, tokenIndex, normalizedWord, context);
     return;
   }

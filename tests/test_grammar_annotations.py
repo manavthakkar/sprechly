@@ -217,6 +217,100 @@ class GrammarAnnotationImportTests(unittest.TestCase):
             self.assertIn("annotations", saved["lines"][0])
             self.assertIn("annotations", saved["lines"][1])
 
+    def test_speech_mode_annotation_import_distributes_full_script_to_lines(self):
+        item = {
+            "slug": "speech-demo",
+            "title": "Speech Demo",
+            "source_type": "manual",
+            "source": "",
+            "tags": [],
+            "favorite": False,
+            "voice": "alloy",
+            "secondary_voice": "",
+            "conversation_enabled": False,
+            "prompt": server.DEFAULT_VOICE_INSTRUCTIONS,
+            "created_at": "2026-04-13T00:00:00+00:00",
+            "updated_at": "2026-04-13T00:00:00+00:00",
+            "last_practiced_at": "",
+            "practice_count": 0,
+            "line_count": 2,
+            "content": "Der Hund schläft.\nDie Kinder spielen.",
+            "lines": [
+                {
+                    "id": 1,
+                    "german": "Der Hund schläft.",
+                    "english": "The dog sleeps.",
+                    "audio_url": "/library/speech-demo/audio/001.mp3",
+                    "voice": "alloy",
+                },
+                {
+                    "id": 2,
+                    "german": "Die Kinder spielen.",
+                    "english": "The children play.",
+                    "audio_url": "/library/speech-demo/audio/002.mp3",
+                    "voice": "alloy",
+                },
+            ],
+        }
+
+        annotation_text = json.dumps(
+            {
+                "annotations": [
+                    {
+                        "id": 1,
+                        "highlights": [
+                            {
+                                "type": "noun_gender",
+                                "token_index": 0,
+                                "surface": "Der",
+                                "gender": "masculine",
+                            },
+                            {
+                                "type": "noun_gender",
+                                "token_index": 1,
+                                "surface": "Hund",
+                                "gender": "masculine",
+                            },
+                            {
+                                "type": "noun_gender",
+                                "token_index": 4,
+                                "surface": "Die",
+                                "gender": "plural",
+                            },
+                            {
+                                "type": "noun_gender",
+                                "token_index": 5,
+                                "surface": "Kinder",
+                                "gender": "plural",
+                            },
+                        ],
+                    },
+                ],
+            }
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            item_dir = library_dir / "speech-demo"
+            item_dir.mkdir(parents=True, exist_ok=True)
+            (item_dir / "item.json").write_text(json.dumps(item), encoding="utf-8")
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                updated = server.update_saved_item_annotations_from_import(
+                    "speech-demo",
+                    annotation_text,
+                    speech_mode=True,
+                )
+
+        self.assertEqual(
+            noun_genders_by_index(updated["lines"][0]["annotations"]),
+            {0: "masculine", 1: "masculine"},
+        )
+        self.assertEqual(
+            noun_genders_by_index(updated["lines"][1]["annotations"]),
+            {0: "plural", 1: "plural"},
+        )
+
     def test_update_saved_item_annotations_from_import_preserves_all_empty_lines(self):
         item = {
             "slug": "empty-demo",

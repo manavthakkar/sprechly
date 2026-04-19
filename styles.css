@@ -55,6 +55,7 @@
   --word-selected-shadow: inset 0 -1px 0 rgba(178, 74, 30, 0.24);
   --word-spoken: rgba(45, 36, 23, 0.7);
   --word-active-bg: rgba(178, 74, 30, 0.2);
+  --word-meaning: var(--accent-dark);
   --grammar-masculine: #2f6db4;
   --grammar-feminine: #c85d79;
   --grammar-neuter: #2f8a72;
@@ -191,6 +192,7 @@
   --word-selected-shadow: inset 0 -1px 0 rgba(243, 154, 91, 0.3);
   --word-spoken: rgba(237, 243, 255, 0.68);
   --word-active-bg: rgba(243, 154, 91, 0.24);
+  --word-meaning: var(--accent-dark);
   --grammar-masculine: #84b9ff;
   --grammar-feminine: #ff9ebb;
   --grammar-neuter: #78d8ba;
@@ -326,6 +328,7 @@
   --word-selected-shadow: inset 0 -1px 0 rgba(255, 130, 70, 0.26);
   --word-spoken: rgba(40, 53, 77, 0.66);
   --word-active-bg: rgba(255, 130, 70, 0.18);
+  --word-meaning: #ff8246;
   --grammar-masculine: #3d7de0;
   --grammar-feminine: #e6658e;
   --grammar-neuter: #21a087;
@@ -812,7 +815,7 @@ textarea {
 .saved-library-toolbar-controls {
   display: grid;
   grid-column: 2 / 4;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   gap: 12px;
   min-width: 0;
   align-items: end;
@@ -864,7 +867,7 @@ textarea {
 
 .saved-speech-layout {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto minmax(220px, 1fr) auto auto;
   gap: 18px;
   min-height: 0;
 }
@@ -1237,6 +1240,7 @@ textarea {
 }
 
 .saved-library-item {
+  position: relative;
   width: 100%;
   padding: 16px 18px;
   border-radius: 22px;
@@ -1260,10 +1264,16 @@ textarea {
 }
 
 .saved-library-head {
+  display: block;
+  padding-right: 52px;
+}
+
+.saved-library-head-side {
+  position: absolute;
+  top: 16px;
+  right: 18px;
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  align-items: flex-start;
+  align-items: center;
 }
 
 .saved-library-title-group {
@@ -1288,6 +1298,30 @@ textarea {
 
 .saved-library-count {
   white-space: nowrap;
+}
+
+.saved-library-media-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  line-height: 0;
+}
+
+.saved-library-media-badge svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+.saved-library-media-badge.has-audio {
+  color: var(--accent);
 }
 
 .saved-library-chips {
@@ -1327,6 +1361,17 @@ textarea {
 .saved-library-meta,
 .saved-library-empty {
   margin: 0;
+}
+
+.saved-library-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.saved-library-footer .saved-library-meta {
+  min-width: 0;
 }
 
 .saved-library-empty {
@@ -1485,7 +1530,18 @@ textarea {
 
 .saved-preview-play-button {
   align-self: center;
-  margin-inline: auto;
+  margin-inline: 0;
+}
+
+.saved-preview-speech-button {
+  min-width: 112px;
+  padding-inline: 18px;
+  border-radius: 999px;
+}
+
+.saved-create-block {
+  display: grid;
+  gap: 10px;
 }
 
 .controls {
@@ -1650,6 +1706,16 @@ button.button-loading::before {
 .app-dialog-actions {
   margin-top: 4px;
   justify-content: flex-end;
+}
+
+.create-choice-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.create-choice-actions button {
+  min-height: 48px;
 }
 
 .session-title {
@@ -1927,6 +1993,11 @@ button.button-loading::before {
   cursor: pointer;
   text-decoration: underline dotted var(--word-underline);
   text-underline-offset: 0.16em;
+}
+
+.sentence-card.vocab-ready .sentence-word.has-meaning {
+  color: var(--word-meaning);
+  text-decoration-color: color-mix(in srgb, var(--word-meaning) 70%, transparent);
 }
 
 .sentence-card.vocab-ready .sentence-word:hover:not(.active) {
@@ -2527,6 +2598,15 @@ button.button-loading::before {
 
 .speech-meaning-input {
   min-height: 190px;
+  width: 100%;
+  margin-inline: 0;
+}
+
+.speech-meaning-input:focus,
+.speech-meaning-input:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 58%, transparent);
 }
 
 .speech-meaning-input:disabled {
@@ -2551,8 +2631,10 @@ button.button-loading::before {
 
 .speech-meaning-controls {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
+  gap: 12px;
   margin-top: 2px;
 }
 
@@ -2574,6 +2656,11 @@ button.button-loading::before {
 
 .speech-meaning-save-button {
   width: min(100%, 220px) !important;
+  min-width: 0;
+}
+
+.speech-meaning-library-save-button {
+  width: min(100%, 180px) !important;
   min-width: 0;
 }
 
@@ -2974,6 +3061,14 @@ button.button-loading::before {
   gap: 12px;
 }
 
+.speech-control-panel:not(.meaning-mode) {
+  justify-items: center;
+}
+
+.speech-control-panel:not(.meaning-mode) .speech-control-settings {
+  width: min(100%, 560px);
+}
+
 .speech-speed-actions {
   display: grid;
   grid-template-columns: auto 1fr auto;
@@ -3002,6 +3097,12 @@ button.button-loading::before {
   justify-content: center;
   align-items: center;
   gap: 12px;
+}
+
+.speech-control-panel:not(.meaning-mode) .speech-control-actions {
+  display: flex;
+  width: fit-content;
+  margin-inline: auto;
 }
 
 .speech-transport-button {
@@ -4353,6 +4454,10 @@ button.button-loading::before {
 
   .app-dialog-actions button {
     width: 100%;
+  }
+
+  .create-choice-actions {
+    grid-template-columns: 1fr;
   }
 
   .control-grid {

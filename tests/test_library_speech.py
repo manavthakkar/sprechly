@@ -1,0 +1,96 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import server
+
+
+class LibrarySpeechTextTests(unittest.TestCase):
+    def test_create_speech_text_item_saves_without_audio(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            library_dir.mkdir(parents=True, exist_ok=True)
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                item = server.create_speech_text_item(
+                    title="Rede ueben",
+                    text="Ich habe heute viel gesagt.\n\nDas  bleibt als Absatz.",
+                    tags=["Speech", "Perfekt"],
+                    source="https://example.com/rede",
+                )
+                listed = server.list_saved_items()
+
+            self.assertEqual(item["source_type"], "speech")
+            self.assertFalse(item["has_audio"])
+            self.assertEqual(item["source"], "https://example.com/rede")
+            self.assertEqual(item["content"], "Ich habe heute viel gesagt.\n\nDas  bleibt als Absatz.")
+            self.assertEqual(item["lines"][0]["german"], "Ich habe heute viel gesagt.\n\nDas  bleibt als Absatz.")
+            self.assertEqual(item["lines"][0]["audio_url"], "")
+            self.assertEqual(item["tags"], ["Speech", "Perfekt"])
+            self.assertEqual(listed[0]["slug"], item["slug"])
+            self.assertFalse(listed[0]["has_audio"])
+
+    def test_normalize_saved_item_reports_audio_presence(self):
+        item = server.normalize_saved_item(
+            {
+                "slug": "audio-demo",
+                "title": "Audio Demo",
+                "lines": [
+                    {
+                        "id": 1,
+                        "german": "Hallo.",
+                        "audio_url": "/library/audio-demo/audio/001.mp3",
+                    }
+                ],
+            }
+        )
+
+        self.assertTrue(item["has_audio"])
+
+    def test_update_speech_meaning_upserts_and_removes_line_meaning(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            library_dir.mkdir(parents=True, exist_ok=True)
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                item = server.create_speech_text_item(
+                    title="Meaning Demo",
+                    text="Er hat nichts gesagt.",
+                )
+                updated = server.update_saved_item_speech_meaning(
+                    slug=item["slug"],
+                    line_id=1,
+                    key='[1,"3","gesagt","Er hat nichts gesagt."]',
+                    token_index="3",
+                    word="gesagt",
+                    surface_word="gesagt",
+                    context="Er hat nichts gesagt.",
+                    lemma="sagen",
+                    meaning_markdown="**Dictionary form:** sagen\n\n## Meaning\nsaid",
+                )
+
+                self.assertEqual(updated["lines"][0]["speech_meanings"][0]["lemma"], "sagen")
+                self.assertEqual(
+                    updated["lines"][0]["speech_meanings"][0]["meaning_markdown"],
+                    "**Dictionary form:** sagen\n\n## Meaning\nsaid",
+                )
+
+                saved_payload = json.loads(
+                    (library_dir / item["slug"] / "item.json").read_text(encoding="utf-8")
+                )
+                self.assertEqual(saved_payload["lines"][0]["speech_meanings"][0]["word"], "gesagt")
+
+                cleared = server.update_saved_item_speech_meaning(
+                    slug=item["slug"],
+                    line_id=1,
+                    key='[1,"3","gesagt","Er hat nichts gesagt."]',
+                    meaning_markdown="",
+                )
+
+            self.assertNotIn("speech_meanings", cleared["lines"][0])
+
+
+if __name__ == "__main__":
+    unittest.main()

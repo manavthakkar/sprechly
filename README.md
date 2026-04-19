@@ -46,18 +46,27 @@ PORT=8011 python3 server.py
 
 ### 1. Create or Open a Text
 
-Go to `Texts`.
+Go to `Library`.
 
 You can:
 
-- create a new practice text by adding:
+- press `Create New` and choose either `Audio + Text` or `Text for Speech mode`
+- create a new audio practice text by adding:
   - a title
   - a voice
   - a German text
+  - an optional source
   - an optional speech prompt
+- create a speech-mode text by adding:
+  - a title
+  - optional tags
+  - an optional source
+  - a German script
 - open a saved practice text from the saved list
 
-When you select a saved text, Sprechly shows a preview first. Press `Load` to open it in `Practice`.
+When you select a saved text, Sprechly shows a preview first. Press the play button to open it
+in audio practice, or `Speech` to open it in Speech Mode. Texts without audio can only be
+opened in Speech Mode.
 
 ### 2. Practice Line by Line
 
@@ -111,7 +120,8 @@ If a word is useful, press `Save` to add it to your vocab deck.
 In Speech Mode, click a word to open `Meaning`. You can write a Markdown meaning yourself,
 copy the same prompt used by `Ask AI`, or ask AI to fill the editable meaning before saving
 it as a flash card. Saved flash cards use the dictionary form, such as `sagen`, while keeping
-the clicked form, such as `gesagt`, as context.
+the clicked form, such as `gesagt`, as context. Speech texts and their word meanings are saved
+in the library so they can be reopened in later sessions.
 
 ### 5. Review Saved Vocabulary
 

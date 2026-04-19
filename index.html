@@ -133,17 +133,14 @@
                       <option value="newest">Newest</option>
                       <option value="shortest">Shortest</option>
                       <option value="longest">Longest</option>
+                      <option value="with-audio">Texts with audio</option>
+                      <option value="without-audio">Texts without audio</option>
                     </select>
                   </label>
 
                   <div class="saved-library-toolbar-action">
                     <span class="field-label">Create</span>
                     <button id="showCreateTextButton" type="button">New</button>
-                  </div>
-
-                  <div class="saved-library-toolbar-action">
-                    <span class="field-label">Speech</span>
-                    <button id="showSpeechModeButton" type="button">Mode</button>
                   </div>
                 </div>
               </div>
@@ -347,6 +344,16 @@
                         <path d="M8.5 6.3v11.4c0 0.66 0.73 1.08 1.31 0.74l8.28-5.7a0.86 0.86 0 0 0 0-1.42L9.81 5.56A0.86 0.86 0 0 0 8.5 6.3z" fill="currentColor"></path>
                       </svg>
                     </button>
+                    <button
+                      id="openSavedSpeechButton"
+                      class="transport-button saved-preview-speech-button"
+                      type="button"
+                      aria-label="Open in speech mode"
+                      title="Open in speech mode"
+                      disabled
+                    >
+                      Speech
+                    </button>
                   </div>
                 </div>
               </div>
@@ -509,13 +516,44 @@
               <div class="saved-create-header">
                 <div class="saved-create-intro">
                   <p class="field-label">Speech Mode</p>
-                  <p>Paste your own German script and start a no-audio reading session. This script stays only for the current browser session.</p>
+                  <p>Save your own German script to the library and start a no-audio reading session.</p>
                 </div>
 
                 <button id="showLibraryFromSpeechButton" type="button">Back to Library</button>
               </div>
 
               <div id="savedSpeechLayout" class="saved-speech-layout">
+                <div class="input-grid saved-create-grid">
+                  <label>
+                    <span class="field-label">Title <span class="required-indicator" aria-hidden="true">*</span></span>
+                    <input id="speechTitleInput" type="text" placeholder="Speech drill text" />
+                  </label>
+
+                  <label>
+                    <span class="field-label">Source</span>
+                    <input id="speechSourceInput" type="text" placeholder="https://example.com or book / lesson name" />
+                  </label>
+                </div>
+
+                <div class="saved-create-block">
+                  <p class="field-label">Tags</p>
+                  <div class="chip-editor">
+                    <div id="speechTagsList" class="chip-list" aria-live="polite"></div>
+                    <div class="chip-input-grid">
+                      <div class="chip-input-row">
+                        <select id="speechTagSuggestionSelect">
+                          <option value="">Add existing tag</option>
+                        </select>
+                        <button id="speechAddSuggestedTagButton" type="button">Add existing</button>
+                      </div>
+                      <div class="chip-input-row">
+                        <input id="speechTagsInput" type="text" placeholder="Create a new tag" />
+                        <button id="speechAddTagButton" type="button">Add new</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
                 <label class="saved-create-text-field" for="speechTextInput">
                   <span class="field-label">German Script</span>
                   <textarea
@@ -527,7 +565,7 @@
                 </label>
 
                 <div class="controls input-actions">
-                  <button id="startSpeechButton" class="primary" type="button">Start Speech</button>
+                  <button id="startSpeechButton" class="primary" type="button">Save and Start Speech</button>
                 </div>
 
                 <p id="speechStatus" class="preload-status" aria-live="polite"></p>
@@ -1096,6 +1134,30 @@
         </section>
       </section>
     </main>
+
+    <dialog
+      id="createChoiceDialog"
+      class="app-dialog"
+      aria-labelledby="createChoiceDialogTitle"
+      aria-describedby="createChoiceDialogText"
+    >
+      <section class="app-dialog-card">
+        <p class="field-label">New</p>
+        <h2 id="createChoiceDialogTitle" class="app-dialog-title">Choose creation type</h2>
+        <p id="createChoiceDialogText" class="app-dialog-copy">
+          Create audio-backed practice or a text-only speech script.
+        </p>
+
+        <div class="create-choice-actions">
+          <button id="chooseAudioTextButton" class="primary" type="button">Audio + Text</button>
+          <button id="chooseSpeechTextButton" type="button">Text for Speech mode</button>
+        </div>
+
+        <div class="controls app-dialog-actions">
+          <button id="cancelCreateChoiceButton" type="button">Cancel</button>
+        </div>
+      </section>
+    </dialog>
 
     <dialog
       id="deleteSavedDialog"
