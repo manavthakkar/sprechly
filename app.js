@@ -371,6 +371,8 @@ const state = {
   turnProgressFrame: null,
   speechScrollFrame: null,
   speechTickStartedAt: 0,
+  speechStatsStartedAt: 0,
+  speechStatsUnloggedMs: 0,
   statusPhase: "Idle",
   statusDetail: "",
   statusRecording: "",
@@ -1680,12 +1682,50 @@ function resetSpeechTextComposer() {
   syncSpeechComposer();
 }
 
+function speechStatsNow() {
+  return window.performance?.now ? window.performance.now() : Date.now();
+}
+
+function startSpeechStatsTimer() {
+  if (!currentSessionIsSpeech() || !state.speech.playing || state.speechStatsStartedAt) {
+    return;
+  }
+
+  state.speechStatsStartedAt = speechStatsNow();
+}
+
+function accrueSpeechStatsTime() {
+  if (!state.speechStatsStartedAt) {
+    return;
+  }
+
+  const elapsedMs = Math.max(0, speechStatsNow() - state.speechStatsStartedAt);
+  state.speechStatsUnloggedMs += elapsedMs;
+  state.speechStatsStartedAt = 0;
+}
+
+function flushSpeechStatsTime({ reset = false } = {}) {
+  accrueSpeechStatsTime();
+
+  const speakingSeconds = Math.floor(state.speechStatsUnloggedMs / 1000);
+  if (speakingSeconds > 0) {
+    state.speechStatsUnloggedMs -= speakingSeconds * 1000;
+    void logSpeakingWindow(speakingSeconds);
+  }
+
+  if (reset) {
+    state.speechStatsStartedAt = 0;
+    state.speechStatsUnloggedMs = 0;
+  }
+}
+
 function resetSpeechPlaybackState({ resetSpeed = false } = {}) {
   if (state.highlightTimer) {
     window.clearInterval(state.highlightTimer);
     state.highlightTimer = null;
   }
   cancelSpeechScrollAnimation();
+  flushSpeechStatsTime();
   state.speechTickStartedAt = 0;
   state.speech.playing = false;
   state.speech.finalizingTake = false;
@@ -2081,6 +2121,7 @@ function stopSpeechPlaybackUi({ markComplete = false, focusBehavior = "auto" } =
   }
 
   cancelSpeechScrollAnimation();
+  flushSpeechStatsTime();
   state.speechTickStartedAt = 0;
   state.speech.playing = false;
 
@@ -2213,6 +2254,7 @@ async function startSpeechWordPlayback({ restart = false } = {}) {
   await startSpeechTurnRecording({ restartTake: restartingTake });
   state.speech.playing = true;
   state.speechTickStartedAt = window.performance.now();
+  startSpeechStatsTimer();
   syncSpeechPlayPauseButtonState();
   syncSpeechRecordingPreview();
   setSessionStatus("running");
@@ -2241,6 +2283,7 @@ async function resetSpeechWordPlayback() {
     return;
   }
 
+  flushSpeechStatsTime();
   await stopSpeechTurnRecording({ persist: false });
   clearSpeechRecordingDraft();
   if (state.highlightTimer) {
@@ -5811,6 +5854,7 @@ function setStatsError(message = "") {
 }
 
 function resetStatsSessionTracking() {
+  flushSpeechStatsTime({ reset: true });
   state.statsSessionCounted = false;
   state.libraryPracticeTracked = false;
   state.libraryPracticeTracking = false;
