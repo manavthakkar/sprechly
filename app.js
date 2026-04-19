@@ -129,6 +129,7 @@ const backToControlsButton = document.querySelector("#backToControlsButton");
 const transportBar = document.querySelector("#transportBar");
 const controlPanelContent = document.querySelector("#controlPanelContent");
 const speechControlPanel = document.querySelector("#speechControlPanel");
+const speechControlActions = document.querySelector(".speech-control-actions");
 const speechSpeedDecreaseButton = document.querySelector("#speechSpeedDecreaseButton");
 const speechSpeedValue = document.querySelector("#speechSpeedValue");
 const speechSpeedIncreaseButton = document.querySelector("#speechSpeedIncreaseButton");
@@ -244,6 +245,7 @@ const VOCAB_TAB_LABELS = {
   grammar: "Grammar",
   ask: "Ask",
 };
+const SPEECH_MEANING_LOADING_MESSAGE = "Asking AI...this may take some time";
 const VOCAB_BUCKET_LABELS = {
   all: "All",
   due: "Due",
@@ -252,6 +254,8 @@ const VOCAB_BUCKET_LABELS = {
   review: "Review",
 };
 const PRACTICE_TEXT_SEGMENT_RE = /\s+|\d+(?:[.,:/-]\d+)*|[\p{L}]+(?:[-’'][\p{L}]+)*|[^\s]/gu;
+const SENTENCE_END_RE = /[.!?。！？…]/u;
+const SENTENCE_CLOSER_RE = /["'”’»)\]]/u;
 const GRAMMAR_HIGHLIGHT_TYPES = new Set(["noun_gender"]);
 const GRAMMAR_GENDER_VALUES = new Set(["masculine", "feminine", "neuter", "plural"]);
 
@@ -513,10 +517,13 @@ const state = {
     requestId: 0,
     cache: new Map(),
     pendingLookups: new Map(),
+    meaningRequests: new Map(),
+    meaningDrafts: new Map(),
     savingCard: false,
     saveState: "",
     saveMessage: "",
     ask: emptyVocabAskState(),
+    meaning: emptyVocabMeaningState(),
   },
   vocabDeck: {
     summary: emptyVocabSummary(),
@@ -545,6 +552,13 @@ function currentLines() {
 
 function currentSessionIsSpeech() {
   return state.practiceSessionType === "speech";
+}
+
+function speechMeaningActive() {
+  return currentSessionIsSpeech()
+    && state.vocab.mode === "vocab"
+    && Boolean(state.vocab.word)
+    && Boolean(state.vocab.context);
 }
 
 function currentLine() {
@@ -647,6 +661,56 @@ function buildSentenceNotesPrompt(sentence) {
     "Keep the explanation clear, simple, and practical.",
     "",
     `Sentence: "${promptSentence}"`,
+  ].join("\n");
+}
+
+function buildSpeechMeaningPrompt({ word = "", surfaceWord = "", context = "" } = {}) {
+  const displayWord = String(surfaceWord || word || "").trim();
+  const normalizedWord = String(word || displayWord).trim();
+  const sentence = String(context || "").trim();
+  return [
+    "You are a German tutor helping an English-speaking learner create a useful vocabulary flash card.",
+    "",
+    "Respond with Markdown only.",
+    "Do not add greetings, praise, conversational filler, or closing remarks.",
+    "Do not wrap the response in markdown code fences.",
+    "Focus on the target German word as it is used in the sentence.",
+    "Keep the explanation clear, simple, practical, and suitable for later flash-card review.",
+    "The flash card will be saved under the dictionary form, not necessarily the shown form.",
+    "",
+    "Use this exact structure:",
+    "",
+    "**Dictionary form:** <the dictionary form of the target German word>",
+    "",
+    "## Meaning in this sentence",
+    "Give a concise English meaning of the target word as used in this exact sentence.",
+    "",
+    "## Word details",
+    "State the part of speech. If the target word is a noun as used here, include lemma, article, gender, and plural. If it is a verb, include the infinitive and a brief note on tense/form, separable/reflexive behavior, and useful auxiliary if applicable. For adjectives, include the positive base form. For other word types, include only practical details that matter in this sentence.",
+    "",
+    "## Useful notes",
+    "Explain grammar or usage that matters here, including case, prepositions, word order, separable verbs, reflexive usage, or common learner traps only when relevant.",
+    "",
+    "## Other common meanings",
+    "List other common English meanings of the target word if they exist. If none are important, write \"None important here.\"",
+    "",
+    "## Examples",
+    "Give up to 5 distinct German example sentences using the target word, each with an English translation and a short tense or usage label.",
+    "Use different tenses where natural. Each example must describe a clearly different real-world situation.",
+    "Do not merely rewrite the same sentence idea in different tenses. Vary the subject, setting, nouns, verbs, and sentence structure.",
+    "Avoid reusing the same non-target noun or scenario across most examples.",
+    "",
+    "Dictionary form rules:",
+    "- For a verb form such as \"gesagt\", write \"sagen\".",
+    "- For a verb form such as \"läuft\", write \"laufen\".",
+    "- For an adjective form such as \"kleinen\", write \"klein\".",
+    "- For a noun form such as \"Häusern\", write \"Haus\" and put the article/gender under Word details.",
+    "- For reflexive verbs, include \"sich\" when it belongs to the dictionary form, for example \"sich erinnern\".",
+    "- Do not include the article in the Dictionary form line.",
+    "",
+    `Target word as shown: "${displayWord}"`,
+    `Normalized word: "${normalizedWord}"`,
+    `Sentence: "${sentence}"`,
   ].join("\n");
 }
 
@@ -2245,12 +2309,14 @@ function tokenizePracticeGerman(text) {
   const segments = [];
   const tokens = [];
   let wordIndex = 0;
-  const matches = value.match(PRACTICE_TEXT_SEGMENT_RE) || [];
 
-  for (const part of matches) {
+  for (const match of value.matchAll(PRACTICE_TEXT_SEGMENT_RE)) {
+    const part = match[0];
     if (!part) {
       continue;
     }
+    const start = Number.isInteger(match.index) ? match.index : 0;
+    const end = start + part.length;
 
     if (/^\s+$/u.test(part)) {
       segments.push({
@@ -2258,6 +2324,8 @@ function tokenizePracticeGerman(text) {
         kind: "whitespace",
         tokenIndex: -1,
         wordIndex: null,
+        start,
+        end,
       });
       continue;
     }
@@ -2270,6 +2338,8 @@ function tokenizePracticeGerman(text) {
       kind: isWord ? "word" : "punctuation",
       tokenIndex,
       wordIndex: isWord ? wordIndex : null,
+      start,
+      end,
     });
     if (isWord) {
       wordIndex += 1;
@@ -2277,6 +2347,40 @@ function tokenizePracticeGerman(text) {
   }
 
   return { segments, tokens };
+}
+
+function sentenceContextForSegment(text, segment) {
+  const value = String(text || "");
+  if (!value || !segment || !Number.isInteger(segment.start) || !Number.isInteger(segment.end)) {
+    return value.trim();
+  }
+
+  let start = 0;
+  for (let index = Math.max(0, segment.start - 1); index >= 0; index -= 1) {
+    const char = value[index];
+    if (char === "\n" || SENTENCE_END_RE.test(char)) {
+      start = index + 1;
+      break;
+    }
+  }
+
+  let end = value.length;
+  for (let index = Math.min(value.length, segment.end); index < value.length; index += 1) {
+    const char = value[index];
+    if (char === "\n") {
+      end = index;
+      break;
+    }
+    if (SENTENCE_END_RE.test(char)) {
+      end = index + 1;
+      while (end < value.length && SENTENCE_CLOSER_RE.test(value[end])) {
+        end += 1;
+      }
+      break;
+    }
+  }
+
+  return value.slice(start, end).trim() || value.trim();
 }
 
 function normalizeAnnotationTokens(tokens) {
@@ -4785,14 +4889,12 @@ function renderSpeechControls() {
   syncSpeechSpeedControl();
   syncSpeechRecordingToggle();
   syncEndSpeechButton();
+  renderSpeechMeaningTransportControls();
 }
 
 function renderPracticeReadingLayout() {
   const speechSession = currentSessionIsSpeech();
-  const showVocab = state.vocab.mode === "vocab"
-    && Boolean(state.vocab.word)
-    && Boolean(state.vocab.context);
-  const showTranscriptPanel = !speechSession || showVocab;
+  const showTranscriptPanel = !speechSession;
 
   if (practiceReadingColumn instanceof HTMLElement) {
     practiceReadingColumn.classList.toggle("speech-mode", speechSession);
@@ -4812,12 +4914,15 @@ function renderPracticeReadingLayout() {
 
 function renderPracticeSidebar() {
   const speechSession = currentSessionIsSpeech();
+  const speechMeaningMode = speechMeaningActive();
   const notesMode = !speechSession && state.practiceSidebarMode === "notes";
   const hasCurrentLineNote = Boolean(currentLineDisplayNoteMarkdown());
 
   if (practiceSidebarLabel instanceof HTMLElement) {
-    practiceSidebarLabel.hidden = notesMode;
-    practiceSidebarLabel.textContent = speechSession ? "Speech Mode" : "Control Panel";
+    practiceSidebarLabel.hidden = notesMode || speechMeaningMode;
+    practiceSidebarLabel.textContent = speechMeaningMode
+      ? "Meaning"
+      : (speechSession ? "Speech Mode" : "Control Panel");
   }
   if (openNotesButton instanceof HTMLButtonElement) {
     openNotesButton.hidden = notesMode || speechSession;
@@ -4827,7 +4932,7 @@ function renderPracticeSidebar() {
     openNotesButton.title = hasCurrentLineNote ? "Show note" : "Add note";
   }
   if (notesModeToggle instanceof HTMLElement) {
-    notesModeToggle.hidden = speechSession || !notesMode;
+    notesModeToggle.hidden = !notesMode && !speechMeaningMode;
   }
   if (transportNotesDivider instanceof HTMLElement) {
     transportNotesDivider.hidden = speechSession || !notesMode;
@@ -4841,8 +4946,9 @@ function renderPracticeSidebar() {
     copySentencePromptButton.disabled = !currentLine();
   }
   if (backToControlsButton instanceof HTMLButtonElement) {
-    backToControlsButton.hidden = speechSession || !notesMode;
+    backToControlsButton.hidden = !notesMode && !speechMeaningMode;
     backToControlsButton.disabled = false;
+    backToControlsButton.textContent = speechMeaningMode ? "Back to controls" : "Back to Control Panel";
   }
   if (transportBar instanceof HTMLElement) {
     transportBar.hidden = speechSession;
@@ -4852,15 +4958,23 @@ function renderPracticeSidebar() {
   }
   if (speechControlPanel instanceof HTMLElement) {
     speechControlPanel.hidden = !speechSession || notesMode;
+    speechControlPanel.classList.toggle("meaning-mode", speechMeaningMode);
+    if (!speechMeaningMode) {
+      speechControlPanel.querySelector(".speech-meaning-sidebar")?.remove();
+    }
   }
   if (notesPanelContent instanceof HTMLElement) {
     notesPanelContent.hidden = speechSession || !notesMode;
   }
   controlPanel.classList.toggle("notes-mode", !speechSession && notesMode);
+  controlPanel.classList.toggle("meaning-mode", speechMeaningMode);
   controlPanel.classList.toggle("speech-mode", speechSession);
   renderPracticeReadingLayout();
   renderSpeechControls();
-  renderPracticeNotes();
+  if (!speechMeaningMode) {
+    renderPracticeNotes();
+  }
+  renderSpeechMeaningHeaderControls();
   syncSpeechRecordingPreview();
 }
 
@@ -4880,6 +4994,38 @@ function setPracticeSidebarMode(mode) {
   }
   state.practiceSidebarMode = nextMode;
   renderPracticeSidebar();
+}
+
+function setSpeechMeaningViewMode(mode) {
+  if (!speechMeaningActive()) {
+    return;
+  }
+  const nextMode = mode === "preview" ? "preview" : "edit";
+  if (state.vocab.meaning.viewMode === nextMode) {
+    return;
+  }
+  state.vocab.meaning.viewMode = nextMode;
+  saveSpeechMeaningDraftForActiveWord();
+  renderPracticeSidebar();
+  renderSpeechMeaningPanel();
+}
+
+function renderSpeechMeaningHeaderControls() {
+  if (!speechMeaningActive()) {
+    return;
+  }
+
+  const previewMode = state.vocab.meaning.viewMode === "preview";
+  if (notesEditModeButton instanceof HTMLButtonElement) {
+    notesEditModeButton.classList.toggle("active", !previewMode);
+    notesEditModeButton.setAttribute("aria-selected", previewMode ? "false" : "true");
+    notesEditModeButton.disabled = state.vocab.meaning.asking || state.vocab.savingCard;
+  }
+  if (notesPreviewModeButton instanceof HTMLButtonElement) {
+    notesPreviewModeButton.classList.toggle("active", previewMode);
+    notesPreviewModeButton.setAttribute("aria-selected", previewMode ? "true" : "false");
+    notesPreviewModeButton.disabled = state.vocab.meaning.asking || state.vocab.savingCard;
+  }
 }
 
 function setPracticeNotesViewMode(mode) {
@@ -5729,6 +5875,7 @@ function normalizeVocabContexts(items) {
     const context = String(item.context || "").trim();
     const sourceTitle = String(item.source_title || "").trim();
     const contextMeaning = String(item.context_meaning || "").trim();
+    const meaningMarkdown = normalizePracticeLineNote(item.meaning_markdown);
     const surfaceWord = String(item.surface_word || "").trim();
     const savedAt = String(item.saved_at || "").trim();
     if (!context) {
@@ -5744,6 +5891,7 @@ function normalizeVocabContexts(items) {
       context,
       source_title: sourceTitle,
       context_meaning: contextMeaning,
+      meaning_markdown: meaningMarkdown,
       surface_word: surfaceWord,
       saved_at: savedAt,
     });
@@ -5853,7 +6001,42 @@ function formatVocabContextMeta(context) {
   return normalizeVocabText(context?.source_title);
 }
 
-function formatVocabMeaningPreview(usage) {
+function markdownPreviewText(markdown, limit = 180) {
+  const source = normalizePracticeLineNote(markdown);
+  if (!source) {
+    return "";
+  }
+
+  const text = source
+    .replace(/```[\s\S]*?```/gu, " ")
+    .replace(/`([^`]+)`/gu, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/gu, "$1")
+    .replace(/^[#>\s-]*[-*+]?\s*/gmu, "")
+    .replace(/[*_~|]/gu, "")
+    .replace(/\s+/gu, " ")
+    .trim();
+
+  if (text.length <= limit) {
+    return text;
+  }
+  return `${text.slice(0, Math.max(0, limit - 1)).trim()}...`;
+}
+
+function firstVocabMarkdownMeaning(contexts) {
+  if (!Array.isArray(contexts)) {
+    return "";
+  }
+  const context = contexts.find((item) => normalizePracticeLineNote(item?.meaning_markdown));
+  return normalizePracticeLineNote(context?.meaning_markdown);
+}
+
+function formatVocabMeaningPreview(card) {
+  const markdownMeaning = markdownPreviewText(firstVocabMarkdownMeaning(card?.contexts));
+  if (markdownMeaning) {
+    return markdownMeaning;
+  }
+
+  const usage = card?.usage || {};
   const otherMeanings = normalizeVocabTextList(usage?.other_meanings, 12);
   if (otherMeanings.length) {
     return otherMeanings.join(" • ");
@@ -5944,13 +6127,20 @@ function renderVocabReviewCard() {
 
     const word = document.createElement("strong");
     word.className = "vocab-review-word";
-    word.textContent = card.surface_word || card.word;
+    word.textContent = card.word || card.surface_word;
 
     const due = document.createElement("p");
     due.className = "vocab-review-due";
     due.textContent = card.is_due ? "Due now" : (formatVocabDueLabel(card.srs.due_at) || "Ready");
 
-    vocabReviewCard.append(eyebrow, word, due);
+    vocabReviewCard.append(eyebrow, word);
+    if (card.surface_word && card.word && card.surface_word.toLocaleLowerCase() !== card.word.toLocaleLowerCase()) {
+      const surface = document.createElement("p");
+      surface.className = "vocab-review-due";
+      surface.textContent = `Seen as ${card.surface_word}`;
+      vocabReviewCard.append(surface);
+    }
+    vocabReviewCard.append(due);
 
     if (!review.revealed) {
       const hint = document.createElement("p");
@@ -6004,14 +6194,12 @@ function renderVocabReviewCard() {
           sentence.textContent = context.context;
 
           const contextMeaning = normalizeVocabText(context.context_meaning);
+          const meaningMarkdown = normalizePracticeLineNote(context.meaning_markdown);
           const contextMeaningBlock = document.createElement("div");
           contextMeaningBlock.className = "vocab-review-context-meaning";
           const contextMeaningLabel = document.createElement("p");
           contextMeaningLabel.className = "field-label vocab-review-context-label";
-          contextMeaningLabel.textContent = "Meaning in this context";
-          const contextMeaningText = document.createElement("p");
-          contextMeaningText.className = "vocab-review-copy";
-          contextMeaningText.textContent = contextMeaning;
+          contextMeaningLabel.textContent = meaningMarkdown ? "Meaning" : "Meaning in this context";
 
           const sourceTitle = formatVocabContextMeta(context);
           const sourceBlock = document.createElement("div");
@@ -6024,7 +6212,18 @@ function renderVocabReviewCard() {
           sourceText.textContent = sourceTitle;
 
           block.append(sentence);
-          if (contextMeaning) {
+          if (meaningMarkdown) {
+            const contextMeaningPreview = document.createElement("div");
+            contextMeaningPreview.className = "notes-preview vocab-review-markdown";
+            renderMarkdownPreview(contextMeaningPreview, meaningMarkdown, {
+              emptyMessage: "No meaning saved for this context.",
+            });
+            contextMeaningBlock.append(contextMeaningLabel, contextMeaningPreview);
+            block.append(contextMeaningBlock);
+          } else if (contextMeaning) {
+            const contextMeaningText = document.createElement("p");
+            contextMeaningText.className = "vocab-review-copy";
+            contextMeaningText.textContent = contextMeaning;
             contextMeaningBlock.append(contextMeaningLabel, contextMeaningText);
             block.append(contextMeaningBlock);
           }
@@ -6140,7 +6339,7 @@ function renderVocabCardList() {
     const titleWrap = document.createElement("div");
     const title = document.createElement("strong");
     title.className = "vocab-card-word";
-    title.textContent = card.surface_word || card.word;
+    title.textContent = card.word || card.surface_word;
     titleWrap.append(title);
 
     const sub = document.createElement("p");
@@ -6155,7 +6354,7 @@ function renderVocabCardList() {
     head.append(titleWrap, badge);
     item.append(head);
 
-    const meaningPreview = formatVocabMeaningPreview(card.usage);
+    const meaningPreview = formatVocabMeaningPreview(card);
     if (meaningPreview) {
       const meaning = document.createElement("p");
       meaning.className = "vocab-card-meaning";
@@ -6164,6 +6363,9 @@ function renderVocabCardList() {
     }
 
     const metaRow = [];
+    if (card.surface_word && card.word && card.surface_word.toLocaleLowerCase() !== card.word.toLocaleLowerCase()) {
+      metaRow.push(`Seen as ${card.surface_word}`);
+    }
     if (card.grammar.part_of_speech) {
       metaRow.push(card.grammar.part_of_speech);
     }
@@ -6354,7 +6556,20 @@ async function saveCurrentVocabCard() {
     return;
   }
 
-  if (!vocabDetailLoaded("usage")) {
+  const meaningMarkdown = currentSessionIsSpeech()
+    ? normalizePracticeLineNote(state.vocab.meaning.draftMarkdown)
+    : "";
+
+  if (currentSessionIsSpeech() && !meaningMarkdown) {
+    state.vocab.saveState = "error";
+    state.vocab.saveMessage = "Add a meaning or ask AI before saving.";
+    state.vocab.meaning.status = state.vocab.saveMessage;
+    state.vocab.meaning.error = true;
+    renderContextPanel();
+    return;
+  }
+
+  if (!currentSessionIsSpeech() && !vocabDetailLoaded("usage")) {
     await ensureVocabDetail("usage");
     if (!vocabDetailLoaded("usage")) {
       return;
@@ -6367,20 +6582,27 @@ async function saveCurrentVocabCard() {
   renderContextPanel();
 
   const entry = currentVocabEntry();
+  const usage = normalizeVocabUsageDetail(entry?.usage || state.vocab.sections.usage);
+  const grammar = normalizeVocabGrammar(entry?.grammar || state.vocab.sections.grammar);
+  const saveWord = vocabSaveWord(usage, meaningMarkdown);
+  const surfaceWord = state.vocab.surfaceWord || state.vocab.word;
 
   try {
     await fetchJson("/api/vocab/save", {
-      word: state.vocab.word,
-      surface_word: state.vocab.surfaceWord,
+      word: saveWord,
+      surface_word: surfaceWord,
       context: state.vocab.context,
       source_title: state.currentItem?.title || "",
-      usage: entry?.usage || state.vocab.sections.usage,
-      grammar: entry?.grammar || state.vocab.sections.grammar,
+      usage,
+      grammar,
+      meaning_markdown: meaningMarkdown,
     }, "POST");
 
     state.vocab.savingCard = false;
     state.vocab.saveState = "saved";
     state.vocab.saveMessage = "Saved to Vocab";
+    state.vocab.meaning.status = "Saved to Vocab";
+    state.vocab.meaning.error = false;
     state.vocabDeck.needsRefresh = true;
     if (state.activeTab === "vocab") {
       void refreshVocabDeckData({ silent: true });
@@ -6389,9 +6611,72 @@ async function saveCurrentVocabCard() {
     state.vocab.savingCard = false;
     state.vocab.saveState = "error";
     state.vocab.saveMessage = error?.message || "Could not save word.";
+    state.vocab.meaning.status = state.vocab.saveMessage;
+    state.vocab.meaning.error = true;
   }
 
   renderContextPanel();
+}
+
+async function copySpeechMeaningPrompt() {
+  if (!currentSessionIsSpeech() || state.vocab.mode !== "vocab") {
+    return;
+  }
+
+  try {
+    await writeClipboardText(currentSpeechMeaningPrompt());
+    state.vocab.meaning.status = "Prompt copied";
+    state.vocab.meaning.error = false;
+  } catch (error) {
+    state.vocab.meaning.status = error?.message || "Could not copy prompt.";
+    state.vocab.meaning.error = true;
+  }
+
+  renderContextPanel();
+}
+
+async function askSpeechMeaningAi() {
+  if (
+    !currentSessionIsSpeech()
+    || state.vocab.mode !== "vocab"
+    || !state.vocab.word
+    || !state.vocab.context
+    || state.vocab.meaning.asking
+  ) {
+    return;
+  }
+
+  if (vocabBackendBlocked()) {
+    state.vocab.meaning.status = vocabBackendUnavailableMessage();
+    state.vocab.meaning.error = true;
+    renderContextPanel();
+    return;
+  }
+
+  const prompt = currentSpeechMeaningPrompt();
+  const requestWord = state.vocab.word;
+  const requestSurfaceWord = state.vocab.surfaceWord;
+  const requestContext = state.vocab.context;
+  const key = speechMeaningRequestKey({
+    word: requestWord,
+    surfaceWord: requestSurfaceWord,
+    context: requestContext,
+    prompt,
+  });
+  let entry = state.vocab.meaningRequests.get(key);
+
+  if (!entry || entry.status === "rejected") {
+    entry = createSpeechMeaningRequest({
+      key,
+      word: requestWord,
+      surfaceWord: requestSurfaceWord,
+      context: requestContext,
+      prompt,
+    });
+  }
+
+  state.vocab.meaning.lemma = "";
+  watchSpeechMeaningRequest(entry, key);
 }
 
 async function submitCurrentVocabAsk() {
@@ -6830,6 +7115,7 @@ function createPracticeGermanFragment(
       span.className = "sentence-word";
       span.dataset.surfaceWord = segment.text;
       span.dataset.tokenIndex = String(segment.wordIndex);
+      span.dataset.contextSentence = sentenceContextForSegment(german, segment);
       span.append(createAnnotatedTokenContent(segment.text, highlightMap.get(segment.tokenIndex)));
       fragment.append(span);
       continue;
@@ -7318,6 +7604,7 @@ function grammarGroupRank(title) {
 
 function emptyVocabUsageDetail() {
   return {
+    lemma: "",
     context_meaning: "",
     other_meanings: [],
     noun_info: {},
@@ -7333,6 +7620,18 @@ function emptyVocabAskState() {
     message: "",
     error: "",
     latestEntryId: "",
+  };
+}
+
+function emptyVocabMeaningState() {
+  return {
+    draftMarkdown: "",
+    lemma: "",
+    viewMode: "edit",
+    asking: false,
+    requestId: 0,
+    status: "",
+    error: false,
   };
 }
 
@@ -7432,10 +7731,12 @@ function normalizeVocabUsageDetail(section) {
     return emptyVocabUsageDetail();
   }
 
+  const nounInfo = normalizeVocabNounInfo(section.noun_info);
   return {
+    lemma: normalizeVocabLemma(section.lemma) || normalizeVocabLemma(nounInfo.lemma),
     context_meaning: normalizeVocabText(section.context_meaning),
     other_meanings: normalizeVocabTextList(section.other_meanings),
-    noun_info: normalizeVocabNounInfo(section.noun_info),
+    noun_info: nounInfo,
     examples: normalizeVocabExampleItems(section.examples),
   };
 }
@@ -7511,6 +7812,39 @@ function normalizeVocabWord(token) {
   return normalized;
 }
 
+function normalizeVocabLemma(value) {
+  const cleaned = String(value || "")
+    .replace(/\([^)]*\)|\[[^\]]*\]/gu, "")
+    .split(/\s+[–—-]\s+|[;,|\/]/u)[0]
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")
+    .trim();
+
+  if (!cleaned || !/[\p{L}]/u.test(cleaned)) {
+    return "";
+  }
+  return cleaned;
+}
+
+function lemmaFromMeaningMarkdown(markdown) {
+  const source = normalizePracticeLineNote(markdown);
+  if (!source) {
+    return "";
+  }
+
+  const match = source.match(/^\s*(?:[-*]\s*)?(?:\*\*)?\s*(?:dictionary form|lemma|base form|infinitive)\s*(?:\*\*)?\s*[:：]\s*(.+?)\s*$/imu);
+  return normalizeVocabLemma(match?.[1] || "");
+}
+
+function vocabSaveWord(usage, meaningMarkdown = "") {
+  const details = normalizeVocabUsageDetail(usage);
+  return normalizeVocabLemma(
+    state.vocab.meaning.lemma
+    || lemmaFromMeaningMarkdown(meaningMarkdown)
+    || details.lemma
+    || details.noun_info.lemma
+  ) || state.vocab.word;
+}
+
 function vocabDetailLoaded(detail, sections = state.vocab.sections) {
   if (detail === "usage") {
     const usage = normalizeVocabUsageDetail(sections.usage);
@@ -7542,7 +7876,9 @@ function syncSelectedSentenceWord() {
 function setContextPanelMode(mode) {
   const vocabMode = mode === "vocab";
   transcriptPanel.classList.toggle("vocab-mode", vocabMode);
-  contextPanelLabel.textContent = vocabMode ? "Word Help" : (currentSessionIsSpeech() ? "Script" : "Context");
+  contextPanelLabel.textContent = vocabMode
+    ? (currentSessionIsSpeech() ? "Meaning" : "Word Help")
+    : (currentSessionIsSpeech() ? "Script" : "Context");
 }
 
 function clearContextHeaderActions() {
@@ -7825,6 +8161,7 @@ function appendNounInfoSection(container, nounInfo) {
 
 function renderUsageContent(container) {
   const details = normalizeVocabUsageDetail(state.vocab.sections.usage);
+  appendVocabTextSection(container, "Dictionary form", details.lemma);
   appendNounInfoSection(container, details.noun_info);
   appendMeaningSummary(container, details, "");
 
@@ -8086,6 +8423,435 @@ function renderAskContent(container) {
   container.append(historySection);
 }
 
+function currentSpeechMeaningPrompt() {
+  if (!state.vocab.word || !state.vocab.context) {
+    return "";
+  }
+  return buildSpeechMeaningPrompt({
+    word: state.vocab.word,
+    surfaceWord: state.vocab.surfaceWord,
+    context: state.vocab.context,
+  });
+}
+
+function speechMeaningRequestKey({ word = "", surfaceWord = "", context = "", prompt = "" } = {}) {
+  return JSON.stringify([
+    String(word || "").trim(),
+    String(surfaceWord || word || "").trim(),
+    String(context || "").trim(),
+    String(prompt || "").trim(),
+  ]);
+}
+
+function currentSpeechMeaningRequestKey(prompt = currentSpeechMeaningPrompt()) {
+  return speechMeaningRequestKey({
+    word: state.vocab.word,
+    surfaceWord: state.vocab.surfaceWord,
+    context: state.vocab.context,
+    prompt,
+  });
+}
+
+function saveSpeechMeaningDraftForActiveWord() {
+  if (!speechMeaningActive()) {
+    return "";
+  }
+
+  const key = currentSpeechMeaningRequestKey();
+  const draftMarkdown = normalizePracticeNoteDraftValue(state.vocab.meaning.draftMarkdown);
+  const draft = normalizePracticeLineNote(draftMarkdown);
+  if (!draft) {
+    state.vocab.meaningDrafts.delete(key);
+    return key;
+  }
+
+  const lemma = normalizeVocabLemma(state.vocab.meaning.lemma)
+    || lemmaFromMeaningMarkdown(draftMarkdown);
+  state.vocab.meaningDrafts.set(key, {
+    draftMarkdown,
+    lemma,
+    viewMode: state.vocab.meaning.viewMode === "preview" ? "preview" : "edit",
+  });
+  return key;
+}
+
+function restoreSpeechMeaningDraftForActiveWord() {
+  if (!speechMeaningActive()) {
+    return false;
+  }
+
+  const entry = state.vocab.meaningDrafts.get(currentSpeechMeaningRequestKey());
+  if (!entry || !normalizePracticeLineNote(entry.draftMarkdown)) {
+    return false;
+  }
+
+  const draftMarkdown = normalizePracticeNoteDraftValue(entry.draftMarkdown);
+  state.vocab.meaning.draftMarkdown = draftMarkdown;
+  state.vocab.meaning.lemma = normalizeVocabLemma(entry.lemma)
+    || lemmaFromMeaningMarkdown(draftMarkdown);
+  state.vocab.meaning.viewMode = entry.viewMode === "preview" ? "preview" : "edit";
+  state.vocab.meaning.asking = false;
+  state.vocab.meaning.status = "";
+  state.vocab.meaning.error = false;
+  return true;
+}
+
+function createSpeechMeaningRequest({ key, word, surfaceWord, context, prompt }) {
+  const entry = {
+    key,
+    word,
+    surfaceWord,
+    context,
+    prompt,
+    status: "pending",
+    payload: null,
+    error: null,
+    promise: null,
+  };
+
+  entry.promise = fetchJson("/api/vocab/meaning", {
+    word,
+    surface_word: surfaceWord,
+    context,
+    prompt,
+  }, "POST")
+    .then((payload) => {
+      entry.status = "fulfilled";
+      entry.payload = payload;
+      return payload;
+    })
+    .catch((error) => {
+      entry.status = "rejected";
+      entry.error = error;
+      throw error;
+    });
+
+  state.vocab.meaningRequests.set(key, entry);
+  return entry;
+}
+
+function currentSpeechMeaningMatchesRequest(key, vocabRequestId, requestId) {
+  return currentSessionIsSpeech()
+    && state.vocab.mode === "vocab"
+    && state.vocab.requestId === vocabRequestId
+    && state.vocab.meaning.requestId === requestId
+    && currentSpeechMeaningRequestKey() === key;
+}
+
+function applySpeechMeaningPayload(payload) {
+  const draftMarkdown = normalizePracticeNoteDraftValue(payload?.meaning_markdown);
+  state.vocab.meaning.draftMarkdown = draftMarkdown;
+  state.vocab.meaning.lemma = normalizeVocabLemma(payload?.lemma) || lemmaFromMeaningMarkdown(draftMarkdown);
+  state.vocab.meaning.status = "AI meaning ready to review";
+  state.vocab.meaning.error = false;
+  saveSpeechMeaningDraftForActiveWord();
+}
+
+function syncSpeechMeaningRequestEntry(entry, key, vocabRequestId, requestId) {
+  if (!currentSpeechMeaningMatchesRequest(key, vocabRequestId, requestId)) {
+    return false;
+  }
+
+  state.vocab.meaning.viewMode = "edit";
+
+  if (entry.status === "fulfilled") {
+    state.vocab.meaning.asking = false;
+    applySpeechMeaningPayload(entry.payload);
+    return true;
+  }
+
+  if (entry.status === "rejected") {
+    state.vocab.meaning.asking = false;
+    state.vocab.meaning.status = entry.error?.message || "Could not ask AI.";
+    state.vocab.meaning.error = true;
+    return true;
+  }
+
+  state.vocab.meaning.asking = true;
+  state.vocab.meaning.status = "";
+  state.vocab.meaning.error = false;
+  return true;
+}
+
+function watchSpeechMeaningRequest(entry, key) {
+  const vocabRequestId = state.vocab.requestId;
+  const requestId = state.vocab.meaning.requestId + 1;
+  state.vocab.meaning.requestId = requestId;
+
+  const changed = syncSpeechMeaningRequestEntry(entry, key, vocabRequestId, requestId);
+  if (changed) {
+    renderContextPanel();
+  }
+
+  if (entry.status !== "pending") {
+    return;
+  }
+
+  entry.promise
+    .catch(() => null)
+    .finally(() => {
+      if (syncSpeechMeaningRequestEntry(entry, key, vocabRequestId, requestId)) {
+        renderContextPanel();
+      }
+    });
+}
+
+function resumeSpeechMeaningRequestForActiveWord() {
+  if (!speechMeaningActive()) {
+    return false;
+  }
+
+  const prompt = currentSpeechMeaningPrompt();
+  const key = currentSpeechMeaningRequestKey(prompt);
+  const entry = state.vocab.meaningRequests.get(key);
+  if (!entry || entry.status === "rejected") {
+    return false;
+  }
+
+  watchSpeechMeaningRequest(entry, key);
+  return true;
+}
+
+function syncSpeechMeaningInputDependentUi() {
+  const root = speechControlPanel instanceof HTMLElement ? speechControlPanel : transcriptPanel;
+  const preview = root.querySelector("[data-role='speech-meaning-preview']");
+  if (preview instanceof HTMLElement) {
+    renderMarkdownPreview(preview, state.vocab.meaning.draftMarkdown, {
+      emptyMessage: "Meaning preview will appear here.",
+    });
+  }
+
+  const saveButton = root.querySelector("[data-action='save-vocab']");
+  if (saveButton instanceof HTMLButtonElement) {
+    const draft = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
+    saveButton.disabled = vocabBackendBlocked()
+      || state.vocab.meaning.asking
+      || state.vocab.savingCard
+      || !draft;
+  }
+
+  const status = root.querySelector("[data-role='speech-meaning-status']");
+  if (status instanceof HTMLElement) {
+    status.textContent = "";
+    status.classList.remove("is-error", "vocab-status-error");
+  }
+}
+
+function createSpeechMeaningTransportDivider() {
+  const divider = document.createElement("span");
+  divider.className = "speech-meaning-control-divider";
+  divider.dataset.speechMeaningControl = "true";
+  divider.setAttribute("aria-hidden", "true");
+  return divider;
+}
+
+function createSpeechMeaningTransportButton({ action, label, title, disabled, icon, loading = false }) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "transport-button speech-meaning-icon-button";
+  button.dataset.action = action;
+  button.dataset.speechMeaningControl = "true";
+  button.disabled = disabled;
+  button.setAttribute("aria-label", label);
+  button.title = title || label;
+  button.innerHTML = loading
+    ? `<span class="vocab-loading-spinner" aria-hidden="true"></span>`
+    : icon;
+  return button;
+}
+
+function renderSpeechMeaningTransportControls() {
+  if (!(speechControlActions instanceof HTMLElement)) {
+    return;
+  }
+
+  speechControlActions.querySelectorAll("[data-speech-meaning-control='true']").forEach((element) => {
+    element.remove();
+  });
+
+  if (!speechMeaningActive()) {
+    return;
+  }
+
+  const meaningState = state.vocab.meaning;
+  const insertBeforeNode = endSpeechButton instanceof HTMLElement && speechControlActions.contains(endSpeechButton)
+    ? endSpeechButton
+    : null;
+  const fragment = document.createDocumentFragment();
+
+  const copyButton = createSpeechMeaningTransportButton({
+    action: "copy-speech-meaning-prompt",
+    label: "Copy meaning prompt",
+    disabled: meaningState.asking || state.vocab.savingCard || !currentSpeechMeaningPrompt(),
+    icon: `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="8" y="7" width="10" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"></rect>
+        <path d="M6 15.5H5.8A1.8 1.8 0 0 1 4 13.7V5.8A1.8 1.8 0 0 1 5.8 4h7.9A1.8 1.8 0 0 1 15.5 5.8V6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
+      </svg>
+    `,
+  });
+  copyButton.addEventListener("click", () => {
+    void copySpeechMeaningPrompt();
+  });
+
+  const askButton = createSpeechMeaningTransportButton({
+    action: "ask-speech-meaning",
+    label: meaningState.asking ? "Asking AI" : "Ask AI",
+    title: meaningState.asking ? SPEECH_MEANING_LOADING_MESSAGE : "Ask AI",
+    disabled: vocabBackendBlocked() || meaningState.asking || state.vocab.savingCard,
+    loading: meaningState.asking,
+    icon: `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3.8 13.6 8l4.2 1.6-4.2 1.6L12 15.4l-1.6-4.2-4.2-1.6L10.4 8 12 3.8z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"></path>
+        <path d="m17.8 14.2.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8z" fill="currentColor"></path>
+      </svg>
+    `,
+  });
+  askButton.addEventListener("click", () => {
+    void askSpeechMeaningAi();
+  });
+
+  fragment.append(
+    createSpeechMeaningTransportDivider(),
+    copyButton,
+    askButton,
+    createSpeechMeaningTransportDivider(),
+  );
+  speechControlActions.insertBefore(fragment, insertBeforeNode);
+}
+
+function renderSpeechMeaningPanel() {
+  if (!(speechControlPanel instanceof HTMLElement)) {
+    return;
+  }
+
+  speechControlPanel.querySelector(".speech-meaning-sidebar")?.remove();
+  if (!speechMeaningActive()) {
+    return;
+  }
+
+  const meaningState = state.vocab.meaning;
+  const backendBlocked = vocabBackendBlocked();
+  const selectedWord = state.vocab.surfaceWord || state.vocab.word;
+  const draft = normalizePracticeLineNote(meaningState.draftMarkdown);
+  const previewMode = meaningState.viewMode === "preview" && !meaningState.asking;
+
+  const body = document.createElement("div");
+  body.className = "notes-panel speech-meaning-content speech-meaning-sidebar";
+
+  const contextSection = createVocabSection("");
+  const contextCard = document.createElement("div");
+  contextCard.className = "vocab-ask-context speech-meaning-context";
+
+  const wordLabel = document.createElement("p");
+  wordLabel.className = "field-label vocab-ask-context-label";
+  wordLabel.textContent = "Word";
+
+  const wordValue = document.createElement("p");
+  wordValue.className = "vocab-ask-word";
+  wordValue.textContent = selectedWord;
+
+  const sentenceLabel = document.createElement("p");
+  sentenceLabel.className = "field-label vocab-ask-context-label";
+  sentenceLabel.textContent = "Sentence";
+
+  const sentenceValue = document.createElement("p");
+  sentenceValue.className = "vocab-ask-sentence";
+  sentenceValue.textContent = state.vocab.context;
+
+  contextCard.append(wordLabel, wordValue, sentenceLabel, sentenceValue);
+  contextSection.append(contextCard);
+  body.append(contextSection);
+
+  const editorSection = document.createElement("label");
+  editorSection.className = "notes-editor-field speech-meaning-field";
+
+  const textarea = document.createElement("textarea");
+  textarea.className = "notes-textarea speech-meaning-input";
+  textarea.dataset.action = "speech-meaning-input";
+  textarea.rows = 8;
+  textarea.placeholder = "Enter the meaning as a Markdown by copying the prompt or just ask AI.";
+  textarea.value = meaningState.asking ? SPEECH_MEANING_LOADING_MESSAGE : meaningState.draftMarkdown;
+  textarea.disabled = meaningState.asking || state.vocab.savingCard;
+  textarea.setAttribute("aria-label", "Meaning markdown");
+  if (meaningState.asking) {
+    textarea.setAttribute("aria-busy", "true");
+  }
+  textarea.addEventListener("input", () => {
+    state.vocab.meaning.draftMarkdown = normalizePracticeNoteDraftValue(textarea.value);
+    state.vocab.meaning.lemma = lemmaFromMeaningMarkdown(state.vocab.meaning.draftMarkdown);
+    state.vocab.meaning.status = "";
+    state.vocab.meaning.error = false;
+    state.vocab.saveState = "";
+    state.vocab.saveMessage = "";
+    saveSpeechMeaningDraftForActiveWord();
+    syncSpeechMeaningInputDependentUi();
+  });
+  editorSection.append(textarea);
+
+  if (meaningState.asking) {
+    const loading = document.createElement("p");
+    loading.className = "vocab-status vocab-status-loading speech-meaning-loading";
+
+    const spinner = document.createElement("span");
+    spinner.className = "vocab-loading-spinner";
+    spinner.setAttribute("aria-hidden", "true");
+
+    const text = document.createElement("span");
+    text.textContent = SPEECH_MEANING_LOADING_MESSAGE;
+
+    loading.append(spinner, text);
+    editorSection.append(loading);
+  }
+
+  editorSection.hidden = previewMode;
+  body.append(editorSection);
+
+  if (!meaningState.asking) {
+    const previewSection = document.createElement("section");
+    previewSection.className = "notes-preview-section speech-meaning-preview-section";
+    previewSection.hidden = !previewMode;
+    const preview = document.createElement("div");
+    preview.className = "notes-preview speech-meaning-preview";
+    preview.dataset.role = "speech-meaning-preview";
+    renderMarkdownPreview(preview, meaningState.draftMarkdown, {
+      emptyMessage: "Meaning preview will appear here.",
+    });
+    previewSection.append(preview);
+    body.append(previewSection);
+  }
+
+  const statusMessage = meaningState.status || (backendBlocked ? vocabBackendUnavailableMessage() : "");
+  const status = document.createElement("p");
+  status.className = "notes-status speech-meaning-status";
+  status.dataset.role = "speech-meaning-status";
+  status.textContent = statusMessage;
+  if (meaningState.error || backendBlocked) {
+    status.classList.add("is-error");
+  }
+  body.append(status);
+
+  const controls = document.createElement("div");
+  controls.className = "notes-actions speech-meaning-controls";
+
+  const saveButton = document.createElement("button");
+  saveButton.type = "button";
+  saveButton.className = "primary speech-meaning-save-button";
+  saveButton.dataset.action = "save-vocab";
+  saveButton.disabled = backendBlocked || meaningState.asking || state.vocab.savingCard || !draft;
+  saveButton.textContent = state.vocab.savingCard
+    ? "Saving..."
+    : (state.vocab.saveState === "saved" ? "Saved" : "Save as flash card");
+  saveButton.addEventListener("click", () => {
+    void saveCurrentVocabCard();
+  });
+
+  controls.append(saveButton);
+  controls.hidden = previewMode;
+  body.append(controls);
+  speechControlPanel.append(body);
+}
+
 function renderVocabContent(detail, container) {
   if (detail === "usage") {
     renderUsageContent(container);
@@ -8171,6 +8937,11 @@ function renderVocabHeaderActions() {
 }
 
 function renderVocabPanel() {
+  if (currentSessionIsSpeech()) {
+    renderSpeechMeaningPanel();
+    return;
+  }
+
   transcriptList.innerHTML = "";
   renderVocabHeaderActions();
 
@@ -8226,6 +8997,9 @@ function renderContextPanel() {
 
   setContextPanelMode(showVocab ? "vocab" : "transcript");
   renderPracticeReadingLayout();
+  if (currentSessionIsSpeech()) {
+    renderPracticeSidebar();
+  }
 
   if (showVocab) {
     renderVocabPanel();
@@ -8251,6 +9025,7 @@ function resetVocabState() {
   state.vocab.saveState = "";
   state.vocab.saveMessage = "";
   state.vocab.ask = emptyVocabAskState();
+  state.vocab.meaning = emptyVocabMeaningState();
   syncSelectedSentenceWord();
 }
 
@@ -8395,11 +9170,44 @@ async function activateVocabWord(surfaceWord, tokenIndex, word, context) {
   state.vocab.saveState = "";
   state.vocab.saveMessage = "";
   state.vocab.ask = emptyVocabAskState();
+  state.vocab.meaning = emptyVocabMeaningState();
   syncVocabSections(cachedVocabEntry(word, context));
   state.vocab.loadingDetail = vocabDetailLoaded("usage") ? "" : "usage";
   syncSelectedSentenceWord();
   renderContextPanel();
   await ensureVocabDetail("usage");
+}
+
+function activateSpeechMeaningWord(surfaceWord, tokenIndex, word, context) {
+  if (
+    state.vocab.mode === "vocab"
+    && state.vocab.word === word
+    && state.vocab.context === context
+    && state.vocab.tokenIndex === tokenIndex
+  ) {
+    return;
+  }
+
+  state.vocab.requestId += 1;
+  state.vocab.mode = "vocab";
+  state.vocab.word = word;
+  state.vocab.surfaceWord = surfaceWord;
+  state.vocab.tokenIndex = tokenIndex;
+  state.vocab.context = context;
+  state.vocab.activeDetail = "meaning";
+  state.vocab.errors = {};
+  state.vocab.loadingDetail = "";
+  state.vocab.savingCard = false;
+  state.vocab.saveState = "";
+  state.vocab.saveMessage = "";
+  state.vocab.ask = emptyVocabAskState();
+  state.vocab.meaning = emptyVocabMeaningState();
+  syncVocabSections(cachedVocabEntry(word, context));
+  syncSelectedSentenceWord();
+  const restoredDraft = restoreSpeechMeaningDraftForActiveWord();
+  if (restoredDraft || !resumeSpeechMeaningRequestForActiveWord()) {
+    renderContextPanel();
+  }
 }
 
 async function pausePlaybackForVocabLookup() {
@@ -8471,7 +9279,7 @@ function setSentenceCard(german, english, muted = false, line = null, { preserve
   translationCard.textContent = english;
   sentenceCard.classList.toggle("muted", muted);
   translationCard.classList.toggle("muted", muted);
-  sentenceCard.classList.toggle("vocab-ready", !currentSessionIsSpeech() && Boolean(currentContextSentence()) && !muted);
+  sentenceCard.classList.toggle("vocab-ready", Boolean(currentContextSentence()) && !muted);
   renderGrammarLegendButton(line, muted);
   renderSentenceCompareControl();
   syncSelectedSentenceWord();
@@ -9355,6 +10163,7 @@ function syncSpeechRecordingPreview() {
   }
 
   const showPreview = currentSessionIsSpeech()
+    && !speechMeaningActive()
     && speechRecordingUsesVideo()
     && state.captureStreamMode === "video"
     && state.micStream?.active
@@ -11725,16 +12534,28 @@ if (openNotesButton instanceof HTMLButtonElement) {
 }
 if (backToControlsButton instanceof HTMLButtonElement) {
   backToControlsButton.addEventListener("click", () => {
+    if (speechMeaningActive()) {
+      clearActiveVocabHelp();
+      return;
+    }
     setPracticeSidebarMode("control");
   });
 }
 if (notesEditModeButton instanceof HTMLButtonElement) {
   notesEditModeButton.addEventListener("click", () => {
+    if (speechMeaningActive()) {
+      setSpeechMeaningViewMode("edit");
+      return;
+    }
     setPracticeNotesViewMode("edit");
   });
 }
 if (notesPreviewModeButton instanceof HTMLButtonElement) {
   notesPreviewModeButton.addEventListener("click", () => {
+    if (speechMeaningActive()) {
+      setSpeechMeaningViewMode("preview");
+      return;
+    }
     setPracticeNotesViewMode("preview");
   });
 }
@@ -11917,16 +12738,14 @@ sentenceCard.addEventListener("click", async (event) => {
     return;
   }
 
-  if (currentSessionIsSpeech()) {
-    return;
-  }
-
   const wordElement = target.closest(".sentence-word");
   if (!(wordElement instanceof HTMLElement) || !sentenceCard.contains(wordElement)) {
     return;
   }
 
-  const context = currentContextSentence();
+  const context = currentSessionIsSpeech()
+    ? (wordElement.dataset.contextSentence || currentContextSentence())
+    : currentContextSentence();
   const surfaceWord = wordElement.dataset.surfaceWord || wordElement.textContent || "";
   const tokenIndex = wordElement.dataset.tokenIndex || "";
   const normalizedWord = normalizeVocabWord(surfaceWord);
@@ -11935,6 +12754,11 @@ sentenceCard.addEventListener("click", async (event) => {
   }
 
   await pausePlaybackForVocabLookup();
+  if (currentSessionIsSpeech()) {
+    activateSpeechMeaningWord(surfaceWord, tokenIndex, normalizedWord, context);
+    return;
+  }
+
   await activateVocabWord(surfaceWord, tokenIndex, normalizedWord, context);
 });
 
@@ -11975,6 +12799,18 @@ transcriptPanel.addEventListener("click", (event) => {
     return;
   }
 
+  const copyMeaningPromptButton = target.closest("[data-action='copy-speech-meaning-prompt']");
+  if (copyMeaningPromptButton) {
+    void copySpeechMeaningPrompt();
+    return;
+  }
+
+  const askMeaningButton = target.closest("[data-action='ask-speech-meaning']");
+  if (askMeaningButton) {
+    void askSpeechMeaningAi();
+    return;
+  }
+
   const retryButton = target.closest("[data-action='retry-vocab-detail']");
   if (retryButton) {
     void retryActiveVocabDetail();
@@ -12009,6 +12845,16 @@ transcriptPanel.addEventListener("click", (event) => {
 transcriptPanel.addEventListener("input", (event) => {
   const target = event.target;
   if (!(target instanceof HTMLTextAreaElement)) {
+    return;
+  }
+
+  if (target.dataset.action === "speech-meaning-input") {
+    state.vocab.meaning.draftMarkdown = normalizePracticeNoteDraftValue(target.value);
+    state.vocab.meaning.status = "";
+    state.vocab.meaning.error = false;
+    state.vocab.saveState = "";
+    state.vocab.saveMessage = "";
+    syncSpeechMeaningInputDependentUi();
     return;
   }
 

@@ -108,6 +108,11 @@ There you can see:
 
 If a word is useful, press `Save` to add it to your vocab deck.
 
+In Speech Mode, click a word to open `Meaning`. You can write a Markdown meaning yourself,
+copy the same prompt used by `Ask AI`, or ask AI to fill the editable meaning before saving
+it as a flash card. Saved flash cards use the dictionary form, such as `sagen`, while keeping
+the clicked form, such as `gesagt`, as context.
+
 ### 5. Review Saved Vocabulary
 
 Go to `Vocab`.

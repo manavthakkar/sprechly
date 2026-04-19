@@ -2506,6 +2506,77 @@ button.button-loading::before {
   flex-wrap: wrap;
 }
 
+.speech-meaning-content {
+  gap: 14px;
+}
+
+.speech-meaning-sidebar {
+  max-height: 100%;
+  overflow: auto;
+}
+
+.speech-meaning-nav {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.speech-meaning-field {
+  display: flex;
+  flex-direction: column;
+}
+
+.speech-meaning-input {
+  min-height: 190px;
+}
+
+.speech-meaning-input:disabled {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.speech-meaning-loading {
+  margin: 0;
+}
+
+.vocab-review-markdown {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--vocab-usage-border);
+  background: var(--vocab-usage-bg);
+}
+
+.speech-meaning-status:empty {
+  display: none;
+}
+
+.speech-meaning-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-top: 2px;
+}
+
+.speech-meaning-icon-button {
+  width: 42px;
+  height: 42px;
+}
+
+.speech-meaning-icon-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.speech-meaning-icon-button .vocab-loading-spinner {
+  width: 18px;
+  height: 18px;
+  flex-basis: 18px;
+}
+
+.speech-meaning-save-button {
+  width: min(100%, 220px) !important;
+  min-width: 0;
+}
+
 .control-panel {
   margin-top: 20px;
   display: flex;
@@ -2555,14 +2626,16 @@ button.button-loading::before {
   border-radius: 999px;
 }
 
-.control-panel.notes-mode .control-panel-header {
+.control-panel.notes-mode .control-panel-header,
+.control-panel.meaning-mode .control-panel-header {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 10px;
 }
 
-.control-panel.notes-mode .control-panel-header-actions {
+.control-panel.notes-mode .control-panel-header-actions,
+.control-panel.meaning-mode .control-panel-header-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2573,15 +2646,18 @@ button.button-loading::before {
   margin-left: 0;
 }
 
-.control-panel.notes-mode .notes-mode-toggle {
+.control-panel.notes-mode .notes-mode-toggle,
+.control-panel.meaning-mode .notes-mode-toggle {
   flex: 0 0 auto;
 }
 
-.control-panel.notes-mode #backToControlsButton {
+.control-panel.notes-mode #backToControlsButton,
+.control-panel.meaning-mode #backToControlsButton {
   flex: 0 0 auto;
 }
 
-.control-panel.notes-mode {
+.control-panel.notes-mode,
+.control-panel.meaning-mode {
   padding: 14px;
 }
 
@@ -2606,6 +2682,10 @@ button.button-loading::before {
 .notes-actions[hidden],
 .speech-control-panel[hidden] {
   display: none !important;
+}
+
+.speech-control-panel.meaning-mode > .speech-control-settings {
+  display: none;
 }
 
 .control-grid {
@@ -2767,7 +2847,8 @@ button.button-loading::before {
   transform: translateY(1px);
 }
 
-.control-panel.notes-mode .notes-panel {
+.control-panel.notes-mode .notes-panel,
+.control-panel.meaning-mode .speech-meaning-content {
   gap: 14px;
 }
 
@@ -2931,6 +3012,43 @@ button.button-loading::before {
 
 .speech-control-actions .transport-button {
   justify-self: center;
+}
+
+.speech-control-panel.meaning-mode .speech-control-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 6px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--transport-bar-border);
+  background: var(--transport-bar-bg);
+  box-shadow: var(--transport-bar-shadow);
+}
+
+.speech-meaning-control-divider {
+  width: 1px;
+  height: 26px;
+  margin: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--transport-bar-border) 82%, var(--text) 18%);
+  opacity: 0.9;
+}
+
+.speech-control-panel.meaning-mode .transport-button {
+  width: 38px;
+  height: 38px;
+}
+
+.speech-control-panel.meaning-mode .speech-transport-button {
+  width: 46px !important;
+  height: 46px;
+}
+
+.speech-control-panel.meaning-mode .transport-button svg {
+  width: 18px;
+  height: 18px;
 }
 
 #speechPlayPauseButton[data-mode="play"] .transport-icon-pause,

@@ -90,7 +90,7 @@ YEAR_RE = re.compile(r"^\d{4}$")
 LIBRARY_TAG_KEY_RE = re.compile(r"[_\W]+", re.UNICODE)
 VOCAB_CARD_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{7,127}$")
 WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-VOCAB_CACHE_VERSION = 9
+VOCAB_CACHE_VERSION = 10
 VOCAB_DETAIL_OPTIONS = {"usage", "grammar"}
 VOCAB_DECK_VERSION = 1
 VOCAB_ASK_HISTORY_LIMIT = 24
@@ -98,6 +98,11 @@ VOCAB_REVIEW_RATINGS = {"again", "hard", "good", "easy"}
 VOCAB_BROWSE_BUCKETS = {"all", "due", "new", "learning", "review"}
 VOCAB_SRS_STATES = {"new", "learning", "review", "relearning"}
 VOCAB_LEARNING_STEP_MINUTES = [1, 10]
+VOCAB_MARKDOWN_LEMMA_RE = re.compile(
+    r"^\s*(?:[-*]\s*)?(?:\*\*)?\s*(?:dictionary form|lemma|base form|infinitive)"
+    r"\s*(?:\*\*)?\s*[:：]\s*(.+?)\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
 GRAMMAR_HIGHLIGHT_TYPES = {"noun_gender"}
 GRAMMAR_GENDER_VALUES = {"masculine", "feminine", "neuter", "plural"}
 ORDINAL_NON_LIST_FIRST_WORDS = {
@@ -1434,8 +1439,42 @@ def call_responses_json(system_prompt, user_prompt):
     return extract_json_object(text)
 
 
+def call_responses_text(system_prompt, user_prompt):
+    payload = {
+        "model": TEXT_MODEL,
+        "input": [
+            {"role": "system", "content": [{"type": "input_text", "text": system_prompt}]},
+            {"role": "user", "content": [{"type": "input_text", "text": user_prompt}]},
+        ],
+    }
+    raw = post_json(RESPONSES_API_URL, payload, timeout_seconds=RESPONSES_API_TIMEOUT_SECONDS)
+    response_payload = json.loads(raw.decode("utf-8", errors="replace"))
+    text = read_response_text(response_payload)
+    if not text:
+        raise RuntimeError("OpenAI returned an empty response.")
+    return clean_multiline_text(text)
+
+
 def clean_response_copy(text):
     return str(text or "").strip()
+
+
+def normalize_vocab_lemma(value):
+    cleaned = clean_text(value)
+    if not cleaned:
+        return ""
+
+    cleaned = re.sub(r"\([^)]*\)|\[[^\]]*\]", "", cleaned)
+    cleaned = re.split(r"\s+[–—-]\s+|[;,|/]", cleaned, maxsplit=1)[0]
+    cleaned = cleaned.strip("`*_\"' .,;:()[]")
+    return clean_text(cleaned)
+
+
+def lemma_from_meaning_markdown(markdown):
+    match = VOCAB_MARKDOWN_LEMMA_RE.search(clean_multiline_text(markdown))
+    if not match:
+        return ""
+    return normalize_vocab_lemma(match.group(1))
 
 
 def vocab_cache_key(word, context):
@@ -1501,6 +1540,7 @@ def normalize_vocab_copy_list(items, allow_empty=False, limit=6):
 
 def empty_vocab_usage_detail():
     return {
+        "lemma": "",
         "context_meaning": "",
         "other_meanings": [],
         "noun_info": {},
@@ -1714,17 +1754,26 @@ def normalize_vocab_usage_detail(value, allow_empty=False):
             return empty_vocab_usage_detail()
         raise RuntimeError("Vocabulary usage response was invalid.")
 
+    noun_info = normalize_vocab_noun_info(value.get("noun_info"), allow_empty=True)
     details = {
+        "lemma": normalize_vocab_lemma(value.get("lemma")) or normalize_vocab_lemma(noun_info.get("lemma")),
         "context_meaning": clean_response_copy(value.get("context_meaning")),
         "other_meanings": normalize_vocab_copy_list(
             value.get("other_meanings"), allow_empty=True
         ),
-        "noun_info": normalize_vocab_noun_info(value.get("noun_info"), allow_empty=True),
+        "noun_info": noun_info,
         "examples": normalize_vocab_example_items(value.get("examples"), allow_empty=True),
     }
     if details["examples"]:
         return details
     if allow_empty:
+        if (
+            details["lemma"]
+            or details["context_meaning"]
+            or details["other_meanings"]
+            or any(details["noun_info"].values())
+        ):
+            return details
         return empty_vocab_usage_detail()
     raise RuntimeError("Vocabulary usage response was invalid.")
 
@@ -1833,21 +1882,28 @@ def vocab_prompt(detail, word, context):
     if detail == "usage":
         payload = {
             "instruction": (
-                f"Give a concise english meaning of the word {word} as used in this sentence: "
-                f"{context}. Also provide other meanings of {word} if they exist. "
-                f"Then give up to 5 distinct example sentences using {word}, with English translations, "
+                f"Give the dictionary form of the target German word {word} as it is used in this "
+                f"sentence: {context}. Return it as top-level lemma. For verbs, lemma must be the "
+                f"infinitive, for example gesagt -> sagen and läuft -> laufen. For nouns, lemma must "
+                f"be the singular dictionary form without the article; put the article in noun_info. "
+                f"For adjectives, use the positive base form, for example kleinen -> klein. For "
+                f"reflexive verbs, include sich when it is part of the dictionary form. Also give a "
+                f"concise English meaning of {word} in this exact sentence and provide other meanings "
+                f"of {word} if they exist. Then give up to 5 distinct example sentences using the "
+                f"lemma or a natural inflected form, with English translations, "
                 f"and use different tenses where natural. Each example must describe a clearly different "
                 f"real-world situation. Do not merely rewrite the same sentence idea in different tenses. "
                 f"Vary the subject, setting, nouns, verbs, and sentence structure. Avoid reusing the same "
-                f"non-target noun or scenario across most examples. If the clicked word is a noun as used "
+                f"non-target noun or scenario across most examples. If the target word is a noun as used "
                 f"in this sentence, also return noun_info with lemma, article, gender, and plural. If the "
                 f"word is not a noun here, return noun_info as an empty object. Return JSON only with keys "
-                f"context_meaning, other_meanings, noun_info, and examples. other_meanings must be an "
+                f"lemma, context_meaning, other_meanings, noun_info, and examples. other_meanings must be an "
                 f"array. noun_info must be an object. examples must be an array of objects with german, "
                 f"english, and tense. If tense variation is limited, still provide a short tense label for "
                 f"each example."
             ),
             "output_format": {
+                "lemma": "sagen",
                 "context_meaning": "Short English meaning in this sentence.",
                 "other_meanings": ["Other common English meanings of the word, if any."],
                 "noun_info": {
@@ -1922,14 +1978,14 @@ def vocab_ask_prompt(word, context, question):
     )
     payload = {
         "instruction": (
-            f"The learner clicked the word {word} in this German sentence: {context}. "
+            f"The learner selected the target word {word} in this German sentence: {context}. "
             f"They asked this question about the word in this sentence: {question}. "
             f"Answer in plain English, focused on this exact sentence context. "
             f"If helpful, include a very short German example or contrast, but stay concise. "
             f"Return JSON only with the key answer."
         ),
         "output_format": {
-            "answer": "Concise English answer about the clicked word in this sentence."
+            "answer": "Concise English answer about the target word in this sentence."
         },
     }
     return system_prompt, json.dumps(payload, ensure_ascii=False)
@@ -1942,6 +1998,41 @@ def generate_vocab_ask_answer(word, context, question):
     if not answer:
         raise RuntimeError("Vocabulary Ask response was invalid.")
     return answer
+
+
+def generate_vocab_meaning_markdown(prompt):
+    system_prompt = (
+        "You are a German tutor helping an English-speaking learner. "
+        "Follow the learner's prompt exactly and return Markdown only. "
+        "Do not wrap the response in a code fence."
+    )
+    answer = call_responses_text(system_prompt, prompt)
+    if not answer:
+        raise RuntimeError("Vocabulary meaning response was invalid.")
+    return answer
+
+
+def create_vocab_meaning(word, surface_word, context, prompt):
+    normalized_word = clean_text(word)
+    normalized_context = clean_text(context)
+    normalized_surface_word = clean_text(surface_word) or normalized_word
+    normalized_prompt = clean_multiline_text(prompt)
+    if not normalized_word:
+        raise ValueError("Vocabulary word is required.")
+    if not normalized_context:
+        raise ValueError("Vocabulary context is required.")
+    if not normalized_prompt:
+        raise ValueError("Meaning prompt is required.")
+
+    meaning_markdown = generate_vocab_meaning_markdown(normalized_prompt)
+
+    return {
+        "word": normalized_word,
+        "surface_word": normalized_surface_word,
+        "context": normalized_context,
+        "lemma": lemma_from_meaning_markdown(meaning_markdown),
+        "meaning_markdown": meaning_markdown,
+    }
 
 
 def serialize_vocab_entry(entry, cached):
@@ -2106,6 +2197,7 @@ def normalize_vocab_context_items(items, allow_empty=False):
         context = clean_text(item.get("context"))
         source_title = clean_text(item.get("source_title"))
         context_meaning = clean_response_copy(item.get("context_meaning"))
+        meaning_markdown = clean_multiline_text(item.get("meaning_markdown"))
         surface_word = clean_text(item.get("surface_word"))
         saved_at = clean_response_copy(item.get("saved_at")) or utc_now_iso()
         if not context:
@@ -2120,6 +2212,7 @@ def normalize_vocab_context_items(items, allow_empty=False):
                 "context": context,
                 "source_title": source_title,
                 "context_meaning": context_meaning,
+                "meaning_markdown": meaning_markdown,
                 "surface_word": surface_word,
                 "saved_at": saved_at,
                 "ask_history": normalize_vocab_ask_history(
@@ -2310,6 +2403,7 @@ def merge_vocab_usage(existing_usage, incoming_usage):
     }
 
     return {
+        "lemma": existing.get("lemma") or incoming.get("lemma") or noun_info.get("lemma", ""),
         "context_meaning": existing["context_meaning"] or incoming["context_meaning"],
         "other_meanings": merged_other_meanings,
         "noun_info": noun_info,
@@ -2343,6 +2437,9 @@ def merge_vocab_context_item(existing_context, incoming_context):
         "source_title": clean_text(incoming.get("source_title") or existing.get("source_title")),
         "context_meaning": clean_response_copy(
             incoming.get("context_meaning") or existing.get("context_meaning")
+        ),
+        "meaning_markdown": clean_multiline_text(
+            incoming.get("meaning_markdown") or existing.get("meaning_markdown")
         ),
         "surface_word": clean_text(incoming.get("surface_word") or existing.get("surface_word")),
         "saved_at": latest_saved_at,
@@ -2591,6 +2688,7 @@ def serialize_vocab_card(card):
                 "context": context.get("context", ""),
                 "source_title": context.get("source_title", ""),
                 "context_meaning": context.get("context_meaning", ""),
+                "meaning_markdown": context.get("meaning_markdown", ""),
                 "surface_word": context.get("surface_word", ""),
                 "saved_at": context.get("saved_at", ""),
             }
@@ -2643,6 +2741,8 @@ def vocab_card_matches_query(card, query):
     haystack = [
         card.get("word"),
         card.get("surface_word"),
+        card.get("usage", {}).get("lemma"),
+        card.get("usage", {}).get("noun_info", {}).get("lemma"),
         card.get("usage", {}).get("context_meaning"),
         card.get("grammar", {}).get("part_of_speech"),
         card.get("grammar", {}).get("grammar_explanation"),
@@ -2654,6 +2754,7 @@ def vocab_card_matches_query(card, query):
     for context in card.get("contexts") or []:
         haystack.append(context.get("context"))
         haystack.append(context.get("source_title"))
+        haystack.append(context.get("meaning_markdown"))
 
     return normalized_query in " ".join(clean_text(value) for value in haystack).casefold()
 
@@ -2724,22 +2825,30 @@ def save_vocab_card(
     source_title="",
     usage=None,
     grammar=None,
+    meaning_markdown="",
 ):
-    normalized_word = clean_text(word)
-    normalized_surface_word = clean_text(surface_word) or normalized_word
+    selected_word = clean_text(word)
+    normalized_surface_word = clean_text(surface_word) or selected_word
     normalized_context = clean_text(context)
     normalized_source_title = clean_text(source_title)
-    if not normalized_word:
+    if not selected_word:
         raise RuntimeError("Vocabulary word is required.")
     if not normalized_context:
         raise RuntimeError("Vocabulary context is required.")
 
     incoming_usage = normalize_vocab_usage_detail(usage, allow_empty=True)
     incoming_grammar = normalize_vocab_grammar(grammar, allow_empty=True)
+    normalized_meaning_markdown = clean_multiline_text(meaning_markdown)
+    normalized_word = (
+        incoming_usage.get("lemma")
+        or lemma_from_meaning_markdown(normalized_meaning_markdown)
+        or selected_word
+    )
     incoming_context = {
         "context": normalized_context,
         "source_title": normalized_source_title,
         "context_meaning": incoming_usage.get("context_meaning", ""),
+        "meaning_markdown": normalized_meaning_markdown,
         "surface_word": normalized_surface_word,
         "saved_at": utc_now_iso(),
     }
@@ -2906,6 +3015,7 @@ def export_vocab_cards_csv():
             "display_word",
             "english_meanings",
             "context_meaning",
+            "meaning_markdown",
             "part_of_speech",
             "grammar_explanation",
             "noun_article",
@@ -2931,6 +3041,7 @@ def export_vocab_cards_csv():
                 card.get("surface_word", ""),
                 " | ".join(usage.get("other_meanings") or []),
                 usage.get("context_meaning", ""),
+                " || ".join(context.get("meaning_markdown", "") for context in contexts),
                 grammar.get("part_of_speech", ""),
                 grammar.get("grammar_explanation", ""),
                 usage.get("noun_info", {}).get("article", ""),
@@ -3701,6 +3812,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/vocab/ask":
             self.handle_vocab_ask_request()
             return
+        if self.path == "/api/vocab/meaning":
+            self.handle_vocab_meaning_request()
+            return
         if self.path == "/api/vocab/ask/discard":
             self.handle_vocab_ask_discard_request()
             return
@@ -4020,6 +4134,28 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
         self.respond_json(HTTPStatus.OK, item)
 
+    def handle_vocab_meaning_request(self):
+        payload, parse_error = self.read_json_body()
+        if parse_error:
+            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+            return
+
+        try:
+            item = create_vocab_meaning(
+                word=str(payload.get("word") or ""),
+                surface_word=str(payload.get("surface_word") or ""),
+                context=str(payload.get("context") or ""),
+                prompt=str(payload.get("prompt") or ""),
+            )
+        except ValueError as exc:
+            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        except RuntimeError as exc:
+            self.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            return
+
+        self.respond_json(HTTPStatus.OK, item)
+
     def handle_vocab_ask_discard_request(self):
         payload, parse_error = self.read_json_body()
         if parse_error:
@@ -4086,6 +4222,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
                 source_title=str(payload.get("source_title") or ""),
                 usage=payload.get("usage"),
                 grammar=payload.get("grammar"),
+                meaning_markdown=str(payload.get("meaning_markdown") or ""),
             )
         except RuntimeError as exc:
             self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
