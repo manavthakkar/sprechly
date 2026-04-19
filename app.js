@@ -6472,6 +6472,13 @@ function firstVocabMarkdownMeaning(contexts) {
   return normalizePracticeLineNote(context?.meaning_markdown);
 }
 
+function firstVocabMarkdownMeaningContext(contexts) {
+  if (!Array.isArray(contexts)) {
+    return null;
+  }
+  return contexts.find((item) => normalizePracticeLineNote(item?.meaning_markdown)) || null;
+}
+
 function formatVocabMeaningPreview(card) {
   const markdownMeaning = markdownPreviewText(firstVocabMarkdownMeaning(card?.contexts));
   if (markdownMeaning) {
@@ -6595,8 +6602,50 @@ function renderVocabReviewCard() {
       const contexts = card.contexts.slice(0, 2);
       const examples = usage.examples.slice(0, 2);
       const otherMeanings = normalizeVocabTextList(usage.other_meanings, 12);
+      const promotedMeaningContext = firstVocabMarkdownMeaningContext(contexts);
+      const promotedMeaningMarkdown = normalizePracticeLineNote(promotedMeaningContext?.meaning_markdown);
+      const reviewContexts = promotedMeaningContext
+        ? contexts.filter((context) => context !== promotedMeaningContext)
+        : contexts;
 
-      if (otherMeanings.length) {
+      if (promotedMeaningContext) {
+        const sentenceSection = createVocabReviewSection("Sentence");
+        const sentenceBlock = document.createElement("div");
+        sentenceBlock.className = "vocab-review-context";
+
+        const sentence = document.createElement("p");
+        sentence.className = "vocab-review-context-text";
+        sentence.textContent = promotedMeaningContext.context;
+        sentenceBlock.append(sentence);
+
+        const sourceTitle = formatVocabContextMeta(promotedMeaningContext);
+        if (sourceTitle) {
+          const sourceBlock = document.createElement("div");
+          sourceBlock.className = "vocab-review-context-meaning";
+          const sourceLabel = document.createElement("p");
+          sourceLabel.className = "field-label vocab-review-context-label";
+          sourceLabel.textContent = "Source";
+          const sourceText = document.createElement("p");
+          sourceText.className = "vocab-review-context-meta";
+          sourceText.textContent = sourceTitle;
+          sourceBlock.append(sourceLabel, sourceText);
+          sentenceBlock.append(sourceBlock);
+        }
+
+        sentenceSection.append(sentenceBlock);
+        vocabReviewCard.append(sentenceSection);
+      }
+
+      if (promotedMeaningMarkdown) {
+        const markdownMeaningSection = createVocabReviewSection("Meaning");
+        const markdownMeaningPreview = document.createElement("div");
+        markdownMeaningPreview.className = "notes-preview vocab-review-markdown";
+        renderMarkdownPreview(markdownMeaningPreview, promotedMeaningMarkdown, {
+          emptyMessage: "No meaning saved for this card.",
+        });
+        markdownMeaningSection.append(markdownMeaningPreview);
+        vocabReviewCard.append(markdownMeaningSection);
+      } else if (otherMeanings.length) {
         const otherMeaningsSection = createVocabReviewSection("Meaning");
         const otherMeaningsList = document.createElement("ul");
         otherMeaningsList.className = "vocab-review-meaning-list";
@@ -6624,10 +6673,10 @@ function renderVocabReviewCard() {
         vocabReviewCard.append(grammarSection);
       }
 
-      if (contexts.length) {
+      if (reviewContexts.length) {
         const contextSection = createVocabReviewSection("Contexts");
 
-        for (const context of contexts) {
+        for (const context of reviewContexts) {
           const block = document.createElement("div");
           block.className = "vocab-review-context";
 
