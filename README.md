@@ -111,11 +111,10 @@ While practicing, click a word in the current sentence to open `Word Help`.
 
 There you can see:
 
-- usage
-- examples
-- grammar, if you open that tab
+- an editable meaning field with a prompt-copy icon
+- `Ask AI`, with the generated dictionary form, meaning, and examples
 
-If a word is useful, press `Save` to add it to your vocab deck.
+If a word is useful, press `Save as Flashcard` to add it to your vocab deck.
 
 In Speech Mode, click a word to open `Meaning`. You can write a Markdown meaning yourself,
 copy the same prompt used by `Ask AI`, or ask AI to fill the editable meaning before saving

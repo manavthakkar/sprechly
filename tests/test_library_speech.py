@@ -64,6 +64,7 @@ class LibrarySpeechTextTests(unittest.TestCase):
                     line_id=1,
                     key='[1,"3","gesagt","Er hat nichts gesagt."]',
                     token_index="3",
+                    occurrence_index="0",
                     word="gesagt",
                     surface_word="gesagt",
                     context="Er hat nichts gesagt.",
@@ -81,6 +82,7 @@ class LibrarySpeechTextTests(unittest.TestCase):
                     (library_dir / item["slug"] / "item.json").read_text(encoding="utf-8")
                 )
                 self.assertEqual(saved_payload["lines"][0]["speech_meanings"][0]["word"], "gesagt")
+                self.assertEqual(saved_payload["lines"][0]["speech_meanings"][0]["occurrence_index"], "0")
 
                 cleared = server.update_saved_item_speech_meaning(
                     slug=item["slug"],

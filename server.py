@@ -821,6 +821,7 @@ def normalize_line_speech_meanings(items):
             continue
         seen.add(dedupe_key)
         token_index = clean_text(item.get("token_index"))
+        occurrence_index = clean_text(item.get("occurrence_index"))
         word = clean_text(item.get("word"))
         surface_word = clean_text(item.get("surface_word")) or word
         lemma = normalize_vocab_lemma(item.get("lemma")) or lemma_from_meaning_markdown(meaning_markdown)
@@ -828,6 +829,7 @@ def normalize_line_speech_meanings(items):
             {
                 "key": key,
                 "token_index": token_index,
+                "occurrence_index": occurrence_index,
                 "word": word,
                 "surface_word": surface_word,
                 "context": context,
@@ -3803,6 +3805,7 @@ def update_saved_item_speech_meaning(
     line_id,
     key="",
     token_index="",
+    occurrence_index="",
     word="",
     surface_word="",
     context="",
@@ -3858,6 +3861,7 @@ def update_saved_item_speech_meaning(
             {
                 "key": normalized_key,
                 "token_index": clean_text(token_index),
+                "occurrence_index": clean_text(occurrence_index),
                 "word": clean_text(word),
                 "surface_word": normalized_surface_word,
                 "context": normalized_context,
@@ -4328,6 +4332,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
                 line_id=payload.get("line_id"),
                 key=str(payload.get("key") or ""),
                 token_index=str(payload.get("token_index") or ""),
+                occurrence_index=str(payload.get("occurrence_index") or ""),
                 word=str(payload.get("word") or ""),
                 surface_word=str(payload.get("surface_word") or ""),
                 context=str(payload.get("context") or ""),

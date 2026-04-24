@@ -2260,6 +2260,43 @@ button.button-loading::before {
   min-width: 0;
 }
 
+.context-header-actions > .notes-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.context-header-actions > .notes-mode-toggle button {
+  min-width: 52px;
+  padding: 4px 10px;
+  font-size: 0.82rem;
+  line-height: 1;
+  letter-spacing: 0.04em;
+}
+
+.vocab-meaning-status {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-block-size: 1lh;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.vocab-meaning-status.is-empty {
+  display: none;
+}
+
+.vocab-meaning-status.is-error {
+  color: var(--danger);
+}
+
 .vocab-tab {
   padding: 4px 8px;
   border: 1px solid var(--vocab-tab-border);
@@ -2272,6 +2309,26 @@ button.button-loading::before {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   transform: none;
+}
+
+.vocab-tab-icon {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 24px;
+  min-width: 24px;
+  max-width: 24px;
+  min-height: 24px;
+  max-height: 24px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
+.vocab-tab-icon svg {
+  width: 14px;
+  height: 14px;
 }
 
 .vocab-tab.active {
@@ -2297,6 +2354,32 @@ button.button-loading::before {
   border-radius: 16px;
   border: 1px solid var(--card-border);
   background: var(--vocab-content-bg);
+}
+
+.vocab-content-meaning {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.vocab-content-meaning .speech-meaning-content {
+  flex: 1 1 auto;
+}
+
+.vocab-content-meaning .speech-meaning-controls {
+  margin-top: auto;
+  padding-top: 10px;
+}
+
+.vocab-content-meaning .speech-meaning-library-save-button {
+  width: auto !important;
+  min-width: 168px;
 }
 
 .vocab-copy,
@@ -2582,6 +2665,8 @@ button.button-loading::before {
 }
 
 .speech-meaning-sidebar {
+  flex: 1 1 auto;
+  min-height: 0;
   max-height: 100%;
   overflow: auto;
 }
@@ -2638,6 +2723,19 @@ button.button-loading::before {
   margin-top: 2px;
 }
 
+.speech-meaning-sidebar .speech-meaning-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-self: stretch;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.speech-meaning-sidebar .speech-meaning-controls button {
+  width: 100%;
+}
+
 .speech-meaning-icon-button {
   width: 42px;
   height: 42px;
@@ -2662,6 +2760,11 @@ button.button-loading::before {
 .speech-meaning-library-save-button {
   width: min(100%, 180px) !important;
   min-width: 0;
+}
+
+.speech-meaning-sidebar .speech-meaning-save-button,
+.speech-meaning-sidebar .speech-meaning-library-save-button {
+  width: 100% !important;
 }
 
 .control-panel {
@@ -3152,6 +3255,47 @@ button.button-loading::before {
   height: 18px;
 }
 
+.speech-control-panel.meaning-mode {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.speech-control-panel.meaning-mode .speech-meaning-content {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.speech-control-panel.meaning-mode .speech-meaning-sidebar {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.speech-control-panel.meaning-mode .speech-meaning-preview-section {
+  flex: 0 0 auto;
+  min-height: auto;
+}
+
+.speech-control-panel.meaning-mode .speech-meaning-preview {
+  flex: 0 0 auto;
+  min-height: auto;
+  overflow: visible;
+}
+
+.speech-control-panel.meaning-mode .notes-actions.speech-meaning-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-self: stretch;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.speech-control-panel.meaning-mode .notes-actions.speech-meaning-controls button {
+  width: 100%;
+}
+
 #speechPlayPauseButton[data-mode="play"] .transport-icon-pause,
 #speechPlayPauseButton[data-mode="pause"] .transport-icon-play {
   display: none;
@@ -3363,6 +3507,37 @@ button.button-loading::before {
   width: 100%;
 }
 
+.transcript-list > .vocab-content-meaning {
+  min-height: 100%;
+}
+
+.vocab-content-meaning > .speech-meaning-content {
+  flex: 1 1 auto;
+  gap: 12px;
+}
+
+.notes-actions.speech-meaning-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.notes-actions.speech-meaning-controls button {
+  width: auto;
+}
+
+.vocab-content-meaning .speech-meaning-library-save-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 10px 28px;
+}
+
 @media (max-width: 700px) {
   .control-panel:not(.notes-mode) .control-panel-header {
     flex-direction: column;
@@ -3387,6 +3562,30 @@ button.button-loading::before {
   align-items: center;
   gap: 8px;
   flex: 0 0 auto;
+}
+
+.transport-button.vocab-header-icon-button {
+  box-sizing: border-box;
+  flex: 0 0 24px;
+  min-width: 24px;
+  max-width: 24px;
+  min-height: 24px;
+  max-height: 24px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 999px;
+}
+
+.transport-button.vocab-header-icon-button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.transport-button.vocab-header-icon-button .vocab-loading-spinner {
+  width: 12px;
+  height: 12px;
+  flex-basis: 12px;
 }
 
 .vocab-save-button,
