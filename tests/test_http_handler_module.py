@@ -1,0 +1,140 @@
+import io
+import unittest
+from http import HTTPStatus
+
+import server
+from sprechly import http_handler
+
+
+def fake_handler(path="/"):
+    handler = http_handler.SprechlyHandler.__new__(http_handler.SprechlyHandler)
+    handler.path = path
+    calls = []
+
+    def record(name):
+        def _record(*args):
+            calls.append((name, args))
+
+        return _record
+
+    for name in (
+        "handle_status_request",
+        "handle_stats_summary_request",
+        "handle_voice_previews_request",
+        "handle_library_list_request",
+        "handle_vocab_deck_request",
+        "handle_vocab_review_queue_request",
+        "handle_vocab_export_request",
+        "handle_stats_log_request",
+        "handle_library_preview_lines_request",
+        "handle_text_create_request",
+        "handle_speech_text_create_request",
+        "handle_library_load_request",
+        "handle_library_update_request",
+        "handle_library_line_note_request",
+        "handle_library_speech_meaning_request",
+        "handle_library_annotation_import_request",
+        "handle_library_delete_request",
+        "handle_library_practice_request",
+        "handle_vocab_meaning_request",
+        "handle_vocab_save_request",
+        "handle_vocab_review_submit_request",
+    ):
+        setattr(handler, name, record(name))
+
+    handler.respond_json = lambda status, payload: calls.append(("respond_json", (status, payload)))
+    handler.send_error = lambda status, message=None: calls.append(("send_error", (status, message)))
+    return handler, calls
+
+
+class HttpHandlerModuleTests(unittest.TestCase):
+    def test_server_configures_extracted_handler_runtime(self):
+        self.assertIs(server.SprechlyHandler, http_handler.SprechlyHandler)
+        self.assertIs(http_handler.get_handler_runtime(), server)
+
+    def test_get_routes_dispatch_to_expected_handlers(self):
+        route_expectations = {
+            "/api/status": ("handle_status_request", ()),
+            "/api/stats/summary?year=2026&month=04": (
+                "handle_stats_summary_request",
+                ({"year": ["2026"], "month": ["04"]},),
+            ),
+            "/api/voice-previews": ("handle_voice_previews_request", ()),
+            "/api/library/list": ("handle_library_list_request", ()),
+            "/api/vocab/deck?q=haus&bucket=due": (
+                "handle_vocab_deck_request",
+                ({"q": ["haus"], "bucket": ["due"]},),
+            ),
+            "/api/vocab/review?limit=5": ("handle_vocab_review_queue_request", ({"limit": ["5"]},)),
+            "/api/vocab/export": ("handle_vocab_export_request", ()),
+        }
+
+        for route, expected_call in route_expectations.items():
+            with self.subTest(route=route):
+                handler, calls = fake_handler(route)
+
+                handler.do_GET()
+
+                self.assertEqual(calls, [expected_call])
+
+    def test_post_routes_dispatch_to_expected_handlers(self):
+        route_expectations = {
+            "/api/stats/log": "handle_stats_log_request",
+            "/api/library/preview-lines": "handle_library_preview_lines_request",
+            "/api/library/from-text": "handle_text_create_request",
+            "/api/library/speech-text": "handle_speech_text_create_request",
+            "/api/library/load": "handle_library_load_request",
+            "/api/library/update": "handle_library_update_request",
+            "/api/library/line-note": "handle_library_line_note_request",
+            "/api/library/speech-meaning": "handle_library_speech_meaning_request",
+            "/api/library/annotations/import": "handle_library_annotation_import_request",
+            "/api/library/delete": "handle_library_delete_request",
+            "/api/library/practice": "handle_library_practice_request",
+            "/api/vocab/meaning": "handle_vocab_meaning_request",
+            "/api/vocab/save": "handle_vocab_save_request",
+            "/api/vocab/review": "handle_vocab_review_submit_request",
+        }
+
+        for route, expected_name in route_expectations.items():
+            with self.subTest(route=route):
+                handler, calls = fake_handler(route)
+
+                handler.do_POST()
+
+                self.assertEqual(calls, [(expected_name, ())])
+
+    def test_unknown_api_routes_return_json_404(self):
+        handler, calls = fake_handler("/api/missing")
+
+        handler.do_GET()
+
+        self.assertEqual(calls, [("respond_json", (HTTPStatus.NOT_FOUND, {"error": "Unknown endpoint."}))])
+
+    def test_unknown_non_api_post_uses_send_error(self):
+        handler, calls = fake_handler("/missing")
+
+        handler.do_POST()
+
+        self.assertEqual(calls, [("send_error", (HTTPStatus.NOT_FOUND, "Unknown endpoint"))])
+
+    def test_read_json_body_reports_valid_payload_or_parse_error(self):
+        handler, _calls = fake_handler()
+        handler.rfile = io.BytesIO(b'{"ok": true}')
+        handler.headers = {"Content-Length": "12"}
+
+        payload, error = handler.read_json_body()
+
+        self.assertEqual(payload, {"ok": True})
+        self.assertIsNone(error)
+
+        handler.rfile = io.BytesIO(b"{")
+        handler.headers = {"Content-Length": "1"}
+
+        payload, error = handler.read_json_body()
+
+        self.assertIsNone(payload)
+        self.assertEqual(error, {"error": "Invalid JSON body."})
+
+
+if __name__ == "__main__":
+    unittest.main()
