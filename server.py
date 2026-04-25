@@ -1,4 +1,3 @@
-import calendar
 import csv
 import io
 import json
@@ -17,75 +16,78 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, quote, unquote, urlparse
 from urllib.request import Request, urlopen
 
+from sprechly.config import (
+    APP_DATA_DIR,
+    CACHE_DIR,
+    DEFAULT_VOICE_INSTRUCTIONS,
+    DEFAULT_VOICE_NAME,
+    GRAMMAR_ANNOTATION_BATCH_SIZE,
+    GRAMMAR_ANNOTATION_MAX_ATTEMPTS,
+    LIBRARY_DIR,
+    RESPONSES_API_TIMEOUT_SECONDS,
+    RESPONSES_API_URL,
+    ROOT,
+    SPEECH_API_URL,
+    SPEECH_FORMAT,
+    STATS_PATH,
+    SUPPORTED_VOICE_OPTIONS,
+    TEXT_MODEL,
+    TRANSLATION_BATCH_SIZE,
+    TRANSLATION_MAX_ATTEMPTS,
+    VOCAB_DECK_CARDS_DIR,
+    VOCAB_DECK_DIR,
+    VOICE_MODEL,
+    VOICE_PREVIEW_DIR,
+    VOICE_PREVIEW_TEMPLATE,
+    ensure_data_directories,
+)
+from sprechly.grammar import (
+    GRAMMAR_GENDER_VALUES,
+    GRAMMAR_HIGHLIGHT_TYPES,
+    GRAMMAR_TOKEN_RE,
+    GRAMMAR_WORD_TOKEN_RE,
+    annotation_batch_items,
+    empty_line_annotations,
+    is_grammar_word_token,
+    normalize_line_annotation_highlight,
+    normalize_line_annotations,
+    normalized_annotation_payload,
+    resolved_line_annotations,
+    sort_annotation_highlights,
+    tokenize_grammar_line,
+)
+from sprechly.stats import (
+    build_month_period,
+    build_relative_day_bucket,
+    build_week_period,
+    build_year_heatmap,
+    build_year_period,
+    coerce_non_negative_int,
+    date_bucket_map,
+    normalize_stats_date,
+    normalize_stats_month,
+    normalize_stats_year,
+    resolve_stats_today,
+    stats_available_years,
+    streak_lengths,
+)
+from sprechly.text_processing import (
+    clean_instructions,
+    clean_multiline_text,
+    clean_text,
+    normalize_speaker_slot,
+    parse_conversation_turns,
+    slugify_title,
+    split_sentences,
+)
 
-ROOT = Path(__file__).resolve().parent
-CACHE_DIR = ROOT / ".cache"
-VOICE_PREVIEW_DIR = ROOT / "assets" / "voice-previews"
-LIBRARY_DIR = ROOT / "library"
-APP_DATA_DIR = ROOT / ".data"
-STATS_PATH = APP_DATA_DIR / "stats.json"
-VOCAB_DECK_DIR = APP_DATA_DIR / "vocab_deck"
-VOCAB_DECK_CARDS_DIR = VOCAB_DECK_DIR / "cards"
-CACHE_DIR.mkdir(parents=True, exist_ok=True)
-LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
-APP_DATA_DIR.mkdir(parents=True, exist_ok=True)
-VOCAB_DECK_CARDS_DIR.mkdir(parents=True, exist_ok=True)
+ensure_data_directories()
 STATS_LOCK = Lock()
 VOCAB_DECK_LOCK = Lock()
 
-RESPONSES_API_URL = "https://api.openai.com/v1/responses"
-SPEECH_API_URL = "https://api.openai.com/v1/audio/speech"
-TEXT_MODEL = "gpt-5-nano"
-VOICE_MODEL = "gpt-4o-mini-tts"
-RESPONSES_API_TIMEOUT_SECONDS = 120
-DEFAULT_VOICE_NAME = "alloy"
-TRANSLATION_BATCH_SIZE = 10
-TRANSLATION_MAX_ATTEMPTS = 2
-GRAMMAR_ANNOTATION_BATCH_SIZE = 8
-GRAMMAR_ANNOTATION_MAX_ATTEMPTS = 2
-SUPPORTED_VOICE_OPTIONS = [
-    "alloy",
-    "ash",
-    "ballad",
-    "coral",
-    "echo",
-    "fable",
-    "nova",
-    "onyx",
-    "sage",
-    "shimmer",
-    "verse",
-    "marin",
-    "cedar",
-]
-VOICE_PREVIEW_TEMPLATE = "Hallo, Ich bin {voice_name}"
-DEFAULT_VOICE_INSTRUCTIONS = (
-    "Speak in clear, standard German with natural pronunciation. "
-    "Use a slightly slower pace than normal conversation. "
-    "Articulate each word distinctly so learners can repeat the sentence while shadowing. "
-    "Maintain natural rhythm and intonation."
-)
-SPEECH_FORMAT = "mp3"
-SENTENCE_SPLIT_RE = re.compile(
-    r"(?:(?<=[!?…])|(?<=[!?…][\"'\)\]»”“’])|(?<!\d\.)(?<=\.)|(?<!\d\.)(?<=\.[\"'\)\]»”“’]))\s+|\n+"
-)
-SPEAKER_PREFIX_RE = re.compile(r"^\s*([^:\n：]+?)\s*[:：]\s*(.*)$")
-ORDERED_LIST_ITEM_RE = re.compile(r"^(\d+)([.)])\s+(.*\S.*)$")
-ORDERED_LIST_INTRO_ITEM_RE = re.compile(r"^(.*?:)\s+(\d+[.)]\s+.+)$")
-INLINE_WHITESPACE_RE = re.compile(r"[^\S\n]+")
-UPPERCASE_TOKEN_RE = re.compile(r"^[A-ZÄÖÜ]{2,}$")
-WHITESPACE_RE = re.compile(r"\s+")
 JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
-GRAMMAR_TOKEN_RE = re.compile(
-    r"\d+(?:[.,:/-]\d+)*|[^\W\d_]+(?:[-’'][^\W\d_]+)*|[^\s]",
-    re.UNICODE,
-)
-GRAMMAR_WORD_TOKEN_RE = re.compile(r"^[^\W\d_]+(?:[-’'][^\W\d_]+)*$", re.UNICODE)
-DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-YEAR_RE = re.compile(r"^\d{4}$")
 LIBRARY_TAG_KEY_RE = re.compile(r"[_\W]+", re.UNICODE)
 VOCAB_CARD_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{7,127}$")
-WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 VOCAB_DECK_VERSION = 1
 VOCAB_REVIEW_RATINGS = {"again", "hard", "good", "easy"}
 VOCAB_BROWSE_BUCKETS = {"all", "due", "new", "learning", "review"}
@@ -96,34 +98,6 @@ VOCAB_MARKDOWN_LEMMA_RE = re.compile(
     r"\s*(?:\*\*)?\s*[:：]\s*(.+?)\s*$",
     re.IGNORECASE | re.MULTILINE,
 )
-GRAMMAR_HIGHLIGHT_TYPES = {"noun_gender"}
-GRAMMAR_GENDER_VALUES = {"masculine", "feminine", "neuter", "plural"}
-ORDINAL_NON_LIST_FIRST_WORDS = {
-    "januar",
-    "februar",
-    "märz",
-    "maerz",
-    "april",
-    "mai",
-    "juni",
-    "juli",
-    "august",
-    "september",
-    "oktober",
-    "november",
-    "dezember",
-    "bundesliga",
-    "liga",
-    "klasse",
-    "stock",
-    "kapitel",
-    "artikel",
-    "abschnitt",
-    "teil",
-    "akt",
-    "advent",
-    "weltkrieg",
-}
 
 
 def utc_now():
@@ -132,216 +106,6 @@ def utc_now():
 
 def utc_now_iso():
     return utc_now().isoformat()
-
-
-def clean_text(text):
-    return WHITESPACE_RE.sub(" ", str(text or "").strip())
-
-
-def clean_multiline_text(text):
-    value = str(text or "")
-    if not value.strip():
-        return ""
-    return value.replace("\r\n", "\n").replace("\r", "\n").strip()
-
-
-def clean_instructions(text):
-    return str(text or "").strip()
-
-
-def tokenize_grammar_line(text):
-    return GRAMMAR_TOKEN_RE.findall(str(text or ""))
-
-
-def empty_line_annotations():
-    return {
-        "tokens": [],
-        "highlights": [],
-    }
-
-
-def is_grammar_word_token(token):
-    return bool(GRAMMAR_WORD_TOKEN_RE.fullmatch(str(token or "")))
-
-
-def sort_annotation_highlights(highlights):
-    return sorted(
-        highlights,
-        key=lambda item: (
-            int(item.get("token_index", -1)),
-            0 if item.get("type") == "noun_gender" else 1,
-            clean_text(item.get("surface")),
-        ),
-    )
-
-
-def resolved_line_annotations(value, german_text, preserve_empty=False):
-    if not isinstance(value, dict):
-        return None
-
-    normalized = normalize_line_annotations(value, german_text, allow_empty=True)
-    if not normalized:
-        return empty_line_annotations() if preserve_empty else None
-    if normalized["highlights"]:
-        return normalized
-    return empty_line_annotations() if preserve_empty else None
-
-
-def normalize_line_annotation_highlight(value, tokens):
-    if not isinstance(value, dict):
-        return None
-
-    highlight_type = clean_text(value.get("type"))
-    if highlight_type not in GRAMMAR_HIGHLIGHT_TYPES:
-        return None
-
-    try:
-        token_index = int(value.get("token_index"))
-    except (TypeError, ValueError):
-        return None
-    if token_index < 0 or token_index >= len(tokens):
-        return None
-
-    token_text = tokens[token_index]
-    normalized = {
-        "type": highlight_type,
-        "token_index": token_index,
-        "surface": clean_text(value.get("surface")) or token_text,
-    }
-
-    group_id = clean_text(value.get("group_id"))
-    if group_id:
-        normalized["group_id"] = group_id
-
-    if highlight_type == "noun_gender":
-        gender = clean_text(value.get("gender")).casefold()
-        if gender not in GRAMMAR_GENDER_VALUES:
-            return None
-        normalized["gender"] = gender
-        article = clean_text(value.get("article"))
-        if article:
-            normalized["article"] = article
-        return normalized
-
-    return None
-
-
-def normalize_line_annotations(value, german_text, allow_empty=False):
-    tokens = tokenize_grammar_line(german_text)
-    if not isinstance(value, dict):
-        return empty_line_annotations() if allow_empty else None
-
-    candidate_tokens = value.get("tokens")
-    if isinstance(candidate_tokens, list):
-        provided_tokens = [
-            str(token)
-            for token in candidate_tokens
-            if str(token or "") and not str(token).isspace()
-        ]
-        if provided_tokens != tokens:
-            return empty_line_annotations() if allow_empty else None
-
-    raw_highlights = value.get("highlights")
-    if not isinstance(raw_highlights, list):
-        return empty_line_annotations() if allow_empty else None
-
-    normalized_highlights = []
-    seen = set()
-    for item in raw_highlights:
-        normalized = normalize_line_annotation_highlight(item, tokens)
-        if not normalized:
-            continue
-        dedupe_key = json.dumps(normalized, ensure_ascii=False, sort_keys=True)
-        if dedupe_key in seen:
-            continue
-        seen.add(dedupe_key)
-        normalized_highlights.append(normalized)
-
-    if normalized_highlights:
-        return {
-            "tokens": tokens,
-            "highlights": sort_annotation_highlights(normalized_highlights),
-        }
-
-    return empty_line_annotations() if allow_empty else None
-
-
-def annotation_batch_items(lines):
-    items = []
-    for line in lines or []:
-        if not isinstance(line, dict):
-            continue
-        try:
-            line_id = int(line.get("id"))
-        except (TypeError, ValueError):
-            continue
-        german = clean_text(line.get("german"))
-        if not german:
-            continue
-        items.append(
-            {
-                "id": line_id,
-                "german": german,
-                "tokens": tokenize_grammar_line(german),
-            }
-        )
-    return items
-
-
-def normalized_annotation_payload(payload, batch_items):
-    if isinstance(payload, list):
-        annotations = payload
-    elif isinstance(payload, dict):
-        annotations = payload.get("annotations")
-    else:
-        raise RuntimeError("Grammar annotations must be a JSON object or annotations array.")
-
-    if not isinstance(annotations, list):
-        raise RuntimeError("Grammar annotations must include an annotations array.")
-
-    expected_ids = [item["id"] for item in batch_items]
-    item_by_id = {item["id"]: item for item in batch_items}
-    normalized_by_id = {}
-
-    for item in annotations:
-        if not isinstance(item, dict):
-            raise RuntimeError("Grammar annotations were invalid.")
-        try:
-            item_id = int(item.get("id"))
-        except (TypeError, ValueError) as exc:
-            raise RuntimeError("Grammar annotations must use numeric line ids.") from exc
-        if item_id not in item_by_id or item_id in normalized_by_id:
-            raise RuntimeError("Grammar annotations must include every line id exactly once.")
-        if not isinstance(item.get("highlights"), list):
-            raise RuntimeError(f"Grammar annotations for line {item_id} were invalid.")
-
-        normalized = normalize_line_annotations(
-            {
-                "tokens": item_by_id[item_id]["tokens"],
-                "highlights": item.get("highlights"),
-            },
-            item_by_id[item_id]["german"],
-            allow_empty=True,
-        )
-        if normalized is None:
-            raise RuntimeError(f"Grammar annotations for line {item_id} were invalid.")
-        if item.get("highlights") and not normalized["highlights"]:
-            raise RuntimeError(f"Grammar annotations for line {item_id} were invalid.")
-
-        resolved = resolved_line_annotations(
-            normalized,
-            item_by_id[item_id]["german"],
-            preserve_empty=True,
-        )
-        normalized_by_id[item_id] = resolved if resolved is not None else normalized
-
-    if len(normalized_by_id) != len(batch_items):
-        raise RuntimeError("Grammar annotations must include every line id exactly once.")
-
-    ordered = []
-    for item_id in expected_ids:
-        ordered.append(normalized_by_id[item_id])
-    return ordered
 
 
 def parse_annotation_import_payload(value):
@@ -354,99 +118,6 @@ def parse_annotation_import_payload(value):
         raise RuntimeError("Pasted grammar annotations were not valid JSON.") from exc
 
 
-def ordered_list_item_looks_non_list(text):
-    words = clean_text(text).split()
-    if not words:
-        return False
-
-    first_word = words[0].strip(".,;:!?()[]{}\"'").casefold()
-    if first_word in ORDINAL_NON_LIST_FIRST_WORDS:
-        return True
-
-    raw_first_word = words[0].strip(".,;:!?()[]{}\"'")
-    return bool(raw_first_word and UPPERCASE_TOKEN_RE.fullmatch(raw_first_word))
-
-
-def split_sentences(text):
-    cleaned = clean_multiline_text(text)
-    if not cleaned:
-        return []
-
-    normalized = INLINE_WHITESPACE_RE.sub(" ", cleaned)
-    parts = []
-    for segment in SENTENCE_SPLIT_RE.split(normalized):
-        part = segment.strip()
-        if not part:
-            continue
-        intro_match = ORDERED_LIST_INTRO_ITEM_RE.fullmatch(part)
-        if intro_match:
-            parts.append(intro_match.group(1).strip())
-            parts.append(intro_match.group(2).strip())
-            continue
-        parts.append(part)
-
-    def append_sentence(sentences, part):
-        part = part.strip()
-        if not part:
-            return
-        if len(part) > 320:
-            fragments = [
-                fragment.strip()
-                for fragment in re.split(r"(?<=,|;|:)\s+", part)
-                if fragment.strip()
-            ]
-            if len(fragments) > 1:
-                sentences.extend(fragments)
-                return
-        sentences.append(part)
-
-    sentences = []
-    index = 0
-    while index < len(parts):
-        ordered_item = ORDERED_LIST_ITEM_RE.fullmatch(parts[index])
-        if not ordered_item:
-            append_sentence(sentences, parts[index])
-            index += 1
-            continue
-
-        run_texts = []
-        run_delimiters = []
-        expected_number = int(ordered_item.group(1))
-        cursor = index
-
-        while cursor < len(parts):
-            candidate = ORDERED_LIST_ITEM_RE.fullmatch(parts[cursor])
-            if not candidate or int(candidate.group(1)) != expected_number:
-                break
-            run_delimiters.append(candidate.group(2))
-            run_texts.append(candidate.group(3).strip())
-            expected_number += 1
-            cursor += 1
-
-        previous_part = parts[index - 1] if index > 0 else ""
-        should_strip_run = (
-            len(run_texts) >= 3
-            or previous_part.endswith(":")
-            or any(delimiter == ")" for delimiter in run_delimiters)
-            or "\n" in cleaned
-            or (
-                len(run_texts) >= 2
-                and not any(ordered_list_item_looks_non_list(item_text) for item_text in run_texts)
-            )
-        )
-
-        if should_strip_run and len(run_texts) >= 2:
-            for item_text in run_texts:
-                append_sentence(sentences, item_text)
-            index = cursor
-            continue
-
-        append_sentence(sentences, parts[index])
-        index += 1
-
-    return sentences
-
-
 def preview_lines_from_text(text, line_texts=None):
     german_sentences = normalize_line_text_items(line_texts)
     if german_sentences is None:
@@ -457,62 +128,6 @@ def preview_lines_from_text(text, line_texts=None):
     return {
         "line_count": len(german_sentences),
         "lines": [{"text": sentence} for sentence in german_sentences],
-    }
-
-
-def normalize_speaker_slot(value):
-    try:
-        candidate = int(value)
-    except (TypeError, ValueError):
-        return None
-    return candidate if candidate in {0, 1} else None
-
-
-def parse_conversation_turns(text):
-    cleaned = clean_multiline_text(text)
-    if not cleaned:
-        raise ValueError("Paste German text first.")
-
-    turns = []
-    speaker_slots = {}
-    speaker_order = []
-
-    for line_number, raw_line in enumerate(cleaned.split("\n"), start=1):
-        candidate = raw_line.strip()
-        if not candidate:
-            continue
-
-        match = SPEAKER_PREFIX_RE.fullmatch(raw_line)
-        if not match:
-            raise ValueError(f"Conversation line {line_number} must use 'Speaker: text'.")
-
-        speaker_label = clean_text(match.group(1))
-        utterance = clean_text(match.group(2))
-        if not utterance:
-            raise ValueError(f"Conversation line {line_number} needs text after the speaker name.")
-
-        speaker_key = speaker_label.casefold()
-        if speaker_key not in speaker_slots:
-            if len(speaker_slots) >= 2:
-                raise ValueError("Conversation mode supports exactly 2 speakers.")
-            speaker_slots[speaker_key] = len(speaker_slots)
-            speaker_order.append(speaker_label)
-
-        turns.append(
-            {
-                "german": utterance,
-                "speaker_slot": speaker_slots[speaker_key],
-            }
-        )
-
-    if not turns:
-        raise ValueError("Paste German text first.")
-    if len(speaker_slots) < 2:
-        raise ValueError("Conversation mode needs exactly 2 speakers.")
-
-    return {
-        "turns": turns,
-        "speakers": speaker_order,
     }
 
 
@@ -531,11 +146,6 @@ def preview_line_items_from_text(text, conversation_enabled=False, line_texts=No
             ],
         }
     return preview_lines_from_text(text, line_texts=line_texts)
-
-
-def slugify_title(title):
-    base = re.sub(r"[^a-z0-9]+", "-", clean_text(title).lower()).strip("-")
-    return base or "practice"
 
 
 def saved_item_dir(slug):
@@ -1018,28 +628,6 @@ def save_stats_store(payload):
     STATS_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def normalize_stats_date(value):
-    candidate = str(value or "").strip()
-    if not DATE_RE.fullmatch(candidate):
-        raise RuntimeError("Stats date must use YYYY-MM-DD.")
-
-    try:
-        return datetime.strptime(candidate, "%Y-%m-%d").date()
-    except ValueError as exc:
-        raise RuntimeError("Stats date must use YYYY-MM-DD.") from exc
-
-
-def coerce_non_negative_int(value, field_name):
-    try:
-        number = int(round(float(value)))
-    except (TypeError, ValueError) as exc:
-        raise RuntimeError(f"{field_name} must be numeric.") from exc
-
-    if number < 0:
-        raise RuntimeError(f"{field_name} cannot be negative.")
-    return number
-
-
 def merge_stats_log(date_value, speaking_seconds, session_increment=0):
     with STATS_LOCK:
         store = load_stats_store()
@@ -1060,294 +648,6 @@ def merge_stats_log(date_value, speaking_seconds, session_increment=0):
         daily[date_key] = bucket
         save_stats_store(store)
         return bucket
-
-
-def date_bucket_map(store):
-    buckets = {}
-    for key, value in (store.get("daily") or {}).items():
-        if not isinstance(value, dict):
-            continue
-        try:
-            bucket_date = normalize_stats_date(value.get("date") or key)
-        except RuntimeError:
-            continue
-        buckets[bucket_date] = {
-            "date": bucket_date.isoformat(),
-            "speaking_seconds": int(value.get("speaking_seconds") or 0),
-            "session_count": int(value.get("session_count") or 0),
-        }
-    return buckets
-
-
-def normalize_stats_year(value, fallback_year):
-    if value in {None, ""}:
-        return fallback_year
-
-    candidate = str(value).strip()
-    if not YEAR_RE.fullmatch(candidate):
-        raise RuntimeError("Stats year must use YYYY.")
-
-    year = int(candidate)
-    if year < 2000 or year > 2100:
-        raise RuntimeError("Stats year is out of range.")
-    return year
-
-
-def normalize_stats_month(value, fallback_month):
-    if value in {None, ""}:
-        return fallback_month
-
-    candidate = str(value).strip()
-    if not candidate.isdigit():
-        raise RuntimeError("Stats month must use MM.")
-
-    month = int(candidate)
-    if month < 1 or month > 12:
-        raise RuntimeError("Stats month is out of range.")
-    return month
-
-
-def resolve_stats_today(value=None):
-    if value in {None, ""}:
-        return datetime.now().date()
-    return normalize_stats_date(value)
-
-
-def bucket_for_date(buckets_by_date, bucket_date):
-    bucket = buckets_by_date.get(bucket_date)
-    if bucket:
-        return bucket
-    return {
-        "date": bucket_date.isoformat(),
-        "speaking_seconds": 0,
-        "session_count": 0,
-    }
-
-
-def build_relative_day_bucket(buckets_by_date, bucket_date, today):
-    bucket = bucket_for_date(buckets_by_date, bucket_date)
-    return {
-        "date": bucket_date.isoformat(),
-        "speaking_seconds": int(bucket["speaking_seconds"]),
-        "session_count": int(bucket["session_count"]),
-        "is_today": bucket_date == today,
-    }
-
-
-def iso_week_start(day):
-    return day - timedelta(days=day.weekday())
-
-
-def stats_available_years(buckets_by_date, current_year, selected_year):
-    years = {current_year, selected_year}
-    years.update(bucket_date.year for bucket_date in buckets_by_date)
-    return sorted(years, reverse=True)
-
-
-def streak_lengths(buckets_by_date, today, threshold_seconds=600):
-    current = 0
-    probe = today
-    today_bucket = buckets_by_date.get(today)
-
-    # An unfinished day should not break an existing streak.
-    if not today_bucket or today_bucket["speaking_seconds"] < threshold_seconds:
-        probe = today - timedelta(days=1)
-
-    while True:
-        bucket = buckets_by_date.get(probe)
-        if not bucket or bucket["speaking_seconds"] < threshold_seconds:
-            break
-        current += 1
-        probe -= timedelta(days=1)
-
-    longest = 0
-    running = 0
-    for bucket_date in sorted(buckets_by_date):
-        bucket = buckets_by_date[bucket_date]
-        qualifies = bucket["speaking_seconds"] >= threshold_seconds
-        previous_date = bucket_date - timedelta(days=1)
-        if qualifies:
-            if running and previous_date in buckets_by_date and buckets_by_date[previous_date]["speaking_seconds"] >= threshold_seconds:
-                running += 1
-            else:
-                running = 1
-            longest = max(longest, running)
-        else:
-            running = 0
-
-    return current, longest
-
-
-def build_week_period(buckets_by_date, today):
-    start = iso_week_start(today)
-    days = []
-    speaking_seconds = 0
-    active_days = 0
-    session_count = 0
-
-    for offset in range(7):
-        bucket_date = start + timedelta(days=offset)
-        bucket = bucket_for_date(buckets_by_date, bucket_date)
-        day_seconds = int(bucket["speaking_seconds"])
-        speaking_seconds += day_seconds
-        session_count += int(bucket["session_count"])
-        if day_seconds > 0:
-            active_days += 1
-
-        days.append(
-            {
-                "date": bucket_date.isoformat(),
-                "label": WEEKDAY_LABELS[bucket_date.weekday()],
-                "short_label": WEEKDAY_LABELS[bucket_date.weekday()][0],
-                "speaking_seconds": day_seconds,
-                "session_count": int(bucket["session_count"]),
-                "is_today": bucket_date == today,
-                "in_future": bucket_date > today,
-            }
-        )
-
-    return {
-        "label": f"Week of {calendar.month_abbr[start.month]} {start.day}",
-        "start_date": start.isoformat(),
-        "end_date": (start + timedelta(days=6)).isoformat(),
-        "speaking_seconds": speaking_seconds,
-        "active_days": active_days,
-        "session_count": session_count,
-        "days": days,
-    }
-
-
-def build_month_period(buckets_by_date, year, month, today):
-    period_start = datetime(year, month, 1).date()
-    days_in_month = calendar.monthrange(year, month)[1]
-    days = []
-    speaking_seconds = 0
-    active_days = 0
-    session_count = 0
-
-    for day_number in range(1, days_in_month + 1):
-        bucket_date = period_start.replace(day=day_number)
-        bucket = bucket_for_date(buckets_by_date, bucket_date)
-        day_seconds = int(bucket["speaking_seconds"])
-        speaking_seconds += day_seconds
-        session_count += int(bucket["session_count"])
-        if day_seconds > 0:
-            active_days += 1
-
-        days.append(
-            {
-                "date": bucket_date.isoformat(),
-                "label": str(day_number),
-                "short_label": str(day_number),
-                "speaking_seconds": day_seconds,
-                "session_count": int(bucket["session_count"]),
-                "is_today": bucket_date == today,
-                "in_future": bucket_date > today,
-            }
-        )
-
-    return {
-        "label": f"{calendar.month_name[month]} {year}",
-        "year": year,
-        "month": month,
-        "speaking_seconds": speaking_seconds,
-        "active_days": active_days,
-        "session_count": session_count,
-        "days": days,
-    }
-
-
-def build_year_period(buckets_by_date, year, today):
-    months = []
-    speaking_seconds = 0
-    active_days = 0
-    session_count = 0
-
-    for month in range(1, 13):
-        days_in_month = calendar.monthrange(year, month)[1]
-        month_seconds = 0
-        month_active_days = 0
-        month_sessions = 0
-
-        for day_number in range(1, days_in_month + 1):
-            bucket_date = datetime(year, month, day_number).date()
-            bucket = bucket_for_date(buckets_by_date, bucket_date)
-            day_seconds = int(bucket["speaking_seconds"])
-            month_seconds += day_seconds
-            month_sessions += int(bucket["session_count"])
-            if day_seconds > 0:
-                month_active_days += 1
-
-        speaking_seconds += month_seconds
-        active_days += month_active_days
-        session_count += month_sessions
-        months.append(
-            {
-                "month": month,
-                "label": calendar.month_name[month],
-                "short_label": calendar.month_abbr[month],
-                "speaking_seconds": month_seconds,
-                "active_days": month_active_days,
-                "session_count": month_sessions,
-                "is_current_month": year == today.year and month == today.month,
-                "in_future": year > today.year or (year == today.year and month > today.month),
-            }
-        )
-
-    return {
-        "year": year,
-        "label": str(year),
-        "speaking_seconds": speaking_seconds,
-        "active_days": active_days,
-        "session_count": session_count,
-        "months": months,
-    }
-
-
-def build_year_heatmap(buckets_by_date, year, today, streak_threshold_seconds=600):
-    year_start = datetime(year, 1, 1).date()
-    year_end = datetime(year, 12, 31).date()
-    grid_start = iso_week_start(year_start)
-    grid_end = year_end + timedelta(days=6 - year_end.weekday())
-    days = []
-    cursor = grid_start
-
-    while cursor <= grid_end:
-        bucket = bucket_for_date(buckets_by_date, cursor) if cursor.year == year else None
-        speaking_seconds = int(bucket["speaking_seconds"]) if bucket else 0
-        days.append(
-            {
-                "date": cursor.isoformat(),
-                "week_index": (cursor - grid_start).days // 7,
-                "weekday_index": cursor.weekday(),
-                "day_of_month": cursor.day,
-                "month": cursor.month,
-                "speaking_seconds": speaking_seconds,
-                "session_count": int(bucket["session_count"]) if bucket else 0,
-                "qualifies_for_streak": speaking_seconds >= streak_threshold_seconds,
-                "active": speaking_seconds > 0,
-                "in_year": cursor.year == year,
-                "is_today": cursor == today,
-            }
-        )
-        cursor += timedelta(days=1)
-
-    month_labels = []
-    for month in range(1, 13):
-        first_day = datetime(year, month, 1).date()
-        month_labels.append(
-            {
-                "label": calendar.month_abbr[month],
-                "week_index": (first_day - grid_start).days // 7,
-            }
-        )
-
-    return {
-        "year": year,
-        "week_count": ((grid_end - grid_start).days + 1) // 7,
-        "month_labels": month_labels,
-        "days": days,
-    }
 
 
 def build_stats_summary(selected_year=None, selected_month=None, today_value=None):

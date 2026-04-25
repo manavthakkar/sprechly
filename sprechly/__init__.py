@@ -1,0 +1,1 @@
+"""Sprechly application package."""

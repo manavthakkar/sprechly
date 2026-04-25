@@ -1,0 +1,585 @@
+# Sprechly Modularization Plan
+
+This document is the handoff file for multi-session modularization work. Every session should read this file first, update the status section before and after changes, and leave the repo in a passing, runnable state.
+
+## Current Status
+
+- Overall status: Phase 1 complete; awaiting user review before Phase 2.
+- Last updated: 2026-04-25.
+- Current phase: Phase 1 complete - review checkpoint.
+- Active branch/worktree note: the repo had an unrelated untracked `.codex` entry when this plan was created. Do not remove or rewrite user changes.
+- Last completed step: migrated the remaining pure stats helper tests to direct `sprechly.stats` imports while keeping explicit `server.py` compatibility coverage.
+- Current session intended step: none; Phase 1 is complete and ready for user review.
+- Next recommended step: user reviews Phase 1 changes. Do not begin Phase 2 storage/domain extraction until the user explicitly approves moving on.
+- Required baseline test command: `python3 -m unittest discover -s tests`.
+- Last known focused test result: `python3 -m unittest tests.test_stats_streaks` passed on 2026-04-25; 4 tests ran.
+- Last known full test result: `python3 -m unittest discover -s tests` passed on 2026-04-25; 36 tests ran in 0.077s.
+- Last server startup smoke result: `env PORT=8025 python3 server.py` started successfully on 2026-04-25 at Phase 1 closeout; `GET /api/status` returned 200. The server was stopped with Ctrl-C after the smoke check.
+
+## Session Protocol
+
+At the start of every future session:
+
+1. Read this file completely.
+2. Run `git status --short` and do not overwrite unrelated user changes.
+3. Check the "Current Status", "Phase Checklist", and "Open Questions / Risks" sections.
+4. Pick exactly one small migration step unless the user asks for broader work.
+5. Before editing code, update "Current Status" with the intended step.
+6. After editing code, run the relevant tests from "Test Plan".
+7. Update "Current Status", "Completed Log", and any phase checkboxes before ending.
+
+Rules for every migration step:
+
+- Preserve public behavior and existing local data formats.
+- Keep each commit/session small enough to review manually.
+- Prefer moving code over rewriting code.
+- Add compatibility wrappers when a test or route still imports from an old location.
+- Do not rename API endpoints, DOM IDs, CSS class names, saved JSON fields, or localStorage keys unless a dedicated compatibility step is planned.
+- Do not combine modularization with visual redesign, feature work, dependency upgrades, or broad formatting.
+- If tests fail and the cause is not obvious, stop and document the failure here instead of continuing with more extraction.
+
+## Current Architecture Snapshot
+
+The app is currently concentrated in four root files:
+
+- `index.html`: static app shell, DOM IDs, dialogs, tab panels, and one classic script tag: `<script src="./app.js"></script>`.
+- `app.js`: about 13.6k lines. Owns DOM queries, state, tab switching, library UI, practice playback, speech mode, recordings, vocab UI, stats UI, grammar UI, API calls, and startup event binding.
+- `server.py`: about 3.8k lines. Owns data paths, normalization, library persistence, stats, vocab/SRS, OpenAI calls, TTS, grammar annotations, HTTP routing, and static file serving.
+- `styles.css`: about 4.9k lines. Owns all layout, themes, responsive behavior, dialogs, controls, practice UI, library UI, vocab UI, and stats UI.
+
+Existing tests are Python unit tests that import `server` directly:
+
+- `tests/test_stats_streaks.py`
+- `tests/test_grammar_annotations.py`
+- `tests/test_vocab_meaning.py`
+- `tests/test_library_speech.py`
+
+This means backend extraction must keep `import server` tests working until tests are deliberately migrated.
+
+## Target Architecture
+
+The goal is modular code with stable public behavior, not a rewrite.
+
+### Backend Target
+
+Proposed package layout:
+
+```text
+sprechly/
+  __init__.py
+  config.py
+  http_handler.py
+  openai_client.py
+  text_processing.py
+  grammar.py
+  library.py
+  stats.py
+  vocab.py
+  tts.py
+  routes/
+    __init__.py
+    library_routes.py
+    stats_routes.py
+    vocab_routes.py
+    system_routes.py
+server.py
+```
+
+Backend module responsibilities:
+
+- `config.py`: root paths, data directories, constants, voice lists, default voice instructions.
+- `text_processing.py`: text cleanup, sentence splitting, conversation parsing, title/slug helpers when not storage-bound.
+- `grammar.py`: grammar tokenization, annotation normalization, import parsing, speech annotation distribution.
+- `library.py`: saved item normalization, persistence, audio URL/path helpers, metadata updates, speech item operations.
+- `stats.py`: stats store, period summaries, streaks, heatmap, logging.
+- `vocab.py`: vocab card normalization, persistence, SRS scheduling, search, export.
+- `tts.py`: voice normalization, preview asset helpers, TTS request payloads/audio generation.
+- `openai_client.py`: API key checks, HTTP JSON/text helpers, Responses API calls, response cleanup.
+- `http_handler.py`: `SprechlyHandler`, request parsing, response helpers, dispatch.
+- `routes/*`: optional second step after service extraction; keeps HTTP endpoint handlers thin.
+- `server.py`: compatibility entry point with `main()` plus re-exports used by existing tests during migration.
+
+### Frontend Target
+
+Proposed module layout:
+
+```text
+static/
+  js/
+    main.js
+    dom.js
+    state.js
+    api.js
+    preferences.js
+    tabs.js
+    markdown.js
+    library/
+      create.js
+      saved.js
+      tags.js
+      preview.js
+    practice/
+      index.js
+      playback.js
+      transcript.js
+      notes.js
+      recording.js
+      grammar.js
+      word-help.js
+    speech/
+      index.js
+      playback.js
+      recording.js
+      meanings.js
+    vocab/
+      index.js
+      review.js
+      browser.js
+    stats/
+      index.js
+      charts.js
+    audio/
+      voice-previews.js
+      media.js
+```
+
+Frontend module responsibilities:
+
+- `main.js`: startup only; imports modules and binds global event listeners.
+- `dom.js`: all DOM queries and null-tolerant element grouping.
+- `state.js`: shared state object and narrow state helpers.
+- `api.js`: `fetchJson`, endpoint wrappers, error normalization.
+- `preferences.js`: theme/localStorage/settings helpers.
+- `tabs.js`: tab state, activation, keyboard navigation, session preservation on tab switch.
+- `library/*`: create form, speech text create form, saved library list/preview/edit/delete, tag editors.
+- `practice/*`: audio practice session, transcript, notes, recordings, grammar hints, word-help popovers.
+- `speech/*`: speech-mode script playback, autoscroll, recording, speech word meanings.
+- `vocab/*`: deck summary, browse/search/filter, review queue, export.
+- `stats/*`: stats load, period navigation, charts and heatmap rendering.
+
+Frontend migration must switch `index.html` from the current classic script to `type="module"` only when the first module bootstrap is ready:
+
+```html
+<script type="module" src="./static/js/main.js"></script>
+```
+
+Until that switch, keep `app.js` as the single production entry point.
+
+### CSS Target
+
+CSS should be modularized after major JS/backend boundaries are stable.
+
+Proposed layout:
+
+```text
+static/
+  css/
+    main.css
+    tokens.css
+    base.css
+    layout.css
+    components/
+      buttons.css
+      dialogs.css
+      forms.css
+      chips.css
+      tabs.css
+    features/
+      library.css
+      practice.css
+      speech.css
+      vocab.css
+      stats.css
+```
+
+CSS migration should be last because visual regressions are harder to catch with the current automated tests.
+
+## Phase Checklist
+
+### Phase 0 - Baseline and Safety Rails
+
+- [x] Create this migration plan.
+- [x] Run baseline Python tests and record exact command/output summary.
+- [x] Add or document a manual smoke test checklist for browser workflows.
+- [x] Decide whether future sessions should use `python3 -m unittest discover -s tests` or `python3 -m pytest` as the required baseline command.
+- [x] Confirm app startup command and default port still work: `python3 server.py`, `http://127.0.0.1:8000`. Verified with `env PORT=8025 python3 server.py` in Codex using elevated localhost permission; `GET /api/status`, `/`, `/styles.css`, and `/app.js` returned 200.
+
+Exit criteria:
+
+- Baseline tests pass before code movement starts.
+- This file has a current, reliable "Last known test result".
+
+### Phase 1 - Backend Pure Module Extraction
+
+Goal: move pure, easily tested backend functions out of `server.py` while keeping all existing tests passing through `server` re-exports.
+
+Recommended order:
+
+- [x] Create `sprechly/__init__.py`.
+- [x] Create `sprechly/config.py` for constants and path setup.
+- [x] Extract pure stats/date/chart helpers into `sprechly/stats.py`. Stats storage functions remain in `server.py` until config/path handling is extracted.
+- [x] Extract pure grammar annotation functions into `sprechly/grammar.py`. Annotation import parsing and saved-item annotation updates remain in `server.py`.
+- [x] Extract text cleanup/splitting/conversation parsing into `sprechly/text_processing.py`.
+- [x] Keep `server.py` importing and re-exporting moved names needed by existing tests for completed extractions.
+- [x] Update tests only when the compatibility layer is stable.
+
+Safety notes:
+
+- Start with stats because `tests/test_stats_streaks.py` is small and pure.
+- Avoid moving functions that rely on mutable globals until config handling is clear.
+- When moving path constants, preserve test patch points like `server.LIBRARY_DIR` and `server.VOCAB_DECK_CARDS_DIR` until tests are migrated.
+
+Exit criteria:
+
+- All existing tests pass.
+- `server.py` remains executable as `python3 server.py`.
+- No API endpoint behavior changes.
+- Phase 1 status: complete. Await user review before Phase 2.
+
+### Phase 2 - Backend Storage and Domain Services
+
+Goal: move persistence-heavy domains into modules with explicit dependencies.
+
+Recommended order:
+
+- [ ] Extract library storage and saved item normalization into `sprechly/library.py`.
+- [ ] Extract vocab/SRS storage into `sprechly/vocab.py`.
+- [ ] Extract TTS and voice preview helpers into `sprechly/tts.py`.
+- [ ] Extract OpenAI request helpers into `sprechly/openai_client.py`.
+- [ ] Add focused tests for module APIs when moving behavior currently uncovered.
+- [ ] Update existing tests to import direct modules after re-export compatibility has proven stable.
+
+Safety notes:
+
+- Preserve saved library JSON shape exactly.
+- Preserve vocab card JSON shape exactly.
+- Preserve generated audio path and URL formats.
+- Keep tests patching storage directories isolated with `TemporaryDirectory`.
+
+Exit criteria:
+
+- All existing tests pass.
+- New module-level tests cover moved persistence logic.
+- Manual smoke tests for library create/load/update/delete and vocab save/review/export pass.
+
+### Phase 3 - Backend HTTP Handler and Routes
+
+Goal: make HTTP routing thin while preserving endpoint contracts.
+
+Recommended order:
+
+- [ ] Move `SprechlyHandler` into `sprechly/http_handler.py`.
+- [ ] Keep `server.py` as the executable entry point importing `SprechlyHandler`.
+- [ ] Optionally split route handlers into `sprechly/routes/*` once `http_handler.py` is stable.
+- [ ] Add handler-level tests for route dispatch and status codes where practical.
+
+Endpoints that must remain compatible:
+
+- `GET /api/status`
+- `GET /api/stats/summary`
+- `GET /api/voice-previews`
+- `GET /api/vocab/deck`
+- `GET /api/vocab/review`
+- `GET /api/vocab/export`
+- `POST /api/stats/log`
+- `POST /api/library/list`
+- `POST /api/library/preview-lines`
+- `POST /api/library/from-text`
+- `POST /api/library/speech-text`
+- `POST /api/library/load`
+- `POST /api/library/update`
+- `POST /api/library/line-note`
+- `POST /api/library/speech-meaning`
+- `POST /api/library/annotations/import`
+- `POST /api/library/delete`
+- `POST /api/library/practice`
+- `POST /api/vocab/meaning`
+- `POST /api/vocab/save`
+- `POST /api/vocab/review`
+
+Exit criteria:
+
+- All tests pass.
+- Server starts and serves `index.html`, `styles.css`, and frontend JS.
+- Manual smoke tests for every major API-backed workflow pass.
+
+### Phase 4 - Frontend Bootstrap and API Module
+
+Goal: introduce ES modules with the smallest possible behavior change.
+
+Recommended order:
+
+- [ ] Create `static/js/main.js`.
+- [ ] Create `static/js/api.js` and move `fetchJson` plus endpoint-specific wrappers.
+- [ ] Create `static/js/dom.js` for DOM query exports.
+- [ ] Create `static/js/state.js` for the shared state object.
+- [ ] Switch `index.html` to load `static/js/main.js` with `type="module"` only after the bootstrap works.
+- [ ] Keep old `app.js` available until the module entry fully replaces it.
+
+Safety notes:
+
+- ES modules are deferred by default; verify startup order carefully.
+- Top-level function declarations in modules are not globals. All event binding must import what it uses.
+- Browser console must be checked after the first module switch.
+
+Exit criteria:
+
+- App loads without console errors.
+- Basic tab navigation works.
+- Library list loads.
+- Existing Python tests still pass.
+
+### Phase 5 - Frontend Feature Modules
+
+Goal: move one frontend feature area at a time.
+
+Recommended order:
+
+- [ ] Extract preferences/theme helpers.
+- [ ] Extract tabs/navigation/session preservation.
+- [ ] Extract saved library browsing and preview.
+- [ ] Extract create forms and tag editors.
+- [ ] Extract vocab deck, browser, and review UI.
+- [ ] Extract stats rendering.
+- [ ] Extract practice playback.
+- [ ] Extract notes and grammar UI.
+- [ ] Extract recording/media helpers.
+- [ ] Extract speech mode.
+- [ ] Extract word-help and speech meanings.
+
+Safety notes:
+
+- Prefer moving a cohesive block and wiring imports over rewriting internals.
+- After each extraction, run browser smoke tests for the moved area and any area that imports it.
+- Keep shared helpers in `state`, `dom`, `api`, or small utility modules, not circular feature imports.
+
+Exit criteria:
+
+- `app.js` is removed or reduced to a compatibility stub with no production behavior.
+- App loads entirely through `static/js/main.js`.
+- Manual smoke tests pass.
+
+### Phase 6 - CSS Modularization
+
+Goal: split CSS into feature files without changing visual behavior.
+
+Recommended order:
+
+- [ ] Create `static/css/main.css`.
+- [ ] Move theme custom properties into `tokens.css`.
+- [ ] Move base/reset/body rules into `base.css`.
+- [ ] Move app shell, panels, and responsive grid into `layout.css`.
+- [ ] Move shared component styles into `components/*`.
+- [ ] Move feature styles into `features/*`.
+- [ ] Update `index.html` to load `static/css/main.css`.
+
+Safety notes:
+
+- Preserve selector specificity unless deliberately tested.
+- Avoid visual redesign.
+- Use browser screenshots or manual before/after checks for practice, library, vocab, stats, and dialogs.
+
+Exit criteria:
+
+- App visual layout is equivalent across desktop and mobile widths.
+- Existing tests pass.
+- Manual smoke tests pass.
+
+### Phase 7 - Cleanup
+
+Goal: remove temporary compatibility layers after all imports and tests use the new modules.
+
+- [ ] Remove backend re-exports from `server.py` that are no longer needed.
+- [ ] Remove unused frontend globals and compatibility stubs.
+- [ ] Remove dead CSS selectors only after confirming matching markup is gone.
+- [ ] Update `README.md` with the final project structure and run/test commands.
+- [ ] Keep this file as historical migration documentation or replace it with a shorter architecture note.
+
+Exit criteria:
+
+- No dead compatibility code remains.
+- README reflects the new structure.
+- All tests and manual smoke tests pass.
+
+## Test Plan
+
+### Required Automated Tests
+
+Run before and after each backend or shared behavior extraction:
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+If `pytest` is available and the project standardizes on it, this may also be run:
+
+```bash
+python3 -m pytest
+```
+
+Record the exact command and short result in "Current Status" and "Completed Log".
+
+### Focused Backend Checks
+
+Run these after touching the related backend area:
+
+```bash
+python3 -m unittest tests.test_stats_streaks
+python3 -m unittest tests.test_grammar_annotations
+python3 -m unittest tests.test_vocab_meaning
+python3 -m unittest tests.test_library_speech
+```
+
+Area mapping:
+
+- Stats changes: `tests.test_stats_streaks`
+- Grammar import/annotation changes: `tests.test_grammar_annotations`
+- Vocab/SRS/export changes: `tests.test_vocab_meaning`
+- Library/speech saved item changes: `tests.test_library_speech`
+
+### Server Startup Smoke Test
+
+Run after HTTP handler, path, static asset, or frontend entrypoint changes:
+
+```bash
+python3 server.py
+```
+
+Then open:
+
+```text
+http://127.0.0.1:8000
+```
+
+If port 8000 is busy:
+
+```bash
+PORT=8011 python3 server.py
+```
+
+Minimum checks:
+
+- `GET /api/status` returns JSON.
+- The page loads without a blank screen.
+- Browser console has no module/import/runtime errors.
+- `styles.css` or the new CSS entry loads successfully.
+
+### Manual Browser Smoke Checklist
+
+Run this after frontend, route, storage, or CSS changes:
+
+- [ ] App loads at `/`.
+- [ ] Theme buttons switch `Sky`, `Classic`, and `Dark`.
+- [ ] Library tab loads saved items without console errors.
+- [ ] Saved search, tag filter, and sort controls respond.
+- [ ] Saved preview opens from click and keyboard.
+- [ ] Saved metadata edit can be opened and canceled without data loss.
+- [ ] Create `Audio + Text` view validates title/text/voice.
+- [ ] Preview lines works for plain text and conversation mode if API key-dependent calls are not required.
+- [ ] Create `Text for Speech mode` saves a speech item.
+- [ ] Practice tab opens a saved item with audio.
+- [ ] Previous, play/pause, next, restart, and end controls respond.
+- [ ] Notes can be edited, previewed, saved, and cleared.
+- [ ] Grammar hints dialog opens and import validation still works.
+- [ ] Recording toggle fails gracefully if browser permission is denied.
+- [ ] Speech mode opens a saved speech item.
+- [ ] Speech play/pause, speed, autoscroll, recording toggle, and end controls respond.
+- [ ] Word meaning popovers open from practice and speech text.
+- [ ] Vocab deck summary loads.
+- [ ] Vocab search/filter/review/reveal/rating works with existing local cards.
+- [ ] Vocab CSV export downloads or navigates to `/api/vocab/export`.
+- [ ] Stats tab loads summary, month navigation, year selector, charts, and heatmap.
+- [ ] Layout remains usable at mobile width and desktop width.
+
+### API Contract Smoke Checklist
+
+Use browser devtools or `curl` when route behavior changes:
+
+- [ ] `/api/status`
+- [ ] `/api/library/list`
+- [ ] `/api/library/load`
+- [ ] `/api/library/update`
+- [ ] `/api/library/delete`
+- [ ] `/api/library/line-note`
+- [ ] `/api/library/speech-meaning`
+- [ ] `/api/library/annotations/import`
+- [ ] `/api/library/practice`
+- [ ] `/api/stats/summary`
+- [ ] `/api/stats/log`
+- [ ] `/api/vocab/deck`
+- [ ] `/api/vocab/review`
+- [ ] `/api/vocab/save`
+- [ ] `/api/vocab/export`
+- [ ] `/api/vocab/meaning`
+- [ ] `/api/voice-previews`
+
+## Migration Patterns
+
+### Backend Extraction Pattern
+
+Use this pattern for each backend move:
+
+1. Create the new module.
+2. Move a small group of related functions unchanged.
+3. Import those functions back into `server.py`.
+4. Keep old names available from `server.py` if tests or routes still use them.
+5. Run the focused tests.
+6. Run the full test suite.
+7. Update this file.
+
+Example compatibility shape:
+
+```python
+from sprechly.stats import (
+    build_stats_summary,
+    streak_lengths,
+)
+```
+
+Do not silently break tests that patch `server.LIBRARY_DIR` or `server.VOCAB_DECK_CARDS_DIR`. Either keep those patch points working or migrate the tests in the same small step.
+
+### Frontend Extraction Pattern
+
+Use this pattern for each frontend move:
+
+1. Identify one feature block and its direct dependencies.
+2. Move DOM lookups first only if the feature can import them cleanly.
+3. Move API wrappers before moving UI code that calls them.
+4. Export the feature's `init...()` function and call it from `main.js`.
+5. Avoid circular imports by moving shared state/actions to neutral modules.
+6. Check browser console and manual smoke tests for the touched feature.
+7. Update this file.
+
+### CSS Extraction Pattern
+
+Use this pattern for CSS:
+
+1. Move one selector group at a time.
+2. Preserve order through `@import` or a single main stylesheet.
+3. Compare before/after in browser.
+4. Keep class names stable.
+5. Update this file.
+
+## Open Questions / Risks
+
+- There are no frontend automated tests yet. Browser smoke testing is required after JS/CSS changes.
+- ES module migration can change execution timing and global scope. Keep the first module switch small.
+- Backend tests currently import `server`, so aggressive removal of names from `server.py` will break tests even if runtime behavior is fine.
+- Local saved data compatibility is important. Any schema cleanup needs a separate migration plan.
+- OpenAI/API-key-dependent workflows may not be fully testable in every session. Mock or isolate these paths for automated coverage.
+
+## Completed Log
+
+- 2026-04-25: Created `MODULARIZATION_PLAN.md` with architecture snapshot, target modules, migration phases, test plan, and session protocol.
+- 2026-04-25: Ran `python3 -m unittest discover -s tests`; 25 tests passed in 0.060s.
+- 2026-04-25: Attempted `env PORT=8025 python3 server.py` for a local startup smoke check; sandbox blocked socket creation with `PermissionError: [Errno 1] Operation not permitted`, so server startup remains unchecked.
+- 2026-04-25: Completed localhost startup smoke with elevated localhost permission. `env PORT=8025 python3 server.py` started; `GET /api/status`, `GET /`, `GET /styles.css`, and `GET /app.js` returned 200; server was stopped with Ctrl-C.
+- 2026-04-25: Created `sprechly/__init__.py` and extracted pure stats/date/chart helpers from `server.py` into `sprechly/stats.py`. `server.py` imports those helpers to preserve existing test and route names.
+- 2026-04-25: Ran `python3 -m unittest tests.test_stats_streaks`; 3 tests passed. Ran `python3 -m unittest discover -s tests`; 25 tests passed in 0.094s. Post-extraction `env PORT=8025 python3 server.py` started and `GET /api/status` returned 200; server was stopped with Ctrl-C.
+- 2026-04-25: Extracted pure text-processing helpers from `server.py` into `sprechly/text_processing.py`: cleanup helpers, sentence splitting, conversation parsing, speaker-slot normalization, and slug generation. `server.py` imports those helpers to preserve existing names.
+- 2026-04-25: Added `tests/test_text_processing.py` covering direct module behavior and `server.py` compatibility imports. Ran `python3 -m unittest tests.test_text_processing`; 4 tests passed. Ran `python3 -m unittest discover -s tests`; 29 tests passed in 0.062s. Post-extraction `env PORT=8025 python3 server.py` started and `GET /api/status` returned 200; server was stopped with Ctrl-C.
+- 2026-04-25: Extracted pure grammar tokenization and annotation normalization helpers from `server.py` into `sprechly/grammar.py`. `server.py` imports those helpers and grammar constants to preserve existing names. Left `parse_annotation_import_payload` and saved-item annotation update functions in `server.py`.
+- 2026-04-25: Added `tests/test_grammar_module.py` covering direct grammar module behavior and `server.py` compatibility imports. Ran `python3 -m unittest tests.test_grammar_module`; 3 tests passed. Ran `python3 -m unittest tests.test_grammar_annotations`; 11 tests passed. Ran `python3 -m unittest discover -s tests`; 32 tests passed in 0.060s. Post-extraction `env PORT=8025 python3 server.py` started and `GET /api/status` returned 200; server was stopped with Ctrl-C.
+- 2026-04-25: Created `sprechly/config.py` for root paths, directory setup, API/model constants, voice constants, and batch sizes. `server.py` imports those values and calls `ensure_data_directories()` on import, preserving current startup behavior and server-level patch points.
+- 2026-04-25: Added `tests/test_config.py` covering config re-exports and `server.LIBRARY_DIR` / `server.VOCAB_DECK_CARDS_DIR` patch points. Ran `python3 -m unittest tests.test_config`; 3 tests passed. Ran `python3 -m unittest discover -s tests`; 35 tests passed in 0.061s. Post-extraction `env PORT=8025 python3 server.py` started and `GET /api/status` returned 200; server was stopped with Ctrl-C.
+- 2026-04-25: Closed out Phase 1 by migrating `tests/test_stats_streaks.py` to call `sprechly.stats.streak_lengths` directly and adding explicit `server.streak_lengths` compatibility coverage. Ran `python3 -m unittest tests.test_stats_streaks`; 4 tests passed. Ran `python3 -m unittest discover -s tests`; 36 tests passed in 0.077s. Final Phase 1 `env PORT=8025 python3 server.py` smoke passed with `GET /api/status` returning 200; server was stopped with Ctrl-C. Phase 2 is blocked pending user review.
