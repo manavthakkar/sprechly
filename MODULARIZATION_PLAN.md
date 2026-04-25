@@ -4,17 +4,17 @@ This document is the handoff file for multi-session modularization work. Every s
 
 ## Current Status
 
-- Overall status: Phase 3 in progress; system, stats, and vocab route splits complete; library routes still pending.
+- Overall status: Phase 3 in progress; planned route splits complete, with mutating library workflow smoke still optional before phase close.
 - Last updated: 2026-04-25.
 - Current phase: Phase 3 - backend HTTP handler and routes (next slice).
 - Active branch/worktree note: the repo had an unrelated untracked `.codex` entry when this plan was created. Do not remove or rewrite user changes.
-- Last completed step: split vocab routes into `sprechly/routes/vocab_routes.py` and live-smoke vocab save/review/deck lookup.
-- Current session intended step: user review of the vocab route split and plan refresh before commit.
-- Next recommended step: after review and commit, continue Phase 3 route modularization with library routes.
+- Last completed step: split library routes into `sprechly/routes/library_routes.py` and live-smoke non-mutating library list, preview, and load routes.
+- Current session intended step: none; ready for user review of the library route split before commit.
+- Next recommended step: after review and commit, either run mutating library workflow smoke if desired or begin Phase 4 frontend bootstrap.
 - Required baseline test command: `python3 -m unittest discover -s tests`.
-- Last known focused test result: `python3 -m unittest tests.test_vocab_routes tests.test_http_handler_module tests.test_vocab_meaning` passed on 2026-04-25; 25 tests ran. Previous focused results: `python3 -m unittest tests.test_stats_routes tests.test_http_handler_module tests.test_stats_streaks` passed; 14 tests ran. `python3 -m unittest tests.test_system_routes tests.test_http_handler_module` passed; 10 tests ran. `python3 -m unittest tests.test_http_handler_module` passed; 6 tests ran. `python3 -m unittest tests.test_openai_client_module` passed; 5 tests ran. `python3 -m unittest tests.test_vocab_meaning` passed; 11 tests ran. `python3 -m unittest tests.test_tts_module` passed; 3 tests ran. `python3 -m unittest tests.test_library_module` passed; 24 tests ran. `python3 -m unittest tests.test_library_speech` passed; 3 tests ran.
-- Last known full test result: `python3 -m unittest discover -s tests` passed on 2026-04-25 after vocab route split; 91 tests ran in 0.109s.
-- Last server startup smoke result: `env PORT=8025 python3 server.py` started successfully on 2026-04-25 after vocab route split; `GET /api/vocab/deck?bucket=all`, `GET /api/vocab/review?limit=3`, `GET /api/vocab/export`, `GET /`, `GET /app.js`, and `GET /styles.css` returned 200. Follow-up live vocab smoke passed with `POST /api/vocab/save` for `Rauchtestwort-20260425`, `POST /api/vocab/review` with `rating: good`, and `GET /api/vocab/deck?q=Rauchtestwort-20260425` returning 200. The server was stopped with Ctrl-C after each smoke check. `POST /api/vocab/meaning` was not live-smoked because it calls the OpenAI API.
+- Last known focused test result: `python3 -m unittest tests.test_library_routes tests.test_http_handler_module tests.test_library_module tests.test_library_speech` passed on 2026-04-25; 41 tests ran. Previous focused results: `python3 -m unittest tests.test_vocab_routes tests.test_http_handler_module tests.test_vocab_meaning` passed; 25 tests ran. `python3 -m unittest tests.test_stats_routes tests.test_http_handler_module tests.test_stats_streaks` passed; 14 tests ran. `python3 -m unittest tests.test_system_routes tests.test_http_handler_module` passed; 10 tests ran. `python3 -m unittest tests.test_http_handler_module` passed; 6 tests ran. `python3 -m unittest tests.test_openai_client_module` passed; 5 tests ran. `python3 -m unittest tests.test_vocab_meaning` passed; 11 tests ran. `python3 -m unittest tests.test_tts_module` passed; 3 tests ran. `python3 -m unittest tests.test_library_module` passed; 24 tests ran. `python3 -m unittest tests.test_library_speech` passed; 3 tests ran.
+- Last known full test result: `python3 -m unittest discover -s tests` passed on 2026-04-25 after library route split; 99 tests ran in 0.077s.
+- Last server startup smoke result: `env PORT=8025 python3 server.py` started successfully on 2026-04-25 after library route split; `GET /api/library/list`, `POST /api/library/preview-lines`, `POST /api/library/load`, `GET /`, `GET /app.js`, and `GET /styles.css` returned 200. The server was stopped with Ctrl-C after each smoke check.
 
 ## Session Protocol
 
@@ -282,10 +282,10 @@ Recommended order:
 - [x] Split system route handlers into `sprechly/routes/system_routes.py`.
 - [x] Split stats route handlers into `sprechly/routes/stats_routes.py`.
 - [x] Split vocab route handlers into `sprechly/routes/vocab_routes.py`.
-- [ ] Split library route handlers into `sprechly/routes/library_routes.py`.
+- [x] Split library route handlers into `sprechly/routes/library_routes.py`.
 - [x] Add handler-level tests for route dispatch and status codes where practical.
 - [x] Add focused route-module tests for system, stats, and vocab route handlers.
-- [ ] Add focused route-module tests for library route handlers when split.
+- [x] Add focused route-module tests for library route handlers when split.
 
 Endpoints that must remain compatible:
 
@@ -510,8 +510,11 @@ Run this after frontend, route, storage, or CSS changes:
 Use browser devtools or `curl` when route behavior changes. Checked items below reflect route smoke checks completed during the backend modularization work:
 
 - [x] `/api/status`
-- [ ] `/api/library/list`
-- [ ] `/api/library/load`
+- [x] `/api/library/list`
+- [x] `/api/library/preview-lines`
+- [ ] `/api/library/from-text`
+- [ ] `/api/library/speech-text`
+- [x] `/api/library/load`
 - [ ] `/api/library/update`
 - [ ] `/api/library/delete`
 - [ ] `/api/library/line-note`
@@ -630,3 +633,4 @@ Use this pattern for CSS:
 - 2026-04-25: Created `sprechly/routes/` and split system route response handlers into `sprechly/routes/system_routes.py` for `/api/status` and `/api/voice-previews`; `sprechly.http_handler.SprechlyHandler` now delegates those methods to the route module. Added `tests/test_system_routes.py` for status payloads, API-key warning behavior, voice preview payloads, and voice preview errors. Ran `python3 -m unittest tests.test_system_routes tests.test_http_handler_module`; 10 tests passed. Ran `python3 -m py_compile server.py sprechly/http_handler.py sprechly/routes/system_routes.py tests/test_system_routes.py`; passed. Ran `python3 -m unittest discover -s tests`; 78 tests passed in 0.100s. Post-split `env PORT=8025 python3 server.py` smoke passed with `GET /api/status`, `GET /api/voice-previews`, `GET /`, `GET /app.js`, and `GET /styles.css` returning 200; server was stopped with Ctrl-C.
 - 2026-04-25: Split stats route response handlers into `sprechly/routes/stats_routes.py` for `/api/stats/summary` and `/api/stats/log`; `sprechly.http_handler.SprechlyHandler` now delegates those methods to the route module. Added `tests/test_stats_routes.py` for summary query forwarding/errors, stats log payload coercion/merge behavior, parse errors, and runtime errors without mutating local stats data. Ran `python3 -m unittest tests.test_stats_routes tests.test_http_handler_module tests.test_stats_streaks`; 14 tests passed. Ran `python3 -m py_compile server.py sprechly/http_handler.py sprechly/routes/stats_routes.py tests/test_stats_routes.py`; passed. Ran `python3 -m unittest discover -s tests`; 83 tests passed in 0.198s. Post-split `env PORT=8025 python3 server.py` smoke passed with `GET /api/stats/summary?year=2026`, `GET /`, `GET /app.js`, and `GET /styles.css` returning 200. `POST /api/stats/log` with `speaking_seconds: 0` and `session_increment: 0` returned 200 with `ok: true`; totals were preserved while the bucket timestamp was updated. The server was stopped with Ctrl-C.
 - 2026-04-25: Split vocab route response handlers into `sprechly/routes/vocab_routes.py` for `/api/vocab/deck`, `/api/vocab/review`, `/api/vocab/export`, `/api/vocab/meaning`, `/api/vocab/save`, and `/api/vocab/review` POST; `sprechly.http_handler.SprechlyHandler` now delegates those methods to the route module. Added `tests/test_vocab_routes.py` for deck query forwarding/errors, review queue limits, CSV export headers/errors, meaning payloads and error mapping, save payloads/errors, and review submit payloads/errors. Ran `python3 -m unittest tests.test_vocab_routes tests.test_http_handler_module tests.test_vocab_meaning`; 25 tests passed. Ran `python3 -m py_compile server.py sprechly/http_handler.py sprechly/routes/vocab_routes.py tests/test_vocab_routes.py`; passed. Ran `python3 -m unittest discover -s tests`; 91 tests passed in 0.109s. Post-split `env PORT=8025 python3 server.py` smoke passed with `GET /api/vocab/deck?bucket=all`, `GET /api/vocab/review?limit=3`, `GET /api/vocab/export`, `GET /`, `GET /app.js`, and `GET /styles.css` returning 200; server was stopped with Ctrl-C. Follow-up live vocab smoke passed with `POST /api/vocab/save` for `Rauchtestwort-20260425`, `POST /api/vocab/review` with `rating: good`, and `GET /api/vocab/deck?q=Rauchtestwort-20260425` returning 200; server was stopped with Ctrl-C. `POST /api/vocab/meaning` was not live-smoked because it calls the OpenAI API.
+- 2026-04-25: Split library route response handlers into `sprechly/routes/library_routes.py` for `/api/library/list`, `/api/library/preview-lines`, `/api/library/from-text`, `/api/library/speech-text`, `/api/library/load`, `/api/library/update`, `/api/library/line-note`, `/api/library/speech-meaning`, `/api/library/annotations/import`, `/api/library/delete`, and `/api/library/practice`; `sprechly.http_handler.SprechlyHandler` now delegates those methods to the route module. Added `tests/test_library_routes.py` for saved list responses, preview payloads/errors, create payloads/tag merging/error mapping, load/update/line-note payloads/errors, speech meaning and annotation import payloads, and delete/practice status mapping. Ran `python3 -m unittest tests.test_library_routes tests.test_http_handler_module tests.test_library_module tests.test_library_speech`; 41 tests passed. Ran `python3 -m py_compile server.py sprechly/http_handler.py sprechly/routes/library_routes.py tests/test_library_routes.py`; passed. Ran `python3 -m unittest discover -s tests`; 99 tests passed in 0.077s. Post-split `env PORT=8025 python3 server.py` smoke passed with `GET /api/library/list`, `POST /api/library/preview-lines`, `POST /api/library/load`, `GET /`, `GET /app.js`, and `GET /styles.css` returning 200; server was stopped with Ctrl-C after smoke checks. Mutating library workflow routes were unit-tested but not live-smoked.

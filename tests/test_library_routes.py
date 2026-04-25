@@ -1,0 +1,523 @@
+import unittest
+from http import HTTPStatus
+
+from sprechly.routes import library_routes
+
+
+class FakeLibraryApp:
+    DEFAULT_VOICE_NAME = "alloy"
+
+    def __init__(self, error_method=None, error_type=RuntimeError):
+        self.error_method = error_method
+        self.error_type = error_type
+        self.calls = []
+
+    def _maybe_raise(self, method):
+        if self.error_method == method:
+            raise self.error_type(f"{method} failed")
+
+    def list_saved_items(self):
+        self.calls.append(("list_saved_items", {}))
+        return [{"slug": "eins"}]
+
+    def preview_line_items_from_text(self, text, **kwargs):
+        self.calls.append(("preview_line_items_from_text", {"text": text, **kwargs}))
+        self._maybe_raise("preview_line_items_from_text")
+        return {"lines": [{"text": text}], "options": kwargs}
+
+    def merge_library_tags(self, **kwargs):
+        self.calls.append(("merge_library_tags", kwargs))
+        return {"merged_tags": kwargs}
+
+    def create_item_from_text(self, **kwargs):
+        self.calls.append(("create_item_from_text", kwargs))
+        self._maybe_raise("create_item_from_text")
+        return {"item": kwargs}
+
+    def create_speech_text_item(self, **kwargs):
+        self.calls.append(("create_speech_text_item", kwargs))
+        self._maybe_raise("create_speech_text_item")
+        return {"speech_item": kwargs}
+
+    def load_saved_item(self, slug):
+        self.calls.append(("load_saved_item", {"slug": slug}))
+        self._maybe_raise("load_saved_item")
+        return {"slug": slug}
+
+    def update_saved_item_metadata(self, **kwargs):
+        self.calls.append(("update_saved_item_metadata", kwargs))
+        self._maybe_raise("update_saved_item_metadata")
+        return {"updated": kwargs}
+
+    def update_saved_item_line_note(self, **kwargs):
+        self.calls.append(("update_saved_item_line_note", kwargs))
+        self._maybe_raise("update_saved_item_line_note")
+        return {"line_note": kwargs}
+
+    def update_saved_item_speech_meaning(self, **kwargs):
+        self.calls.append(("update_saved_item_speech_meaning", kwargs))
+        self._maybe_raise("update_saved_item_speech_meaning")
+        return {"speech_meaning": kwargs}
+
+    def coerce_bool_default(self, value, default):
+        self.calls.append(("coerce_bool_default", {"value": value, "default": default}))
+        return bool(value)
+
+    def update_saved_item_annotations_from_import(self, **kwargs):
+        self.calls.append(("update_saved_item_annotations_from_import", kwargs))
+        self._maybe_raise("update_saved_item_annotations_from_import")
+        return {"annotations": kwargs}
+
+    def clean_text(self, value):
+        self.calls.append(("clean_text", {"value": value}))
+        return str(value).strip()
+
+    def delete_saved_item(self, slug):
+        self.calls.append(("delete_saved_item", {"slug": slug}))
+        self._maybe_raise("delete_saved_item")
+        return {"deleted": slug}
+
+    def mark_saved_item_practiced(self, slug):
+        self.calls.append(("mark_saved_item_practiced", {"slug": slug}))
+        self._maybe_raise("mark_saved_item_practiced")
+        return {
+            "slug": slug,
+            "last_practiced_at": "2026-04-25T21:00:00+00:00",
+            "practice_count": 3,
+        }
+
+
+class FakeLibraryHandler:
+    def __init__(self, app=None, body=None, parse_error=None):
+        self.app = app or FakeLibraryApp()
+        self.body = body if body is not None else {}
+        self.parse_error = parse_error
+        self.responses = []
+
+    def read_json_body(self):
+        if self.parse_error:
+            return None, self.parse_error
+        return self.body, None
+
+    def respond_json(self, status, payload):
+        self.responses.append((status, payload))
+
+
+class LibraryRoutesTests(unittest.TestCase):
+    def test_list_route_returns_saved_items(self):
+        handler = FakeLibraryHandler()
+
+        library_routes.handle_library_list_request(handler)
+
+        self.assertEqual(handler.app.calls, [("list_saved_items", {})])
+        self.assertEqual(handler.responses, [(HTTPStatus.OK, {"items": [{"slug": "eins"}]})])
+
+    def test_preview_lines_route_forwards_payload_and_reports_errors(self):
+        body = {
+            "text": "Hallo",
+            "conversation_enabled": True,
+            "line_texts": ["Hallo", "Tschuss"],
+        }
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(app, body)
+
+        library_routes.handle_library_preview_lines_request(handler)
+
+        self.assertEqual(
+            app.calls,
+            [
+                (
+                    "preview_line_items_from_text",
+                    {
+                        "text": "Hallo",
+                        "conversation_enabled": True,
+                        "line_texts": ["Hallo", "Tschuss"],
+                    },
+                )
+            ],
+        )
+        self.assertEqual(
+            handler.responses,
+            [
+                (
+                    HTTPStatus.OK,
+                    {
+                        "lines": [{"text": "Hallo"}],
+                        "options": {"conversation_enabled": True, "line_texts": ["Hallo", "Tschuss"]},
+                    },
+                )
+            ],
+        )
+
+        handler = FakeLibraryHandler(parse_error={"error": "Invalid JSON body."})
+        library_routes.handle_library_preview_lines_request(handler)
+        self.assertEqual(handler.responses, [(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON body."})])
+
+        handler = FakeLibraryHandler(
+            FakeLibraryApp(error_method="preview_line_items_from_text", error_type=ValueError),
+            body,
+        )
+        library_routes.handle_library_preview_lines_request(handler)
+        self.assertEqual(
+            handler.responses,
+            [(HTTPStatus.BAD_REQUEST, {"error": "preview_line_items_from_text failed"})],
+        )
+
+    def test_text_create_route_forwards_payload_defaults_and_tag_merge(self):
+        body = {
+            "title": "Titel",
+            "text": "Text",
+            "secondary_voice": "echo",
+            "conversation_enabled": True,
+            "prompt": "Speak slowly",
+            "source": "book",
+            "line_texts": ["Text"],
+            "tags": ["tag"],
+            "topics": ["topic"],
+            "format_label": "Dialog",
+            "format_key": "dialog",
+            "type": "legacy",
+        }
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(app, body)
+
+        library_routes.handle_text_create_request(handler)
+
+        self.assertEqual(
+            app.calls,
+            [
+                (
+                    "merge_library_tags",
+                    {
+                        "tags": ["tag"],
+                        "topics": ["topic"],
+                        "format_label": "Dialog",
+                        "format_key": "dialog",
+                        "legacy_type": "legacy",
+                    },
+                ),
+                (
+                    "create_item_from_text",
+                    {
+                        "title": "Titel",
+                        "text": "Text",
+                        "voice": "alloy",
+                        "secondary_voice": "echo",
+                        "conversation_enabled": True,
+                        "instructions": "Speak slowly",
+                        "source": "book",
+                        "line_texts": ["Text"],
+                        "tags": {
+                            "merged_tags": {
+                                "tags": ["tag"],
+                                "topics": ["topic"],
+                                "format_label": "Dialog",
+                                "format_key": "dialog",
+                                "legacy_type": "legacy",
+                            }
+                        },
+                    },
+                ),
+            ],
+        )
+        self.assertEqual(
+            handler.responses,
+            [
+                (
+                    HTTPStatus.OK,
+                    {
+                        "item": {
+                            "title": "Titel",
+                            "text": "Text",
+                            "voice": "alloy",
+                            "secondary_voice": "echo",
+                            "conversation_enabled": True,
+                            "instructions": "Speak slowly",
+                            "source": "book",
+                            "line_texts": ["Text"],
+                            "tags": {
+                                "merged_tags": {
+                                    "tags": ["tag"],
+                                    "topics": ["topic"],
+                                    "format_label": "Dialog",
+                                    "format_key": "dialog",
+                                    "legacy_type": "legacy",
+                                }
+                            },
+                        }
+                    },
+                )
+            ],
+        )
+
+    def test_create_routes_report_parse_value_and_runtime_errors(self):
+        handler = FakeLibraryHandler(parse_error={"error": "Invalid JSON body."})
+        library_routes.handle_text_create_request(handler)
+        self.assertEqual(handler.responses, [(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON body."})])
+
+        handler = FakeLibraryHandler(
+            FakeLibraryApp(error_method="create_item_from_text", error_type=ValueError),
+            {"title": "Bad"},
+        )
+        library_routes.handle_text_create_request(handler)
+        self.assertEqual(handler.responses, [(HTTPStatus.BAD_REQUEST, {"error": "create_item_from_text failed"})])
+
+        handler = FakeLibraryHandler(FakeLibraryApp(error_method="create_speech_text_item"), {"title": "Bad"})
+        library_routes.handle_speech_text_create_request(handler)
+        self.assertEqual(
+            handler.responses,
+            [(HTTPStatus.BAD_GATEWAY, {"error": "create_speech_text_item failed"})],
+        )
+
+    def test_speech_text_create_route_forwards_payload_and_optional_tags(self):
+        body = {
+            "title": "Speech",
+            "text": "Rede",
+            "source": "notes",
+            "format_key": "speech",
+        }
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(app, body)
+
+        library_routes.handle_speech_text_create_request(handler)
+
+        self.assertEqual(
+            app.calls,
+            [
+                (
+                    "merge_library_tags",
+                    {
+                        "tags": None,
+                        "topics": None,
+                        "format_label": None,
+                        "format_key": "speech",
+                        "legacy_type": None,
+                    },
+                ),
+                (
+                    "create_speech_text_item",
+                    {
+                        "title": "Speech",
+                        "text": "Rede",
+                        "source": "notes",
+                        "tags": {
+                            "merged_tags": {
+                                "tags": None,
+                                "topics": None,
+                                "format_label": None,
+                                "format_key": "speech",
+                                "legacy_type": None,
+                            }
+                        },
+                    },
+                ),
+            ],
+        )
+        self.assertEqual(
+            handler.responses,
+            [
+                (
+                    HTTPStatus.OK,
+                    {
+                        "speech_item": {
+                            "title": "Speech",
+                            "text": "Rede",
+                            "source": "notes",
+                            "tags": {
+                                "merged_tags": {
+                                    "tags": None,
+                                    "topics": None,
+                                    "format_label": None,
+                                    "format_key": "speech",
+                                    "legacy_type": None,
+                                }
+                            },
+                        }
+                    },
+                )
+            ],
+        )
+
+    def test_load_update_and_line_note_routes_forward_payloads_and_errors(self):
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(app, {"slug": "eins"})
+        library_routes.handle_library_load_request(handler)
+        self.assertEqual(app.calls, [("load_saved_item", {"slug": "eins"})])
+        self.assertEqual(handler.responses, [(HTTPStatus.OK, {"slug": "eins"})])
+
+        handler = FakeLibraryHandler(FakeLibraryApp(error_method="load_saved_item"), {"slug": "missing"})
+        library_routes.handle_library_load_request(handler)
+        self.assertEqual(handler.responses, [(HTTPStatus.NOT_FOUND, {"error": "load_saved_item failed"})])
+
+        body = {
+            "slug": "eins",
+            "favorite": True,
+            "source": "book",
+            "topics": ["topic"],
+        }
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(app, body)
+        library_routes.handle_library_update_request(handler)
+        self.assertEqual(app.calls[0][0], "merge_library_tags")
+        self.assertEqual(
+            app.calls[1],
+            (
+                "update_saved_item_metadata",
+                {
+                    "slug": "eins",
+                    "tags": {
+                        "merged_tags": {
+                            "tags": None,
+                            "topics": ["topic"],
+                            "format_label": None,
+                            "format_key": None,
+                            "legacy_type": None,
+                        }
+                    },
+                    "favorite": True,
+                    "source": "book",
+                },
+            ),
+        )
+
+        body = {"slug": "eins", "line_id": "line-1", "note_markdown": "Note"}
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(app, body)
+        library_routes.handle_library_line_note_request(handler)
+        self.assertEqual(
+            app.calls,
+            [
+                (
+                    "update_saved_item_line_note",
+                    {"slug": "eins", "line_id": "line-1", "note_markdown": "Note"},
+                )
+            ],
+        )
+
+        handler = FakeLibraryHandler(parse_error={"error": "Invalid JSON body."})
+        library_routes.handle_library_update_request(handler)
+        self.assertEqual(handler.responses, [(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON body."})])
+
+        handler = FakeLibraryHandler(FakeLibraryApp(error_method="update_saved_item_line_note"), body)
+        library_routes.handle_library_line_note_request(handler)
+        self.assertEqual(
+            handler.responses,
+            [(HTTPStatus.BAD_REQUEST, {"error": "update_saved_item_line_note failed"})],
+        )
+
+    def test_speech_meaning_and_annotation_routes_forward_payloads(self):
+        speech_body = {
+            "slug": "eins",
+            "line_id": "line-1",
+            "key": "word-1",
+            "token_index": 2,
+            "occurrence_index": 1,
+            "word": "Haus",
+            "surface_word": "Haus",
+            "context": "Das Haus.",
+            "lemma": "Haus",
+            "meaning_markdown": "house",
+        }
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(app, speech_body)
+
+        library_routes.handle_library_speech_meaning_request(handler)
+
+        self.assertEqual(
+            app.calls,
+            [
+                (
+                    "update_saved_item_speech_meaning",
+                    {
+                        "slug": "eins",
+                        "line_id": "line-1",
+                        "key": "word-1",
+                        "token_index": "2",
+                        "occurrence_index": "1",
+                        "word": "Haus",
+                        "surface_word": "Haus",
+                        "context": "Das Haus.",
+                        "lemma": "Haus",
+                        "meaning_markdown": "house",
+                    },
+                )
+            ],
+        )
+        self.assertEqual(handler.responses[0][0], HTTPStatus.OK)
+
+        annotation_body = {
+            "slug": "eins",
+            "annotation_text": "Grammar",
+            "speech_mode": "yes",
+        }
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(app, annotation_body)
+
+        library_routes.handle_library_annotation_import_request(handler)
+
+        self.assertEqual(
+            app.calls,
+            [
+                ("coerce_bool_default", {"value": "yes", "default": False}),
+                (
+                    "update_saved_item_annotations_from_import",
+                    {"slug": "eins", "annotation_text": "Grammar", "speech_mode": True},
+                ),
+            ],
+        )
+        self.assertEqual(handler.responses[0][0], HTTPStatus.OK)
+
+    def test_delete_and_practice_routes_preserve_status_mapping(self):
+        handler = FakeLibraryHandler(body={"slug": "   "})
+        library_routes.handle_library_delete_request(handler)
+        self.assertEqual(
+            handler.responses,
+            [(HTTPStatus.BAD_REQUEST, {"error": "Choose a saved practice to delete."})],
+        )
+
+        handler = FakeLibraryHandler(
+            FakeLibraryApp(error_method="delete_saved_item"),
+            {"slug": "missing"},
+        )
+        library_routes.handle_library_delete_request(handler)
+        self.assertEqual(handler.responses, [(HTTPStatus.NOT_FOUND, {"error": "delete_saved_item failed"})])
+
+        class InvalidDeleteApp(FakeLibraryApp):
+            def delete_saved_item(self, slug):
+                self.calls.append(("delete_saved_item", {"slug": slug}))
+                raise RuntimeError("Saved practice slug is invalid.")
+
+        handler = FakeLibraryHandler(InvalidDeleteApp(), {"slug": "bad"})
+        library_routes.handle_library_delete_request(handler)
+        self.assertEqual(
+            handler.responses,
+            [(HTTPStatus.BAD_REQUEST, {"error": "Saved practice slug is invalid."})],
+        )
+
+        handler = FakeLibraryHandler(body={"slug": "eins"})
+        library_routes.handle_library_practice_request(handler)
+        self.assertEqual(
+            handler.responses,
+            [
+                (
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "slug": "eins",
+                        "last_practiced_at": "2026-04-25T21:00:00+00:00",
+                        "practice_count": 3,
+                    },
+                )
+            ],
+        )
+
+        handler = FakeLibraryHandler(FakeLibraryApp(error_method="mark_saved_item_practiced"), {"slug": "bad"})
+        library_routes.handle_library_practice_request(handler)
+        self.assertEqual(
+            handler.responses,
+            [(HTTPStatus.BAD_REQUEST, {"error": "mark_saved_item_practiced failed"})],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

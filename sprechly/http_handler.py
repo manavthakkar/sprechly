@@ -3,7 +3,7 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
-from sprechly.routes import stats_routes, system_routes, vocab_routes
+from sprechly.routes import library_routes, stats_routes, system_routes, vocab_routes
 
 
 _RUNTIME = None
@@ -125,7 +125,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         system_routes.handle_status_request(self)
 
     def handle_library_list_request(self):
-        self.respond_json(HTTPStatus.OK, {"items": self.app.list_saved_items()})
+        library_routes.handle_library_list_request(self)
 
     def handle_stats_summary_request(self, query):
         stats_routes.handle_stats_summary_request(self, query)
@@ -137,235 +137,34 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         system_routes.handle_voice_previews_request(self)
 
     def handle_library_preview_lines_request(self):
-        payload, parse_error = self.read_json_body()
-        if parse_error:
-            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
-            return
-
-        try:
-            preview = self.app.preview_line_items_from_text(
-                str(payload.get("text") or ""),
-                conversation_enabled=payload.get("conversation_enabled"),
-                line_texts=payload.get("line_texts"),
-            )
-        except ValueError as exc:
-            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-            return
-
-        self.respond_json(HTTPStatus.OK, preview)
+        library_routes.handle_library_preview_lines_request(self)
 
     def handle_text_create_request(self):
-        app = self.app
-        payload, parse_error = self.read_json_body()
-        if parse_error:
-            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
-            return
-
-        try:
-            item = app.create_item_from_text(
-                title=str(payload.get("title") or ""),
-                text=str(payload.get("text") or ""),
-                voice=str(payload.get("voice") or app.DEFAULT_VOICE_NAME),
-                secondary_voice=str(payload.get("secondary_voice") or ""),
-                conversation_enabled=payload.get("conversation_enabled"),
-                instructions=str(payload.get("prompt") or ""),
-                source=payload.get("source") if "source" in payload else None,
-                line_texts=payload.get("line_texts"),
-                tags=app.merge_library_tags(
-                    tags=payload.get("tags"),
-                    topics=payload.get("topics"),
-                    format_label=payload.get("format_label"),
-                    format_key=payload.get("format_key"),
-                    legacy_type=payload.get("type"),
-                ) if any(
-                    key in payload for key in ("tags", "topics", "format_label", "format_key", "type")
-                ) else None,
-            )
-        except ValueError as exc:
-            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-            return
-        except RuntimeError as exc:
-            self.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
-            return
-
-        self.respond_json(HTTPStatus.OK, item)
+        library_routes.handle_text_create_request(self)
 
     def handle_speech_text_create_request(self):
-        app = self.app
-        payload, parse_error = self.read_json_body()
-        if parse_error:
-            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
-            return
-
-        try:
-            item = app.create_speech_text_item(
-                title=str(payload.get("title") or ""),
-                text=str(payload.get("text") or ""),
-                source=payload.get("source") if "source" in payload else None,
-                tags=app.merge_library_tags(
-                    tags=payload.get("tags"),
-                    topics=payload.get("topics"),
-                    format_label=payload.get("format_label"),
-                    format_key=payload.get("format_key"),
-                    legacy_type=payload.get("type"),
-                ) if any(
-                    key in payload for key in ("tags", "topics", "format_label", "format_key", "type")
-                ) else None,
-            )
-        except ValueError as exc:
-            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-            return
-        except RuntimeError as exc:
-            self.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
-            return
-
-        self.respond_json(HTTPStatus.OK, item)
+        library_routes.handle_speech_text_create_request(self)
 
     def handle_library_load_request(self):
-        payload, parse_error = self.read_json_body()
-        if parse_error:
-            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
-            return
-
-        try:
-            item = self.app.load_saved_item(str(payload.get("slug") or ""))
-        except RuntimeError as exc:
-            self.respond_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
-            return
-
-        self.respond_json(HTTPStatus.OK, item)
+        library_routes.handle_library_load_request(self)
 
     def handle_library_update_request(self):
-        app = self.app
-        payload, parse_error = self.read_json_body()
-        if parse_error:
-            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
-            return
-
-        try:
-            item = app.update_saved_item_metadata(
-                slug=str(payload.get("slug") or ""),
-                tags=app.merge_library_tags(
-                    tags=payload.get("tags"),
-                    topics=payload.get("topics"),
-                    format_label=payload.get("format_label"),
-                    format_key=payload.get("format_key"),
-                    legacy_type=payload.get("type"),
-                ) if any(
-                    key in payload for key in ("tags", "topics", "format_label", "format_key", "type")
-                ) else None,
-                favorite=payload.get("favorite"),
-                source=payload.get("source") if "source" in payload else None,
-            )
-        except RuntimeError as exc:
-            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-            return
-
-        self.respond_json(HTTPStatus.OK, item)
+        library_routes.handle_library_update_request(self)
 
     def handle_library_line_note_request(self):
-        payload, parse_error = self.read_json_body()
-        if parse_error:
-            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
-            return
-
-        try:
-            item = self.app.update_saved_item_line_note(
-                slug=str(payload.get("slug") or ""),
-                line_id=payload.get("line_id"),
-                note_markdown=payload.get("note_markdown"),
-            )
-        except RuntimeError as exc:
-            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-            return
-
-        self.respond_json(HTTPStatus.OK, item)
+        library_routes.handle_library_line_note_request(self)
 
     def handle_library_speech_meaning_request(self):
-        payload, parse_error = self.read_json_body()
-        if parse_error:
-            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
-            return
-
-        try:
-            item = self.app.update_saved_item_speech_meaning(
-                slug=str(payload.get("slug") or ""),
-                line_id=payload.get("line_id"),
-                key=str(payload.get("key") or ""),
-                token_index=str(payload.get("token_index") or ""),
-                occurrence_index=str(payload.get("occurrence_index") or ""),
-                word=str(payload.get("word") or ""),
-                surface_word=str(payload.get("surface_word") or ""),
-                context=str(payload.get("context") or ""),
-                lemma=str(payload.get("lemma") or ""),
-                meaning_markdown=str(payload.get("meaning_markdown") or ""),
-            )
-        except RuntimeError as exc:
-            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-            return
-
-        self.respond_json(HTTPStatus.OK, item)
+        library_routes.handle_library_speech_meaning_request(self)
 
     def handle_library_annotation_import_request(self):
-        payload, parse_error = self.read_json_body()
-        if parse_error:
-            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
-            return
-
-        try:
-            item = self.app.update_saved_item_annotations_from_import(
-                slug=str(payload.get("slug") or ""),
-                annotation_text=payload.get("annotation_text"),
-                speech_mode=self.app.coerce_bool_default(payload.get("speech_mode"), False),
-            )
-        except RuntimeError as exc:
-            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-            return
-
-        self.respond_json(HTTPStatus.OK, item)
+        library_routes.handle_library_annotation_import_request(self)
 
     def handle_library_delete_request(self):
-        app = self.app
-        payload, parse_error = self.read_json_body()
-        if parse_error:
-            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
-            return
-
-        slug = str(payload.get("slug") or "")
-        if not app.clean_text(slug):
-            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Choose a saved practice to delete."})
-            return
-
-        try:
-            payload = app.delete_saved_item(slug)
-        except RuntimeError as exc:
-            status = HTTPStatus.BAD_REQUEST if str(exc) == "Saved practice slug is invalid." else HTTPStatus.NOT_FOUND
-            self.respond_json(status, {"error": str(exc)})
-            return
-
-        self.respond_json(HTTPStatus.OK, payload)
+        library_routes.handle_library_delete_request(self)
 
     def handle_library_practice_request(self):
-        payload, parse_error = self.read_json_body()
-        if parse_error:
-            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
-            return
-
-        try:
-            item = self.app.mark_saved_item_practiced(str(payload.get("slug") or ""))
-        except RuntimeError as exc:
-            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-            return
-
-        self.respond_json(
-            HTTPStatus.OK,
-            {
-                "ok": True,
-                "slug": item["slug"],
-                "last_practiced_at": item["last_practiced_at"],
-                "practice_count": item["practice_count"],
-            },
-        )
+        library_routes.handle_library_practice_request(self)
 
     def handle_vocab_meaning_request(self):
         vocab_routes.handle_vocab_meaning_request(self)
