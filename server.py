@@ -288,43 +288,13 @@ def normalize_secondary_voice_name(secondary_voice, primary_voice=None):
 
 
 def normalize_saved_item_lines(lines, default_voice=None, preserve_german_format=False):
-    normalized_lines = []
-    for index, line in enumerate(lines or [], start=1):
-        if not isinstance(line, dict):
-            continue
-
-        german = clean_multiline_text(line.get("german")) if preserve_german_format else clean_text(line.get("german"))
-        normalized_line = {
-            "id": coerce_non_negative_int_default(line.get("id"), index),
-            "german": german,
-            "english": clean_text(line.get("english")),
-            "audio_url": clean_text(line.get("audio_url")),
-            "voice": normalize_voice_name(line.get("voice") or default_voice),
-        }
-        speaker_slot = normalize_speaker_slot(line.get("speaker_slot"))
-        if speaker_slot is not None:
-            normalized_line["speaker_slot"] = speaker_slot
-        speaker_name = clean_text(line.get("speaker_name"))
-        if speaker_name:
-            normalized_line["speaker_name"] = speaker_name
-        staged_audio_path = str(line.get("staged_audio_path") or "").strip()
-        if staged_audio_path:
-            normalized_line["staged_audio_path"] = staged_audio_path
-        annotations = resolved_line_annotations(
-            line.get("annotations"),
-            german,
-            preserve_empty="annotations" in line,
-        )
-        if annotations is not None:
-            normalized_line["annotations"] = annotations
-        note_markdown = clean_multiline_text(line.get("note_markdown"))
-        if note_markdown:
-            normalized_line["note_markdown"] = note_markdown
-        speech_meanings = normalize_line_speech_meanings(line.get("speech_meanings"))
-        if speech_meanings:
-            normalized_line["speech_meanings"] = speech_meanings
-        normalized_lines.append(normalized_line)
-    return normalized_lines
+    return library_service.normalize_saved_item_lines(
+        lines,
+        default_voice=default_voice,
+        preserve_german_format=preserve_german_format,
+        normalize_voice_name_fn=normalize_voice_name,
+        normalize_line_speech_meanings_fn=normalize_line_speech_meanings,
+    )
 
 
 def normalize_line_speech_meanings(items):

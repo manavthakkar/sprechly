@@ -143,6 +143,65 @@ class LibraryModuleTests(unittest.TestCase):
             "Anna: Zeile eins\nZeile zwei",
         )
 
+    def test_normalizes_saved_item_lines_with_explicit_callbacks(self):
+        annotations = {
+            "tokens": ["Das", "Haus"],
+            "highlights": [
+                {
+                    "type": "noun_gender",
+                    "token_index": 1,
+                    "surface": "Haus",
+                    "gender": "neuter",
+                    "article": "das",
+                }
+            ],
+        }
+
+        lines = [
+            "not-a-line",
+            {
+                "id": "2.6",
+                "german": " Das Haus ",
+                "english": " The house ",
+                "audio_url": " /library/demo/audio/001.mp3 ",
+                "voice": "echo",
+                "speaker_slot": "1",
+                "speaker_name": " Anna ",
+                "staged_audio_path": " /tmp/demo.mp3 ",
+                "annotations": annotations,
+                "note_markdown": " Note\r\ntext ",
+                "speech_meanings": [{"raw": True}],
+            },
+        ]
+
+        normalized = library.normalize_saved_item_lines(
+            lines,
+            normalize_voice_name_fn=lambda voice: f"voice:{voice}",
+            normalize_line_speech_meanings_fn=lambda items: [{"key": "meaning"}] if items else [],
+        )
+
+        self.assertEqual(len(normalized), 1)
+        self.assertEqual(normalized[0]["id"], 3)
+        self.assertEqual(normalized[0]["german"], "Das Haus")
+        self.assertEqual(normalized[0]["english"], "The house")
+        self.assertEqual(normalized[0]["audio_url"], "/library/demo/audio/001.mp3")
+        self.assertEqual(normalized[0]["voice"], "voice:echo")
+        self.assertEqual(normalized[0]["speaker_slot"], 1)
+        self.assertEqual(normalized[0]["speaker_name"], "Anna")
+        self.assertEqual(normalized[0]["staged_audio_path"], "/tmp/demo.mp3")
+        self.assertEqual(normalized[0]["note_markdown"], "Note\ntext")
+        self.assertEqual(normalized[0]["speech_meanings"], [{"key": "meaning"}])
+        self.assertEqual(normalized[0]["annotations"]["highlights"][0]["gender"], "neuter")
+
+    def test_normalizes_saved_item_lines_preserves_speech_format(self):
+        normalized = library.normalize_saved_item_lines(
+            [{"german": "Zeile eins\r\nZeile zwei"}],
+            preserve_german_format=True,
+            normalize_voice_name_fn=lambda voice: voice or "default",
+        )
+
+        self.assertEqual(normalized[0]["german"], "Zeile eins\nZeile zwei")
+
     def test_server_keeps_saved_item_dependency_helper_wrappers(self):
         self.assertEqual(server.validated_saved_delete_slug(" demo "), "demo")
         self.assertEqual(server.coerce_non_negative_int_default("2.2"), 2)
@@ -154,6 +213,22 @@ class LibraryModuleTests(unittest.TestCase):
             mock.patch.object(server, "DEFAULT_VOICE_NAME", "alpha"),
         ):
             self.assertEqual(server.normalize_secondary_voice_name("alpha", primary_voice="alpha"), "beta")
+
+    def test_server_keeps_saved_item_line_wrapper_dependencies(self):
+        with (
+            mock.patch.object(server, "normalize_voice_name", side_effect=lambda voice: f"server:{voice}"),
+            mock.patch.object(
+                server,
+                "normalize_line_speech_meanings",
+                return_value=[{"key": "server-meaning"}],
+            ),
+        ):
+            normalized = server.normalize_saved_item_lines(
+                [{"german": "Hallo", "voice": "echo", "speech_meanings": [{"raw": True}]}]
+            )
+
+        self.assertEqual(normalized[0]["voice"], "server:echo")
+        self.assertEqual(normalized[0]["speech_meanings"], [{"key": "server-meaning"}])
 
     def test_server_normalize_saved_item_uses_content_fallback(self):
         item = server.normalize_saved_item(
