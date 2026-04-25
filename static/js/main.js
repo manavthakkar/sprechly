@@ -1,3 +1,5 @@
+import { installApiBridge } from "./api.js";
+
 const legacyAppScriptUrl = new URL("../../app.js", import.meta.url);
 
 function loadLegacyAppScript() {
@@ -15,6 +17,8 @@ function loadLegacyAppScript() {
     document.body.append(script);
   });
 }
+
+installApiBridge(window);
 
 loadLegacyAppScript().catch((error) => {
   console.error(error);
