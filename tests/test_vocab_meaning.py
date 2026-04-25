@@ -47,7 +47,36 @@ class VocabMeaningMarkdownTests(unittest.TestCase):
         self.assertEqual(card["surface_word"], "gesagt")
         self.assertEqual(card["contexts"][0]["surface_word"], "gesagt")
 
-    def test_save_vocab_card_uses_usage_lemma_as_word(self):
+    def test_save_vocab_card_without_dictionary_form_updates_existing_surface_context(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cards_dir = Path(tmpdir) / "cards"
+            cards_dir.mkdir(parents=True, exist_ok=True)
+
+            with mock.patch.object(server, "VOCAB_DECK_CARDS_DIR", cards_dir):
+                server.save_vocab_card(
+                    word="gesagt",
+                    surface_word="gesagt",
+                    context="Er hat nichts gesagt.",
+                    source_title="Demo",
+                    meaning_markdown="**Dictionary form:** sagen\n\n## Meaning\nSaid in this sentence.",
+                )
+                payload = server.save_vocab_card(
+                    word="gesagt",
+                    surface_word="gesagt",
+                    context="Er hat nichts gesagt.",
+                    source_title="Demo",
+                    meaning_markdown="## Meaning\nSaid in this sentence.",
+                )
+                saved_file_count = len(list(cards_dir.glob("*.json")))
+
+        card = payload["card"]
+        self.assertEqual(payload["summary"]["total"], 1)
+        self.assertEqual(card["word"], "sagen")
+        self.assertEqual(card["surface_word"], "gesagt")
+        self.assertEqual(card["contexts"][0]["meaning_markdown"], "## Meaning\nSaid in this sentence.")
+        self.assertEqual(saved_file_count, 1)
+
+    def test_save_vocab_card_falls_back_to_selected_word_without_dictionary_form(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cards_dir = Path(tmpdir) / "cards"
             cards_dir.mkdir(parents=True, exist_ok=True)
@@ -58,44 +87,13 @@ class VocabMeaningMarkdownTests(unittest.TestCase):
                     surface_word="gesagt",
                     context="Er hat nichts gesagt.",
                     source_title="Demo",
-                    usage={
-                        "lemma": "sagen",
-                        "context_meaning": "said",
-                        "examples": [
-                            {
-                                "german": "Ich sage die Wahrheit.",
-                                "english": "I tell the truth.",
-                                "tense": "Präsens",
-                            }
-                        ],
-                    },
+                    meaning_markdown="## Meaning\nSaid in this sentence.",
                 )
 
         card = payload["card"]
-        self.assertEqual(card["word"], "sagen")
+        self.assertEqual(card["word"], "gesagt")
         self.assertEqual(card["surface_word"], "gesagt")
-        self.assertEqual(card["usage"]["lemma"], "sagen")
-
-    def test_usage_lookup_payload_requires_examples(self):
-        with self.assertRaises(RuntimeError):
-            server.normalize_vocab_usage_detail(
-                {
-                    "lemma": "sagen",
-                    "context_meaning": "said in this sentence",
-                }
-            )
-
-    def test_saved_card_usage_normalizer_keeps_partial_lemma(self):
-        usage = server.normalize_vocab_usage_detail(
-            {
-                "lemma": "sagen",
-                "context_meaning": "said in this sentence",
-            },
-            allow_empty=True,
-        )
-
-        self.assertEqual(usage["lemma"], "sagen")
-        self.assertEqual(usage["context_meaning"], "said in this sentence")
+        self.assertEqual(card["contexts"][0]["meaning_markdown"], "## Meaning\nSaid in this sentence.")
 
     def test_save_vocab_card_preserves_context_markdown_meaning(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -138,6 +136,40 @@ class VocabMeaningMarkdownTests(unittest.TestCase):
         )
 
         self.assertTrue(server.vocab_card_matches_query(card, "building"))
+
+    def test_vocab_export_uses_markdown_only_columns(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cards_dir = Path(tmpdir) / "cards"
+            cards_dir.mkdir(parents=True, exist_ok=True)
+
+            with mock.patch.object(server, "VOCAB_DECK_CARDS_DIR", cards_dir):
+                server.save_vocab_card(
+                    word="Haus",
+                    surface_word="Haus",
+                    context="Das Haus ist alt.",
+                    source_title="Demo",
+                    meaning_markdown="## Meaning\nThe house in this sentence.",
+                )
+                body, _filename = server.export_vocab_cards_csv()
+
+        reader = csv.DictReader(io.StringIO(body.decode("utf-8")))
+        self.assertEqual(
+            reader.fieldnames,
+            [
+                "german",
+                "display_word",
+                "meaning_markdown",
+                "source_contexts",
+                "source_titles",
+                "saved_count",
+                "created_at",
+                "updated_at",
+            ],
+        )
+
+        rows = list(reader)
+        self.assertEqual(rows[0]["meaning_markdown"], "## Meaning\nThe house in this sentence.")
+        self.assertEqual(rows[0]["source_contexts"], "Das Haus ist alt.")
 
     def test_export_vocab_cards_csv_includes_markdown_meaning(self):
         with tempfile.TemporaryDirectory() as tmpdir:
