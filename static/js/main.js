@@ -1,0 +1,21 @@
+const legacyAppScriptUrl = new URL("../../app.js", import.meta.url);
+
+function loadLegacyAppScript() {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = legacyAppScriptUrl.href;
+    script.async = false;
+    script.dataset.sprechlyEntrypoint = "legacy-app";
+    script.addEventListener("load", resolve, { once: true });
+    script.addEventListener(
+      "error",
+      () => reject(new Error("Failed to load the Sprechly application script.")),
+      { once: true },
+    );
+    document.body.append(script);
+  });
+}
+
+loadLegacyAppScript().catch((error) => {
+  console.error(error);
+});
