@@ -85,6 +85,28 @@ class LibraryModuleTests(unittest.TestCase):
         self.assertEqual(server.normalize_library_tags("News, news"), ["News"])
         self.assertEqual(server.merge_library_tags(format_key="story"), ["Story"])
 
+    def test_validates_saved_delete_slug(self):
+        self.assertEqual(library.validated_saved_delete_slug(" demo "), "demo")
+
+        with self.assertRaisesRegex(RuntimeError, "Choose a saved practice"):
+            library.validated_saved_delete_slug("")
+        with self.assertRaisesRegex(RuntimeError, "slug is invalid"):
+            library.validated_saved_delete_slug("../demo")
+
+    def test_coerces_default_values(self):
+        self.assertEqual(library.coerce_non_negative_int_default("4.6"), 5)
+        self.assertEqual(library.coerce_non_negative_int_default("-3"), 0)
+        self.assertEqual(library.coerce_non_negative_int_default("nope", default=7), 7)
+
+        self.assertTrue(library.coerce_bool_default("yes"))
+        self.assertFalse(library.coerce_bool_default("off", default=True))
+        self.assertTrue(library.coerce_bool_default("unknown", default=True))
+
+    def test_server_keeps_saved_item_dependency_helper_wrappers(self):
+        self.assertEqual(server.validated_saved_delete_slug(" demo "), "demo")
+        self.assertEqual(server.coerce_non_negative_int_default("2.2"), 2)
+        self.assertTrue(server.coerce_bool_default(1))
+
 
 if __name__ == "__main__":
     unittest.main()

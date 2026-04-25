@@ -210,12 +210,7 @@ def allocate_saved_item_identity(title):
 
 
 def validated_saved_delete_slug(slug):
-    candidate = clean_text(slug)
-    if not candidate:
-        raise RuntimeError("Choose a saved practice to delete.")
-    if candidate in {".", ".."} or "/" in candidate or "\\" in candidate:
-        raise RuntimeError("Saved practice slug is invalid.")
-    return candidate
+    return library_service.validated_saved_delete_slug(slug)
 
 
 LIBRARY_FORMAT_LABELS = library_service.LIBRARY_FORMAT_LABELS
@@ -258,24 +253,11 @@ def canonicalize_library_tags(value, catalog=None):
 
 
 def coerce_non_negative_int_default(value, default=0):
-    try:
-        return max(0, int(round(float(value))))
-    except (TypeError, ValueError):
-        return default
+    return library_service.coerce_non_negative_int_default(value, default=default)
 
 
 def coerce_bool_default(value, default=False):
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, (int, float)):
-        return bool(value)
-    if isinstance(value, str):
-        candidate = value.strip().lower()
-        if candidate in {"true", "1", "yes", "on"}:
-            return True
-        if candidate in {"false", "0", "no", "off", ""}:
-            return False
-    return default
+    return library_service.coerce_bool_default(value, default=default)
 
 
 def legacy_library_tag(format_label="", format_key="", legacy_type=""):

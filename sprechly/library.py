@@ -61,6 +61,15 @@ def audio_storage_path_from_url(audio_url, library_dir=LIBRARY_DIR):
     return None
 
 
+def validated_saved_delete_slug(slug):
+    candidate = clean_text(slug)
+    if not candidate:
+        raise RuntimeError("Choose a saved practice to delete.")
+    if candidate in {".", ".."} or "/" in candidate or "\\" in candidate:
+        raise RuntimeError("Saved practice slug is invalid.")
+    return candidate
+
+
 def library_tag_key(tag):
     candidate = clean_text(tag).casefold()
     if not candidate:
@@ -112,6 +121,27 @@ def canonicalize_library_tags(value, catalog=None):
         seen.add(key)
         tags.append(catalog_map.get(key) or tag)
     return tags
+
+
+def coerce_non_negative_int_default(value, default=0):
+    try:
+        return max(0, int(round(float(value))))
+    except (TypeError, ValueError):
+        return default
+
+
+def coerce_bool_default(value, default=False):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, str):
+        candidate = value.strip().lower()
+        if candidate in {"true", "1", "yes", "on"}:
+            return True
+        if candidate in {"false", "0", "no", "off", ""}:
+            return False
+    return default
 
 
 def legacy_library_tag(format_label="", format_key="", legacy_type=""):
