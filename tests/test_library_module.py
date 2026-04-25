@@ -202,6 +202,45 @@ class LibraryModuleTests(unittest.TestCase):
 
         self.assertEqual(normalized[0]["german"], "Zeile eins\nZeile zwei")
 
+    def test_normalizes_line_speech_meanings_with_explicit_dependencies(self):
+        meanings = library.normalize_line_speech_meanings(
+            [
+                {
+                    "key": "older",
+                    "token_index": 1,
+                    "occurrence_index": 0,
+                    "word": " Häuser ",
+                    "surface_word": "",
+                    "context": " Ich sehe Häuser. ",
+                    "meaning_markdown": " **Lemma:** Haus ",
+                    "updated_at": "2024-01-01T00:00:00+00:00",
+                },
+                {
+                    "key": "newer",
+                    "context": "Das ist neu.",
+                    "meaning_markdown": "New meaning",
+                },
+                {
+                    "key": "OLDER",
+                    "context": "Duplicate should be skipped.",
+                    "meaning_markdown": "Duplicate meaning",
+                    "updated_at": "2025-01-01T00:00:00+00:00",
+                },
+                {"key": "missing-context", "meaning_markdown": "Skip"},
+                "not-a-meaning",
+            ],
+            normalize_vocab_lemma_fn=lambda value: "",
+            lemma_from_meaning_markdown_fn=lambda markdown: "haus",
+            clean_response_copy_fn=lambda value: str(value or "").strip(),
+            utc_now_iso_fn=lambda: "2026-01-01T00:00:00+00:00",
+        )
+
+        self.assertEqual([item["key"] for item in meanings], ["newer", "older"])
+        self.assertEqual(meanings[0]["updated_at"], "2026-01-01T00:00:00+00:00")
+        self.assertEqual(meanings[1]["surface_word"], "Häuser")
+        self.assertEqual(meanings[1]["word"], "Häuser")
+        self.assertEqual(meanings[1]["lemma"], "haus")
+
     def test_server_keeps_saved_item_dependency_helper_wrappers(self):
         self.assertEqual(server.validated_saved_delete_slug(" demo "), "demo")
         self.assertEqual(server.coerce_non_negative_int_default("2.2"), 2)
@@ -229,6 +268,26 @@ class LibraryModuleTests(unittest.TestCase):
 
         self.assertEqual(normalized[0]["voice"], "server:echo")
         self.assertEqual(normalized[0]["speech_meanings"], [{"key": "server-meaning"}])
+
+    def test_server_keeps_speech_meaning_wrapper_dependencies(self):
+        with (
+            mock.patch.object(server, "normalize_vocab_lemma", return_value=""),
+            mock.patch.object(server, "lemma_from_meaning_markdown", return_value="server-lemma"),
+            mock.patch.object(server, "clean_response_copy", return_value=""),
+            mock.patch.object(server, "utc_now_iso", return_value="server-now"),
+        ):
+            meanings = server.normalize_line_speech_meanings(
+                [
+                    {
+                        "key": "meaning",
+                        "context": "Ein Kontext.",
+                        "meaning_markdown": "Markdown",
+                    }
+                ]
+            )
+
+        self.assertEqual(meanings[0]["lemma"], "server-lemma")
+        self.assertEqual(meanings[0]["updated_at"], "server-now")
 
     def test_server_normalize_saved_item_uses_content_fallback(self):
         item = server.normalize_saved_item(

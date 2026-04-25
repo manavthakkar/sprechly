@@ -298,44 +298,13 @@ def normalize_saved_item_lines(lines, default_voice=None, preserve_german_format
 
 
 def normalize_line_speech_meanings(items):
-    if not isinstance(items, list):
-        return []
-
-    meanings = []
-    seen = set()
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        key = clean_text(item.get("key"))
-        meaning_markdown = clean_multiline_text(item.get("meaning_markdown"))
-        context = clean_text(item.get("context"))
-        if not key or not meaning_markdown or not context:
-            continue
-        dedupe_key = key.casefold()
-        if dedupe_key in seen:
-            continue
-        seen.add(dedupe_key)
-        token_index = clean_text(item.get("token_index"))
-        occurrence_index = clean_text(item.get("occurrence_index"))
-        word = clean_text(item.get("word"))
-        surface_word = clean_text(item.get("surface_word")) or word
-        lemma = normalize_vocab_lemma(item.get("lemma")) or lemma_from_meaning_markdown(meaning_markdown)
-        meanings.append(
-            {
-                "key": key,
-                "token_index": token_index,
-                "occurrence_index": occurrence_index,
-                "word": word,
-                "surface_word": surface_word,
-                "context": context,
-                "lemma": lemma,
-                "meaning_markdown": meaning_markdown,
-                "updated_at": clean_response_copy(item.get("updated_at")) or utc_now_iso(),
-            }
-        )
-
-    meanings.sort(key=lambda item: (item.get("updated_at") or "", item.get("key") or ""), reverse=True)
-    return meanings
+    return library_service.normalize_line_speech_meanings(
+        items,
+        normalize_vocab_lemma_fn=normalize_vocab_lemma,
+        lemma_from_meaning_markdown_fn=lemma_from_meaning_markdown,
+        clean_response_copy_fn=clean_response_copy,
+        utc_now_iso_fn=utc_now_iso,
+    )
 
 
 def normalize_saved_item(payload, slug_hint="", tag_catalog=None):

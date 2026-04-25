@@ -197,6 +197,58 @@ def normalize_secondary_voice_name(
     return selected_primary
 
 
+def normalize_line_speech_meanings(
+    items,
+    normalize_vocab_lemma_fn=None,
+    lemma_from_meaning_markdown_fn=None,
+    clean_response_copy_fn=None,
+    utc_now_iso_fn=None,
+):
+    if not isinstance(items, list):
+        return []
+
+    normalize_lemma = normalize_vocab_lemma_fn or clean_text
+    lemma_from_markdown = lemma_from_meaning_markdown_fn or (lambda value: "")
+    clean_copy = clean_response_copy_fn or (lambda value: str(value or "").strip())
+    now_iso = utc_now_iso_fn or (lambda: "")
+
+    meanings = []
+    seen = set()
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        key = clean_text(item.get("key"))
+        meaning_markdown = clean_multiline_text(item.get("meaning_markdown"))
+        context = clean_text(item.get("context"))
+        if not key or not meaning_markdown or not context:
+            continue
+        dedupe_key = key.casefold()
+        if dedupe_key in seen:
+            continue
+        seen.add(dedupe_key)
+        token_index = clean_text(item.get("token_index"))
+        occurrence_index = clean_text(item.get("occurrence_index"))
+        word = clean_text(item.get("word"))
+        surface_word = clean_text(item.get("surface_word")) or word
+        lemma = normalize_lemma(item.get("lemma")) or lemma_from_markdown(meaning_markdown)
+        meanings.append(
+            {
+                "key": key,
+                "token_index": token_index,
+                "occurrence_index": occurrence_index,
+                "word": word,
+                "surface_word": surface_word,
+                "context": context,
+                "lemma": lemma,
+                "meaning_markdown": meaning_markdown,
+                "updated_at": clean_copy(item.get("updated_at")) or now_iso(),
+            }
+        )
+
+    meanings.sort(key=lambda item: (item.get("updated_at") or "", item.get("key") or ""), reverse=True)
+    return meanings
+
+
 def normalize_saved_item_lines(
     lines,
     default_voice=None,

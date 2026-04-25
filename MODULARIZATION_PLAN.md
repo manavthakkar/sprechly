@@ -4,17 +4,17 @@ This document is the handoff file for multi-session modularization work. Every s
 
 ## Current Status
 
-- Overall status: Phase 2 in progress; saved-item line normalization extraction complete.
+- Overall status: Phase 2 in progress; line-level speech meaning normalization extraction complete.
 - Last updated: 2026-04-25.
 - Current phase: Phase 2 - backend storage and domain services.
 - Active branch/worktree note: the repo had an unrelated untracked `.codex` entry when this plan was created. Do not remove or rewrite user changes.
-- Last completed step: extracted `normalize_saved_item_lines()` into `sprechly.library` with explicit callbacks for server-owned voice and speech-meaning normalization.
+- Last completed step: extracted `normalize_line_speech_meanings()` into `sprechly.library` with explicit callbacks for server-owned vocab lemma cleanup, markdown lemma extraction, response-copy cleanup, and timestamp generation.
 - Current session intended step: none; ready for review or the next small Phase 2 slice.
-- Next recommended step: continue Phase 2 with another saved-item normalization dependency. Recommended candidate: isolate line-level speech meaning normalization dependencies before moving the rest of `normalize_saved_item()`.
+- Next recommended step: continue Phase 2 with another saved-item normalization dependency. Recommended candidate: extract scalar metadata preparation from `normalize_saved_item()` before moving the full normalizer.
 - Required baseline test command: `python3 -m unittest discover -s tests`.
-- Last known focused test result: `python3 -m unittest tests.test_library_module` passed on 2026-04-25; 19 tests ran. `python3 -m unittest tests.test_library_speech` also passed; 3 tests ran.
-- Last known full test result: `python3 -m unittest discover -s tests` passed on 2026-04-25; 55 tests ran in 0.091s.
-- Last server startup smoke result: `env PORT=8025 python3 server.py` started successfully on 2026-04-25 after the saved-item line normalization extraction; `GET /api/status` returned 200. The server was stopped with Ctrl-C after the smoke check.
+- Last known focused test result: `python3 -m unittest tests.test_library_module` passed on 2026-04-25; 21 tests ran. `python3 -m unittest tests.test_library_speech` also passed; 3 tests ran.
+- Last known full test result: `python3 -m unittest discover -s tests` passed on 2026-04-25; 57 tests ran in 0.130s.
+- Last server startup smoke result: `env PORT=8025 python3 server.py` started successfully on 2026-04-25 after the line-level speech meaning normalization extraction; `GET /api/status` returned 200. The server was stopped with Ctrl-C after the smoke check.
 
 ## Session Protocol
 
@@ -249,6 +249,7 @@ Recommended order:
   - [x] Extract secondary voice normalization with explicit voice option/default dependencies and a `server.py` compatibility wrapper.
   - [x] Extract saved-item content fallback builder used by `normalize_saved_item()`.
   - [x] Extract saved-item line normalization with explicit callbacks for server-owned voice and speech-meaning normalization.
+  - [x] Extract line-level speech meaning normalization with explicit callbacks for server-owned vocab and timestamp helpers.
 - [ ] Extract vocab/SRS storage into `sprechly/vocab.py`.
 - [ ] Extract TTS and voice preview helpers into `sprechly/tts.py`.
 - [ ] Extract OpenAI request helpers into `sprechly/openai_client.py`.
@@ -602,3 +603,5 @@ Use this pattern for CSS:
 - 2026-04-25: Expanded `tests/test_library_module.py` for manual fallback content, speech newline preservation, and the server `normalize_saved_item()` fallback path. Ran `python3 -m unittest tests.test_library_module`; 16 tests passed. Ran `python3 -m unittest tests.test_library_speech`; 3 tests passed. Ran `python3 -m unittest discover -s tests`; 52 tests passed in 0.084s. Post-extraction `env PORT=8025 python3 server.py` started and `GET /api/status` returned 200; server was stopped with Ctrl-C.
 - 2026-04-25: Extracted `normalize_saved_item_lines()` into `sprechly/library.py`. `server.py` keeps a wrapper that passes `normalize_voice_name()` and `normalize_line_speech_meanings()` callbacks so server-owned behavior remains injectable and unchanged.
 - 2026-04-25: Expanded `tests/test_library_module.py` for direct line normalization, speech-format preservation, and server wrapper dependency injection. Ran `python3 -m unittest tests.test_library_module`; 19 tests passed. Ran `python3 -m unittest tests.test_library_speech`; 3 tests passed. Ran `python3 -m unittest discover -s tests`; 55 tests passed in 0.091s. Post-extraction `env PORT=8025 python3 server.py` started and `GET /api/status` returned 200; server was stopped with Ctrl-C.
+- 2026-04-25: Extracted `normalize_line_speech_meanings()` into `sprechly/library.py`. `server.py` keeps a wrapper that passes vocab lemma cleanup, markdown lemma extraction, response-copy cleanup, and timestamp callbacks so server-owned behavior remains injectable and unchanged.
+- 2026-04-25: Expanded `tests/test_library_module.py` for direct speech meaning normalization and server wrapper dependency injection. Ran `python3 -m unittest tests.test_library_module`; 21 tests passed. Ran `python3 -m unittest tests.test_library_speech`; 3 tests passed. Ran `python3 -m unittest discover -s tests`; 57 tests passed in 0.130s. Post-extraction `env PORT=8025 python3 server.py` started and `GET /api/status` returned 200; server was stopped with Ctrl-C.
