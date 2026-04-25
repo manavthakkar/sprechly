@@ -4,17 +4,17 @@ This document is the handoff file for multi-session modularization work. Every s
 
 ## Current Status
 
-- Overall status: Phase 2 automated cleanup complete; ready for Phase 3 after any desired manual/API smoke.
+- Overall status: Phase 3 in progress; HTTP handler extraction complete.
 - Last updated: 2026-04-25.
 - Current phase: Phase 3 - backend HTTP handler and routes (next slice).
 - Active branch/worktree note: the repo had an unrelated untracked `.codex` entry when this plan was created. Do not remove or rewrite user changes.
-- Last completed step: migrated module-facing tests to import direct `sprechly` modules while keeping explicit `server.py` wrapper/patch-point coverage.
+- Last completed step: extracted `SprechlyHandler` into `sprechly/http_handler.py` and kept `server.py` as the executable wiring layer.
 - Current session intended step: none; ready for the next Phase 3 slice.
-- Next recommended step: start Phase 3 by extracting `SprechlyHandler` into `sprechly/http_handler.py`.
+- Next recommended step: add focused handler-level route dispatch tests before splitting route handlers further.
 - Required baseline test command: `python3 -m unittest discover -s tests`.
 - Last known focused test result: `python3 -m unittest tests.test_openai_client_module` passed on 2026-04-25; 5 tests ran. `python3 -m unittest tests.test_vocab_meaning` also passed; 11 tests ran. `python3 -m unittest tests.test_tts_module` also passed; 3 tests ran. `python3 -m unittest tests.test_library_module` also passed; 24 tests ran. `python3 -m unittest tests.test_library_speech` also passed; 3 tests ran.
-- Last known full test result: `python3 -m unittest discover -s tests` passed on 2026-04-25 after test-import cleanup; 68 tests ran in 0.118s.
-- Last server startup smoke result: `env PORT=8025 python3 server.py` started successfully on 2026-04-25 after the OpenAI helper follow-up; `GET /api/status` and `GET /api/voice-previews` returned 200. The server was stopped with Ctrl-C after the smoke check.
+- Last known full test result: `python3 -m unittest discover -s tests` passed on 2026-04-25 after HTTP handler extraction; 68 tests ran in 0.095s.
+- Last server startup smoke result: `env PORT=8025 python3 server.py` started successfully on 2026-04-25 after HTTP handler extraction; `GET /api/status`, `GET /api/voice-previews`, `GET /`, `GET /app.js`, and `GET /styles.css` returned 200. The server was stopped with Ctrl-C after the smoke check.
 
 ## Session Protocol
 
@@ -276,8 +276,8 @@ Goal: make HTTP routing thin while preserving endpoint contracts.
 
 Recommended order:
 
-- [ ] Move `SprechlyHandler` into `sprechly/http_handler.py`.
-- [ ] Keep `server.py` as the executable entry point importing `SprechlyHandler`.
+- [x] Move `SprechlyHandler` into `sprechly/http_handler.py`.
+- [x] Keep `server.py` as the executable entry point importing `SprechlyHandler`.
 - [ ] Optionally split route handlers into `sprechly/routes/*` once `http_handler.py` is stable.
 - [ ] Add handler-level tests for route dispatch and status codes where practical.
 
@@ -619,3 +619,4 @@ Use this pattern for CSS:
 - 2026-04-25: Moved `generate_vocab_meaning_markdown()` into `sprechly.openai_client` and kept `server.py` as a compatibility wrapper over the new helper. Added direct module-level coverage for the new helper and a server compatibility assertion in the existing vocab meaning tests.
 - 2026-04-25: Ran `python3 -m unittest tests.test_openai_client_module`; 5 tests passed. Ran `python3 -m unittest tests.test_vocab_meaning`; 11 tests passed. Ran `python3 -m unittest discover -s tests`; 71 tests passed in 0.106s. Post-extraction `env PORT=8025 python3 server.py` started and `GET /api/status` and `GET /api/voice-previews` returned 200; server was stopped with Ctrl-C.
 - 2026-04-25: Migrated module-facing tests off `server.py` compatibility imports where the extracted `sprechly` modules are the behavior under test: stats, text processing, grammar helpers, grammar annotation normalization, vocab storage/export helpers, and saved-item audio presence normalization. Kept `server` imports only for wrapper patch points and higher-level integration helpers. Ran `python3 -m unittest discover -s tests`; 68 tests passed in 0.118s. No server smoke was rerun because runtime code did not change.
+- 2026-04-25: Extracted `SprechlyHandler` from `server.py` into `sprechly/http_handler.py`. `server.py` now imports the handler, configures it with the executing server module to preserve existing server-level wrappers and patch points, and remains the executable entry point. Ran `python3 -m py_compile server.py sprechly/http_handler.py`; passed. Ran `python3 -m unittest discover -s tests`; 68 tests passed in 0.095s. Post-extraction `env PORT=8025 python3 server.py` smoke passed with `GET /api/status`, `GET /api/voice-previews`, `GET /`, `GET /app.js`, and `GET /styles.css` returning 200; server was stopped with Ctrl-C.
