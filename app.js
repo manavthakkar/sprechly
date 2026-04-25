@@ -2649,10 +2649,14 @@ function tokenizePracticeGerman(text) {
   return { segments, tokens };
 }
 
-function sentenceContextForSegment(text, segment) {
+function sentenceContextRangeForSegment(text, segment) {
   const value = String(text || "");
   if (!value || !segment || !Number.isInteger(segment.start) || !Number.isInteger(segment.end)) {
-    return value.trim();
+    return {
+      start: 0,
+      end: value.length,
+      context: value.trim(),
+    };
   }
 
   let start = 0;
@@ -2680,7 +2684,15 @@ function sentenceContextForSegment(text, segment) {
     }
   }
 
-  return value.slice(start, end).trim() || value.trim();
+  return {
+    start,
+    end,
+    context: value.slice(start, end).trim() || value.trim(),
+  };
+}
+
+function sentenceContextForSegment(text, segment) {
+  return sentenceContextRangeForSegment(text, segment).context;
 }
 
 function normalizeAnnotationTokens(tokens) {
@@ -7567,6 +7579,135 @@ function createAnnotatedTokenContent(tokenText, tokenHighlight) {
   return copy;
 }
 
+function speechMeaningRenderLookupKey(normalizedContext, surface) {
+  return JSON.stringify([normalizedContext, surface]);
+}
+
+function createSpeechMeaningRenderLookup(line, german, tokenized) {
+  const wordMetaByIndex = new Map();
+  const occurrenceCounts = new Map();
+  const exactKeys = new Set();
+  const meaningsByContextSurface = new Map();
+  const sourceLineIdByContext = new Map();
+  let previousRange = null;
+
+  const speechMeanings = Array.isArray(line?.speech_meanings) ? line.speech_meanings : [];
+  for (const meaning of speechMeanings) {
+    const key = String(meaning?.key || "").trim();
+    if (key) {
+      exactKeys.add(key);
+    }
+
+    const normalizedContext = normalizedSpeechMeaningContext(meaning?.context);
+    const surface = normalizeSpeechMeaningSurface(meaning?.surface_word || meaning?.word);
+    if (!normalizedContext || !surface) {
+      continue;
+    }
+
+    const lookupKey = speechMeaningRenderLookupKey(normalizedContext, surface);
+    if (!meaningsByContextSurface.has(lookupKey)) {
+      meaningsByContextSurface.set(lookupKey, []);
+    }
+    meaningsByContextSurface.get(lookupKey).push({
+      occurrenceIndex: normalizeSpeechMeaningOccurrenceIndex(meaning?.occurrence_index),
+      tokenIndex: normalizeSpeechMeaningTokenIndex(meaning?.token_index),
+    });
+  }
+
+  const contextForSegment = (segment) => {
+    if (
+      previousRange
+      && segment.start >= previousRange.start
+      && segment.end <= previousRange.end
+    ) {
+      return previousRange.context;
+    }
+
+    previousRange = sentenceContextRangeForSegment(german, segment);
+    return previousRange.context;
+  };
+
+  for (const segment of tokenized.segments) {
+    if (segment.kind !== "word") {
+      continue;
+    }
+
+    const context = contextForSegment(segment);
+    const normalizedContext = normalizedSpeechMeaningContext(context);
+    const surface = normalizeSpeechMeaningSurface(segment.text);
+    const occurrenceKey = speechMeaningRenderLookupKey(normalizedContext, surface);
+    const occurrenceIndex = occurrenceCounts.get(occurrenceKey) || 0;
+    occurrenceCounts.set(occurrenceKey, occurrenceIndex + 1);
+    wordMetaByIndex.set(segment.wordIndex, {
+      context,
+      normalizedContext,
+      surface,
+      occurrenceKey,
+      occurrenceIndex: String(occurrenceIndex),
+    });
+  }
+
+  for (const meta of wordMetaByIndex.values()) {
+    meta.occurrenceCount = occurrenceCounts.get(meta.occurrenceKey) || 0;
+  }
+
+  const sourceLineIdForContext = (context) => {
+    const normalizedContext = normalizedSpeechMeaningContext(context);
+    if (!sourceLineIdByContext.has(normalizedContext)) {
+      sourceLineIdByContext.set(
+        normalizedContext,
+        speechMeaningSourceLineIdForLineContext(line, context),
+      );
+    }
+    return sourceLineIdByContext.get(normalizedContext);
+  };
+
+  return {
+    contextForSegment(segment) {
+      return wordMetaByIndex.get(segment.wordIndex)?.context || contextForSegment(segment);
+    },
+    hasMeaningForSegment(segment) {
+      const meta = wordMetaByIndex.get(segment.wordIndex);
+      if (!meta?.normalizedContext || !meta.surface) {
+        return false;
+      }
+
+      const exactKey = speechMeaningPersistenceKey({
+        lineId: sourceLineIdForContext(meta.context),
+        tokenIndex: segment.wordIndex,
+        surfaceWord: segment.text,
+        context: meta.context,
+      });
+      if (exactKeys.has(exactKey)) {
+        return true;
+      }
+
+      const matches = meaningsByContextSurface.get(
+        speechMeaningRenderLookupKey(meta.normalizedContext, meta.surface),
+      ) || [];
+      if (!matches.length) {
+        return false;
+      }
+
+      const occurrenceMatch = matches.some((meaning) => (
+        meaning.occurrenceIndex
+        && meaning.occurrenceIndex === meta.occurrenceIndex
+      ));
+      if (occurrenceMatch) {
+        return true;
+      }
+
+      const tokenIndex = normalizeSpeechMeaningTokenIndex(segment.wordIndex);
+      const tokenMatch = tokenIndex && matches.some((meaning) => meaning.tokenIndex === tokenIndex);
+      if (tokenMatch) {
+        return true;
+      }
+
+      return meta.occurrenceCount === 1 && matches.length === 1;
+    },
+  };
+}
+
 function createPracticeGermanFragment(
   german,
   line,
@@ -7576,6 +7717,9 @@ function createPracticeGermanFragment(
   const tokenized = tokenizePracticeGerman(german);
   const annotations = grammarHintsEnabledForLine(line, showGrammarHints) ? line.annotations : null;
   const highlightMap = grammarHighlightMap(annotations);
+  const speechMeaningLookup = interactive
+    ? createSpeechMeaningRenderLookup(line, german, tokenized)
+    : null;
 
   for (const segment of tokenized.segments) {
     if (segment.kind === "whitespace") {
@@ -7588,27 +7732,9 @@ function createPracticeGermanFragment(
       span.className = "sentence-word";
       span.dataset.surfaceWord = segment.text;
       span.dataset.tokenIndex = String(segment.wordIndex);
-      const contextSentence = sentenceContextForSegment(german, segment);
-      const { occurrenceIndex, occurrenceCount } = speechMeaningOccurrenceStatsForLine(line, {
-        tokenIndex: segment.wordIndex,
-        surfaceWord: segment.text,
-        context: contextSentence,
-      });
+      const contextSentence = speechMeaningLookup.contextForSegment(segment);
       span.dataset.contextSentence = contextSentence;
-      const hasMeaning = Boolean(findPersistedSpeechMeaningInLine(line, {
-        key: speechMeaningPersistenceKey({
-          lineId: speechMeaningSourceLineIdForLineContext(line, contextSentence),
-          tokenIndex: segment.wordIndex,
-          surfaceWord: segment.text,
-          context: contextSentence,
-        }),
-        normalizedContext: normalizedSpeechMeaningContext(contextSentence),
-        surface: normalizeSpeechMeaningSurface(segment.text),
-        tokenIndex: segment.wordIndex,
-        occurrenceIndex,
-        occurrenceCount,
-      }));
-      if (hasMeaning) {
+      if (speechMeaningLookup.hasMeaningForSegment(segment)) {
         span.classList.add("has-meaning");
       }
       span.append(createAnnotatedTokenContent(segment.text, highlightMap.get(segment.tokenIndex)));
