@@ -1,7 +1,6 @@
 import unittest
 from datetime import date
 
-import server
 from sprechly import stats
 
 
@@ -14,9 +13,6 @@ def streak_bucket(seconds, sessions=1):
 
 
 class StreakLengthsTests(unittest.TestCase):
-    def test_server_keeps_stats_compatibility_imports(self):
-        self.assertIs(server.streak_lengths, stats.streak_lengths)
-
     def test_current_streak_uses_yesterday_when_today_has_no_bucket(self):
         buckets = {
             date(2026, 4, 12): streak_bucket(12 * 60),

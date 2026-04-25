@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 import server
+from sprechly import config, grammar
 
 
 def noun_genders_by_index(annotations):
@@ -21,7 +22,7 @@ class GrammarAnnotationResolutionTests(unittest.TestCase):
     def test_preserves_valid_noun_gender_annotations(self):
         sentence = "Der Hund und die Katze schlafen."
         annotations = {
-            "tokens": server.tokenize_grammar_line(sentence),
+            "tokens": grammar.tokenize_grammar_line(sentence),
             "highlights": [
                 {
                     "type": "noun_gender",
@@ -50,7 +51,7 @@ class GrammarAnnotationResolutionTests(unittest.TestCase):
             ],
         }
 
-        resolved = server.resolved_line_annotations(annotations, sentence)
+        resolved = grammar.resolved_line_annotations(annotations, sentence)
 
         self.assertIsNotNone(resolved)
         self.assertEqual(
@@ -66,7 +67,7 @@ class GrammarAnnotationResolutionTests(unittest.TestCase):
     def test_accepts_plural_noun_gender_annotations(self):
         sentence = "Die Kinder spielen im Park."
         annotations = {
-            "tokens": server.tokenize_grammar_line(sentence),
+            "tokens": grammar.tokenize_grammar_line(sentence),
             "highlights": [
                 {
                     "type": "noun_gender",
@@ -83,7 +84,7 @@ class GrammarAnnotationResolutionTests(unittest.TestCase):
             ],
         }
 
-        resolved = server.resolved_line_annotations(annotations, sentence)
+        resolved = grammar.resolved_line_annotations(annotations, sentence)
 
         self.assertIsNotNone(resolved)
         self.assertEqual(noun_genders_by_index(resolved), {0: "plural", 1: "plural"})
@@ -91,14 +92,14 @@ class GrammarAnnotationResolutionTests(unittest.TestCase):
     def test_does_not_infer_anything_when_annotations_are_missing(self):
         sentence = "Ich sehe den Baum im Garten."
 
-        resolved = server.resolved_line_annotations(None, sentence)
+        resolved = grammar.resolved_line_annotations(None, sentence)
 
         self.assertIsNone(resolved)
 
     def test_drops_legacy_adjective_highlights(self):
         sentence = "Der kleine Hund schläft."
         annotations = {
-            "tokens": server.tokenize_grammar_line(sentence),
+            "tokens": grammar.tokenize_grammar_line(sentence),
             "highlights": [
                 {
                     "type": "adjective_ending",
@@ -110,7 +111,7 @@ class GrammarAnnotationResolutionTests(unittest.TestCase):
             ],
         }
 
-        resolved = server.resolved_line_annotations(annotations, sentence, preserve_empty=True)
+        resolved = grammar.resolved_line_annotations(annotations, sentence, preserve_empty=True)
 
         self.assertIsNotNone(resolved)
         self.assertEqual(resolved["highlights"], [])
@@ -128,7 +129,7 @@ class GrammarAnnotationImportTests(unittest.TestCase):
             "voice": "alloy",
             "secondary_voice": "",
             "conversation_enabled": False,
-            "prompt": server.DEFAULT_VOICE_INSTRUCTIONS,
+            "prompt": config.DEFAULT_VOICE_INSTRUCTIONS,
             "created_at": "2026-04-13T00:00:00+00:00",
             "updated_at": "2026-04-13T00:00:00+00:00",
             "last_practiced_at": "",
@@ -228,7 +229,7 @@ class GrammarAnnotationImportTests(unittest.TestCase):
             "voice": "alloy",
             "secondary_voice": "",
             "conversation_enabled": False,
-            "prompt": server.DEFAULT_VOICE_INSTRUCTIONS,
+            "prompt": config.DEFAULT_VOICE_INSTRUCTIONS,
             "created_at": "2026-04-13T00:00:00+00:00",
             "updated_at": "2026-04-13T00:00:00+00:00",
             "last_practiced_at": "",
@@ -322,7 +323,7 @@ class GrammarAnnotationImportTests(unittest.TestCase):
             "voice": "alloy",
             "secondary_voice": "",
             "conversation_enabled": False,
-            "prompt": server.DEFAULT_VOICE_INSTRUCTIONS,
+            "prompt": config.DEFAULT_VOICE_INSTRUCTIONS,
             "created_at": "2026-04-13T00:00:00+00:00",
             "updated_at": "2026-04-13T00:00:00+00:00",
             "last_practiced_at": "",
@@ -382,7 +383,7 @@ class GrammarAnnotationImportTests(unittest.TestCase):
             "voice": "alloy",
             "secondary_voice": "",
             "conversation_enabled": False,
-            "prompt": server.DEFAULT_VOICE_INSTRUCTIONS,
+            "prompt": config.DEFAULT_VOICE_INSTRUCTIONS,
             "created_at": "2026-04-13T00:00:00+00:00",
             "updated_at": "2026-04-13T00:00:00+00:00",
             "last_practiced_at": "",
@@ -397,7 +398,7 @@ class GrammarAnnotationImportTests(unittest.TestCase):
                     "audio_url": "/library/replace-demo/audio/001.mp3",
                     "voice": "alloy",
                     "annotations": {
-                        "tokens": server.tokenize_grammar_line("Der Hund schläft."),
+                        "tokens": grammar.tokenize_grammar_line("Der Hund schläft."),
                         "highlights": [
                             {
                                 "type": "noun_gender",
@@ -421,7 +422,7 @@ class GrammarAnnotationImportTests(unittest.TestCase):
                     "audio_url": "/library/replace-demo/audio/002.mp3",
                     "voice": "alloy",
                     "annotations": {
-                        "tokens": server.tokenize_grammar_line("Die Kinder spielen."),
+                        "tokens": grammar.tokenize_grammar_line("Die Kinder spielen."),
                         "highlights": [
                             {
                                 "type": "noun_gender",
@@ -476,14 +477,14 @@ class GrammarAnnotationImportTests(unittest.TestCase):
             self.assertEqual(noun_genders_by_index(reloaded["lines"][1]["annotations"]), {0: "plural"})
 
     def test_import_rejects_legacy_adjective_payloads(self):
-        batch_items = server.annotation_batch_items(
+        batch_items = grammar.annotation_batch_items(
             [
                 {"id": 1, "german": "Der kleine Hund schläft."},
             ]
         )
 
         with self.assertRaisesRegex(RuntimeError, "line 1 were invalid"):
-            server.normalized_annotation_payload(
+            grammar.normalized_annotation_payload(
                 {
                     "annotations": [
                         {
@@ -504,7 +505,7 @@ class GrammarAnnotationImportTests(unittest.TestCase):
             )
 
     def test_import_rejects_missing_line_ids(self):
-        batch_items = server.annotation_batch_items(
+        batch_items = grammar.annotation_batch_items(
             [
                 {"id": 1, "german": "Der Hund schläft."},
                 {"id": 2, "german": "Die Kinder spielen."},
@@ -512,7 +513,7 @@ class GrammarAnnotationImportTests(unittest.TestCase):
         )
 
         with self.assertRaisesRegex(RuntimeError, "every line id exactly once"):
-            server.normalized_annotation_payload(
+            grammar.normalized_annotation_payload(
                 {
                     "annotations": [
                         {"id": 1, "highlights": []},

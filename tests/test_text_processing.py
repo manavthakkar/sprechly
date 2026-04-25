@@ -1,15 +1,9 @@
 import unittest
 
-import server
 from sprechly import text_processing
 
 
 class TextProcessingTests(unittest.TestCase):
-    def test_server_keeps_text_processing_compatibility_imports(self):
-        self.assertIs(server.clean_text, text_processing.clean_text)
-        self.assertIs(server.split_sentences, text_processing.split_sentences)
-        self.assertIs(server.parse_conversation_turns, text_processing.parse_conversation_turns)
-
     def test_split_sentences_handles_ordered_list_intro(self):
         text = "Plan: 1. Ich lese laut.\n2. Ich wiederhole den Satz."
 

@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 import server
+from sprechly import library
 
 
 class LibrarySpeechTextTests(unittest.TestCase):
@@ -33,7 +34,7 @@ class LibrarySpeechTextTests(unittest.TestCase):
             self.assertFalse(listed[0]["has_audio"])
 
     def test_normalize_saved_item_reports_audio_presence(self):
-        item = server.normalize_saved_item(
+        item = library.normalize_saved_item(
             {
                 "slug": "audio-demo",
                 "title": "Audio Demo",

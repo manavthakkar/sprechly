@@ -1,15 +1,9 @@
 import unittest
 
-import server
 from sprechly import grammar
 
 
 class GrammarModuleTests(unittest.TestCase):
-    def test_server_keeps_grammar_compatibility_imports(self):
-        self.assertIs(server.tokenize_grammar_line, grammar.tokenize_grammar_line)
-        self.assertIs(server.resolved_line_annotations, grammar.resolved_line_annotations)
-        self.assertIs(server.normalized_annotation_payload, grammar.normalized_annotation_payload)
-
     def test_normalizes_noun_gender_highlight_directly(self):
         sentence = "Der Hund schläft."
         annotations = {
