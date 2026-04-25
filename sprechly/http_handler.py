@@ -1,8 +1,9 @@
 import json
-import os
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
+
+from sprechly.routes import system_routes
 
 
 _RUNTIME = None
@@ -121,23 +122,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return None, {"error": "Invalid JSON body."}
 
     def handle_status_request(self):
-        app = self.app
-        api_key_present = bool(os.environ.get("OPENAI_API_KEY", "").strip())
-        payload = {
-            "ready": True,
-            "api_key_present": api_key_present,
-            "cache_dir": str(app.CACHE_DIR),
-            "voice_preview_dir": str(app.VOICE_PREVIEW_DIR),
-            "library_dir": str(app.LIBRARY_DIR),
-            "stats_path": str(app.STATS_PATH),
-            "saved_count": len(app.list_saved_items()),
-            "voice_options": app.SUPPORTED_VOICE_OPTIONS,
-            "default_voice": app.DEFAULT_VOICE_NAME,
-            "default_voice_prompt": app.DEFAULT_VOICE_INSTRUCTIONS,
-        }
-        if not api_key_present:
-            payload["warning"] = "OPENAI_API_KEY is not set. You can still load saved practice."
-        self.respond_json(HTTPStatus.OK, payload)
+        system_routes.handle_status_request(self)
 
     def handle_library_list_request(self):
         self.respond_json(HTTPStatus.OK, {"items": self.app.list_saved_items()})
@@ -187,19 +172,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         self.respond_json(HTTPStatus.OK, {"ok": True, "bucket": bucket})
 
     def handle_voice_previews_request(self):
-        try:
-            preview_urls = self.app.build_voice_preview_urls()
-        except RuntimeError as exc:
-            self.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
-            return
-
-        self.respond_json(
-            HTTPStatus.OK,
-            {
-                "preview_text_template": self.app.VOICE_PREVIEW_TEMPLATE,
-                "preview_urls": preview_urls,
-            },
-        )
+        system_routes.handle_voice_previews_request(self)
 
     def handle_library_preview_lines_request(self):
         payload, parse_error = self.read_json_body()

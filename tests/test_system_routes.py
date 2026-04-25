@@ -1,0 +1,100 @@
+import os
+import unittest
+from http import HTTPStatus
+from pathlib import Path
+from unittest import mock
+
+from sprechly.routes import system_routes
+
+
+class FakeApp:
+    CACHE_DIR = Path("/tmp/cache")
+    VOICE_PREVIEW_DIR = Path("/tmp/voice-previews")
+    LIBRARY_DIR = Path("/tmp/library")
+    STATS_PATH = Path("/tmp/stats.json")
+    SUPPORTED_VOICE_OPTIONS = ["alloy", "echo"]
+    DEFAULT_VOICE_NAME = "alloy"
+    DEFAULT_VOICE_INSTRUCTIONS = "Speak clearly."
+    VOICE_PREVIEW_TEMPLATE = "Hallo, Ich bin {voice_name}"
+
+    def __init__(self, preview_error=None):
+        self.preview_error = preview_error
+
+    def list_saved_items(self):
+        return [{"slug": "one"}, {"slug": "two"}]
+
+    def build_voice_preview_urls(self):
+        if self.preview_error:
+            raise RuntimeError(self.preview_error)
+        return {"alloy": "/assets/voice-previews/alloy.mp3"}
+
+
+class FakeHandler:
+    def __init__(self, app=None):
+        self.app = app or FakeApp()
+        self.responses = []
+
+    def respond_json(self, status, payload):
+        self.responses.append((status, payload))
+
+
+class SystemRoutesTests(unittest.TestCase):
+    def test_status_response_uses_runtime_app_values(self):
+        handler = FakeHandler()
+
+        with mock.patch.dict(os.environ, {}, clear=True):
+            system_routes.handle_status_request(handler)
+
+        self.assertEqual(len(handler.responses), 1)
+        status, payload = handler.responses[0]
+        self.assertEqual(status, HTTPStatus.OK)
+        self.assertTrue(payload["ready"])
+        self.assertFalse(payload["api_key_present"])
+        self.assertEqual(payload["cache_dir"], "/tmp/cache")
+        self.assertEqual(payload["voice_preview_dir"], "/tmp/voice-previews")
+        self.assertEqual(payload["library_dir"], "/tmp/library")
+        self.assertEqual(payload["stats_path"], "/tmp/stats.json")
+        self.assertEqual(payload["saved_count"], 2)
+        self.assertEqual(payload["voice_options"], ["alloy", "echo"])
+        self.assertEqual(payload["default_voice"], "alloy")
+        self.assertEqual(payload["default_voice_prompt"], "Speak clearly.")
+        self.assertIn("warning", payload)
+
+    def test_status_response_omits_warning_when_api_key_is_present(self):
+        handler = FakeHandler()
+
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "secret"}, clear=True):
+            system_routes.handle_status_request(handler)
+
+        _status, payload = handler.responses[0]
+        self.assertTrue(payload["api_key_present"])
+        self.assertNotIn("warning", payload)
+
+    def test_voice_previews_response_uses_runtime_app_values(self):
+        handler = FakeHandler()
+
+        system_routes.handle_voice_previews_request(handler)
+
+        self.assertEqual(
+            handler.responses,
+            [
+                (
+                    HTTPStatus.OK,
+                    {
+                        "preview_text_template": "Hallo, Ich bin {voice_name}",
+                        "preview_urls": {"alloy": "/assets/voice-previews/alloy.mp3"},
+                    },
+                )
+            ],
+        )
+
+    def test_voice_previews_response_reports_generation_errors(self):
+        handler = FakeHandler(FakeApp(preview_error="preview failed"))
+
+        system_routes.handle_voice_previews_request(handler)
+
+        self.assertEqual(handler.responses, [(HTTPStatus.BAD_GATEWAY, {"error": "preview failed"})])
+
+
+if __name__ == "__main__":
+    unittest.main()
