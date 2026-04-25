@@ -384,19 +384,11 @@ def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
     conversation_enabled = coerce_bool_default(raw.get("conversation_enabled"), False)
     content = clean_multiline_text(raw.get("content"))
     if not content and lines:
-        fallback_lines = []
-        for line in lines:
-            if not isinstance(line, dict):
-                continue
-            german = clean_multiline_text(line.get("german")) if source_type == "speech" else clean_text(line.get("german"))
-            if not german:
-                continue
-            speaker_name = clean_text(line.get("speaker_name"))
-            if conversation_enabled and speaker_name:
-                fallback_lines.append(f"{speaker_name}: {german}")
-            else:
-                fallback_lines.append(german)
-        content = "\n".join(fallback_lines)
+        content = library_service.saved_item_content_fallback(
+            lines,
+            source_type=source_type,
+            conversation_enabled=conversation_enabled,
+        )
     normalized_lines = normalize_saved_item_lines(
         lines,
         default_voice=primary_voice,

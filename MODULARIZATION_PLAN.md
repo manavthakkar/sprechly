@@ -4,17 +4,17 @@ This document is the handoff file for multi-session modularization work. Every s
 
 ## Current Status
 
-- Overall status: Phase 2 in progress; secondary voice normalization extraction complete.
+- Overall status: Phase 2 in progress; saved-item content fallback extraction complete.
 - Last updated: 2026-04-25.
 - Current phase: Phase 2 - backend storage and domain services.
 - Active branch/worktree note: the repo had an unrelated untracked `.codex` entry when this plan was created. Do not remove or rewrite user changes.
-- Last completed step: extracted secondary voice normalization into `sprechly.library` with explicit supported/default voice dependencies, while keeping a compatibility wrapper in `server.py`.
+- Last completed step: extracted the saved-item content fallback builder used by `normalize_saved_item()` into `sprechly.library`.
 - Current session intended step: none; ready for review or the next small Phase 2 slice.
-- Next recommended step: continue Phase 2 by extracting another pure saved-item normalization dependency before moving `normalize_saved_item_lines()` or `normalize_saved_item()`. Recommended candidate: isolate the content fallback builder used by `normalize_saved_item()`.
+- Next recommended step: continue Phase 2 by extracting another pure saved-item normalization dependency before moving `normalize_saved_item_lines()` or `normalize_saved_item()`. Recommended candidate: isolate line-level speech meaning normalization dependencies or split `normalize_saved_item_lines()` with explicit callback/dependency arguments.
 - Required baseline test command: `python3 -m unittest discover -s tests`.
-- Last known focused test result: `python3 -m unittest tests.test_library_module` passed on 2026-04-25; 13 tests ran. `python3 -m unittest tests.test_library_speech` also passed; 3 tests ran.
-- Last known full test result: `python3 -m unittest discover -s tests` passed on 2026-04-25; 49 tests ran in 0.082s.
-- Last server startup smoke result: `env PORT=8025 python3 server.py` started successfully on 2026-04-25 after the secondary voice normalization extraction; `GET /api/status` returned 200. The server was stopped with Ctrl-C after the smoke check.
+- Last known focused test result: `python3 -m unittest tests.test_library_module` passed on 2026-04-25; 16 tests ran. `python3 -m unittest tests.test_library_speech` also passed; 3 tests ran.
+- Last known full test result: `python3 -m unittest discover -s tests` passed on 2026-04-25; 52 tests ran in 0.084s.
+- Last server startup smoke result: `env PORT=8025 python3 server.py` started successfully on 2026-04-25 after the saved-item content fallback extraction; `GET /api/status` returned 200. The server was stopped with Ctrl-C after the smoke check.
 
 ## Session Protocol
 
@@ -247,6 +247,7 @@ Recommended order:
   - [x] Extract pure library tag normalization/catalog helpers, keeping storage-backed `library_tag_catalog()` in `server.py`.
   - [x] Extract saved-item dependency helpers: saved delete slug validation and default coercion wrappers.
   - [x] Extract secondary voice normalization with explicit voice option/default dependencies and a `server.py` compatibility wrapper.
+  - [x] Extract saved-item content fallback builder used by `normalize_saved_item()`.
 - [ ] Extract vocab/SRS storage into `sprechly/vocab.py`.
 - [ ] Extract TTS and voice preview helpers into `sprechly/tts.py`.
 - [ ] Extract OpenAI request helpers into `sprechly/openai_client.py`.
@@ -596,3 +597,5 @@ Use this pattern for CSS:
 - 2026-04-25: Expanded `tests/test_library_module.py` for saved delete slug validation, default coercion behavior, and server compatibility wrappers. Ran `python3 -m unittest tests.test_library_module`; 11 tests passed. Ran `python3 -m unittest tests.test_library_speech`; 3 tests passed. Ran `python3 -m unittest discover -s tests`; 47 tests passed in 0.087s. Post-extraction `env PORT=8025 python3 server.py` started and `GET /api/status` returned 200; server was stopped with Ctrl-C.
 - 2026-04-25: Extracted secondary voice normalization into `sprechly/library.py` with explicit supported/default voice dependencies. `server.py` keeps a wrapper that passes the current server-level voice constants to preserve patch behavior.
 - 2026-04-25: Expanded `tests/test_library_module.py` for secondary voice normalization and server wrapper patch points. Ran `python3 -m unittest tests.test_library_module`; 13 tests passed. Ran `python3 -m unittest tests.test_library_speech`; 3 tests passed. Ran `python3 -m unittest discover -s tests`; 49 tests passed in 0.082s. Post-extraction `env PORT=8025 python3 server.py` started and `GET /api/status` returned 200; server was stopped with Ctrl-C.
+- 2026-04-25: Extracted the saved-item content fallback builder used by `normalize_saved_item()` into `sprechly/library.py`. `server.py` now delegates fallback content assembly to the library module while keeping `normalize_saved_item()` in place.
+- 2026-04-25: Expanded `tests/test_library_module.py` for manual fallback content, speech newline preservation, and the server `normalize_saved_item()` fallback path. Ran `python3 -m unittest tests.test_library_module`; 16 tests passed. Ran `python3 -m unittest tests.test_library_speech`; 3 tests passed. Ran `python3 -m unittest discover -s tests`; 52 tests passed in 0.084s. Post-extraction `env PORT=8025 python3 server.py` started and `GET /api/status` returned 200; server was stopped with Ctrl-C.

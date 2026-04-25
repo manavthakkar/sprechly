@@ -118,6 +118,31 @@ class LibraryModuleTests(unittest.TestCase):
             "alloy",
         )
 
+    def test_builds_saved_item_content_fallback(self):
+        lines = [
+            {"german": " Hallo   Welt ", "speaker_name": "Anna"},
+            "not-a-line",
+            {"german": "  "},
+            {"german": "Bis bald", "speaker_name": "Ben"},
+        ]
+
+        self.assertEqual(
+            library.saved_item_content_fallback(lines, conversation_enabled=True),
+            "Anna: Hallo Welt\nBen: Bis bald",
+        )
+        self.assertEqual(
+            library.saved_item_content_fallback(lines, conversation_enabled=False),
+            "Hallo Welt\nBis bald",
+        )
+
+    def test_saved_item_content_fallback_preserves_speech_newlines(self):
+        lines = [{"german": "Zeile eins\r\nZeile zwei", "speaker_name": "Anna"}]
+
+        self.assertEqual(
+            library.saved_item_content_fallback(lines, source_type="speech", conversation_enabled=True),
+            "Anna: Zeile eins\nZeile zwei",
+        )
+
     def test_server_keeps_saved_item_dependency_helper_wrappers(self):
         self.assertEqual(server.validated_saved_delete_slug(" demo "), "demo")
         self.assertEqual(server.coerce_non_negative_int_default("2.2"), 2)
@@ -129,6 +154,20 @@ class LibraryModuleTests(unittest.TestCase):
             mock.patch.object(server, "DEFAULT_VOICE_NAME", "alpha"),
         ):
             self.assertEqual(server.normalize_secondary_voice_name("alpha", primary_voice="alpha"), "beta")
+
+    def test_server_normalize_saved_item_uses_content_fallback(self):
+        item = server.normalize_saved_item(
+            {
+                "title": "Dialog",
+                "conversation_enabled": True,
+                "lines": [
+                    {"german": "Guten Morgen", "speaker_name": "Anna"},
+                    {"german": "Guten Morgen", "speaker_name": "Ben"},
+                ],
+            }
+        )
+
+        self.assertEqual(item["content"], "Anna: Guten Morgen\nBen: Guten Morgen")
 
 
 if __name__ == "__main__":

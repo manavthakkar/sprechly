@@ -2,7 +2,7 @@ import re
 from urllib.parse import quote, unquote, urlparse
 
 from sprechly.config import DEFAULT_VOICE_NAME, LIBRARY_DIR, SPEECH_FORMAT, SUPPORTED_VOICE_OPTIONS
-from sprechly.text_processing import clean_text
+from sprechly.text_processing import clean_multiline_text, clean_text
 
 
 LIBRARY_TAG_KEY_RE = re.compile(r"[_\W]+", re.UNICODE)
@@ -142,6 +142,27 @@ def coerce_bool_default(value, default=False):
         if candidate in {"false", "0", "no", "off", ""}:
             return False
     return default
+
+
+def saved_item_content_fallback(lines, source_type="", conversation_enabled=False):
+    if not isinstance(lines, list):
+        return ""
+
+    is_speech = clean_text(source_type) == "speech"
+    include_speakers = coerce_bool_default(conversation_enabled, False)
+    fallback_lines = []
+    for line in lines:
+        if not isinstance(line, dict):
+            continue
+        german = clean_multiline_text(line.get("german")) if is_speech else clean_text(line.get("german"))
+        if not german:
+            continue
+        speaker_name = clean_text(line.get("speaker_name"))
+        if include_speakers and speaker_name:
+            fallback_lines.append(f"{speaker_name}: {german}")
+        else:
+            fallback_lines.append(german)
+    return "\n".join(fallback_lines)
 
 
 def normalize_secondary_voice_name(
