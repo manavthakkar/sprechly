@@ -241,6 +241,42 @@ class LibraryModuleTests(unittest.TestCase):
         self.assertEqual(meanings[1]["word"], "Häuser")
         self.assertEqual(meanings[1]["lemma"], "haus")
 
+    def test_normalizes_saved_item_scalar_metadata_with_explicit_dependencies(self):
+        metadata = library.normalize_saved_item_scalar_metadata(
+            {
+                "title": " Dialog title ",
+                "source_type": " speech ",
+                "source": " imported ",
+                "voice": "echo",
+                "secondary_voice": "nova",
+                "conversation_enabled": "yes",
+                "favorite": "on",
+                "prompt": " Speak clearly ",
+                "last_practiced_at": " yesterday ",
+                "practice_count": "2.6",
+                "content": " Zeile eins\r\nZeile zwei ",
+            },
+            now_iso_fn=lambda: "2026-01-01T00:00:00+00:00",
+            normalize_voice_name_fn=lambda voice: f"voice:{voice}",
+            normalize_secondary_voice_name_fn=lambda secondary, primary: f"secondary:{secondary}:{primary}",
+            resolve_voice_instructions_fn=lambda prompt: f"prompt:{prompt}",
+        )
+
+        self.assertEqual(metadata["slug"], "dialog-title")
+        self.assertEqual(metadata["title"], "Dialog title")
+        self.assertEqual(metadata["source_type"], "speech")
+        self.assertEqual(metadata["source"], "imported")
+        self.assertTrue(metadata["favorite"])
+        self.assertEqual(metadata["voice"], "voice:echo")
+        self.assertEqual(metadata["secondary_voice"], "secondary:nova:voice:echo")
+        self.assertTrue(metadata["conversation_enabled"])
+        self.assertEqual(metadata["prompt"], "prompt: Speak clearly ")
+        self.assertEqual(metadata["created_at"], "2026-01-01T00:00:00+00:00")
+        self.assertEqual(metadata["updated_at"], "2026-01-01T00:00:00+00:00")
+        self.assertEqual(metadata["last_practiced_at"], "yesterday")
+        self.assertEqual(metadata["practice_count"], 3)
+        self.assertEqual(metadata["content"], "Zeile eins\nZeile zwei")
+
     def test_server_keeps_saved_item_dependency_helper_wrappers(self):
         self.assertEqual(server.validated_saved_delete_slug(" demo "), "demo")
         self.assertEqual(server.coerce_non_negative_int_default("2.2"), 2)
@@ -288,6 +324,32 @@ class LibraryModuleTests(unittest.TestCase):
 
         self.assertEqual(meanings[0]["lemma"], "server-lemma")
         self.assertEqual(meanings[0]["updated_at"], "server-now")
+
+    def test_server_normalize_saved_item_uses_scalar_metadata_dependencies(self):
+        with (
+            mock.patch.object(server, "utc_now_iso", return_value="server-now"),
+            mock.patch.object(server, "normalize_voice_name", side_effect=lambda voice: f"server:{voice}"),
+            mock.patch.object(
+                server,
+                "normalize_secondary_voice_name",
+                side_effect=lambda secondary, primary: f"secondary:{secondary}:{primary}",
+            ),
+            mock.patch.object(server, "resolve_voice_instructions", side_effect=lambda prompt: f"prompt:{prompt}"),
+        ):
+            item = server.normalize_saved_item(
+                {
+                    "title": "Dialog",
+                    "voice": "alloy",
+                    "secondary_voice": "echo",
+                    "conversation_enabled": True,
+                    "lines": [],
+                }
+            )
+
+        self.assertEqual(item["voice"], "server:alloy")
+        self.assertEqual(item["secondary_voice"], "secondary:echo:server:alloy")
+        self.assertEqual(item["prompt"], "prompt:None")
+        self.assertEqual(item["created_at"], "server-now")
 
     def test_server_normalize_saved_item_uses_content_fallback(self):
         item = server.normalize_saved_item(

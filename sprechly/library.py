@@ -1,9 +1,16 @@
 import re
+from datetime import datetime, timezone
 from urllib.parse import quote, unquote, urlparse
 
-from sprechly.config import DEFAULT_VOICE_NAME, LIBRARY_DIR, SPEECH_FORMAT, SUPPORTED_VOICE_OPTIONS
+from sprechly.config import (
+    DEFAULT_VOICE_INSTRUCTIONS,
+    DEFAULT_VOICE_NAME,
+    LIBRARY_DIR,
+    SPEECH_FORMAT,
+    SUPPORTED_VOICE_OPTIONS,
+)
 from sprechly.grammar import resolved_line_annotations
-from sprechly.text_processing import clean_multiline_text, clean_text, normalize_speaker_slot
+from sprechly.text_processing import clean_instructions, clean_multiline_text, clean_text, normalize_speaker_slot, slugify_title
 
 
 LIBRARY_TAG_KEY_RE = re.compile(r"[_\W]+", re.UNICODE)
@@ -154,6 +161,56 @@ def normalize_library_voice_name(
     if candidate in supported_voice_options:
         return candidate
     return default_voice
+
+
+def resolve_library_voice_instructions(instructions=None, default_instructions=DEFAULT_VOICE_INSTRUCTIONS):
+    candidate = clean_instructions(instructions)
+    return candidate or default_instructions
+
+
+def default_utc_now_iso():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def normalize_saved_item_scalar_metadata(
+    raw,
+    slug_hint="",
+    now_iso_fn=None,
+    normalize_voice_name_fn=None,
+    normalize_secondary_voice_name_fn=None,
+    resolve_voice_instructions_fn=None,
+):
+    payload = raw if isinstance(raw, dict) else {}
+    now_iso = now_iso_fn or default_utc_now_iso
+    normalize_voice = normalize_voice_name_fn or normalize_library_voice_name
+    normalize_secondary = normalize_secondary_voice_name_fn or normalize_secondary_voice_name
+    resolve_instructions = resolve_voice_instructions_fn or resolve_library_voice_instructions
+
+    slug = clean_text(payload.get("slug")) or clean_text(slug_hint) or slugify_title(payload.get("title"))
+    title = clean_text(payload.get("title")) or slug.replace("-", " ").strip() or "Practice"
+    source_type = clean_text(payload.get("source_type")) or "manual"
+    created_at = clean_text(payload.get("created_at")) or now_iso()
+    updated_at = clean_text(payload.get("updated_at")) or created_at
+    primary_voice = normalize_voice(payload.get("voice") or DEFAULT_VOICE_NAME)
+    conversation_enabled = coerce_bool_default(payload.get("conversation_enabled"), False)
+
+    return {
+        "slug": slug,
+        "title": title,
+        "source_type": source_type,
+        "source": clean_text(payload.get("source")),
+        "favorite": coerce_bool_default(payload.get("favorite"), False),
+        "voice": primary_voice,
+        "secondary_voice": normalize_secondary(payload.get("secondary_voice"), primary_voice)
+        if conversation_enabled else "",
+        "conversation_enabled": conversation_enabled,
+        "prompt": resolve_instructions(payload.get("prompt")),
+        "created_at": created_at,
+        "updated_at": updated_at,
+        "last_practiced_at": clean_text(payload.get("last_practiced_at")),
+        "practice_count": coerce_non_negative_int_default(payload.get("practice_count"), 0),
+        "content": clean_multiline_text(payload.get("content")),
+    }
 
 
 def saved_item_content_fallback(lines, source_type="", conversation_enabled=False):

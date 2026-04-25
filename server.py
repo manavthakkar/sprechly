@@ -313,33 +313,33 @@ def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
     if not isinstance(lines, list):
         lines = []
 
-    slug = clean_text(raw.get("slug")) or clean_text(slug_hint) or slugify_title(raw.get("title"))
-    title = clean_text(raw.get("title")) or slug.replace("-", " ").strip() or "Practice"
-    source_type = clean_text(raw.get("source_type")) or "manual"
-    source = clean_text(raw.get("source"))
-    created_at = clean_text(raw.get("created_at")) or utc_now_iso()
-    updated_at = clean_text(raw.get("updated_at")) or created_at
-    primary_voice = normalize_voice_name(raw.get("voice") or DEFAULT_VOICE_NAME)
-    conversation_enabled = coerce_bool_default(raw.get("conversation_enabled"), False)
-    content = clean_multiline_text(raw.get("content"))
+    metadata = library_service.normalize_saved_item_scalar_metadata(
+        raw,
+        slug_hint=slug_hint,
+        now_iso_fn=utc_now_iso,
+        normalize_voice_name_fn=normalize_voice_name,
+        normalize_secondary_voice_name_fn=normalize_secondary_voice_name,
+        resolve_voice_instructions_fn=resolve_voice_instructions,
+    )
+    content = metadata["content"]
     if not content and lines:
         content = library_service.saved_item_content_fallback(
             lines,
-            source_type=source_type,
-            conversation_enabled=conversation_enabled,
+            source_type=metadata["source_type"],
+            conversation_enabled=metadata["conversation_enabled"],
         )
     normalized_lines = normalize_saved_item_lines(
         lines,
-        default_voice=primary_voice,
-        preserve_german_format=source_type == "speech",
+        default_voice=metadata["voice"],
+        preserve_german_format=metadata["source_type"] == "speech",
     )
     has_audio = any(clean_text(line.get("audio_url")) for line in normalized_lines)
 
     return {
-        "slug": slug,
-        "title": title,
-        "source_type": source_type,
-        "source": source,
+        "slug": metadata["slug"],
+        "title": metadata["title"],
+        "source_type": metadata["source_type"],
+        "source": metadata["source"],
         "tags": canonicalize_library_tags(
             merge_library_tags(
                 tags=raw.get("tags"),
@@ -356,16 +356,15 @@ def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
             format_key=raw.get("format_key"),
             legacy_type=raw.get("type"),
         ),
-        "favorite": coerce_bool_default(raw.get("favorite"), False),
-        "voice": primary_voice,
-        "secondary_voice": normalize_secondary_voice_name(raw.get("secondary_voice"), primary_voice)
-        if conversation_enabled else "",
-        "conversation_enabled": conversation_enabled,
-        "prompt": resolve_voice_instructions(raw.get("prompt")),
-        "created_at": created_at,
-        "updated_at": updated_at,
-        "last_practiced_at": clean_text(raw.get("last_practiced_at")),
-        "practice_count": coerce_non_negative_int_default(raw.get("practice_count"), 0),
+        "favorite": metadata["favorite"],
+        "voice": metadata["voice"],
+        "secondary_voice": metadata["secondary_voice"],
+        "conversation_enabled": metadata["conversation_enabled"],
+        "prompt": metadata["prompt"],
+        "created_at": metadata["created_at"],
+        "updated_at": metadata["updated_at"],
+        "last_practiced_at": metadata["last_practiced_at"],
+        "practice_count": metadata["practice_count"],
         "line_count": coerce_non_negative_int_default(raw.get("line_count"), len(normalized_lines)),
         "has_audio": has_audio,
         "content": content,
