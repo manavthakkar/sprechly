@@ -1,0 +1,47 @@
+from http import HTTPStatus
+
+
+def handle_stats_summary_request(handler, query):
+    try:
+        selected_year = None
+        selected_month = None
+        today_value = None
+        if query.get("year"):
+            selected_year = query["year"][0]
+        if query.get("month"):
+            selected_month = query["month"][0]
+        if query.get("today"):
+            today_value = query["today"][0]
+        payload = handler.app.build_stats_summary(
+            selected_year=selected_year,
+            selected_month=selected_month,
+            today_value=today_value,
+        )
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+
+    handler.respond_json(HTTPStatus.OK, payload)
+
+
+def handle_stats_log_request(handler):
+    app = handler.app
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+
+    try:
+        date_value = payload.get("date")
+        speaking_seconds = app.coerce_non_negative_int(payload.get("speaking_seconds"), "speaking_seconds")
+        session_increment = app.coerce_non_negative_int(payload.get("session_increment", 0), "session_increment")
+        bucket = app.merge_stats_log(
+            date_value,
+            speaking_seconds=speaking_seconds,
+            session_increment=session_increment,
+        )
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+
+    handler.respond_json(HTTPStatus.OK, {"ok": True, "bucket": bucket})

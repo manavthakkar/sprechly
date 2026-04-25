@@ -3,7 +3,7 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
-from sprechly.routes import system_routes
+from sprechly.routes import stats_routes, system_routes
 
 
 _RUNTIME = None
@@ -128,48 +128,10 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         self.respond_json(HTTPStatus.OK, {"items": self.app.list_saved_items()})
 
     def handle_stats_summary_request(self, query):
-        try:
-            selected_year = None
-            selected_month = None
-            today_value = None
-            if query.get("year"):
-                selected_year = query["year"][0]
-            if query.get("month"):
-                selected_month = query["month"][0]
-            if query.get("today"):
-                today_value = query["today"][0]
-            payload = self.app.build_stats_summary(
-                selected_year=selected_year,
-                selected_month=selected_month,
-                today_value=today_value,
-            )
-        except RuntimeError as exc:
-            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-            return
-
-        self.respond_json(HTTPStatus.OK, payload)
+        stats_routes.handle_stats_summary_request(self, query)
 
     def handle_stats_log_request(self):
-        app = self.app
-        payload, parse_error = self.read_json_body()
-        if parse_error:
-            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
-            return
-
-        try:
-            date_value = payload.get("date")
-            speaking_seconds = app.coerce_non_negative_int(payload.get("speaking_seconds"), "speaking_seconds")
-            session_increment = app.coerce_non_negative_int(payload.get("session_increment", 0), "session_increment")
-            bucket = app.merge_stats_log(
-                date_value,
-                speaking_seconds=speaking_seconds,
-                session_increment=session_increment,
-            )
-        except RuntimeError as exc:
-            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-            return
-
-        self.respond_json(HTTPStatus.OK, {"ok": True, "bucket": bucket})
+        stats_routes.handle_stats_log_request(self)
 
     def handle_voice_previews_request(self):
         system_routes.handle_voice_previews_request(self)
