@@ -1,0 +1,90 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import server
+from sprechly import library
+
+
+class LibraryModuleTests(unittest.TestCase):
+    def test_builds_library_paths_from_injected_root(self):
+        root = Path("/tmp/sprechly-library-test")
+
+        self.assertEqual(library.saved_item_dir("demo", library_dir=root), root / "demo")
+        self.assertEqual(library.saved_item_path("demo", library_dir=root), root / "demo" / "item.json")
+        self.assertEqual(library.saved_item_audio_dir("demo", library_dir=root), root / "demo" / "audio")
+        self.assertEqual(
+            library.saved_item_audio_path("demo", "001.mp3", library_dir=root),
+            root / "demo" / "audio" / "001.mp3",
+        )
+
+    def test_builds_audio_filename_and_url(self):
+        self.assertEqual(library.saved_item_audio_filename(7), "007.mp3")
+        self.assertEqual(library.saved_item_audio_filename(7, speech_format="wav"), "007.wav")
+        self.assertEqual(
+            library.saved_item_audio_url("morgen üben", "001 demo.mp3"),
+            "/library/morgen%20%C3%BCben/audio/001%20demo.mp3",
+        )
+
+    def test_audio_storage_path_from_url_uses_injected_root(self):
+        root = Path("/tmp/sprechly-library-test")
+
+        self.assertEqual(
+            library.audio_storage_path_from_url("/library/demo/audio/001.mp3", library_dir=root),
+            root / "demo" / "audio" / "001.mp3",
+        )
+        self.assertIsNone(library.audio_storage_path_from_url("/assets/voice-previews/alloy.mp3", library_dir=root))
+
+    def test_server_library_dir_patch_point_still_controls_wrappers(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                self.assertEqual(server.saved_item_dir("demo"), library_dir / "demo")
+                self.assertEqual(server.saved_item_audio_path("demo", "001.mp3"), library_dir / "demo" / "audio" / "001.mp3")
+                self.assertEqual(
+                    server.audio_storage_path_from_url("/library/demo/audio/001.mp3"),
+                    library_dir / "demo" / "audio" / "001.mp3",
+                )
+
+    def test_normalizes_and_deduplicates_tags(self):
+        self.assertEqual(
+            library.normalize_library_tags(" News, Grammar\nnews "),
+            ["News", "Grammar"],
+        )
+        self.assertEqual(library.library_tag_key("  German News! "), "germannews")
+
+    def test_builds_and_applies_tag_catalog(self):
+        catalog = library.build_library_tag_catalog(
+            [
+                {"tags": ["Perfekt", "News"]},
+                {"tags": ["perfekt", "Story"]},
+            ]
+        )
+
+        self.assertEqual(catalog, {"perfekt": "Perfekt", "news": "News", "story": "Story"})
+        self.assertEqual(
+            library.canonicalize_library_tags(["perfekt", "story", "New Tag"], catalog=catalog),
+            ["Perfekt", "Story", "New Tag"],
+        )
+
+    def test_merges_legacy_library_tags(self):
+        self.assertEqual(
+            library.merge_library_tags(
+                tags=["Saved"],
+                topics="saved, Practice",
+                format_key="conversation",
+            ),
+            ["Saved", "saved, Practice", "Conversation"],
+        )
+        self.assertEqual(library.legacy_library_tag(format_label="Other", legacy_type="news"), "News")
+
+    def test_server_keeps_tag_helper_compatibility_wrappers(self):
+        self.assertIs(server.LIBRARY_FORMAT_LABELS, library.LIBRARY_FORMAT_LABELS)
+        self.assertEqual(server.normalize_library_tags("News, news"), ["News"])
+        self.assertEqual(server.merge_library_tags(format_key="story"), ["Story"])
+
+
+if __name__ == "__main__":
+    unittest.main()

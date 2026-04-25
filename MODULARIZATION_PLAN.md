@@ -4,17 +4,17 @@ This document is the handoff file for multi-session modularization work. Every s
 
 ## Current Status
 
-- Overall status: Phase 1 complete; awaiting user review before Phase 2.
+- Overall status: Phase 2 in progress; safe library path/audio and tag-helper extractions complete.
 - Last updated: 2026-04-25.
-- Current phase: Phase 1 complete - review checkpoint.
+- Current phase: Phase 2 - backend storage and domain services.
 - Active branch/worktree note: the repo had an unrelated untracked `.codex` entry when this plan was created. Do not remove or rewrite user changes.
-- Last completed step: migrated the remaining pure stats helper tests to direct `sprechly.stats` imports while keeping explicit `server.py` compatibility coverage.
-- Current session intended step: none; Phase 1 is complete and ready for user review.
-- Next recommended step: user reviews Phase 1 changes. Do not begin Phase 2 storage/domain extraction until the user explicitly approves moving on.
+- Last completed step: extracted pure library tag normalization/catalog helpers into `sprechly.library`, while keeping storage-backed `server.library_tag_catalog()` in `server.py`.
+- Current session intended step: none; ready for the next session.
+- Next recommended step: continue Phase 2 with the next small library-domain slice, preferably saved-item normalization dependencies, keeping storage path patch points explicit.
 - Required baseline test command: `python3 -m unittest discover -s tests`.
-- Last known focused test result: `python3 -m unittest tests.test_stats_streaks` passed on 2026-04-25; 4 tests ran.
-- Last known full test result: `python3 -m unittest discover -s tests` passed on 2026-04-25; 36 tests ran in 0.077s.
-- Last server startup smoke result: `env PORT=8025 python3 server.py` started successfully on 2026-04-25 at Phase 1 closeout; `GET /api/status` returned 200. The server was stopped with Ctrl-C after the smoke check.
+- Last known focused test result: `python3 -m unittest tests.test_library_module` passed on 2026-04-25; 8 tests ran.
+- Last known full test result: `python3 -m unittest discover -s tests` passed on 2026-04-25; 44 tests ran in 0.064s.
+- Last server startup smoke result: `env PORT=8025 python3 server.py` started successfully on 2026-04-25 after the tag-helper extraction; `GET /api/status` returned 200. The server was stopped with Ctrl-C after the smoke check.
 
 ## Session Protocol
 
@@ -243,6 +243,8 @@ Goal: move persistence-heavy domains into modules with explicit dependencies.
 Recommended order:
 
 - [ ] Extract library storage and saved item normalization into `sprechly/library.py`.
+  - [x] Extract library path/audio URL helpers with injectable path roots and server wrappers preserving `server.LIBRARY_DIR` patch behavior.
+  - [x] Extract pure library tag normalization/catalog helpers, keeping storage-backed `library_tag_catalog()` in `server.py`.
 - [ ] Extract vocab/SRS storage into `sprechly/vocab.py`.
 - [ ] Extract TTS and voice preview helpers into `sprechly/tts.py`.
 - [ ] Extract OpenAI request helpers into `sprechly/openai_client.py`.
@@ -583,3 +585,8 @@ Use this pattern for CSS:
 - 2026-04-25: Created `sprechly/config.py` for root paths, directory setup, API/model constants, voice constants, and batch sizes. `server.py` imports those values and calls `ensure_data_directories()` on import, preserving current startup behavior and server-level patch points.
 - 2026-04-25: Added `tests/test_config.py` covering config re-exports and `server.LIBRARY_DIR` / `server.VOCAB_DECK_CARDS_DIR` patch points. Ran `python3 -m unittest tests.test_config`; 3 tests passed. Ran `python3 -m unittest discover -s tests`; 35 tests passed in 0.061s. Post-extraction `env PORT=8025 python3 server.py` started and `GET /api/status` returned 200; server was stopped with Ctrl-C.
 - 2026-04-25: Closed out Phase 1 by migrating `tests/test_stats_streaks.py` to call `sprechly.stats.streak_lengths` directly and adding explicit `server.streak_lengths` compatibility coverage. Ran `python3 -m unittest tests.test_stats_streaks`; 4 tests passed. Ran `python3 -m unittest discover -s tests`; 36 tests passed in 0.077s. Final Phase 1 `env PORT=8025 python3 server.py` smoke passed with `GET /api/status` returning 200; server was stopped with Ctrl-C. Phase 2 is blocked pending user review.
+- 2026-04-25: User approved continuing past the Phase 1 review checkpoint. Started Phase 2 with a narrow library helper extraction.
+- 2026-04-25: Created `sprechly/library.py` and extracted library path/audio helpers: saved item paths, audio filenames, audio URLs, existence checks, and audio URL-to-storage-path resolution. `server.py` keeps wrappers that pass `server.LIBRARY_DIR` and `server.SPEECH_FORMAT` so existing patch points remain stable.
+- 2026-04-25: Added `tests/test_library_module.py` covering direct library helper behavior and server wrapper patch points. Ran `python3 -m unittest tests.test_library_module`; 4 tests passed. Ran `python3 -m unittest tests.test_library_speech`; 3 tests passed. Ran `python3 -m unittest discover -s tests`; 40 tests passed in 0.071s. Post-extraction `env PORT=8025 python3 server.py` started and `GET /api/status` returned 200; server was stopped with Ctrl-C.
+- 2026-04-25: Extracted pure library tag helpers into `sprechly/library.py`: tag keys, tag normalization, tag catalog building, canonicalization, legacy format tag migration, and tag merging. `server.py` keeps wrappers for compatibility and keeps the storage-backed `library_tag_catalog()` function.
+- 2026-04-25: Expanded `tests/test_library_module.py` for tag helper behavior and server compatibility wrappers. Ran `python3 -m unittest tests.test_library_module`; 8 tests passed. Ran `python3 -m unittest discover -s tests`; 44 tests passed in 0.064s. Post-extraction `env PORT=8025 python3 server.py` started and `GET /api/status` returned 200; server was stopped with Ctrl-C.

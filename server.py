@@ -13,9 +13,10 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qs, quote, unquote, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 from urllib.request import Request, urlopen
 
+from sprechly import library as library_service
 from sprechly.config import (
     APP_DATA_DIR,
     CACHE_DIR,
@@ -86,7 +87,6 @@ STATS_LOCK = Lock()
 VOCAB_DECK_LOCK = Lock()
 
 JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
-LIBRARY_TAG_KEY_RE = re.compile(r"[_\W]+", re.UNICODE)
 VOCAB_CARD_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{7,127}$")
 VOCAB_DECK_VERSION = 1
 VOCAB_REVIEW_RATINGS = {"again", "hard", "good", "easy"}
@@ -149,30 +149,31 @@ def preview_line_items_from_text(text, conversation_enabled=False, line_texts=No
 
 
 def saved_item_dir(slug):
-    return LIBRARY_DIR / slug
+    return library_service.saved_item_dir(slug, library_dir=LIBRARY_DIR)
 
 
 def saved_item_path(slug):
-    return saved_item_dir(slug) / "item.json"
+    return library_service.saved_item_path(slug, library_dir=LIBRARY_DIR)
+
 
 def saved_item_audio_dir(slug):
-    return saved_item_dir(slug) / "audio"
+    return library_service.saved_item_audio_dir(slug, library_dir=LIBRARY_DIR)
 
 
 def saved_item_audio_filename(index):
-    return f"{index:03d}.{SPEECH_FORMAT}"
+    return library_service.saved_item_audio_filename(index, speech_format=SPEECH_FORMAT)
 
 
 def saved_item_audio_path(slug, filename):
-    return saved_item_audio_dir(slug) / filename
+    return library_service.saved_item_audio_path(slug, filename, library_dir=LIBRARY_DIR)
 
 
 def saved_item_audio_url(slug, filename):
-    return f"/library/{quote(slug)}/audio/{quote(filename)}"
+    return library_service.saved_item_audio_url(slug, filename)
 
 
 def saved_item_exists(slug):
-    return saved_item_dir(slug).exists()
+    return library_service.saved_item_exists(slug, library_dir=LIBRARY_DIR)
 
 
 def speech_request_payload(text, voice=None, instructions=None):
@@ -217,43 +218,15 @@ def validated_saved_delete_slug(slug):
     return candidate
 
 
-LIBRARY_FORMAT_LABELS = {
-    "conversation": "Conversation",
-    "podcast": "Podcast",
-    "grammar": "Grammar",
-    "news": "News",
-    "story": "Story",
-    "interview": "Interview",
-}
+LIBRARY_FORMAT_LABELS = library_service.LIBRARY_FORMAT_LABELS
 
 
 def library_tag_key(tag):
-    candidate = clean_text(tag).casefold()
-    if not candidate:
-        return ""
-    return LIBRARY_TAG_KEY_RE.sub("", candidate)
+    return library_service.library_tag_key(tag)
 
 
 def normalize_library_tags(value):
-    if isinstance(value, list):
-        raw_items = value
-    elif isinstance(value, str):
-        raw_items = re.split(r"[,\n]", value)
-    else:
-        raw_items = []
-
-    topics = []
-    seen = set()
-    for item in raw_items:
-        tag = clean_text(item)
-        if not tag:
-            continue
-        key = library_tag_key(tag)
-        if not key or key in seen:
-            continue
-        seen.add(key)
-        topics.append(tag)
-    return topics
+    return library_service.normalize_library_tags(value)
 
 
 def load_saved_library_entries():
@@ -272,13 +245,7 @@ def load_saved_library_entries():
 
 
 def build_library_tag_catalog(items):
-    catalog = {}
-    for item in items:
-        for tag in normalize_library_tags(item.get("tags")):
-            key = library_tag_key(tag)
-            if key and key not in catalog:
-                catalog[key] = tag
-    return catalog
+    return library_service.build_library_tag_catalog(items)
 
 
 def library_tag_catalog():
@@ -286,17 +253,8 @@ def library_tag_catalog():
 
 
 def canonicalize_library_tags(value, catalog=None):
-    raw_tags = normalize_library_tags(value)
     catalog_map = dict(catalog) if catalog is not None else library_tag_catalog()
-    tags = []
-    seen = set()
-    for tag in raw_tags:
-        key = library_tag_key(tag)
-        if not key or key in seen:
-            continue
-        seen.add(key)
-        tags.append(catalog_map.get(key) or tag)
-    return tags
+    return library_service.canonicalize_library_tags(value, catalog=catalog_map)
 
 
 def coerce_non_negative_int_default(value, default=0):
@@ -321,37 +279,21 @@ def coerce_bool_default(value, default=False):
 
 
 def legacy_library_tag(format_label="", format_key="", legacy_type=""):
-    explicit = clean_text(format_label)
-    if explicit and explicit.casefold() not in {"other", "uncategorized"}:
-        return explicit
-
-    legacy_value = clean_text(format_key) or clean_text(legacy_type)
-    lowered = legacy_value.lower()
-    if not legacy_value or lowered in {"other", "uncategorized"}:
-        return ""
-    if lowered in LIBRARY_FORMAT_LABELS:
-        return LIBRARY_FORMAT_LABELS[lowered]
-    return legacy_value
-
-
-def merge_library_tags(tags=None, topics=None, format_label="", format_key="", legacy_type=""):
-    merged = []
-    if isinstance(tags, list):
-        merged.extend(tags)
-    elif isinstance(tags, str):
-        merged.append(tags)
-    if isinstance(topics, list):
-        merged.extend(topics)
-    elif isinstance(topics, str):
-        merged.append(topics)
-    migrated_format_tag = legacy_library_tag(
+    return library_service.legacy_library_tag(
         format_label=format_label,
         format_key=format_key,
         legacy_type=legacy_type,
     )
-    if migrated_format_tag:
-        merged.append(migrated_format_tag)
-    return normalize_library_tags(merged)
+
+
+def merge_library_tags(tags=None, topics=None, format_label="", format_key="", legacy_type=""):
+    return library_service.merge_library_tags(
+        tags=tags,
+        topics=topics,
+        format_label=format_label,
+        format_key=format_key,
+        legacy_type=legacy_type,
+    )
 
 
 def normalize_secondary_voice_name(secondary_voice, primary_voice=None):
@@ -521,20 +463,7 @@ def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
 
 
 def audio_storage_path_from_url(audio_url):
-    parsed = urlparse(clean_text(audio_url))
-    parsed_path = unquote(parsed.path or "")
-    if not parsed_path:
-        return None
-
-    segments = [segment for segment in parsed_path.split("/") if segment]
-    if len(segments) == 4 and segments[0] == "library" and segments[2] == "audio":
-        slug = clean_text(segments[1])
-        filename = segments[3]
-        if not slug or slug in {".", ".."} or not filename:
-            return None
-        return saved_item_audio_path(slug, filename)
-
-    return None
+    return library_service.audio_storage_path_from_url(audio_url, library_dir=LIBRARY_DIR)
 
 
 def localize_saved_item_lines(slug, lines, default_voice=None, instructions=None):
