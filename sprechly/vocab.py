@@ -1,0 +1,881 @@
+import csv
+import io
+import json
+import os
+import re
+import tempfile
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from sprechly.config import VOCAB_DECK_CARDS_DIR
+from sprechly.text_processing import clean_multiline_text, clean_text
+
+
+VOCAB_CARD_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{7,127}$")
+VOCAB_DECK_VERSION = 1
+VOCAB_REVIEW_RATINGS = {"again", "hard", "good", "easy"}
+VOCAB_BROWSE_BUCKETS = {"all", "due", "new", "learning", "review"}
+VOCAB_SRS_STATES = {"new", "learning", "review", "relearning"}
+VOCAB_LEARNING_STEP_MINUTES = [1, 10]
+VOCAB_MARKDOWN_LEMMA_RE = re.compile(
+    r"^\s*(?:[-*]\s*)?(?:\*\*)?\s*(?:dictionary form|lemma|base form|infinitive)"
+    r"\s*(?:\*\*)?\s*[:：]\s*(.+?)\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _clean_response_copy(text):
+    return str(text or "").strip()
+
+
+def utc_now():
+    return datetime.now(timezone.utc)
+
+
+def utc_now_iso():
+    return utc_now().isoformat()
+
+
+def normalize_vocab_lemma(value):
+    cleaned = clean_text(value)
+    if not cleaned:
+        return ""
+
+    cleaned = re.sub(r"\([^)]*\)|\[[^\]]*\]", "", cleaned)
+    cleaned = re.split(r"\s+[–—-]\s+|[;,|/]", cleaned, maxsplit=1)[0]
+    cleaned = cleaned.strip("`*_\"' .,;:()[]")
+    return clean_text(cleaned)
+
+
+def lemma_from_meaning_markdown(markdown):
+    match = VOCAB_MARKDOWN_LEMMA_RE.search(clean_multiline_text(markdown))
+    if not match:
+        return ""
+    return normalize_vocab_lemma(match.group(1))
+
+
+def default_vocab_srs_state(created_at, now_iso_fn=None):
+    return {
+        "status": "new",
+        "due_at": _clean_response_copy(created_at) or (now_iso_fn or utc_now_iso)(),
+        "interval_days": 0,
+        "ease": 2.5,
+        "step_index": 0,
+        "review_count": 0,
+        "lapse_count": 0,
+        "last_reviewed_at": "",
+        "last_rating": "",
+    }
+
+
+def vocab_card_id_is_valid(value):
+    candidate = clean_text(value).lower()
+    return bool(candidate) and bool(VOCAB_CARD_ID_RE.fullmatch(candidate))
+
+
+def new_vocab_card_id():
+    return uuid.uuid4().hex
+
+
+def normalize_vocab_card_id(value, fallback=""):
+    candidate = clean_text(value).lower()
+    if candidate and VOCAB_CARD_ID_RE.fullmatch(candidate):
+        return candidate
+
+    fallback_candidate = clean_text(fallback).lower()
+    if fallback_candidate and VOCAB_CARD_ID_RE.fullmatch(fallback_candidate):
+        return fallback_candidate
+
+    return new_vocab_card_id()
+
+
+def normalize_vocab_deck_key(word):
+    normalized = clean_text(word)
+    if not normalized:
+        raise RuntimeError("Vocabulary word is required.")
+    return normalized
+
+
+def normalize_vocab_context_items(items, allow_empty=False, now_iso_fn=None):
+    if not isinstance(items, list):
+        if allow_empty:
+            return []
+        raise RuntimeError("Vocabulary contexts payload was invalid.")
+
+    contexts = []
+    seen = set()
+    now_iso = now_iso_fn or utc_now_iso
+
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+
+        context = clean_text(item.get("context"))
+        source_title = clean_text(item.get("source_title"))
+        meaning_markdown = clean_multiline_text(item.get("meaning_markdown"))
+        surface_word = clean_text(item.get("surface_word"))
+        saved_at = _clean_response_copy(item.get("saved_at")) or now_iso()
+        if not context:
+            continue
+
+        dedupe_key = f"{context}\n{source_title}".casefold()
+        if dedupe_key in seen:
+            continue
+        seen.add(dedupe_key)
+        contexts.append(
+            {
+                "context": context,
+                "source_title": source_title,
+                "meaning_markdown": meaning_markdown,
+                "surface_word": surface_word,
+                "saved_at": saved_at,
+            }
+        )
+        if len(contexts) >= 24:
+            break
+
+    if contexts:
+        return contexts
+    if allow_empty:
+        return []
+    raise RuntimeError("Vocabulary contexts payload was invalid.")
+
+
+def normalize_vocab_review_history(items, allow_empty=False, now_iso_fn=None):
+    if not isinstance(items, list):
+        if allow_empty:
+            return []
+        raise RuntimeError("Vocabulary review history payload was invalid.")
+
+    history = []
+    now_iso = now_iso_fn or utc_now_iso
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        rating = clean_text(item.get("rating")).lower()
+        if rating and rating not in VOCAB_REVIEW_RATINGS:
+            continue
+        history.append(
+            {
+                "reviewed_at": _clean_response_copy(item.get("reviewed_at")) or now_iso(),
+                "rating": rating,
+                "from_status": clean_text(item.get("from_status")).lower(),
+                "to_status": clean_text(item.get("to_status")).lower(),
+                "due_at": _clean_response_copy(item.get("due_at")),
+                "interval_days": float(item.get("interval_days") or 0),
+            }
+        )
+        if len(history) >= 60:
+            break
+
+    if history:
+        return history
+    if allow_empty:
+        return []
+    raise RuntimeError("Vocabulary review history payload was invalid.")
+
+
+def normalize_vocab_srs_state(value, created_at, now_iso_fn=None):
+    defaults = default_vocab_srs_state(created_at, now_iso_fn=now_iso_fn)
+    if not isinstance(value, dict):
+        return defaults
+
+    status = clean_text(value.get("status")).lower() or defaults["status"]
+    if status not in VOCAB_SRS_STATES:
+        status = defaults["status"]
+
+    try:
+        interval_days = float(value.get("interval_days") or 0)
+    except (TypeError, ValueError):
+        interval_days = 0
+
+    try:
+        ease = float(value.get("ease") or defaults["ease"])
+    except (TypeError, ValueError):
+        ease = defaults["ease"]
+
+    try:
+        step_index = int(value.get("step_index") or 0)
+    except (TypeError, ValueError):
+        step_index = 0
+
+    try:
+        review_count = int(value.get("review_count") or 0)
+    except (TypeError, ValueError):
+        review_count = 0
+
+    try:
+        lapse_count = int(value.get("lapse_count") or 0)
+    except (TypeError, ValueError):
+        lapse_count = 0
+
+    rating = clean_text(value.get("last_rating")).lower()
+    if rating and rating not in VOCAB_REVIEW_RATINGS:
+        rating = ""
+
+    return {
+        "status": status,
+        "due_at": _clean_response_copy(value.get("due_at")) or defaults["due_at"],
+        "interval_days": max(0, round(interval_days, 2)),
+        "ease": min(3.0, max(1.3, round(ease, 2))),
+        "step_index": max(0, step_index),
+        "review_count": max(0, review_count),
+        "lapse_count": max(0, lapse_count),
+        "last_reviewed_at": _clean_response_copy(value.get("last_reviewed_at")),
+        "last_rating": rating,
+    }
+
+
+def default_vocab_card(word, surface_word, card_id="", now_iso_fn=None):
+    now = (now_iso_fn or utc_now_iso)()
+    normalized_word = clean_text(word)
+    display_word = clean_text(surface_word) or normalized_word
+    return {
+        "id": normalize_vocab_card_id(card_id),
+        "key": normalize_vocab_deck_key(normalized_word or display_word),
+        "word": normalized_word or display_word,
+        "surface_word": display_word or normalized_word,
+        "contexts": [],
+        "saved_count": 0,
+        "created_at": now,
+        "updated_at": now,
+        "srs": default_vocab_srs_state(now, now_iso_fn=now_iso_fn),
+        "review_history": [],
+    }
+
+
+def merge_vocab_context_item(existing_context, incoming_context, now_iso_fn=None):
+    existing = existing_context if isinstance(existing_context, dict) else {}
+    incoming = incoming_context if isinstance(incoming_context, dict) else {}
+
+    existing_saved_at = _clean_response_copy(existing.get("saved_at"))
+    incoming_saved_at = _clean_response_copy(incoming.get("saved_at"))
+    latest_saved_at = existing_saved_at or incoming_saved_at or (now_iso_fn or utc_now_iso)()
+    if incoming_saved_at and incoming_saved_at > latest_saved_at:
+        latest_saved_at = incoming_saved_at
+
+    return {
+        "context": clean_text(existing.get("context") or incoming.get("context")),
+        "source_title": clean_text(incoming.get("source_title") or existing.get("source_title")),
+        "meaning_markdown": clean_multiline_text(
+            incoming.get("meaning_markdown") or existing.get("meaning_markdown")
+        ),
+        "surface_word": clean_text(incoming.get("surface_word") or existing.get("surface_word")),
+        "saved_at": latest_saved_at,
+    }
+
+
+def normalize_vocab_card(value, fallback_id="", now_iso_fn=None):
+    if not isinstance(value, dict):
+        raise RuntimeError("Vocabulary card payload was invalid.")
+
+    normalized_word = clean_text(value.get("word"))
+    stored_key = clean_text(value.get("key"))
+    surface_word = clean_text(value.get("surface_word") or normalized_word or stored_key)
+    identity_word = normalized_word or stored_key or surface_word
+    card = default_vocab_card(identity_word, surface_word, card_id=fallback_id, now_iso_fn=now_iso_fn)
+
+    card["id"] = normalize_vocab_card_id(value.get("id"), fallback=card["id"])
+    card["key"] = normalize_vocab_deck_key(card["word"] or identity_word)
+    card["word"] = normalized_word or card["word"]
+    card["surface_word"] = surface_word or card["surface_word"]
+    card["contexts"] = normalize_vocab_context_items(value.get("contexts"), allow_empty=True, now_iso_fn=now_iso_fn)
+    card["created_at"] = _clean_response_copy(value.get("created_at")) or card["created_at"]
+    card["updated_at"] = _clean_response_copy(value.get("updated_at")) or card["created_at"]
+    card["srs"] = normalize_vocab_srs_state(value.get("srs"), card["created_at"], now_iso_fn=now_iso_fn)
+    card["review_history"] = normalize_vocab_review_history(
+        value.get("review_history"),
+        allow_empty=True,
+        now_iso_fn=now_iso_fn,
+    )
+
+    try:
+        saved_count = int(value.get("saved_count") or len(card["contexts"]) or 0)
+    except (TypeError, ValueError):
+        saved_count = len(card["contexts"])
+    card["saved_count"] = max(saved_count, len(card["contexts"]))
+
+    return card
+
+
+def default_vocab_deck_store(now_iso_fn=None):
+    now = (now_iso_fn or utc_now_iso)()
+    return {
+        "version": VOCAB_DECK_VERSION,
+        "created_at": now,
+        "updated_at": now,
+        "cards": {},
+    }
+
+
+def vocab_deck_card_filename(card_id):
+    return f"{normalize_vocab_card_id(card_id)}.json"
+
+
+def vocab_deck_card_path(card_id, cards_dir=VOCAB_DECK_CARDS_DIR):
+    return cards_dir / vocab_deck_card_filename(card_id)
+
+
+def iter_vocab_deck_card_paths(cards_dir=VOCAB_DECK_CARDS_DIR):
+    return sorted(cards_dir.glob("*.json"))
+
+
+def read_vocab_deck_card_payload(path):
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"Saved vocabulary card file is invalid: {path.name}") from exc
+
+    if not isinstance(payload, dict):
+        raise RuntimeError(f"Saved vocabulary card file is invalid: {path.name}")
+    return payload
+
+
+def load_vocab_deck_card_from_path(path, now_iso_fn=None):
+    try:
+        payload = read_vocab_deck_card_payload(path)
+        return normalize_vocab_card(payload, fallback_id=path.stem, now_iso_fn=now_iso_fn)
+    except RuntimeError as exc:
+        if str(exc).startswith("Saved vocabulary card file is invalid:"):
+            raise
+        raise RuntimeError(f"Saved vocabulary card file is invalid: {path.name}") from exc
+
+
+def save_vocab_deck_card(card, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None):
+    normalized = normalize_vocab_card(card, now_iso_fn=now_iso_fn)
+    cards_dir.mkdir(parents=True, exist_ok=True)
+    path = vocab_deck_card_path(normalized["id"], cards_dir=cards_dir)
+    body = json.dumps(normalized, ensure_ascii=False, indent=2)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w",
+            encoding="utf-8",
+            dir=cards_dir,
+            prefix=f"{path.stem}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            handle.write(body)
+            handle.flush()
+            os.fsync(handle.fileno())
+            temp_path = Path(handle.name)
+        os.replace(temp_path, path)
+    finally:
+        if temp_path and temp_path.exists():
+            temp_path.unlink()
+    return normalized
+
+
+def load_vocab_deck_store(cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None):
+    cards = {}
+
+    for path in iter_vocab_deck_card_paths(cards_dir=cards_dir):
+        payload = read_vocab_deck_card_payload(path)
+        try:
+            card = normalize_vocab_card(payload, fallback_id=path.stem, now_iso_fn=now_iso_fn)
+        except RuntimeError as exc:
+            raise RuntimeError(f"Saved vocabulary card file is invalid: {path.name}") from exc
+
+        if not vocab_card_id_is_valid(payload.get("id")):
+            save_vocab_deck_card(card, cards_dir=cards_dir, now_iso_fn=now_iso_fn)
+
+        key = card["key"]
+        previous = cards.get(key)
+        if previous:
+            previous_updated_at = parse_iso_datetime(
+                previous.get("updated_at"),
+                fallback=parse_iso_datetime(previous.get("created_at"), fallback=utc_now()),
+            ) or utc_now()
+            next_updated_at = parse_iso_datetime(
+                card.get("updated_at"),
+                fallback=parse_iso_datetime(card.get("created_at"), fallback=utc_now()),
+            ) or utc_now()
+            if previous_updated_at >= next_updated_at:
+                continue
+
+        cards[key] = card
+
+    created_at = (now_iso_fn or utc_now_iso)()
+    updated_at = created_at
+    if cards:
+        created_card = min(
+            cards.values(),
+            key=lambda card: parse_iso_datetime(
+                card.get("created_at"),
+                fallback=parse_iso_datetime(card.get("updated_at"), fallback=utc_now()),
+            ) or utc_now(),
+        )
+        updated_card = max(
+            cards.values(),
+            key=lambda card: parse_iso_datetime(
+                card.get("updated_at"),
+                fallback=parse_iso_datetime(card.get("created_at"), fallback=utc_now()),
+            ) or utc_now(),
+        )
+        created_at = _clean_response_copy(created_card.get("created_at")) or created_at
+        updated_at = (
+            _clean_response_copy(updated_card.get("updated_at"))
+            or _clean_response_copy(updated_card.get("created_at"))
+            or updated_at
+        )
+
+    return {
+        "version": VOCAB_DECK_VERSION,
+        "created_at": created_at,
+        "updated_at": updated_at,
+        "cards": cards,
+    }
+
+
+def parse_iso_datetime(value, fallback=None):
+    candidate = _clean_response_copy(value)
+    if not candidate:
+        return fallback
+
+    try:
+        parsed = datetime.fromisoformat(candidate)
+    except ValueError:
+        return fallback
+
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def vocab_card_due_at(card, utc_now_fn=None):
+    now = utc_now_fn or utc_now
+    fallback = parse_iso_datetime(card.get("created_at"), fallback=now())
+    return parse_iso_datetime(card.get("srs", {}).get("due_at"), fallback=fallback) or fallback
+
+
+def vocab_card_bucket(card):
+    status = card.get("srs", {}).get("status")
+    if status == "new":
+        return "new"
+    if status in {"learning", "relearning"}:
+        return "learning"
+    return "review"
+
+
+def vocab_card_is_due(card, now=None, utc_now_fn=None):
+    current_time = now or (utc_now_fn or utc_now)()
+    return vocab_card_due_at(card, utc_now_fn=utc_now_fn) <= current_time
+
+
+def merge_vocab_contexts(existing_contexts, incoming_context, now_iso_fn=None):
+    contexts = normalize_vocab_context_items(existing_contexts, allow_empty=True, now_iso_fn=now_iso_fn)
+    incoming_items = [incoming_context] if incoming_context else []
+
+    merged = {}
+    for item in contexts + incoming_items:
+        if not isinstance(item, dict):
+            continue
+        context = clean_text(item.get("context"))
+        source_title = clean_text(item.get("source_title"))
+        if not context:
+            continue
+
+        key = f"{context}\n{source_title.casefold()}"
+        if key in merged:
+            merged[key] = merge_vocab_context_item(merged[key], item, now_iso_fn=now_iso_fn)
+        else:
+            merged[key] = merge_vocab_context_item({}, item, now_iso_fn=now_iso_fn)
+
+    return sorted(
+        normalize_vocab_context_items(list(merged.values()), allow_empty=True, now_iso_fn=now_iso_fn),
+        key=lambda item: (item.get("saved_at") or "", item.get("context") or ""),
+        reverse=True,
+    )
+
+
+def find_vocab_card_for_surface_context(cards, selected_word, surface_word, context, now_iso_fn=None):
+    normalized_selected_word = clean_text(selected_word).casefold()
+    normalized_surface_word = clean_text(surface_word).casefold()
+    normalized_context = clean_text(context)
+    if not normalized_context:
+        return None
+
+    surface_candidates = {
+        value
+        for value in (normalized_selected_word, normalized_surface_word)
+        if value
+    }
+    if not surface_candidates:
+        return None
+
+    for card in cards:
+        normalized_card = normalize_vocab_card(card, now_iso_fn=now_iso_fn)
+        if clean_text(normalized_card.get("word")).casefold() in surface_candidates:
+            return normalized_card
+        if clean_text(normalized_card.get("surface_word")).casefold() in surface_candidates:
+            for item in normalized_card.get("contexts") or []:
+                if clean_text(item.get("context")) == normalized_context:
+                    return normalized_card
+        for item in normalized_card.get("contexts") or []:
+            context_surface = clean_text(item.get("surface_word")).casefold()
+            if (
+                clean_text(item.get("context")) == normalized_context
+                and context_surface in surface_candidates
+            ):
+                return normalized_card
+
+    return None
+
+
+def serialize_vocab_card(card, utc_now_fn=None):
+    normalized = normalize_vocab_card(card, now_iso_fn=None)
+    return {
+        "id": normalized["id"],
+        "key": normalized["key"],
+        "word": normalized["word"],
+        "surface_word": normalized["surface_word"],
+        "contexts": [
+            {
+                "context": context.get("context", ""),
+                "source_title": context.get("source_title", ""),
+                "meaning_markdown": context.get("meaning_markdown", ""),
+                "surface_word": context.get("surface_word", ""),
+                "saved_at": context.get("saved_at", ""),
+            }
+            for context in normalized["contexts"]
+        ],
+        "saved_count": normalized["saved_count"],
+        "created_at": normalized["created_at"],
+        "updated_at": normalized["updated_at"],
+        "bucket": vocab_card_bucket(normalized),
+        "is_due": vocab_card_is_due(normalized, utc_now_fn=utc_now_fn),
+        "srs": normalized["srs"],
+    }
+
+
+def vocab_card_sort_key(card, utc_now_fn=None):
+    return (
+        0 if vocab_card_is_due(card, utc_now_fn=utc_now_fn) else 1,
+        vocab_card_bucket(card),
+        vocab_card_due_at(card, utc_now_fn=utc_now_fn).isoformat(),
+        card.get("word", "").casefold(),
+    )
+
+
+def build_vocab_deck_summary(cards, utc_now_fn=None):
+    now = (utc_now_fn or utc_now)()
+    summary = {
+        "total": 0,
+        "due": 0,
+        "new": 0,
+        "learning": 0,
+        "review": 0,
+    }
+
+    for card in cards:
+        summary["total"] += 1
+        bucket = vocab_card_bucket(card)
+        if bucket in summary:
+            summary[bucket] += 1
+        if vocab_card_is_due(card, now=now, utc_now_fn=utc_now_fn):
+            summary["due"] += 1
+
+    return summary
+
+
+def vocab_card_matches_query(card, query):
+    normalized_query = clean_text(query).casefold()
+    if not normalized_query:
+        return True
+
+    haystack = [
+        card.get("word"),
+        card.get("surface_word"),
+    ]
+    for context in card.get("contexts") or []:
+        haystack.append(context.get("context"))
+        haystack.append(context.get("source_title"))
+        haystack.append(context.get("meaning_markdown"))
+
+    return normalized_query in " ".join(clean_text(value) for value in haystack).casefold()
+
+
+def vocab_card_in_bucket(card, bucket, now=None, utc_now_fn=None):
+    if bucket == "all":
+        return True
+    if bucket == "due":
+        return vocab_card_is_due(card, now=now, utc_now_fn=utc_now_fn)
+    return vocab_card_bucket(card) == bucket
+
+
+def list_vocab_cards(query="", bucket="all", cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, utc_now_fn=None):
+    normalized_bucket = clean_text(bucket).lower() or "all"
+    if normalized_bucket not in VOCAB_BROWSE_BUCKETS:
+        raise RuntimeError("Vocabulary filter must be one of all, due, new, learning, or review.")
+
+    store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn)
+    cards = [normalize_vocab_card(card, now_iso_fn=now_iso_fn) for card in store["cards"].values()]
+    summary = build_vocab_deck_summary(cards, utc_now_fn=utc_now_fn)
+    now = (utc_now_fn or utc_now)()
+    visible_cards = [
+        serialize_vocab_card(card, utc_now_fn=utc_now_fn)
+        for card in sorted(cards, key=lambda item: vocab_card_sort_key(item, utc_now_fn=utc_now_fn))
+        if vocab_card_in_bucket(card, normalized_bucket, now=now, utc_now_fn=utc_now_fn)
+        and vocab_card_matches_query(card, query)
+    ]
+
+    return {
+        "summary": summary,
+        "cards": visible_cards,
+        "query": clean_text(query),
+        "bucket": normalized_bucket,
+        "updated_at": store.get("updated_at") or (now_iso_fn or utc_now_iso)(),
+    }
+
+
+def due_vocab_cards(limit=20, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, utc_now_fn=None):
+    try:
+        max_cards = max(1, min(int(limit), 100))
+    except (TypeError, ValueError):
+        max_cards = 20
+
+    store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn)
+    cards = [normalize_vocab_card(card, now_iso_fn=now_iso_fn) for card in store["cards"].values()]
+    due_cards = [
+        serialize_vocab_card(card, utc_now_fn=utc_now_fn)
+        for card in sorted(cards, key=lambda item: vocab_card_sort_key(item, utc_now_fn=utc_now_fn))
+        if vocab_card_is_due(card, utc_now_fn=utc_now_fn)
+    ][:max_cards]
+
+    return {
+        "summary": build_vocab_deck_summary(cards, utc_now_fn=utc_now_fn),
+        "cards": due_cards,
+        "limit": max_cards,
+        "updated_at": store.get("updated_at") or (now_iso_fn or utc_now_iso)(),
+    }
+
+
+def save_vocab_card(
+    word,
+    surface_word,
+    context,
+    source_title="",
+    meaning_markdown="",
+    cards_dir=VOCAB_DECK_CARDS_DIR,
+    now_iso_fn=None,
+    utc_now_fn=None,
+):
+    selected_word = clean_text(word)
+    normalized_surface_word = clean_text(surface_word) or selected_word
+    normalized_context = clean_text(context)
+    normalized_source_title = clean_text(source_title)
+    if not selected_word:
+        raise RuntimeError("Vocabulary word is required.")
+    if not normalized_context:
+        raise RuntimeError("Vocabulary context is required.")
+
+    normalized_meaning_markdown = clean_multiline_text(meaning_markdown)
+    explicit_lemma = lemma_from_meaning_markdown(normalized_meaning_markdown)
+    incoming_context = {
+        "context": normalized_context,
+        "source_title": normalized_source_title,
+        "meaning_markdown": normalized_meaning_markdown,
+        "surface_word": normalized_surface_word,
+        "saved_at": (now_iso_fn or utc_now_iso)(),
+    }
+
+    store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn)
+    matched_card = None
+    if explicit_lemma:
+        normalized_word = explicit_lemma
+    else:
+        matched_card = find_vocab_card_for_surface_context(
+            store["cards"].values(),
+            selected_word,
+            normalized_surface_word,
+            normalized_context,
+            now_iso_fn=now_iso_fn,
+        )
+        normalized_word = clean_text(matched_card.get("word")) if matched_card else selected_word
+    key = normalize_vocab_deck_key(normalized_word)
+    existing_card = store["cards"].get(key) or matched_card or default_vocab_card(
+        normalized_word,
+        normalized_surface_word,
+        now_iso_fn=now_iso_fn,
+    )
+    card = normalize_vocab_card(existing_card, now_iso_fn=now_iso_fn)
+    card["word"] = normalized_word
+    card["surface_word"] = card["surface_word"] or normalized_surface_word
+    card["contexts"] = merge_vocab_contexts(card["contexts"], incoming_context, now_iso_fn=now_iso_fn)
+    card["saved_count"] = max(int(card.get("saved_count") or 0) + 1, len(card["contexts"]))
+    card["updated_at"] = (now_iso_fn or utc_now_iso)()
+    saved_card = save_vocab_deck_card(card, cards_dir=cards_dir, now_iso_fn=now_iso_fn)
+    store["cards"][key] = saved_card
+
+    return {
+        "card": serialize_vocab_card(saved_card, utc_now_fn=utc_now_fn),
+        "summary": build_vocab_deck_summary(list(store["cards"].values()), utc_now_fn=utc_now_fn),
+    }
+
+
+def schedule_reviewed_vocab_card(card, rating, now_iso_fn=None, utc_now_fn=None):
+    normalized = normalize_vocab_card(card, now_iso_fn=now_iso_fn)
+    normalized_rating = clean_text(rating).lower()
+    if normalized_rating not in VOCAB_REVIEW_RATINGS:
+        raise RuntimeError("Vocabulary rating must be one of again, hard, good, or easy.")
+
+    now = (utc_now_fn or utc_now)()
+    now_iso = now.isoformat()
+    srs = normalize_vocab_srs_state(normalized.get("srs"), normalized["created_at"], now_iso_fn=now_iso_fn)
+    previous_status = srs["status"]
+    base_interval = max(1.0, float(srs.get("interval_days") or 1.0))
+    ease = min(3.0, max(1.3, float(srs.get("ease") or 2.5)))
+    step_index = max(0, int(srs.get("step_index") or 0))
+
+    next_status = previous_status
+    next_interval_days = 0
+    next_step_index = 0
+    next_due = now
+
+    if previous_status in {"new", "learning", "relearning"}:
+        learning_status = "relearning" if previous_status == "relearning" else "learning"
+
+        if normalized_rating == "again":
+            next_status = learning_status
+            next_step_index = 0
+            next_due = now + timedelta(minutes=VOCAB_LEARNING_STEP_MINUTES[0])
+        elif normalized_rating == "hard":
+            next_status = learning_status
+            next_step_index = min(step_index + 1, len(VOCAB_LEARNING_STEP_MINUTES) - 1)
+            next_due = now + timedelta(minutes=VOCAB_LEARNING_STEP_MINUTES[next_step_index])
+        elif normalized_rating == "good":
+            if step_index >= len(VOCAB_LEARNING_STEP_MINUTES) - 1:
+                next_status = "review"
+                next_interval_days = 1
+                next_due = now + timedelta(days=next_interval_days)
+            else:
+                next_status = learning_status
+                next_step_index = step_index + 1
+                next_due = now + timedelta(minutes=VOCAB_LEARNING_STEP_MINUTES[next_step_index])
+        else:
+            next_status = "review"
+            next_interval_days = 4
+            next_due = now + timedelta(days=next_interval_days)
+            ease = min(3.0, ease + 0.15)
+    else:
+        if normalized_rating == "again":
+            next_status = "relearning"
+            next_step_index = 0
+            next_interval_days = round(max(1.0, base_interval * 0.5), 2)
+            next_due = now + timedelta(minutes=VOCAB_LEARNING_STEP_MINUTES[0])
+            ease = max(1.3, ease - 0.2)
+        elif normalized_rating == "hard":
+            next_status = "review"
+            next_interval_days = round(max(1.0, base_interval * 1.2), 2)
+            next_due = now + timedelta(days=next_interval_days)
+            ease = max(1.3, ease - 0.05)
+        elif normalized_rating == "good":
+            next_status = "review"
+            next_interval_days = round(max(1.0, base_interval * ease), 2)
+            next_due = now + timedelta(days=next_interval_days)
+        else:
+            next_status = "review"
+            next_interval_days = round(max(1.0, base_interval * ease * 1.35), 2)
+            next_due = now + timedelta(days=next_interval_days)
+            ease = min(3.0, ease + 0.15)
+
+    if normalized_rating == "again" and previous_status == "review":
+        srs["lapse_count"] = int(srs.get("lapse_count") or 0) + 1
+
+    srs.update(
+        {
+            "status": next_status,
+            "due_at": next_due.isoformat(),
+            "interval_days": next_interval_days,
+            "ease": round(ease, 2),
+            "step_index": next_step_index,
+            "review_count": int(srs.get("review_count") or 0) + 1,
+            "last_reviewed_at": now_iso,
+            "last_rating": normalized_rating,
+            "lapse_count": int(srs.get("lapse_count") or 0),
+        }
+    )
+
+    normalized["srs"] = srs
+    normalized["updated_at"] = now_iso
+    history_entry = {
+        "reviewed_at": now_iso,
+        "rating": normalized_rating,
+        "from_status": previous_status,
+        "to_status": next_status,
+        "due_at": next_due.isoformat(),
+        "interval_days": next_interval_days,
+    }
+    normalized["review_history"] = [history_entry] + normalize_vocab_review_history(
+        normalized.get("review_history"),
+        allow_empty=True,
+        now_iso_fn=now_iso_fn,
+    )
+    normalized["review_history"] = normalized["review_history"][:60]
+    return normalized
+
+
+def submit_vocab_review(card_key, rating, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, utc_now_fn=None):
+    normalized_key = normalize_vocab_deck_key(card_key)
+    store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn)
+    card = store["cards"].get(normalized_key)
+    if not card:
+        raise RuntimeError("Vocabulary card not found.")
+    updated_card = schedule_reviewed_vocab_card(card, rating, now_iso_fn=now_iso_fn, utc_now_fn=utc_now_fn)
+    saved_card = save_vocab_deck_card(updated_card, cards_dir=cards_dir, now_iso_fn=now_iso_fn)
+    store["cards"][normalized_key] = saved_card
+
+    cards = [normalize_vocab_card(value, now_iso_fn=now_iso_fn) for value in store["cards"].values()]
+    return {
+        "card": serialize_vocab_card(saved_card, utc_now_fn=utc_now_fn),
+        "summary": build_vocab_deck_summary(cards, utc_now_fn=utc_now_fn),
+    }
+
+
+def export_vocab_cards_csv(cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None):
+    store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn)
+
+    cards = [
+        normalize_vocab_card(card, now_iso_fn=now_iso_fn)
+        for card in sorted(store["cards"].values(), key=lambda item: vocab_card_sort_key(item))
+    ]
+
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "german",
+            "display_word",
+            "meaning_markdown",
+            "source_contexts",
+            "source_titles",
+            "saved_count",
+            "created_at",
+            "updated_at",
+        ]
+    )
+
+    for card in cards:
+        contexts = normalize_vocab_context_items(card.get("contexts"), allow_empty=True, now_iso_fn=now_iso_fn)
+        writer.writerow(
+            [
+                card.get("word", ""),
+                card.get("surface_word", ""),
+                " || ".join(context.get("meaning_markdown", "") for context in contexts),
+                " || ".join(context.get("context", "") for context in contexts),
+                " | ".join(
+                    title
+                    for title in dict.fromkeys(
+                        context.get("source_title", "") for context in contexts if context.get("source_title")
+                    )
+                ),
+                int(card.get("saved_count") or len(contexts)),
+                card.get("created_at", ""),
+                card.get("updated_at", ""),
+            ]
+        )
+
+    filename = f"sprechly-vocab-{datetime.now().date().isoformat()}.csv"
+    return buffer.getvalue().encode("utf-8"), filename

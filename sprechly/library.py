@@ -213,6 +213,82 @@ def normalize_saved_item_scalar_metadata(
     }
 
 
+def normalize_saved_item(
+    payload,
+    slug_hint="",
+    tag_catalog=None,
+    now_iso_fn=None,
+    normalize_voice_name_fn=None,
+    normalize_secondary_voice_name_fn=None,
+    resolve_voice_instructions_fn=None,
+    normalize_line_speech_meanings_fn=None,
+):
+    raw = payload if isinstance(payload, dict) else {}
+    lines = raw.get("lines")
+    if not isinstance(lines, list):
+        lines = []
+    normalize_meanings = normalize_line_speech_meanings_fn or normalize_line_speech_meanings
+
+    metadata = normalize_saved_item_scalar_metadata(
+        raw,
+        slug_hint=slug_hint,
+        now_iso_fn=now_iso_fn,
+        normalize_voice_name_fn=normalize_voice_name_fn,
+        normalize_secondary_voice_name_fn=normalize_secondary_voice_name_fn,
+        resolve_voice_instructions_fn=resolve_voice_instructions_fn,
+    )
+    content = metadata["content"]
+    if not content and lines:
+        content = saved_item_content_fallback(
+            lines,
+            source_type=metadata["source_type"],
+            conversation_enabled=metadata["conversation_enabled"],
+        )
+
+    normalized_lines = normalize_saved_item_lines(
+        lines,
+        default_voice=metadata["voice"],
+        preserve_german_format=metadata["source_type"] == "speech",
+        normalize_voice_name_fn=normalize_voice_name_fn,
+        normalize_line_speech_meanings_fn=normalize_meanings,
+    )
+    has_audio = any(clean_text(line.get("audio_url")) for line in normalized_lines)
+
+    merged_tags = merge_library_tags(
+        tags=raw.get("tags"),
+        topics=raw.get("topics"),
+        format_label=raw.get("format_label"),
+        format_key=raw.get("format_key"),
+        legacy_type=raw.get("type"),
+    )
+    tags = (
+        canonicalize_library_tags(merged_tags, catalog=tag_catalog)
+        if tag_catalog is not None
+        else merged_tags
+    )
+
+    return {
+        "slug": metadata["slug"],
+        "title": metadata["title"],
+        "source_type": metadata["source_type"],
+        "source": metadata["source"],
+        "tags": tags,
+        "favorite": metadata["favorite"],
+        "voice": metadata["voice"],
+        "secondary_voice": metadata["secondary_voice"],
+        "conversation_enabled": metadata["conversation_enabled"],
+        "prompt": metadata["prompt"],
+        "created_at": metadata["created_at"],
+        "updated_at": metadata["updated_at"],
+        "last_practiced_at": metadata["last_practiced_at"],
+        "practice_count": metadata["practice_count"],
+        "line_count": coerce_non_negative_int_default(raw.get("line_count"), len(normalized_lines)),
+        "has_audio": has_audio,
+        "content": content,
+        "lines": normalized_lines,
+    }
+
+
 def saved_item_content_fallback(lines, source_type="", conversation_enabled=False):
     if not isinstance(lines, list):
         return ""

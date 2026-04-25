@@ -3,10 +3,55 @@ import io
 import json
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
 import server
+from sprechly import vocab
+
+
+class VocabModuleTests(unittest.TestCase):
+    def test_builds_vocab_paths_from_injected_root(self):
+        root = Path("/tmp/sprechly-vocab-test")
+
+        self.assertEqual(vocab.vocab_deck_card_filename("abc12345"), "abc12345.json")
+        self.assertEqual(vocab.vocab_deck_card_path("abc12345", cards_dir=root), root / "abc12345.json")
+
+    def test_normalizes_and_persists_vocab_card_with_explicit_dependencies(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cards_dir = Path(tmpdir) / "cards"
+            cards_dir.mkdir(parents=True, exist_ok=True)
+
+            saved = vocab.save_vocab_card(
+                word="gesagt",
+                surface_word="gesagt",
+                context="Er hat nichts gesagt.",
+                source_title="Demo",
+                meaning_markdown="**Dictionary form:** sagen\n\n## Meaning\nSaid in this sentence.",
+                cards_dir=cards_dir,
+                now_iso_fn=lambda: "2026-01-01T00:00:00+00:00",
+                utc_now_fn=lambda: datetime(2026, 1, 1, tzinfo=timezone.utc),
+            )
+
+            store = vocab.load_vocab_deck_store(
+                cards_dir=cards_dir,
+                now_iso_fn=lambda: "2026-01-01T00:00:00+00:00",
+            )
+            reviewed = vocab.schedule_reviewed_vocab_card(
+                store["cards"][saved["card"]["key"]],
+                "good",
+                now_iso_fn=lambda: "2026-01-01T00:00:00+00:00",
+                utc_now_fn=lambda: datetime(2026, 1, 2, tzinfo=timezone.utc),
+            )
+
+        self.assertEqual(saved["card"]["word"], "sagen")
+        self.assertEqual(saved["card"]["surface_word"], "gesagt")
+        self.assertEqual(saved["summary"]["total"], 1)
+        self.assertEqual(store["version"], vocab.VOCAB_DECK_VERSION)
+        self.assertEqual(reviewed["review_history"][0]["rating"], "good")
+        self.assertEqual(reviewed["review_history"][0]["from_status"], "new")
+        self.assertIn(reviewed["srs"]["status"], {"learning", "review"})
 
 
 class VocabMeaningMarkdownTests(unittest.TestCase):

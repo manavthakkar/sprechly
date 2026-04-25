@@ -277,6 +277,44 @@ class LibraryModuleTests(unittest.TestCase):
         self.assertEqual(metadata["practice_count"], 3)
         self.assertEqual(metadata["content"], "Zeile eins\nZeile zwei")
 
+    def test_normalizes_saved_item_with_explicit_dependencies(self):
+        item = library.normalize_saved_item(
+            {
+                "title": " Dialog title ",
+                "source_type": " speech ",
+                "voice": "echo",
+                "secondary_voice": "nova",
+                "conversation_enabled": "yes",
+                "tags": ["Saved"],
+                "topics": ["practice", "Saved"],
+                "format_key": "conversation",
+                "lines": [
+                    {
+                        "german": " Hallo ",
+                        "voice": "echo",
+                        "speaker_name": " Anna ",
+                        "speech_meanings": [{"raw": True}],
+                    }
+                ],
+            },
+            tag_catalog={"saved": "Saved", "practice": "Practice", "conversation": "Conversation"},
+            now_iso_fn=lambda: "2026-01-01T00:00:00+00:00",
+            normalize_voice_name_fn=lambda voice: f"voice:{voice}",
+            normalize_secondary_voice_name_fn=lambda secondary, primary: f"secondary:{secondary}:{primary}",
+            resolve_voice_instructions_fn=lambda prompt: f"prompt:{prompt}",
+            normalize_line_speech_meanings_fn=lambda items: [{"key": "meaning"}] if items else [],
+        )
+
+        self.assertEqual(item["slug"], "dialog-title")
+        self.assertEqual(item["tags"], ["Saved", "Practice", "Conversation"])
+        self.assertEqual(item["voice"], "voice:echo")
+        self.assertEqual(item["secondary_voice"], "secondary:nova:voice:echo")
+        self.assertEqual(item["prompt"], "prompt:None")
+        self.assertEqual(item["created_at"], "2026-01-01T00:00:00+00:00")
+        self.assertEqual(item["content"], "Anna: Hallo")
+        self.assertEqual(item["lines"][0]["voice"], "voice:echo")
+        self.assertEqual(item["lines"][0]["speech_meanings"], [{"key": "meaning"}])
+
     def test_server_keeps_saved_item_dependency_helper_wrappers(self):
         self.assertEqual(server.validated_saved_delete_slug(" demo "), "demo")
         self.assertEqual(server.coerce_non_negative_int_default("2.2"), 2)
