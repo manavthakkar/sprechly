@@ -102,10 +102,33 @@ class LibraryModuleTests(unittest.TestCase):
         self.assertFalse(library.coerce_bool_default("off", default=True))
         self.assertTrue(library.coerce_bool_default("unknown", default=True))
 
+    def test_normalizes_secondary_voice_with_explicit_dependencies(self):
+        voices = ["alloy", "echo", "nova"]
+
+        self.assertEqual(
+            library.normalize_secondary_voice_name("echo", primary_voice="alloy", supported_voice_options=voices),
+            "echo",
+        )
+        self.assertEqual(
+            library.normalize_secondary_voice_name("alloy", primary_voice="alloy", supported_voice_options=voices),
+            "echo",
+        )
+        self.assertEqual(
+            library.normalize_secondary_voice_name("unknown", primary_voice="echo", supported_voice_options=voices),
+            "alloy",
+        )
+
     def test_server_keeps_saved_item_dependency_helper_wrappers(self):
         self.assertEqual(server.validated_saved_delete_slug(" demo "), "demo")
         self.assertEqual(server.coerce_non_negative_int_default("2.2"), 2)
         self.assertTrue(server.coerce_bool_default(1))
+
+    def test_server_keeps_secondary_voice_wrapper_patch_points(self):
+        with (
+            mock.patch.object(server, "SUPPORTED_VOICE_OPTIONS", ["alpha", "beta"]),
+            mock.patch.object(server, "DEFAULT_VOICE_NAME", "alpha"),
+        ):
+            self.assertEqual(server.normalize_secondary_voice_name("alpha", primary_voice="alpha"), "beta")
 
 
 if __name__ == "__main__":

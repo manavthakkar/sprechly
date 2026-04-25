@@ -1,7 +1,7 @@
 import re
 from urllib.parse import quote, unquote, urlparse
 
-from sprechly.config import LIBRARY_DIR, SPEECH_FORMAT
+from sprechly.config import DEFAULT_VOICE_NAME, LIBRARY_DIR, SPEECH_FORMAT, SUPPORTED_VOICE_OPTIONS
 from sprechly.text_processing import clean_text
 
 
@@ -142,6 +142,26 @@ def coerce_bool_default(value, default=False):
         if candidate in {"false", "0", "no", "off", ""}:
             return False
     return default
+
+
+def normalize_secondary_voice_name(
+    secondary_voice,
+    primary_voice=None,
+    supported_voice_options=SUPPORTED_VOICE_OPTIONS,
+    default_voice=DEFAULT_VOICE_NAME,
+):
+    voice_options = list(supported_voice_options or [])
+    selected_primary = clean_text(primary_voice).lower()
+    if selected_primary not in voice_options:
+        selected_primary = default_voice
+
+    candidate = clean_text(secondary_voice).lower()
+    if candidate in voice_options and candidate != selected_primary:
+        return candidate
+    for option in voice_options:
+        if option != selected_primary:
+            return option
+    return selected_primary
 
 
 def legacy_library_tag(format_label="", format_key="", legacy_type=""):

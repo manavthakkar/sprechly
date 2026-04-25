@@ -279,14 +279,12 @@ def merge_library_tags(tags=None, topics=None, format_label="", format_key="", l
 
 
 def normalize_secondary_voice_name(secondary_voice, primary_voice=None):
-    selected_primary = normalize_voice_name(primary_voice)
-    candidate = clean_text(secondary_voice).lower()
-    if candidate in SUPPORTED_VOICE_OPTIONS and candidate != selected_primary:
-        return candidate
-    for option in SUPPORTED_VOICE_OPTIONS:
-        if option != selected_primary:
-            return option
-    return selected_primary
+    return library_service.normalize_secondary_voice_name(
+        secondary_voice,
+        primary_voice=primary_voice,
+        supported_voice_options=SUPPORTED_VOICE_OPTIONS,
+        default_voice=DEFAULT_VOICE_NAME,
+    )
 
 
 def normalize_saved_item_lines(lines, default_voice=None, preserve_german_format=False):
