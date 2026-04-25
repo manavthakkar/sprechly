@@ -4,17 +4,17 @@ This document is the handoff file for multi-session modularization work. Every s
 
 ## Current Status
 
-- Overall status: Phase 2 in progress; TTS and voice preview extraction complete.
+- Overall status: Phase 2 in progress; OpenAI helper follow-up complete.
 - Last updated: 2026-04-25.
 - Current phase: Phase 2 - backend storage and domain services.
 - Active branch/worktree note: the repo had an unrelated untracked `.codex` entry when this plan was created. Do not remove or rewrite user changes.
 - Last completed step: extracted scalar metadata preparation from `normalize_saved_item()` into `sprechly.library`, keeping server-owned voice, prompt, and timestamp behavior injectable.
 - Current session intended step: none; ready for review or the next small Phase 2 slice.
-- Next recommended step: begin the OpenAI request helper extraction into `sprechly.openai_client`.
+- Next recommended step: begin the final Phase 2 review/test pass before Phase 3.
 - Required baseline test command: `python3 -m unittest discover -s tests`.
-- Last known focused test result: `python3 -m unittest tests.test_tts_module` passed on 2026-04-25; 3 tests ran. `python3 -m unittest tests.test_vocab_meaning` also passed; 10 tests ran. `python3 -m unittest tests.test_library_module` also passed; 24 tests ran. `python3 -m unittest tests.test_library_speech` also passed; 3 tests ran.
-- Last known full test result: `python3 -m unittest discover -s tests` passed on 2026-04-25; 65 tests ran in 0.100s.
-- Last server startup smoke result: `env PORT=8025 python3 server.py` started successfully on 2026-04-25 after the TTS and voice preview extraction; `GET /api/status` and `GET /api/voice-previews` returned 200. The server was stopped with Ctrl-C after the smoke check.
+- Last known focused test result: `python3 -m unittest tests.test_openai_client_module` passed on 2026-04-25; 5 tests ran. `python3 -m unittest tests.test_vocab_meaning` also passed; 11 tests ran. `python3 -m unittest tests.test_tts_module` also passed; 3 tests ran. `python3 -m unittest tests.test_library_module` also passed; 24 tests ran. `python3 -m unittest tests.test_library_speech` also passed; 3 tests ran.
+- Last known full test result: `python3 -m unittest discover -s tests` passed on 2026-04-25; 71 tests ran in 0.106s.
+- Last server startup smoke result: `env PORT=8025 python3 server.py` started successfully on 2026-04-25 after the OpenAI helper follow-up; `GET /api/status` and `GET /api/voice-previews` returned 200. The server was stopped with Ctrl-C after the smoke check.
 
 ## Session Protocol
 
@@ -253,8 +253,8 @@ Recommended order:
   - [x] Extract saved-item scalar metadata preparation with explicit callbacks for server-owned voice, prompt, and timestamp helpers.
 - [x] Extract vocab/SRS storage into `sprechly/vocab.py`.
 - [x] Extract TTS and voice preview helpers into `sprechly/tts.py`.
-- [ ] Extract OpenAI request helpers into `sprechly/openai_client.py`.
-- [ ] Add focused tests for module APIs when moving behavior currently uncovered.
+- [x] Extract OpenAI request helpers into `sprechly/openai_client.py`.
+- [x] Add focused tests for module APIs when moving behavior currently uncovered.
 - [ ] Update existing tests to import direct modules after re-export compatibility has proven stable.
 
 Safety notes:
@@ -614,3 +614,7 @@ Use this pattern for CSS:
 - 2026-04-25: Added module-level vocab coverage in `tests/test_vocab_meaning.py` for injected path roots, persistence, and SRS scheduling. Ran `python3 -m unittest tests.test_vocab_meaning`; 10 tests passed. Ran `python3 -m unittest discover -s tests`; 62 tests passed in 0.089s. Post-extraction `env PORT=8025 python3 server.py` started and `GET /api/status` returned 200; server was stopped with Ctrl-C.
 - 2026-04-25: Extracted TTS and voice preview helpers into `sprechly/tts.py`: voice normalization, voice instruction resolution, speech request payload creation, TTS request dispatch, voice preview filenames/paths/URLs, and voice preview URL enumeration. `server.py` keeps wrappers for the existing helper names and route handlers.
 - 2026-04-25: Added module-level TTS coverage in `tests/test_tts_module.py` for injected path roots, payload shaping, preview URL generation, and server wrapper patch points. Ran `python3 -m unittest tests.test_tts_module`; 3 tests passed. Ran `python3 -m unittest discover -s tests`; 65 tests passed in 0.100s. Post-extraction `env PORT=8025 python3 server.py` started and both `GET /api/status` and `GET /api/voice-previews` returned 200; server was stopped with Ctrl-C.
+- 2026-04-25: Extracted OpenAI request helpers into `sprechly/openai_client.py`: API-key lookup, response text extraction, JSON object extraction, POST helper, and Responses API helpers. `server.py` keeps wrappers for those names and continues to provide the existing shared helper entry points for grammar and vocab generation.
+- 2026-04-25: Added module-level OpenAI coverage in `tests/test_openai_client_module.py` for environment handling, response parsing, injected transport, and server wrapper compatibility. Ran `python3 -m unittest tests.test_openai_client_module`; 4 tests passed. Ran `python3 -m unittest discover -s tests`; 69 tests passed in 0.118s. Post-extraction `env PORT=8025 python3 server.py` started and both `GET /api/status` and `GET /api/voice-previews` returned 200; server was stopped with Ctrl-C.
+- 2026-04-25: Moved `generate_vocab_meaning_markdown()` into `sprechly.openai_client` and kept `server.py` as a compatibility wrapper over the new helper. Added direct module-level coverage for the new helper and a server compatibility assertion in the existing vocab meaning tests.
+- 2026-04-25: Ran `python3 -m unittest tests.test_openai_client_module`; 5 tests passed. Ran `python3 -m unittest tests.test_vocab_meaning`; 11 tests passed. Ran `python3 -m unittest discover -s tests`; 71 tests passed in 0.106s. Post-extraction `env PORT=8025 python3 server.py` started and `GET /api/status` and `GET /api/voice-previews` returned 200; server was stopped with Ctrl-C.

@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from urllib.request import Request, urlopen
 
 from sprechly import library as library_service
+from sprechly import openai_client as openai_service
 from sprechly import tts as tts_service
 from sprechly import vocab as vocab_service
 from sprechly.config import (
@@ -88,7 +89,6 @@ ensure_data_directories()
 STATS_LOCK = Lock()
 VOCAB_DECK_LOCK = Lock()
 
-JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
 VOCAB_CARD_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{7,127}$")
 VOCAB_DECK_VERSION = 1
 VOCAB_REVIEW_RATINGS = {"again", "hard", "good", "easy"}
@@ -491,99 +491,51 @@ def build_stats_summary(selected_year=None, selected_month=None, today_value=Non
 
 
 def require_api_key():
-    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
-    if not api_key:
-        raise RuntimeError("OPENAI_API_KEY is not set.")
-    return api_key
+    return openai_service.require_api_key()
 
 
 def read_response_text(payload):
-    if payload.get("output_text"):
-        return payload["output_text"]
-
-    chunks = []
-    for item in payload.get("output", []):
-        for content in item.get("content", []):
-            if content.get("type") in {"output_text", "text"} and content.get("text"):
-                chunks.append(content["text"])
-    return "\n".join(chunks).strip()
+    return openai_service.read_response_text(payload)
 
 
 def extract_json_object(text):
-    candidate = text.strip()
-    try:
-        return json.loads(candidate)
-    except json.JSONDecodeError:
-        match = JSON_BLOCK_RE.search(candidate)
-        if not match:
-            raise RuntimeError("Model response was not valid JSON.")
-        try:
-            return json.loads(match.group(0))
-        except json.JSONDecodeError as exc:
-            raise RuntimeError("Model response was not valid JSON.") from exc
+    return openai_service.extract_json_object(text)
 
 
 def post_json(url, payload, timeout_seconds=None):
-    api_key = require_api_key()
-    request = Request(
+    return openai_service.post_json(
         url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-        method="POST",
+        payload,
+        timeout_seconds=timeout_seconds,
+        require_api_key_fn=require_api_key,
+        urlopen_fn=urlopen,
     )
-
-    try:
-        if timeout_seconds is None:
-            response_context = urlopen(request)
-        else:
-            response_context = urlopen(request, timeout=timeout_seconds)
-        with response_context as response:
-            return response.read()
-    except SocketTimeout as exc:
-        raise RuntimeError("OpenAI request timed out.") from exc
-    except HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace").strip()
-        raise RuntimeError(detail or "OpenAI request failed.") from exc
-    except URLError as exc:
-        reason = getattr(exc, "reason", None)
-        if isinstance(reason, SocketTimeout):
-            raise RuntimeError("OpenAI request timed out.") from exc
-        raise RuntimeError("Could not reach the OpenAI API.") from exc
 
 
 def call_responses_json(system_prompt, user_prompt):
-    payload = {
-        "model": TEXT_MODEL,
-        "input": [
-            {"role": "system", "content": [{"type": "input_text", "text": system_prompt}]},
-            {"role": "user", "content": [{"type": "input_text", "text": user_prompt}]},
-        ],
-    }
-    raw = post_json(RESPONSES_API_URL, payload, timeout_seconds=RESPONSES_API_TIMEOUT_SECONDS)
-    response_payload = json.loads(raw.decode("utf-8", errors="replace"))
-    text = read_response_text(response_payload)
-    if not text:
-        raise RuntimeError("OpenAI returned an empty response.")
-    return extract_json_object(text)
+    return openai_service.call_responses_json(
+        system_prompt,
+        user_prompt,
+        text_model=TEXT_MODEL,
+        responses_api_url=RESPONSES_API_URL,
+        timeout_seconds=RESPONSES_API_TIMEOUT_SECONDS,
+        post_json_fn=post_json,
+        read_response_text_fn=read_response_text,
+        extract_json_object_fn=extract_json_object,
+    )
 
 
 def call_responses_text(system_prompt, user_prompt):
-    payload = {
-        "model": TEXT_MODEL,
-        "input": [
-            {"role": "system", "content": [{"type": "input_text", "text": system_prompt}]},
-            {"role": "user", "content": [{"type": "input_text", "text": user_prompt}]},
-        ],
-    }
-    raw = post_json(RESPONSES_API_URL, payload, timeout_seconds=RESPONSES_API_TIMEOUT_SECONDS)
-    response_payload = json.loads(raw.decode("utf-8", errors="replace"))
-    text = read_response_text(response_payload)
-    if not text:
-        raise RuntimeError("OpenAI returned an empty response.")
-    return clean_multiline_text(text)
+    return openai_service.call_responses_text(
+        system_prompt,
+        user_prompt,
+        text_model=TEXT_MODEL,
+        responses_api_url=RESPONSES_API_URL,
+        timeout_seconds=RESPONSES_API_TIMEOUT_SECONDS,
+        post_json_fn=post_json,
+        read_response_text_fn=read_response_text,
+        clean_multiline_text_fn=clean_multiline_text,
+    )
 
 
 def clean_response_copy(text):
@@ -599,15 +551,7 @@ def lemma_from_meaning_markdown(markdown):
 
 
 def generate_vocab_meaning_markdown(prompt):
-    system_prompt = (
-        "You are a German tutor helping an English-speaking learner. "
-        "Follow the learner's prompt exactly and return Markdown only. "
-        "Do not wrap the response in a code fence."
-    )
-    answer = call_responses_text(system_prompt, prompt)
-    if not answer:
-        raise RuntimeError("Vocabulary meaning response was invalid.")
-    return answer
+    return openai_service.generate_vocab_meaning_markdown(prompt, call_responses_text_fn=call_responses_text)
 
 
 def create_vocab_meaning(word, surface_word, context, prompt):

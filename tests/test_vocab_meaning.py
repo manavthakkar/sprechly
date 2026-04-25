@@ -73,6 +73,17 @@ class VocabMeaningMarkdownTests(unittest.TestCase):
         self.assertEqual(payload["lemma"], "laufen")
         self.assertEqual(payload["meaning_markdown"], "**Dictionary form:** laufen\n\n## Meaning\nTo run.")
 
+    def test_generate_vocab_meaning_markdown_uses_openai_wrapper(self):
+        with mock.patch.object(
+            server,
+            "call_responses_text",
+            return_value="## Meaning\nA response.",
+        ) as call_responses_text:
+            result = server.generate_vocab_meaning_markdown(" Meaning prompt ")
+
+        self.assertEqual(result, "## Meaning\nA response.")
+        call_responses_text.assert_called_once()
+
     def test_save_vocab_card_uses_meaning_markdown_dictionary_form_as_word(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cards_dir = Path(tmpdir) / "cards"

@@ -1,0 +1,91 @@
+import json
+import os
+import unittest
+from unittest import mock
+
+import server
+from sprechly import openai_client
+
+
+class OpenAIClientModuleTests(unittest.TestCase):
+    def test_parses_response_text_and_json_objects(self):
+        self.assertEqual(
+            openai_client.read_response_text(
+            {
+                    "output": [
+                        {
+                            "content": [
+                                {"type": "text", "text": "Hello"},
+                                {"type": "output_text", "text": "world"},
+                            ]
+                        }
+                    ]
+                }
+            ),
+            "Hello\nworld",
+        )
+        self.assertEqual(
+            openai_client.extract_json_object("prefix {\"ok\": true} suffix"),
+            {"ok": True},
+        )
+
+    def test_require_api_key_reads_environment(self):
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "secret"}, clear=True):
+            self.assertEqual(openai_client.require_api_key(), "secret")
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "OPENAI_API_KEY is not set"):
+                openai_client.require_api_key()
+
+    def test_calls_responses_with_injected_transport(self):
+        raw_payload = {
+            "output_text": json.dumps({"answer": 42}),
+        }
+
+        result = openai_client.call_responses_json(
+            "System",
+            "User",
+            text_model="model",
+            responses_api_url="https://example.invalid/responses",
+            timeout_seconds=5,
+            post_json_fn=lambda url, payload, timeout_seconds=None: json.dumps(raw_payload).encode("utf-8"),
+            read_response_text_fn=lambda payload: payload["output_text"],
+            extract_json_object_fn=json.loads,
+        )
+        text = openai_client.call_responses_text(
+            "System",
+            "User",
+            text_model="model",
+            responses_api_url="https://example.invalid/responses",
+            timeout_seconds=5,
+            post_json_fn=lambda url, payload, timeout_seconds=None: json.dumps(raw_payload).encode("utf-8"),
+            read_response_text_fn=lambda payload: payload["output_text"],
+            clean_multiline_text_fn=lambda value: value.strip(),
+        )
+
+        self.assertEqual(result, {"answer": 42})
+        self.assertEqual(text, json.dumps({"answer": 42}))
+
+    def test_generates_vocab_meaning_markdown_with_injected_helper(self):
+        result = openai_client.generate_vocab_meaning_markdown(
+            "  Meaning prompt  ",
+            call_responses_text_fn=lambda system_prompt, prompt: f"{system_prompt} :: {prompt}",
+        )
+
+        self.assertIn("German tutor", result)
+        self.assertTrue(result.endswith("Meaning prompt"))
+
+    def test_server_wrappers_keep_patch_points(self):
+        with (
+            mock.patch.object(server, "post_json", return_value=b'{"output_text": "ok"}') as post_json_mock,
+            mock.patch.object(server, "read_response_text", return_value='{"ok": true}'),
+            mock.patch.object(server, "extract_json_object", return_value={"ok": True}),
+            mock.patch.object(server, "clean_multiline_text", side_effect=lambda value: value.strip()),
+        ):
+            self.assertEqual(server.call_responses_json("System", "User"), {"ok": True})
+            self.assertEqual(server.call_responses_text("System", "User"), '{"ok": true}')
+
+        self.assertTrue(post_json_mock.called)
+
+
+if __name__ == "__main__":
+    unittest.main()
