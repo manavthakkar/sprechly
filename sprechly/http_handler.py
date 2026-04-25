@@ -3,7 +3,7 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
-from sprechly.routes import stats_routes, system_routes
+from sprechly.routes import stats_routes, system_routes, vocab_routes
 
 
 _RUNTIME = None
@@ -368,93 +368,22 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         )
 
     def handle_vocab_meaning_request(self):
-        payload, parse_error = self.read_json_body()
-        if parse_error:
-            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
-            return
-
-        try:
-            item = self.app.create_vocab_meaning(
-                word=str(payload.get("word") or ""),
-                surface_word=str(payload.get("surface_word") or ""),
-                context=str(payload.get("context") or ""),
-                prompt=str(payload.get("prompt") or ""),
-            )
-        except ValueError as exc:
-            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-            return
-        except RuntimeError as exc:
-            self.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
-            return
-
-        self.respond_json(HTTPStatus.OK, item)
+        vocab_routes.handle_vocab_meaning_request(self)
 
     def handle_vocab_deck_request(self, query):
-        try:
-            payload = self.app.list_vocab_cards(
-                query=query.get("q", [""])[0],
-                bucket=query.get("bucket", ["all"])[0],
-            )
-        except RuntimeError as exc:
-            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-            return
-
-        self.respond_json(HTTPStatus.OK, payload)
+        vocab_routes.handle_vocab_deck_request(self, query)
 
     def handle_vocab_review_queue_request(self, query):
-        payload = self.app.due_vocab_cards(limit=query.get("limit", ["20"])[0])
-        self.respond_json(HTTPStatus.OK, payload)
+        vocab_routes.handle_vocab_review_queue_request(self, query)
 
     def handle_vocab_export_request(self):
-        try:
-            body, filename = self.app.export_vocab_cards_csv()
-        except RuntimeError as exc:
-            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-            return
-
-        self.respond_bytes(
-            HTTPStatus.OK,
-            body,
-            "text/csv; charset=utf-8",
-            extra_headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-        )
+        vocab_routes.handle_vocab_export_request(self)
 
     def handle_vocab_save_request(self):
-        payload, parse_error = self.read_json_body()
-        if parse_error:
-            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
-            return
-
-        try:
-            item = self.app.save_vocab_card(
-                word=str(payload.get("word") or ""),
-                surface_word=str(payload.get("surface_word") or ""),
-                context=str(payload.get("context") or ""),
-                source_title=str(payload.get("source_title") or ""),
-                meaning_markdown=str(payload.get("meaning_markdown") or ""),
-            )
-        except RuntimeError as exc:
-            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-            return
-
-        self.respond_json(HTTPStatus.OK, item)
+        vocab_routes.handle_vocab_save_request(self)
 
     def handle_vocab_review_submit_request(self):
-        payload, parse_error = self.read_json_body()
-        if parse_error:
-            self.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
-            return
-
-        try:
-            item = self.app.submit_vocab_review(
-                card_key=str(payload.get("card_key") or ""),
-                rating=str(payload.get("rating") or ""),
-            )
-        except RuntimeError as exc:
-            self.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-            return
-
-        self.respond_json(HTTPStatus.OK, item)
+        vocab_routes.handle_vocab_review_submit_request(self)
 
     def respond_json(self, status, payload):
         body = json.dumps(payload).encode("utf-8")

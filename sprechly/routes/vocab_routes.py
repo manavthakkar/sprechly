@@ -1,0 +1,96 @@
+from http import HTTPStatus
+
+
+def handle_vocab_meaning_request(handler):
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+
+    try:
+        item = handler.app.create_vocab_meaning(
+            word=str(payload.get("word") or ""),
+            surface_word=str(payload.get("surface_word") or ""),
+            context=str(payload.get("context") or ""),
+            prompt=str(payload.get("prompt") or ""),
+        )
+    except ValueError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+        return
+
+    handler.respond_json(HTTPStatus.OK, item)
+
+
+def handle_vocab_deck_request(handler, query):
+    try:
+        payload = handler.app.list_vocab_cards(
+            query=query.get("q", [""])[0],
+            bucket=query.get("bucket", ["all"])[0],
+        )
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+
+    handler.respond_json(HTTPStatus.OK, payload)
+
+
+def handle_vocab_review_queue_request(handler, query):
+    payload = handler.app.due_vocab_cards(limit=query.get("limit", ["20"])[0])
+    handler.respond_json(HTTPStatus.OK, payload)
+
+
+def handle_vocab_export_request(handler):
+    try:
+        body, filename = handler.app.export_vocab_cards_csv()
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+
+    handler.respond_bytes(
+        HTTPStatus.OK,
+        body,
+        "text/csv; charset=utf-8",
+        extra_headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+def handle_vocab_save_request(handler):
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+
+    try:
+        item = handler.app.save_vocab_card(
+            word=str(payload.get("word") or ""),
+            surface_word=str(payload.get("surface_word") or ""),
+            context=str(payload.get("context") or ""),
+            source_title=str(payload.get("source_title") or ""),
+            meaning_markdown=str(payload.get("meaning_markdown") or ""),
+        )
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+
+    handler.respond_json(HTTPStatus.OK, item)
+
+
+def handle_vocab_review_submit_request(handler):
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+
+    try:
+        item = handler.app.submit_vocab_review(
+            card_key=str(payload.get("card_key") or ""),
+            rating=str(payload.get("rating") or ""),
+        )
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+
+    handler.respond_json(HTTPStatus.OK, item)
