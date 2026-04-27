@@ -4472,7 +4472,7 @@ async function confirmDeleteSavedItem() {
 
   let payload;
   try {
-    payload = await fetchJson("/api/library/delete", { slug }, "POST");
+    payload = await getSprechlyApi().deleteLibraryItem(slug);
   } catch (error) {
     state.deleteDialog.pending = false;
     state.deleteDialog.status = error?.message || String(error);
@@ -4638,11 +4638,11 @@ async function confirmClearNote() {
   renderPracticeNotes();
 
   try {
-    const updatedItem = await fetchJson("/api/library/line-note", {
+    const updatedItem = await getSprechlyApi().updateLibraryLineNote({
       slug,
       line_id: lineId,
       note_markdown: "",
-    }, "POST");
+    });
     applyUpdatedLineNoteItem(updatedItem);
     state.notes.lineDrafts.delete(lineId);
     closeClearNoteDialog({ restoreFocus: false });
@@ -4692,11 +4692,11 @@ async function saveSavedPreviewMetadata() {
   let updatedItem;
   try {
     updatedItem = normalizeSavedPreviewItem(
-      await fetchJson("/api/library/update", {
+      await getSprechlyApi().updateLibraryItem({
         slug: activeItem.slug,
         source: normalizeSourceText(state.savedPreviewEdit.source),
         tags: state.savedPreviewEdit.tags,
-      }, "POST"),
+      }),
     );
   } catch (error) {
     state.savedPreviewEdit.saving = false;
@@ -5686,11 +5686,11 @@ async function saveCurrentLineNote() {
   renderPracticeNotes();
 
   try {
-    const updatedItem = await fetchJson("/api/library/line-note", {
+    const updatedItem = await getSprechlyApi().updateLibraryLineNote({
       slug,
       line_id: line.id,
       note_markdown: state.notes.draftMarkdown,
-    }, "POST");
+    });
     applyUpdatedLineNoteItem(updatedItem);
     state.notes.lineDrafts.delete(line.id);
     syncNotesDraftForCurrentLine({
@@ -6354,9 +6354,11 @@ async function refreshStatsSummary({
 
   try {
     const today = statsDateKey();
-    const summary = await fetchJson(
-      `/api/stats/summary?year=${encodeURIComponent(String(selection.year))}&month=${encodeURIComponent(String(selection.month))}&today=${encodeURIComponent(today)}`,
-    );
+    const summary = await getSprechlyApi().getStatsSummary({
+      year: selection.year,
+      month: selection.month,
+      today,
+    });
     if (requestId !== state.statsRequestId) {
       return;
     }
@@ -6388,11 +6390,11 @@ async function logSpeakingWindow(seconds) {
   }
 
   try {
-    await fetchJson("/api/stats/log", {
+    await getSprechlyApi().logStats({
       date: statsDateKey(),
       speaking_seconds: speakingSeconds,
       session_increment: sessionIncrement,
-    }, "POST");
+    });
     void markCurrentItemPracticed();
     state.statsNeedsRefresh = true;
     if (state.activeTab === "stats") {
@@ -6417,7 +6419,7 @@ async function markCurrentItemPracticed() {
   state.libraryPracticeTracking = true;
 
   try {
-    const payload = await fetchJson("/api/library/practice", { slug }, "POST");
+    const payload = await getSprechlyApi().markLibraryItemPracticed(slug);
     const nextMeta = {
       last_practiced_at: String(payload?.last_practiced_at || ""),
       practice_count: Math.max(0, Number(payload?.practice_count) || 0),
@@ -7005,9 +7007,10 @@ async function loadVocabDeck({ silent = false } = {}) {
   renderVocabDeck();
 
   try {
-    const payload = await fetchJson(
-      `/api/vocab/deck?q=${encodeURIComponent(state.vocabDeck.query)}&bucket=${encodeURIComponent(state.vocabDeck.bucket)}`,
-    );
+    const payload = await getSprechlyApi().getVocabDeck({
+      query: state.vocabDeck.query,
+      bucket: state.vocabDeck.bucket,
+    });
     if (requestId !== state.vocabDeck.requestId) {
       return;
     }
@@ -7056,7 +7059,7 @@ async function loadVocabReviewQueue({ silent = false } = {}) {
   renderVocabDeck();
 
   try {
-    const payload = await fetchJson("/api/vocab/review?limit=20");
+    const payload = await getSprechlyApi().getVocabReview({ limit: 20 });
     if (requestId !== state.vocabDeck.review.requestId) {
       return;
     }
@@ -7178,13 +7181,13 @@ async function saveCurrentVocabCard() {
     : null;
 
   try {
-    const payload = await fetchJson("/api/vocab/save", {
+    const payload = await getSprechlyApi().saveVocabCard({
       word: saveWord,
       surface_word: surfaceWord,
       context: state.vocab.context,
       source_title: state.currentItem?.title || "",
       meaning_markdown: meaningMarkdown,
-    }, "POST");
+    });
 
     state.vocab.savingCard = false;
     markVocabSaveCandidateSaved(saveCandidate);
@@ -7291,10 +7294,10 @@ async function submitCurrentVocabReview(rating) {
   renderVocabDeck();
 
   try {
-    const payload = await fetchJson("/api/vocab/review", {
+    const payload = await getSprechlyApi().submitVocabReview({
       card_key: card.key,
       rating,
-    }, "POST");
+    });
     state.vocabDeck.summary = normalizeVocabSummary(payload.summary);
     state.vocabDeck.review.cards.splice(state.vocabDeck.review.currentIndex, 1);
     if (state.vocabDeck.review.currentIndex >= state.vocabDeck.review.cards.length) {
@@ -7939,11 +7942,11 @@ async function importGrammarAnnotations() {
   renderGrammarLegendDialog();
 
   try {
-    const updatedItem = await fetchJson("/api/library/annotations/import", {
+    const updatedItem = await getSprechlyApi().importLibraryAnnotations({
       slug,
       annotation_text: annotationText,
       speech_mode: currentSessionIsSpeech(),
-    }, "POST");
+    });
     if (
       requestId !== state.grammarImport.requestId
       || String(state.currentItem?.slug || "").trim() !== slug
@@ -8346,9 +8349,7 @@ async function lookupSavedVocabCardForActiveCandidate(candidate, requestId, look
 
   try {
     const query = candidate.word || candidate.surfaceWord || candidate.context;
-    const payload = await fetchJson(
-      `/api/vocab/deck?q=${encodeURIComponent(query)}&bucket=all`,
-    );
+    const payload = await getSprechlyApi().getVocabDeck({ query, bucket: "all" });
     if (
       requestId !== state.vocab.requestId
       || lookupId !== state.vocab.saveStateLookupId
@@ -8920,7 +8921,7 @@ async function persistSpeechMeaningPayload(payload) {
   }
 
   try {
-    const updatedItem = await fetchJson("/api/library/speech-meaning", payload, "POST");
+    const updatedItem = await getSprechlyApi().saveLibrarySpeechMeaning(payload);
     applyUpdatedSavedItem(updatedItem, { rerenderPractice: false });
     if (currentSpeechMeaningStillMatchesPersistPayload(payload) && !state.vocab.meaning.asking) {
       const activeLine = currentLine();
@@ -9083,12 +9084,12 @@ function createSpeechMeaningRequest({ key, word, surfaceWord, context, prompt })
     promise: null,
   };
 
-  entry.promise = fetchJson("/api/vocab/meaning", {
+  entry.promise = getSprechlyApi().getVocabMeaning({
     word,
     surface_word: surfaceWord,
     context,
     prompt,
-  }, "POST")
+  })
     .then((payload) => {
       entry.status = "fulfilled";
       entry.payload = payload;
@@ -10390,11 +10391,15 @@ function updateProgress() {
   updateTransportControls();
 }
 
-async function fetchJson(path, payload = null, method = "GET") {
+function getSprechlyApi() {
   if (!window.sprechlyApi || typeof window.sprechlyApi.fetchJson !== "function") {
     throw new Error("Sprechly API module is not loaded.");
   }
-  return window.sprechlyApi.fetchJson(path, payload, method);
+  return window.sprechlyApi;
+}
+
+async function fetchJson(path, payload = null, method = "GET") {
+  return getSprechlyApi().fetchJson(path, payload, method);
 }
 
 function attachSessionRecordingAudioListeners() {
@@ -10630,7 +10635,7 @@ async function loadVoicePreviews({ silent = false } = {}) {
     return state.voicePreviewPromise;
   }
 
-  state.voicePreviewPromise = fetchJson("/api/voice-previews")
+  state.voicePreviewPromise = getSprechlyApi().getVoicePreviews()
     .then((payload) => {
       state.voicePreviewUrls = payload.preview_urls || {};
       return state.voicePreviewUrls;
@@ -11605,7 +11610,7 @@ function abortCompletedSessionRevision(message) {
 }
 
 async function refreshLibrary() {
-  const payload = await fetchJson("/api/library/list");
+  const payload = await getSprechlyApi().listLibraryItems();
   state.savedLibrary.items = Array.isArray(payload.items)
     ? normalizeSavedLibraryItems(payload.items)
     : [];
@@ -12196,13 +12201,13 @@ async function previewLinesFromText() {
   syncCreateButtonState();
 
   try {
-    const payload = await fetchJson("/api/library/preview-lines", {
+    const payload = await getSprechlyApi().previewLibraryLines({
       text,
       conversation_enabled: conversationEnabled,
       ...(shouldReusePreviewLines
         ? { line_texts: state.createPreview.lines.map((line) => line.text) }
         : {}),
-    }, "POST");
+    });
     if (requestId !== state.createPreview.requestId) {
       return;
     }
@@ -12281,7 +12286,7 @@ async function createFromText() {
       payload.source = requestedSource;
     }
 
-    const item = await fetchJson("/api/library/from-text", payload, "POST");
+    const item = await getSprechlyApi().createLibraryFromText(payload);
     state.savedLibrary.query = "";
     state.savedLibrary.tag = "";
     await refreshLibrary();
@@ -12327,12 +12332,12 @@ async function startSpeechPractice() {
   try {
     const requestedTags = tagEditorValues(state.speechTags, speechTagsInput);
     const requestedSource = normalizeSourceText(speechSourceInput?.value);
-    const item = await fetchJson("/api/library/speech-text", {
+    const item = await getSprechlyApi().createLibrarySpeechText({
       title,
       text,
       ...(requestedTags.length ? { tags: requestedTags } : {}),
       ...(requestedSource ? { source: requestedSource } : {}),
-    }, "POST");
+    });
     if (requestId !== state.speech.requestId) {
       return;
     }
@@ -12451,7 +12456,7 @@ async function previewSavedItem(slug) {
   renderSavedPreview();
 
   try {
-    const item = await fetchJson("/api/library/load", { slug }, "POST");
+    const item = await getSprechlyApi().loadLibraryItem(slug);
     if (requestId !== state.savedPreview.requestId || currentSavedLibrarySelection() !== slug) {
       return;
     }
@@ -12493,7 +12498,7 @@ function loadPreviewedItemIntoSpeechPractice() {
 
 async function loadServerStatus() {
   try {
-    const payload = await fetchJson("/api/status");
+    const payload = await getSprechlyApi().getSystemStatus();
     state.serverStatus = payload;
     const previousDefaultPrompt = state.defaultVoicePrompt;
     state.defaultVoicePrompt = payload.default_voice_prompt || state.defaultVoicePrompt;
@@ -12964,10 +12969,10 @@ savedLibraryList.addEventListener("click", async (event) => {
 
     try {
       const updatedItem = normalizeSavedPreviewItem(
-        await fetchJson("/api/library/update", {
+        await getSprechlyApi().updateLibraryItem({
           slug,
           favorite: !item.favorite,
-        }, "POST"),
+        }),
       );
       updateSavedLibraryItemMeta(slug, updatedItem);
       if (state.savedPreview.item?.slug === slug) {
@@ -13325,7 +13330,7 @@ vocabRefreshButton.addEventListener("click", async () => {
 });
 
 vocabExportButton.addEventListener("click", () => {
-  window.location.href = "/api/vocab/export";
+  window.location.href = getSprechlyApi().vocabExportUrl();
 });
 
 vocabRevealButton.addEventListener("click", () => {

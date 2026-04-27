@@ -22,8 +22,126 @@ export async function fetchJson(path, payload = null, method = "GET") {
   return body;
 }
 
+function withQuery(path, params = {}) {
+  const searchParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null) {
+      continue;
+    }
+    searchParams.set(key, String(value));
+  }
+
+  const queryString = searchParams.toString();
+  return queryString ? `${path}?${queryString}` : path;
+}
+
+export function getSystemStatus() {
+  return fetchJson("/api/status");
+}
+
+export function getVoicePreviews() {
+  return fetchJson("/api/voice-previews");
+}
+
+export function getStatsSummary({ year, month, today } = {}) {
+  return fetchJson(withQuery("/api/stats/summary", { year, month, today }));
+}
+
+export function logStats(payload) {
+  return fetchJson("/api/stats/log", payload, "POST");
+}
+
+export function listLibraryItems() {
+  return fetchJson("/api/library/list");
+}
+
+export function previewLibraryLines(payload) {
+  return fetchJson("/api/library/preview-lines", payload, "POST");
+}
+
+export function createLibraryFromText(payload) {
+  return fetchJson("/api/library/from-text", payload, "POST");
+}
+
+export function createLibrarySpeechText(payload) {
+  return fetchJson("/api/library/speech-text", payload, "POST");
+}
+
+export function loadLibraryItem(slug) {
+  return fetchJson("/api/library/load", { slug }, "POST");
+}
+
+export function updateLibraryItem(payload) {
+  return fetchJson("/api/library/update", payload, "POST");
+}
+
+export function updateLibraryLineNote(payload) {
+  return fetchJson("/api/library/line-note", payload, "POST");
+}
+
+export function importLibraryAnnotations(payload) {
+  return fetchJson("/api/library/annotations/import", payload, "POST");
+}
+
+export function saveLibrarySpeechMeaning(payload) {
+  return fetchJson("/api/library/speech-meaning", payload, "POST");
+}
+
+export function deleteLibraryItem(slug) {
+  return fetchJson("/api/library/delete", { slug }, "POST");
+}
+
+export function markLibraryItemPracticed(slug) {
+  return fetchJson("/api/library/practice", { slug }, "POST");
+}
+
+export function getVocabDeck({ query = "", q = query, bucket = "all" } = {}) {
+  return fetchJson(withQuery("/api/vocab/deck", { q, bucket }));
+}
+
+export function getVocabReview({ limit = 20 } = {}) {
+  return fetchJson(withQuery("/api/vocab/review", { limit }));
+}
+
+export function getVocabMeaning(payload) {
+  return fetchJson("/api/vocab/meaning", payload, "POST");
+}
+
+export function saveVocabCard(payload) {
+  return fetchJson("/api/vocab/save", payload, "POST");
+}
+
+export function submitVocabReview(payload) {
+  return fetchJson("/api/vocab/review", payload, "POST");
+}
+
+export function vocabExportUrl() {
+  return "/api/vocab/export";
+}
+
 export function installApiBridge(target = window) {
   target.sprechlyApi = {
+    createLibraryFromText,
+    createLibrarySpeechText,
+    deleteLibraryItem,
     fetchJson,
+    getStatsSummary,
+    getSystemStatus,
+    getVocabDeck,
+    getVocabMeaning,
+    getVocabReview,
+    getVoicePreviews,
+    importLibraryAnnotations,
+    listLibraryItems,
+    loadLibraryItem,
+    logStats,
+    markLibraryItemPracticed,
+    previewLibraryLines,
+    saveLibrarySpeechMeaning,
+    saveVocabCard,
+    submitVocabReview,
+    updateLibraryItem,
+    updateLibraryLineNote,
+    vocabExportUrl,
   };
 }
