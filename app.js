@@ -232,8 +232,6 @@ if (!sprechlyStateBridge) {
 }
 
 const {
-  AVAILABLE_THEMES,
-  DEFAULT_THEME,
   STATS_MIN_YEAR,
   currentCalendarMonth,
   currentCalendarYear,
@@ -241,6 +239,31 @@ const {
   emptyVocabMeaningState,
   state,
 } = sprechlyStateBridge;
+
+const sprechlyPreferences = window.sprechlyPreferences;
+if (!sprechlyPreferences) {
+  throw new Error("Sprechly preferences module is not loaded.");
+}
+
+const {
+  DEFAULT_THEME,
+  GRAMMAR_HINTS_MAIN_STORAGE_KEY,
+  GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY,
+  loadPersistedGrammarHintSettings,
+  normalizeTheme,
+  persistBooleanPreference,
+  persistThemePreference,
+  storedThemePreference,
+} = sprechlyPreferences;
+
+const sprechlyNavigation = window.sprechlyNavigation;
+if (!sprechlyNavigation) {
+  throw new Error("Sprechly navigation module is not loaded.");
+}
+
+const {
+  createNavigationController,
+} = sprechlyNavigation;
 
 const MIN_SENTENCE_FONT_SIZE_PX = 16;
 const TEXT_FIT_TOLERANCE_PX = 1;
@@ -267,9 +290,6 @@ const SPEECH_SPEED_MIN = 0.6;
 const SPEECH_SPEED_MAX = 2.0;
 const SPEECH_SPEED_STEP = 0.1;
 const SPEECH_RECORDING_LINE_INDEX = 0;
-const THEME_STORAGE_KEY = "sprechly-theme";
-const GRAMMAR_HINTS_MAIN_STORAGE_KEY = "sprechly-grammar-hints-main";
-const GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY = "sprechly-grammar-hints-transcript";
 const SAVED_LIBRARY_TWO_COLUMN_MIN_WIDTH_PX = 721;
 const SPEECH_MEANING_LOADING_MESSAGE = "Asking AI...this may take some time";
 const VOCAB_BUCKET_LABELS = {
@@ -640,18 +660,6 @@ function recordedTurnPreviewPlaying(lineIndex) {
     && state.previewAudioLineIndex === lineIndex;
 }
 
-function practiceTabIsEnabled() {
-  return true;
-}
-
-function practiceTabIsVisible() {
-  return state.activeTab === "practice" && !practiceTabPanel.hidden;
-}
-
-function setupTabIsVisible() {
-  return state.activeTab === "setup" && !setupTabPanel.hidden;
-}
-
 function supportsDialogElement(dialog) {
   return typeof HTMLDialogElement !== "undefined" && dialog instanceof HTMLDialogElement;
 }
@@ -687,61 +695,52 @@ function vocabBackendBlocked() {
   return Boolean(vocabBackendUnavailableMessage());
 }
 
-function activeTabButton() {
-  if (state.activeTab === "practice") {
-    return practiceTabButton;
-  }
-  if (state.activeTab === "vocab") {
-    return vocabTabButton;
-  }
-  if (state.activeTab === "stats") {
-    return statsTabButton;
-  }
-  return setupTabButton;
-}
+const navigationController = createNavigationController({
+  state,
+  refs: {
+    setupTabButton,
+    practiceTabButton,
+    vocabTabButton,
+    statsTabButton,
+    setupTabPanel,
+    practiceTabPanel,
+    vocabTabPanel,
+    statsTabPanel,
+    practiceLayout,
+    practicePanel,
+  },
+  callbacks: {
+    cancelCompareSourceAudioPlayback,
+    clearActiveVocabHelp,
+    currentLines,
+    currentSessionIsSpeech,
+    hasActiveRepeatWindow,
+    interruptCurrentLoop,
+    pauseSessionRecordingPlayback,
+    pauseSpeechWordPlayback,
+    refreshStatsSummary,
+    refreshVocabDeckData,
+    schedulePracticeLayoutUpdate,
+    scheduleSavedLibraryLayoutUpdate,
+    setPhase,
+    setSessionStatus,
+    stopVoicePreview,
+    updateTransportControls,
+    updateTransportMetadata,
+  },
+});
+
+const {
+  activateTab,
+  handleTabNavigationKey,
+  practiceTabIsVisible,
+  setActiveTab,
+  setupTabIsVisible,
+  syncTabUi,
+} = navigationController;
 
 function sessionUsesCompletedLayout() {
   return state.sessionStatus === "ended" || state.completedSessionRevision;
-}
-
-function normalizeTheme(theme) {
-  return AVAILABLE_THEMES.has(theme) ? theme : DEFAULT_THEME;
-}
-
-function storedThemePreference() {
-  try {
-    return window.localStorage.getItem(THEME_STORAGE_KEY);
-  } catch (_error) {
-    return null;
-  }
-}
-
-function storedBooleanPreference(key, fallback = true) {
-  try {
-    const value = window.localStorage.getItem(key);
-    if (value === "true") {
-      return true;
-    }
-    if (value === "false") {
-      return false;
-    }
-  } catch (_error) {
-    return fallback;
-  }
-  return fallback;
-}
-
-function persistBooleanPreference(key, value) {
-  try {
-    window.localStorage.setItem(key, value ? "true" : "false");
-  } catch (_error) {
-    // Ignore storage failures and keep the selected setting for this session.
-  }
-}
-
-function loadPersistedGrammarHintSettings() {
-  state.showGrammarHintsMain = storedBooleanPreference(GRAMMAR_HINTS_MAIN_STORAGE_KEY, true);
-  state.showGrammarHintsTranscript = storedBooleanPreference(GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY, true);
 }
 
 function syncThemeUi() {
@@ -759,38 +758,11 @@ function applyTheme(theme, { persist = true } = {}) {
   syncThemeUi();
 
   if (persist) {
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
-    } catch (_error) {
-      // Ignore storage failures and keep the selected theme for this session.
-    }
+    persistThemePreference(nextTheme);
   }
 
   schedulePracticeLayoutUpdate();
   scheduleSavedLibraryLayoutUpdate();
-}
-
-function syncTabUi() {
-  if (!practiceTabIsEnabled() && state.activeTab === "practice") {
-    state.activeTab = "setup";
-  }
-
-  const tabs = [
-    { name: "setup", button: setupTabButton, panel: setupTabPanel },
-    { name: "practice", button: practiceTabButton, panel: practiceTabPanel },
-    { name: "vocab", button: vocabTabButton, panel: vocabTabPanel },
-    { name: "stats", button: statsTabButton, panel: statsTabPanel },
-  ];
-
-  practiceTabButton.disabled = !practiceTabIsEnabled();
-
-  for (const tab of tabs) {
-    const active = state.activeTab === tab.name;
-    tab.button.classList.toggle("active", active);
-    tab.button.setAttribute("aria-selected", active ? "true" : "false");
-    tab.button.tabIndex = active ? 0 : -1;
-    tab.panel.hidden = !active;
-  }
 }
 
 function sentenceCardTextFits() {
@@ -1104,154 +1076,6 @@ function scheduleSavedLibraryLayoutUpdate() {
     savedLibraryLayoutFrame = null;
     updateSavedLibraryLayoutHeight();
   });
-}
-
-function setActiveTab(nextTab, { focus = false } = {}) {
-  if (nextTab === "practice" && !practiceTabIsEnabled()) {
-    return;
-  }
-
-  if (nextTab !== "setup") {
-    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-  }
-
-  if (nextTab !== "practice") {
-    clearActiveVocabHelp();
-  }
-
-  state.activeTab = nextTab;
-  syncTabUi();
-
-  const button = activeTabButton();
-  if (focus) {
-    button.focus();
-  }
-
-  if (state.activeTab === "practice") {
-    schedulePracticeLayoutUpdate();
-    return;
-  }
-
-  if (practiceLayout instanceof HTMLElement) {
-    practiceLayout.style.height = "";
-  }
-  if (practicePanel instanceof HTMLElement) {
-    practicePanel.style.height = "";
-  }
-
-  if (state.activeTab === "setup") {
-    scheduleSavedLibraryLayoutUpdate();
-  }
-}
-
-function handleTabNavigationKey(event) {
-  const navigationKeys = ["ArrowLeft", "ArrowRight", "Home", "End"];
-  if (!navigationKeys.includes(event.key)) {
-    return;
-  }
-
-  event.preventDefault();
-  const buttons = [setupTabButton, practiceTabButton, vocabTabButton, statsTabButton]
-    .filter((button) => !button.disabled);
-  const currentIndex = buttons.indexOf(event.currentTarget);
-  if (currentIndex === -1) {
-    return;
-  }
-
-  let nextIndex = currentIndex;
-  if (event.key === "Home") {
-    nextIndex = 0;
-  } else if (event.key === "End") {
-    nextIndex = buttons.length - 1;
-  } else if (event.key === "ArrowRight") {
-    nextIndex = (currentIndex + 1) % buttons.length;
-  } else if (event.key === "ArrowLeft") {
-    nextIndex = (currentIndex - 1 + buttons.length) % buttons.length;
-  }
-
-  const nextButton = buttons[nextIndex];
-  const nextTab = nextButton === practiceTabButton
-    ? "practice"
-    : (nextButton === vocabTabButton ? "vocab" : (nextButton === statsTabButton ? "stats" : "setup"));
-  void activateTab(nextTab, { focus: true });
-}
-
-function hasOngoingPracticeActivity() {
-  return state.sessionStatus === "running"
-    || (currentSessionIsSpeech() && state.speech.playing)
-    || hasActiveRepeatWindow()
-    || state.sessionRecordingMode
-    || state.isPlayingSessionRecording;
-}
-
-async function terminateActivePracticeSession() {
-  if (!currentLines().length || !hasOngoingPracticeActivity()) {
-    return false;
-  }
-
-  if (currentSessionIsSpeech()) {
-    await pauseSpeechWordPlayback();
-    return true;
-  }
-
-  const hasPartialTake = hasActiveRepeatWindow();
-  await interruptCurrentLoop({ persistRecording: hasPartialTake });
-  state.paused = true;
-  setSessionStatus("paused");
-  setPhase("Paused", "Return to Practice and press play to replay this line.");
-  return true;
-}
-
-async function preserveSessionRecordingModeForTabSwitch() {
-  if (!state.sessionRecordingMode) {
-    return false;
-  }
-
-  if (state.compareSourceAudioPlaying) {
-    await cancelCompareSourceAudioPlayback({
-      statusPhase: "Recording paused",
-      statusDetail: "Return to Practice and press play to hear your stitched session audio.",
-    });
-    return true;
-  }
-
-  if (state.isPlayingSessionRecording) {
-    pauseSessionRecordingPlayback();
-    return true;
-  }
-
-  updateTransportMetadata();
-  updateTransportControls();
-  return true;
-}
-
-async function activateTab(nextTab, options = {}) {
-  if (nextTab === state.activeTab) {
-    if (nextTab === "stats" && state.statsNeedsRefresh) {
-      await refreshStatsSummary({ silent: false });
-    }
-    if (nextTab === "vocab" && state.vocabDeck.needsRefresh) {
-      await refreshVocabDeckData({ silent: false });
-    }
-    return;
-  }
-
-  const leavingPractice = state.activeTab === "practice" && nextTab !== "practice";
-  if (leavingPractice) {
-    stopVoicePreview();
-    if (!await preserveSessionRecordingModeForTabSwitch()) {
-      await terminateActivePracticeSession();
-    }
-  }
-
-  setActiveTab(nextTab, options);
-
-  if (state.activeTab === "stats" && state.statsNeedsRefresh) {
-    await refreshStatsSummary({ silent: false });
-  }
-  if (state.activeTab === "vocab" && state.vocabDeck.needsRefresh) {
-    await refreshVocabDeckData({ silent: false });
-  }
 }
 
 function normalizeUiText(text) {
@@ -13388,7 +13212,7 @@ window.addEventListener("beforeunload", () => {
 
 async function init() {
   applyTheme(storedThemePreference() || DEFAULT_THEME, { persist: false });
-  loadPersistedGrammarHintSettings();
+  loadPersistedGrammarHintSettings(state);
   updateSliderLabels();
   resetSessionRecordingPrompt();
   clearAllNotesDrafts();

@@ -1,6 +1,6 @@
+import { DEFAULT_THEME } from "./preferences.js";
+
 export const STATS_MIN_YEAR = 2025;
-export const DEFAULT_THEME = "sky";
-export const AVAILABLE_THEMES = new Set(["classic", "dark", "sky"]);
 
 export function currentCalendarYear() {
   return new Date().getFullYear();
@@ -309,8 +309,6 @@ export function createAppState(domRefs = {}) {
 
 export function installStateBridge(target = window) {
   target.sprechlyState = {
-    AVAILABLE_THEMES,
-    DEFAULT_THEME,
     STATS_MIN_YEAR,
     currentCalendarMonth,
     currentCalendarYear,
