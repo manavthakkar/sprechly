@@ -226,6 +226,22 @@ const {
   themeOptionButtons,
 } = sprechlyDomRefs;
 
+const sprechlyStateBridge = window.sprechlyState;
+if (!sprechlyStateBridge) {
+  throw new Error("Sprechly state module is not loaded.");
+}
+
+const {
+  AVAILABLE_THEMES,
+  DEFAULT_THEME,
+  STATS_MIN_YEAR,
+  currentCalendarMonth,
+  currentCalendarYear,
+  emptyStatsSummary,
+  emptyVocabMeaningState,
+  state,
+} = sprechlyStateBridge;
+
 const MIN_SENTENCE_FONT_SIZE_PX = 16;
 const TEXT_FIT_TOLERANCE_PX = 1;
 const SENTENCE_TEXT_VERTICAL_SAFETY_PX = 2;
@@ -234,7 +250,6 @@ const MIN_REPEAT_WINDOW_SECONDS = 2;
 const MAX_REPEAT_WINDOW_SECONDS = 24;
 const REPEAT_WINDOW_WORD_SECONDS = 0.85;
 const REPEAT_WINDOW_AUDIO_BUFFER_SECONDS = 1;
-const STATS_MIN_YEAR = 2025;
 const PREVIEW_LINES_BUTTON_LABEL = previewLinesButton?.textContent.trim() || "Preview lines";
 const PREVIEW_LINES_BUTTON_LOADING_LABEL = "Previewing";
 const GENERATE_BUTTON_LABEL = saveTextButton.textContent.trim() || "Generate";
@@ -255,8 +270,6 @@ const SPEECH_RECORDING_LINE_INDEX = 0;
 const THEME_STORAGE_KEY = "sprechly-theme";
 const GRAMMAR_HINTS_MAIN_STORAGE_KEY = "sprechly-grammar-hints-main";
 const GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY = "sprechly-grammar-hints-transcript";
-const DEFAULT_THEME = "sky";
-const AVAILABLE_THEMES = new Set(["classic", "dark", "sky"]);
 const SAVED_LIBRARY_TWO_COLUMN_MIN_WIDTH_PX = 721;
 const SPEECH_MEANING_LOADING_MESSAGE = "Asking AI...this may take some time";
 const VOCAB_BUCKET_LABELS = {
@@ -277,290 +290,6 @@ let savedLibraryLayoutFrame = null;
 let createPreviewDebounceTimer = null;
 let vocabSearchDebounceTimer = null;
 const speechMeaningPersistTimers = new Map();
-
-function currentCalendarYear() {
-  return new Date().getFullYear();
-}
-
-function currentCalendarMonth() {
-  return new Date().getMonth() + 1;
-}
-
-function emptyStatsSummary(year = currentCalendarYear()) {
-  return {
-    selected_year: year,
-    available_years: [year],
-    total_speaking_seconds: 0,
-    total_sessions: 0,
-    active_days: 0,
-    relative_days: {
-      today: {
-        date: "",
-        speaking_seconds: 0,
-        session_count: 0,
-        is_today: true,
-      },
-      yesterday: {
-        date: "",
-        speaking_seconds: 0,
-        session_count: 0,
-        is_today: false,
-      },
-    },
-    streaks: {
-      threshold_seconds: 600,
-      current_days: 0,
-      longest_days: 0,
-    },
-    periods: {
-      week: {
-        label: "",
-        start_date: "",
-        end_date: "",
-        speaking_seconds: 0,
-        active_days: 0,
-        session_count: 0,
-        days: [],
-      },
-      month: {
-        label: "",
-        year: year,
-        month: currentCalendarMonth(),
-        speaking_seconds: 0,
-        active_days: 0,
-        session_count: 0,
-        days: [],
-      },
-      year: {
-        year,
-        label: String(year),
-        speaking_seconds: 0,
-        active_days: 0,
-        session_count: 0,
-        months: [],
-      },
-    },
-    heatmap: {
-      year,
-      week_count: 53,
-      month_labels: [],
-      days: [],
-    },
-    updated_at: "",
-  };
-}
-
-function emptyVocabSummary() {
-  return {
-    total: 0,
-    due: 0,
-    new: 0,
-    learning: 0,
-    review: 0,
-  };
-}
-
-const state = {
-  activeTab: "setup",
-  theme: DEFAULT_THEME,
-  currentItem: null,
-  currentIndex: 0,
-  paused: false,
-  sessionStatus: "idle",
-  completedSessionRevision: false,
-  activeLoopId: 0,
-  turnProgressFrame: null,
-  speechScrollFrame: null,
-  speechTickStartedAt: 0,
-  speechStatsStartedAt: 0,
-  speechStatsUnloggedMs: 0,
-  statusPhase: "Idle",
-  statusDetail: "",
-  statusRecording: "",
-  serverStatus: null,
-  audio: new Audio(),
-  previewAudio: new Audio(),
-  previewAudioCleanup: null,
-  previewAudioObjectUrl: "",
-  previewAudioMode: "",
-  previewAudioLineIndex: null,
-  repeatPlayback: false,
-  highlightPlayback: true,
-  showGrammarHintsMain: true,
-  showGrammarHintsTranscript: true,
-  recordingEnabled: false,
-  autoplayEnabled: false,
-  highlightTimer: null,
-  sessionPlaybackTimer: null,
-  repeatWindowTimer: null,
-  repeatWindowResolve: null,
-  repeatWindowStartedAt: 0,
-  repeatWindowSeconds: 0,
-  micStream: null,
-  captureStreamMode: "off",
-  mediaRecorder: null,
-  currentRecordingChunks: [],
-  recordedTurns: [],
-  sessionRecordingBlob: null,
-  sessionRecordingKind: "audio",
-  sessionRecordingUrl: "",
-  sessionRecordingSegments: [],
-  sessionRecordingMode: false,
-  sessionRecordingPlaybackComplete: false,
-  compareSourceAudioPlaying: false,
-  compareSourceAudioRequestId: 0,
-  recordingLineIndex: null,
-  audioContext: null,
-  isPlayingSessionRecording: false,
-  audioCleanup: null,
-  sessionRecordingVideoCleanup: null,
-  voicePreviewUrls: {},
-  voicePreviewPromise: null,
-  voicePreviewRequestId: 0,
-  creatingText: false,
-  createPreview: {
-    loading: false,
-    lines: [],
-    lineCount: 0,
-    undoStack: [],
-    message: "",
-    stale: false,
-    requestId: 0,
-  },
-  speech: {
-    text: "",
-    loading: false,
-    status: "",
-    error: false,
-    requestId: 0,
-    playing: false,
-    wordIndex: -1,
-    speed: 1,
-    autoscrollEnabled: false,
-    recordingMode: "off",
-    previewMinimized: false,
-    draftKind: "off",
-    finalizingTake: false,
-    recordingSegments: [],
-  },
-  setupView: "library",
-  practiceSessionType: "saved",
-  createTags: [],
-  speechTags: [],
-  defaultVoice: voiceSelect.value,
-  defaultSecondaryVoice: secondaryVoiceSelect?.value || "",
-  defaultVoicePrompt: promptInput.value.trim(),
-  savedPreview: {
-    item: null,
-    loading: false,
-    message: "",
-    requestId: 0,
-  },
-  savedPreviewEdit: {
-    editing: false,
-    saving: false,
-    source: "",
-    initialSource: "",
-    tags: [],
-    initialTags: [],
-  },
-  savedLibrary: {
-    items: [],
-    query: "",
-    tag: "",
-    sort: "recent",
-    selectedSlug: "",
-    disabled: false,
-  },
-  createChoiceDialog: {
-    open: false,
-    returnFocus: null,
-  },
-  deleteDialog: {
-    open: false,
-    pending: false,
-    slug: "",
-    title: "",
-    audioCount: 0,
-    status: "",
-    returnFocus: null,
-  },
-  savedPreviewDiscardDialog: {
-    open: false,
-    requestedSlug: "",
-    returnFocus: null,
-  },
-  clearNoteDialog: {
-    open: false,
-    pending: false,
-    slug: "",
-    lineId: 0,
-    persisted: false,
-    status: "",
-    returnFocus: null,
-  },
-  grammarImport: {
-    text: "",
-    importing: false,
-    requestId: 0,
-    status: "",
-    error: false,
-  },
-  practiceSidebarMode: "control",
-  notes: {
-    draftLineId: 0,
-    draftMarkdown: "",
-    lineDrafts: new Map(),
-    viewMode: "edit",
-    saving: false,
-    status: "",
-    error: false,
-  },
-  statsSummary: emptyStatsSummary(),
-  statsSelectedYear: currentCalendarYear(),
-  statsSelectedMonth: currentCalendarMonth(),
-  statsError: "",
-  statsNeedsRefresh: true,
-  statsRequestId: 0,
-  statsSessionCounted: false,
-  libraryPracticeTracked: false,
-  libraryPracticeTracking: false,
-  vocab: {
-    mode: "transcript",
-    word: "",
-    surfaceWord: "",
-    tokenIndex: "",
-    context: "",
-    requestId: 0,
-    meaningRequests: new Map(),
-    meaningDrafts: new Map(),
-    savingCard: false,
-    saveState: "",
-    saveMessage: "",
-    saveStateLookupId: 0,
-    savedCandidateKeys: new Set(),
-    meaning: emptyVocabMeaningState(),
-  },
-  vocabDeck: {
-    summary: emptyVocabSummary(),
-    cards: [],
-    loading: false,
-    error: "",
-    needsRefresh: true,
-    requestId: 0,
-    query: "",
-    bucket: "all",
-    review: {
-      cards: [],
-      loading: false,
-      error: "",
-      requestId: 0,
-      active: false,
-      revealed: false,
-      currentIndex: 0,
-    },
-  },
-};
 
 function currentLines() {
   return state.currentItem?.lines || [];
@@ -8106,19 +7835,6 @@ function normalizeVocabTextList(items, limit = 6) {
   }
 
   return values;
-}
-
-function emptyVocabMeaningState() {
-  return {
-    draftMarkdown: "",
-    lemma: "",
-    viewMode: "edit",
-    asking: false,
-    saving: false,
-    requestId: 0,
-    status: "",
-    error: false,
-  };
 }
 
 function currentContextSentence() {
