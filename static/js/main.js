@@ -1,4 +1,5 @@
 import { installApiBridge } from "./api.js";
+import { installDomBridge } from "./dom.js";
 
 const legacyAppScriptUrl = new URL("../../app.js", import.meta.url);
 
@@ -19,6 +20,7 @@ function loadLegacyAppScript() {
 }
 
 installApiBridge(window);
+installDomBridge(window);
 
 loadLegacyAppScript().catch((error) => {
   console.error(error);

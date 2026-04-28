@@ -1,223 +1,230 @@
-const titleInput = document.querySelector("#titleInput");
-const appShell = document.querySelector(".app-shell");
-const setupTabButton = document.querySelector("#setupTabButton");
-const practiceTabButton = document.querySelector("#practiceTabButton");
-const vocabTabButton = document.querySelector("#vocabTabButton");
-const statsTabButton = document.querySelector("#statsTabButton");
-const setupTabPanel = document.querySelector("#setupTabPanel");
-const practiceTabPanel = document.querySelector("#practiceTabPanel");
-const vocabTabPanel = document.querySelector("#vocabTabPanel");
-const statsTabPanel = document.querySelector("#statsTabPanel");
-const practicePanel = document.querySelector(".practice-panel");
-const practiceLayout = document.querySelector(".practice-layout");
-const practiceReadingColumn = document.querySelector(".practice-reading-column");
-const voiceSelect = document.querySelector("#voiceSelect");
-const conversationToggle = document.querySelector("#conversationToggle");
-const conversationDetails = document.querySelector("#conversationDetails");
-const secondaryVoiceField = document.querySelector("#secondaryVoiceField");
-const secondaryVoiceSelect = document.querySelector("#secondaryVoiceSelect");
-const conversationHelpText = document.querySelector("#conversationHelpText");
-const tagsList = document.querySelector("#tagsList");
-const tagSuggestionSelect = document.querySelector("#tagSuggestionSelect");
-const addSuggestedTagButton = document.querySelector("#addSuggestedTagButton");
-const tagsInput = document.querySelector("#tagsInput");
-const addTagButton = document.querySelector("#addTagButton");
-const sourceInput = document.querySelector("#sourceInput");
-const promptInput = document.querySelector("#promptInput");
-const textInput = document.querySelector("#textInput");
-const createPreviewPanel = document.querySelector("#createPreviewPanel");
-const createPreviewSummary = document.querySelector("#createPreviewSummary");
-const createPreviewUndoButton = document.querySelector("#createPreviewUndoButton");
-const createPreviewStatus = document.querySelector("#createPreviewStatus");
-const createPreviewList = document.querySelector("#createPreviewList");
-const previewLinesButton = document.querySelector("#previewLinesButton");
-const saveTextButton = document.querySelector("#saveTextButton");
-const showCreateTextButton = document.querySelector("#showCreateTextButton");
-const showSpeechModeButton = document.querySelector("#showSpeechModeButton");
-const showLibraryButton = document.querySelector("#showLibraryButton");
-const showLibraryFromSpeechButton = document.querySelector("#showLibraryFromSpeechButton");
-const speechTitleInput = document.querySelector("#speechTitleInput");
-const speechSourceInput = document.querySelector("#speechSourceInput");
-const speechTagsList = document.querySelector("#speechTagsList");
-const speechTagSuggestionSelect = document.querySelector("#speechTagSuggestionSelect");
-const speechAddSuggestedTagButton = document.querySelector("#speechAddSuggestedTagButton");
-const speechTagsInput = document.querySelector("#speechTagsInput");
-const speechAddTagButton = document.querySelector("#speechAddTagButton");
-const speechTextInput = document.querySelector("#speechTextInput");
-const startSpeechButton = document.querySelector("#startSpeechButton");
-const speechStatus = document.querySelector("#speechStatus");
-const savedSearchInput = document.querySelector("#savedSearchInput");
-const savedTagPicker = document.querySelector("#savedTagPicker");
-const savedSortSelect = document.querySelector("#savedSortSelect");
-const savedLibraryBrowserView = document.querySelector("#savedLibraryBrowserView");
-const savedLibraryCreateView = document.querySelector("#savedLibraryCreateView");
-const savedLibrarySpeechView = document.querySelector("#savedLibrarySpeechView");
-const savedCreateLayout = document.querySelector("#savedCreateLayout");
-const savedSpeechLayout = document.querySelector("#savedSpeechLayout");
-const savedBrowserLayout = document.querySelector("#savedBrowserLayout");
-const savedLibraryList = document.querySelector("#savedLibraryList");
-const savedPreviewStatus = document.querySelector("#savedPreviewStatus");
-const savedPreviewSection = document.querySelector("#savedPreviewSection");
-const savedPreviewEditSection = document.querySelector("#savedPreviewEditSection");
-const savedPreviewSourceButtonWrap = document.querySelector("#savedPreviewSourceButtonWrap");
-const savedPreviewSourceButton = document.querySelector("#savedPreviewSourceButton");
-const savedPreviewTitle = document.querySelector("#savedPreviewTitle");
-const savedPreviewText = document.querySelector("#savedPreviewText");
-const savedPreviewActions = document.querySelector("#savedPreviewActions");
-const editSavedButton = document.querySelector("#editSavedButton");
-const savedPreviewEditTitle = document.querySelector("#savedPreviewEditTitle");
-const savedPreviewSourceInput = document.querySelector("#savedPreviewSourceInput");
-const savedPreviewTagsList = document.querySelector("#savedPreviewTagsList");
-const savedPreviewTagSuggestionSelect = document.querySelector("#savedPreviewTagSuggestionSelect");
-const savedPreviewAddSuggestedTagButton = document.querySelector("#savedPreviewAddSuggestedTagButton");
-const savedPreviewTagsInput = document.querySelector("#savedPreviewTagsInput");
-const savedPreviewAddTagButton = document.querySelector("#savedPreviewAddTagButton");
-const backSavedPreviewButton = document.querySelector("#backSavedPreviewButton");
-const saveSavedPreviewButton = document.querySelector("#saveSavedPreviewButton");
-const loadSavedButton = document.querySelector("#loadSavedButton");
-const openSavedSpeechButton = document.querySelector("#openSavedSpeechButton");
-const deleteSavedButton = document.querySelector("#deleteSavedButton");
-const createChoiceDialog = document.querySelector("#createChoiceDialog");
-const chooseAudioTextButton = document.querySelector("#chooseAudioTextButton");
-const chooseSpeechTextButton = document.querySelector("#chooseSpeechTextButton");
-const cancelCreateChoiceButton = document.querySelector("#cancelCreateChoiceButton");
-const deleteSavedDialog = document.querySelector("#deleteSavedDialog");
-const deleteSavedDialogTitle = document.querySelector("#deleteSavedDialogTitle");
-const deleteSavedDialogText = document.querySelector("#deleteSavedDialogText");
-const deleteSavedDialogStatus = document.querySelector("#deleteSavedDialogStatus");
-const cancelDeleteSavedButton = document.querySelector("#cancelDeleteSavedButton");
-const confirmDeleteSavedButton = document.querySelector("#confirmDeleteSavedButton");
-const discardSavedPreviewDialog = document.querySelector("#discardSavedPreviewDialog");
-const cancelDiscardSavedPreviewButton = document.querySelector("#cancelDiscardSavedPreviewButton");
-const confirmDiscardSavedPreviewButton = document.querySelector("#confirmDiscardSavedPreviewButton");
-const clearNoteDialog = document.querySelector("#clearNoteDialog");
-const clearNoteDialogStatus = document.querySelector("#clearNoteDialogStatus");
-const cancelClearNoteButton = document.querySelector("#cancelClearNoteButton");
-const confirmClearNoteButton = document.querySelector("#confirmClearNoteButton");
-const rateInput = document.querySelector("#rateInput");
-const rateValue = document.querySelector("#rateValue");
-const pauseInput = document.querySelector("#pauseInput");
-const pauseValue = document.querySelector("#pauseValue");
-const repeatToggleButton = document.querySelector("#repeatToggleButton");
-const highlightToggleButton = document.querySelector("#highlightToggleButton");
-const recordingToggleButton = document.querySelector("#recordingToggleButton");
-const autoplayToggleButton = document.querySelector("#autoplayToggleButton");
-const previousButton = document.querySelector("#previousButton");
-const restartButton = document.querySelector("#restartButton");
-const playPauseButton = document.querySelector("#playPauseButton");
-const nextButton = document.querySelector("#nextButton");
-const endSessionButton = document.querySelector("#endSessionButton");
-const copySentenceButton = document.querySelector("#copySentenceButton");
-const copySentencePromptButton = document.querySelector("#copySentencePromptButton");
-const sentenceCard = document.querySelector("#sentenceCard");
-const grammarLegendButton = document.querySelector("#grammarLegendButton");
-const grammarLegendDialog = document.querySelector("#grammarLegendDialog");
-const grammarLegendDialogTitle = document.querySelector("#grammarLegendDialogTitle");
-const grammarLegendDialogText = document.querySelector("#grammarLegendDialogText");
-const grammarDialogStatus = document.querySelector("#grammarDialogStatus");
-const grammarImportPanel = document.querySelector("#grammarImportPanel");
-const grammarExistingPanel = document.querySelector("#grammarExistingPanel");
-const grammarCopyPromptButton = document.querySelector("#grammarCopyPromptButton");
-const grammarImportTextarea = document.querySelector("#grammarImportTextarea");
-const grammarImportButton = document.querySelector("#grammarImportButton");
-const grammarMainToggleButton = document.querySelector("#grammarMainToggleButton");
-const grammarTranscriptToggleButton = document.querySelector("#grammarTranscriptToggleButton");
-const turnProgress = document.querySelector("#turnProgress");
-const turnProgressFill = document.querySelector("#turnProgressFill");
-const translationCard = document.querySelector("#translationCard");
-const recordingIndicator = document.querySelector("#recordingIndicator");
-const progressPill = document.querySelector("#progressPill");
-const sourceStatus = document.querySelector("#sourceStatus");
-const practiceTitle = document.querySelector("#practiceTitle");
-const transcriptList = document.querySelector("#transcriptList");
-const transcriptPanel = document.querySelector(".transcript-panel");
-const contextPanelLabel = document.querySelector("#contextPanelLabel");
-const contextHeaderActions = document.querySelector("#contextHeaderActions");
-const controlPanel = document.querySelector(".control-panel");
-const practiceSidebarLabel = document.querySelector("#practiceSidebarLabel");
-const openNotesButton = document.querySelector("#openNotesButton");
-const notesModeToggle = document.querySelector("#notesModeToggle");
-const backToControlsButton = document.querySelector("#backToControlsButton");
-const transportBar = document.querySelector("#transportBar");
-const controlPanelContent = document.querySelector("#controlPanelContent");
-const speechControlPanel = document.querySelector("#speechControlPanel");
-const speechControlActions = document.querySelector(".speech-control-actions");
-const speechSpeedDecreaseButton = document.querySelector("#speechSpeedDecreaseButton");
-const speechSpeedValue = document.querySelector("#speechSpeedValue");
-const speechSpeedIncreaseButton = document.querySelector("#speechSpeedIncreaseButton");
-const speechAutoscrollButton = document.querySelector("#speechAutoscrollButton");
-const speechRecordingToggleButton = document.querySelector("#speechRecordingToggleButton");
-const speechPlayPauseButton = document.querySelector("#speechPlayPauseButton");
-const exitSpeechButton = document.querySelector("#exitSpeechButton");
-const endSpeechButton = document.querySelector("#endSpeechButton");
-const speechRecordingPreviewCard = document.querySelector("#speechRecordingPreviewCard");
-const speechRecordingPreviewToggleButton = document.querySelector("#speechRecordingPreviewToggleButton");
-const speechRecordingPreviewVideo = document.querySelector("#speechRecordingPreviewVideo");
-const notesPanelContent = document.querySelector("#notesPanelContent");
-const transportNotesDivider = document.querySelector("#transportNotesDivider");
-const notesEditModeButton = document.querySelector("#notesEditModeButton");
-const notesPreviewModeButton = document.querySelector("#notesPreviewModeButton");
-const notesEditorField = document.querySelector("#notesEditorField");
-const notesTextarea = document.querySelector("#notesTextarea");
-const notesPreviewSection = document.querySelector("#notesPreviewSection");
-const notesPreview = document.querySelector("#notesPreview");
-const notesStatus = document.querySelector("#notesStatus");
-const notesActions = document.querySelector("#notesActions");
-const saveNoteButton = document.querySelector("#saveNoteButton");
-const clearNoteButton = document.querySelector("#clearNoteButton");
-const sessionRecordingPanel = document.querySelector("#sessionRecordingPanel");
-const sessionRecordingSummary = document.querySelector("#sessionRecordingSummary");
-const sessionRecordingVideo = document.querySelector("#sessionRecordingVideo");
-const playSessionRecordingButton = document.querySelector("#playSessionRecordingButton");
-const saveSessionRecordingButton = document.querySelector("#saveSessionRecordingButton");
-const discardSessionRecordingButton = document.querySelector("#discardSessionRecordingButton");
-const vocabDeckStatus = document.querySelector("#vocabDeckStatus");
-const vocabStartReviewButton = document.querySelector("#vocabStartReviewButton");
-const vocabExportButton = document.querySelector("#vocabExportButton");
-const vocabRefreshButton = document.querySelector("#vocabRefreshButton");
-const vocabTotalValue = document.querySelector("#vocabTotalValue");
-const vocabDueValue = document.querySelector("#vocabDueValue");
-const vocabNewValue = document.querySelector("#vocabNewValue");
-const vocabLearningValue = document.querySelector("#vocabLearningValue");
-const vocabReviewValue = document.querySelector("#vocabReviewValue");
-const vocabReviewMeta = document.querySelector("#vocabReviewMeta");
-const vocabReviewCard = document.querySelector("#vocabReviewCard");
-const vocabRevealButton = document.querySelector("#vocabRevealButton");
-const vocabRatingButtons = document.querySelector("#vocabRatingButtons");
-const vocabEndReviewButton = document.querySelector("#vocabEndReviewButton");
-const vocabBrowseMeta = document.querySelector("#vocabBrowseMeta");
-const vocabBrowserControls = document.querySelector(".vocab-browser-controls");
-const vocabSearchInput = document.querySelector("#vocabSearchInput");
-const vocabCardList = document.querySelector("#vocabCardList");
-const vocabFilterButtons = Array.from(document.querySelectorAll("[data-vocab-bucket]"));
-const vocabRatingButtonList = Array.from(document.querySelectorAll("[data-vocab-rating]"));
-const statsUpdatedAt = document.querySelector("#statsUpdatedAt");
-const statsError = document.querySelector("#statsError");
-const statsEmpty = document.querySelector("#statsEmpty");
-const statsYearSelect = document.querySelector("#statsYearSelect");
-const totalSpeakingValue = document.querySelector("#totalSpeakingValue");
-const todaySpeakingValue = document.querySelector("#todaySpeakingValue");
-const yesterdaySpeakingValue = document.querySelector("#yesterdaySpeakingValue");
-const weeklySpeakingValue = document.querySelector("#weeklySpeakingValue");
-const monthlySpeakingValue = document.querySelector("#monthlySpeakingValue");
-const yearlySpeakingValue = document.querySelector("#yearlySpeakingValue");
-const todayPeriodMeta = document.querySelector("#todayPeriodMeta");
-const yesterdayPeriodMeta = document.querySelector("#yesterdayPeriodMeta");
-const monthlyChartLabel = document.querySelector("#monthlyChartLabel");
-const yearlyChartLabel = document.querySelector("#yearlyChartLabel");
-const currentStreakValue = document.querySelector("#currentStreakValue");
-const longestStreakValue = document.querySelector("#longestStreakValue");
-const weeklyPeriodMeta = document.querySelector("#weeklyPeriodMeta");
-const monthlyPeriodMeta = document.querySelector("#monthlyPeriodMeta");
-const yearlyPeriodMeta = document.querySelector("#yearlyPeriodMeta");
-const statsPreviousMonthButton = document.querySelector("#statsPreviousMonthButton");
-const statsNextMonthButton = document.querySelector("#statsNextMonthButton");
-const heatmapSubtitle = document.querySelector("#heatmapSubtitle");
-const monthlyBarChart = document.querySelector("#monthlyBarChart");
-const yearlyBarChart = document.querySelector("#yearlyBarChart");
-const statsHeatmapMonthLabels = document.querySelector("#statsHeatmapMonthLabels");
-const statsHeatmap = document.querySelector("#statsHeatmap");
-const themeOptionButtons = Array.from(document.querySelectorAll("[data-theme-option]"));
+const sprechlyDomRefs = window.sprechlyDom;
+if (!sprechlyDomRefs) {
+  throw new Error("Sprechly DOM module is not loaded.");
+}
+
+const {
+  titleInput,
+  appShell,
+  setupTabButton,
+  practiceTabButton,
+  vocabTabButton,
+  statsTabButton,
+  setupTabPanel,
+  practiceTabPanel,
+  vocabTabPanel,
+  statsTabPanel,
+  practicePanel,
+  practiceLayout,
+  practiceReadingColumn,
+  voiceSelect,
+  conversationToggle,
+  conversationDetails,
+  secondaryVoiceField,
+  secondaryVoiceSelect,
+  conversationHelpText,
+  tagsList,
+  tagSuggestionSelect,
+  addSuggestedTagButton,
+  tagsInput,
+  addTagButton,
+  sourceInput,
+  promptInput,
+  textInput,
+  createPreviewPanel,
+  createPreviewSummary,
+  createPreviewUndoButton,
+  createPreviewStatus,
+  createPreviewList,
+  previewLinesButton,
+  saveTextButton,
+  showCreateTextButton,
+  showSpeechModeButton,
+  showLibraryButton,
+  showLibraryFromSpeechButton,
+  speechTitleInput,
+  speechSourceInput,
+  speechTagsList,
+  speechTagSuggestionSelect,
+  speechAddSuggestedTagButton,
+  speechTagsInput,
+  speechAddTagButton,
+  speechTextInput,
+  startSpeechButton,
+  speechStatus,
+  savedSearchInput,
+  savedTagPicker,
+  savedSortSelect,
+  savedLibraryBrowserView,
+  savedLibraryCreateView,
+  savedLibrarySpeechView,
+  savedCreateLayout,
+  savedSpeechLayout,
+  savedBrowserLayout,
+  savedLibraryList,
+  savedPreviewStatus,
+  savedPreviewSection,
+  savedPreviewEditSection,
+  savedPreviewSourceButtonWrap,
+  savedPreviewSourceButton,
+  savedPreviewTitle,
+  savedPreviewText,
+  savedPreviewActions,
+  editSavedButton,
+  savedPreviewEditTitle,
+  savedPreviewSourceInput,
+  savedPreviewTagsList,
+  savedPreviewTagSuggestionSelect,
+  savedPreviewAddSuggestedTagButton,
+  savedPreviewTagsInput,
+  savedPreviewAddTagButton,
+  backSavedPreviewButton,
+  saveSavedPreviewButton,
+  loadSavedButton,
+  openSavedSpeechButton,
+  deleteSavedButton,
+  createChoiceDialog,
+  chooseAudioTextButton,
+  chooseSpeechTextButton,
+  cancelCreateChoiceButton,
+  deleteSavedDialog,
+  deleteSavedDialogTitle,
+  deleteSavedDialogText,
+  deleteSavedDialogStatus,
+  cancelDeleteSavedButton,
+  confirmDeleteSavedButton,
+  discardSavedPreviewDialog,
+  cancelDiscardSavedPreviewButton,
+  confirmDiscardSavedPreviewButton,
+  clearNoteDialog,
+  clearNoteDialogStatus,
+  cancelClearNoteButton,
+  confirmClearNoteButton,
+  rateInput,
+  rateValue,
+  pauseInput,
+  pauseValue,
+  repeatToggleButton,
+  highlightToggleButton,
+  recordingToggleButton,
+  autoplayToggleButton,
+  previousButton,
+  restartButton,
+  playPauseButton,
+  nextButton,
+  endSessionButton,
+  copySentenceButton,
+  copySentencePromptButton,
+  sentenceCard,
+  grammarLegendButton,
+  grammarLegendDialog,
+  grammarLegendDialogTitle,
+  grammarLegendDialogText,
+  grammarDialogStatus,
+  grammarImportPanel,
+  grammarExistingPanel,
+  grammarCopyPromptButton,
+  grammarImportTextarea,
+  grammarImportButton,
+  grammarMainToggleButton,
+  grammarTranscriptToggleButton,
+  turnProgress,
+  turnProgressFill,
+  translationCard,
+  recordingIndicator,
+  progressPill,
+  sourceStatus,
+  practiceTitle,
+  transcriptList,
+  transcriptPanel,
+  contextPanelLabel,
+  contextHeaderActions,
+  controlPanel,
+  practiceSidebarLabel,
+  openNotesButton,
+  notesModeToggle,
+  backToControlsButton,
+  transportBar,
+  controlPanelContent,
+  speechControlPanel,
+  speechControlActions,
+  speechSpeedDecreaseButton,
+  speechSpeedValue,
+  speechSpeedIncreaseButton,
+  speechAutoscrollButton,
+  speechRecordingToggleButton,
+  speechPlayPauseButton,
+  exitSpeechButton,
+  endSpeechButton,
+  speechRecordingPreviewCard,
+  speechRecordingPreviewToggleButton,
+  speechRecordingPreviewVideo,
+  notesPanelContent,
+  transportNotesDivider,
+  notesEditModeButton,
+  notesPreviewModeButton,
+  notesEditorField,
+  notesTextarea,
+  notesPreviewSection,
+  notesPreview,
+  notesStatus,
+  notesActions,
+  saveNoteButton,
+  clearNoteButton,
+  sessionRecordingPanel,
+  sessionRecordingSummary,
+  sessionRecordingVideo,
+  playSessionRecordingButton,
+  saveSessionRecordingButton,
+  discardSessionRecordingButton,
+  vocabDeckStatus,
+  vocabStartReviewButton,
+  vocabExportButton,
+  vocabRefreshButton,
+  vocabTotalValue,
+  vocabDueValue,
+  vocabNewValue,
+  vocabLearningValue,
+  vocabReviewValue,
+  vocabReviewMeta,
+  vocabReviewCard,
+  vocabRevealButton,
+  vocabRatingButtons,
+  vocabEndReviewButton,
+  vocabBrowseMeta,
+  vocabBrowserControls,
+  vocabSearchInput,
+  vocabCardList,
+  vocabFilterButtons,
+  vocabRatingButtonList,
+  statsUpdatedAt,
+  statsError,
+  statsEmpty,
+  statsYearSelect,
+  totalSpeakingValue,
+  todaySpeakingValue,
+  yesterdaySpeakingValue,
+  weeklySpeakingValue,
+  monthlySpeakingValue,
+  yearlySpeakingValue,
+  todayPeriodMeta,
+  yesterdayPeriodMeta,
+  monthlyChartLabel,
+  yearlyChartLabel,
+  currentStreakValue,
+  longestStreakValue,
+  weeklyPeriodMeta,
+  monthlyPeriodMeta,
+  yearlyPeriodMeta,
+  statsPreviousMonthButton,
+  statsNextMonthButton,
+  heatmapSubtitle,
+  monthlyBarChart,
+  yearlyBarChart,
+  statsHeatmapMonthLabels,
+  statsHeatmap,
+  themeOptionButtons,
+} = sprechlyDomRefs;
 
 const MIN_SENTENCE_FONT_SIZE_PX = 16;
 const TEXT_FIT_TOLERANCE_PX = 1;
