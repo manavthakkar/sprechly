@@ -7,6 +7,7 @@ import { installLibraryTagsBridge } from "./library/tags.js";
 import { installNavigationBridge } from "./navigation.js";
 import { installPreferencesBridge } from "./preferences.js";
 import { installStateBridge } from "./state.js";
+import { installVocabDeckBridge } from "./vocab/deck.js";
 
 const legacyAppScriptUrl = new URL("../../app.js", import.meta.url);
 
@@ -35,6 +36,7 @@ installSavedLibraryBridge(window);
 installNavigationBridge(window);
 installPreferencesBridge(window);
 installStateBridge(window);
+installVocabDeckBridge(window);
 
 loadLegacyAppScript().catch((error) => {
   console.error(error);
