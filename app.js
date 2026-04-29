@@ -283,6 +283,15 @@ const {
   createLibraryTagsController,
 } = sprechlyLibraryTags;
 
+const sprechlyLibraryCreate = window.sprechlyLibraryCreate;
+if (!sprechlyLibraryCreate) {
+  throw new Error("Sprechly library create module is not loaded.");
+}
+
+const {
+  createLibraryCreateController,
+} = sprechlyLibraryCreate;
+
 const MIN_SENTENCE_FONT_SIZE_PX = 16;
 const TEXT_FIT_TOLERANCE_PX = 1;
 const SENTENCE_TEXT_VERTICAL_SAFETY_PX = 2;
@@ -291,19 +300,11 @@ const MIN_REPEAT_WINDOW_SECONDS = 2;
 const MAX_REPEAT_WINDOW_SECONDS = 24;
 const REPEAT_WINDOW_WORD_SECONDS = 0.85;
 const REPEAT_WINDOW_AUDIO_BUFFER_SECONDS = 1;
-const PREVIEW_LINES_BUTTON_LABEL = previewLinesButton?.textContent.trim() || "Preview lines";
-const PREVIEW_LINES_BUTTON_LOADING_LABEL = "Previewing";
-const GENERATE_BUTTON_LABEL = saveTextButton.textContent.trim() || "Generate";
-const GENERATE_BUTTON_LOADING_LABEL = "Generating";
 const START_SPEECH_BUTTON_LABEL = startSpeechButton?.textContent.trim() || "Start Speech";
 const START_SPEECH_BUTTON_LOADING_LABEL = "Saving";
 const EMPTY_PRACTICE_SENTENCE = "Select a text from the library or create a new one";
 const EMPTY_PRACTICE_TRANSLATION = "English translation will appear here";
 const EMPTY_PRACTICE_TRANSCRIPT = "Text script will appear here";
-const EMPTY_CREATE_PREVIEW_SUMMARY = "Paste German text to preview the line breaks before generating audio and translations.";
-const EMPTY_CREATE_PREVIEW_CONVERSATION_SUMMARY = "Paste dialogue with one speaker-prefixed turn per line to preview alternating voices.";
-const CREATE_PREVIEW_QUEUED_MESSAGE = "Updating preview...";
-const CREATE_PREVIEW_DEBOUNCE_MS = 280;
 const SPEECH_SPEED_MIN = 0.6;
 const SPEECH_SPEED_MAX = 2.0;
 const SPEECH_SPEED_STEP = 0.1;
@@ -325,7 +326,6 @@ const GRAMMAR_GENDER_VALUES = new Set(["masculine", "feminine", "neuter", "plura
 
 let practiceLayoutFrame = null;
 let savedLibraryLayoutFrame = null;
-let createPreviewDebounceTimer = null;
 let vocabSearchDebounceTimer = null;
 const speechMeaningPersistTimers = new Map();
 
@@ -874,6 +874,63 @@ const {
 
 libraryTagCallbacks.setSavedPreviewEditTags = savedLibrarySetSavedPreviewEditTags;
 
+const libraryCreateController = createLibraryCreateController({
+  state,
+  refs: {
+    titleInput,
+    voiceSelect,
+    conversationToggle,
+    conversationDetails,
+    secondaryVoiceField,
+    secondaryVoiceSelect,
+    conversationHelpText,
+    tagsList,
+    tagSuggestionSelect,
+    addSuggestedTagButton,
+    tagsInput,
+    addTagButton,
+    sourceInput,
+    promptInput,
+    textInput,
+    createPreviewPanel,
+    createPreviewSummary,
+    createPreviewUndoButton,
+    createPreviewStatus,
+    createPreviewList,
+    previewLinesButton,
+    saveTextButton,
+  },
+  api: getSprechlyApi(),
+  callbacks: {
+    addSuggestedTagToEditor,
+    addTagToEditor,
+    loadItemIntoPractice,
+    normalizeSavedPreviewItem,
+    normalizeSourceText,
+    refreshLibrary,
+    removeTagFromEditor,
+    renderSavedLibraryList,
+    renderSuggestedTagPicker,
+    scheduleSavedLibraryLayoutUpdate,
+    setActiveTab,
+    setCreateTags,
+    setSavedPreviewItem,
+    setSetupView,
+    setSourceStatus,
+    syncSelectAddButtonState,
+    syncSetupViewButtons,
+    syncTagAddButtonState,
+    tagEditorValues,
+  },
+});
+
+const {
+  clearCreatePreviewDebounce,
+  renderCreatePreview,
+  syncConversationCreateState,
+  syncCreateButtonState,
+} = libraryCreateController;
+
 function sessionUsesCompletedLayout() {
   return state.sessionStatus === "ended" || state.completedSessionRevision;
 }
@@ -1248,65 +1305,6 @@ function sourceLinkHref(source) {
 
 function setSourceStatus(text) {
   sourceStatus.textContent = normalizeUiText(text);
-}
-
-function setGenerateButtonLoading(loading) {
-  saveTextButton.classList.toggle("button-loading", loading);
-  saveTextButton.setAttribute("aria-busy", loading ? "true" : "false");
-  saveTextButton.textContent = loading ? GENERATE_BUTTON_LOADING_LABEL : GENERATE_BUTTON_LABEL;
-}
-
-function setPreviewLinesButtonLoading(loading) {
-  if (!(previewLinesButton instanceof HTMLButtonElement)) {
-    return;
-  }
-
-  previewLinesButton.classList.toggle("button-loading", loading);
-  previewLinesButton.setAttribute("aria-busy", loading ? "true" : "false");
-  previewLinesButton.textContent = loading ? PREVIEW_LINES_BUTTON_LOADING_LABEL : PREVIEW_LINES_BUTTON_LABEL;
-}
-
-function createPreviewHasLines() {
-  return Array.isArray(state.createPreview.lines) && state.createPreview.lines.length > 0;
-}
-
-function conversationModeEnabled() {
-  return conversationToggle instanceof HTMLInputElement && conversationToggle.checked;
-}
-
-function createPreviewEmptySummaryText() {
-  return conversationModeEnabled()
-    ? EMPTY_CREATE_PREVIEW_CONVERSATION_SUMMARY
-    : EMPTY_CREATE_PREVIEW_SUMMARY;
-}
-
-function normalizeCreatePreviewLines(lines) {
-  if (!Array.isArray(lines)) {
-    return [];
-  }
-
-  return lines
-    .map((line) => {
-      if (line && typeof line === "object" && !Array.isArray(line)) {
-        const text = String(line.text ?? line.german ?? "").trim();
-        if (!text) {
-          return null;
-        }
-        const speakerSlot = Number(line.speaker_slot);
-        return {
-          text,
-          speakerSlot: speakerSlot === 0 || speakerSlot === 1 ? speakerSlot : null,
-          speakerName: String(line.speaker_name || "").trim(),
-        };
-      }
-
-      const text = String(line || "").trim();
-      if (!text) {
-        return null;
-      }
-      return { text, speakerSlot: null, speakerName: "" };
-    })
-    .filter(Boolean);
 }
 
 function normalizeSpeechScriptText(value) {
@@ -2594,127 +2592,6 @@ function normalizePracticeLines(lines, defaultVoice = "") {
   return normalized;
 }
 
-function createPreviewCanMergeLines() {
-  return !conversationModeEnabled()
-    && createPreviewHasLines()
-    && !state.createPreview.loading
-    && !state.createPreview.stale;
-}
-
-function createPreviewCanUndoMerge() {
-  return !conversationModeEnabled()
-    && Array.isArray(state.createPreview.undoStack)
-    && state.createPreview.undoStack.length > 0
-    && !state.createPreview.loading
-    && !state.createPreview.stale;
-}
-
-function shouldReuseCreatePreviewLines() {
-  return !conversationModeEnabled()
-    && createPreviewHasLines()
-    && !state.createPreview.loading
-    && !state.createPreview.stale;
-}
-
-function clearCreatePreviewUndoHistory() {
-  state.createPreview.undoStack = [];
-}
-
-function serializeCreatePreviewLines(lines = state.createPreview.lines) {
-  if (!Array.isArray(lines)) {
-    return "";
-  }
-
-  return lines
-    .map((line) => String(line?.text || "").trim())
-    .filter(Boolean)
-    .join("\n");
-}
-
-function applyCreatePreviewMerge(index) {
-  if (!createPreviewCanMergeLines()) {
-    return;
-  }
-
-  const mergeIndex = Number(index);
-  if (!Number.isInteger(mergeIndex) || mergeIndex < 0) {
-    return;
-  }
-
-  const current = state.createPreview.lines[mergeIndex];
-  const next = state.createPreview.lines[mergeIndex + 1];
-  if (!current || !next) {
-    return;
-  }
-
-  const mergedText = [current.text, next.text]
-    .map((value) => String(value || "").trim())
-    .filter(Boolean)
-    .join(" ");
-  if (!mergedText) {
-    return;
-  }
-
-  state.createPreview.undoStack.push({
-    lines: state.createPreview.lines.map((line) => ({
-      text: String(line?.text || "").trim(),
-      speakerSlot: line?.speakerSlot === 0 || line?.speakerSlot === 1 ? line.speakerSlot : null,
-      speakerName: String(line?.speakerName || "").trim(),
-    })),
-    lineCount: state.createPreview.lineCount || state.createPreview.lines.length,
-    textareaValue: textInput.value,
-  });
-
-  const nextLines = [...state.createPreview.lines];
-  nextLines.splice(mergeIndex, 2, {
-    text: mergedText,
-    speakerSlot: null,
-    speakerName: "",
-  });
-
-  clearCreatePreviewDebounce();
-  state.createPreview.lines = nextLines;
-  state.createPreview.lineCount = nextLines.length;
-  state.createPreview.message = "";
-  state.createPreview.stale = false;
-  textInput.value = serializeCreatePreviewLines(nextLines);
-  renderCreatePreview();
-  syncCreateButtonState();
-}
-
-function undoCreatePreviewMerge() {
-  if (!createPreviewCanUndoMerge()) {
-    return;
-  }
-
-  const previousState = state.createPreview.undoStack.pop();
-  if (!previousState || !Array.isArray(previousState.lines)) {
-    clearCreatePreviewUndoHistory();
-    renderCreatePreview();
-    syncCreateButtonState();
-    return;
-  }
-
-  clearCreatePreviewDebounce();
-  state.createPreview.lines = previousState.lines;
-  state.createPreview.lineCount = Math.max(0, Number(previousState.lineCount) || previousState.lines.length);
-  state.createPreview.message = "";
-  state.createPreview.stale = false;
-  textInput.value = typeof previousState.textareaValue === "string"
-    ? previousState.textareaValue
-    : serializeCreatePreviewLines(previousState.lines);
-  renderCreatePreview();
-  syncCreateButtonState();
-}
-
-function createPreviewBadgeLabel(speakerSlot, speakerName = "") {
-  const normalizedSpeakerName = String(speakerName || "").trim();
-  if (normalizedSpeakerName) {
-    return normalizedSpeakerName;
-  }
-  return speakerSlot === 1 ? "Voice 2" : "Voice 1";
-}
-
 function availableVoiceOptions(source = secondaryVoiceSelect) {
   if (Array.isArray(source)) {
     return source
@@ -2740,31 +2617,6 @@ function firstAlternativeVoice(primaryVoice, preferredVoice = "", optionsSource 
   return options.find((voice) => voice !== primaryVoice) || options[0];
 }
 
-function syncConversationCreateState() {
-  const enabled = conversationModeEnabled();
-
-  if (conversationDetails instanceof HTMLElement) {
-    conversationDetails.hidden = !enabled;
-  }
-  if (secondaryVoiceField instanceof HTMLElement) {
-    secondaryVoiceField.hidden = false;
-  }
-  if (conversationHelpText instanceof HTMLElement) {
-    conversationHelpText.hidden = false;
-  }
-  if (secondaryVoiceSelect instanceof HTMLSelectElement) {
-    const nextSecondaryVoice = firstAlternativeVoice(
-      voiceSelect.value,
-      secondaryVoiceSelect.value || state.defaultSecondaryVoice,
-      secondaryVoiceSelect,
-    );
-    if (nextSecondaryVoice) {
-      secondaryVoiceSelect.value = nextSecondaryVoice;
-    }
-    secondaryVoiceSelect.disabled = !enabled || availableVoiceOptions(secondaryVoiceSelect).length <= 1;
-  }
-}
-
 function populateVoiceOptions(selectElement, voices, selectedVoice = "") {
   if (!(selectElement instanceof HTMLSelectElement)) {
     return;
@@ -2780,220 +2632,6 @@ function populateVoiceOptions(selectElement, voices, selectedVoice = "") {
     option.selected = voice === resolvedSelection;
     selectElement.append(option);
   }
-}
-
-function renderCreatePreview() {
-  if (
-    !(createPreviewPanel instanceof HTMLElement)
-    || !(createPreviewSummary instanceof HTMLElement)
-    || !(createPreviewUndoButton instanceof HTMLButtonElement)
-    || !(createPreviewStatus instanceof HTMLElement)
-    || !(createPreviewList instanceof HTMLOListElement)
-  ) {
-    return;
-  }
-
-  const hasLines = createPreviewHasLines();
-  const lineCount = Math.max(0, Number(state.createPreview.lineCount) || state.createPreview.lines.length);
-  createPreviewPanel.classList.toggle("is-stale", state.createPreview.stale && hasLines);
-  createPreviewSummary.textContent = hasLines
-    ? (conversationModeEnabled()
-      ? `${lineCount} ${lineCount === 1 ? "turn" : "turns"} • alternating voices`
-      : `${lineCount} ${lineCount === 1 ? "line" : "lines"}`)
-    : createPreviewEmptySummaryText();
-  createPreviewUndoButton.disabled = !createPreviewCanUndoMerge();
-  createPreviewStatus.textContent = String(state.createPreview.message || "").trim();
-  createPreviewList.replaceChildren();
-
-  if (hasLines) {
-    const mergeEnabled = createPreviewCanMergeLines();
-    for (const [index, line] of state.createPreview.lines.entries()) {
-      const item = document.createElement("li");
-      const lineNumber = document.createElement("span");
-      lineNumber.className = "create-preview-line-index";
-      lineNumber.textContent = `${index + 1}.`;
-      if (conversationModeEnabled() && (line?.speakerSlot === 0 || line?.speakerSlot === 1)) {
-        const wrapper = document.createElement("div");
-        wrapper.className = "create-preview-line";
-
-        const badge = document.createElement("span");
-        badge.className = "create-preview-line-badge";
-        if (line.speakerName) {
-          badge.classList.add("create-preview-line-badge-name");
-        }
-        badge.textContent = createPreviewBadgeLabel(line.speakerSlot, line.speakerName);
-
-        const text = document.createElement("span");
-        text.className = "create-preview-line-text";
-        text.textContent = line.text;
-
-        wrapper.append(lineNumber, badge, text);
-        item.append(wrapper);
-      } else {
-        const wrapper = document.createElement("div");
-        wrapper.className = "create-preview-line create-preview-line-mergeable";
-
-        wrapper.append(lineNumber);
-
-        const text = document.createElement("span");
-        text.className = "create-preview-line-text";
-        text.textContent = line?.text || "";
-        wrapper.append(text);
-
-        if (mergeEnabled && index < state.createPreview.lines.length - 1) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "create-preview-merge-button";
-          button.dataset.action = "merge-create-preview-line";
-          button.dataset.lineIndex = String(index);
-          button.setAttribute("aria-label", `Merge line ${index + 1} with line ${index + 2}`);
-          button.title = `Merge line ${index + 1} with line ${index + 2}`;
-          button.innerHTML = `
-            <span class="create-preview-merge-button-label">Merge</span>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="M6.2 8.2h7.4v8.1"
-                fill="none"
-                stroke="currentColor"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="1.8"
-              ></path>
-              <path
-                d="m10.9 13.5 2.7 2.8 2.8-2.8"
-                fill="none"
-                stroke="currentColor"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="1.8"
-              ></path>
-            </svg>
-          `;
-          wrapper.append(button);
-        }
-
-        item.append(wrapper);
-      }
-      createPreviewList.append(item);
-    }
-  }
-
-  scheduleSavedLibraryLayoutUpdate();
-}
-
-function clearCreatePreviewDebounce() {
-  if (!createPreviewDebounceTimer) {
-    return;
-  }
-
-  window.clearTimeout(createPreviewDebounceTimer);
-  createPreviewDebounceTimer = null;
-}
-
-function resetCreatePreview({ render = true, syncButtons = true } = {}) {
-  clearCreatePreviewDebounce();
-  state.createPreview.requestId += 1;
-  state.createPreview.loading = false;
-  state.createPreview.lines = [];
-  state.createPreview.lineCount = 0;
-  clearCreatePreviewUndoHistory();
-  state.createPreview.message = "";
-  state.createPreview.stale = false;
-
-  if (render) {
-    setPreviewLinesButtonLoading(false);
-    renderCreatePreview();
-  }
-  if (syncButtons) {
-    syncCreateButtonState();
-  }
-}
-
-function invalidateCreatePreview() {
-  const text = textInput.value.trim();
-  clearCreatePreviewDebounce();
-  if (!text) {
-    resetCreatePreview();
-    return;
-  }
-
-  const hasExistingLines = createPreviewHasLines();
-  state.createPreview.requestId += 1;
-  state.createPreview.loading = false;
-  clearCreatePreviewUndoHistory();
-  state.createPreview.stale = hasExistingLines;
-  state.createPreview.message = CREATE_PREVIEW_QUEUED_MESSAGE;
-  if (!hasExistingLines) {
-    state.createPreview.lines = [];
-    state.createPreview.lineCount = 0;
-  }
-
-  setPreviewLinesButtonLoading(false);
-  renderCreatePreview();
-  syncCreateButtonState();
-  createPreviewDebounceTimer = window.setTimeout(() => {
-    createPreviewDebounceTimer = null;
-    void previewLinesFromText();
-  }, CREATE_PREVIEW_DEBOUNCE_MS);
-}
-
-function createFormIsComplete() {
-  return Boolean(titleInput.value.trim() && textInput.value.trim());
-}
-
-function syncCreateButtonState() {
-  if (previewLinesButton instanceof HTMLButtonElement) {
-    previewLinesButton.disabled = state.creatingText
-      || state.createPreview.loading
-      || !textInput.value.trim();
-    setPreviewLinesButtonLoading(state.createPreview.loading);
-  }
-  saveTextButton.disabled = state.creatingText
-    || !state.serverStatus?.api_key_present
-    || !createFormIsComplete();
-  renderSuggestedTagPicker(
-    tagSuggestionSelect,
-    addSuggestedTagButton,
-    state.createTags,
-    state.creatingText,
-  );
-  syncTagAddButtonState(tagsInput, addTagButton, state.creatingText);
-  syncSetupViewButtons();
-}
-
-function resetCreateTextComposer() {
-  titleInput.value = "";
-  textInput.value = "";
-  tagsInput.value = "";
-  if (sourceInput instanceof HTMLInputElement) {
-    sourceInput.value = "";
-  }
-  setCreateTags([]);
-  resetCreatePreview({ render: true, syncButtons: false });
-  promptInput.value = state.defaultVoicePrompt;
-  if (conversationToggle instanceof HTMLInputElement) {
-    conversationToggle.checked = false;
-  }
-
-  if (Array.from(voiceSelect.options).some((option) => option.value === state.defaultVoice)) {
-    voiceSelect.value = state.defaultVoice;
-  } else if (voiceSelect.options.length) {
-    voiceSelect.selectedIndex = 0;
-  }
-  if (secondaryVoiceSelect instanceof HTMLSelectElement) {
-    const nextSecondaryVoice = firstAlternativeVoice(
-      voiceSelect.value,
-      state.defaultSecondaryVoice,
-      secondaryVoiceSelect,
-    );
-    if (nextSecondaryVoice) {
-      secondaryVoiceSelect.value = nextSecondaryVoice;
-    }
-  }
-
-  syncConversationCreateState();
-  setSourceStatus("");
-  syncCreateButtonState();
 }
 
 function resetLoadedPracticeItem(detail = "") {
@@ -10572,136 +10210,6 @@ async function runLineLoop(index) {
   }
 }
 
-async function previewLinesFromText() {
-  const text = textInput.value.trim();
-  const conversationEnabled = conversationModeEnabled();
-  const shouldReusePreviewLines = shouldReuseCreatePreviewLines();
-  if (!text) {
-    state.createPreview.lines = [];
-    state.createPreview.lineCount = 0;
-    state.createPreview.message = "Paste German text first.";
-    state.createPreview.stale = false;
-    renderCreatePreview();
-    syncCreateButtonState();
-    return;
-  }
-
-  const requestId = state.createPreview.requestId + 1;
-  const preserveExistingLinesOnError = !state.createPreview.stale && createPreviewHasLines();
-  state.createPreview.requestId = requestId;
-  state.createPreview.loading = true;
-  state.createPreview.message = conversationEnabled ? "Checking dialogue turns..." : "Checking line breaks...";
-  renderCreatePreview();
-  syncCreateButtonState();
-
-  try {
-    const payload = await getSprechlyApi().previewLibraryLines({
-      text,
-      conversation_enabled: conversationEnabled,
-      ...(shouldReusePreviewLines
-        ? { line_texts: state.createPreview.lines.map((line) => line.text) }
-        : {}),
-    });
-    if (requestId !== state.createPreview.requestId) {
-      return;
-    }
-
-    const lines = normalizeCreatePreviewLines(payload?.lines);
-    state.createPreview.lines = lines;
-    state.createPreview.lineCount = Math.max(0, Number(payload?.line_count) || lines.length);
-    clearCreatePreviewUndoHistory();
-    state.createPreview.message = "";
-    state.createPreview.stale = false;
-  } catch (error) {
-    if (requestId !== state.createPreview.requestId) {
-      return;
-    }
-
-    if (!preserveExistingLinesOnError) {
-      state.createPreview.lines = [];
-      state.createPreview.lineCount = 0;
-      state.createPreview.stale = false;
-    }
-    state.createPreview.message = error?.message || "Could not preview the line breaks.";
-  } finally {
-    if (requestId !== state.createPreview.requestId) {
-      return;
-    }
-
-    state.createPreview.loading = false;
-    renderCreatePreview();
-    syncCreateButtonState();
-  }
-}
-
-async function createFromText() {
-  const title = titleInput.value.trim();
-  const text = textInput.value.trim();
-  const conversationEnabled = conversationModeEnabled();
-  const shouldUsePreviewLines = shouldReuseCreatePreviewLines();
-  if (!title) {
-    setSourceStatus("Add a title first.");
-    return;
-  }
-  if (!text) {
-    setSourceStatus("Paste German text first.");
-    return;
-  }
-  if (!state.serverStatus?.api_key_present) {
-    setSourceStatus("OPENAI_API_KEY is required to create new practice.");
-    return;
-  }
-
-  state.creatingText = true;
-  syncCreateButtonState();
-  setGenerateButtonLoading(true);
-  setSourceStatus("Saving text, translating it, and generating audio...");
-
-  try {
-    const requestedTags = tagEditorValues(state.createTags, tagsInput);
-    const requestedSource = normalizeSourceText(sourceInput?.value);
-    const payload = {
-      title,
-      text,
-      voice: voiceSelect.value,
-      prompt: promptInput.value.trim(),
-    };
-    if (shouldUsePreviewLines) {
-      payload.line_texts = state.createPreview.lines.map((line) => line.text);
-    }
-    if (conversationEnabled && secondaryVoiceSelect instanceof HTMLSelectElement) {
-      payload.conversation_enabled = true;
-      payload.secondary_voice = secondaryVoiceSelect.value;
-    }
-    if (requestedTags.length) {
-      payload.tags = requestedTags;
-    }
-    if (requestedSource) {
-      payload.source = requestedSource;
-    }
-
-    const item = await getSprechlyApi().createLibraryFromText(payload);
-    state.savedLibrary.query = "";
-    state.savedLibrary.tag = "";
-    await refreshLibrary();
-    state.savedLibrary.selectedSlug = item.slug;
-    renderSavedLibraryList();
-    const savedItem = normalizeSavedPreviewItem(item);
-    setSavedPreviewItem(savedItem);
-    loadItemIntoPractice(savedItem);
-    setSourceStatus(`Saved "${item.title}" • Future practice will use the saved copy`);
-    resetCreateTextComposer();
-    setSetupView("library");
-    setActiveTab("practice");
-  } catch (error) {
-    setSourceStatus(error?.message || String(error));
-  } finally {
-    state.creatingText = false;
-    setGenerateButtonLoading(false);
-    syncCreateButtonState();
-  }
-}
-
 async function startSpeechPractice() {
   const title = String(speechTitleInput?.value || "").trim();
   const text = normalizeSpeechScriptText(state.speech.text);
@@ -11087,64 +10595,22 @@ if (speechRecordingPreviewToggleButton instanceof HTMLButtonElement) {
   });
 }
 
-if (previewLinesButton instanceof HTMLButtonElement) {
-  previewLinesButton.addEventListener("click", async () => {
-    clearCreatePreviewDebounce();
-    await previewLinesFromText();
-  });
-}
-if (createPreviewUndoButton instanceof HTMLButtonElement) {
-  createPreviewUndoButton.addEventListener("click", () => {
-    undoCreatePreviewMerge();
-  });
-}
-
-saveTextButton.addEventListener("click", createFromText);
-titleInput.addEventListener("input", syncCreateButtonState);
-textInput.addEventListener("input", () => {
-  invalidateCreatePreview();
-});
-if (conversationToggle instanceof HTMLInputElement) {
-  conversationToggle.addEventListener("input", () => {
-    syncConversationCreateState();
-    invalidateCreatePreview();
-  });
-  conversationToggle.addEventListener("change", () => {
-    syncConversationCreateState();
-    invalidateCreatePreview();
-  });
-}
-tagsInput.addEventListener("input", () => {
-  syncTagAddButtonState(tagsInput, addTagButton, state.creatingText);
-});
+libraryCreateController.bindEvents();
 if (speechTagsInput instanceof HTMLInputElement) {
   speechTagsInput.addEventListener("input", () => {
     syncTagAddButtonState(speechTagsInput, speechAddTagButton, state.speech.loading);
   });
 }
-tagSuggestionSelect.addEventListener("change", () => {
-  syncSelectAddButtonState(tagSuggestionSelect, addSuggestedTagButton, state.creatingText);
-});
 if (speechTagSuggestionSelect instanceof HTMLSelectElement) {
   speechTagSuggestionSelect.addEventListener("change", () => {
     syncSelectAddButtonState(speechTagSuggestionSelect, speechAddSuggestedTagButton, state.speech.loading);
   });
 }
-addSuggestedTagButton.addEventListener("click", () => {
-  addSuggestedTagToEditor("create");
-});
 if (speechAddSuggestedTagButton instanceof HTMLButtonElement) {
   speechAddSuggestedTagButton.addEventListener("click", () => {
     addSuggestedTagToEditor("speech");
   });
 }
-tagsInput.addEventListener("keydown", (event) => {
-  if (event.key !== "Enter" && event.key !== ",") {
-    return;
-  }
-  event.preventDefault();
-  addTagToEditor("create");
-});
 if (speechTagsInput instanceof HTMLInputElement) {
   speechTagsInput.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== ",") {
@@ -11154,25 +10620,11 @@ if (speechTagsInput instanceof HTMLInputElement) {
     addTagToEditor("speech");
   });
 }
-addTagButton.addEventListener("click", () => {
-  addTagToEditor("create");
-});
 if (speechAddTagButton instanceof HTMLButtonElement) {
   speechAddTagButton.addEventListener("click", () => {
     addTagToEditor("speech");
   });
 }
-tagsList.addEventListener("click", (event) => {
-  const target = event.target;
-  if (!(target instanceof HTMLElement)) {
-    return;
-  }
-  const button = target.closest("[data-action='remove-create-tag']");
-  if (!(button instanceof HTMLButtonElement)) {
-    return;
-  }
-  removeTagFromEditor("create", button.dataset.tagIndex);
-});
 if (speechTagsList instanceof HTMLElement) {
   speechTagsList.addEventListener("click", (event) => {
     const target = event.target;
@@ -11184,19 +10636,6 @@ if (speechTagsList instanceof HTMLElement) {
       return;
     }
     removeTagFromEditor("speech", button.dataset.tagIndex);
-  });
-}
-if (createPreviewList instanceof HTMLOListElement) {
-  createPreviewList.addEventListener("click", (event) => {
-    const target = event.target;
-    if (!(target instanceof Element)) {
-      return;
-    }
-    const button = target.closest("[data-action='merge-create-preview-line']");
-    if (!(button instanceof HTMLButtonElement)) {
-      return;
-    }
-    applyCreatePreviewMerge(button.dataset.lineIndex);
   });
 }
 savedLibraryController.bindEvents();
