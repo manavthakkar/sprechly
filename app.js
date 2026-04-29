@@ -309,6 +309,7 @@ if (!sprechlyVocabDeck) {
 
 const {
   createVocabDeckHelpers,
+  createVocabDeckRenderer,
 } = sprechlyVocabDeck;
 
 const MIN_SENTENCE_FONT_SIZE_PX = 16;
@@ -4499,393 +4500,67 @@ async function markCurrentItemPracticed() {
   }
 }
 
-const {
-  VOCAB_BUCKET_LABELS,
-  normalizeVocabSummary,
-  normalizeSavedVocabCard,
-  formatVocabDueLabel,
-  formatVocabContextMeta,
-  firstVocabMarkdownMeaningContext,
-  formatVocabMeaningPreview,
-  createVocabReviewSection,
-} = createVocabDeckHelpers({
+const vocabDeckHelpers = createVocabDeckHelpers({
   normalizePracticeLineNote,
   normalizeVocabText,
   root: document,
 });
 
+const {
+  normalizeVocabSummary,
+  normalizeSavedVocabCard,
+} = vocabDeckHelpers;
+
+const vocabDeckRenderer = createVocabDeckRenderer({
+  state,
+  refs: {
+    vocabDeckStatus,
+    vocabStartReviewButton,
+    vocabExportButton,
+    vocabRefreshButton,
+    vocabTotalValue,
+    vocabDueValue,
+    vocabNewValue,
+    vocabLearningValue,
+    vocabReviewValue,
+    vocabReviewMeta,
+    vocabReviewCard,
+    vocabRevealButton,
+    vocabRatingButtons,
+    vocabEndReviewButton,
+    vocabBrowseMeta,
+    vocabBrowserControls,
+    vocabSearchInput,
+    vocabCardList,
+    vocabFilterButtons,
+    vocabRatingButtonList,
+  },
+  helpers: vocabDeckHelpers,
+  vocabBackendBlocked,
+  vocabBackendUnavailableMessage,
+  normalizePracticeLineNote,
+  renderMarkdownPreview,
+  root: document,
+});
+
 function setVocabDeckStatus(text, tone = "") {
-  const message = String(text || "").trim();
-  vocabDeckStatus.hidden = !message;
-  vocabDeckStatus.textContent = message;
-  if (tone) {
-    vocabDeckStatus.dataset.tone = tone;
-  } else {
-    delete vocabDeckStatus.dataset.tone;
-  }
+  vocabDeckRenderer.setStatus(text, tone);
 }
 
 function currentVocabReviewCard() {
-  if (!state.vocabDeck.review.active) {
-    return null;
-  }
-  return state.vocabDeck.review.cards[state.vocabDeck.review.currentIndex] || null;
+  return vocabDeckRenderer.currentReviewCard();
 }
 
-function endVocabReviewSession({ cancelPending = false } = {}) {
-  if (cancelPending) {
-    state.vocabDeck.review.requestId += 1;
-  }
-  state.vocabDeck.review.active = false;
-  state.vocabDeck.review.loading = false;
-  state.vocabDeck.review.error = "";
-  state.vocabDeck.review.cards = [];
-  state.vocabDeck.review.currentIndex = 0;
-  state.vocabDeck.review.revealed = false;
+function endVocabReviewSession(options) {
+  vocabDeckRenderer.endReviewSession(options);
 }
 
 function syncVocabFilterUi() {
-  for (const button of vocabFilterButtons) {
-    const active = button.dataset.vocabBucket === state.vocabDeck.bucket;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-pressed", active ? "true" : "false");
-  }
-}
-
-function renderVocabSummary() {
-  const summary = state.vocabDeck.summary;
-  vocabTotalValue.textContent = String(summary.total);
-  vocabDueValue.textContent = String(summary.due);
-  vocabNewValue.textContent = String(summary.new);
-  vocabLearningValue.textContent = String(summary.learning);
-  vocabReviewValue.textContent = String(summary.review);
-}
-
-function renderVocabReviewCard() {
-  const review = state.vocabDeck.review;
-  const card = currentVocabReviewCard();
-  const backendBlocked = vocabBackendBlocked();
-  vocabReviewCard.innerHTML = "";
-  vocabReviewCard.classList.toggle("vocab-review-card-empty", !card || review.loading || Boolean(review.error));
-
-  if (backendBlocked) {
-    vocabReviewMeta.textContent = "Server restart required.";
-    const copy = document.createElement("p");
-    copy.className = "vocab-empty-copy";
-    copy.textContent = vocabBackendUnavailableMessage();
-    vocabReviewCard.append(copy);
-  } else if (!review.active) {
-    vocabReviewMeta.textContent = state.vocabDeck.summary.due
-      ? `${state.vocabDeck.summary.due} due now.`
-      : "No cards due right now.";
-    const copy = document.createElement("p");
-    copy.className = "vocab-empty-copy";
-    copy.textContent = state.vocabDeck.summary.due
-      ? "Start Review to begin a focused session. Browse will be hidden until you end the session."
-      : "Nothing is due right now. Save more words or come back when review cards are due.";
-    vocabReviewCard.append(copy);
-  } else if (review.loading) {
-    vocabReviewMeta.textContent = "Loading due cards...";
-    const copy = document.createElement("p");
-    copy.className = "vocab-empty-copy";
-    copy.textContent = "Loading review queue...";
-    vocabReviewCard.append(copy);
-  } else if (review.error) {
-    vocabReviewMeta.textContent = "Could not load review cards.";
-    const copy = document.createElement("p");
-    copy.className = "vocab-empty-copy";
-    copy.textContent = review.error;
-    vocabReviewCard.append(copy);
-  } else if (!card) {
-    vocabReviewMeta.textContent = state.vocabDeck.summary.total
-      ? "Nothing is due right now."
-      : "No cards saved yet.";
-    const copy = document.createElement("p");
-    copy.className = "vocab-empty-copy";
-    copy.textContent = state.vocabDeck.summary.total
-      ? "You are caught up. Save more words or come back when cards are due."
-      : "Save a few words in Practice to start your review deck.";
-    vocabReviewCard.append(copy);
-  } else {
-    vocabReviewMeta.textContent = `${review.currentIndex + 1} of ${review.cards.length} due cards`;
-
-    const eyebrow = document.createElement("span");
-    eyebrow.className = "vocab-card-kicker";
-    eyebrow.textContent = review.revealed ? "Answer" : "Prompt";
-
-    const word = document.createElement("strong");
-    word.className = "vocab-review-word";
-    word.textContent = card.word || card.surface_word;
-
-    const due = document.createElement("p");
-    due.className = "vocab-review-due";
-    due.textContent = card.is_due ? "Due now" : (formatVocabDueLabel(card.srs.due_at) || "Ready");
-
-    vocabReviewCard.append(eyebrow, word);
-    if (card.surface_word && card.word && card.surface_word.toLocaleLowerCase() !== card.word.toLocaleLowerCase()) {
-      const surface = document.createElement("p");
-      surface.className = "vocab-review-due";
-      surface.textContent = `Seen as ${card.surface_word}`;
-      vocabReviewCard.append(surface);
-    }
-    vocabReviewCard.append(due);
-
-    if (!review.revealed) {
-      const hint = document.createElement("p");
-      hint.className = "vocab-review-hint";
-      hint.textContent = "Recall the meaning before revealing the answer.";
-      vocabReviewCard.append(hint);
-    } else {
-      const contexts = card.contexts.slice(0, 2);
-      const promotedMeaningContext = firstVocabMarkdownMeaningContext(contexts);
-      const promotedMeaningMarkdown = normalizePracticeLineNote(promotedMeaningContext?.meaning_markdown);
-      const reviewContexts = promotedMeaningContext
-        ? contexts.filter((context) => context !== promotedMeaningContext)
-        : contexts;
-
-      if (promotedMeaningContext) {
-        const sentenceSection = createVocabReviewSection("Sentence");
-        const sentenceBlock = document.createElement("div");
-        sentenceBlock.className = "vocab-review-context";
-
-        const sentence = document.createElement("p");
-        sentence.className = "vocab-review-context-text";
-        sentence.textContent = promotedMeaningContext.context;
-        sentenceBlock.append(sentence);
-
-        const sourceTitle = formatVocabContextMeta(promotedMeaningContext);
-        if (sourceTitle) {
-          const sourceBlock = document.createElement("div");
-          sourceBlock.className = "vocab-review-context-meaning";
-          const sourceLabel = document.createElement("p");
-          sourceLabel.className = "field-label vocab-review-context-label";
-          sourceLabel.textContent = "Source";
-          const sourceText = document.createElement("p");
-          sourceText.className = "vocab-review-context-meta";
-          sourceText.textContent = sourceTitle;
-          sourceBlock.append(sourceLabel, sourceText);
-          sentenceBlock.append(sourceBlock);
-        }
-
-        sentenceSection.append(sentenceBlock);
-        vocabReviewCard.append(sentenceSection);
-      }
-
-      if (promotedMeaningMarkdown) {
-        const markdownMeaningSection = createVocabReviewSection("Meaning");
-        const markdownMeaningPreview = document.createElement("div");
-        markdownMeaningPreview.className = "notes-preview vocab-review-markdown";
-        renderMarkdownPreview(markdownMeaningPreview, promotedMeaningMarkdown, {
-          emptyMessage: "No meaning saved for this card.",
-        });
-        markdownMeaningSection.append(markdownMeaningPreview);
-        vocabReviewCard.append(markdownMeaningSection);
-      }
-
-      if (reviewContexts.length) {
-        const contextSection = createVocabReviewSection("Contexts");
-
-        for (const context of reviewContexts) {
-          const block = document.createElement("div");
-          block.className = "vocab-review-context";
-
-          const sentence = document.createElement("p");
-          sentence.className = "vocab-review-context-text";
-          sentence.textContent = context.context;
-
-          const meaningMarkdown = normalizePracticeLineNote(context.meaning_markdown);
-          const contextMeaningBlock = document.createElement("div");
-          contextMeaningBlock.className = "vocab-review-context-meaning";
-          const contextMeaningLabel = document.createElement("p");
-          contextMeaningLabel.className = "field-label vocab-review-context-label";
-          contextMeaningLabel.textContent = "Meaning";
-
-          const sourceTitle = formatVocabContextMeta(context);
-          const sourceBlock = document.createElement("div");
-          sourceBlock.className = "vocab-review-context-meaning";
-          const sourceLabel = document.createElement("p");
-          sourceLabel.className = "field-label vocab-review-context-label";
-          sourceLabel.textContent = "Source";
-          const sourceText = document.createElement("p");
-          sourceText.className = "vocab-review-context-meta";
-          sourceText.textContent = sourceTitle;
-
-          block.append(sentence);
-          if (meaningMarkdown) {
-            const contextMeaningPreview = document.createElement("div");
-            contextMeaningPreview.className = "notes-preview vocab-review-markdown";
-            renderMarkdownPreview(contextMeaningPreview, meaningMarkdown, {
-              emptyMessage: "No meaning saved for this context.",
-            });
-            contextMeaningBlock.append(contextMeaningLabel, contextMeaningPreview);
-            block.append(contextMeaningBlock);
-          }
-          if (sourceTitle) {
-            sourceBlock.append(sourceLabel, sourceText);
-            block.append(sourceBlock);
-          }
-          contextSection.append(block);
-        }
-
-        vocabReviewCard.append(contextSection);
-      }
-    }
-  }
-
-  vocabRevealButton.disabled = backendBlocked || !review.active || !card || review.loading || review.revealed;
-  vocabRatingButtons.hidden = backendBlocked || !review.active || !card || !review.revealed;
-  for (const button of vocabRatingButtonList) {
-    button.disabled = backendBlocked || !review.active || !card || review.loading || !review.revealed;
-  }
-  vocabEndReviewButton.hidden = !review.active;
-  vocabEndReviewButton.disabled = backendBlocked || !review.active;
-  vocabStartReviewButton.disabled = backendBlocked || review.loading || review.active || state.vocabDeck.summary.due === 0;
-}
-
-function renderVocabCardList() {
-  vocabCardList.innerHTML = "";
-  const cards = state.vocabDeck.cards;
-  const backendBlocked = vocabBackendBlocked();
-  const reviewActive = state.vocabDeck.review.active;
-
-  if (reviewActive) {
-    vocabBrowseMeta.textContent = "Browse is hidden during review.";
-    const copy = document.createElement("p");
-    copy.className = "vocab-empty-copy";
-    copy.textContent = "End the current review session to browse saved cards again.";
-    vocabCardList.append(copy);
-    return;
-  }
-
-  if (backendBlocked) {
-    vocabBrowseMeta.textContent = "Server restart required.";
-    const copy = document.createElement("p");
-    copy.className = "vocab-empty-copy";
-    copy.textContent = vocabBackendUnavailableMessage();
-    vocabCardList.append(copy);
-    return;
-  }
-
-  if (state.vocabDeck.loading) {
-    vocabBrowseMeta.textContent = "Loading saved cards...";
-    const copy = document.createElement("p");
-    copy.className = "vocab-empty-copy";
-    copy.textContent = "Loading vocabulary...";
-    vocabCardList.append(copy);
-    return;
-  }
-
-  if (state.vocabDeck.error) {
-    vocabBrowseMeta.textContent = "Could not load saved cards.";
-    const copy = document.createElement("p");
-    copy.className = "vocab-empty-copy";
-    copy.textContent = state.vocabDeck.error;
-    vocabCardList.append(copy);
-    return;
-  }
-
-  const bucketLabel = VOCAB_BUCKET_LABELS[state.vocabDeck.bucket] || "All";
-  vocabBrowseMeta.textContent = `${cards.length} ${bucketLabel.toLowerCase()} card${cards.length === 1 ? "" : "s"} shown • ${state.vocabDeck.summary.due} due now`;
-
-  if (!cards.length) {
-    const copy = document.createElement("p");
-    copy.className = "vocab-empty-copy";
-    copy.textContent = state.vocabDeck.summary.total
-      ? "No cards match the current search or filter."
-      : "No saved vocabulary yet.";
-    vocabCardList.append(copy);
-    return;
-  }
-
-  for (const card of cards) {
-    const item = document.createElement("article");
-    item.className = "vocab-card-item";
-    if (card.is_due) {
-      item.classList.add("is-due");
-    }
-
-    const head = document.createElement("div");
-    head.className = "vocab-card-head";
-
-    const titleWrap = document.createElement("div");
-    const title = document.createElement("strong");
-    title.className = "vocab-card-word";
-    title.textContent = card.word || card.surface_word;
-    titleWrap.append(title);
-
-    const sub = document.createElement("p");
-    sub.className = "vocab-card-subtitle";
-    sub.textContent = card.is_due ? "Due now" : (formatVocabDueLabel(card.srs.due_at) || "Ready");
-    titleWrap.append(sub);
-
-    const badge = document.createElement("span");
-    badge.className = "vocab-card-badge";
-    badge.textContent = card.is_due ? "Due" : (VOCAB_BUCKET_LABELS[card.bucket] || "Card");
-
-    head.append(titleWrap, badge);
-    item.append(head);
-
-    const meaningPreview = formatVocabMeaningPreview(card);
-    if (meaningPreview) {
-      const meaning = document.createElement("p");
-      meaning.className = "vocab-card-meaning";
-      meaning.textContent = meaningPreview;
-      item.append(meaning);
-    }
-
-    const metaRow = [];
-    if (card.surface_word && card.word && card.surface_word.toLocaleLowerCase() !== card.word.toLocaleLowerCase()) {
-      metaRow.push(`Seen as ${card.surface_word}`);
-    }
-    if (metaRow.length) {
-      const meta = document.createElement("p");
-      meta.className = "vocab-card-meta";
-      meta.textContent = metaRow.join(" • ");
-      item.append(meta);
-    }
-
-    if (card.contexts.length) {
-      const contexts = document.createElement("div");
-      contexts.className = "vocab-card-contexts";
-      for (const context of card.contexts.slice(0, 2)) {
-        const contextBlock = document.createElement("div");
-        contextBlock.className = "vocab-card-context";
-
-        const sentence = document.createElement("p");
-        sentence.className = "vocab-card-context-text";
-        sentence.textContent = context.context;
-
-        const contextMeta = document.createElement("p");
-        contextMeta.className = "vocab-card-context-meta";
-        contextMeta.textContent = formatVocabContextMeta(context);
-
-        contextBlock.append(sentence);
-        if (contextMeta.textContent) {
-          contextBlock.append(contextMeta);
-        }
-        contexts.append(contextBlock);
-      }
-      item.append(contexts);
-    }
-
-    vocabCardList.append(item);
-  }
+  vocabDeckRenderer.syncFilterUi();
 }
 
 function renderVocabDeck() {
-  const backendBlocked = vocabBackendBlocked();
-  const reviewActive = state.vocabDeck.review.active;
-  renderVocabSummary();
-  syncVocabFilterUi();
-  renderVocabReviewCard();
-  renderVocabCardList();
-  vocabRefreshButton.disabled = backendBlocked;
-  vocabExportButton.disabled = backendBlocked;
-  vocabBrowserControls.hidden = reviewActive;
-  vocabSearchInput.disabled = backendBlocked || reviewActive;
-  for (const button of vocabFilterButtons) {
-    button.disabled = backendBlocked || reviewActive;
-  }
+  vocabDeckRenderer.render();
 }
 
 async function loadVocabDeck({ silent = false } = {}) {
