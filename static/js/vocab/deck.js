@@ -640,10 +640,331 @@ export function createVocabDeckRenderer({
   };
 }
 
+export function createVocabDeckController({
+  state,
+  api,
+  refs = {},
+  helpers,
+  renderer,
+  vocabBackendBlocked = () => false,
+  vocabBackendUnavailableMessage = () => "",
+  normalizePracticeLineNote = defaultNormalizePracticeLineNote,
+  renderMarkdownPreview = defaultRenderMarkdownPreview,
+  root = document,
+  windowRef = window,
+} = {}) {
+  const deckHelpers = helpers || createVocabDeckHelpers({
+    normalizePracticeLineNote,
+    root,
+  });
+  const deckRenderer = renderer || createVocabDeckRenderer({
+    state,
+    refs,
+    helpers: deckHelpers,
+    vocabBackendBlocked,
+    vocabBackendUnavailableMessage,
+    normalizePracticeLineNote,
+    renderMarkdownPreview,
+    root,
+  });
+  const {
+    normalizeVocabSummary,
+    normalizeSavedVocabCard,
+  } = deckHelpers;
+  const {
+    vocabStartReviewButton,
+    vocabRefreshButton,
+    vocabExportButton,
+    vocabRevealButton,
+    vocabEndReviewButton,
+    vocabRatingButtonList,
+    vocabSearchInput,
+    vocabFilterButtons,
+  } = refs;
+  let searchDebounceTimer = null;
+  let eventsBound = false;
+
+  function setStatus(text, tone = "") {
+    deckRenderer.setStatus(text, tone);
+  }
+
+  function currentReviewCard() {
+    return deckRenderer.currentReviewCard();
+  }
+
+  function endReviewSession(options) {
+    deckRenderer.endReviewSession(options);
+  }
+
+  function syncFilterUi() {
+    deckRenderer.syncFilterUi();
+  }
+
+  function render() {
+    deckRenderer.render();
+  }
+
+  async function loadDeck({ silent = false } = {}) {
+    if (vocabBackendBlocked()) {
+      state.vocabDeck.loading = false;
+      state.vocabDeck.error = "";
+      state.vocabDeck.cards = [];
+      if (!silent) {
+        setStatus(vocabBackendUnavailableMessage(), "error");
+      }
+      render();
+      return;
+    }
+
+    const requestId = ++state.vocabDeck.requestId;
+    state.vocabDeck.loading = true;
+    state.vocabDeck.error = "";
+    if (!silent) {
+      setStatus("Loading saved vocabulary...");
+    }
+    render();
+
+    try {
+      const payload = await api.getVocabDeck({
+        query: state.vocabDeck.query,
+        bucket: state.vocabDeck.bucket,
+      });
+      if (requestId !== state.vocabDeck.requestId) {
+        return;
+      }
+
+      state.vocabDeck.summary = normalizeVocabSummary(payload.summary);
+      state.vocabDeck.cards = Array.isArray(payload.cards)
+        ? payload.cards.map((card) => normalizeSavedVocabCard(card))
+        : [];
+      state.vocabDeck.error = "";
+      state.vocabDeck.loading = false;
+      state.vocabDeck.needsRefresh = false;
+      if (!state.vocabDeck.review.loading && !state.vocabDeck.review.error) {
+        setStatus("");
+      }
+    } catch (error) {
+      if (requestId !== state.vocabDeck.requestId) {
+        return;
+      }
+      state.vocabDeck.loading = false;
+      state.vocabDeck.error = error?.message || "Could not load saved cards.";
+      if (!silent) {
+        setStatus(state.vocabDeck.error, "error");
+      }
+    }
+
+    render();
+  }
+
+  async function loadReviewQueue({ silent = false } = {}) {
+    if (vocabBackendBlocked()) {
+      state.vocabDeck.review.loading = false;
+      state.vocabDeck.review.error = "";
+      state.vocabDeck.review.cards = [];
+      state.vocabDeck.review.currentIndex = 0;
+      state.vocabDeck.review.revealed = false;
+      if (!silent) {
+        setStatus(vocabBackendUnavailableMessage(), "error");
+      }
+      render();
+      return;
+    }
+
+    const requestId = ++state.vocabDeck.review.requestId;
+    state.vocabDeck.review.loading = true;
+    state.vocabDeck.review.error = "";
+    render();
+
+    try {
+      const payload = await api.getVocabReview({ limit: 20 });
+      if (requestId !== state.vocabDeck.review.requestId) {
+        return;
+      }
+
+      state.vocabDeck.summary = normalizeVocabSummary(payload.summary);
+      state.vocabDeck.review.cards = Array.isArray(payload.cards)
+        ? payload.cards.map((card) => normalizeSavedVocabCard(card))
+        : [];
+      state.vocabDeck.review.currentIndex = 0;
+      state.vocabDeck.review.revealed = false;
+      state.vocabDeck.review.error = "";
+      state.vocabDeck.review.loading = false;
+      state.vocabDeck.needsRefresh = false;
+      if (!state.vocabDeck.loading) {
+        setStatus("");
+      }
+      if (state.vocabDeck.review.active && !state.vocabDeck.review.cards.length) {
+        endReviewSession({ cancelPending: false });
+      }
+    } catch (error) {
+      if (requestId !== state.vocabDeck.review.requestId) {
+        return;
+      }
+      state.vocabDeck.review.loading = false;
+      state.vocabDeck.review.error = error?.message || "Could not load review cards.";
+      if (!silent) {
+        setStatus(state.vocabDeck.review.error, "error");
+      }
+    }
+
+    render();
+  }
+
+  async function refreshData({ silent = false } = {}) {
+    if (vocabBackendBlocked()) {
+      if (!silent) {
+        setStatus(vocabBackendUnavailableMessage(), "error");
+      }
+      state.vocabDeck.needsRefresh = true;
+      render();
+      return;
+    }
+
+    await Promise.all([
+      loadDeck({ silent }),
+      loadReviewQueue({ silent }),
+    ]);
+    state.vocabDeck.needsRefresh = false;
+    render();
+  }
+
+  async function submitReview(rating) {
+    const card = currentReviewCard();
+    if (!card) {
+      return;
+    }
+
+    if (vocabBackendBlocked()) {
+      setStatus(vocabBackendUnavailableMessage(), "error");
+      render();
+      return;
+    }
+
+    state.vocabDeck.review.loading = true;
+    render();
+
+    try {
+      const payload = await api.submitVocabReview({
+        card_key: card.key,
+        rating,
+      });
+      state.vocabDeck.summary = normalizeVocabSummary(payload.summary);
+      state.vocabDeck.review.cards.splice(state.vocabDeck.review.currentIndex, 1);
+      if (state.vocabDeck.review.currentIndex >= state.vocabDeck.review.cards.length) {
+        state.vocabDeck.review.currentIndex = Math.max(0, state.vocabDeck.review.cards.length - 1);
+      }
+      state.vocabDeck.review.revealed = false;
+      state.vocabDeck.review.error = "";
+      state.vocabDeck.review.loading = false;
+      state.vocabDeck.needsRefresh = true;
+      await loadDeck({ silent: true });
+      if (!state.vocabDeck.review.cards.length) {
+        await loadReviewQueue({ silent: true });
+      }
+    } catch (error) {
+      state.vocabDeck.review.loading = false;
+      state.vocabDeck.review.error = error?.message || "Could not save review rating.";
+      setStatus(state.vocabDeck.review.error, "error");
+    }
+
+    render();
+  }
+
+  function clearSearchDebounce() {
+    if (searchDebounceTimer) {
+      windowRef.clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = null;
+    }
+  }
+
+  function bindEvents() {
+    if (eventsBound) {
+      return;
+    }
+    eventsBound = true;
+
+    vocabStartReviewButton.addEventListener("click", async () => {
+      state.vocabDeck.review.active = true;
+      state.vocabDeck.review.revealed = false;
+      await loadReviewQueue({ silent: false });
+    });
+
+    vocabRefreshButton.addEventListener("click", async () => {
+      await refreshData({ silent: false });
+    });
+
+    vocabExportButton.addEventListener("click", () => {
+      windowRef.location.href = api.vocabExportUrl();
+    });
+
+    vocabRevealButton.addEventListener("click", () => {
+      if (!currentReviewCard()) {
+        return;
+      }
+      state.vocabDeck.review.revealed = true;
+      render();
+    });
+
+    vocabEndReviewButton.addEventListener("click", () => {
+      endReviewSession({ cancelPending: true });
+      render();
+    });
+
+    for (const button of vocabRatingButtonList) {
+      button.addEventListener("click", async () => {
+        const rating = button.dataset.vocabRating;
+        if (!rating) {
+          return;
+        }
+        await submitReview(rating);
+      });
+    }
+
+    vocabSearchInput.addEventListener("input", () => {
+      state.vocabDeck.query = vocabSearchInput.value.trim();
+      state.vocabDeck.needsRefresh = true;
+      clearSearchDebounce();
+      searchDebounceTimer = windowRef.setTimeout(() => {
+        searchDebounceTimer = null;
+        void loadDeck({ silent: true });
+      }, 180);
+    });
+
+    for (const button of vocabFilterButtons) {
+      button.addEventListener("click", async () => {
+        const nextBucket = button.dataset.vocabBucket;
+        if (!nextBucket || nextBucket === state.vocabDeck.bucket) {
+          return;
+        }
+        state.vocabDeck.bucket = nextBucket;
+        state.vocabDeck.needsRefresh = true;
+        syncFilterUi();
+        await loadDeck({ silent: true });
+      });
+    }
+  }
+
+  return {
+    bindEvents,
+    clearSearchDebounce,
+    currentReviewCard,
+    endReviewSession,
+    loadDeck,
+    loadReviewQueue,
+    refreshData,
+    render,
+    setStatus,
+    submitReview,
+    syncFilterUi,
+  };
+}
+
 export function installVocabDeckBridge(target = window) {
   target.sprechlyVocabDeck = {
     VOCAB_BUCKET_LABELS,
     createVocabDeckHelpers,
+    createVocabDeckController,
     createVocabDeckRenderer,
   };
 }

@@ -309,6 +309,7 @@ if (!sprechlyVocabDeck) {
 
 const {
   createVocabDeckHelpers,
+  createVocabDeckController,
   createVocabDeckRenderer,
 } = sprechlyVocabDeck;
 
@@ -337,7 +338,6 @@ const GRAMMAR_GENDER_VALUES = new Set(["masculine", "feminine", "neuter", "plura
 
 let practiceLayoutFrame = null;
 let savedLibraryLayoutFrame = null;
-let vocabSearchDebounceTimer = null;
 const speechMeaningPersistTimers = new Map();
 
 function currentLines() {
@@ -4511,30 +4511,32 @@ const {
   normalizeSavedVocabCard,
 } = vocabDeckHelpers;
 
+const vocabDeckRefs = {
+  vocabDeckStatus,
+  vocabStartReviewButton,
+  vocabExportButton,
+  vocabRefreshButton,
+  vocabTotalValue,
+  vocabDueValue,
+  vocabNewValue,
+  vocabLearningValue,
+  vocabReviewValue,
+  vocabReviewMeta,
+  vocabReviewCard,
+  vocabRevealButton,
+  vocabRatingButtons,
+  vocabEndReviewButton,
+  vocabBrowseMeta,
+  vocabBrowserControls,
+  vocabSearchInput,
+  vocabCardList,
+  vocabFilterButtons,
+  vocabRatingButtonList,
+};
+
 const vocabDeckRenderer = createVocabDeckRenderer({
   state,
-  refs: {
-    vocabDeckStatus,
-    vocabStartReviewButton,
-    vocabExportButton,
-    vocabRefreshButton,
-    vocabTotalValue,
-    vocabDueValue,
-    vocabNewValue,
-    vocabLearningValue,
-    vocabReviewValue,
-    vocabReviewMeta,
-    vocabReviewCard,
-    vocabRevealButton,
-    vocabRatingButtons,
-    vocabEndReviewButton,
-    vocabBrowseMeta,
-    vocabBrowserControls,
-    vocabSearchInput,
-    vocabCardList,
-    vocabFilterButtons,
-    vocabRatingButtonList,
-  },
+  refs: vocabDeckRefs,
   helpers: vocabDeckHelpers,
   vocabBackendBlocked,
   vocabBackendUnavailableMessage,
@@ -4543,149 +4545,50 @@ const vocabDeckRenderer = createVocabDeckRenderer({
   root: document,
 });
 
+const vocabDeckController = createVocabDeckController({
+  state,
+  api: getSprechlyApi(),
+  refs: vocabDeckRefs,
+  helpers: vocabDeckHelpers,
+  renderer: vocabDeckRenderer,
+  vocabBackendBlocked,
+  vocabBackendUnavailableMessage,
+  normalizePracticeLineNote,
+  renderMarkdownPreview,
+  root: document,
+  windowRef: window,
+});
+
 function setVocabDeckStatus(text, tone = "") {
-  vocabDeckRenderer.setStatus(text, tone);
+  vocabDeckController.setStatus(text, tone);
 }
 
 function currentVocabReviewCard() {
-  return vocabDeckRenderer.currentReviewCard();
+  return vocabDeckController.currentReviewCard();
 }
 
 function endVocabReviewSession(options) {
-  vocabDeckRenderer.endReviewSession(options);
+  vocabDeckController.endReviewSession(options);
 }
 
 function syncVocabFilterUi() {
-  vocabDeckRenderer.syncFilterUi();
+  vocabDeckController.syncFilterUi();
 }
 
 function renderVocabDeck() {
-  vocabDeckRenderer.render();
+  vocabDeckController.render();
 }
 
 async function loadVocabDeck({ silent = false } = {}) {
-  if (vocabBackendBlocked()) {
-    state.vocabDeck.loading = false;
-    state.vocabDeck.error = "";
-    state.vocabDeck.cards = [];
-    if (!silent) {
-      setVocabDeckStatus(vocabBackendUnavailableMessage(), "error");
-    }
-    renderVocabDeck();
-    return;
-  }
-
-  const requestId = ++state.vocabDeck.requestId;
-  state.vocabDeck.loading = true;
-  state.vocabDeck.error = "";
-  if (!silent) {
-    setVocabDeckStatus("Loading saved vocabulary...");
-  }
-  renderVocabDeck();
-
-  try {
-    const payload = await getSprechlyApi().getVocabDeck({
-      query: state.vocabDeck.query,
-      bucket: state.vocabDeck.bucket,
-    });
-    if (requestId !== state.vocabDeck.requestId) {
-      return;
-    }
-
-    state.vocabDeck.summary = normalizeVocabSummary(payload.summary);
-    state.vocabDeck.cards = Array.isArray(payload.cards)
-      ? payload.cards.map((card) => normalizeSavedVocabCard(card))
-      : [];
-    state.vocabDeck.error = "";
-    state.vocabDeck.loading = false;
-    state.vocabDeck.needsRefresh = false;
-    if (!state.vocabDeck.review.loading && !state.vocabDeck.review.error) {
-      setVocabDeckStatus("");
-    }
-  } catch (error) {
-    if (requestId !== state.vocabDeck.requestId) {
-      return;
-    }
-    state.vocabDeck.loading = false;
-    state.vocabDeck.error = error?.message || "Could not load saved cards.";
-    if (!silent) {
-      setVocabDeckStatus(state.vocabDeck.error, "error");
-    }
-  }
-
-  renderVocabDeck();
+  await vocabDeckController.loadDeck({ silent });
 }
 
 async function loadVocabReviewQueue({ silent = false } = {}) {
-  if (vocabBackendBlocked()) {
-    state.vocabDeck.review.loading = false;
-    state.vocabDeck.review.error = "";
-    state.vocabDeck.review.cards = [];
-    state.vocabDeck.review.currentIndex = 0;
-    state.vocabDeck.review.revealed = false;
-    if (!silent) {
-      setVocabDeckStatus(vocabBackendUnavailableMessage(), "error");
-    }
-    renderVocabDeck();
-    return;
-  }
-
-  const requestId = ++state.vocabDeck.review.requestId;
-  state.vocabDeck.review.loading = true;
-  state.vocabDeck.review.error = "";
-  renderVocabDeck();
-
-  try {
-    const payload = await getSprechlyApi().getVocabReview({ limit: 20 });
-    if (requestId !== state.vocabDeck.review.requestId) {
-      return;
-    }
-
-    state.vocabDeck.summary = normalizeVocabSummary(payload.summary);
-    state.vocabDeck.review.cards = Array.isArray(payload.cards)
-      ? payload.cards.map((card) => normalizeSavedVocabCard(card))
-      : [];
-    state.vocabDeck.review.currentIndex = 0;
-    state.vocabDeck.review.revealed = false;
-    state.vocabDeck.review.error = "";
-    state.vocabDeck.review.loading = false;
-    state.vocabDeck.needsRefresh = false;
-    if (!state.vocabDeck.loading) {
-      setVocabDeckStatus("");
-    }
-    if (state.vocabDeck.review.active && !state.vocabDeck.review.cards.length) {
-      endVocabReviewSession({ cancelPending: false });
-    }
-  } catch (error) {
-    if (requestId !== state.vocabDeck.review.requestId) {
-      return;
-    }
-    state.vocabDeck.review.loading = false;
-    state.vocabDeck.review.error = error?.message || "Could not load review cards.";
-    if (!silent) {
-      setVocabDeckStatus(state.vocabDeck.review.error, "error");
-    }
-  }
-
-  renderVocabDeck();
+  await vocabDeckController.loadReviewQueue({ silent });
 }
 
 async function refreshVocabDeckData({ silent = false } = {}) {
-  if (vocabBackendBlocked()) {
-    if (!silent) {
-      setVocabDeckStatus(vocabBackendUnavailableMessage(), "error");
-    }
-    state.vocabDeck.needsRefresh = true;
-    renderVocabDeck();
-    return;
-  }
-
-  await Promise.all([
-    loadVocabDeck({ silent }),
-    loadVocabReviewQueue({ silent }),
-  ]);
-  state.vocabDeck.needsRefresh = false;
-  renderVocabDeck();
+  await vocabDeckController.refreshData({ silent });
 }
 
 async function saveCurrentVocabCard() {
@@ -4856,45 +4759,7 @@ async function askSpeechMeaningAi() {
 }
 
 async function submitCurrentVocabReview(rating) {
-  const card = currentVocabReviewCard();
-  if (!card) {
-    return;
-  }
-
-  if (vocabBackendBlocked()) {
-    setVocabDeckStatus(vocabBackendUnavailableMessage(), "error");
-    renderVocabDeck();
-    return;
-  }
-
-  state.vocabDeck.review.loading = true;
-  renderVocabDeck();
-
-  try {
-    const payload = await getSprechlyApi().submitVocabReview({
-      card_key: card.key,
-      rating,
-    });
-    state.vocabDeck.summary = normalizeVocabSummary(payload.summary);
-    state.vocabDeck.review.cards.splice(state.vocabDeck.review.currentIndex, 1);
-    if (state.vocabDeck.review.currentIndex >= state.vocabDeck.review.cards.length) {
-      state.vocabDeck.review.currentIndex = Math.max(0, state.vocabDeck.review.cards.length - 1);
-    }
-    state.vocabDeck.review.revealed = false;
-    state.vocabDeck.review.error = "";
-    state.vocabDeck.review.loading = false;
-    state.vocabDeck.needsRefresh = true;
-    await loadVocabDeck({ silent: true });
-    if (!state.vocabDeck.review.cards.length) {
-      await loadVocabReviewQueue({ silent: true });
-    }
-  } catch (error) {
-    state.vocabDeck.review.loading = false;
-    state.vocabDeck.review.error = error?.message || "Could not save review rating.";
-    setVocabDeckStatus(state.vocabDeck.review.error, "error");
-  }
-
-  renderVocabDeck();
+  await vocabDeckController.submitReview(rating);
 }
 
 function resetSessionRecordingPrompt() {
@@ -10229,67 +10094,7 @@ if (clearNoteButton instanceof HTMLButtonElement) {
   });
 }
 
-vocabStartReviewButton.addEventListener("click", async () => {
-  state.vocabDeck.review.active = true;
-  state.vocabDeck.review.revealed = false;
-  await loadVocabReviewQueue({ silent: false });
-});
-
-vocabRefreshButton.addEventListener("click", async () => {
-  await refreshVocabDeckData({ silent: false });
-});
-
-vocabExportButton.addEventListener("click", () => {
-  window.location.href = getSprechlyApi().vocabExportUrl();
-});
-
-vocabRevealButton.addEventListener("click", () => {
-  if (!currentVocabReviewCard()) {
-    return;
-  }
-  state.vocabDeck.review.revealed = true;
-  renderVocabDeck();
-});
-
-vocabEndReviewButton.addEventListener("click", () => {
-  endVocabReviewSession({ cancelPending: true });
-  renderVocabDeck();
-});
-
-for (const button of vocabRatingButtonList) {
-  button.addEventListener("click", async () => {
-    const rating = button.dataset.vocabRating;
-    if (!rating) {
-      return;
-    }
-    await submitCurrentVocabReview(rating);
-  });
-}
-
-vocabSearchInput.addEventListener("input", () => {
-  state.vocabDeck.query = vocabSearchInput.value.trim();
-  state.vocabDeck.needsRefresh = true;
-  if (vocabSearchDebounceTimer) {
-    window.clearTimeout(vocabSearchDebounceTimer);
-  }
-  vocabSearchDebounceTimer = window.setTimeout(() => {
-    vocabSearchDebounceTimer = null;
-    void loadVocabDeck({ silent: true });
-  }, 180);
-});
-
-for (const button of vocabFilterButtons) {
-  button.addEventListener("click", async () => {
-    const nextBucket = button.dataset.vocabBucket;
-    if (!nextBucket || nextBucket === state.vocabDeck.bucket) {
-      return;
-    }
-    state.vocabDeck.bucket = nextBucket;
-    state.vocabDeck.needsRefresh = true;
-    syncVocabFilterUi();
-    await loadVocabDeck({ silent: true });
-  });
-}
+vocabDeckController.bindEvents();
 
 rateInput.addEventListener("input", updateSliderLabels);
 pauseInput.addEventListener("input", updateSliderLabels);
