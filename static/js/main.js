@@ -1,6 +1,7 @@
 import { installApiBridge } from "./api.js";
 import { installDomBridge } from "./dom.js";
 import { installSavedLibraryBridge } from "./library/saved.js";
+import { installLibraryTagsBridge } from "./library/tags.js";
 import { installNavigationBridge } from "./navigation.js";
 import { installPreferencesBridge } from "./preferences.js";
 import { installStateBridge } from "./state.js";
@@ -25,6 +26,7 @@ function loadLegacyAppScript() {
 
 installApiBridge(window);
 installDomBridge(window);
+installLibraryTagsBridge(window);
 installSavedLibraryBridge(window);
 installNavigationBridge(window);
 installPreferencesBridge(window);

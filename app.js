@@ -274,6 +274,15 @@ const {
   createSavedLibraryController,
 } = sprechlySavedLibrary;
 
+const sprechlyLibraryTags = window.sprechlyLibraryTags;
+if (!sprechlyLibraryTags) {
+  throw new Error("Sprechly library tags module is not loaded.");
+}
+
+const {
+  createLibraryTagsController,
+} = sprechlyLibraryTags;
+
 const MIN_SENTENCE_FONT_SIZE_PX = 16;
 const TEXT_FIT_TOLERANCE_PX = 1;
 const SENTENCE_TEXT_VERTICAL_SAFETY_PX = 2;
@@ -740,6 +749,51 @@ const {
   syncTabUi,
 } = navigationController;
 
+const libraryTagCallbacks = {
+  syncSpeechComposer,
+};
+
+const libraryTagsController = createLibraryTagsController({
+  state,
+  refs: {
+    tagsList,
+    tagSuggestionSelect,
+    addSuggestedTagButton,
+    tagsInput,
+    addTagButton,
+    speechTagsList,
+    speechTagSuggestionSelect,
+    speechAddSuggestedTagButton,
+    speechTagsInput,
+    speechAddTagButton,
+    savedPreviewTagsList,
+    savedPreviewTagSuggestionSelect,
+    savedPreviewAddSuggestedTagButton,
+    savedPreviewTagsInput,
+    savedPreviewAddTagButton,
+  },
+  callbacks: libraryTagCallbacks,
+});
+
+const {
+  addSuggestedTagToEditor,
+  addTagToEditor,
+  buildLibraryTagCatalog,
+  canonicalizeLibraryTags,
+  legacyLibraryTagFromItem,
+  libraryTagKey,
+  normalizeLibraryTags,
+  removeTagFromEditor,
+  renderSuggestedTagPicker,
+  renderTagEditor,
+  setCreateTags,
+  setSelectOptions,
+  setSpeechTags,
+  syncSelectAddButtonState,
+  syncTagAddButtonState,
+  tagEditorValues,
+} = libraryTagsController;
+
 const savedLibraryController = createSavedLibraryController({
   state,
   refs: {
@@ -813,10 +867,12 @@ const {
   renderSavedLibraryList,
   renderSavedPreview,
   refreshLibrary,
-  setSavedPreviewEditTags,
+  setSavedPreviewEditTags: savedLibrarySetSavedPreviewEditTags,
   setSavedPreviewItem,
   updateSavedLibraryItemMeta,
 } = savedLibraryController;
+
+libraryTagCallbacks.setSavedPreviewEditTags = savedLibrarySetSavedPreviewEditTags;
 
 function sessionUsesCompletedLayout() {
   return state.sessionStatus === "ended" || state.completedSessionRevision;
@@ -2938,300 +2994,6 @@ function resetCreateTextComposer() {
   syncConversationCreateState();
   setSourceStatus("");
   syncCreateButtonState();
-}
-
-function libraryTagKey(tag) {
-  return String(tag || "")
-    .trim()
-    .toLocaleLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "");
-}
-
-function normalizeLibraryTags(value) {
-  const rawItems = Array.isArray(value)
-    ? value
-    : (typeof value === "string" ? value.split(/[,\n]/) : []);
-  const tags = [];
-  const seen = new Set();
-  for (const item of rawItems) {
-    const tag = String(item || "").trim();
-    if (!tag) {
-      continue;
-    }
-    const key = libraryTagKey(tag);
-    if (!key || seen.has(key)) {
-      continue;
-    }
-    seen.add(key);
-    tags.push(tag);
-  }
-  return tags;
-}
-
-function buildLibraryTagCatalog(items = state.savedLibrary.items) {
-  const catalog = [];
-  const seen = new Set();
-
-  for (const item of items) {
-    for (const tag of normalizeLibraryTags(item?.tags)) {
-      const key = libraryTagKey(tag);
-      if (!key || seen.has(key)) {
-        continue;
-      }
-      seen.add(key);
-      catalog.push({ key, label: tag });
-    }
-  }
-
-  return catalog.sort((left, right) => left.label.localeCompare(right.label, undefined, { sensitivity: "base" }));
-}
-
-function canonicalizeLibraryTags(value, { catalog = buildLibraryTagCatalog() } = {}) {
-  const rawItems = Array.isArray(value)
-    ? value
-    : (typeof value === "string" ? value.split(/[,\n]/) : []);
-  const catalogLabels = new Map(catalog.map((entry) => [entry.key, entry.label]));
-  const tags = [];
-  const seen = new Set();
-
-  for (const item of rawItems) {
-    const tag = String(item || "").trim();
-    const key = libraryTagKey(tag);
-    if (!key || seen.has(key)) {
-      continue;
-    }
-    seen.add(key);
-    tags.push(catalogLabels.get(key) || tag);
-  }
-
-  return tags;
-}
-
-function legacyLibraryTagFromItem(item) {
-  const explicitLabel = String(item?.format_label || "").trim();
-  const loweredExplicit = explicitLabel.toLowerCase();
-  if (explicitLabel && loweredExplicit !== "other" && loweredExplicit !== "uncategorized") {
-    return explicitLabel;
-  }
-  const legacyValue = String((item?.format_key ?? item?.type) || "").trim();
-  const normalizedLegacy = legacyValue.toLowerCase();
-  if (!legacyValue || normalizedLegacy === "other" || normalizedLegacy === "uncategorized") {
-    return "";
-  }
-  if (normalizedLegacy === "conversation") return "Conversation";
-  if (normalizedLegacy === "podcast") return "Podcast";
-  if (normalizedLegacy === "grammar") return "Grammar";
-  if (normalizedLegacy === "news") return "News";
-  if (normalizedLegacy === "story") return "Story";
-  if (normalizedLegacy === "interview") return "Interview";
-  return legacyValue;
-}
-
-function syncTagAddButtonState(input, button, disabled = false) {
-  if (!(input instanceof HTMLInputElement) || !(button instanceof HTMLButtonElement)) {
-    return;
-  }
-  button.disabled = disabled || !String(input.value || "").trim();
-}
-
-function syncSelectAddButtonState(select, button, disabled = false) {
-  if (!(select instanceof HTMLSelectElement) || !(button instanceof HTMLButtonElement)) {
-    return;
-  }
-  button.disabled = disabled || !String(select.value || "").trim();
-}
-
-function renderTagChipList(list, tags, action, disabled = false, emptyText = "No tags yet.") {
-  if (!(list instanceof HTMLElement)) {
-    return;
-  }
-
-  list.innerHTML = "";
-  if (!tags.length) {
-    const empty = document.createElement("span");
-    empty.className = "chip-list-empty";
-    empty.textContent = emptyText;
-    list.append(empty);
-    return;
-  }
-
-  tags.forEach((tag, index) => {
-    const chip = document.createElement("span");
-    chip.className = "topic-chip";
-
-    const label = document.createElement("span");
-    label.textContent = tag;
-
-    const removeButton = document.createElement("button");
-    removeButton.type = "button";
-    removeButton.className = "topic-chip-remove";
-    removeButton.dataset.action = action;
-    removeButton.dataset.tagIndex = String(index);
-    removeButton.setAttribute("aria-label", `Remove ${tag}`);
-    removeButton.textContent = "×";
-    removeButton.disabled = disabled;
-
-    chip.append(label, removeButton);
-    list.append(chip);
-  });
-}
-
-function renderCreateTagsEditor() {
-  renderTagEditor("create");
-}
-
-function renderSuggestedTagPicker(select, button, selectedTags, disabled = false) {
-  if (!(select instanceof HTMLSelectElement)) {
-    return;
-  }
-
-  const selectedKeys = new Set(normalizeLibraryTags(selectedTags).map(libraryTagKey));
-  const availableTags = buildLibraryTagCatalog()
-    .filter((entry) => !selectedKeys.has(entry.key))
-    .map((entry) => entry.label);
-
-  setSelectOptions(
-    select,
-    ["", ...availableTags],
-    (value) => (value ? value : "Add existing tag"),
-    "",
-  );
-  select.disabled = disabled || !availableTags.length;
-  syncSelectAddButtonState(select, button, disabled || !availableTags.length);
-}
-
-function tagEditorConfig(kind) {
-  if (kind === "create") {
-    return {
-      tags: state.createTags,
-      setTags: setCreateTags,
-      list: tagsList,
-      select: tagSuggestionSelect,
-      addSuggestedButton: addSuggestedTagButton,
-      input: tagsInput,
-      addButton: addTagButton,
-      removeAction: "remove-create-tag",
-      disabled: state.creatingText,
-    };
-  }
-
-  if (kind === "speech") {
-    return {
-      tags: state.speechTags,
-      setTags: setSpeechTags,
-      list: speechTagsList,
-      select: speechTagSuggestionSelect,
-      addSuggestedButton: speechAddSuggestedTagButton,
-      input: speechTagsInput,
-      addButton: speechAddTagButton,
-      removeAction: "remove-speech-tag",
-      disabled: state.speech.loading,
-    };
-  }
-
-  if (kind === "saved-preview") {
-    return {
-      tags: state.savedPreviewEdit.tags,
-      setTags: setSavedPreviewEditTags,
-      list: savedPreviewTagsList,
-      select: savedPreviewTagSuggestionSelect,
-      addSuggestedButton: savedPreviewAddSuggestedTagButton,
-      input: savedPreviewTagsInput,
-      addButton: savedPreviewAddTagButton,
-      removeAction: "remove-saved-preview-tag",
-      disabled: state.savedPreviewEdit.saving || state.savedLibrary.disabled,
-    };
-  }
-
-  return null;
-}
-
-function renderTagEditor(kind) {
-  const config = tagEditorConfig(kind);
-  if (!config) {
-    return;
-  }
-
-  renderTagChipList(config.list, config.tags, config.removeAction, config.disabled);
-  renderSuggestedTagPicker(
-    config.select,
-    config.addSuggestedButton,
-    config.tags,
-    config.disabled,
-  );
-  syncTagAddButtonState(config.input, config.addButton, config.disabled);
-}
-
-function setCreateTags(tags) {
-  state.createTags = canonicalizeLibraryTags(tags);
-  renderCreateTagsEditor();
-}
-
-function setSpeechTags(tags) {
-  state.speechTags = canonicalizeLibraryTags(tags);
-  renderTagEditor("speech");
-  syncSpeechComposer();
-}
-
-function tagEditorValues(tags, input) {
-  const pending = String(input?.value || "").trim();
-  if (!pending) {
-    return canonicalizeLibraryTags(tags);
-  }
-  return canonicalizeLibraryTags([...canonicalizeLibraryTags(tags), pending]);
-}
-
-function addTagToEditor(kind) {
-  const config = tagEditorConfig(kind);
-  if (!config) {
-    return;
-  }
-
-  const nextTags = tagEditorValues(config.tags, config.input);
-  if (config.input instanceof HTMLInputElement) {
-    config.input.value = "";
-  }
-  config.setTags(nextTags);
-}
-
-function addSuggestedTagToEditor(kind) {
-  const config = tagEditorConfig(kind);
-  if (!config || !(config.select instanceof HTMLSelectElement)) {
-    return;
-  }
-  const pending = String(config.select.value || "").trim();
-  if (!pending) {
-    return;
-  }
-  config.setTags([...config.tags, pending]);
-}
-
-function removeTagFromEditor(kind, index) {
-  const config = tagEditorConfig(kind);
-  if (!config) {
-    return;
-  }
-
-  const numericIndex = Number(index);
-  if (!Number.isInteger(numericIndex) || numericIndex < 0) {
-    return;
-  }
-
-  const nextTags = config.tags.filter((_tag, tagIndex) => tagIndex !== numericIndex);
-  config.setTags(nextTags);
-}
-
-function setSelectOptions(select, values, formatLabel, currentValue) {
-  select.innerHTML = "";
-  for (const value of values) {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = formatLabel(value);
-    if (value === currentValue) {
-      option.selected = true;
-    }
-    select.append(option);
-  }
 }
 
 function resetLoadedPracticeItem(detail = "") {
