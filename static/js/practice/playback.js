@@ -19,18 +19,39 @@ export function createPracticePlaybackController({
     sessionRecordingVideo,
   } = refs;
   const {
+    abortCompletedSessionRevision = noop,
     clearAudioListeners = noop,
+    clearSessionRecordingState = noop,
     clearSessionPlaybackTimer = noop,
     clearSessionRecordingVideoListeners = noop,
     clearTurnProgress = noop,
     clearWordHighlight = noop,
+    completeCompletedSessionRevision = noop,
+    currentLines = () => [],
+    currentPracticeRecordingLabel = () => "recording",
+    currentSessionIsSpeech = () => false,
+    currentSessionRecordingSegmentIndex = () => -1,
+    finalizeSessionRecording = noop,
+    focusLine = noop,
     logSpeakingWindow = noop,
+    pauseSessionRecordingPlayback = noop,
+    pauseSpeechWordPlayback = noop,
+    resetStatsSessionTracking = noop,
+    resumeSessionRecordingPlayback = noop,
     scrollActiveTranscriptLine = noop,
+    seekSessionRecordingSegment = noop,
+    setCompletedSessionRevision = noop,
     setPhase = noop,
+    setRecordingStatus = noop,
+    setSentenceCard = noop,
+    setSessionStatus = noop,
+    setSourceStatus = noop,
     startTurnProgress = noop,
     startTurnRecording = noop,
+    startSpeechWordPlayback = noop,
     stopTurnRecording = noop,
     stopVoicePreview = noop,
+    transportReadyStatus = () => "ready",
     updateTransportControls = noop,
     updateTransportMetadata = noop,
   } = callbacks;
@@ -270,16 +291,264 @@ export function createPracticePlaybackController({
     });
   }
 
+  async function completeSession() {
+    await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
+    state.paused = true;
+    state.completedSessionRevision = false;
+    setSessionStatus("ended");
+    const completionDetail = state.recordedTurns.length
+      ? "Review your recording below or use previous/play to revisit a line."
+      : "Use previous/play to revisit a line or load another practice set.";
+    setPhase("Session complete", completionDetail);
+    setSentenceCard("All sentences completed", "", true);
+    await finalizeSessionRecording();
+  }
+
+  async function runLineLoop(index) {
+    const lines = currentLines();
+    if (!lines.length || index >= lines.length) {
+      await completeSession();
+      return;
+    }
+
+    state.paused = false;
+    const loopId = ++state.activeLoopId;
+    const currentLine = lines[index];
+    setSessionStatus("running");
+    focusLine(index);
+
+    try {
+      setPhase("Listen");
+      await playLineAudio(currentLine);
+      if (loopId !== state.activeLoopId || state.paused) {
+        return;
+      }
+
+      if (!await runRepeatWindowForLine(index, currentLine, loopId, "Repeat aloud")) {
+        return;
+      }
+
+      if (state.repeatPlayback) {
+        setPhase("Listen again");
+        await playLineAudio(currentLine);
+        if (loopId !== state.activeLoopId || state.paused) {
+          return;
+        }
+
+        if (!await runRepeatWindowForLine(index, currentLine, loopId, "Repeat aloud again", { recordTurn: false })) {
+          return;
+        }
+      }
+
+      if (state.completedSessionRevision) {
+        await completeCompletedSessionRevision();
+        return;
+      }
+
+      if (index === lines.length - 1) {
+        await completeSession();
+        return;
+      }
+
+      if (state.autoplayEnabled) {
+        await runLineLoop(index + 1);
+        return;
+      }
+
+      setSessionStatus("ready");
+      setPhase("Ready for next line", "Use next or play again.");
+    } catch (error) {
+      if (state.completedSessionRevision) {
+        abortCompletedSessionRevision(error?.message || String(error));
+        return;
+      }
+
+      setSessionStatus(transportReadyStatus());
+      setPhase("Playback failed", error?.message || String(error));
+    }
+  }
+
+  async function playLineLoopAt(index, { countPartialRepeatWindow = false } = {}) {
+    if (!currentLines().length) {
+      setSourceStatus("Open or create a practice set first.");
+      return;
+    }
+
+    if (state.sessionStatus === "ended") {
+      setCompletedSessionRevision(true);
+    }
+
+    await interruptCurrentLoop({
+      persistRecording: hasActiveRepeatWindow(),
+      countPartialRepeatWindow,
+    });
+    await runLineLoop(index);
+  }
+
+  async function restartSessionFromBeginning() {
+    if (!currentLines().length) {
+      setSourceStatus("Open or create a practice set first.");
+      return;
+    }
+
+    await interruptCurrentLoop({ persistRecording: false });
+    clearSessionRecordingState();
+    resetStatsSessionTracking();
+    setRecordingStatus("");
+    await runLineLoop(0);
+  }
+
+  async function pauseCurrentSession() {
+    if (state.sessionStatus !== "running") {
+      return;
+    }
+
+    const hasPartialTake = hasActiveRepeatWindow();
+    await interruptCurrentLoop({ persistRecording: hasPartialTake });
+    state.paused = true;
+    setSessionStatus("paused");
+    setPhase("Paused", "Press play to run this line again.");
+  }
+
+  async function endCurrentSession() {
+    if (!currentLines().length || state.sessionStatus === "ended") {
+      return;
+    }
+
+    await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
+    state.paused = true;
+    state.completedSessionRevision = false;
+    setSessionStatus("ended");
+
+    const detail = state.recordedTurns.length
+      ? "Review your recording below or revisit a line with the transport controls."
+      : "Use the transport controls to revisit a line or load another practice set.";
+    setPhase("Session ended", detail);
+    await finalizeSessionRecording();
+  }
+
+  async function handlePreviousAction() {
+    if (state.compareSourceAudioPlaying) {
+      return;
+    }
+
+    if (state.sessionRecordingMode) {
+      const segmentIndex = currentSessionRecordingSegmentIndex();
+      if (segmentIndex <= 0) {
+        return;
+      }
+
+      seekSessionRecordingSegment(segmentIndex - 1);
+      return;
+    }
+
+    if (currentSessionIsSpeech()) {
+      return;
+    }
+
+    const previousIndex = state.currentIndex - 1;
+    if (previousIndex < 0) {
+      return;
+    }
+
+    await playLineLoopAt(previousIndex);
+  }
+
+  async function handlePlayPauseAction() {
+    if (state.compareSourceAudioPlaying) {
+      return;
+    }
+
+    if (state.sessionRecordingMode) {
+      if (state.isPlayingSessionRecording) {
+        pauseSessionRecordingPlayback();
+        return;
+      }
+
+      try {
+        await resumeSessionRecordingPlayback();
+      } catch (error) {
+        clearSessionPlaybackTimer();
+        clearAudioListeners();
+        clearSessionRecordingVideoListeners();
+        state.sessionRecordingMode = false;
+        state.sessionRecordingPlaybackComplete = false;
+        updateTransportMetadata();
+        updateTransportControls();
+        setRecordingStatus(error?.message || `Could not play the ${currentPracticeRecordingLabel()}.`);
+      }
+      return;
+    }
+
+    if (currentSessionIsSpeech()) {
+      if (state.speech.playing) {
+        await pauseSpeechWordPlayback();
+        return;
+      }
+      await startSpeechWordPlayback();
+      return;
+    }
+
+    if (state.sessionStatus === "running") {
+      await pauseCurrentSession();
+      return;
+    }
+
+    await playLineLoopAt(state.currentIndex);
+  }
+
+  async function handleNextAction() {
+    if (state.compareSourceAudioPlaying) {
+      return;
+    }
+
+    if (state.sessionRecordingMode) {
+      const segmentIndex = currentSessionRecordingSegmentIndex();
+      if (segmentIndex === -1 || segmentIndex >= state.sessionRecordingSegments.length - 1) {
+        return;
+      }
+
+      seekSessionRecordingSegment(segmentIndex + 1);
+      return;
+    }
+
+    if (currentSessionIsSpeech()) {
+      return;
+    }
+
+    const lines = currentLines();
+    if (!lines.length) {
+      setSourceStatus("Open or create a practice set first.");
+      return;
+    }
+
+    const nextIndex = state.currentIndex + 1;
+    if (nextIndex >= lines.length) {
+      return;
+    }
+
+    await playLineLoopAt(nextIndex, { countPartialRepeatWindow: true });
+  }
+
   return {
     clearRepeatWindowWait,
+    completeSession,
     currentPlaybackDurationSeconds,
+    endCurrentSession,
     finishRepeatWindowWait,
+    handleNextAction,
+    handlePlayPauseAction,
+    handlePreviousAction,
     hasActiveRepeatWindow,
     interruptCurrentLoop,
     partialSpeakingSecondsForRepeatWindow,
     playLineAudio,
+    playLineLoopAt,
     repeatSecondsForLine,
+    restartSessionFromBeginning,
     runRepeatWindowForLine,
+    runLineLoop,
+    pauseCurrentSession,
     stopAudioPlayback,
     waitForRepeatWindow,
   };
