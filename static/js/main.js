@@ -6,6 +6,7 @@ import { installSavedLibraryBridge } from "./library/saved.js";
 import { installLibraryTagsBridge } from "./library/tags.js";
 import { installNavigationBridge } from "./navigation.js";
 import { installPreferencesBridge } from "./preferences.js";
+import { installStatsDashboardBridge } from "./stats/dashboard.js";
 import { installStateBridge } from "./state.js";
 import { installVocabDeckBridge } from "./vocab/deck.js";
 
@@ -36,6 +37,7 @@ installSavedLibraryBridge(window);
 installNavigationBridge(window);
 installPreferencesBridge(window);
 installStateBridge(window);
+installStatsDashboardBridge(window);
 installVocabDeckBridge(window);
 
 loadLegacyAppScript().catch((error) => {
