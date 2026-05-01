@@ -80,6 +80,7 @@ from sprechly.text_processing import (
     clean_multiline_text,
     clean_text,
     normalize_speaker_slot,
+    normalize_translation_text,
     parse_conversation_turns,
     slugify_title,
     split_sentences,
@@ -970,7 +971,7 @@ def translate_sentences(sentences):
             if item_id not in expected_ids or item_id in translated_by_id:
                 return None
 
-            english = clean_text(item.get("english"))
+            english = normalize_translation_text(item.get("english"))
             if not english:
                 return None
             translated_by_id[item_id] = english
@@ -1195,7 +1196,7 @@ def build_lines_with_staged_audio(
             continue
 
         german = clean_text(blueprint.get("german"))
-        english = clean_text(blueprint.get("english"))
+        english = normalize_translation_text(blueprint.get("english"))
         selected_voice = normalize_voice_name(blueprint.get("voice"))
         filename = saved_item_audio_filename(index)
         staged_audio_path = staging_audio_dir / filename

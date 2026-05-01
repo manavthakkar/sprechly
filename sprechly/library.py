@@ -10,7 +10,14 @@ from sprechly.config import (
     SUPPORTED_VOICE_OPTIONS,
 )
 from sprechly.grammar import resolved_line_annotations
-from sprechly.text_processing import clean_instructions, clean_multiline_text, clean_text, normalize_speaker_slot, slugify_title
+from sprechly.text_processing import (
+    clean_instructions,
+    clean_multiline_text,
+    clean_text,
+    normalize_speaker_slot,
+    normalize_translation_text,
+    slugify_title,
+)
 
 
 LIBRARY_TAG_KEY_RE = re.compile(r"[_\W]+", re.UNICODE)
@@ -400,7 +407,7 @@ def normalize_saved_item_lines(
         normalized_line = {
             "id": coerce_non_negative_int_default(line.get("id"), index),
             "german": german,
-            "english": clean_text(line.get("english")),
+            "english": normalize_translation_text(line.get("english")),
             "audio_url": clean_text(line.get("audio_url")),
             "voice": normalize_voice(line.get("voice") or default_voice),
         }

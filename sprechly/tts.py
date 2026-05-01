@@ -12,6 +12,12 @@ from sprechly.config import (
 )
 from sprechly.text_processing import clean_instructions, clean_text
 
+VERBATIM_TTS_INSTRUCTIONS = (
+    "Read the input text exactly as written, from the first word through the final punctuation. "
+    "Speak every sentence once, in order. "
+    "Do not omit, paraphrase, translate, summarize, add, or replace any words."
+)
+
 
 def _call_with_compat(func, *args, **kwargs):
     try:
@@ -30,6 +36,13 @@ def normalize_voice_name(voice, supported_voice_options=SUPPORTED_VOICE_OPTIONS,
 def resolve_voice_instructions(instructions=None, default_instructions=DEFAULT_VOICE_INSTRUCTIONS):
     candidate = clean_instructions(instructions)
     return candidate or default_instructions
+
+
+def enforce_verbatim_tts_instructions(instructions):
+    resolved = clean_instructions(instructions)
+    if not resolved:
+        return VERBATIM_TTS_INSTRUCTIONS
+    return f"{resolved} {VERBATIM_TTS_INSTRUCTIONS}"
 
 
 def speech_request_payload(
@@ -63,7 +76,7 @@ def speech_request_payload(
     return {
         "text": normalized_text,
         "voice": selected_voice,
-        "instructions": selected_instructions,
+        "instructions": enforce_verbatim_tts_instructions(selected_instructions),
         "format": speech_format,
     }
 

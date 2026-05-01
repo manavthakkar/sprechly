@@ -202,6 +202,32 @@ class LibraryModuleTests(unittest.TestCase):
 
         self.assertEqual(normalized[0]["german"], "Zeile eins\nZeile zwei")
 
+    def test_normalizes_saved_item_line_translation_lists(self):
+        normalized = library.normalize_saved_item_lines(
+            [
+                {
+                    "german": "Der Koffer ist neu.",
+                    "english": [
+                        "The suitcase is new.",
+                        "I am taking the suitcase.",
+                    ],
+                },
+                {
+                    "german": "Ich fahre mit dem Koffer.",
+                    "english": "['I travel with the suitcase.']",
+                },
+            ],
+            normalize_voice_name_fn=lambda voice: voice or "default",
+        )
+
+        self.assertEqual(
+            [line["english"] for line in normalized],
+            [
+                "The suitcase is new. I am taking the suitcase.",
+                "I travel with the suitcase.",
+            ],
+        )
+
     def test_normalizes_line_speech_meanings_with_explicit_dependencies(self):
         meanings = library.normalize_line_speech_meanings(
             [

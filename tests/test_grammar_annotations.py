@@ -523,6 +523,30 @@ class GrammarAnnotationImportTests(unittest.TestCase):
             )
 
 
+class TranslationTests(unittest.TestCase):
+    @mock.patch.object(
+        server,
+        "call_responses_json",
+        return_value={
+            "translations": [
+                {
+                    "id": 1,
+                    "english": [
+                        "The suitcase is new.",
+                        "I am taking the suitcase.",
+                    ],
+                }
+            ]
+        },
+    )
+    def test_translate_sentences_joins_array_translation_value(self, call_mock):
+        self.assertEqual(
+            server.translate_sentences(["Der Koffer ist neu. Ich nehme den Koffer."]),
+            ["The suitcase is new. I am taking the suitcase."],
+        )
+        call_mock.assert_called_once()
+
+
 class TextCreationTests(unittest.TestCase):
     @mock.patch.object(server, "save_practice_item", return_value={"slug": "demo"})
     @mock.patch.object(server, "build_lines_with_staged_audio", return_value=[])

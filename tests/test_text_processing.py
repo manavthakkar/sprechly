@@ -31,6 +31,23 @@ class TextProcessingTests(unittest.TestCase):
         self.assertEqual(text_processing.slugify_title(" Morgen in Berlin! "), "morgen-in-berlin")
         self.assertEqual(text_processing.slugify_title(""), "practice")
 
+    def test_normalize_translation_text_joins_array_values(self):
+        self.assertEqual(
+            text_processing.normalize_translation_text([
+                "The suitcase is new.",
+                "I am taking the suitcase.",
+            ]),
+            "The suitcase is new. I am taking the suitcase.",
+        )
+
+    def test_normalize_translation_text_repairs_stringified_python_list(self):
+        self.assertEqual(
+            text_processing.normalize_translation_text(
+                "['The suitcase is new.', 'I am taking the suitcase.']"
+            ),
+            "The suitcase is new. I am taking the suitcase.",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

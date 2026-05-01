@@ -1,3 +1,4 @@
+import ast
 import re
 
 
@@ -40,6 +41,33 @@ ORDINAL_NON_LIST_FIRST_WORDS = {
 
 def clean_text(text):
     return WHITESPACE_RE.sub(" ", str(text or "").strip())
+
+
+def normalize_translation_text(value):
+    if isinstance(value, (list, tuple)):
+        parts = []
+        for item in value:
+            normalized = normalize_translation_text(item)
+            if normalized:
+                parts.append(normalized)
+        return clean_text(" ".join(parts))
+
+    if not isinstance(value, str):
+        return clean_text(value)
+
+    cleaned = clean_text(value)
+    if not (cleaned.startswith("[") and cleaned.endswith("]")):
+        return cleaned
+
+    try:
+        parsed = ast.literal_eval(cleaned)
+    except (SyntaxError, ValueError):
+        return cleaned
+
+    if isinstance(parsed, (list, tuple)):
+        normalized = normalize_translation_text(parsed)
+        return normalized or cleaned
+    return cleaned
 
 
 def clean_multiline_text(text):

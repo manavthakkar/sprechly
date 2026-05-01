@@ -55,7 +55,21 @@ class TtsModuleTests(unittest.TestCase):
         self.assertEqual(payload["body"]["input"], "Hallo")
         self.assertEqual(payload["body"]["voice"], "echo")
         self.assertEqual(payload["body"]["response_format"], "mp3")
-        self.assertEqual(payload["body"]["instructions"], "Sag langsam")
+        self.assertIn("Sag langsam", payload["body"]["instructions"])
+        self.assertIn("Read the input text exactly as written", payload["body"]["instructions"])
+        self.assertIn("Do not omit", payload["body"]["instructions"])
+
+    def test_tts_payload_always_enforces_verbatim_reading(self):
+        payload = tts.speech_request_payload(
+            "Das Würstchen ist lecker. Ich esse das Würstchen. Ich kaufe das Würstchen.",
+            voice="alloy",
+            instructions="Use a warm tone.",
+            supported_voice_options=["alloy"],
+        )
+
+        self.assertIn("Use a warm tone.", payload["instructions"])
+        self.assertIn("Speak every sentence once, in order.", payload["instructions"])
+        self.assertIn("Do not omit", payload["instructions"])
 
     def test_server_keeps_voice_wrapper_patch_points(self):
         with (
