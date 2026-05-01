@@ -249,6 +249,24 @@ const {
   trimAudioBuffer,
 } = sprechlyAudioMedia;
 
+const sprechlySpeechPlayback = window.sprechlySpeechPlayback;
+if (!sprechlySpeechPlayback) {
+  throw new Error("Sprechly speech playback module is not loaded.");
+}
+
+const {
+  createSpeechPlaybackController,
+} = sprechlySpeechPlayback;
+
+const sprechlySpeechRecording = window.sprechlySpeechRecording;
+if (!sprechlySpeechRecording) {
+  throw new Error("Sprechly speech recording module is not loaded.");
+}
+
+const {
+  createSpeechRecordingController,
+} = sprechlySpeechRecording;
+
 const sprechlyStatsDashboard = window.sprechlyStatsDashboard;
 if (!sprechlyStatsDashboard) {
   throw new Error("Sprechly stats dashboard module is not loaded.");
@@ -366,9 +384,6 @@ const SENTENCE_TEXT_VERTICAL_SAFETY_PX = 2;
 const EMPTY_PRACTICE_SENTENCE = "Select a text from the library or create a new one";
 const EMPTY_PRACTICE_TRANSLATION = "English translation will appear here";
 const EMPTY_PRACTICE_TRANSCRIPT = "Text script will appear here";
-const SPEECH_SPEED_MIN = 0.6;
-const SPEECH_SPEED_MAX = 2.0;
-const SPEECH_SPEED_STEP = 0.1;
 const SPEECH_RECORDING_LINE_INDEX = 0;
 const SAVED_LIBRARY_TWO_COLUMN_MIN_WIDTH_PX = 721;
 const SPEECH_MEANING_LOADING_MESSAGE = "Asking AI...this may take some time";
@@ -577,6 +592,38 @@ function renderStatsSummary() {
 async function refreshStatsSummary(options = {}) {
   await statsDashboardController.refreshSummary(options);
 }
+
+const speechPlaybackController = createSpeechPlaybackController({
+  state,
+  refs: {
+    sentenceCard,
+    speechAutoscrollButton,
+    speechSpeedDecreaseButton,
+    speechSpeedIncreaseButton,
+    speechSpeedValue,
+  },
+  callbacks: {
+    currentLine,
+    currentSessionIsSpeech,
+    speechTakeFinalizing,
+    syncSpeechPlaybackTimer,
+    tokenizePracticeGerman,
+  },
+});
+
+const speechRecordingController = createSpeechRecordingController({
+  state,
+  refs: {
+    speechRecordingToggleButton,
+  },
+  callbacks: {
+    currentSessionIsSpeech,
+    cycleSpeechRecordingMode,
+    speechTakeFinalizing,
+    speechWordCount,
+  },
+  recordingLineIndex: SPEECH_RECORDING_LINE_INDEX,
+});
 
 const practicePlaybackController = createPracticePlaybackController({
   state,
@@ -1532,82 +1579,51 @@ function resetSpeechPlaybackState({ resetSpeed = false } = {}) {
 }
 
 function speechWordCount(line = currentLine()) {
-  return tokenizePracticeGerman(line?.german || "").segments
-    .filter((segment) => segment.kind === "word")
-    .length;
+  return speechPlaybackController.speechWordCount(line);
 }
 
 function speechWordProgressValue(totalWords = speechWordCount()) {
-  if (!totalWords) {
-    return 0;
-  }
-  if (state.speech.wordIndex >= totalWords) {
-    return totalWords;
-  }
-  return state.speech.wordIndex >= 0
-    ? Math.min(totalWords, state.speech.wordIndex + 1)
-    : 0;
+  return speechPlaybackController.speechWordProgressValue(totalWords);
 }
 
 function speechHighlightIntervalMs() {
-  const speed = Number.isFinite(state.speech.speed) && state.speech.speed > 0
-    ? state.speech.speed
-    : 1;
-  return Math.max(120, Math.round(380 / speed));
+  return speechPlaybackController.speechHighlightIntervalMs();
 }
 
 function speechWordElements() {
-  return Array.from(sentenceCard.querySelectorAll(".sentence-word"));
+  return speechPlaybackController.speechWordElements();
 }
 
 function speechAutoscrollEnabled() {
-  return currentSessionIsSpeech() && state.speech.autoscrollEnabled;
+  return speechPlaybackController.speechAutoscrollEnabled();
 }
 
 function normalizeSpeechRecordingMode(mode) {
-  if (mode === "video") {
-    return "video";
-  }
-  if (mode === "audio") {
-    return "audio";
-  }
-  return "off";
+  return speechRecordingController.normalizeSpeechRecordingMode(mode);
 }
 
 function speechRecordingModeValue() {
-  return normalizeSpeechRecordingMode(state.speech.recordingMode);
+  return speechRecordingController.speechRecordingModeValue();
 }
 
 function speechRecordingEnabled() {
-  return speechRecordingModeValue() !== "off";
+  return speechRecordingController.speechRecordingEnabled();
 }
 
 function speechRecordingUsesVideo() {
-  return speechRecordingModeValue() === "video";
+  return speechRecordingController.speechRecordingUsesVideo();
 }
 
 function speechDraftUsesVideo() {
-  return state.speech.draftKind === "video";
+  return speechRecordingController.speechDraftUsesVideo();
 }
 
 function speechRecordingModeLabel(mode = speechRecordingModeValue()) {
-  if (mode === "video") {
-    return "Video";
-  }
-  if (mode === "audio") {
-    return "Audio";
-  }
-  return "Off";
+  return speechRecordingController.speechRecordingModeLabel(mode);
 }
 
 function nextSpeechRecordingMode(mode = speechRecordingModeValue()) {
-  if (mode === "off") {
-    return "audio";
-  }
-  if (mode === "audio") {
-    return "video";
-  }
-  return "off";
+  return speechRecordingController.nextSpeechRecordingMode(mode);
 }
 
 function streamHasVideoTrack(stream = state.micStream) {
@@ -1615,253 +1631,51 @@ function streamHasVideoTrack(stream = state.micStream) {
 }
 
 function speechRecordingDraftAvailable(blobs = state.speech.recordingSegments) {
-  if (speechDraftUsesVideo()) {
-    return speechRecordingActive()
-      || (Array.isArray(blobs) && blobs.some((blob) => blob instanceof Blob && blob.size > 0));
-  }
-
-  return Array.isArray(blobs) && blobs.some((blob) => blob instanceof Blob && blob.size > 0);
+  return speechRecordingController.speechRecordingDraftAvailable(blobs);
 }
 
 function speechRecordingReviewReady() {
-  return Boolean(state.sessionRecordingUrl && state.sessionRecordingSegments.length);
+  return speechRecordingController.speechRecordingReviewReady();
 }
 
 function speechRecordingStatusText(mode = speechRecordingModeValue()) {
-  if (mode === "video") {
-    return "Video recording enabled.";
-  }
-  if (mode === "audio") {
-    return "Audio recording enabled.";
-  }
-  return "";
+  return speechRecordingController.speechRecordingStatusText(mode);
 }
 
 function speechRecordingActive() {
-  return currentSessionIsSpeech()
-    && state.recordingLineIndex === SPEECH_RECORDING_LINE_INDEX
-    && Boolean(state.mediaRecorder);
+  return speechRecordingController.speechRecordingActive();
 }
 
 function speechTakeFinalizing() {
   return currentSessionIsSpeech() && state.speech.finalizingTake;
 }
 
-function speechScrollContainer() {
-  return sentenceCard instanceof HTMLElement ? sentenceCard : null;
-}
-
-function speechTextContainer() {
-  const copy = sentenceCard.querySelector(".sentence-card-copy");
-  return copy instanceof HTMLElement ? copy : null;
-}
-
-function speechScrollMetrics(container) {
-  const copy = speechTextContainer();
-  const containerStyles = window.getComputedStyle(container);
-  const copyStyles = copy instanceof HTMLElement ? window.getComputedStyle(copy) : null;
-  const paddingTop = Number.parseFloat(containerStyles.paddingTop) || 0;
-  const paddingBottom = Number.parseFloat(containerStyles.paddingBottom) || 0;
-  const visibleContentHeight = Math.max(0, container.clientHeight - paddingTop - paddingBottom);
-  const lineHeight = Number.parseFloat(copyStyles?.lineHeight || "")
-    || Number.parseFloat(containerStyles.lineHeight)
-    || 0;
-  const targetOffset = Math.max(
-    0,
-    Math.min(visibleContentHeight, lineHeight > 0 ? (lineHeight * 1.5) : (visibleContentHeight / 2)),
-  );
-
-  return {
-    copy,
-    paddingTop,
-    paddingBottom,
-    visibleContentHeight,
-    targetOffset,
-  };
-}
-
 function cancelSpeechScrollAnimation() {
-  if (state.speechScrollFrame) {
-    window.cancelAnimationFrame(state.speechScrollFrame);
-    state.speechScrollFrame = null;
-  }
-}
-
-function speechFocusWordElement() {
-  const words = speechWordElements();
-  if (!words.length) {
-    return null;
-  }
-  if (state.speech.wordIndex < 0) {
-    return words[0];
-  }
-  if (state.speech.wordIndex >= words.length) {
-    return words[words.length - 1];
-  }
-  return words[state.speech.wordIndex];
-}
-
-function speechWordElementAt(index) {
-  const words = speechWordElements();
-  if (!words.length) {
-    return null;
-  }
-
-  const normalizedIndex = Math.max(0, Math.min(words.length - 1, index));
-  return words[normalizedIndex];
+  speechPlaybackController.cancelSpeechScrollAnimation();
 }
 
 function syncSpeechScrollPadding() {
-  const container = speechScrollContainer();
-  sentenceCard.classList.toggle("speech-autoscroll", speechAutoscrollEnabled());
-  const metrics = container instanceof HTMLElement ? speechScrollMetrics(container) : null;
-  const copy = metrics?.copy || null;
-
-  if (!(container instanceof HTMLElement) || !(copy instanceof HTMLElement) || !speechAutoscrollEnabled()) {
-    if (copy instanceof HTMLElement) {
-      copy.style.paddingTop = "";
-      copy.style.paddingBottom = "";
-    }
-    return;
-  }
-
-  const anchorWord = speechFocusWordElement() || speechWordElements()[0] || null;
-  const fallbackLineHeight = Number.parseFloat(window.getComputedStyle(container).lineHeight) || 0;
-  const anchorHeight = anchorWord instanceof HTMLElement
-    ? anchorWord.offsetHeight
-    : fallbackLineHeight;
-  const bottomSpacer = Math.max(
-    0,
-    Math.round(metrics.visibleContentHeight - metrics.targetOffset - (anchorHeight / 2)),
-  );
-
-  copy.style.paddingTop = "0px";
-  copy.style.paddingBottom = `${bottomSpacer}px`;
-}
-
-function speechTargetScrollTop(container, word) {
-  const metrics = speechScrollMetrics(container);
-  const copy = speechTextContainer();
-  if (!(copy instanceof HTMLElement) || !(word instanceof HTMLElement)) {
-    return container.scrollTop;
-  }
-
-  const wordTop = copy.offsetTop + word.offsetTop;
-  const wordHeight = word.offsetHeight;
-  const rawTargetScrollTop = wordTop
-    + (wordHeight / 2)
-    - metrics.targetOffset;
-  const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
-  return Math.max(0, Math.min(rawTargetScrollTop, maxScrollTop));
+  speechPlaybackController.syncSpeechScrollPadding();
 }
 
 function syncSpeechContinuousScroll() {
-  cancelSpeechScrollAnimation();
-
-  if (!speechAutoscrollEnabled() || !currentSessionIsSpeech() || !state.speech.playing) {
-    return;
-  }
-
-  const step = (timestamp) => {
-    if (!speechAutoscrollEnabled() || !currentSessionIsSpeech() || !state.speech.playing) {
-      state.speechScrollFrame = null;
-      return;
-    }
-
-    const container = speechScrollContainer();
-    const currentWord = speechFocusWordElement();
-    if (!(container instanceof HTMLElement) || !(currentWord instanceof HTMLElement)) {
-      state.speechScrollFrame = null;
-      return;
-    }
-
-    const currentTarget = speechTargetScrollTop(container, currentWord);
-    let nextTarget = currentTarget;
-    const totalWords = speechWordCount();
-    if (state.speech.wordIndex >= 0 && state.speech.wordIndex < totalWords - 1) {
-      const nextWord = speechWordElementAt(state.speech.wordIndex + 1);
-      if (nextWord instanceof HTMLElement) {
-        nextTarget = speechTargetScrollTop(container, nextWord);
-      }
-    }
-
-    const intervalMs = speechHighlightIntervalMs();
-    const progress = state.speechTickStartedAt
-      ? Math.max(0, Math.min((timestamp - state.speechTickStartedAt) / intervalMs, 1))
-      : 0;
-
-    container.scrollTop = currentTarget + ((nextTarget - currentTarget) * progress);
-    state.speechScrollFrame = window.requestAnimationFrame(step);
-  };
-
-  state.speechScrollFrame = window.requestAnimationFrame(step);
+  speechPlaybackController.syncSpeechContinuousScroll();
 }
 
 function centerSpeechFocusWord({ behavior = "auto", force = false } = {}) {
-  if ((!speechAutoscrollEnabled() && !force) || !currentSessionIsSpeech()) {
-    return;
-  }
-
-  const container = speechScrollContainer();
-  syncSpeechScrollPadding();
-  const word = speechFocusWordElement();
-  if (!(container instanceof HTMLElement) || !(word instanceof HTMLElement)) {
-    return;
-  }
-
-  const targetScrollTop = speechTargetScrollTop(container, word);
-  if (behavior === "smooth" && state.speech.playing) {
-    syncSpeechContinuousScroll();
-    return;
-  }
-
-  cancelSpeechScrollAnimation();
-  container.scrollTo({
-    top: targetScrollTop,
-    behavior: "auto",
-  });
+  speechPlaybackController.centerSpeechFocusWord({ behavior, force });
 }
 
 function resetSpeechScrollPosition() {
-  const container = speechScrollContainer();
-  if (!(container instanceof HTMLElement) || !currentSessionIsSpeech()) {
-    return;
-  }
-
-  syncSpeechScrollPadding();
-
-  if (speechAutoscrollEnabled()) {
-    centerSpeechFocusWord({ behavior: "auto", force: true });
-    return;
-  }
-
-  cancelSpeechScrollAnimation();
-  container.scrollTo({
-    top: 0,
-    behavior: "auto",
-  });
+  speechPlaybackController.resetSpeechScrollPosition();
 }
 
 function clearWordHighlightClasses() {
-  sentenceCard.querySelectorAll(".sentence-word").forEach((word) => {
-    word.classList.remove("active", "spoken");
-  });
+  speechPlaybackController.clearWordHighlightClasses();
 }
 
 function applySpeechWordHighlight() {
-  const words = speechWordElements();
-  const totalWords = words.length;
-  const completed = totalWords > 0 && state.speech.wordIndex >= totalWords;
-
-  words.forEach((word, index) => {
-    const active = !completed
-      && state.speech.wordIndex >= 0
-      && state.speech.wordIndex < totalWords
-      && index === state.speech.wordIndex;
-    const spoken = completed || index < state.speech.wordIndex;
-    word.classList.toggle("active", active);
-    word.classList.toggle("spoken", spoken);
-  });
+  speechPlaybackController.applySpeechWordHighlight();
 }
 
 function syncSpeechPlaybackTimer() {
@@ -1880,7 +1694,7 @@ function syncSpeechPlaybackTimer() {
 }
 
 function speechPlaybackComplete(totalWords = speechWordCount()) {
-  return totalWords > 0 && state.speech.wordIndex >= totalWords;
+  return speechPlaybackController.speechPlaybackComplete(totalWords);
 }
 
 function setSpeechPracticePhase() {
@@ -2098,111 +1912,16 @@ async function resetSpeechWordPlayback() {
   updateProgress();
 }
 
-function clampSpeechSpeed(value) {
-  const numericValue = Number(value);
-  if (!Number.isFinite(numericValue) || numericValue <= 0) {
-    return 1;
-  }
-
-  const steppedValue = Math.round(numericValue / SPEECH_SPEED_STEP) * SPEECH_SPEED_STEP;
-  return Math.max(SPEECH_SPEED_MIN, Math.min(SPEECH_SPEED_MAX, steppedValue));
-}
-
-function setSpeechSpeed(nextSpeed) {
-  const now = window.performance.now();
-  const previousIntervalMs = speechHighlightIntervalMs();
-  const inFlightProgress = state.speechTickStartedAt && currentSessionIsSpeech() && state.speech.playing
-    ? Math.max(0, Math.min((now - state.speechTickStartedAt) / previousIntervalMs, 1))
-    : 0;
-
-  state.speech.speed = clampSpeechSpeed(nextSpeed);
-  syncSpeechSpeedControl();
-  if (currentSessionIsSpeech() && state.speech.playing) {
-    state.speechTickStartedAt = now - (inFlightProgress * speechHighlightIntervalMs());
-    syncSpeechPlaybackTimer();
-    syncSpeechContinuousScroll();
-  }
-}
-
-function adjustSpeechSpeed(delta) {
-  setSpeechSpeed(state.speech.speed + delta);
-}
-
 function syncSpeechAutoscrollToggle() {
-  if (!(speechAutoscrollButton instanceof HTMLButtonElement)) {
-    return;
-  }
-
-  const hasScript = currentSessionIsSpeech() && speechWordCount() > 0;
-  speechAutoscrollButton.disabled = !hasScript
-    || state.sessionRecordingMode
-    || state.compareSourceAudioPlaying
-    || speechTakeFinalizing();
-  speechAutoscrollButton.textContent = state.speech.autoscrollEnabled ? "On" : "Off";
-  speechAutoscrollButton.title = state.speech.autoscrollEnabled
-    ? "Keep the highlighted word centered while the script scrolls."
-    : "Scroll the script like end credits and keep the highlighted word centered.";
-  speechAutoscrollButton.setAttribute("aria-label", "Speech autoscroll");
-  speechAutoscrollButton.setAttribute("aria-pressed", state.speech.autoscrollEnabled ? "true" : "false");
-}
-
-function setSpeechAutoscrollEnabled(enabled) {
-  state.speech.autoscrollEnabled = Boolean(enabled);
-  syncSpeechScrollPadding();
-  syncSpeechAutoscrollToggle();
-
-  if (!currentSessionIsSpeech() || !state.speech.autoscrollEnabled) {
-    return;
-  }
-
-  centerSpeechFocusWord({
-    behavior: state.speech.playing ? "smooth" : "auto",
-    force: true,
-  });
+  speechPlaybackController.syncSpeechAutoscrollToggle();
 }
 
 function syncSpeechSpeedControl() {
-  const speed = clampSpeechSpeed(state.speech.speed);
-  const controlsEnabled = currentSessionIsSpeech()
-    && !state.speech.loading
-    && speechWordCount() > 0
-    && !state.sessionRecordingMode
-    && !state.compareSourceAudioPlaying
-    && !speechTakeFinalizing();
-
-  state.speech.speed = speed;
-
-  if (speechSpeedDecreaseButton instanceof HTMLButtonElement) {
-    speechSpeedDecreaseButton.disabled = !controlsEnabled || speed <= SPEECH_SPEED_MIN;
-  }
-
-  if (speechSpeedValue instanceof HTMLElement) {
-    speechSpeedValue.textContent = `${speed.toFixed(1)}x`;
-  }
-
-  if (speechSpeedIncreaseButton instanceof HTMLButtonElement) {
-    speechSpeedIncreaseButton.disabled = !controlsEnabled || speed >= SPEECH_SPEED_MAX;
-  }
+  speechPlaybackController.syncSpeechSpeedControl();
 }
 
 function syncSpeechRecordingToggle() {
-  if (!(speechRecordingToggleButton instanceof HTMLButtonElement)) {
-    return;
-  }
-
-  const available = currentSessionIsSpeech() && speechWordCount() > 0;
-  const mode = speechRecordingModeValue();
-  const nextMode = nextSpeechRecordingMode(mode);
-  const modeLabel = speechRecordingModeLabel(mode);
-  const nextLabel = speechRecordingModeLabel(nextMode);
-  speechRecordingToggleButton.disabled = !available
-    || state.sessionRecordingMode
-    || state.compareSourceAudioPlaying
-    || speechTakeFinalizing();
-  speechRecordingToggleButton.textContent = modeLabel;
-  speechRecordingToggleButton.title = `Speech recording mode: ${modeLabel}. Click to switch to ${nextLabel}.`;
-  speechRecordingToggleButton.setAttribute("aria-label", `Speech recording mode ${modeLabel}. Click to switch to ${nextLabel}.`);
-  speechRecordingToggleButton.removeAttribute("aria-pressed");
+  speechRecordingController.syncSpeechRecordingToggle();
 }
 
 function syncEndSpeechButton() {
@@ -8205,26 +7924,6 @@ if (showLibraryFromSpeechButton instanceof HTMLButtonElement) {
     setSetupView("library", { focus: true });
   });
 }
-if (speechSpeedDecreaseButton instanceof HTMLButtonElement) {
-  speechSpeedDecreaseButton.addEventListener("click", () => {
-    adjustSpeechSpeed(-SPEECH_SPEED_STEP);
-  });
-}
-if (speechSpeedIncreaseButton instanceof HTMLButtonElement) {
-  speechSpeedIncreaseButton.addEventListener("click", () => {
-    adjustSpeechSpeed(SPEECH_SPEED_STEP);
-  });
-}
-if (speechAutoscrollButton instanceof HTMLButtonElement) {
-  speechAutoscrollButton.addEventListener("click", () => {
-    setSpeechAutoscrollEnabled(!state.speech.autoscrollEnabled);
-  });
-}
-if (speechRecordingToggleButton instanceof HTMLButtonElement) {
-  speechRecordingToggleButton.addEventListener("click", async () => {
-    await cycleSpeechRecordingMode();
-  });
-}
 if (speechRecordingPreviewToggleButton instanceof HTMLButtonElement) {
   speechRecordingPreviewToggleButton.addEventListener("click", () => {
     toggleSpeechRecordingPreviewMinimized();
@@ -8237,6 +7936,8 @@ savedLibraryController.bindEvents();
 statsDashboardController.bindEvents();
 practiceGrammarController.bindEvents();
 practiceNotesController.bindEvents();
+speechPlaybackController.bindEvents();
+speechRecordingController.bindEvents();
 if (supportsCreateChoiceDialogElement()) {
   createChoiceDialog.addEventListener("cancel", (event) => {
     event.preventDefault();

@@ -1,0 +1,474 @@
+export const SPEECH_SPEED_MIN = 0.6;
+export const SPEECH_SPEED_MAX = 2.0;
+export const SPEECH_SPEED_STEP = 0.1;
+export const SPEECH_HIGHLIGHT_BASE_INTERVAL_MS = 380;
+export const SPEECH_HIGHLIGHT_MIN_INTERVAL_MS = 120;
+
+export function speechWordCount(line, tokenizePracticeGerman) {
+  if (typeof tokenizePracticeGerman !== "function") {
+    return String(line?.german || "").split(/\s+/).filter(Boolean).length;
+  }
+
+  return tokenizePracticeGerman(line?.german || "").segments
+    .filter((segment) => segment.kind === "word")
+    .length;
+}
+
+export function speechWordProgressValue(wordIndex, totalWords) {
+  if (!totalWords) {
+    return 0;
+  }
+  if (wordIndex >= totalWords) {
+    return totalWords;
+  }
+  return wordIndex >= 0
+    ? Math.min(totalWords, wordIndex + 1)
+    : 0;
+}
+
+export function speechHighlightIntervalMs(speed) {
+  const normalizedSpeed = Number.isFinite(speed) && speed > 0
+    ? speed
+    : 1;
+  return Math.max(
+    SPEECH_HIGHLIGHT_MIN_INTERVAL_MS,
+    Math.round(SPEECH_HIGHLIGHT_BASE_INTERVAL_MS / normalizedSpeed),
+  );
+}
+
+export function speechPlaybackComplete(wordIndex, totalWords) {
+  return totalWords > 0 && wordIndex >= totalWords;
+}
+
+export function clampSpeechSpeed(value) {
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue) || numericValue <= 0) {
+    return 1;
+  }
+
+  const steppedValue = Math.round(numericValue / SPEECH_SPEED_STEP) * SPEECH_SPEED_STEP;
+  return Math.max(SPEECH_SPEED_MIN, Math.min(SPEECH_SPEED_MAX, steppedValue));
+}
+
+export function createSpeechPlaybackController({
+  state,
+  refs = {},
+  callbacks = {},
+  windowRef = window,
+} = {}) {
+  const {
+    sentenceCard,
+    speechAutoscrollButton,
+    speechSpeedDecreaseButton,
+    speechSpeedIncreaseButton,
+    speechSpeedValue,
+  } = refs;
+  const {
+    currentLine = () => null,
+    currentSessionIsSpeech = () => false,
+    speechTakeFinalizing = () => false,
+    syncSpeechPlaybackTimer = () => {},
+    tokenizePracticeGerman,
+  } = callbacks;
+  const HTMLElementClass = windowRef.HTMLElement || globalThis.HTMLElement;
+  const HTMLButtonElementClass = windowRef.HTMLButtonElement || globalThis.HTMLButtonElement;
+
+  function isHTMLElement(value) {
+    return typeof HTMLElementClass === "function" && value instanceof HTMLElementClass;
+  }
+
+  function isHTMLButtonElement(value) {
+    return typeof HTMLButtonElementClass === "function" && value instanceof HTMLButtonElementClass;
+  }
+
+  function currentTimestamp() {
+    return typeof windowRef.performance?.now === "function"
+      ? windowRef.performance.now()
+      : Date.now();
+  }
+
+  function speechWordCountForCurrent(line = currentLine()) {
+    return speechWordCount(line, tokenizePracticeGerman);
+  }
+
+  function speechWordProgressValueForCurrent(totalWords = speechWordCountForCurrent()) {
+    return speechWordProgressValue(state.speech.wordIndex, totalWords);
+  }
+
+  function speechHighlightIntervalMsForCurrent() {
+    return speechHighlightIntervalMs(state.speech.speed);
+  }
+
+  function speechPlaybackCompleteForCurrent(totalWords = speechWordCountForCurrent()) {
+    return speechPlaybackComplete(state.speech.wordIndex, totalWords);
+  }
+
+  function speechWordElements() {
+    if (!isHTMLElement(sentenceCard)) {
+      return [];
+    }
+    return Array.from(sentenceCard.querySelectorAll(".sentence-word"));
+  }
+
+  function speechAutoscrollEnabled() {
+    return currentSessionIsSpeech() && state.speech.autoscrollEnabled;
+  }
+
+  function speechScrollContainer() {
+    return isHTMLElement(sentenceCard) ? sentenceCard : null;
+  }
+
+  function speechTextContainer() {
+    if (!isHTMLElement(sentenceCard)) {
+      return null;
+    }
+    const copy = sentenceCard.querySelector(".sentence-card-copy");
+    return isHTMLElement(copy) ? copy : null;
+  }
+
+  function speechScrollMetrics(container) {
+    const copy = speechTextContainer();
+    const containerStyles = windowRef.getComputedStyle(container);
+    const copyStyles = isHTMLElement(copy) ? windowRef.getComputedStyle(copy) : null;
+    const paddingTop = Number.parseFloat(containerStyles.paddingTop) || 0;
+    const paddingBottom = Number.parseFloat(containerStyles.paddingBottom) || 0;
+    const visibleContentHeight = Math.max(0, container.clientHeight - paddingTop - paddingBottom);
+    const lineHeight = Number.parseFloat(copyStyles?.lineHeight || "")
+      || Number.parseFloat(containerStyles.lineHeight)
+      || 0;
+    const targetOffset = Math.max(
+      0,
+      Math.min(visibleContentHeight, lineHeight > 0 ? (lineHeight * 1.5) : (visibleContentHeight / 2)),
+    );
+
+    return {
+      copy,
+      paddingTop,
+      paddingBottom,
+      visibleContentHeight,
+      targetOffset,
+    };
+  }
+
+  function cancelSpeechScrollAnimation() {
+    if (state.speechScrollFrame) {
+      windowRef.cancelAnimationFrame(state.speechScrollFrame);
+      state.speechScrollFrame = null;
+    }
+  }
+
+  function speechFocusWordElement() {
+    const words = speechWordElements();
+    if (!words.length) {
+      return null;
+    }
+    if (state.speech.wordIndex < 0) {
+      return words[0];
+    }
+    if (state.speech.wordIndex >= words.length) {
+      return words[words.length - 1];
+    }
+    return words[state.speech.wordIndex];
+  }
+
+  function speechWordElementAt(index) {
+    const words = speechWordElements();
+    if (!words.length) {
+      return null;
+    }
+
+    const normalizedIndex = Math.max(0, Math.min(words.length - 1, index));
+    return words[normalizedIndex];
+  }
+
+  function syncSpeechScrollPadding() {
+    const container = speechScrollContainer();
+    if (isHTMLElement(sentenceCard)) {
+      sentenceCard.classList.toggle("speech-autoscroll", speechAutoscrollEnabled());
+    }
+    const metrics = isHTMLElement(container) ? speechScrollMetrics(container) : null;
+    const copy = metrics?.copy || null;
+
+    if (!isHTMLElement(container) || !isHTMLElement(copy) || !speechAutoscrollEnabled()) {
+      if (isHTMLElement(copy)) {
+        copy.style.paddingTop = "";
+        copy.style.paddingBottom = "";
+      }
+      return;
+    }
+
+    const anchorWord = speechFocusWordElement() || speechWordElements()[0] || null;
+    const fallbackLineHeight = Number.parseFloat(windowRef.getComputedStyle(container).lineHeight) || 0;
+    const anchorHeight = isHTMLElement(anchorWord)
+      ? anchorWord.offsetHeight
+      : fallbackLineHeight;
+    const bottomSpacer = Math.max(
+      0,
+      Math.round(metrics.visibleContentHeight - metrics.targetOffset - (anchorHeight / 2)),
+    );
+
+    copy.style.paddingTop = "0px";
+    copy.style.paddingBottom = `${bottomSpacer}px`;
+  }
+
+  function speechTargetScrollTop(container, word) {
+    const metrics = speechScrollMetrics(container);
+    const copy = speechTextContainer();
+    if (!isHTMLElement(copy) || !isHTMLElement(word)) {
+      return container.scrollTop;
+    }
+
+    const wordTop = copy.offsetTop + word.offsetTop;
+    const wordHeight = word.offsetHeight;
+    const rawTargetScrollTop = wordTop
+      + (wordHeight / 2)
+      - metrics.targetOffset;
+    const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+    return Math.max(0, Math.min(rawTargetScrollTop, maxScrollTop));
+  }
+
+  function syncSpeechContinuousScroll() {
+    cancelSpeechScrollAnimation();
+
+    if (!speechAutoscrollEnabled() || !currentSessionIsSpeech() || !state.speech.playing) {
+      return;
+    }
+
+    const step = (timestamp) => {
+      if (!speechAutoscrollEnabled() || !currentSessionIsSpeech() || !state.speech.playing) {
+        state.speechScrollFrame = null;
+        return;
+      }
+
+      const container = speechScrollContainer();
+      const currentWord = speechFocusWordElement();
+      if (!isHTMLElement(container) || !isHTMLElement(currentWord)) {
+        state.speechScrollFrame = null;
+        return;
+      }
+
+      const currentTarget = speechTargetScrollTop(container, currentWord);
+      let nextTarget = currentTarget;
+      const totalWords = speechWordCountForCurrent();
+      if (state.speech.wordIndex >= 0 && state.speech.wordIndex < totalWords - 1) {
+        const nextWord = speechWordElementAt(state.speech.wordIndex + 1);
+        if (isHTMLElement(nextWord)) {
+          nextTarget = speechTargetScrollTop(container, nextWord);
+        }
+      }
+
+      const intervalMs = speechHighlightIntervalMsForCurrent();
+      const progress = state.speechTickStartedAt
+        ? Math.max(0, Math.min((timestamp - state.speechTickStartedAt) / intervalMs, 1))
+        : 0;
+
+      container.scrollTop = currentTarget + ((nextTarget - currentTarget) * progress);
+      state.speechScrollFrame = windowRef.requestAnimationFrame(step);
+    };
+
+    state.speechScrollFrame = windowRef.requestAnimationFrame(step);
+  }
+
+  function scrollContainerTo(container, top, behavior = "auto") {
+    if (typeof container.scrollTo === "function") {
+      container.scrollTo({
+        top,
+        behavior,
+      });
+      return;
+    }
+    container.scrollTop = top;
+  }
+
+  function centerSpeechFocusWord({ behavior = "auto", force = false } = {}) {
+    if ((!speechAutoscrollEnabled() && !force) || !currentSessionIsSpeech()) {
+      return;
+    }
+
+    const container = speechScrollContainer();
+    syncSpeechScrollPadding();
+    const word = speechFocusWordElement();
+    if (!isHTMLElement(container) || !isHTMLElement(word)) {
+      return;
+    }
+
+    const targetScrollTop = speechTargetScrollTop(container, word);
+    if (behavior === "smooth" && state.speech.playing) {
+      syncSpeechContinuousScroll();
+      return;
+    }
+
+    cancelSpeechScrollAnimation();
+    scrollContainerTo(container, targetScrollTop);
+  }
+
+  function resetSpeechScrollPosition() {
+    const container = speechScrollContainer();
+    if (!isHTMLElement(container) || !currentSessionIsSpeech()) {
+      return;
+    }
+
+    syncSpeechScrollPadding();
+
+    if (speechAutoscrollEnabled()) {
+      centerSpeechFocusWord({ behavior: "auto", force: true });
+      return;
+    }
+
+    cancelSpeechScrollAnimation();
+    scrollContainerTo(container, 0);
+  }
+
+  function clearWordHighlightClasses() {
+    speechWordElements().forEach((word) => {
+      word.classList.remove("active", "spoken");
+    });
+  }
+
+  function applySpeechWordHighlight() {
+    const words = speechWordElements();
+    const totalWords = words.length;
+    const completed = totalWords > 0 && state.speech.wordIndex >= totalWords;
+
+    words.forEach((word, index) => {
+      const active = !completed
+        && state.speech.wordIndex >= 0
+        && state.speech.wordIndex < totalWords
+        && index === state.speech.wordIndex;
+      const spoken = completed || index < state.speech.wordIndex;
+      word.classList.toggle("active", active);
+      word.classList.toggle("spoken", spoken);
+    });
+  }
+
+  function syncSpeechAutoscrollToggle() {
+    if (!isHTMLButtonElement(speechAutoscrollButton)) {
+      return;
+    }
+
+    const hasScript = currentSessionIsSpeech() && speechWordCountForCurrent() > 0;
+    speechAutoscrollButton.disabled = !hasScript
+      || state.sessionRecordingMode
+      || state.compareSourceAudioPlaying
+      || speechTakeFinalizing();
+    speechAutoscrollButton.textContent = state.speech.autoscrollEnabled ? "On" : "Off";
+    speechAutoscrollButton.title = state.speech.autoscrollEnabled
+      ? "Keep the highlighted word centered while the script scrolls."
+      : "Scroll the script like end credits and keep the highlighted word centered.";
+    speechAutoscrollButton.setAttribute("aria-label", "Speech autoscroll");
+    speechAutoscrollButton.setAttribute("aria-pressed", state.speech.autoscrollEnabled ? "true" : "false");
+  }
+
+  function setSpeechAutoscrollEnabled(enabled) {
+    state.speech.autoscrollEnabled = Boolean(enabled);
+    syncSpeechScrollPadding();
+    syncSpeechAutoscrollToggle();
+
+    if (!currentSessionIsSpeech() || !state.speech.autoscrollEnabled) {
+      return;
+    }
+
+    centerSpeechFocusWord({
+      behavior: state.speech.playing ? "smooth" : "auto",
+      force: true,
+    });
+  }
+
+  function syncSpeechSpeedControl() {
+    const speed = clampSpeechSpeed(state.speech.speed);
+    const controlsEnabled = currentSessionIsSpeech()
+      && !state.speech.loading
+      && speechWordCountForCurrent() > 0
+      && !state.sessionRecordingMode
+      && !state.compareSourceAudioPlaying
+      && !speechTakeFinalizing();
+
+    state.speech.speed = speed;
+
+    if (isHTMLButtonElement(speechSpeedDecreaseButton)) {
+      speechSpeedDecreaseButton.disabled = !controlsEnabled || speed <= SPEECH_SPEED_MIN;
+    }
+
+    if (isHTMLElement(speechSpeedValue)) {
+      speechSpeedValue.textContent = `${speed.toFixed(1)}x`;
+    }
+
+    if (isHTMLButtonElement(speechSpeedIncreaseButton)) {
+      speechSpeedIncreaseButton.disabled = !controlsEnabled || speed >= SPEECH_SPEED_MAX;
+    }
+  }
+
+  function setSpeechSpeed(nextSpeed) {
+    const now = currentTimestamp();
+    const previousIntervalMs = speechHighlightIntervalMsForCurrent();
+    const inFlightProgress = state.speechTickStartedAt && currentSessionIsSpeech() && state.speech.playing
+      ? Math.max(0, Math.min((now - state.speechTickStartedAt) / previousIntervalMs, 1))
+      : 0;
+
+    state.speech.speed = clampSpeechSpeed(nextSpeed);
+    syncSpeechSpeedControl();
+    if (currentSessionIsSpeech() && state.speech.playing) {
+      state.speechTickStartedAt = now - (inFlightProgress * speechHighlightIntervalMsForCurrent());
+      syncSpeechPlaybackTimer();
+      syncSpeechContinuousScroll();
+    }
+  }
+
+  function adjustSpeechSpeed(delta) {
+    setSpeechSpeed(state.speech.speed + delta);
+  }
+
+  function bindEvents() {
+    if (isHTMLButtonElement(speechSpeedDecreaseButton)) {
+      speechSpeedDecreaseButton.addEventListener("click", () => {
+        adjustSpeechSpeed(-SPEECH_SPEED_STEP);
+      });
+    }
+    if (isHTMLButtonElement(speechSpeedIncreaseButton)) {
+      speechSpeedIncreaseButton.addEventListener("click", () => {
+        adjustSpeechSpeed(SPEECH_SPEED_STEP);
+      });
+    }
+    if (isHTMLButtonElement(speechAutoscrollButton)) {
+      speechAutoscrollButton.addEventListener("click", () => {
+        setSpeechAutoscrollEnabled(!state.speech.autoscrollEnabled);
+      });
+    }
+  }
+
+  return {
+    applySpeechWordHighlight,
+    adjustSpeechSpeed,
+    bindEvents,
+    cancelSpeechScrollAnimation,
+    centerSpeechFocusWord,
+    clearWordHighlightClasses,
+    resetSpeechScrollPosition,
+    setSpeechAutoscrollEnabled,
+    setSpeechSpeed,
+    speechAutoscrollEnabled,
+    speechHighlightIntervalMs: speechHighlightIntervalMsForCurrent,
+    speechPlaybackComplete: speechPlaybackCompleteForCurrent,
+    speechWordCount: speechWordCountForCurrent,
+    speechWordElements,
+    speechWordProgressValue: speechWordProgressValueForCurrent,
+    syncSpeechAutoscrollToggle,
+    syncSpeechContinuousScroll,
+    syncSpeechScrollPadding,
+    syncSpeechSpeedControl,
+  };
+}
+
+export function installSpeechPlaybackBridge(target = window) {
+  target.sprechlySpeechPlayback = {
+    SPEECH_SPEED_MAX,
+    SPEECH_SPEED_MIN,
+    SPEECH_SPEED_STEP,
+    clampSpeechSpeed,
+    createSpeechPlaybackController,
+    speechHighlightIntervalMs,
+    speechPlaybackComplete,
+    speechWordCount,
+    speechWordProgressValue,
+  };
+}
