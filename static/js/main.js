@@ -1,10 +1,12 @@
 import { installApiBridge } from "./api.js";
+import { installAudioMediaBridge } from "./audio/media.js";
 import { installDomBridge } from "./dom.js";
 import { installLibraryCreateBridge } from "./library/create.js";
 import { installLibrarySpeechCreateBridge } from "./library/speech-create.js";
 import { installSavedLibraryBridge } from "./library/saved.js";
 import { installLibraryTagsBridge } from "./library/tags.js";
 import { installNavigationBridge } from "./navigation.js";
+import { installPracticeGrammarBridge } from "./practice/grammar.js";
 import { installPracticeNotesBridge } from "./practice/notes.js";
 import { installPracticePlaybackBridge } from "./practice/playback.js";
 import { installPreferencesBridge } from "./preferences.js";
@@ -31,12 +33,14 @@ function loadLegacyAppScript() {
 }
 
 installApiBridge(window);
+installAudioMediaBridge(window);
 installDomBridge(window);
 installLibraryCreateBridge(window);
 installLibrarySpeechCreateBridge(window);
 installLibraryTagsBridge(window);
 installSavedLibraryBridge(window);
 installNavigationBridge(window);
+installPracticeGrammarBridge(window);
 installPracticeNotesBridge(window);
 installPracticePlaybackBridge(window);
 installPreferencesBridge(window);
