@@ -597,17 +597,44 @@ const speechPlaybackController = createSpeechPlaybackController({
   state,
   refs: {
     sentenceCard,
+    endSpeechButton,
+    exitSpeechButton,
     speechAutoscrollButton,
+    speechPlayPauseButton,
     speechSpeedDecreaseButton,
     speechSpeedIncreaseButton,
     speechSpeedValue,
   },
   callbacks: {
+    clearSpeechRecordingDraft,
     currentLine,
+    currentPracticeRecordingLabel,
     currentSessionIsSpeech,
+    endSpeechPractice,
+    exitSpeechPractice,
+    finalizeSpeechTake,
+    flushSpeechStatsTime,
+    handleSpeechPlayPauseAction: handlePlayPauseAction,
+    pauseSpeechVideoTurnRecording,
+    renderPracticeSidebar,
+    renderSpeechControls,
+    sessionRecordingPlaybackComplete,
+    setPhase,
+    setRecordingStatus,
+    setSessionStatus,
+    speechDraftUsesVideo,
+    speechRecordingActive,
+    speechRecordingDraftAvailable,
+    speechRecordingEnabled,
+    speechRecordingReviewReady,
+    speechRecordingStatusText,
     speechTakeFinalizing,
-    syncSpeechPlaybackTimer,
+    startSpeechStatsTimer,
+    startSpeechTurnRecording,
+    stopSpeechTurnRecording,
+    syncSpeechRecordingPreview,
     tokenizePracticeGerman,
+    updateProgress,
   },
 });
 
@@ -1562,20 +1589,7 @@ function flushSpeechStatsTime({ reset = false } = {}) {
 }
 
 function resetSpeechPlaybackState({ resetSpeed = false } = {}) {
-  if (state.highlightTimer) {
-    window.clearInterval(state.highlightTimer);
-    state.highlightTimer = null;
-  }
-  cancelSpeechScrollAnimation();
-  flushSpeechStatsTime();
-  state.speechTickStartedAt = 0;
-  state.speech.playing = false;
-  state.speech.finalizingTake = false;
-  state.speech.wordIndex = -1;
-  syncSpeechPlayPauseButtonState();
-  if (resetSpeed) {
-    state.speech.speed = 1;
-  }
+  speechPlaybackController.resetSpeechPlaybackState({ resetSpeed });
 }
 
 function speechWordCount(line = currentLine()) {
@@ -1679,18 +1693,7 @@ function applySpeechWordHighlight() {
 }
 
 function syncSpeechPlaybackTimer() {
-  if (state.highlightTimer) {
-    window.clearInterval(state.highlightTimer);
-    state.highlightTimer = null;
-  }
-
-  if (!currentSessionIsSpeech() || !state.speech.playing) {
-    return;
-  }
-
-  state.highlightTimer = window.setInterval(() => {
-    advanceSpeechWordPlayback();
-  }, speechHighlightIntervalMs());
+  speechPlaybackController.syncSpeechPlaybackTimer();
 }
 
 function speechPlaybackComplete(totalWords = speechWordCount()) {
@@ -1698,218 +1701,35 @@ function speechPlaybackComplete(totalWords = speechWordCount()) {
 }
 
 function setSpeechPracticePhase() {
-  const totalWords = speechWordCount();
-  const progress = speechWordProgressValue(totalWords);
-  if (!totalWords) {
-    setPhase("Speech mode", "Paste a script with German words to begin.");
-    return;
-  }
-
-  if (speechPlaybackComplete(totalWords)) {
-    setPhase("Speech complete");
-    return;
-  }
-
-  if (state.speech.playing) {
-    setPhase("Speech mode", `Following word ${Math.max(1, progress)} of ${totalWords}.`);
-    return;
-  }
-
-  if (progress > 0) {
-    setPhase("Speech paused", `Paused at word ${progress} of ${totalWords}.`);
-    return;
-  }
-
-  setPhase("Speech mode", "Press play to follow your script word by word.");
+  speechPlaybackController.setSpeechPracticePhase();
 }
 
 function stopSpeechPlaybackUi({ markComplete = false, focusBehavior = "auto" } = {}) {
-  if (state.highlightTimer) {
-    window.clearInterval(state.highlightTimer);
-    state.highlightTimer = null;
-  }
-
-  cancelSpeechScrollAnimation();
-  flushSpeechStatsTime();
-  state.speechTickStartedAt = 0;
-  state.speech.playing = false;
-
-  if (markComplete) {
-    const totalWords = speechWordCount();
-    if (totalWords) {
-      state.speech.wordIndex = totalWords;
-    }
-  }
-
-  applySpeechWordHighlight();
-  syncSpeechPlayPauseButtonState();
-  centerSpeechFocusWord({ behavior: focusBehavior });
-  setSessionStatus("ready");
-  setSpeechPracticePhase();
-  updateProgress();
-  renderPracticeSidebar();
+  speechPlaybackController.stopSpeechPlaybackUi({ markComplete, focusBehavior });
 }
 
 async function pauseSpeechWordPlayback({ persistRecording = true } = {}) {
-  if (!currentSessionIsSpeech()) {
-    return;
-  }
-
-  if (speechTakeFinalizing()) {
-    return;
-  }
-
-  stopSpeechPlaybackUi();
-  const persisted = speechDraftUsesVideo() && persistRecording
-    ? await pauseSpeechVideoTurnRecording()
-    : await stopSpeechTurnRecording({ persist: persistRecording });
-  if (speechRecordingEnabled() && (persisted || speechRecordingDraftAvailable())) {
-    setRecordingStatus(
-      persistRecording ? "Speech recording paused." : speechRecordingStatusText(),
-    );
-  } else if (!speechRecordingEnabled()) {
-    setRecordingStatus("");
-  }
+  await speechPlaybackController.pauseSpeechWordPlayback({ persistRecording });
 }
 
 function pauseSpeechPlaybackForBackground() {
-  if (!currentSessionIsSpeech() || (!state.speech.playing && !speechRecordingActive())) {
-    return;
-  }
-
-  void pauseSpeechWordPlayback();
+  speechPlaybackController.pauseSpeechPlaybackForBackground();
 }
 
 async function completeSpeechTakeAfterPlayback() {
-  if (!currentSessionIsSpeech() || speechTakeFinalizing()) {
-    return false;
-  }
-
-  state.speech.finalizingTake = true;
-  stopSpeechPlaybackUi({ markComplete: true, focusBehavior: "smooth" });
-  setPhase("Finishing speech recording", "Preparing it for review.");
-  setRecordingStatus("Finishing your speech recording...");
-
-  let finalized = false;
-
-  try {
-    finalized = await finalizeSpeechTake();
-    return finalized;
-  } finally {
-    state.speech.finalizingTake = false;
-    if (!finalized) {
-      if (state.statusRecording === "Finishing your speech recording...") {
-        setRecordingStatus(speechRecordingStatusText());
-      }
-      setSpeechPracticePhase();
-    }
-    renderSpeechControls();
-  }
+  return speechPlaybackController.completeSpeechTakeAfterPlayback();
 }
 
 function advanceSpeechWordPlayback() {
-  if (!currentSessionIsSpeech()) {
-    resetSpeechPlaybackState();
-    return;
-  }
-
-  const totalWords = speechWordCount();
-  if (!totalWords) {
-    void pauseSpeechWordPlayback();
-    return;
-  }
-
-  if (state.speech.wordIndex >= totalWords - 1) {
-    if (speechRecordingEnabled()) {
-      void completeSpeechTakeAfterPlayback();
-    } else {
-      stopSpeechPlaybackUi({ markComplete: true, focusBehavior: "smooth" });
-    }
-    return;
-  }
-
-  state.speech.wordIndex += 1;
-  state.speechTickStartedAt = window.performance.now();
-  applySpeechWordHighlight();
-  centerSpeechFocusWord({ behavior: "smooth" });
-  setSpeechPracticePhase();
-  updateProgress();
+  speechPlaybackController.advanceSpeechWordPlayback();
 }
 
 async function startSpeechWordPlayback({ restart = false } = {}) {
-  if (!currentSessionIsSpeech()) {
-    return;
-  }
-
-  if (speechTakeFinalizing()) {
-    setRecordingStatus("Finishing your speech recording...");
-    return;
-  }
-
-  const totalWords = speechWordCount();
-  if (!totalWords) {
-    setSpeechPracticePhase();
-    updateProgress();
-    return;
-  }
-
-  const restartingTake = restart || speechPlaybackComplete(totalWords) || state.speech.wordIndex < 0;
-
-  if (restart || speechPlaybackComplete(totalWords)) {
-    state.speech.wordIndex = -1;
-    clearWordHighlightClasses();
-  }
-
-  await startSpeechTurnRecording({ restartTake: restartingTake });
-  state.speech.playing = true;
-  state.speechTickStartedAt = window.performance.now();
-  startSpeechStatsTimer();
-  syncSpeechPlayPauseButtonState();
-  syncSpeechRecordingPreview();
-  setSessionStatus("running");
-
-  if (state.speech.wordIndex < 0) {
-    advanceSpeechWordPlayback();
-  } else {
-    applySpeechWordHighlight();
-    centerSpeechFocusWord({ behavior: "smooth" });
-    setSpeechPracticePhase();
-    updateProgress();
-  }
-
-  if (state.speech.playing) {
-    syncSpeechPlaybackTimer();
-  }
+  await speechPlaybackController.startSpeechWordPlayback({ restart });
 }
 
 async function resetSpeechWordPlayback() {
-  if (!currentSessionIsSpeech()) {
-    return;
-  }
-
-  if (speechTakeFinalizing()) {
-    setRecordingStatus("Finishing your speech recording...");
-    return;
-  }
-
-  flushSpeechStatsTime();
-  await stopSpeechTurnRecording({ persist: false });
-  clearSpeechRecordingDraft();
-  if (state.highlightTimer) {
-    window.clearInterval(state.highlightTimer);
-    state.highlightTimer = null;
-  }
-  cancelSpeechScrollAnimation();
-  state.speech.playing = false;
-  state.speechTickStartedAt = 0;
-  state.speech.wordIndex = -1;
-  clearWordHighlightClasses();
-  syncSpeechPlayPauseButtonState();
-  resetSpeechScrollPosition();
-  setSessionStatus("ready");
-  setRecordingStatus(speechRecordingStatusText());
-  setSpeechPracticePhase();
-  updateProgress();
+  await speechPlaybackController.resetSpeechWordPlayback();
 }
 
 function syncSpeechAutoscrollToggle() {
@@ -1925,23 +1745,7 @@ function syncSpeechRecordingToggle() {
 }
 
 function syncEndSpeechButton() {
-  if (!(endSpeechButton instanceof HTMLButtonElement)) {
-    return;
-  }
-
-  const hasScript = currentSessionIsSpeech() && speechWordCount() > 0;
-  const controlsBusy = state.sessionRecordingMode || state.compareSourceAudioPlaying || speechTakeFinalizing();
-  let actionLabel = "End speech";
-  if (speechTakeFinalizing()) {
-    actionLabel = "Finishing speech recording";
-  } else if (!speechRecordingEnabled() || speechRecordingReviewReady()) {
-    actionLabel = "Reset speech";
-  }
-
-  endSpeechButton.hidden = !currentSessionIsSpeech();
-  endSpeechButton.disabled = !hasScript || controlsBusy;
-  endSpeechButton.setAttribute("aria-label", actionLabel);
-  endSpeechButton.title = actionLabel;
+  speechPlaybackController.syncEndSpeechButton();
 }
 
 function buildSpeechPracticeItem(text) {
@@ -3015,91 +2819,14 @@ function renderMarkdownPreview(container, markdown, { emptyMessage = "No note sa
 }
 
 function syncSpeechPlayPauseButtonState() {
-  if (!(speechPlayPauseButton instanceof HTMLButtonElement)) {
-    return;
-  }
-
-  if (speechTakeFinalizing()) {
-    speechPlayPauseButton.disabled = true;
-    speechPlayPauseButton.dataset.mode = "play";
-    speechPlayPauseButton.setAttribute("data-mode", "play");
-    speechPlayPauseButton.setAttribute("aria-label", "Finishing speech recording");
-    speechPlayPauseButton.title = "Finishing speech recording";
-
-    const finalizingPlayIcon = speechPlayPauseButton.querySelector(".transport-icon-play");
-    const finalizingPauseIcon = speechPlayPauseButton.querySelector(".transport-icon-pause");
-    if (finalizingPlayIcon instanceof SVGElement) {
-      finalizingPlayIcon.hidden = false;
-    }
-    if (finalizingPauseIcon instanceof SVGElement) {
-      finalizingPauseIcon.hidden = true;
-    }
-    return;
-  }
-
-  if (currentSessionIsSpeech() && state.sessionRecordingMode) {
-    const recordingLabel = currentPracticeRecordingLabel();
-    const actionLabel = state.isPlayingSessionRecording
-      ? `Pause ${recordingLabel}`
-      : (sessionRecordingPlaybackComplete() ? `Replay ${recordingLabel}` : `Resume ${recordingLabel}`);
-    const mode = state.isPlayingSessionRecording ? "pause" : "play";
-
-    speechPlayPauseButton.disabled = !state.sessionRecordingUrl
-      || !state.sessionRecordingSegments.length
-      || state.compareSourceAudioPlaying;
-    speechPlayPauseButton.dataset.mode = mode;
-    speechPlayPauseButton.setAttribute("data-mode", mode);
-    speechPlayPauseButton.setAttribute("aria-label", actionLabel);
-    speechPlayPauseButton.title = actionLabel;
-
-    const recordingPlayIcon = speechPlayPauseButton.querySelector(".transport-icon-play");
-    const recordingPauseIcon = speechPlayPauseButton.querySelector(".transport-icon-pause");
-    if (recordingPlayIcon instanceof SVGElement) {
-      recordingPlayIcon.hidden = mode !== "play";
-    }
-    if (recordingPauseIcon instanceof SVGElement) {
-      recordingPauseIcon.hidden = mode !== "pause";
-    }
-    return;
-  }
-
-  const totalWords = speechWordCount();
-  const progress = speechWordProgressValue(totalWords);
-  const sessionReady = currentSessionIsSpeech() && totalWords > 0;
-  const completed = speechPlaybackComplete(totalWords);
-  const unavailable = state.compareSourceAudioPlaying;
-  const actionLabel = unavailable
-    ? "Speech highlight unavailable during recording playback"
-    : (state.speech.playing
-      ? "Pause speech highlight"
-      : (completed ? "Play speech highlight again" : (progress > 0 ? "Resume speech highlight" : "Play speech highlight")));
-  const mode = state.speech.playing ? "pause" : "play";
-
-  speechPlayPauseButton.disabled = !sessionReady || unavailable;
-  speechPlayPauseButton.dataset.mode = mode;
-  speechPlayPauseButton.setAttribute("data-mode", mode);
-  speechPlayPauseButton.setAttribute("aria-label", actionLabel);
-  speechPlayPauseButton.title = actionLabel;
-
-  const playIcon = speechPlayPauseButton.querySelector(".transport-icon-play");
-  const pauseIcon = speechPlayPauseButton.querySelector(".transport-icon-pause");
-  if (playIcon instanceof SVGElement) {
-    playIcon.hidden = mode !== "play";
-  }
-  if (pauseIcon instanceof SVGElement) {
-    pauseIcon.hidden = mode !== "pause";
-  }
+  speechPlaybackController.syncSpeechPlayPauseButtonState();
 }
 
 function renderSpeechControls() {
-  syncSpeechPlayPauseButtonState();
-  if (exitSpeechButton instanceof HTMLButtonElement) {
-    exitSpeechButton.disabled = !currentSessionIsSpeech() || speechTakeFinalizing();
-  }
+  speechPlaybackController.syncSpeechTransportControls();
   syncSpeechAutoscrollToggle();
   syncSpeechSpeedControl();
   syncSpeechRecordingToggle();
-  syncEndSpeechButton();
   renderSpeechMeaningTransportControls();
 }
 
@@ -7969,27 +7696,12 @@ restartButton.addEventListener("click", async () => {
 });
 
 playPauseButton.addEventListener("click", handlePlayPauseAction);
-if (speechPlayPauseButton instanceof HTMLButtonElement) {
-  speechPlayPauseButton.addEventListener("click", async () => {
-    await handlePlayPauseAction();
-  });
-}
 
 nextButton.addEventListener("click", handleNextAction);
 
 endSessionButton.addEventListener("click", async () => {
   await endCurrentSession();
 });
-if (exitSpeechButton instanceof HTMLButtonElement) {
-  exitSpeechButton.addEventListener("click", async () => {
-    await exitSpeechPractice();
-  });
-}
-if (endSpeechButton instanceof HTMLButtonElement) {
-  endSpeechButton.addEventListener("click", async () => {
-    await endSpeechPractice();
-  });
-}
 
 playSessionRecordingButton.addEventListener("click", async () => {
   await playSessionRecording();
