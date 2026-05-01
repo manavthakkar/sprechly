@@ -254,6 +254,17 @@ const {
   createPracticePlaybackController,
 } = sprechlyPracticePlayback;
 
+const sprechlyPracticeNotes = window.sprechlyPracticeNotes;
+if (!sprechlyPracticeNotes) {
+  throw new Error("Sprechly practice notes module is not loaded.");
+}
+
+const {
+  createPracticeNotesController,
+  normalizePracticeLineNote,
+  normalizePracticeNoteDraftValue,
+} = sprechlyPracticeNotes;
+
 const sprechlyPreferences = window.sprechlyPreferences;
 if (!sprechlyPreferences) {
   throw new Error("Sprechly preferences module is not loaded.");
@@ -371,24 +382,6 @@ function currentLine() {
   return currentLines()[state.currentIndex] || null;
 }
 
-function currentLineNoteMarkdown() {
-  return normalizePracticeLineNote(currentLine()?.note_markdown);
-}
-
-function currentLineDisplayNoteMarkdown() {
-  const line = currentLine();
-  if (!line) {
-    return "";
-  }
-  if (state.notes.draftLineId === line.id) {
-    return normalizePracticeLineNote(state.notes.draftMarkdown);
-  }
-  if (state.notes.lineDrafts.has(line.id)) {
-    return normalizePracticeLineNote(state.notes.lineDrafts.get(line.id) || "");
-  }
-  return normalizePracticeLineNote(line.note_markdown);
-}
-
 async function writeClipboardText(text) {
   const value = String(text || "");
   if (!value) {
@@ -421,53 +414,6 @@ async function writeClipboardText(text) {
   } finally {
     input.remove();
   }
-}
-
-function buildSentenceNotesPrompt(sentence) {
-  const promptSentence = String(sentence || "").trim();
-  return [
-    "You are a German language tutor helping a learner understand sentences clearly and simply.",
-    "",
-    "I will give you a German sentence. You have to provide explanation in a beginner friendly way.",
-    "",
-    "Respond with only the requested analysis.",
-    "Do not add praise, greetings, conversational filler, or closing remarks.",
-    "Do not say things like \"Great sentence\", \"Let's break it down\", or \"If you want, I can...\".",
-    "Start directly with section 1.",
-    "",
-    "For the given sentence, provide:",
-    "",
-    "1. **Verb explanation**",
-    "   - Identify the verb or verbs in the sentence",
-    "   - Give the infinitive form for each verb (not for common verbs such as sein and haben)",
-    "   - Explain the tense and form briefly if useful",
-    "   - Say whether the verb is separable (trennbar) or reflexive, if applicable",
-    "   - Explain how the verb can be used in everyday German by giving 2 example sentences (if applicable)",
-    "",
-    "2. **Nouns in the sentence**",
-    "   - List the nouns used in the sentence",
-    "   - Give the article and gender where relevant",
-    "   - State the case each noun is in, if applicable",
-    "",
-    "3. **Grammar of the sentence**",
-    "   - Explain the basic sentence structure and case",
-    "   - Mention important grammar points such as prepositions, separable verbs, reflexive usage, or clause structure only if they are actually present (mention case of verb and preposition if applicable)",
-    "",
-    "4. **Similar examples**",
-    "   - Give 2-3 similar sentences with slight variations",
-    "",
-    "5. **Verb conjugation tables**",
-    "   - If applicable, add conjugation tables for the main verb or verbs",
-    "   - Include useful tenses one after another",
-    "   - Format them as actual Markdown tables, not bullet points",
-    "   - Do not make any table wider than 3 columns total",
-    "   - If more tenses are needed, create another table instead of adding more columns",
-    "   - Keep the tables practical and easy to read",
-    "",
-    "Keep the explanation clear, simple, and practical.",
-    "",
-    `Sentence: "${promptSentence}"`,
-  ].join("\n");
 }
 
 function buildSpeechMeaningPrompt({ word = "", surfaceWord = "", context = "" } = {}) {
@@ -522,42 +468,6 @@ function buildSpeechMeaningPrompt({ word = "", surfaceWord = "", context = "" } 
     `Normalized word: "${normalizedWord}"`,
     `Sentence: "${sentence}"`,
   ].join("\n");
-}
-
-function practiceLineById(lineId) {
-  const normalizedLineId = Number(lineId) || 0;
-  if (!normalizedLineId) {
-    return null;
-  }
-  return currentLines().find((line) => line.id === normalizedLineId) || null;
-}
-
-function clearAllNotesDrafts() {
-  state.notes.draftLineId = 0;
-  state.notes.draftMarkdown = "";
-  state.notes.lineDrafts.clear();
-}
-
-function syncNotesDraftCache(lineId, draftMarkdown) {
-  const normalizedLineId = Number(lineId) || 0;
-  if (!normalizedLineId) {
-    return;
-  }
-
-  const line = practiceLineById(normalizedLineId);
-  if (!line) {
-    state.notes.lineDrafts.delete(normalizedLineId);
-    return;
-  }
-
-  const normalizedDraftMarkdown = normalizePracticeNoteDraftValue(draftMarkdown);
-  const savedNote = normalizePracticeLineNote(line.note_markdown);
-  if (normalizePracticeLineNote(normalizedDraftMarkdown) === savedNote) {
-    state.notes.lineDrafts.delete(normalizedLineId);
-    return;
-  }
-
-  state.notes.lineDrafts.set(normalizedLineId, normalizedDraftMarkdown);
 }
 
 function lineHasGrammarAnnotations(line) {
@@ -708,10 +618,6 @@ function supportsCreateChoiceDialogElement() {
 
 function supportsGrammarLegendDialogElement() {
   return supportsDialogElement(grammarLegendDialog);
-}
-
-function supportsClearNoteDialogElement() {
-  return supportsDialogElement(clearNoteDialog);
 }
 
 function vocabBackendUnavailableMessage() {
@@ -878,6 +784,72 @@ async function handlePlayPauseAction() {
 
 async function handleNextAction() {
   await practicePlaybackController.handleNextAction();
+}
+
+const practiceNotesController = createPracticeNotesController({
+  state,
+  refs: {
+    clearNoteDialog,
+    clearNoteDialogStatus,
+    cancelClearNoteButton,
+    confirmClearNoteButton,
+    copySentenceButton,
+    copySentencePromptButton,
+    openNotesButton,
+    backToControlsButton,
+    notesEditModeButton,
+    notesPreviewModeButton,
+    notesEditorField,
+    notesTextarea,
+    notesPreviewSection,
+    notesPreview,
+    notesStatus,
+    notesActions,
+    saveNoteButton,
+    clearNoteButton,
+  },
+  api: getSprechlyApi(),
+  callbacks: {
+    applyUpdatedLineNoteItem,
+    clearActiveVocabHelp,
+    currentLine,
+    currentLines,
+    normalizeUiText,
+    renderMarkdownPreview,
+    renderPracticeSidebar,
+    setPracticeSidebarMode,
+    setSpeechMeaningViewMode,
+    speechMeaningActive,
+    writeClipboardText,
+  },
+});
+
+function currentLineNoteMarkdown() {
+  return practiceNotesController.currentLineNoteMarkdown();
+}
+
+function currentLineDisplayNoteMarkdown() {
+  return practiceNotesController.currentLineDisplayNoteMarkdown();
+}
+
+function clearAllNotesDrafts() {
+  practiceNotesController.clearAllNotesDrafts();
+}
+
+function syncNotesDraftForCurrentLine(options = {}) {
+  practiceNotesController.syncNotesDraftForCurrentLine(options);
+}
+
+function renderPracticeNotes() {
+  practiceNotesController.renderPracticeNotes();
+}
+
+function renderClearNoteDialog() {
+  practiceNotesController.renderClearNoteDialog();
+}
+
+function closeClearNoteDialog(options = {}) {
+  practiceNotesController.closeClearNoteDialog(options);
 }
 
 const navigationController = createNavigationController({
@@ -2640,12 +2612,6 @@ function normalizePracticeLineAnnotations(value, german) {
   return { tokens, highlights };
 }
 
-function normalizePracticeLineNote(value) {
-  return String(value || "")
-    .replace(/\r\n?/gu, "\n")
-    .trim();
-}
-
 function normalizePracticeLineSpeechMeanings(items) {
   if (!Array.isArray(items)) {
     return [];
@@ -2813,169 +2779,6 @@ function resetLoadedPracticeItem(detail = "") {
   setPhase("Idle", detail);
   updateProgress();
   renderPracticeSidebar();
-}
-
-function renderClearNoteDialog() {
-  const status = normalizeUiText(state.clearNoteDialog.status);
-
-  if (clearNoteDialogStatus instanceof HTMLElement) {
-    clearNoteDialogStatus.textContent = status;
-    clearNoteDialogStatus.hidden = !status;
-  }
-
-  if (cancelClearNoteButton instanceof HTMLButtonElement) {
-    cancelClearNoteButton.disabled = state.clearNoteDialog.pending;
-  }
-
-  if (confirmClearNoteButton instanceof HTMLButtonElement) {
-    confirmClearNoteButton.disabled = state.clearNoteDialog.pending || !state.clearNoteDialog.lineId;
-    confirmClearNoteButton.classList.toggle("button-loading", state.clearNoteDialog.pending);
-    confirmClearNoteButton.textContent = state.clearNoteDialog.pending ? "Clearing" : "Clear";
-  }
-}
-
-function focusClearNoteDialogPrimaryAction() {
-  window.requestAnimationFrame(() => {
-    if (cancelClearNoteButton instanceof HTMLButtonElement && !cancelClearNoteButton.disabled) {
-      cancelClearNoteButton.focus();
-    }
-  });
-}
-
-function closeClearNoteDialog({ restoreFocus = true } = {}) {
-  const returnFocusTarget = restoreFocus ? state.clearNoteDialog.returnFocus : null;
-  state.clearNoteDialog.open = false;
-  state.clearNoteDialog.pending = false;
-  state.clearNoteDialog.slug = "";
-  state.clearNoteDialog.lineId = 0;
-  state.clearNoteDialog.persisted = false;
-  state.clearNoteDialog.status = "";
-  state.clearNoteDialog.returnFocus = null;
-  renderClearNoteDialog();
-
-  if (supportsClearNoteDialogElement() && clearNoteDialog.open) {
-    clearNoteDialog.close();
-  }
-
-  if (!(returnFocusTarget instanceof HTMLElement)) {
-    return;
-  }
-
-  window.requestAnimationFrame(() => {
-    if (!document.contains(returnFocusTarget) || returnFocusTarget.hidden) {
-      return;
-    }
-    if ("disabled" in returnFocusTarget && returnFocusTarget.disabled) {
-      return;
-    }
-    returnFocusTarget.focus();
-  });
-}
-
-function openClearNoteDialog() {
-  const line = currentLine();
-  const slug = String(state.currentItem?.slug || "").trim();
-  const savedNote = currentLineNoteMarkdown();
-  const draftNote = normalizePracticeLineNote(state.notes.draftMarkdown);
-  const hasAnythingToClear = Boolean(savedNote || draftNote);
-  if (!line || !hasAnythingToClear || state.notes.saving) {
-    return;
-  }
-
-  state.clearNoteDialog.open = true;
-  state.clearNoteDialog.pending = false;
-  state.clearNoteDialog.slug = slug;
-  state.clearNoteDialog.lineId = line.id;
-  state.clearNoteDialog.persisted = Boolean(savedNote);
-  state.clearNoteDialog.status = "";
-  state.clearNoteDialog.returnFocus = clearNoteButton instanceof HTMLButtonElement
-    ? clearNoteButton
-    : notesTextarea;
-
-  if (!supportsClearNoteDialogElement()) {
-    const confirmed = window.confirm("Clear this note? This will remove the note for the current line.");
-    if (!confirmed) {
-      closeClearNoteDialog();
-      return;
-    }
-    void confirmClearNote();
-    return;
-  }
-
-  renderClearNoteDialog();
-
-  if (!clearNoteDialog.open) {
-    clearNoteDialog.showModal();
-    focusClearNoteDialogPrimaryAction();
-    return;
-  }
-
-  focusClearNoteDialogPrimaryAction();
-}
-
-async function confirmClearNote() {
-  const slug = String(state.clearNoteDialog.slug || "").trim();
-  const lineId = Number(state.clearNoteDialog.lineId) || 0;
-  if (!lineId || state.clearNoteDialog.pending) {
-    return;
-  }
-
-  if (!state.clearNoteDialog.persisted) {
-    state.notes.draftMarkdown = "";
-    syncNotesDraftCache(lineId, "");
-    state.notes.viewMode = "edit";
-    state.notes.status = "";
-    state.notes.error = false;
-    closeClearNoteDialog({ restoreFocus: false });
-    renderPracticeSidebar();
-    return;
-  }
-
-  state.clearNoteDialog.pending = true;
-  state.clearNoteDialog.status = "";
-  state.notes.saving = true;
-  renderClearNoteDialog();
-  renderPracticeNotes();
-
-  try {
-    const updatedItem = await getSprechlyApi().updateLibraryLineNote({
-      slug,
-      line_id: lineId,
-      note_markdown: "",
-    });
-    applyUpdatedLineNoteItem(updatedItem);
-    state.notes.lineDrafts.delete(lineId);
-    closeClearNoteDialog({ restoreFocus: false });
-    syncNotesDraftForCurrentLine({
-      preserveViewMode: false,
-      resetStatus: false,
-      persistCurrentDraft: false,
-    });
-    state.notes.viewMode = "edit";
-    state.notes.status = "Note cleared";
-    state.notes.error = false;
-  } catch (error) {
-    state.clearNoteDialog.pending = false;
-    state.clearNoteDialog.status = error?.message || "Could not clear note";
-    state.notes.error = true;
-    renderClearNoteDialog();
-    return;
-  } finally {
-    state.notes.saving = false;
-    renderPracticeSidebar();
-  }
-}
-
-function normalizePracticeNoteDraftValue(value) {
-  return String(value || "").replace(/\r\n?/gu, "\n");
-}
-
-function noteDraftDirty() {
-  const line = currentLine();
-  if (!line || state.notes.draftLineId !== line.id) {
-    return false;
-  }
-  return normalizePracticeLineNote(state.notes.draftMarkdown) !== currentLineNoteMarkdown();
 }
 
 function normalizeMarkdownHref(href) {
@@ -3517,91 +3320,6 @@ function renderMarkdownPreview(container, markdown, { emptyMessage = "No note sa
   container.append(...nodes);
 }
 
-function syncNotesDraftForCurrentLine({
-  preserveViewMode = false,
-  resetStatus = true,
-  persistCurrentDraft = true,
-} = {}) {
-  if (persistCurrentDraft) {
-    syncNotesDraftCache(state.notes.draftLineId, state.notes.draftMarkdown);
-  }
-
-  const line = currentLine();
-  const lineId = line?.id || 0;
-  const savedNote = normalizePracticeLineNote(line?.note_markdown);
-  const hasCachedDraft = Boolean(lineId) && state.notes.lineDrafts.has(lineId);
-  state.notes.draftLineId = lineId;
-  state.notes.draftMarkdown = hasCachedDraft
-    ? state.notes.lineDrafts.get(lineId) || ""
-    : savedNote;
-  if (!preserveViewMode) {
-    state.notes.viewMode = hasCachedDraft ? "edit" : (savedNote ? "preview" : "edit");
-  }
-  if (resetStatus) {
-    state.notes.status = "";
-    state.notes.error = false;
-  }
-}
-
-function renderPracticeNotes() {
-  const line = currentLine();
-  const hasActiveLine = Boolean(state.currentItem && line);
-  const previewMode = state.notes.viewMode === "preview";
-  const dirty = noteDraftDirty();
-  const savedNote = currentLineNoteMarkdown();
-  const draftNote = normalizePracticeLineNote(state.notes.draftMarkdown);
-  const requiresClearAction = !draftNote && Boolean(savedNote);
-
-  if (notesTextarea instanceof HTMLTextAreaElement) {
-    const nextValue = hasActiveLine ? state.notes.draftMarkdown : "";
-    if (notesTextarea.value !== nextValue) {
-      notesTextarea.value = nextValue;
-    }
-    notesTextarea.disabled = !hasActiveLine || state.notes.saving || previewMode;
-  }
-  if (notesEditModeButton instanceof HTMLButtonElement) {
-    notesEditModeButton.classList.toggle("active", !previewMode);
-    notesEditModeButton.setAttribute("aria-selected", previewMode ? "false" : "true");
-    notesEditModeButton.disabled = !hasActiveLine || state.notes.saving;
-  }
-  if (notesPreviewModeButton instanceof HTMLButtonElement) {
-    notesPreviewModeButton.classList.toggle("active", previewMode);
-    notesPreviewModeButton.setAttribute("aria-selected", previewMode ? "true" : "false");
-    notesPreviewModeButton.disabled = !hasActiveLine || state.notes.saving;
-  }
-  if (notesEditorField instanceof HTMLElement) {
-    notesEditorField.hidden = previewMode;
-  }
-  if (notesPreviewSection instanceof HTMLElement) {
-    notesPreviewSection.hidden = !previewMode;
-  }
-  if (notesActions instanceof HTMLElement) {
-    notesActions.hidden = previewMode;
-  }
-  if (saveNoteButton instanceof HTMLButtonElement) {
-    saveNoteButton.disabled = !hasActiveLine || state.notes.saving || !dirty || requiresClearAction;
-    saveNoteButton.textContent = state.notes.saving
-      ? "Saving..."
-      : (savedNote ? "Update note" : "Save note");
-  }
-  if (clearNoteButton instanceof HTMLButtonElement) {
-    clearNoteButton.disabled = !hasActiveLine || state.notes.saving || (!draftNote && !savedNote);
-  }
-  if (notesStatus instanceof HTMLElement) {
-    const helperStatus = !state.notes.status
-      ? (requiresClearAction ? "Use Clear note to remove this note" : (dirty ? "Unsaved changes" : ""))
-      : "";
-    notesStatus.textContent = normalizeUiText(state.notes.status || helperStatus);
-    notesStatus.classList.toggle("is-error", state.notes.error);
-  }
-
-  renderMarkdownPreview(notesPreview, hasActiveLine ? state.notes.draftMarkdown : "", {
-    emptyMessage: hasActiveLine
-      ? "No note saved for this line yet."
-      : "Open or create a practice set first.",
-  });
-}
-
 function syncSpeechPlayPauseButtonState() {
   if (!(speechPlayPauseButton instanceof HTMLButtonElement)) {
     return;
@@ -3835,15 +3553,6 @@ function renderSpeechMeaningHeaderControls() {
   }
 }
 
-function setPracticeNotesViewMode(mode) {
-  const nextMode = mode === "preview" ? "preview" : "edit";
-  if (state.notes.viewMode === nextMode) {
-    return;
-  }
-  state.notes.viewMode = nextMode;
-  renderPracticeNotes();
-}
-
 function applyUpdatedSavedItem(item, { rerenderPractice = false } = {}) {
   const updatedItem = normalizeSavedPreviewItem(item);
   updateSavedLibraryItemMeta(updatedItem.slug, updatedItem);
@@ -3890,93 +3599,6 @@ function applyUpdatedSavedItem(item, { rerenderPractice = false } = {}) {
 
 function applyUpdatedLineNoteItem(item) {
   applyUpdatedSavedItem(item, { rerenderPractice: false });
-}
-
-async function saveCurrentLineNote() {
-  const line = currentLine();
-  const slug = String(state.currentItem?.slug || "").trim();
-  if (!line || !slug) {
-    state.notes.status = "Open or create a practice set first";
-    state.notes.error = true;
-    renderPracticeNotes();
-    return;
-  }
-
-  state.notes.saving = true;
-  state.notes.status = "";
-  state.notes.error = false;
-  renderPracticeNotes();
-
-  try {
-    const updatedItem = await getSprechlyApi().updateLibraryLineNote({
-      slug,
-      line_id: line.id,
-      note_markdown: state.notes.draftMarkdown,
-    });
-    applyUpdatedLineNoteItem(updatedItem);
-    state.notes.lineDrafts.delete(line.id);
-    syncNotesDraftForCurrentLine({
-      preserveViewMode: state.notes.viewMode === "preview",
-      resetStatus: false,
-      persistCurrentDraft: false,
-    });
-    state.notes.status = normalizePracticeLineNote(state.notes.draftMarkdown)
-      ? "Note saved"
-      : "Note cleared";
-    state.notes.error = false;
-  } catch (error) {
-    state.notes.status = error?.message || "Could not save note";
-    state.notes.error = true;
-  } finally {
-    state.notes.saving = false;
-    renderPracticeSidebar();
-  }
-}
-
-function clearCurrentLineNoteDraft() {
-  openClearNoteDialog();
-}
-
-async function copyCurrentLineSentence() {
-  const line = currentLine();
-  if (!line?.german) {
-    state.notes.status = "No active sentence to copy";
-    state.notes.error = true;
-    renderPracticeNotes();
-    return;
-  }
-
-  try {
-    await writeClipboardText(line.german);
-    state.notes.status = "Sentence copied";
-    state.notes.error = false;
-  } catch (error) {
-    state.notes.status = error?.message || "Could not copy sentence";
-    state.notes.error = true;
-  }
-
-  renderPracticeNotes();
-}
-
-async function copyCurrentLineSentenceWithPrompt() {
-  const line = currentLine();
-  if (!line?.german) {
-    state.notes.status = "No active sentence to copy";
-    state.notes.error = true;
-    renderPracticeNotes();
-    return;
-  }
-
-  try {
-    await writeClipboardText(buildSentenceNotesPrompt(line.german));
-    state.notes.status = "Sentence prompt copied";
-    state.notes.error = false;
-  } catch (error) {
-    state.notes.status = error?.message || "Could not copy sentence prompt";
-    state.notes.error = true;
-  }
-
-  renderPracticeNotes();
 }
 
 function renderHeaderStatus() {
@@ -9092,16 +8714,7 @@ libraryCreateController.bindEvents();
 librarySpeechCreateController.bindEvents();
 savedLibraryController.bindEvents();
 statsDashboardController.bindEvents();
-if (cancelClearNoteButton instanceof HTMLButtonElement) {
-  cancelClearNoteButton.addEventListener("click", () => {
-    closeClearNoteDialog();
-  });
-}
-if (confirmClearNoteButton instanceof HTMLButtonElement) {
-  confirmClearNoteButton.addEventListener("click", async () => {
-    await confirmClearNote();
-  });
-}
+practiceNotesController.bindEvents();
 if (supportsCreateChoiceDialogElement()) {
   createChoiceDialog.addEventListener("cancel", (event) => {
     event.preventDefault();
@@ -9113,23 +8726,6 @@ if (supportsCreateChoiceDialogElement()) {
       return;
     }
     closeCreateChoiceDialog();
-  });
-}
-if (supportsClearNoteDialogElement()) {
-  clearNoteDialog.addEventListener("cancel", (event) => {
-    if (state.clearNoteDialog.pending) {
-      event.preventDefault();
-      return;
-    }
-    event.preventDefault();
-    closeClearNoteDialog();
-  });
-
-  clearNoteDialog.addEventListener("click", (event) => {
-    if (state.clearNoteDialog.pending || event.target !== clearNoteDialog) {
-      return;
-    }
-    closeClearNoteDialog();
   });
 }
 if (supportsGrammarLegendDialogElement()) {
@@ -9161,16 +8757,6 @@ previousButton.addEventListener("click", handlePreviousAction);
 restartButton.addEventListener("click", async () => {
   await restartSessionFromBeginning();
 });
-if (copySentenceButton instanceof HTMLButtonElement) {
-  copySentenceButton.addEventListener("click", async () => {
-    await copyCurrentLineSentence();
-  });
-}
-if (copySentencePromptButton instanceof HTMLButtonElement) {
-  copySentencePromptButton.addEventListener("click", async () => {
-    await copyCurrentLineSentenceWithPrompt();
-  });
-}
 
 playPauseButton.addEventListener("click", handlePlayPauseAction);
 if (speechPlayPauseButton instanceof HTMLButtonElement) {
@@ -9225,58 +8811,6 @@ saveSessionRecordingButton.addEventListener("click", () => {
 discardSessionRecordingButton.addEventListener("click", () => {
   discardSessionRecordingAndResetPractice();
 });
-
-if (openNotesButton instanceof HTMLButtonElement) {
-  openNotesButton.addEventListener("click", () => {
-    setPracticeSidebarMode("notes");
-  });
-}
-if (backToControlsButton instanceof HTMLButtonElement) {
-  backToControlsButton.addEventListener("click", () => {
-    if (speechMeaningActive()) {
-      clearActiveVocabHelp();
-      return;
-    }
-    setPracticeSidebarMode("control");
-  });
-}
-if (notesEditModeButton instanceof HTMLButtonElement) {
-  notesEditModeButton.addEventListener("click", () => {
-    if (speechMeaningActive()) {
-      setSpeechMeaningViewMode("edit");
-      return;
-    }
-    setPracticeNotesViewMode("edit");
-  });
-}
-if (notesPreviewModeButton instanceof HTMLButtonElement) {
-  notesPreviewModeButton.addEventListener("click", () => {
-    if (speechMeaningActive()) {
-      setSpeechMeaningViewMode("preview");
-      return;
-    }
-    setPracticeNotesViewMode("preview");
-  });
-}
-if (notesTextarea instanceof HTMLTextAreaElement) {
-  notesTextarea.addEventListener("input", () => {
-    state.notes.draftMarkdown = normalizePracticeNoteDraftValue(notesTextarea.value);
-    syncNotesDraftCache(state.notes.draftLineId, state.notes.draftMarkdown);
-    state.notes.status = "";
-    state.notes.error = false;
-    renderPracticeNotes();
-  });
-}
-if (saveNoteButton instanceof HTMLButtonElement) {
-  saveNoteButton.addEventListener("click", async () => {
-    await saveCurrentLineNote();
-  });
-}
-if (clearNoteButton instanceof HTMLButtonElement) {
-  clearNoteButton.addEventListener("click", () => {
-    clearCurrentLineNoteDraft();
-  });
-}
 
 vocabDeckController.bindEvents();
 
