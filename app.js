@@ -258,6 +258,15 @@ const {
   createSpeechPlaybackController,
 } = sprechlySpeechPlayback;
 
+const sprechlySpeechMeanings = window.sprechlySpeechMeanings;
+if (!sprechlySpeechMeanings) {
+  throw new Error("Sprechly speech meanings module is not loaded.");
+}
+
+const {
+  createSpeechMeaningHelpers,
+} = sprechlySpeechMeanings;
+
 const sprechlySpeechRecording = window.sprechlySpeechRecording;
 if (!sprechlySpeechRecording) {
   throw new Error("Sprechly speech recording module is not loaded.");
@@ -393,6 +402,15 @@ const SENTENCE_CLOSER_RE = /["'”’»)\]]/u;
 const GRAMMAR_HIGHLIGHT_TYPES = new Set(["noun_gender"]);
 const GRAMMAR_GENDER_VALUES = new Set(["masculine", "feminine", "neuter", "plural"]);
 
+const speechMeaningHelpers = createSpeechMeaningHelpers({
+  normalizePracticeLineNote,
+  normalizeVocabLemma,
+  normalizeVocabWord,
+  sentenceContextForSegment,
+  sentenceContextRangeForSegment,
+  tokenizePracticeGerman,
+});
+
 let practiceLayoutFrame = null;
 let savedLibraryLayoutFrame = null;
 const speechMeaningPersistTimers = new Map();
@@ -454,57 +472,7 @@ async function writeClipboardText(text) {
 }
 
 function buildSpeechMeaningPrompt({ word = "", surfaceWord = "", context = "" } = {}) {
-  const displayWord = String(surfaceWord || word || "").trim();
-  const normalizedWord = String(word || displayWord).trim();
-  const sentence = String(context || "").trim();
-  return [
-    "You are a German tutor helping an English-speaking learner create a useful vocabulary flash card.",
-    "",
-    "Respond with Markdown only.",
-    "Do not add greetings, praise, conversational filler, or closing remarks.",
-    "Do not wrap the response in markdown code fences.",
-    "Focus on the target German word as it is used in the sentence.",
-    "Keep the explanation clear, simple, practical, and suitable for later flash-card review.",
-    "The flash card will be saved under the dictionary form, not necessarily the shown form.",
-    "",
-    "Use this exact structure:",
-    "",
-    "**Dictionary form:** <the dictionary form of the target German word>",
-    "",
-    "## Meaning in this sentence",
-    "Give a concise English meaning of the target word as used in this exact sentence.",
-    "",
-    "## Word details",
-    "State the part of speech. If the target word is a noun as used here, include lemma, article, gender, and plural. If it is a verb, include the infinitive and a brief note on tense/form, separable/reflexive behavior, and useful auxiliary if applicable. For adjectives, include the positive base form. For other word types, include only practical details that matter in this sentence.",
-    "",
-    "## Useful notes",
-    "Explain grammar or usage that matters here, including case, prepositions, word order, separable verbs, reflexive usage, or common learner traps only when relevant.",
-    "",
-    "## Other common meanings",
-    "List other common English meanings of the target word if they exist. If none are important, write \"None important here.\"",
-    "",
-    "## Examples",
-    "Give up to 5 distinct German example sentences using the target word, each with an English translation and a short tense or usage label.",
-    "Use different tenses where natural. Each example must describe a clearly different real-world situation.",
-    "Do not merely rewrite the same sentence idea in different tenses. Vary the subject, setting, nouns, verbs, and sentence structure.",
-    "Avoid reusing the same non-target noun or scenario across most examples.",
-    "Use exactly this format for every example item:",
-    "1. **<German example sentence>**",
-    "   <English translation>. *(<tense or usage label>*)",
-    "Keep the numbering consecutive.",
-    "",
-    "Dictionary form rules:",
-    "- For a verb form such as \"gesagt\", write \"sagen\".",
-    "- For a verb form such as \"läuft\", write \"laufen\".",
-    "- For an adjective form such as \"kleinen\", write \"klein\".",
-    "- For a noun form such as \"Häusern\", write \"Haus\" and put the article/gender under Word details.",
-    "- For reflexive verbs, include \"sich\" when it belongs to the dictionary form, for example \"sich erinnern\".",
-    "- Do not include the article in the Dictionary form line.",
-    "",
-    `Target word as shown: "${displayWord}"`,
-    `Normalized word: "${normalizedWord}"`,
-    `Sentence: "${sentence}"`,
-  ].join("\n");
+  return speechMeaningHelpers.buildSpeechMeaningPrompt({ word, surfaceWord, context });
 }
 
 function recordedTurnForLineIndex(lineIndex) {
@@ -2130,48 +2098,7 @@ function normalizePracticeLineAnnotations(value, german) {
 }
 
 function normalizePracticeLineSpeechMeanings(items) {
-  if (!Array.isArray(items)) {
-    return [];
-  }
-
-  const meanings = [];
-  const seen = new Set();
-  for (const item of items) {
-    if (!item || typeof item !== "object") {
-      continue;
-    }
-    const key = String(item.key || "").trim();
-    const meaningMarkdown = normalizePracticeLineNote(item.meaning_markdown);
-    const context = String(item.context || "").trim();
-    if (!key || !meaningMarkdown || !context) {
-      continue;
-    }
-    const dedupeKey = key.toLocaleLowerCase();
-    if (seen.has(dedupeKey)) {
-      continue;
-    }
-    seen.add(dedupeKey);
-    meanings.push({
-      key,
-      token_index: normalizeSpeechMeaningTokenIndex(item.token_index),
-      occurrence_index: normalizeSpeechMeaningOccurrenceIndex(item.occurrence_index),
-      word: String(item.word || "").trim(),
-      surface_word: String(item.surface_word || item.word || "").trim(),
-      context,
-      lemma: normalizeVocabLemma(item.lemma) || lemmaFromMeaningMarkdown(meaningMarkdown),
-      meaning_markdown: meaningMarkdown,
-      updated_at: String(item.updated_at || "").trim(),
-    });
-  }
-
-  meanings.sort((left, right) => {
-    const updatedComparison = right.updated_at.localeCompare(left.updated_at);
-    if (updatedComparison !== 0) {
-      return updatedComparison;
-    }
-    return right.key.localeCompare(left.key);
-  });
-  return meanings;
+  return speechMeaningHelpers.normalizePracticeLineSpeechMeanings(items);
 }
 
 function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
@@ -3761,132 +3688,11 @@ function createAnnotatedTokenContent(tokenText, tokenHighlight) {
 }
 
 function speechMeaningRenderLookupKey(normalizedContext, surface) {
-  return JSON.stringify([normalizedContext, surface]);
+  return speechMeaningHelpers.speechMeaningRenderLookupKey(normalizedContext, surface);
 }
 
 function createSpeechMeaningRenderLookup(line, german, tokenized) {
-  const wordMetaByIndex = new Map();
-  const occurrenceCounts = new Map();
-  const exactKeys = new Set();
-  const meaningsByContextSurface = new Map();
-  const sourceLineIdByContext = new Map();
-  let previousRange = null;
-
-  const speechMeanings = Array.isArray(line?.speech_meanings) ? line.speech_meanings : [];
-  for (const meaning of speechMeanings) {
-    const key = String(meaning?.key || "").trim();
-    if (key) {
-      exactKeys.add(key);
-    }
-
-    const normalizedContext = normalizedSpeechMeaningContext(meaning?.context);
-    const surface = normalizeSpeechMeaningSurface(meaning?.surface_word || meaning?.word);
-    if (!normalizedContext || !surface) {
-      continue;
-    }
-
-    const lookupKey = speechMeaningRenderLookupKey(normalizedContext, surface);
-    if (!meaningsByContextSurface.has(lookupKey)) {
-      meaningsByContextSurface.set(lookupKey, []);
-    }
-    meaningsByContextSurface.get(lookupKey).push({
-      occurrenceIndex: normalizeSpeechMeaningOccurrenceIndex(meaning?.occurrence_index),
-      tokenIndex: normalizeSpeechMeaningTokenIndex(meaning?.token_index),
-    });
-  }
-
-  const contextForSegment = (segment) => {
-    if (
-      previousRange
-      && segment.start >= previousRange.start
-      && segment.end <= previousRange.end
-    ) {
-      return previousRange.context;
-    }
-
-    previousRange = sentenceContextRangeForSegment(german, segment);
-    return previousRange.context;
-  };
-
-  for (const segment of tokenized.segments) {
-    if (segment.kind !== "word") {
-      continue;
-    }
-
-    const context = contextForSegment(segment);
-    const normalizedContext = normalizedSpeechMeaningContext(context);
-    const surface = normalizeSpeechMeaningSurface(segment.text);
-    const occurrenceKey = speechMeaningRenderLookupKey(normalizedContext, surface);
-    const occurrenceIndex = occurrenceCounts.get(occurrenceKey) || 0;
-    occurrenceCounts.set(occurrenceKey, occurrenceIndex + 1);
-    wordMetaByIndex.set(segment.wordIndex, {
-      context,
-      normalizedContext,
-      surface,
-      occurrenceKey,
-      occurrenceIndex: String(occurrenceIndex),
-    });
-  }
-
-  for (const meta of wordMetaByIndex.values()) {
-    meta.occurrenceCount = occurrenceCounts.get(meta.occurrenceKey) || 0;
-  }
-
-  const sourceLineIdForContext = (context) => {
-    const normalizedContext = normalizedSpeechMeaningContext(context);
-    if (!sourceLineIdByContext.has(normalizedContext)) {
-      sourceLineIdByContext.set(
-        normalizedContext,
-        speechMeaningSourceLineIdForLineContext(line, context),
-      );
-    }
-    return sourceLineIdByContext.get(normalizedContext);
-  };
-
-  return {
-    contextForSegment(segment) {
-      return wordMetaByIndex.get(segment.wordIndex)?.context || contextForSegment(segment);
-    },
-    hasMeaningForSegment(segment) {
-      const meta = wordMetaByIndex.get(segment.wordIndex);
-      if (!meta?.normalizedContext || !meta.surface) {
-        return false;
-      }
-
-      const exactKey = speechMeaningPersistenceKey({
-        lineId: sourceLineIdForContext(meta.context),
-        tokenIndex: segment.wordIndex,
-        surfaceWord: segment.text,
-        context: meta.context,
-      });
-      if (exactKeys.has(exactKey)) {
-        return true;
-      }
-
-      const matches = meaningsByContextSurface.get(
-        speechMeaningRenderLookupKey(meta.normalizedContext, meta.surface),
-      ) || [];
-      if (!matches.length) {
-        return false;
-      }
-
-      const occurrenceMatch = matches.some((meaning) => (
-        meaning.occurrenceIndex
-        && meaning.occurrenceIndex === meta.occurrenceIndex
-      ));
-      if (occurrenceMatch) {
-        return true;
-      }
-
-      const tokenIndex = normalizeSpeechMeaningTokenIndex(segment.wordIndex);
-      const tokenMatch = tokenIndex && matches.some((meaning) => meaning.tokenIndex === tokenIndex);
-      if (tokenMatch) {
-        return true;
-      }
-
-      return meta.occurrenceCount === 1 && matches.length === 1;
-    },
-  };
+  return speechMeaningHelpers.createSpeechMeaningRenderLookup(line, german, tokenized);
 }
 
 function createPracticeGermanFragment(
@@ -4049,13 +3855,7 @@ function normalizeVocabLemma(value) {
 }
 
 function lemmaFromMeaningMarkdown(markdown) {
-  const source = normalizePracticeLineNote(markdown);
-  if (!source) {
-    return "";
-  }
-
-  const match = source.match(/^\s*(?:[-*]\s*)?(?:\*\*)?\s*(?:dictionary form|lemma|base form|infinitive)\s*(?:\*\*)?\s*[:：]\s*(.+?)\s*$/imu);
-  return normalizeVocabLemma(match?.[1] || "");
+  return speechMeaningHelpers.lemmaFromMeaningMarkdown(markdown);
 }
 
 function clearVocabSaveState() {
@@ -4352,11 +4152,11 @@ function currentSpeechMeaningPrompt() {
 }
 
 function normalizeSpeechMeaningTokenIndex(value) {
-  return value === null || value === undefined ? "" : String(value).trim();
+  return speechMeaningHelpers.normalizeSpeechMeaningTokenIndex(value);
 }
 
 function normalizeSpeechMeaningOccurrenceIndex(value) {
-  return value === null || value === undefined ? "" : String(value).trim();
+  return speechMeaningHelpers.normalizeSpeechMeaningOccurrenceIndex(value);
 }
 
 function speechMeaningOccurrenceStatsForLine(
@@ -4368,41 +4168,12 @@ function speechMeaningOccurrenceStatsForLine(
     context = "",
   } = {},
 ) {
-  const german = String(line?.german || "");
-  const normalizedContext = normalizedSpeechMeaningContext(context);
-  const surface = normalizeSpeechMeaningSurface(surfaceWord || word);
-  const normalizedTokenIndex = normalizeSpeechMeaningTokenIndex(tokenIndex);
-  if (!german || !normalizedContext || !surface) {
-    return {
-      occurrenceIndex: "",
-      occurrenceCount: 0,
-    };
-  }
-
-  const tokenized = tokenizePracticeGerman(german);
-  let occurrenceCount = 0;
-  let occurrenceIndex = "";
-
-  for (const segment of tokenized.segments) {
-    if (segment.kind !== "word") {
-      continue;
-    }
-    if (normalizeSpeechMeaningSurface(segment.text) !== surface) {
-      continue;
-    }
-    if (normalizedSpeechMeaningContext(sentenceContextForSegment(german, segment)) !== normalizedContext) {
-      continue;
-    }
-    if (normalizeSpeechMeaningTokenIndex(segment.wordIndex) === normalizedTokenIndex) {
-      occurrenceIndex = String(occurrenceCount);
-    }
-    occurrenceCount += 1;
-  }
-
-  return {
-    occurrenceIndex,
-    occurrenceCount,
-  };
+  return speechMeaningHelpers.speechMeaningOccurrenceStatsForLine(line, {
+    tokenIndex,
+    word,
+    surfaceWord,
+    context,
+  });
 }
 
 function currentSpeechMeaningOccurrenceStats() {
@@ -4430,13 +4201,14 @@ function speechMeaningRequestKey({
   lineId = speechMeaningSourceLineIdForContext(context),
   tokenIndex = "",
 } = {}) {
-  return JSON.stringify([
-    Math.max(0, Number(lineId) || 0),
-    normalizeSpeechMeaningTokenIndex(tokenIndex),
-    normalizeSpeechMeaningSurface(surfaceWord || word),
-    normalizedSpeechMeaningContext(context),
-    String(prompt || "").trim(),
-  ]);
+  return speechMeaningHelpers.speechMeaningRequestKey({
+    word,
+    surfaceWord,
+    context,
+    prompt,
+    lineId,
+    tokenIndex,
+  });
 }
 
 function currentSpeechMeaningRequestKey(prompt = currentSpeechMeaningPrompt()) {
@@ -4451,28 +4223,15 @@ function currentSpeechMeaningRequestKey(prompt = currentSpeechMeaningPrompt()) {
 }
 
 function normalizedSpeechMeaningContext(value) {
-  return String(value || "").replace(/\s+/gu, " ").trim();
+  return speechMeaningHelpers.normalizedSpeechMeaningContext(value);
 }
 
 function normalizeSpeechMeaningSurface(value) {
-  return normalizeVocabWord(value).toLocaleLowerCase();
+  return speechMeaningHelpers.normalizeSpeechMeaningSurface(value);
 }
 
 function speechMeaningSourceLineIdForLineContext(line, context = "") {
-  const fallbackLineId = Math.max(0, Number(line?.id) || 0);
-  const normalizedContext = normalizedSpeechMeaningContext(context);
-  const sourceLines = Array.isArray(line?.speech_source_lines)
-    ? line.speech_source_lines
-    : [];
-  if (!normalizedContext || !sourceLines.length) {
-    return fallbackLineId;
-  }
-
-  const sourceLine = sourceLines.find((line) => (
-    Math.max(0, Number(line?.id) || 0)
-    && normalizedSpeechMeaningContext(line?.german).includes(normalizedContext)
-  ));
-  return Math.max(0, Number(sourceLine?.id) || fallbackLineId);
+  return speechMeaningHelpers.speechMeaningSourceLineIdForLineContext(line, context);
 }
 
 function speechMeaningSourceLineIdForContext(context = state.vocab.context) {
@@ -4485,12 +4244,12 @@ function speechMeaningPersistenceKey({
   surfaceWord = state.vocab.surfaceWord,
   context = state.vocab.context,
 } = {}) {
-  return JSON.stringify([
-    Math.max(0, Number(lineId) || 0),
-    normalizeSpeechMeaningTokenIndex(tokenIndex),
-    String(surfaceWord || "").trim(),
-    String(context || "").trim(),
-  ]);
+  return speechMeaningHelpers.speechMeaningPersistenceKey({
+    lineId,
+    tokenIndex,
+    surfaceWord,
+    context,
+  });
 }
 
 function currentSpeechMeaningPersistenceKey() {
