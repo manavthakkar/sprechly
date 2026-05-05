@@ -640,14 +640,33 @@ const speechPlaybackController = createSpeechPlaybackController({
 
 const speechRecordingController = createSpeechRecordingController({
   state,
+  media: {
+    audioBufferToWavBlob,
+    mergeAudioBuffers,
+    trimAudioBuffer,
+  },
   refs: {
+    speechRecordingPreviewCard,
     speechRecordingToggleButton,
+    speechRecordingPreviewToggleButton,
+    speechRecordingPreviewVideo,
   },
   callbacks: {
+    clearSavedSessionRecordingArtifacts,
     currentSessionIsSpeech,
-    cycleSpeechRecordingMode,
+    currentPracticeRecordingLabel,
+    ensureCaptureStream,
+    finalizeSessionRecording,
+    releaseMicStream,
+    renderSpeechControls,
+    setRecordingIndicator,
+    setRecordingStatus,
+    speechMeaningActive,
+    speechPlaybackComplete,
     speechTakeFinalizing,
     speechWordCount,
+    startTurnRecording,
+    stopTurnRecording,
   },
   recordingLineIndex: SPEECH_RECORDING_LINE_INDEX,
 });
@@ -6499,60 +6518,11 @@ async function ensureSpeechCaptureStream() {
 }
 
 function syncSpeechRecordingPreview() {
-  if (!(speechRecordingPreviewCard instanceof HTMLElement) || !(speechRecordingPreviewVideo instanceof HTMLVideoElement)) {
-    return;
-  }
-
-  const showPreview = currentSessionIsSpeech()
-    && !speechMeaningActive()
-    && speechRecordingUsesVideo()
-    && state.captureStreamMode === "video"
-    && state.micStream?.active
-    && !speechTakeFinalizing()
-    && !speechPlaybackComplete()
-    && !speechRecordingReviewReady();
-  const showVideo = showPreview && !state.speech.previewMinimized;
-  const freezePreview = showVideo
-    && speechDraftUsesVideo()
-    && !state.speech.playing
-    && speechRecordingDraftAvailable();
-
-  speechRecordingPreviewCard.hidden = !showPreview;
-  if (speechRecordingPreviewToggleButton instanceof HTMLButtonElement) {
-    const actionLabel = state.speech.previewMinimized ? "Show" : "Minimize";
-    speechRecordingPreviewToggleButton.textContent = state.speech.previewMinimized ? "+" : "−";
-    speechRecordingPreviewToggleButton.disabled = !showPreview;
-    speechRecordingPreviewToggleButton.setAttribute("aria-label", `${actionLabel} video preview`);
-    speechRecordingPreviewToggleButton.title = `${actionLabel} video preview`;
-  }
-
-  speechRecordingPreviewVideo.hidden = !showVideo;
-  if (!showVideo) {
-    speechRecordingPreviewVideo.pause();
-    if (!showPreview) {
-      speechRecordingPreviewVideo.srcObject = null;
-    }
-    return;
-  }
-
-  if (speechRecordingPreviewVideo.srcObject !== state.micStream) {
-    speechRecordingPreviewVideo.srcObject = state.micStream;
-  }
-
-  if (freezePreview) {
-    speechRecordingPreviewVideo.pause();
-    return;
-  }
-
-  const previewPlayback = speechRecordingPreviewVideo.play();
-  if (previewPlayback?.catch) {
-    previewPlayback.catch(() => {});
-  }
+  speechRecordingController.syncSpeechRecordingPreview();
 }
 
 function toggleSpeechRecordingPreviewMinimized() {
-  state.speech.previewMinimized = !state.speech.previewMinimized;
-  syncSpeechRecordingPreview();
+  speechRecordingController.toggleSpeechRecordingPreviewMinimized();
 }
 
 function clearSavedSessionRecordingArtifacts() {
@@ -6580,306 +6550,28 @@ function clearSavedSessionRecordingArtifacts() {
   refreshTranscriptIfVisible({ suppressActiveLineScroll: true });
 }
 
-function clearSpeechRecordingDraft({ preserveReview = false } = {}) {
-  state.speech.recordingSegments = [];
-  state.speech.draftKind = "off";
-  if (!preserveReview) {
-    clearSavedSessionRecordingArtifacts();
-  }
-}
-
-async function buildMergedAudioBlob(blobs) {
-  if (!Array.isArray(blobs) || !blobs.length) {
-    return null;
-  }
-
-  const context = await audioContextInstance();
-  const buffers = [];
-
-  for (const blob of blobs) {
-    if (!(blob instanceof Blob) || !blob.size) {
-      continue;
-    }
-    const audioData = await blob.arrayBuffer();
-    const decoded = await context.decodeAudioData(audioData.slice(0));
-    buffers.push(trimAudioBuffer(decoded));
-  }
-
-  if (!buffers.length) {
-    return null;
-  }
-
-  const merged = mergeAudioBuffers(buffers);
-  return {
-    blob: audioBufferToWavBlob(merged),
-    durationSeconds: merged.duration,
-  };
-}
-
-async function mediaBlobDurationSeconds(blob, tagName = "audio") {
-  if (!(blob instanceof Blob) || !blob.size) {
-    return 0;
-  }
-
-  const mediaElement = document.createElement(tagName);
-  mediaElement.preload = "metadata";
-  if (mediaElement instanceof HTMLVideoElement) {
-    mediaElement.playsInline = true;
-    mediaElement.muted = true;
-  }
-
-  const objectUrl = URL.createObjectURL(blob);
-  mediaElement.src = objectUrl;
-  mediaElement.load();
-
-  try {
-    await waitForMediaMetadata(mediaElement);
-    return Number.isFinite(mediaElement.duration) && mediaElement.duration > 0
-      ? mediaElement.duration
-      : 0;
-  } finally {
-    mediaElement.pause();
-    mediaElement.removeAttribute("src");
-    mediaElement.load();
-    URL.revokeObjectURL(objectUrl);
-  }
-}
-
-async function buildSpeechRecordingResult({
-  blobs = state.speech.recordingSegments,
-  kind = state.speech.draftKind,
-} = {}) {
-  if (!speechRecordingDraftAvailable(blobs)) {
-    return;
-  }
-
-  if (kind === "video") {
-    const [blob] = blobs.filter((entry) => entry instanceof Blob && entry.size > 0);
-    if (!blob) {
-      return;
-    }
-
-    const durationSeconds = await mediaBlobDurationSeconds(blob, "video");
-    return {
-      kind: "video",
-      blob,
-      durationSeconds,
-      segments: [{
-        lineIndex: SPEECH_RECORDING_LINE_INDEX,
-        startSeconds: 0,
-        endSeconds: durationSeconds,
-      }],
-    };
-  }
-
-  const merged = await buildMergedAudioBlob(blobs);
-  if (!merged) {
-    return;
-  }
-
-  return {
-    kind: "audio",
-    ...merged,
-    segments: [{
-      lineIndex: SPEECH_RECORDING_LINE_INDEX,
-      startSeconds: 0,
-      endSeconds: merged.durationSeconds,
-    }],
-  };
-}
-
-async function finalizeSpeechDraftRecording({
-  blobs = state.speech.recordingSegments,
-  kind = state.speech.draftKind,
-} = {}) {
-  try {
-    const result = await buildSpeechRecordingResult({ blobs, kind });
-    if (!result) {
-      clearSavedSessionRecordingArtifacts();
-      return false;
-    }
-
-    state.recordedTurns = [{
-      lineIndex: SPEECH_RECORDING_LINE_INDEX,
-      blob: result.blob,
-    }];
-
-    await finalizeSessionRecording({ preparedResult: result });
-    if (kind === "video" || state.captureStreamMode === "video") {
-      releaseMicStream();
-    }
-    return true;
-  } catch (error) {
-    clearSavedSessionRecordingArtifacts();
-    setRecordingStatus(error?.message || `Could not build the ${currentPracticeRecordingLabel()}.`);
-    return false;
-  }
+function clearSpeechRecordingDraft(options = {}) {
+  speechRecordingController.clearSpeechRecordingDraft(options);
 }
 
 function pauseSpeechVideoTurnRecording() {
-  if (!speechDraftUsesVideo() || !speechRecordingActive()) {
-    return Promise.resolve(false);
-  }
-
-  const recorder = state.mediaRecorder;
-  if (!recorder || recorder.state !== "recording") {
-    setRecordingIndicator(false);
-    return Promise.resolve(recorder?.state === "paused");
-  }
-
-  return new Promise((resolve) => {
-    const cleanup = () => {
-      recorder.removeEventListener("pause", onPause);
-      recorder.removeEventListener("error", onError);
-    };
-
-    const onPause = () => {
-      cleanup();
-      setRecordingIndicator(false);
-      resolve(true);
-    };
-
-    const onError = () => {
-      cleanup();
-      setRecordingIndicator(false);
-      resolve(false);
-    };
-
-    recorder.addEventListener("pause", onPause, { once: true });
-    recorder.addEventListener("error", onError, { once: true });
-    try {
-      recorder.requestData?.();
-    } catch (_error) {
-      // Ignore: some browsers reject requestData() during transitions.
-    }
-    try {
-      recorder.pause();
-    } catch (_error) {
-      cleanup();
-      resolve(false);
-    }
-  });
+  return speechRecordingController.pauseSpeechVideoTurnRecording();
 }
 
 function resumeSpeechVideoTurnRecording() {
-  if (!speechDraftUsesVideo() || !speechRecordingActive()) {
-    return Promise.resolve(false);
-  }
-
-  const recorder = state.mediaRecorder;
-  if (!recorder) {
-    return Promise.resolve(false);
-  }
-
-  if (recorder.state === "recording") {
-    setRecordingIndicator(true);
-    return Promise.resolve(true);
-  }
-
-  if (recorder.state !== "paused") {
-    return Promise.resolve(false);
-  }
-
-  return new Promise((resolve) => {
-    const cleanup = () => {
-      recorder.removeEventListener("resume", onResume);
-      recorder.removeEventListener("error", onError);
-    };
-
-    const onResume = () => {
-      cleanup();
-      setRecordingIndicator(true);
-      resolve(true);
-    };
-
-    const onError = () => {
-      cleanup();
-      setRecordingIndicator(false);
-      resolve(false);
-    };
-
-    recorder.addEventListener("resume", onResume, { once: true });
-    recorder.addEventListener("error", onError, { once: true });
-    try {
-      recorder.resume();
-    } catch (_error) {
-      cleanup();
-      resolve(false);
-    }
-  });
+  return speechRecordingController.resumeSpeechVideoTurnRecording();
 }
 
 async function finalizeSpeechTake() {
-  const draftKind = state.speech.draftKind;
-  if (speechRecordingActive()) {
-    await stopSpeechTurnRecording({ persist: true });
-  }
-
-  const recordedBlobs = state.speech.recordingSegments.filter(
-    (blob) => blob instanceof Blob && blob.size > 0,
-  );
-
-  if (!recordedBlobs.length) {
-    return false;
-  }
-
-  return finalizeSpeechDraftRecording({ blobs: recordedBlobs, kind: draftKind });
+  return speechRecordingController.finalizeSpeechTake();
 }
 
-async function startSpeechTurnRecording({ restartTake = false } = {}) {
-  if (!currentSessionIsSpeech() || !speechRecordingEnabled()) {
-    return false;
-  }
-
-  const recordingMode = speechRecordingModeValue();
-
-  if (recordingMode === "video" && speechDraftUsesVideo() && speechRecordingActive()) {
-    const resumed = await resumeSpeechVideoTurnRecording();
-    if (resumed) {
-      setRecordingStatus("Recording your speech take...");
-    }
-    return resumed;
-  }
-
-  if (speechRecordingActive()) {
-    return false;
-  }
-
-  const started = await startTurnRecording(SPEECH_RECORDING_LINE_INDEX, {
-    enabled: true,
-    video: recordingMode === "video",
-    statusText: "Recording your speech take...",
-  });
-  if (!started) {
-    return false;
-  }
-
-  if (restartTake) {
-    clearSpeechRecordingDraft();
-  }
-
-  state.speech.draftKind = recordingMode;
-  setRecordingStatus("Recording your speech take...");
-  return true;
+async function startSpeechTurnRecording(options = {}) {
+  return speechRecordingController.startSpeechTurnRecording(options);
 }
 
-async function stopSpeechTurnRecording({ persist = true } = {}) {
-  if (!speechRecordingActive()) {
-    return false;
-  }
-
-  const result = await stopTurnRecording({ persist: false, suppressStatus: true });
-  if (!persist || !result.blob?.size) {
-    state.speech.draftKind = "off";
-    return false;
-  }
-
-  if (speechDraftUsesVideo()) {
-    state.speech.recordingSegments = [result.blob];
-  } else {
-    state.speech.recordingSegments.push(result.blob);
-  }
-  return true;
+async function stopSpeechTurnRecording(options = {}) {
+  return speechRecordingController.stopSpeechTurnRecording(options);
 }
 
 async function startTurnRecording(lineIndex, {
@@ -6951,79 +6643,11 @@ async function setRecordingEnabled(enabled) {
 }
 
 async function setSpeechRecordingMode(mode) {
-  if (!currentSessionIsSpeech()) {
-    return false;
-  }
-
-  if (speechTakeFinalizing()) {
-    setRecordingStatus("Finishing your speech recording...");
-    return false;
-  }
-
-  const nextMode = normalizeSpeechRecordingMode(mode);
-  const previousMode = speechRecordingModeValue();
-  if (nextMode === previousMode) {
-    renderSpeechControls();
-    syncSpeechRecordingPreview();
-    return true;
-  }
-
-  const wasPlaying = state.speech.playing && !state.sessionRecordingMode && !state.compareSourceAudioPlaying;
-  const replacingDraft = speechRecordingDraftAvailable() || speechRecordingActive();
-  const shouldRestartTake = replacingDraft
-    || speechRecordingReviewReady()
-    || speechPlaybackComplete()
-    || state.speech.wordIndex < 0;
-
-  await stopSpeechTurnRecording({ persist: false });
-  clearSpeechRecordingDraft({ preserveReview: true });
-
-  if (nextMode === "off") {
-    state.speech.recordingMode = "off";
-    releaseMicStream();
-    setRecordingStatus("Recording off.");
-    renderSpeechControls();
-    return true;
-  }
-
-  try {
-    state.speech.recordingMode = nextMode;
-    await ensureCaptureStream({ video: nextMode === "video" });
-    if (wasPlaying) {
-      const started = await startSpeechTurnRecording({ restartTake: shouldRestartTake });
-      if (!started) {
-        throw new Error(`${speechRecordingModeLabel(nextMode)} recording failed.`);
-      }
-    } else {
-      setRecordingStatus(speechRecordingStatusText(nextMode));
-    }
-    renderSpeechControls();
-    syncSpeechRecordingPreview();
-    return true;
-  } catch (error) {
-    state.speech.recordingMode = previousMode;
-    if (previousMode === "off") {
-      releaseMicStream();
-    } else {
-      try {
-        await ensureCaptureStream({ video: previousMode === "video" });
-        if (wasPlaying) {
-          await startSpeechTurnRecording({ restartTake: shouldRestartTake });
-        }
-      } catch (_restoreError) {
-        state.speech.recordingMode = "off";
-        releaseMicStream();
-      }
-    }
-    renderSpeechControls();
-    syncSpeechRecordingPreview();
-    setRecordingStatus(error?.message || `${speechRecordingModeLabel(nextMode)} recording failed.`);
-    return false;
-  }
+  return speechRecordingController.setSpeechRecordingMode(mode);
 }
 
 async function cycleSpeechRecordingMode() {
-  return setSpeechRecordingMode(nextSpeechRecordingMode());
+  return speechRecordingController.cycleSpeechRecordingMode();
 }
 
 function stopTurnRecording({ persist = true, suppressStatus = false } = {}) {
@@ -7651,12 +7275,6 @@ if (showLibraryFromSpeechButton instanceof HTMLButtonElement) {
     setSetupView("library", { focus: true });
   });
 }
-if (speechRecordingPreviewToggleButton instanceof HTMLButtonElement) {
-  speechRecordingPreviewToggleButton.addEventListener("click", () => {
-    toggleSpeechRecordingPreviewMinimized();
-  });
-}
-
 libraryCreateController.bindEvents();
 librarySpeechCreateController.bindEvents();
 savedLibraryController.bindEvents();
