@@ -265,6 +265,7 @@ if (!sprechlySpeechMeanings) {
 
 const {
   createSpeechMeaningHelpers,
+  createSpeechMeaningsController,
 } = sprechlySpeechMeanings;
 
 const sprechlySpeechRecording = window.sprechlySpeechRecording;
@@ -411,9 +412,49 @@ const speechMeaningHelpers = createSpeechMeaningHelpers({
   tokenizePracticeGerman,
 });
 
+const speechMeaningsController = createSpeechMeaningsController({
+  state,
+  helpers: speechMeaningHelpers,
+  refs: {
+    contextHeaderActions,
+    endSpeechButton,
+    notesEditModeButton,
+    notesPreviewModeButton,
+    sentenceCard,
+    speechControlActions,
+    speechControlPanel,
+    transcriptList,
+    transcriptPanel,
+  },
+  callbacks: {
+    applyUpdatedSavedItem,
+    clearVocabSaveState,
+    currentLine,
+    currentSessionIsSpeech,
+    emptyVocabMeaningState,
+    getApi: getSprechlyApi,
+    normalizePracticeLineNote,
+    normalizePracticeNoteDraftValue,
+    normalizeVocabLemma,
+    renderContextPanel,
+    renderMarkdownPreview,
+    renderPracticeSidebar,
+    saveCurrentVocabCard,
+    saveVocabBookmarkIcon,
+    setSentenceCardFromLine,
+    syncActiveVocabSaveState,
+    syncSelectedSentenceWord,
+    vocabBackendBlocked,
+    vocabBackendUnavailableMessage,
+    writeClipboardText,
+  },
+  constants: {
+    loadingMessage: SPEECH_MEANING_LOADING_MESSAGE,
+  },
+});
+
 let practiceLayoutFrame = null;
 let savedLibraryLayoutFrame = null;
-const speechMeaningPersistTimers = new Map();
 
 function currentLines() {
   return state.currentItem?.lines || [];
@@ -2881,43 +2922,11 @@ function setPracticeSidebarMode(mode) {
 }
 
 function setSpeechMeaningViewMode(mode) {
-  if (!vocabMeaningActive()) {
-    return;
-  }
-  const nextMode = mode === "preview" ? "preview" : "edit";
-  if (state.vocab.meaning.viewMode === nextMode) {
-    return;
-  }
-  state.vocab.meaning.viewMode = nextMode;
-  saveSpeechMeaningDraftForActiveWord();
-  if (currentSessionIsSpeech()) {
-    renderPracticeSidebar();
-    renderSpeechMeaningPanel();
-    return;
-  }
-  renderContextPanel();
+  speechMeaningsController.setSpeechMeaningViewMode(mode);
 }
 
 function renderSpeechMeaningHeaderControls() {
-  if (!speechMeaningActive()) {
-    return;
-  }
-
-  const previewMode = state.vocab.meaning.viewMode === "preview";
-  if (notesEditModeButton instanceof HTMLButtonElement) {
-    notesEditModeButton.classList.toggle("active", !previewMode);
-    notesEditModeButton.setAttribute("aria-selected", previewMode ? "false" : "true");
-    notesEditModeButton.disabled = state.vocab.meaning.asking
-      || state.vocab.meaning.saving
-      || state.vocab.savingCard;
-  }
-  if (notesPreviewModeButton instanceof HTMLButtonElement) {
-    notesPreviewModeButton.classList.toggle("active", previewMode);
-    notesPreviewModeButton.setAttribute("aria-selected", previewMode ? "true" : "false");
-    notesPreviewModeButton.disabled = state.vocab.meaning.asking
-      || state.vocab.meaning.saving
-      || state.vocab.savingCard;
-  }
+  speechMeaningsController.renderSpeechMeaningHeaderControls();
 }
 
 function applyUpdatedSavedItem(item, { rerenderPractice = false } = {}) {
@@ -3368,57 +3377,11 @@ async function saveCurrentVocabCard() {
 }
 
 async function copySpeechMeaningPrompt() {
-  if (!vocabMeaningActive()) {
-    return;
-  }
-
-  try {
-    await writeClipboardText(currentSpeechMeaningPrompt());
-    state.vocab.meaning.status = "Prompt copied";
-    state.vocab.meaning.error = false;
-  } catch (error) {
-    state.vocab.meaning.status = error?.message || "Could not copy prompt.";
-    state.vocab.meaning.error = true;
-  }
-
-  renderContextPanel();
+  await speechMeaningsController.copySpeechMeaningPrompt();
 }
 
 async function askSpeechMeaningAi() {
-  if (
-    !vocabMeaningActive()
-    || state.vocab.meaning.asking
-    || state.vocab.meaning.saving
-  ) {
-    return;
-  }
-
-  if (vocabBackendBlocked()) {
-    state.vocab.meaning.status = vocabBackendUnavailableMessage();
-    state.vocab.meaning.error = true;
-    renderContextPanel();
-    return;
-  }
-
-  const prompt = currentSpeechMeaningPrompt();
-  const requestWord = state.vocab.word;
-  const requestSurfaceWord = state.vocab.surfaceWord;
-  const requestContext = state.vocab.context;
-  const key = currentSpeechMeaningRequestKey(prompt);
-  let entry = state.vocab.meaningRequests.get(key);
-
-  if (!entry || entry.status === "rejected") {
-    entry = createSpeechMeaningRequest({
-      key,
-      word: requestWord,
-      surfaceWord: requestSurfaceWord,
-      context: requestContext,
-      prompt,
-    });
-  }
-
-  state.vocab.meaning.lemma = "";
-  watchSpeechMeaningRequest(entry, key);
+  await speechMeaningsController.askSpeechMeaningAi();
 }
 
 async function submitCurrentVocabReview(rating) {
@@ -4141,14 +4104,7 @@ function createVocabSection(title) {
 }
 
 function currentSpeechMeaningPrompt() {
-  if (!state.vocab.word || !state.vocab.context) {
-    return "";
-  }
-  return buildSpeechMeaningPrompt({
-    word: state.vocab.word,
-    surfaceWord: state.vocab.surfaceWord,
-    context: state.vocab.context,
-  });
+  return speechMeaningsController.currentSpeechMeaningPrompt();
 }
 
 function normalizeSpeechMeaningTokenIndex(value) {
@@ -4177,20 +4133,15 @@ function speechMeaningOccurrenceStatsForLine(
 }
 
 function currentSpeechMeaningOccurrenceStats() {
-  return speechMeaningOccurrenceStatsForLine(currentLine(), {
-    tokenIndex: state.vocab.tokenIndex,
-    word: state.vocab.word,
-    surfaceWord: state.vocab.surfaceWord,
-    context: state.vocab.context,
-  });
+  return speechMeaningsController.currentSpeechMeaningOccurrenceStats();
 }
 
 function currentSpeechMeaningOccurrenceIndex() {
-  return currentSpeechMeaningOccurrenceStats().occurrenceIndex;
+  return speechMeaningsController.currentSpeechMeaningOccurrenceIndex();
 }
 
 function currentSpeechMeaningOccurrenceCount() {
-  return currentSpeechMeaningOccurrenceStats().occurrenceCount;
+  return speechMeaningsController.currentSpeechMeaningOccurrenceCount();
 }
 
 function speechMeaningRequestKey({
@@ -4212,14 +4163,7 @@ function speechMeaningRequestKey({
 }
 
 function currentSpeechMeaningRequestKey(prompt = currentSpeechMeaningPrompt()) {
-  return speechMeaningRequestKey({
-    lineId: speechMeaningSourceLineIdForContext(state.vocab.context),
-    tokenIndex: state.vocab.tokenIndex,
-    word: state.vocab.word,
-    surfaceWord: state.vocab.surfaceWord,
-    context: state.vocab.context,
-    prompt,
-  });
+  return speechMeaningsController.currentSpeechMeaningRequestKey(prompt);
 }
 
 function normalizedSpeechMeaningContext(value) {
@@ -4235,7 +4179,7 @@ function speechMeaningSourceLineIdForLineContext(line, context = "") {
 }
 
 function speechMeaningSourceLineIdForContext(context = state.vocab.context) {
-  return speechMeaningSourceLineIdForLineContext(currentLine(), context);
+  return speechMeaningsController.speechMeaningSourceLineIdForContext(context);
 }
 
 function speechMeaningPersistenceKey({
@@ -4253,70 +4197,15 @@ function speechMeaningPersistenceKey({
 }
 
 function currentSpeechMeaningPersistenceKey() {
-  return speechMeaningPersistenceKey();
+  return speechMeaningsController.currentSpeechMeaningPersistenceKey();
 }
 
 function upsertLineSpeechMeaning(line, payload) {
-  if (!line || typeof line !== "object") {
-    return;
-  }
-
-  const normalizedKey = String(payload?.key || "").trim();
-  if (!normalizedKey) {
-    return;
-  }
-
-  const meanings = normalizePracticeLineSpeechMeanings(line.speech_meanings).filter((item) => (
-    String(item.key || "").trim().toLocaleLowerCase() !== normalizedKey.toLocaleLowerCase()
-  ));
-
-  const meaningMarkdown = normalizePracticeLineNote(payload?.meaning_markdown);
-  if (meaningMarkdown) {
-    meanings.unshift({
-      key: normalizedKey,
-      token_index: normalizeSpeechMeaningTokenIndex(payload?.token_index),
-      occurrence_index: normalizeSpeechMeaningOccurrenceIndex(payload?.occurrence_index),
-      word: String(payload?.word || "").trim(),
-      surface_word: String(payload?.surface_word || payload?.word || "").trim(),
-      context: String(payload?.context || "").trim(),
-      lemma: normalizeVocabLemma(payload?.lemma) || lemmaFromMeaningMarkdown(meaningMarkdown),
-      meaning_markdown: meaningMarkdown,
-      updated_at: new Date().toISOString(),
-    });
-  }
-
-  if (meanings.length) {
-    line.speech_meanings = meanings;
-    return;
-  }
-
-  delete line.speech_meanings;
+  speechMeaningsController.upsertLineSpeechMeaning(line, payload);
 }
 
 function applySpeechMeaningPayloadLocally(payload) {
-  if (!payload) {
-    return;
-  }
-
-  const activeLine = currentLine();
-  if (!activeLine) {
-    return;
-  }
-
-  if (currentSessionIsSpeech()) {
-    const sourceLineId = Math.max(0, Number(payload.line_id) || 0);
-    const sourceLines = Array.isArray(activeLine.speech_source_lines)
-      ? activeLine.speech_source_lines
-      : [];
-    const sourceLine = sourceLines.find((line) => Math.max(0, Number(line?.id) || 0) === sourceLineId);
-    if (sourceLine) {
-      upsertLineSpeechMeaning(sourceLine, payload);
-    }
-    upsertLineSpeechMeaning(activeLine, payload);
-    return;
-  }
-
-  upsertLineSpeechMeaning(activeLine, payload);
+  return speechMeaningsController.applySpeechMeaningPayloadLocally(payload);
 }
 
 function findPersistedSpeechMeaningInLine(
@@ -4330,1039 +4219,139 @@ function findPersistedSpeechMeaningInLine(
     occurrenceCount = currentSpeechMeaningOccurrenceCount(),
   } = {},
 ) {
-  if (!line || !Array.isArray(line.speech_meanings)) {
-    return null;
-  }
-
-  const exact = line.speech_meanings.find((item) => item.key === key);
-  if (exact) {
-    return exact;
-  }
-
-  if (!normalizedContext || !surface) {
-    return null;
-  }
-
-  const matchingItems = line.speech_meanings.filter((item) => (
-    normalizedSpeechMeaningContext(item.context) === normalizedContext
-    && normalizeSpeechMeaningSurface(item.surface_word || item.word) === surface
-  ));
-  if (!matchingItems.length) {
-    return null;
-  }
-
-  const normalizedOccurrenceIndex = normalizeSpeechMeaningOccurrenceIndex(occurrenceIndex);
-  if (normalizedOccurrenceIndex) {
-    const exactOccurrenceMatch = matchingItems.find((item) => (
-      normalizeSpeechMeaningOccurrenceIndex(item.occurrence_index) === normalizedOccurrenceIndex
-    ));
-    if (exactOccurrenceMatch) {
-      return exactOccurrenceMatch;
-    }
-  }
-
-  if (tokenIndex) {
-    const exactTokenMatch = matchingItems.find((item) => (
-      normalizeSpeechMeaningTokenIndex(item.token_index) === tokenIndex
-    ));
-    if (exactTokenMatch) {
-      return exactTokenMatch;
-    }
-  }
-
-  return occurrenceCount === 1 && matchingItems.length === 1 ? matchingItems[0] : null;
+  return speechMeaningsController.findPersistedSpeechMeaningInLine(line, {
+    key,
+    normalizedContext,
+    surface,
+    tokenIndex,
+    occurrenceIndex,
+    occurrenceCount,
+  });
 }
 
 function candidateLinesForPersistedSpeechMeaning() {
-  const candidates = [];
-  const seen = new Set();
-  const pushLine = (line) => {
-    if (!line || typeof line !== "object") {
-      return;
-    }
-    if (seen.has(line)) {
-      return;
-    }
-    seen.add(line);
-    candidates.push(line);
-  };
-
-  const activeLine = currentLine();
-  pushLine(activeLine);
-
-  const sourceLineId = speechMeaningSourceLineIdForContext(state.vocab.context);
-  if (Array.isArray(activeLine?.speech_source_lines)) {
-    pushLine(activeLine.speech_source_lines.find((line) => Math.max(0, Number(line?.id) || 0) === sourceLineId));
-  }
-
-  const slug = String(state.currentItem?.slug || "").trim();
-  if (!slug) {
-    return candidates;
-  }
-
-  const currentItemLine = Array.isArray(state.currentItem?.lines)
-    ? state.currentItem.lines.find((line) => Math.max(0, Number(line?.id) || 0) === sourceLineId)
-    : null;
-  pushLine(currentItemLine);
-
-  const previewLine = Array.isArray(state.savedPreview.item?.lines) && state.savedPreview.item?.slug === slug
-    ? state.savedPreview.item.lines.find((line) => Math.max(0, Number(line?.id) || 0) === sourceLineId)
-    : null;
-  pushLine(previewLine);
-
-  const savedItem = state.savedLibrary.items.find((item) => item.slug === slug);
-  const libraryLine = Array.isArray(savedItem?.lines)
-    ? savedItem.lines.find((line) => Math.max(0, Number(line?.id) || 0) === sourceLineId)
-    : null;
-  pushLine(libraryLine);
-
-  return candidates;
+  return speechMeaningsController.candidateLinesForPersistedSpeechMeaning();
 }
 
 function persistedSpeechMeaningForActiveWord() {
-  const key = currentSpeechMeaningPersistenceKey();
-  const normalizedContext = normalizedSpeechMeaningContext(state.vocab.context);
-  const surface = normalizeSpeechMeaningSurface(state.vocab.surfaceWord || state.vocab.word);
-  const tokenIndex = normalizeSpeechMeaningTokenIndex(state.vocab.tokenIndex);
-  const { occurrenceIndex, occurrenceCount } = currentSpeechMeaningOccurrenceStats();
-  for (const line of candidateLinesForPersistedSpeechMeaning()) {
-    const match = findPersistedSpeechMeaningInLine(line, {
-      key,
-      normalizedContext,
-      surface,
-      tokenIndex,
-      occurrenceIndex,
-      occurrenceCount,
-    });
-    if (match) {
-      return match;
-    }
-  }
-  return null;
+  return speechMeaningsController.persistedSpeechMeaningForActiveWord();
 }
 
 function restorePersistedSpeechMeaningForActiveWord() {
-  if (!vocabMeaningActive()) {
-    return false;
-  }
-
-  const meaning = persistedSpeechMeaningForActiveWord();
-  if (!meaning || !normalizePracticeLineNote(meaning.meaning_markdown)) {
-    return false;
-  }
-
-  const draftMarkdown = normalizePracticeNoteDraftValue(meaning.meaning_markdown);
-  state.vocab.meaning.draftMarkdown = draftMarkdown;
-  state.vocab.meaning.lemma = normalizeVocabLemma(meaning.lemma)
-    || lemmaFromMeaningMarkdown(draftMarkdown);
-  state.vocab.meaning.viewMode = "preview";
-  state.vocab.meaning.asking = false;
-  state.vocab.meaning.status = "";
-  state.vocab.meaning.error = false;
-  saveSpeechMeaningDraftForActiveWord();
-  return true;
+  return speechMeaningsController.restorePersistedSpeechMeaningForActiveWord();
 }
 
 function currentSpeechMeaningSavedMarkdown() {
-  return normalizePracticeLineNote(persistedSpeechMeaningForActiveWord()?.meaning_markdown);
+  return speechMeaningsController.currentSpeechMeaningSavedMarkdown();
 }
 
 function speechMeaningDraftDirty() {
-  const draft = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
-  return draft !== currentSpeechMeaningSavedMarkdown();
+  return speechMeaningsController.speechMeaningDraftDirty();
 }
 
 function speechMeaningHasSavableChange() {
-  const draft = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
-  const saved = currentSpeechMeaningSavedMarkdown();
-  return draft !== saved && (Boolean(draft) || Boolean(saved));
+  return speechMeaningsController.speechMeaningHasSavableChange();
 }
 
 function currentSpeechMeaningPersistPayload() {
-  const line = currentLine();
-  const slug = String(state.currentItem?.slug || "").trim();
-  if (!vocabMeaningActive() || !line || !slug) {
-    return null;
-  }
-
-  const meaningMarkdown = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
-  const lineId = speechMeaningSourceLineIdForContext(state.vocab.context);
-  const persistedMeaning = persistedSpeechMeaningForActiveWord();
-  const key = String(persistedMeaning?.key || "").trim() || speechMeaningPersistenceKey({
-    lineId,
-    tokenIndex: state.vocab.tokenIndex,
-    surfaceWord: state.vocab.surfaceWord || state.vocab.word,
-    context: state.vocab.context,
-  });
-  return {
-    slug,
-    line_id: lineId,
-    key,
-    token_index: state.vocab.tokenIndex,
-    occurrence_index: currentSpeechMeaningOccurrenceIndex(),
-    word: state.vocab.word,
-    surface_word: state.vocab.surfaceWord || state.vocab.word,
-    context: state.vocab.context,
-    lemma: normalizeVocabLemma(state.vocab.meaning.lemma) || lemmaFromMeaningMarkdown(meaningMarkdown),
-    meaning_markdown: meaningMarkdown,
-  };
+  return speechMeaningsController.currentSpeechMeaningPersistPayload();
 }
 
 function currentSpeechMeaningStillMatchesPersistPayload(payload) {
-  if (
-    !vocabMeaningActive()
-    || String(state.currentItem?.slug || "").trim() !== String(payload?.slug || "").trim()
-  ) {
-    return false;
-  }
-
-  if (currentSpeechMeaningPersistenceKey() === String(payload?.key || "")) {
-    return true;
-  }
-
-  if (
-    Math.max(0, Number(payload?.line_id) || 0) !== speechMeaningSourceLineIdForContext(state.vocab.context)
-    || normalizedSpeechMeaningContext(payload?.context) !== normalizedSpeechMeaningContext(state.vocab.context)
-    || normalizeSpeechMeaningSurface(payload?.surface_word || payload?.word)
-      !== normalizeSpeechMeaningSurface(state.vocab.surfaceWord || state.vocab.word)
-  ) {
-    return false;
-  }
-
-  const occurrenceIndex = currentSpeechMeaningOccurrenceIndex();
-  const payloadOccurrenceIndex = normalizeSpeechMeaningOccurrenceIndex(payload?.occurrence_index);
-  if (occurrenceIndex && payloadOccurrenceIndex) {
-    return occurrenceIndex === payloadOccurrenceIndex;
-  }
-
-  const tokenIndex = normalizeSpeechMeaningTokenIndex(state.vocab.tokenIndex);
-  const payloadTokenIndex = normalizeSpeechMeaningTokenIndex(payload?.token_index);
-  if (tokenIndex && payloadTokenIndex) {
-    return tokenIndex === payloadTokenIndex;
-  }
-
-  return currentSpeechMeaningOccurrenceCount() === 1;
+  return speechMeaningsController.currentSpeechMeaningStillMatchesPersistPayload(payload);
 }
 
 async function persistSpeechMeaningPayload(payload) {
-  if (!payload) {
-    return false;
-  }
-
-  try {
-    const updatedItem = await getSprechlyApi().saveLibrarySpeechMeaning(payload);
-    applyUpdatedSavedItem(updatedItem, { rerenderPractice: false });
-    if (currentSpeechMeaningStillMatchesPersistPayload(payload) && !state.vocab.meaning.asking) {
-      const activeLine = currentLine();
-      if (activeLine) {
-        setSentenceCardFromLine(activeLine, sentenceCard.classList.contains("muted"), { preserveVocabHelp: true });
-      }
-      state.vocab.meaning.status = payload.meaning_markdown ? "Meaning saved" : "Meaning cleared";
-      state.vocab.meaning.error = false;
-      renderContextPanel();
-    }
-    return true;
-  } catch (error) {
-    if (currentSpeechMeaningStillMatchesPersistPayload(payload)) {
-      state.vocab.meaning.status = error?.message || "Could not save meaning.";
-      state.vocab.meaning.error = true;
-      renderContextPanel();
-    }
-    return false;
-  }
+  return speechMeaningsController.persistSpeechMeaningPayload(payload);
 }
 
 async function saveSpeechMeaningForActiveWord() {
-  if (!vocabMeaningActive()) {
-    return;
-  }
-
-  if (vocabBackendBlocked()) {
-    state.vocab.meaning.status = vocabBackendUnavailableMessage();
-    state.vocab.meaning.error = true;
-    renderContextPanel();
-    return;
-  }
-
-  const payload = currentSpeechMeaningPersistPayload();
-  const draft = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
-  const savedMeaning = currentSpeechMeaningSavedMarkdown();
-  if (!payload || (!draft && !savedMeaning)) {
-    state.vocab.meaning.status = "Add a meaning before saving.";
-    state.vocab.meaning.error = true;
-    renderContextPanel();
-    return;
-  }
-
-  if (!speechMeaningHasSavableChange()) {
-    state.vocab.meaning.status = "Meaning already saved";
-    state.vocab.meaning.error = false;
-    renderContextPanel();
-    return;
-  }
-
-  state.vocab.meaning.saving = true;
-  state.vocab.meaning.status = "";
-  state.vocab.meaning.error = false;
-  renderContextPanel();
-
-  const saved = await persistSpeechMeaningPayload(payload);
-
-  if (!currentSpeechMeaningStillMatchesPersistPayload(payload)) {
-    return;
-  }
-
-  state.vocab.meaning.saving = false;
-  if (saved) {
-    state.vocab.meaning.viewMode = "preview";
-  }
-  renderContextPanel();
+  return speechMeaningsController.saveSpeechMeaningForActiveWord();
 }
 
 function schedulePersistSpeechMeaningForActiveWord({ delay = 600 } = {}) {
-  const payload = currentSpeechMeaningPersistPayload();
-  if (!payload) {
-    return;
-  }
-
-  const timerKey = `${payload.slug}\n${payload.key}`;
-  const existingTimer = speechMeaningPersistTimers.get(timerKey);
-  if (existingTimer) {
-    window.clearTimeout(existingTimer);
-  }
-
-  const run = () => {
-    speechMeaningPersistTimers.delete(timerKey);
-    void persistSpeechMeaningPayload(payload);
-  };
-
-  if (delay <= 0) {
-    run();
-    return;
-  }
-
-  speechMeaningPersistTimers.set(timerKey, window.setTimeout(run, delay));
+  speechMeaningsController.schedulePersistSpeechMeaningForActiveWord({ delay });
 }
 
 function saveSpeechMeaningDraftForActiveWord() {
-  if (!vocabMeaningActive()) {
-    return "";
-  }
-
-  const key = currentSpeechMeaningRequestKey();
-  const draftMarkdown = normalizePracticeNoteDraftValue(state.vocab.meaning.draftMarkdown);
-  const draft = normalizePracticeLineNote(draftMarkdown);
-  if (!draft) {
-    state.vocab.meaningDrafts.delete(key);
-    return key;
-  }
-
-  const lemma = normalizeVocabLemma(state.vocab.meaning.lemma)
-    || lemmaFromMeaningMarkdown(draftMarkdown);
-  state.vocab.meaningDrafts.set(key, {
-    draftMarkdown,
-    lemma,
-    viewMode: state.vocab.meaning.viewMode === "preview" ? "preview" : "edit",
-  });
-  return key;
+  return speechMeaningsController.saveSpeechMeaningDraftForActiveWord();
 }
 
 function restoreSpeechMeaningDraftForActiveWord() {
-  if (!vocabMeaningActive()) {
-    return false;
-  }
-
-  const entry = state.vocab.meaningDrafts.get(currentSpeechMeaningRequestKey());
-  if (!entry || !normalizePracticeLineNote(entry.draftMarkdown)) {
-    return false;
-  }
-
-  const draftMarkdown = normalizePracticeNoteDraftValue(entry.draftMarkdown);
-  state.vocab.meaning.draftMarkdown = draftMarkdown;
-  state.vocab.meaning.lemma = normalizeVocabLemma(entry.lemma)
-    || lemmaFromMeaningMarkdown(draftMarkdown);
-  state.vocab.meaning.viewMode = entry.viewMode === "preview" ? "preview" : "edit";
-  state.vocab.meaning.asking = false;
-  state.vocab.meaning.status = "";
-  state.vocab.meaning.error = false;
-  return true;
+  return speechMeaningsController.restoreSpeechMeaningDraftForActiveWord();
 }
 
 function restoreSpeechMeaningForSpeechActivation() {
-  const restoredDraft = restoreSpeechMeaningDraftForActiveWord();
-  const restoredPersisted = !restoredDraft && restorePersistedSpeechMeaningForActiveWord();
-  if (!restoredPersisted) {
-    state.vocab.meaning.viewMode = "edit";
-    if (restoredDraft) {
-      saveSpeechMeaningDraftForActiveWord();
-    }
-  }
-  return { restoredPersisted, restoredDraft };
+  return speechMeaningsController.restoreSpeechMeaningForSpeechActivation();
 }
 
 function createSpeechMeaningRequest({ key, word, surfaceWord, context, prompt }) {
-  const entry = {
+  return speechMeaningsController.createSpeechMeaningRequest({
     key,
     word,
     surfaceWord,
     context,
     prompt,
-    status: "pending",
-    payload: null,
-    error: null,
-    promise: null,
-  };
-
-  entry.promise = getSprechlyApi().getVocabMeaning({
-    word,
-    surface_word: surfaceWord,
-    context,
-    prompt,
-  })
-    .then((payload) => {
-      entry.status = "fulfilled";
-      entry.payload = payload;
-      return payload;
-    })
-    .catch((error) => {
-      entry.status = "rejected";
-      entry.error = error;
-      throw error;
-    });
-
-  state.vocab.meaningRequests.set(key, entry);
-  return entry;
+  });
 }
 
 function currentSpeechMeaningMatchesRequest(key, vocabRequestId, requestId) {
-  return vocabMeaningActive()
-    && state.vocab.requestId === vocabRequestId
-    && state.vocab.meaning.requestId === requestId
-    && currentSpeechMeaningRequestKey() === key;
+  return speechMeaningsController.currentSpeechMeaningMatchesRequest(key, vocabRequestId, requestId);
 }
 
 function applySpeechMeaningPayload(payload) {
-  const draftMarkdown = normalizePracticeNoteDraftValue(payload?.meaning_markdown);
-  state.vocab.meaning.draftMarkdown = draftMarkdown;
-  state.vocab.meaning.lemma = normalizeVocabLemma(payload?.lemma) || lemmaFromMeaningMarkdown(draftMarkdown);
-  state.vocab.meaning.status = "AI meaning ready to review";
-  state.vocab.meaning.error = false;
-  clearVocabSaveState();
-  saveSpeechMeaningDraftForActiveWord();
+  return speechMeaningsController.applySpeechMeaningPayload(payload);
 }
 
 function syncSpeechMeaningRequestEntry(entry, key, vocabRequestId, requestId) {
-  if (!currentSpeechMeaningMatchesRequest(key, vocabRequestId, requestId)) {
-    return false;
-  }
-
-  if (entry.status === "fulfilled") {
-    state.vocab.meaning.asking = false;
-    state.vocab.meaning.viewMode = currentSessionIsSpeech() ? "edit" : "preview";
-    applySpeechMeaningPayload(entry.payload);
-    return true;
-  }
-
-  if (entry.status === "rejected") {
-    state.vocab.meaning.asking = false;
-    state.vocab.meaning.status = entry.error?.message || "Could not ask AI.";
-    state.vocab.meaning.error = true;
-    return true;
-  }
-
-  state.vocab.meaning.asking = true;
-  state.vocab.meaning.viewMode = "edit";
-  state.vocab.meaning.status = "";
-  state.vocab.meaning.error = false;
-  return true;
+  return speechMeaningsController.syncSpeechMeaningRequestEntry(entry, key, vocabRequestId, requestId);
 }
 
 function watchSpeechMeaningRequest(entry, key) {
-  const vocabRequestId = state.vocab.requestId;
-  const requestId = state.vocab.meaning.requestId + 1;
-  state.vocab.meaning.requestId = requestId;
-
-  const changed = syncSpeechMeaningRequestEntry(entry, key, vocabRequestId, requestId);
-  if (changed) {
-    renderContextPanel();
-  }
-
-  if (entry.status !== "pending") {
-    return;
-  }
-
-  entry.promise
-    .catch(() => null)
-    .finally(() => {
-      if (syncSpeechMeaningRequestEntry(entry, key, vocabRequestId, requestId)) {
-        renderContextPanel();
-      }
-    });
+  return speechMeaningsController.watchSpeechMeaningRequest(entry, key);
 }
 
 function resumeSpeechMeaningRequestForActiveWord() {
-  if (!vocabMeaningActive()) {
-    return false;
-  }
-
-  const prompt = currentSpeechMeaningPrompt();
-  const key = currentSpeechMeaningRequestKey(prompt);
-  const entry = state.vocab.meaningRequests.get(key);
-  if (!entry || entry.status === "rejected") {
-    return false;
-  }
-
-  watchSpeechMeaningRequest(entry, key);
-  return true;
+  return speechMeaningsController.resumeSpeechMeaningRequestForActiveWord();
 }
 
 function syncSpeechMeaningInputDependentUi() {
-  const root = currentSessionIsSpeech()
-    ? (speechControlPanel instanceof HTMLElement ? speechControlPanel : transcriptPanel)
-    : transcriptPanel;
-  const actionRoot = currentSessionIsSpeech() ? root : contextHeaderActions;
-  const preview = root.querySelector("[data-role='speech-meaning-preview']");
-  if (preview instanceof HTMLElement) {
-    renderMarkdownPreview(preview, state.vocab.meaning.draftMarkdown, {
-      emptyMessage: "Meaning preview will appear here.",
-    });
-  }
-
-  const draft = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
-  const hasSavableChange = speechMeaningHasSavableChange();
-  const meaningSaveButton = actionRoot.querySelector("[data-action='save-speech-meaning']");
-  if (meaningSaveButton instanceof HTMLButtonElement) {
-    meaningSaveButton.disabled = vocabBackendBlocked()
-      || state.vocab.meaning.asking
-      || state.vocab.meaning.saving
-      || state.vocab.savingCard
-      || !hasSavableChange;
-    meaningSaveButton.textContent = state.vocab.meaning.saving ? "Saving..." : "Save meaning";
-  }
-
-  const saveButton = actionRoot.querySelector("[data-action='save-vocab']");
-  if (saveButton instanceof HTMLButtonElement) {
-    saveButton.disabled = vocabBackendBlocked()
-      || state.vocab.meaning.asking
-      || state.vocab.meaning.saving
-      || state.vocab.savingCard
-      || state.vocab.saveState === "saved"
-      || !draft;
-  }
-
-  const statusRoot = currentSessionIsSpeech()
-    ? root
-    : contextHeaderActions;
-  const status = statusRoot.querySelector("[data-role='speech-meaning-status']");
-  if (status instanceof HTMLElement) {
-    status.textContent = "";
-    status.classList.add("is-empty");
-    status.classList.remove("is-error", "vocab-status-error");
-    status.setAttribute("aria-hidden", "true");
-  }
+  speechMeaningsController.syncSpeechMeaningInputDependentUi();
 }
 
 function createSpeechMeaningTransportDivider() {
-  const divider = document.createElement("span");
-  divider.className = "speech-meaning-control-divider";
-  divider.dataset.speechMeaningControl = "true";
-  divider.setAttribute("aria-hidden", "true");
-  return divider;
+  return speechMeaningsController.createSpeechMeaningTransportDivider();
 }
 
 function createSpeechMeaningTransportButton({ action, label, title, disabled, icon, loading = false }) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "transport-button speech-meaning-icon-button";
-  button.dataset.action = action;
-  button.dataset.speechMeaningControl = "true";
-  button.disabled = disabled;
-  button.setAttribute("aria-label", label);
-  button.title = title || label;
-  button.innerHTML = loading
-    ? `<span class="vocab-loading-spinner" aria-hidden="true"></span>`
-    : icon;
-  return button;
+  return speechMeaningsController.createSpeechMeaningTransportButton({
+    action,
+    label,
+    title,
+    disabled,
+    icon,
+    loading,
+  });
 }
 
 function renderSpeechMeaningTransportControls() {
-  if (!(speechControlActions instanceof HTMLElement)) {
-    return;
-  }
-
-  speechControlActions.querySelectorAll("[data-speech-meaning-control='true']").forEach((element) => {
-    element.remove();
-  });
-
-  if (!speechMeaningActive()) {
-    return;
-  }
-
-  const meaningState = state.vocab.meaning;
-  const insertBeforeNode = endSpeechButton instanceof HTMLElement && speechControlActions.contains(endSpeechButton)
-    ? endSpeechButton
-    : null;
-  const fragment = document.createDocumentFragment();
-
-  const copyButton = createSpeechMeaningTransportButton({
-    action: "copy-speech-meaning-prompt",
-    label: "Copy meaning prompt",
-    disabled: meaningState.asking
-      || meaningState.saving
-      || state.vocab.savingCard
-      || !currentSpeechMeaningPrompt(),
-    icon: `
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <rect x="8" y="7" width="10" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"></rect>
-        <path d="M6 15.5H5.8A1.8 1.8 0 0 1 4 13.7V5.8A1.8 1.8 0 0 1 5.8 4h7.9A1.8 1.8 0 0 1 15.5 5.8V6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
-      </svg>
-    `,
-  });
-  copyButton.addEventListener("click", () => {
-    void copySpeechMeaningPrompt();
-  });
-
-  const askButton = createSpeechMeaningTransportButton({
-    action: "ask-speech-meaning",
-    label: meaningState.asking ? "Asking AI" : "Ask AI",
-    title: meaningState.asking ? SPEECH_MEANING_LOADING_MESSAGE : "Ask AI",
-    disabled: vocabBackendBlocked() || meaningState.asking || meaningState.saving || state.vocab.savingCard,
-    loading: meaningState.asking,
-    icon: `
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 3.8 13.6 8l4.2 1.6-4.2 1.6L12 15.4l-1.6-4.2-4.2-1.6L10.4 8 12 3.8z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"></path>
-        <path d="m17.8 14.2.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8z" fill="currentColor"></path>
-      </svg>
-    `,
-  });
-  askButton.addEventListener("click", () => {
-    void askSpeechMeaningAi();
-  });
-
-  fragment.append(
-    createSpeechMeaningTransportDivider(),
-    copyButton,
-    askButton,
-    createSpeechMeaningTransportDivider(),
-  );
-  speechControlActions.insertBefore(fragment, insertBeforeNode);
+  speechMeaningsController.renderSpeechMeaningTransportControls();
 }
 
 function renderSpeechMeaningPanel() {
-  if (!(speechControlPanel instanceof HTMLElement)) {
-    return;
-  }
-
-  speechControlPanel.querySelector(".speech-meaning-sidebar")?.remove();
-  if (!speechMeaningActive()) {
-    return;
-  }
-
-  const meaningState = state.vocab.meaning;
-  const backendBlocked = vocabBackendBlocked();
-  const selectedWord = state.vocab.surfaceWord || state.vocab.word;
-  const draft = normalizePracticeLineNote(meaningState.draftMarkdown);
-  const draftDirty = speechMeaningDraftDirty();
-  const savedMeaning = currentSpeechMeaningSavedMarkdown();
-  const previewMode = meaningState.viewMode === "preview" && !meaningState.asking;
-
-  const body = document.createElement("div");
-  body.className = "notes-panel speech-meaning-content speech-meaning-sidebar";
-
-  const contextSection = createVocabSection("");
-  const contextCard = document.createElement("div");
-  contextCard.className = "vocab-ask-context speech-meaning-context";
-
-  const savedFlashcard = state.vocab.saveState === "saved";
-  const saveButton = document.createElement("button");
-  saveButton.type = "button";
-  saveButton.className = "transport-button speech-meaning-icon-button speech-meaning-card-save-button";
-  saveButton.classList.toggle("is-saved", savedFlashcard);
-  saveButton.dataset.action = "save-vocab";
-  saveButton.disabled = backendBlocked
-    || meaningState.asking
-    || meaningState.saving
-    || state.vocab.savingCard
-    || savedFlashcard
-    || !draft;
-  saveButton.setAttribute("aria-label", savedFlashcard ? "Saved as Flashcard" : "Save as Flashcard");
-  saveButton.title = state.vocab.savingCard
-    ? "Saving flashcard"
-    : (savedFlashcard ? "Saved as flashcard" : "Save as Flashcard");
-  saveButton.innerHTML = state.vocab.savingCard
-    ? `<span class="vocab-loading-spinner" aria-hidden="true"></span>`
-    : saveVocabBookmarkIcon(savedFlashcard);
-  saveButton.addEventListener("click", () => {
-    void saveCurrentVocabCard();
-  });
-
-  const wordLabel = document.createElement("p");
-  wordLabel.className = "field-label vocab-ask-context-label";
-  wordLabel.textContent = "Word";
-
-  const wordValue = document.createElement("p");
-  wordValue.className = "vocab-ask-word";
-  wordValue.textContent = selectedWord;
-
-  const sentenceLabel = document.createElement("p");
-  sentenceLabel.className = "field-label vocab-ask-context-label";
-  sentenceLabel.textContent = "Sentence";
-
-  const sentenceValue = document.createElement("p");
-  sentenceValue.className = "vocab-ask-sentence";
-  sentenceValue.textContent = state.vocab.context;
-
-  contextCard.append(saveButton, wordLabel, wordValue, sentenceLabel, sentenceValue);
-  contextSection.append(contextCard);
-  body.append(contextSection);
-
-  const editorSection = document.createElement("label");
-  editorSection.className = "notes-editor-field speech-meaning-field";
-
-  const textarea = document.createElement("textarea");
-  textarea.className = "notes-textarea speech-meaning-input";
-  textarea.dataset.action = "speech-meaning-input";
-  textarea.rows = 8;
-  textarea.placeholder = "Enter the meaning as a Markdown by copying the prompt or just ask AI.";
-  textarea.value = meaningState.asking ? SPEECH_MEANING_LOADING_MESSAGE : meaningState.draftMarkdown;
-  textarea.disabled = meaningState.asking || meaningState.saving || state.vocab.savingCard;
-  textarea.setAttribute("aria-label", "Meaning markdown");
-  if (meaningState.asking) {
-    textarea.setAttribute("aria-busy", "true");
-  }
-  textarea.addEventListener("input", () => {
-    state.vocab.meaning.draftMarkdown = normalizePracticeNoteDraftValue(textarea.value);
-    state.vocab.meaning.lemma = lemmaFromMeaningMarkdown(state.vocab.meaning.draftMarkdown);
-    state.vocab.meaning.status = "";
-    state.vocab.meaning.error = false;
-    clearVocabSaveState();
-    saveSpeechMeaningDraftForActiveWord();
-    syncSpeechMeaningInputDependentUi();
-  });
-  editorSection.append(textarea);
-
-  if (meaningState.asking) {
-    const loading = document.createElement("p");
-    loading.className = "vocab-status vocab-status-loading speech-meaning-loading";
-
-    const spinner = document.createElement("span");
-    spinner.className = "vocab-loading-spinner";
-    spinner.setAttribute("aria-hidden", "true");
-
-    const text = document.createElement("span");
-    text.textContent = SPEECH_MEANING_LOADING_MESSAGE;
-
-    loading.append(spinner, text);
-    editorSection.append(loading);
-  }
-
-  editorSection.hidden = previewMode;
-  body.append(editorSection);
-
-  if (!meaningState.asking) {
-    const previewSection = document.createElement("section");
-    previewSection.className = "notes-preview-section speech-meaning-preview-section";
-    previewSection.hidden = !previewMode;
-    const preview = document.createElement("div");
-    preview.className = "notes-preview speech-meaning-preview";
-    preview.dataset.role = "speech-meaning-preview";
-    renderMarkdownPreview(preview, meaningState.draftMarkdown, {
-      emptyMessage: "Meaning preview will appear here.",
-    });
-    previewSection.append(preview);
-    body.append(previewSection);
-  }
-
-  const statusMessage = meaningState.status || (backendBlocked ? vocabBackendUnavailableMessage() : "");
-  const status = document.createElement("p");
-  status.className = "notes-status speech-meaning-status";
-  status.dataset.role = "speech-meaning-status";
-  status.textContent = statusMessage;
-  if (meaningState.error || backendBlocked) {
-    status.classList.add("is-error");
-  }
-  body.append(status);
-
-  const controls = document.createElement("div");
-  controls.className = "notes-actions speech-meaning-controls";
-
-  const saveMeaningButton = document.createElement("button");
-  saveMeaningButton.type = "button";
-  saveMeaningButton.className = "primary speech-meaning-library-save-button";
-  saveMeaningButton.dataset.action = "save-speech-meaning";
-  saveMeaningButton.disabled = backendBlocked
-    || meaningState.asking
-    || meaningState.saving
-    || state.vocab.savingCard
-    || !speechMeaningHasSavableChange();
-  saveMeaningButton.textContent = meaningState.saving
-    ? "Saving..."
-    : "Save meaning";
-  saveMeaningButton.addEventListener("click", () => {
-    void saveSpeechMeaningForActiveWord();
-  });
-
-  controls.append(saveMeaningButton);
-  controls.hidden = previewMode;
-  body.append(controls);
-  speechControlPanel.append(body);
+  speechMeaningsController.renderSpeechMeaningPanel();
 }
 
 function renderVocabMeaningContent(container) {
-  const meaningState = state.vocab.meaning;
-  const backendBlocked = vocabBackendBlocked();
-  const draft = normalizePracticeLineNote(meaningState.draftMarkdown);
-  const draftDirty = speechMeaningDraftDirty();
-  const savedMeaning = currentSpeechMeaningSavedMarkdown();
-  const previewMode = meaningState.viewMode === "preview" && !meaningState.asking;
-
-  const body = document.createElement("div");
-  body.className = "notes-panel speech-meaning-content";
-
-  const editorSection = document.createElement("label");
-  editorSection.className = "notes-editor-field speech-meaning-field";
-
-  const textarea = document.createElement("textarea");
-  textarea.className = "notes-textarea speech-meaning-input";
-  textarea.dataset.action = "speech-meaning-input";
-  textarea.rows = 8;
-  textarea.placeholder = "Enter the meaning as Markdown or copy the prompt to use in any AI.";
-  textarea.value = meaningState.asking ? SPEECH_MEANING_LOADING_MESSAGE : meaningState.draftMarkdown;
-  textarea.disabled = meaningState.asking || meaningState.saving || state.vocab.savingCard;
-  textarea.setAttribute("aria-label", "Meaning markdown");
-  if (meaningState.asking) {
-    textarea.setAttribute("aria-busy", "true");
-  }
-  editorSection.append(textarea);
-
-  if (meaningState.asking) {
-    const loading = document.createElement("p");
-    loading.className = "vocab-status vocab-status-loading speech-meaning-loading";
-
-    const spinner = document.createElement("span");
-    spinner.className = "vocab-loading-spinner";
-    spinner.setAttribute("aria-hidden", "true");
-
-    const text = document.createElement("span");
-    text.textContent = SPEECH_MEANING_LOADING_MESSAGE;
-
-    loading.append(spinner, text);
-    editorSection.append(loading);
-  }
-
-  editorSection.hidden = previewMode;
-  body.append(editorSection);
-
-  if (!meaningState.asking) {
-    const previewSection = document.createElement("section");
-    previewSection.className = "notes-preview-section speech-meaning-preview-section";
-    previewSection.hidden = !previewMode;
-
-    const preview = document.createElement("div");
-    preview.className = "notes-preview speech-meaning-preview";
-    preview.dataset.role = "speech-meaning-preview";
-    renderMarkdownPreview(preview, meaningState.draftMarkdown, {
-      emptyMessage: "Meaning preview will appear here.",
-    });
-
-    previewSection.append(preview);
-    body.append(previewSection);
-  }
-
-  textarea.addEventListener("input", () => {
-    state.vocab.meaning.draftMarkdown = normalizePracticeNoteDraftValue(textarea.value);
-    state.vocab.meaning.lemma = lemmaFromMeaningMarkdown(state.vocab.meaning.draftMarkdown);
-    state.vocab.meaning.status = "";
-    state.vocab.meaning.error = false;
-    clearVocabSaveState();
-    saveSpeechMeaningDraftForActiveWord();
-    syncSpeechMeaningInputDependentUi();
-    renderVocabHeaderActions();
-  });
-
-  container.append(body);
+  speechMeaningsController.renderVocabMeaningContent(container);
 }
 
 function renderVocabHeaderActions() {
-  contextHeaderActions.innerHTML = "";
-  contextHeaderActions.hidden = false;
-  const backendBlocked = vocabBackendBlocked();
-  const previewMode = state.vocab.meaning.viewMode === "preview" && !state.vocab.meaning.asking;
-
-  const closeButton = document.createElement("button");
-  closeButton.type = "button";
-  closeButton.className = "vocab-close-button";
-  closeButton.dataset.action = "close-vocab";
-  closeButton.textContent = "Back to context";
-
-  let meaningViewToggle = null;
-  meaningViewToggle = document.createElement("div");
-  meaningViewToggle.className = "notes-mode-toggle";
-  meaningViewToggle.setAttribute("role", "tablist");
-  meaningViewToggle.setAttribute("aria-label", "Meaning view");
-
-  const editButton = document.createElement("button");
-  editButton.type = "button";
-  editButton.textContent = "Edit";
-  editButton.classList.toggle("active", !previewMode);
-  editButton.setAttribute("role", "tab");
-  editButton.setAttribute("aria-selected", previewMode ? "false" : "true");
-  editButton.disabled = state.vocab.meaning.asking
-    || state.vocab.meaning.saving
-    || state.vocab.savingCard;
-  editButton.addEventListener("click", () => {
-    setSpeechMeaningViewMode("edit");
-  });
-
-  const previewButton = document.createElement("button");
-  previewButton.type = "button";
-  previewButton.textContent = "Preview";
-  previewButton.classList.toggle("active", previewMode);
-  previewButton.setAttribute("role", "tab");
-  previewButton.setAttribute("aria-selected", previewMode ? "true" : "false");
-  previewButton.disabled = state.vocab.meaning.asking
-    || state.vocab.meaning.saving
-    || state.vocab.savingCard;
-  previewButton.addEventListener("click", () => {
-    setSpeechMeaningViewMode("preview");
-  });
-
-  meaningViewToggle.append(editButton, previewButton);
-
-  let meaningStatus = null;
-  const statusMessage = state.vocab.meaning.status
-    || (backendBlocked ? vocabBackendUnavailableMessage() : "")
-    || (speechMeaningHasSavableChange() ? "Unsaved changes" : "");
-  meaningStatus = document.createElement("span");
-  meaningStatus.className = "vocab-meaning-status";
-  meaningStatus.dataset.role = "speech-meaning-status";
-  if (statusMessage) {
-    meaningStatus.textContent = statusMessage;
-    if (state.vocab.meaning.error || backendBlocked) {
-      meaningStatus.classList.add("is-error");
-    }
-  } else {
-    meaningStatus.classList.add("is-empty");
-    meaningStatus.setAttribute("aria-hidden", "true");
-  }
-
-  let copyButton = null;
-  copyButton = document.createElement("button");
-  copyButton.type = "button";
-  copyButton.className = "transport-button speech-meaning-icon-button vocab-header-icon-button";
-  copyButton.disabled = state.vocab.meaning.asking
-    || state.vocab.meaning.saving
-    || state.vocab.savingCard
-    || !currentSpeechMeaningPrompt();
-  copyButton.setAttribute("aria-label", "Copy meaning prompt");
-  copyButton.title = "Copy meaning prompt";
-  copyButton.innerHTML = `
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="8" y="7" width="10" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"></rect>
-      <path d="M6 15.5H5.8A1.8 1.8 0 0 1 4 13.7V5.8A1.8 1.8 0 0 1 5.8 4h7.9A1.8 1.8 0 0 1 15.5 5.8V6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
-    </svg>
-  `;
-  copyButton.addEventListener("click", () => {
-    void copySpeechMeaningPrompt();
-  });
-
-  const askButton = createSpeechMeaningTransportButton({
-    action: "ask-speech-meaning",
-    label: state.vocab.meaning.asking ? "Asking AI" : "Ask AI",
-    title: state.vocab.meaning.asking ? SPEECH_MEANING_LOADING_MESSAGE : "Ask AI",
-    disabled: backendBlocked
-      || state.vocab.meaning.asking
-      || state.vocab.meaning.saving
-      || state.vocab.savingCard,
-    loading: state.vocab.meaning.asking,
-    icon: `
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 3.8 13.6 8l4.2 1.6-4.2 1.6L12 15.4l-1.6-4.2-4.2-1.6L10.4 8 12 3.8z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"></path>
-        <path d="m17.8 14.2.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8z" fill="currentColor"></path>
-      </svg>
-    `,
-  });
-  askButton.classList.add("vocab-header-icon-button");
-  askButton.addEventListener("click", () => {
-    void askSpeechMeaningAi();
-  });
-
-  const saveButton = document.createElement("button");
-  saveButton.type = "button";
-  saveButton.className = "transport-button speech-meaning-icon-button vocab-header-icon-button";
-  saveButton.dataset.action = "save-vocab";
-  const savedFlashcard = state.vocab.saveState === "saved";
-  saveButton.classList.toggle("is-saved", savedFlashcard);
-  saveButton.disabled = backendBlocked
-    || state.vocab.savingCard
-    || state.vocab.meaning.asking
-    || state.vocab.meaning.saving
-    || savedFlashcard;
-  saveButton.setAttribute("aria-label", savedFlashcard ? "Saved as Flashcard" : "Save as Flashcard");
-  saveButton.title = state.vocab.savingCard
-    ? "Saving flashcard"
-    : (savedFlashcard ? "Saved as flashcard" : "Save as Flashcard");
-  saveButton.innerHTML = state.vocab.savingCard
-    ? `<span class="vocab-loading-spinner" aria-hidden="true"></span>`
-    : saveVocabBookmarkIcon(savedFlashcard);
-
-  const utility = document.createElement("div");
-  utility.className = "vocab-header-utility";
-  if (copyButton instanceof HTMLButtonElement) {
-    utility.append(copyButton);
-  }
-  utility.append(askButton);
-  utility.append(saveButton, closeButton);
-
-  const status = document.createElement("span");
-  status.className = "vocab-save-status";
-  if (state.vocab.saveMessage) {
-    status.textContent = state.vocab.saveMessage;
-    if (state.vocab.saveState === "error") {
-      status.classList.add("is-error");
-    }
-  } else {
-    status.classList.add("is-empty");
-    status.setAttribute("aria-hidden", "true");
-  }
-
-  const controls = document.createElement("div");
-  controls.className = "vocab-header-tabs";
-
-  const meaningSaveButton = document.createElement("button");
-  meaningSaveButton.type = "button";
-  meaningSaveButton.className = "vocab-save-button vocab-meaning-save-button";
-  meaningSaveButton.dataset.action = "save-speech-meaning";
-  meaningSaveButton.disabled = backendBlocked
-    || state.vocab.meaning.asking
-    || state.vocab.meaning.saving
-    || state.vocab.savingCard
-    || !speechMeaningHasSavableChange();
-  meaningSaveButton.textContent = state.vocab.meaning.saving
-    ? "Saving..."
-    : "Save meaning";
-  meaningSaveButton.addEventListener("click", () => {
-    void saveSpeechMeaningForActiveWord();
-  });
-
-  controls.append(meaningSaveButton, status);
-  contextHeaderActions.append(meaningViewToggle, meaningStatus, controls, utility);
+  speechMeaningsController.renderVocabHeaderActions();
 }
 
 function renderVocabPanel() {
-  if (currentSessionIsSpeech()) {
-    renderSpeechMeaningPanel();
-    return;
-  }
-
-  transcriptList.innerHTML = "";
-  renderVocabHeaderActions();
-
-  const body = document.createElement("div");
-  body.className = "vocab-content vocab-content-meaning";
-  renderVocabMeaningContent(body);
-
-  transcriptList.append(body);
+  speechMeaningsController.renderVocabPanel();
 }
 
 function renderContextPanel() {
@@ -5386,85 +4375,19 @@ function renderContextPanel() {
 }
 
 function resetVocabState() {
-  state.vocab.requestId += 1;
-  state.vocab.mode = "transcript";
-  state.vocab.word = "";
-  state.vocab.surfaceWord = "";
-  state.vocab.tokenIndex = "";
-  state.vocab.context = "";
-  state.vocab.savingCard = false;
-  clearVocabSaveState();
-  state.vocab.meaning = emptyVocabMeaningState();
-  syncSelectedSentenceWord();
+  speechMeaningsController.resetVocabState();
 }
 
 function clearActiveVocabHelp() {
-  if (state.vocab.mode !== "vocab") {
-    return;
-  }
-
-  resetVocabState();
-  renderContextPanel();
+  speechMeaningsController.clearActiveVocabHelp();
 }
 
 async function activateVocabWord(surfaceWord, tokenIndex, word, context) {
-  if (
-    state.vocab.mode === "vocab"
-    && state.vocab.word === word
-    && state.vocab.context === context
-    && state.vocab.tokenIndex === tokenIndex
-  ) {
-    syncActiveVocabSaveState();
-    renderContextPanel();
-    return;
-  }
-
-  state.vocab.requestId += 1;
-  state.vocab.mode = "vocab";
-  state.vocab.word = word;
-  state.vocab.surfaceWord = surfaceWord;
-  state.vocab.tokenIndex = tokenIndex;
-  state.vocab.context = context;
-  state.vocab.savingCard = false;
-  clearVocabSaveState();
-  state.vocab.meaning = emptyVocabMeaningState();
-  syncSelectedSentenceWord();
-  const restoredDraft = restoreSpeechMeaningDraftForActiveWord();
-  const restoredPersisted = !restoredDraft && restorePersistedSpeechMeaningForActiveWord();
-  syncActiveVocabSaveState();
-  if (restoredDraft || restoredPersisted || !resumeSpeechMeaningRequestForActiveWord()) {
-    renderContextPanel();
-  }
+  return speechMeaningsController.activateVocabWord(surfaceWord, tokenIndex, word, context);
 }
 
 function activateSpeechMeaningWord(surfaceWord, tokenIndex, word, context) {
-  if (
-    state.vocab.mode === "vocab"
-    && state.vocab.word === word
-    && state.vocab.context === context
-    && state.vocab.tokenIndex === tokenIndex
-  ) {
-    restoreSpeechMeaningForSpeechActivation();
-    syncActiveVocabSaveState();
-    renderContextPanel();
-    return;
-  }
-
-  state.vocab.requestId += 1;
-  state.vocab.mode = "vocab";
-  state.vocab.word = word;
-  state.vocab.surfaceWord = surfaceWord;
-  state.vocab.tokenIndex = tokenIndex;
-  state.vocab.context = context;
-  state.vocab.savingCard = false;
-  clearVocabSaveState();
-  state.vocab.meaning = emptyVocabMeaningState();
-  syncSelectedSentenceWord();
-  const { restoredPersisted, restoredDraft } = restoreSpeechMeaningForSpeechActivation();
-  syncActiveVocabSaveState();
-  if (restoredDraft || restoredPersisted || !resumeSpeechMeaningRequestForActiveWord()) {
-    renderContextPanel();
-  }
+  return speechMeaningsController.activateSpeechMeaningWord(surfaceWord, tokenIndex, word, context);
 }
 
 async function pausePlaybackForVocabLookup() {
@@ -7239,14 +6162,7 @@ transcriptPanel.addEventListener("input", (event) => {
     return;
   }
 
-  if (target.dataset.action === "speech-meaning-input") {
-    state.vocab.meaning.draftMarkdown = normalizePracticeNoteDraftValue(target.value);
-    state.vocab.meaning.lemma = lemmaFromMeaningMarkdown(state.vocab.meaning.draftMarkdown);
-    state.vocab.meaning.status = "";
-    state.vocab.meaning.error = false;
-    clearVocabSaveState();
-    saveSpeechMeaningDraftForActiveWord();
-    syncSpeechMeaningInputDependentUi();
+  if (speechMeaningsController.handleMeaningInput(target)) {
     return;
   }
 });
