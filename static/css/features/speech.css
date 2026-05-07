@@ -1,0 +1,126 @@
+.speech-meaning-content {
+  gap: 14px;
+}
+
+.speech-meaning-context {
+  position: relative;
+  padding-right: 48px;
+}
+
+.speech-meaning-card-save-button {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+}
+
+.speech-meaning-card-save-button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.speech-meaning-card-save-button.is-saved:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.speech-meaning-sidebar {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  overflow: auto;
+}
+
+.speech-meaning-nav {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.speech-meaning-field {
+  display: flex;
+  flex-direction: column;
+}
+
+.speech-meaning-input {
+  min-height: 190px;
+  width: 100%;
+  margin-inline: 0;
+}
+
+.speech-meaning-input:focus,
+.speech-meaning-input:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 58%, transparent);
+}
+
+.speech-meaning-input:disabled {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.speech-meaning-loading {
+  margin: 0;
+}
+
+.speech-meaning-status:empty {
+  display: none;
+}
+
+.speech-meaning-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+.speech-meaning-sidebar .speech-meaning-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-self: stretch;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.speech-meaning-sidebar .speech-meaning-controls button {
+  width: 100%;
+}
+
+.speech-meaning-icon-button {
+  width: 42px;
+  height: 42px;
+}
+
+.speech-meaning-icon-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.speech-meaning-icon-button .vocab-loading-spinner {
+  width: 18px;
+  height: 18px;
+  flex-basis: 18px;
+}
+
+.speech-meaning-save-button {
+  width: min(100%, 220px) !important;
+  min-width: 0;
+}
+
+.speech-meaning-library-save-button {
+  width: min(100%, 180px) !important;
+  min-width: 0;
+}
+
+.speech-meaning-sidebar .speech-meaning-save-button,
+.speech-meaning-sidebar .speech-meaning-library-save-button {
+  width: 100% !important;
+}
