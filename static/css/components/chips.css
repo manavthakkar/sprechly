@@ -49,3 +49,10 @@
   font-size: 1rem;
   line-height: 1;
 }
+
+@media (max-width: 720px) {
+  .chip-input-grid,
+  .chip-input-row {
+    grid-template-columns: 1fr;
+  }
+}

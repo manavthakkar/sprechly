@@ -594,6 +594,10 @@
     align-items: stretch;
   }
 
+  .practice-status-row {
+    align-items: stretch;
+  }
+
   .status-meta {
     justify-content: flex-end;
   }

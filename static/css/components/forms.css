@@ -159,3 +159,23 @@ button.button-loading::before {
   gap: 12px;
   align-items: center;
 }
+
+@media (max-width: 720px) {
+  .input-grid,
+  .inline-action {
+    grid-template-columns: 1fr;
+  }
+
+  .status-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .controls {
+    flex-direction: column;
+  }
+
+  button {
+    width: 100%;
+  }
+}

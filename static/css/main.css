@@ -5,9 +5,10 @@
 @import url("./components/forms.css");
 @import url("./components/chips.css");
 @import url("./components/dialogs.css");
+@import url("./components/notes.css");
+@import url("./components/controls.css");
 @import url("./features/library.css");
 @import url("./features/practice.css");
 @import url("./features/vocab.css");
 @import url("./features/stats.css");
 @import url("./features/speech.css");
-@import url("../../styles.css");
