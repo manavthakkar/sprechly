@@ -7,4 +7,6 @@
 @import url("./components/dialogs.css");
 @import url("./features/library.css");
 @import url("./features/practice.css");
+@import url("./features/vocab.css");
+@import url("./features/stats.css");
 @import url("../../styles.css");
