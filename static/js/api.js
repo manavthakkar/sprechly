@@ -118,30 +118,3 @@ export function submitVocabReview(payload) {
 export function vocabExportUrl() {
   return "/api/vocab/export";
 }
-
-export function installApiBridge(target = window) {
-  target.sprechlyApi = {
-    createLibraryFromText,
-    createLibrarySpeechText,
-    deleteLibraryItem,
-    fetchJson,
-    getStatsSummary,
-    getSystemStatus,
-    getVocabDeck,
-    getVocabMeaning,
-    getVocabReview,
-    getVoicePreviews,
-    importLibraryAnnotations,
-    listLibraryItems,
-    loadLibraryItem,
-    logStats,
-    markLibraryItemPracticed,
-    previewLibraryLines,
-    saveLibrarySpeechMeaning,
-    saveVocabCard,
-    submitVocabReview,
-    updateLibraryItem,
-    updateLibraryLineNote,
-    vocabExportUrl,
-  };
-}

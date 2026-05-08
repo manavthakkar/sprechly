@@ -55,9 +55,10 @@ package. Route handlers live in `sprechly/routes/`, while domain modules such as
 `library.py`, `vocab.py`, `stats.py`, `grammar.py`, `tts.py`, and `openai_client.py`
 hold the reusable application logic.
 
-The browser entrypoint is `static/js/main.js`. Feature code is split under
-`static/js/library/`, `static/js/practice/`, `static/js/speech/`, `static/js/vocab/`,
-and `static/js/stats/`, with shared helpers in files such as `api.js`, `dom.js`,
+The browser entrypoint is `static/js/main.js`, which imports the app module at
+`static/js/app.js`. Feature code is split under `static/js/library/`,
+`static/js/practice/`, `static/js/speech/`, `static/js/vocab/`, and
+`static/js/stats/`, with shared helpers in files such as `api.js`, `dom.js`,
 `state.js`, `preferences.js`, and `markdown.js`.
 
 CSS is loaded through `static/css/main.css`. Shared styles live in

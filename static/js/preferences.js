@@ -51,16 +51,3 @@ export function loadPersistedGrammarHintSettings(state) {
   state.showGrammarHintsMain = storedBooleanPreference(GRAMMAR_HINTS_MAIN_STORAGE_KEY, true);
   state.showGrammarHintsTranscript = storedBooleanPreference(GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY, true);
 }
-
-export function installPreferencesBridge(target = window) {
-  target.sprechlyPreferences = {
-    DEFAULT_THEME,
-    GRAMMAR_HINTS_MAIN_STORAGE_KEY,
-    GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY,
-    loadPersistedGrammarHintSettings,
-    normalizeTheme,
-    persistBooleanPreference,
-    persistThemePreference,
-    storedThemePreference,
-  };
-}

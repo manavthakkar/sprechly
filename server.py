@@ -171,10 +171,6 @@ def validated_saved_delete_slug(slug):
 LIBRARY_FORMAT_LABELS = library_service.LIBRARY_FORMAT_LABELS
 
 
-def library_tag_key(tag):
-    return library_service.library_tag_key(tag)
-
-
 def normalize_library_tags(value):
     return library_service.normalize_library_tags(value)
 
@@ -213,14 +209,6 @@ def coerce_non_negative_int_default(value, default=0):
 
 def coerce_bool_default(value, default=False):
     return library_service.coerce_bool_default(value, default=default)
-
-
-def legacy_library_tag(format_label="", format_key="", legacy_type=""):
-    return library_service.legacy_library_tag(
-        format_label=format_label,
-        format_key=format_key,
-        legacy_type=legacy_type,
-    )
 
 
 def merge_library_tags(tags=None, topics=None, format_label="", format_key="", legacy_type=""):

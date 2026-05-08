@@ -851,9 +851,3 @@ export function createSpeechPlaybackController({
     resetSpeechWordPlayback,
   };
 }
-
-export function installSpeechPlaybackBridge(target = window) {
-  target.sprechlySpeechPlayback = {
-    createSpeechPlaybackController,
-  };
-}

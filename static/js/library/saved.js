@@ -1480,9 +1480,3 @@ export function createSavedLibraryController({
     updateSavedLibraryItemMeta,
   };
 }
-
-export function installSavedLibraryBridge(target = window) {
-  target.sprechlySavedLibrary = {
-    createSavedLibraryController,
-  };
-}

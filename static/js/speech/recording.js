@@ -688,9 +688,3 @@ export function createSpeechRecordingController({
     toggleSpeechRecordingPreviewMinimized,
   };
 }
-
-export function installSpeechRecordingBridge(target = window) {
-  target.sprechlySpeechRecording = {
-    createSpeechRecordingController,
-  };
-}

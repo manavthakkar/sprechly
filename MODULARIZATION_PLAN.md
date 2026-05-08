@@ -4,17 +4,17 @@ This document is the handoff file for multi-session modularization work. Every s
 
 ## Current Status
 
-- Overall status: Phase 7 cleanup in progress. Phase 6 CSS modularization extraction is complete and visual/manual smoke was user-approved; CSS entrypoint, theme tokens, base/reset rules, app-level layout chrome/hero typography, shared components, Library, Practice, Speech, Vocab, and Stats styles are extracted under `static/css/`. The old root `styles.css` file has been removed from the CSS import chain and deleted. The Markdown preview renderer is now extracted into `static/js/markdown.js`. Unused pure backend wrapper re-exports for vocab/TTS helpers have been removed from `server.py`, the dead duplicate server-side vocab review scheduler and stale server-level vocab constants have been removed, the unused local `fetchJson()` compatibility stub has been removed from `app.js`, and unused helper properties have been trimmed from frontend module bridge objects.
+- Overall status: Phase 7 cleanup complete and ready for review. Phase 6 CSS modularization extraction is complete and visual/manual smoke was user-approved; CSS entrypoint, theme tokens, base/reset rules, app-level layout chrome/hero typography, shared components, Library, Practice, Speech, Vocab, and Stats styles are extracted under `static/css/`. The old root `styles.css` file has been removed from the CSS import chain and deleted. The root legacy `app.js` file has been replaced by the module entrypoint pair `static/js/main.js` and `static/js/app.js`, frontend `window.sprechly*` bridge globals and bridge installers have been removed, and the app module imports extracted frontend modules directly. Unused pure backend wrapper re-exports for vocab/TTS/library-tag helpers have been removed from `server.py`; remaining server-level names are active route/runtime/test patch points rather than dead compatibility code.
 - Last updated: 2026-05-08.
-- Current phase: Phase 7 - Cleanup.
+- Current phase: Phase 7 - Cleanup complete.
 - Active branch/worktree note: the repo had an unrelated untracked `.codex` entry when this plan was created. Do not remove or rewrite user changes.
-- Last completed step: trimmed unused frontend module bridge properties while leaving named module exports and active controller bridges intact.
-- Current session intended step: complete; next work should stay small unless a code review checkpoint clears broader `app.js`/bridge cleanup.
-- Next recommended step: code review before removing broader compatibility layers, because the remaining cleanup is intertwined with `app.js` orchestration, injected API bridge usage, and `server.py` test/route patch points.
+- Last completed step: moved the final frontend app orchestration into `static/js/app.js`, simplified `static/js/main.js` to import it directly, removed frontend bridge installers/globals, and kept active `server.py` route/test patch points only.
+- Current session intended step: none; Phase 7 is complete and awaiting review/commit.
+- Next recommended step: code review, then commit and push if accepted.
 - Required baseline test command: `python3 -m unittest discover -s tests`.
-- Last known focused test result: `node --check app.js`, Node ES module syntax checks for touched frontend modules, and `git diff --check` passed on 2026-05-08 after frontend bridge surface cleanup.
-- Last known full test result: `python3 -m unittest discover -s tests` passed on 2026-05-08 after frontend bridge surface cleanup; 104 tests ran in 0.142s.
-- Last server startup smoke result: `env PORT=8025 python3 server.py` started successfully on 2026-05-08 after frontend bridge surface cleanup; headless Chrome loaded `/`, fetched all CSS/JS modules plus `app.js`, and startup APIs returned 200 for status, voice previews, library list, vocab deck/review, and stats summary. The only non-OK request was the existing `/favicon.ico` 404. The temporary server process was stopped after the smoke.
+- Last known focused test result: Node ES module syntax checks for all `static/js/**/*.js`, `python3 -m py_compile server.py`, and `git diff --check` passed on 2026-05-08 after the final Phase 7 documentation update.
+- Last known full test result: `python3 -m unittest discover -s tests` passed on 2026-05-08 after the final Phase 7 documentation update; 104 tests ran in 0.120s.
+- Last server startup smoke result: `env PORT=8025 python3 server.py` started successfully on 2026-05-08 after Phase 7 completion; headless Chrome loaded `/`, fetched `static/js/main.js`, `static/js/app.js`, all imported JS modules, and all CSS modules, and startup APIs returned 200 for status, voice previews, library list, vocab deck/review, and stats summary. The only non-OK request was the existing `/favicon.ico` 404. The temporary server process was stopped after the smoke.
 
 ## Session Protocol
 
@@ -40,17 +40,17 @@ Rules for every migration step:
 
 ## Current Architecture Snapshot
 
-The app is now partially modularized, with a few compatibility layers still in place:
+The app is now modularized with the migration compatibility bridges removed:
 
 - `index.html`: static app shell, DOM IDs, dialogs, tab panels, a theme bootstrap script, `static/css/main.css`, and a module entrypoint: `<script type="module" src="./static/js/main.js"></script>`.
-- `static/js/main.js`: installs frontend module bridges and then loads the remaining legacy `app.js` script.
-- `app.js`: still owns the final startup/orchestration layer and compatibility wrappers around extracted frontend modules. Removing or shrinking this file is the main remaining frontend cleanup.
+- `static/js/main.js`: minimal module entrypoint that imports `static/js/app.js`.
+- `static/js/app.js`: final startup/orchestration module. It imports extracted frontend modules directly and binds cross-feature workflow events.
 - `static/js/**`: extracted API, DOM, state, navigation, markdown, library, practice, speech, vocab, stats, and audio modules.
 - `static/css/**`: extracted CSS entrypoint, tokens, base/layout styles, shared components, and feature styles. The old root `styles.css` file has been deleted.
 - `sprechly/**`: extracted backend config, HTTP handler, route modules, OpenAI/TTS helpers, text processing, grammar, library, stats, and vocab services.
-- `server.py`: executable entrypoint and runtime facade for routes/tests; still owns higher-level workflow orchestration and compatibility wrappers where routes or tests patch server-level state.
+- `server.py`: executable entrypoint and runtime facade for routes/tests; it retains active workflow functions and patch points used by route modules and integration tests.
 
-Existing tests are Python unit tests. Most module behavior is tested directly through `sprechly`, but some route, wrapper, and integration tests still import `server` for runtime wiring and patch points.
+Existing tests are Python unit tests. Most module behavior is tested directly through `sprechly`, and route, wrapper, and integration tests import `server` for runtime wiring and patch points.
 
 ## Target Architecture
 
@@ -103,6 +103,7 @@ Proposed module layout:
 static/
   js/
     main.js
+    app.js
     dom.js
     state.js
     api.js
@@ -141,7 +142,8 @@ static/
 
 Frontend module responsibilities:
 
-- `main.js`: startup only; imports modules and binds global event listeners.
+- `main.js`: minimal module entrypoint.
+- `app.js`: startup/orchestration only; imports modules directly and binds cross-feature event listeners.
 - `dom.js`: all DOM queries and null-tolerant element grouping.
 - `state.js`: shared state object and narrow state helpers.
 - `api.js`: `fetchJson`, endpoint wrappers, error normalization.
@@ -153,13 +155,11 @@ Frontend module responsibilities:
 - `vocab/*`: deck summary, browse/search/filter, review queue, export.
 - `stats/*`: stats load, period navigation, charts and heatmap rendering.
 
-Frontend migration must switch `index.html` from the current classic script to `type="module"` only when the first module bootstrap is ready:
+Frontend migration switched `index.html` from the old classic script to the module entrypoint:
 
 ```html
 <script type="module" src="./static/js/main.js"></script>
 ```
-
-Until that switch, keep `app.js` as the single production entry point.
 
 ### CSS Target
 
@@ -325,7 +325,7 @@ Recommended order:
 - [x] Create `static/js/dom.js` for DOM query exports.
 - [x] Create `static/js/state.js` for the shared state object.
 - [x] Switch `index.html` to load `static/js/main.js` with `type="module"` only after the bootstrap works.
-- [x] Keep old `app.js` available until the module entry fully replaces it.
+- [x] Remove the old root `app.js` after the module entry fully replaces it.
 
 Safety notes:
 
@@ -400,11 +400,11 @@ Exit criteria:
 
 Goal: remove temporary compatibility layers after all imports and tests use the new modules.
 
-- [ ] Remove backend re-exports from `server.py` that are no longer needed.
-- [ ] Remove unused frontend globals and compatibility stubs.
+- [x] Remove backend re-exports from `server.py` that are no longer needed. Active route/runtime/test patch points remain.
+- [x] Remove unused frontend globals and compatibility stubs.
 - [x] Remove dead CSS selectors only after confirming matching markup is gone.
 - [x] Update `README.md` with the final project structure and run/test commands.
-- [x] Keep this file as historical migration documentation or replace it with a shorter architecture note. Decision: keep this file as historical migration documentation until the remaining compatibility-layer cleanup is reviewed and completed.
+- [x] Keep this file as historical migration documentation or replace it with a shorter architecture note. Decision: keep this file as historical migration documentation after Phase 7 completion.
 
 Exit criteria:
 
@@ -696,3 +696,5 @@ Use this pattern for CSS:
 - 2026-05-08: Removed the now-unused local `fetchJson()` compatibility stub from `app.js`; all active callers use `getSprechlyApi()` or injected API objects, and the `window.sprechlyApi` bridge remains intact. Ran `node --check app.js`; passed. Ran `python3 -m py_compile server.py`; passed. Ran `python3 -m unittest discover -s tests`; 104 tests passed in 0.089s. Ran `git diff --check`; passed. Post-cleanup `env PORT=8025 python3 server.py` smoke passed with headless Chrome loading `/`, fetching all CSS/JS modules including `static/js/markdown.js` plus `app.js`, and startup APIs returning 200 for status, voice previews, library list, vocab deck/review, and stats summary. The only non-OK request was the existing `/favicon.ico` 404. The temporary server process was stopped after the smoke.
 - 2026-05-08: Removed the dead duplicate server-side vocab review scheduler and stale server-level vocab constants from `server.py`; active review submission now relies solely on `sprechly.vocab.submit_vocab_review()` and the existing route patch points remain in place. Removed the now-unused `re` import. Ran `python3 -m py_compile server.py`; passed. Ran `python3 -m unittest discover -s tests`; 104 tests passed in 0.133s. Ran `git diff --check`; passed. Post-cleanup `env PORT=8025 python3 server.py` smoke passed for `/api/status`, `/api/voice-previews`, `/api/vocab/deck`, and `/api/vocab/review?limit=2`; the temporary server process was stopped after the smoke.
 - 2026-05-08: Trimmed unused helper properties from frontend module bridge objects while preserving the named module exports and the active controller/helper properties consumed by `app.js`: `window.sprechlyLibraryCreate`, `window.sprechlyLibraryTags`, `window.sprechlySpeechMeanings`, `window.sprechlySpeechPlayback`, and `window.sprechlySpeechRecording` now expose only their active bridge surface. Ran `node --check app.js`; passed. Ran `node --input-type=module --check < ...` for `static/js/main.js`, `static/js/library/create.js`, `static/js/library/tags.js`, `static/js/speech/playback.js`, `static/js/speech/meanings.js`, and `static/js/speech/recording.js`; passed. Ran `python3 -m unittest discover -s tests`; 104 tests passed in 0.142s. Ran `git diff --check`; passed. Post-cleanup `env PORT=8025 python3 server.py` smoke passed with headless Chrome loading `/`, fetching all CSS/JS modules plus `app.js`, and startup APIs returning 200 for status, voice previews, library list, vocab deck/review, and stats summary. The only non-OK request was the existing `/favicon.ico` 404. The temporary server process was stopped after the smoke.
+- 2026-05-08: Removed unused pure library tag wrapper re-exports from `server.py`: `library_tag_key()` and `legacy_library_tag()`. These helpers remain directly tested in `sprechly.library`; active `server.py` tag wrappers used by routes and tests were preserved. Ran `python3 -m py_compile server.py`; passed. Ran `python3 -m unittest discover -s tests`; 104 tests passed in 0.097s. Ran `rg` to confirm the removed `server.py` wrapper names are now only present in `sprechly.library` and its direct tests. Ran `git diff --check`; passed. No server smoke was rerun because only unreferenced pure wrapper definitions were removed.
+- 2026-05-08: Completed Phase 7 cleanup. Moved the root legacy `app.js` into `static/js/app.js` as a direct ES module, simplified `static/js/main.js` to import it, removed all frontend `window.sprechly*` bridge installer exports and bridge globals, updated `README.md` and this plan for the final frontend layout, and kept only active `server.py` route/runtime/test patch points after removing unused library-tag wrappers. Ran Node ES module syntax checks for all `static/js/**/*.js`; passed. Ran `python3 -m py_compile server.py`; passed. Ran `python3 -m unittest discover -s tests`; 104 tests passed in 0.120s. Ran `git diff --check`; passed. Post-cleanup `env PORT=8025 python3 server.py` smoke passed with headless Chrome loading `/`, fetching `static/js/main.js`, `static/js/app.js`, all imported JS modules, all CSS modules, and startup APIs returning 200 for status, voice previews, library list, vocab deck/review, and stats summary. The only non-OK request was the existing `/favicon.ico` 404. The temporary server process was stopped after the smoke. Code review is recommended before commit because this was the broad frontend bootstrap removal.

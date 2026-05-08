@@ -268,10 +268,3 @@ export function createLibrarySpeechCreateController({
     syncSpeechComposer,
   };
 }
-
-export function installLibrarySpeechCreateBridge(target = window) {
-  target.sprechlyLibrarySpeechCreate = {
-    createLibrarySpeechCreateController,
-    normalizeSpeechScriptText,
-  };
-}

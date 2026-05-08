@@ -264,9 +264,3 @@ export function createNavigationController({
     terminateActivePracticeSession,
   };
 }
-
-export function installNavigationBridge(target = window) {
-  target.sprechlyNavigation = {
-    createNavigationController,
-  };
-}

@@ -355,9 +355,3 @@ export function createLibraryTagsController({
     tagEditorValues,
   };
 }
-
-export function installLibraryTagsBridge(target = window) {
-  target.sprechlyLibraryTags = {
-    createLibraryTagsController,
-  };
-}

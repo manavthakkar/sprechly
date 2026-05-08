@@ -306,10 +306,3 @@ export function createAppState(domRefs = {}) {
     },
   };
 }
-
-export function installStateBridge(target = window) {
-  target.sprechlyState = {
-    emptyVocabMeaningState,
-    state: createAppState(target.sprechlyDom),
-  };
-}

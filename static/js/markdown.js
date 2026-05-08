@@ -521,9 +521,3 @@ export function renderMarkdownPreview(
 
   container.append(...nodes);
 }
-
-export function installMarkdownBridge(target = window) {
-  target.sprechlyMarkdown = {
-    renderMarkdownPreview,
-  };
-}

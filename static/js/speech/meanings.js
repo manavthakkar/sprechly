@@ -1889,10 +1889,3 @@ export function createSpeechMeaningsController({
     watchSpeechMeaningRequest,
   };
 }
-
-export function installSpeechMeaningsBridge(target = window) {
-  target.sprechlySpeechMeanings = {
-    createSpeechMeaningHelpers,
-    createSpeechMeaningsController,
-  };
-}

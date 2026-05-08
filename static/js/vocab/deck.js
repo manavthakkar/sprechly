@@ -959,11 +959,3 @@ export function createVocabDeckController({
     syncFilterUi,
   };
 }
-
-export function installVocabDeckBridge(target = window) {
-  target.sprechlyVocabDeck = {
-    createVocabDeckHelpers,
-    createVocabDeckController,
-    createVocabDeckRenderer,
-  };
-}

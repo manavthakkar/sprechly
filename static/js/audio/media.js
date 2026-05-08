@@ -159,13 +159,3 @@ export function recordedLineSegments(buffers, turnsInLineOrder) {
 
   return segments;
 }
-
-export function installAudioMediaBridge(target = window) {
-  target.sprechlyAudioMedia = {
-    audioBufferToWavBlob,
-    mediaRecorderOptions,
-    mergeAudioBuffers,
-    recordedLineSegments,
-    trimAudioBuffer,
-  };
-}

@@ -571,9 +571,3 @@ export function createPracticeGrammarController({
     setGrammarImportStatus,
   };
 }
-
-export function installPracticeGrammarBridge(target = window) {
-  target.sprechlyPracticeGrammar = {
-    createPracticeGrammarController,
-  };
-}

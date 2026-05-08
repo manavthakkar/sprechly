@@ -553,9 +553,3 @@ export function createPracticePlaybackController({
     waitForRepeatWindow,
   };
 }
-
-export function installPracticePlaybackBridge(target = window) {
-  target.sprechlyPracticePlayback = {
-    createPracticePlaybackController,
-  };
-}

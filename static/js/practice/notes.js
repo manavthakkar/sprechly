@@ -639,11 +639,3 @@ export function createPracticeNotesController({
     syncNotesDraftForCurrentLine,
   };
 }
-
-export function installPracticeNotesBridge(target = window) {
-  target.sprechlyPracticeNotes = {
-    createPracticeNotesController,
-    normalizePracticeLineNote,
-    normalizePracticeNoteDraftValue,
-  };
-}

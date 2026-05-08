@@ -597,9 +597,3 @@ export function createStatsDashboardController({
     syncSelectionFromSummary,
   };
 }
-
-export function installStatsDashboardBridge(target = window) {
-  target.sprechlyStatsDashboard = {
-    createStatsDashboardController,
-  };
-}

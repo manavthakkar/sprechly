@@ -777,9 +777,3 @@ export function createLibraryCreateController({
     undoCreatePreviewMerge,
   };
 }
-
-export function installLibraryCreateBridge(target = window) {
-  target.sprechlyLibraryCreate = {
-    createLibraryCreateController,
-  };
-}

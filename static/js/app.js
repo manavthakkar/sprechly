@@ -1,7 +1,56 @@
-const sprechlyDomRefs = window.sprechlyDom;
-if (!sprechlyDomRefs) {
-  throw new Error("Sprechly DOM module is not loaded.");
-}
+import * as sprechlyApi from "./api.js";
+import {
+  audioBufferToWavBlob,
+  mediaRecorderOptions,
+  mergeAudioBuffers,
+  recordedLineSegments,
+  trimAudioBuffer,
+} from "./audio/media.js";
+import { queryDomRefs } from "./dom.js";
+import { createLibraryCreateController } from "./library/create.js";
+import {
+  createLibrarySpeechCreateController,
+  normalizeSpeechScriptText,
+} from "./library/speech-create.js";
+import { createSavedLibraryController } from "./library/saved.js";
+import { createLibraryTagsController } from "./library/tags.js";
+import { renderMarkdownPreview } from "./markdown.js";
+import { createNavigationController } from "./navigation.js";
+import { createPracticeGrammarController } from "./practice/grammar.js";
+import {
+  createPracticeNotesController,
+  normalizePracticeLineNote,
+  normalizePracticeNoteDraftValue,
+} from "./practice/notes.js";
+import { createPracticePlaybackController } from "./practice/playback.js";
+import {
+  DEFAULT_THEME,
+  GRAMMAR_HINTS_MAIN_STORAGE_KEY,
+  GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY,
+  loadPersistedGrammarHintSettings,
+  normalizeTheme,
+  persistBooleanPreference,
+  persistThemePreference,
+  storedThemePreference,
+} from "./preferences.js";
+import {
+  createSpeechMeaningHelpers,
+  createSpeechMeaningsController,
+} from "./speech/meanings.js";
+import { createSpeechPlaybackController } from "./speech/playback.js";
+import { createSpeechRecordingController } from "./speech/recording.js";
+import { createStatsDashboardController } from "./stats/dashboard.js";
+import {
+  createAppState,
+  emptyVocabMeaningState,
+} from "./state.js";
+import {
+  createVocabDeckController,
+  createVocabDeckHelpers,
+  createVocabDeckRenderer,
+} from "./vocab/deck.js";
+
+const sprechlyDomRefs = queryDomRefs(document);
 
 const {
   titleInput,
@@ -226,176 +275,7 @@ const {
   themeOptionButtons,
 } = sprechlyDomRefs;
 
-const sprechlyStateBridge = window.sprechlyState;
-if (!sprechlyStateBridge) {
-  throw new Error("Sprechly state module is not loaded.");
-}
-
-const {
-  emptyVocabMeaningState,
-  state,
-} = sprechlyStateBridge;
-
-const sprechlyAudioMedia = window.sprechlyAudioMedia;
-if (!sprechlyAudioMedia) {
-  throw new Error("Sprechly audio media module is not loaded.");
-}
-
-const {
-  audioBufferToWavBlob,
-  mediaRecorderOptions,
-  mergeAudioBuffers,
-  recordedLineSegments,
-  trimAudioBuffer,
-} = sprechlyAudioMedia;
-
-const sprechlySpeechPlayback = window.sprechlySpeechPlayback;
-if (!sprechlySpeechPlayback) {
-  throw new Error("Sprechly speech playback module is not loaded.");
-}
-
-const {
-  createSpeechPlaybackController,
-} = sprechlySpeechPlayback;
-
-const sprechlySpeechMeanings = window.sprechlySpeechMeanings;
-if (!sprechlySpeechMeanings) {
-  throw new Error("Sprechly speech meanings module is not loaded.");
-}
-
-const {
-  createSpeechMeaningHelpers,
-  createSpeechMeaningsController,
-} = sprechlySpeechMeanings;
-
-const sprechlySpeechRecording = window.sprechlySpeechRecording;
-if (!sprechlySpeechRecording) {
-  throw new Error("Sprechly speech recording module is not loaded.");
-}
-
-const {
-  createSpeechRecordingController,
-} = sprechlySpeechRecording;
-
-const sprechlyStatsDashboard = window.sprechlyStatsDashboard;
-if (!sprechlyStatsDashboard) {
-  throw new Error("Sprechly stats dashboard module is not loaded.");
-}
-
-const {
-  createStatsDashboardController,
-} = sprechlyStatsDashboard;
-
-const sprechlyPracticePlayback = window.sprechlyPracticePlayback;
-if (!sprechlyPracticePlayback) {
-  throw new Error("Sprechly practice playback module is not loaded.");
-}
-
-const {
-  createPracticePlaybackController,
-} = sprechlyPracticePlayback;
-
-const sprechlyPracticeGrammar = window.sprechlyPracticeGrammar;
-if (!sprechlyPracticeGrammar) {
-  throw new Error("Sprechly practice grammar module is not loaded.");
-}
-
-const {
-  createPracticeGrammarController,
-} = sprechlyPracticeGrammar;
-
-const sprechlyPracticeNotes = window.sprechlyPracticeNotes;
-if (!sprechlyPracticeNotes) {
-  throw new Error("Sprechly practice notes module is not loaded.");
-}
-
-const {
-  createPracticeNotesController,
-  normalizePracticeLineNote,
-  normalizePracticeNoteDraftValue,
-} = sprechlyPracticeNotes;
-
-const sprechlyMarkdown = window.sprechlyMarkdown;
-if (!sprechlyMarkdown) {
-  throw new Error("Sprechly markdown module is not loaded.");
-}
-
-const {
-  renderMarkdownPreview,
-} = sprechlyMarkdown;
-
-const sprechlyPreferences = window.sprechlyPreferences;
-if (!sprechlyPreferences) {
-  throw new Error("Sprechly preferences module is not loaded.");
-}
-
-const {
-  DEFAULT_THEME,
-  GRAMMAR_HINTS_MAIN_STORAGE_KEY,
-  GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY,
-  loadPersistedGrammarHintSettings,
-  normalizeTheme,
-  persistBooleanPreference,
-  persistThemePreference,
-  storedThemePreference,
-} = sprechlyPreferences;
-
-const sprechlyNavigation = window.sprechlyNavigation;
-if (!sprechlyNavigation) {
-  throw new Error("Sprechly navigation module is not loaded.");
-}
-
-const {
-  createNavigationController,
-} = sprechlyNavigation;
-
-const sprechlySavedLibrary = window.sprechlySavedLibrary;
-if (!sprechlySavedLibrary) {
-  throw new Error("Sprechly saved library module is not loaded.");
-}
-
-const {
-  createSavedLibraryController,
-} = sprechlySavedLibrary;
-
-const sprechlyLibraryTags = window.sprechlyLibraryTags;
-if (!sprechlyLibraryTags) {
-  throw new Error("Sprechly library tags module is not loaded.");
-}
-
-const {
-  createLibraryTagsController,
-} = sprechlyLibraryTags;
-
-const sprechlyLibraryCreate = window.sprechlyLibraryCreate;
-if (!sprechlyLibraryCreate) {
-  throw new Error("Sprechly library create module is not loaded.");
-}
-
-const {
-  createLibraryCreateController,
-} = sprechlyLibraryCreate;
-
-const sprechlyLibrarySpeechCreate = window.sprechlyLibrarySpeechCreate;
-if (!sprechlyLibrarySpeechCreate) {
-  throw new Error("Sprechly library speech create module is not loaded.");
-}
-
-const {
-  createLibrarySpeechCreateController,
-  normalizeSpeechScriptText,
-} = sprechlyLibrarySpeechCreate;
-
-const sprechlyVocabDeck = window.sprechlyVocabDeck;
-if (!sprechlyVocabDeck) {
-  throw new Error("Sprechly vocab deck module is not loaded.");
-}
-
-const {
-  createVocabDeckHelpers,
-  createVocabDeckController,
-  createVocabDeckRenderer,
-} = sprechlyVocabDeck;
+const state = createAppState(sprechlyDomRefs);
 
 const MIN_SENTENCE_FONT_SIZE_PX = 16;
 const TEXT_FIT_TOLERANCE_PX = 1;
@@ -4312,10 +4192,7 @@ function updateProgress() {
 }
 
 function getSprechlyApi() {
-  if (!window.sprechlyApi || typeof window.sprechlyApi.fetchJson !== "function") {
-    throw new Error("Sprechly API module is not loaded.");
-  }
-  return window.sprechlyApi;
+  return sprechlyApi;
 }
 
 function attachSessionRecordingAudioListeners() {

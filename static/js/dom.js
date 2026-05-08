@@ -230,8 +230,3 @@ export function queryDomRefs(root = document) {
     themeOptionButtons: queryAll(root, "[data-theme-option]"),
   };
 }
-
-export function installDomBridge(target = window) {
-  const root = target.document || document;
-  target.sprechlyDom = queryDomRefs(root);
-}
