@@ -4,16 +4,16 @@ This document is the handoff file for multi-session modularization work. Every s
 
 ## Current Status
 
-- Overall status: Phase 7 cleanup complete and ready for review. Phase 6 CSS modularization extraction is complete and visual/manual smoke was user-approved; CSS entrypoint, theme tokens, base/reset rules, app-level layout chrome/hero typography, shared components, Library, Practice, Speech, Vocab, and Stats styles are extracted under `static/css/`. The old root `styles.css` file has been removed from the CSS import chain and deleted. The root legacy `app.js` file has been replaced by the module entrypoint pair `static/js/main.js` and `static/js/app.js`, frontend `window.sprechly*` bridge globals and bridge installers have been removed, and the app module imports extracted frontend modules directly. Unused pure backend wrapper re-exports for vocab/TTS/library-tag helpers have been removed from `server.py`; remaining server-level names are active route/runtime/test patch points rather than dead compatibility code.
-- Last updated: 2026-05-08.
-- Current phase: Phase 7 - Cleanup complete.
+- Overall status: Planned modularization is complete. Phase 7 cleanup was reviewed, committed, and pushed as `24d39f8`, and the user completed the final manual browser smoke on 2026-05-09. Phase 6 CSS modularization extraction is complete and visual/manual smoke was user-approved; CSS entrypoint, theme tokens, base/reset rules, app-level layout chrome/hero typography, shared components, Library, Practice, Speech, Vocab, and Stats styles are extracted under `static/css/`. The old root `styles.css` file has been removed from the CSS import chain and deleted. The root legacy `app.js` file has been replaced by the module entrypoint pair `static/js/main.js` and `static/js/app.js`, frontend `window.sprechly*` bridge globals and bridge installers have been removed, and the app module imports extracted frontend modules directly. Unused pure backend wrapper re-exports for vocab/TTS/library-tag helpers have been removed from `server.py`; remaining server-level names are active route/runtime/test patch points rather than dead compatibility code. Post-completion frontend asset tests now guard the final JS/CSS entrypoints and import graphs.
+- Last updated: 2026-05-09.
+- Current phase: Modularization complete; post-cleanup maintenance.
 - Active branch/worktree note: the repo had an unrelated untracked `.codex` entry when this plan was created. Do not remove or rewrite user changes.
-- Last completed step: moved the final frontend app orchestration into `static/js/app.js`, simplified `static/js/main.js` to import it directly, removed frontend bridge installers/globals, and kept active `server.py` route/test patch points only.
-- Current session intended step: none; Phase 7 is complete and awaiting review/commit.
-- Next recommended step: code review, then commit and push if accepted.
+- Last completed step: user manually verified the app in the browser after Phase 7 and reported that everything looks good and works smoothly.
+- Current session intended step: none; modularization, automated smoke, API contract smoke, and manual browser smoke are complete.
+- Next recommended step: review, then commit and push this post-cleanup guardrail if accepted.
 - Required baseline test command: `python3 -m unittest discover -s tests`.
-- Last known focused test result: Node ES module syntax checks for all `static/js/**/*.js`, `python3 -m py_compile server.py`, and `git diff --check` passed on 2026-05-08 after the final Phase 7 documentation update.
-- Last known full test result: `python3 -m unittest discover -s tests` passed on 2026-05-08 after the final Phase 7 documentation update; 104 tests ran in 0.120s.
+- Last known focused test result: `python3 -m unittest tests.test_api_contract_smoke` passed on 2026-05-08 after adding the HTTP API contract smoke; 1 test ran in 0.641s.
+- Last known full test result: `python3 -m unittest discover -s tests` passed on 2026-05-08 after adding the HTTP API contract smoke; 109 tests ran in 0.832s.
 - Last server startup smoke result: `env PORT=8025 python3 server.py` started successfully on 2026-05-08 after Phase 7 completion; headless Chrome loaded `/`, fetched `static/js/main.js`, `static/js/app.js`, all imported JS modules, and all CSS modules, and startup APIs returned 200 for status, voice previews, library list, vocab deck/review, and stats summary. The only non-OK request was the existing `/favicon.ico` 404. The temporary server process was stopped after the smoke.
 
 ## Session Protocol
@@ -477,54 +477,54 @@ Minimum checks:
 
 ### Manual Browser Smoke Checklist
 
-Run this after frontend, route, storage, or CSS changes:
+Run this after frontend, route, storage, or CSS changes. Checked items below reflect the user manual browser smoke completed on 2026-05-09 after Phase 7 cleanup and post-cleanup guardrail tests.
 
-- [ ] App loads at `/`.
-- [ ] Theme buttons switch `Sky`, `Classic`, and `Dark`.
-- [ ] Library tab loads saved items without console errors.
-- [ ] Saved search, tag filter, and sort controls respond.
-- [ ] Saved preview opens from click and keyboard.
-- [ ] Saved metadata edit can be opened and canceled without data loss.
-- [ ] Create `Audio + Text` view validates title/text/voice.
-- [ ] Preview lines works for plain text and conversation mode if API key-dependent calls are not required.
-- [ ] Create `Text for Speech mode` saves a speech item.
-- [ ] Practice tab opens a saved item with audio.
-- [ ] Previous, play/pause, next, restart, and end controls respond.
-- [ ] Notes can be edited, previewed, saved, and cleared.
-- [ ] Grammar hints dialog opens and import validation still works.
-- [ ] Recording toggle fails gracefully if browser permission is denied.
-- [ ] Speech mode opens a saved speech item.
-- [ ] Speech play/pause, speed, autoscroll, recording toggle, and end controls respond.
-- [ ] Word meaning popovers open from practice and speech text.
-- [ ] Vocab deck summary loads.
-- [ ] Vocab search/filter/review/reveal/rating works with existing local cards.
-- [ ] Vocab CSV export downloads or navigates to `/api/vocab/export`.
-- [ ] Stats tab loads summary, month navigation, year selector, charts, and heatmap.
-- [ ] Layout remains usable at mobile width and desktop width.
+- [x] App loads at `/`.
+- [x] Theme buttons switch `Sky`, `Classic`, and `Dark`.
+- [x] Library tab loads saved items without console errors.
+- [x] Saved search, tag filter, and sort controls respond.
+- [x] Saved preview opens from click and keyboard.
+- [x] Saved metadata edit can be opened and canceled without data loss.
+- [x] Create `Audio + Text` view validates title/text/voice.
+- [x] Preview lines works for plain text and conversation mode if API key-dependent calls are not required.
+- [x] Create `Text for Speech mode` saves a speech item.
+- [x] Practice tab opens a saved item with audio.
+- [x] Previous, play/pause, next, restart, and end controls respond.
+- [x] Notes can be edited, previewed, saved, and cleared.
+- [x] Grammar hints dialog opens and import validation still works.
+- [x] Recording toggle fails gracefully if browser permission is denied.
+- [x] Speech mode opens a saved speech item.
+- [x] Speech play/pause, speed, autoscroll, recording toggle, and end controls respond.
+- [x] Word meaning popovers open from practice and speech text.
+- [x] Vocab deck summary loads.
+- [x] Vocab search/filter/review/reveal/rating works with existing local cards.
+- [x] Vocab CSV export downloads or navigates to `/api/vocab/export`.
+- [x] Stats tab loads summary, month navigation, year selector, charts, and heatmap.
+- [x] Layout remains usable at mobile width and desktop width.
 
 ### API Contract Smoke Checklist
 
-Use browser devtools or `curl` when route behavior changes. Checked items below reflect route smoke checks completed during the backend modularization work:
+Use browser devtools, `curl`, or `tests/test_api_contract_smoke.py` when route behavior changes. Checked items below reflect route smoke checks completed during the backend modularization work plus the post-Phase 7 HTTP API contract smoke. The automated smoke uses temporary data directories and patches OpenAI/TTS calls for external-service-dependent endpoints, so it validates app routing, payload handling, storage mutations, and response contracts without mutating local user data or spending API calls.
 
 - [x] `/api/status`
 - [x] `/api/library/list`
 - [x] `/api/library/preview-lines`
-- [ ] `/api/library/from-text`
-- [ ] `/api/library/speech-text`
+- [x] `/api/library/from-text`
+- [x] `/api/library/speech-text`
 - [x] `/api/library/load`
-- [ ] `/api/library/update`
-- [ ] `/api/library/delete`
-- [ ] `/api/library/line-note`
-- [ ] `/api/library/speech-meaning`
-- [ ] `/api/library/annotations/import`
-- [ ] `/api/library/practice`
+- [x] `/api/library/update`
+- [x] `/api/library/delete`
+- [x] `/api/library/line-note`
+- [x] `/api/library/speech-meaning`
+- [x] `/api/library/annotations/import`
+- [x] `/api/library/practice`
 - [x] `/api/stats/summary`
 - [x] `/api/stats/log`
 - [x] `/api/vocab/deck`
 - [x] `/api/vocab/review`
 - [x] `/api/vocab/save`
 - [x] `/api/vocab/export`
-- [ ] `/api/vocab/meaning`
+- [x] `/api/vocab/meaning`
 - [x] `/api/voice-previews`
 
 ## Migration Patterns
@@ -698,3 +698,6 @@ Use this pattern for CSS:
 - 2026-05-08: Trimmed unused helper properties from frontend module bridge objects while preserving the named module exports and the active controller/helper properties consumed by `app.js`: `window.sprechlyLibraryCreate`, `window.sprechlyLibraryTags`, `window.sprechlySpeechMeanings`, `window.sprechlySpeechPlayback`, and `window.sprechlySpeechRecording` now expose only their active bridge surface. Ran `node --check app.js`; passed. Ran `node --input-type=module --check < ...` for `static/js/main.js`, `static/js/library/create.js`, `static/js/library/tags.js`, `static/js/speech/playback.js`, `static/js/speech/meanings.js`, and `static/js/speech/recording.js`; passed. Ran `python3 -m unittest discover -s tests`; 104 tests passed in 0.142s. Ran `git diff --check`; passed. Post-cleanup `env PORT=8025 python3 server.py` smoke passed with headless Chrome loading `/`, fetching all CSS/JS modules plus `app.js`, and startup APIs returning 200 for status, voice previews, library list, vocab deck/review, and stats summary. The only non-OK request was the existing `/favicon.ico` 404. The temporary server process was stopped after the smoke.
 - 2026-05-08: Removed unused pure library tag wrapper re-exports from `server.py`: `library_tag_key()` and `legacy_library_tag()`. These helpers remain directly tested in `sprechly.library`; active `server.py` tag wrappers used by routes and tests were preserved. Ran `python3 -m py_compile server.py`; passed. Ran `python3 -m unittest discover -s tests`; 104 tests passed in 0.097s. Ran `rg` to confirm the removed `server.py` wrapper names are now only present in `sprechly.library` and its direct tests. Ran `git diff --check`; passed. No server smoke was rerun because only unreferenced pure wrapper definitions were removed.
 - 2026-05-08: Completed Phase 7 cleanup. Moved the root legacy `app.js` into `static/js/app.js` as a direct ES module, simplified `static/js/main.js` to import it, removed all frontend `window.sprechly*` bridge installer exports and bridge globals, updated `README.md` and this plan for the final frontend layout, and kept only active `server.py` route/runtime/test patch points after removing unused library-tag wrappers. Ran Node ES module syntax checks for all `static/js/**/*.js`; passed. Ran `python3 -m py_compile server.py`; passed. Ran `python3 -m unittest discover -s tests`; 104 tests passed in 0.120s. Ran `git diff --check`; passed. Post-cleanup `env PORT=8025 python3 server.py` smoke passed with headless Chrome loading `/`, fetching `static/js/main.js`, `static/js/app.js`, all imported JS modules, all CSS modules, and startup APIs returning 200 for status, voice previews, library list, vocab deck/review, and stats summary. The only non-OK request was the existing `/favicon.ico` 404. The temporary server process was stopped after the smoke. Code review is recommended before commit because this was the broad frontend bootstrap removal.
+- 2026-05-08: Phase 7 cleanup was reviewed, committed, and pushed as `24d39f8` (`Complete phase 7 modularization cleanup`). Added `tests/test_frontend_assets.py` as a post-cleanup guardrail for the final static frontend shape: it verifies `index.html` uses `static/js/main.js` and `static/css/main.css`, recursively resolves JS and CSS import graphs, checks every static JS/CSS file is reachable from the entrypoint, and prevents reintroducing `window.sprechly*` bridge globals or `install*Bridge` helpers. Updated `README.md` and this plan to mention the guardrail. Ran `python3 -m unittest tests.test_frontend_assets`; 4 tests passed in 0.055s. Ran `python3 -m unittest discover -s tests`; 108 tests passed in 0.154s. Ran `git diff --check`; passed.
+- 2026-05-08: Added `tests/test_api_contract_smoke.py` to exercise the complete API contract smoke checklist through a real localhost `ThreadingHTTPServer` using temporary library, vocab, cache, and stats data. The smoke creates audio and speech library items, patches translation/TTS and vocab meaning generation to avoid external API calls, loads/updates/annotates/practices/deletes temporary library items, logs and summarizes stats, saves/reviews/exports vocab cards, and checks status plus voice previews. Marked every API Contract Smoke Checklist endpoint complete. Ran `python3 -m unittest tests.test_api_contract_smoke`; 1 test passed in 0.641s. Ran `python3 -m unittest discover -s tests`; 109 tests passed in 0.832s.
+- 2026-05-09: User completed the final manual browser smoke after Phase 7 cleanup and post-cleanup guardrail tests, reporting that everything looks good and works smoothly. Marked every item in the Manual Browser Smoke Checklist complete. No automated tests were rerun because this was a documentation-only update recording manual verification.

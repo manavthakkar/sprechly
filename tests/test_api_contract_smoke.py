@@ -1,0 +1,277 @@
+import json
+import tempfile
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+from unittest import mock
+
+import server
+
+
+class QuietThreadingHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+
+class ApiContractSmokeTests(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmpdir.name)
+        self.library_dir = self.root / "library"
+        self.cache_dir = self.root / "cache"
+        self.vocab_dir = self.root / "vocab"
+        self.stats_path = self.root / "stats" / "stats.json"
+        self.library_dir.mkdir(parents=True, exist_ok=True)
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.vocab_dir.mkdir(parents=True, exist_ok=True)
+        self.stats_path.parent.mkdir(parents=True, exist_ok=True)
+
+        self.patchers = [
+            mock.patch.object(server, "LIBRARY_DIR", self.library_dir),
+            mock.patch.object(server, "CACHE_DIR", self.cache_dir),
+            mock.patch.object(server, "VOCAB_DECK_CARDS_DIR", self.vocab_dir),
+            mock.patch.object(server, "STATS_PATH", self.stats_path),
+            mock.patch.object(server.SprechlyHandler, "log_message", lambda *_args: None),
+            mock.patch.object(
+                server,
+                "translate_sentences",
+                lambda sentences: [f"English: {sentence}" for sentence in sentences],
+            ),
+            mock.patch.object(
+                server,
+                "generate_vocab_meaning_markdown",
+                lambda _prompt: "### Rauchtestwort\n\nA temporary smoke-test word.",
+            ),
+            mock.patch.object(server, "build_lines_with_staged_audio", self.fake_build_lines_with_staged_audio),
+        ]
+        for patcher in self.patchers:
+            patcher.start()
+
+        self.httpd = QuietThreadingHTTPServer(("127.0.0.1", 0), server.SprechlyHandler)
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+        self.base_url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.thread.join(timeout=5)
+        self.httpd.server_close()
+        for patcher in reversed(self.patchers):
+            patcher.stop()
+        self.tmpdir.cleanup()
+
+    def fake_build_lines_with_staged_audio(self, line_blueprints, slug, staging_audio_dir, instructions=None):
+        staging_audio_dir.mkdir(parents=True, exist_ok=True)
+        lines = []
+        for index, blueprint in enumerate(line_blueprints, start=1):
+            filename = server.saved_item_audio_filename(index)
+            staged_audio_path = staging_audio_dir / filename
+            staged_audio_path.write_bytes(b"fake smoke audio")
+            line = {
+                "id": index,
+                "german": server.clean_text(blueprint.get("german")),
+                "english": server.normalize_translation_text(blueprint.get("english")) or f"English {index}",
+                "voice": server.normalize_voice_name(blueprint.get("voice")),
+                "audio_url": server.saved_item_audio_url(slug, filename),
+                "staged_audio_path": str(staged_audio_path),
+            }
+            speaker_slot = server.normalize_speaker_slot(blueprint.get("speaker_slot"))
+            if speaker_slot is not None:
+                line["speaker_slot"] = speaker_slot
+            speaker_name = server.clean_text(blueprint.get("speaker_name"))
+            if speaker_name:
+                line["speaker_name"] = speaker_name
+            lines.append(line)
+        return lines
+
+    def request_json(self, method, path, payload=None):
+        body = None
+        headers = {}
+        if payload is not None:
+            body = json.dumps(payload).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        request = Request(f"{self.base_url}{path}", data=body, headers=headers, method=method)
+
+        try:
+            with urlopen(request, timeout=5) as response:
+                raw = response.read().decode("utf-8")
+        except HTTPError as exc:
+            raw = exc.read().decode("utf-8")
+            self.fail(f"{method} {path} returned {exc.code}: {raw}")
+
+        return json.loads(raw) if raw else {}
+
+    def request_bytes(self, method, path):
+        request = Request(f"{self.base_url}{path}", method=method)
+
+        try:
+            with urlopen(request, timeout=5) as response:
+                return response.status, response.read(), response.headers
+        except HTTPError as exc:
+            raw = exc.read().decode("utf-8")
+            self.fail(f"{method} {path} returned {exc.code}: {raw}")
+
+    def test_live_http_api_contracts_with_temporary_data(self):
+        status = self.request_json("GET", "/api/status")
+        self.assertTrue(status["ready"])
+
+        voice_previews = self.request_json("GET", "/api/voice-previews")
+        self.assertIn("preview_urls", voice_previews)
+
+        self.assertEqual(self.request_json("GET", "/api/library/list"), {"items": []})
+
+        preview = self.request_json(
+            "POST",
+            "/api/library/preview-lines",
+            {"text": "Hallo Welt. Der Rauchtest läuft."},
+        )
+        self.assertEqual(preview["line_count"], 2)
+
+        audio_item = self.request_json(
+            "POST",
+            "/api/library/from-text",
+            {
+                "title": "API Contract Audio Smoke",
+                "text": "Hallo Welt.",
+                "voice": "alloy",
+                "source": "contract-smoke",
+            },
+        )
+        self.assertEqual(audio_item["source_type"], "manual")
+        self.assertEqual(audio_item["lines"][0]["english"], "English: Hallo Welt.")
+
+        speech_item = self.request_json(
+            "POST",
+            "/api/library/speech-text",
+            {
+                "title": "API Contract Speech Smoke",
+                "text": "Der Rauchtest läuft.",
+                "source": "contract-smoke",
+                "format_key": "speech",
+            },
+        )
+        speech_slug = speech_item["slug"]
+        self.assertEqual(speech_item["source_type"], "speech")
+
+        loaded = self.request_json("POST", "/api/library/load", {"slug": speech_slug})
+        self.assertEqual(loaded["slug"], speech_slug)
+
+        updated = self.request_json(
+            "POST",
+            "/api/library/update",
+            {"slug": speech_slug, "favorite": True, "source": "updated-source", "topics": ["smoke"]},
+        )
+        self.assertTrue(updated["favorite"])
+        self.assertEqual(updated["source"], "updated-source")
+
+        noted = self.request_json(
+            "POST",
+            "/api/library/line-note",
+            {"slug": speech_slug, "line_id": 1, "note_markdown": "Smoke note"},
+        )
+        self.assertEqual(noted["lines"][0]["note_markdown"], "Smoke note")
+
+        meaning = self.request_json(
+            "POST",
+            "/api/library/speech-meaning",
+            {
+                "slug": speech_slug,
+                "line_id": 1,
+                "key": "rauchtest-1",
+                "token_index": 1,
+                "occurrence_index": 0,
+                "word": "Rauchtest",
+                "surface_word": "Rauchtest",
+                "context": "Der Rauchtest läuft.",
+                "lemma": "Rauchtest",
+                "meaning_markdown": "A smoke test.",
+            },
+        )
+        self.assertEqual(meaning["lines"][0]["speech_meanings"][0]["key"], "rauchtest-1")
+
+        annotation_text = json.dumps(
+            {
+                "annotations": [
+                    {
+                        "id": 1,
+                        "highlights": [
+                            {
+                                "type": "noun_gender",
+                                "token_index": 1,
+                                "surface": "Rauchtest",
+                                "gender": "masculine",
+                            }
+                        ],
+                    }
+                ]
+            }
+        )
+        annotated = self.request_json(
+            "POST",
+            "/api/library/annotations/import",
+            {"slug": speech_slug, "annotation_text": annotation_text, "speech_mode": True},
+        )
+        self.assertEqual(annotated["lines"][0]["annotations"]["highlights"][0]["gender"], "masculine")
+
+        practice = self.request_json("POST", "/api/library/practice", {"slug": speech_slug})
+        self.assertTrue(practice["ok"])
+        self.assertEqual(practice["practice_count"], 1)
+
+        self.request_json(
+            "POST",
+            "/api/stats/log",
+            {"date": "2026-05-08", "speaking_seconds": 30, "session_increment": 1},
+        )
+        stats = self.request_json("GET", "/api/stats/summary?year=2026&month=05&today=2026-05-08")
+        self.assertEqual(stats["total_speaking_seconds"], 30)
+
+        generated_meaning = self.request_json(
+            "POST",
+            "/api/vocab/meaning",
+            {
+                "word": "Rauchtestwort",
+                "surface_word": "Rauchtestwort",
+                "context": "Das ist ein Rauchtestwort.",
+                "prompt": "Explain Rauchtestwort.",
+            },
+        )
+        self.assertIn("meaning_markdown", generated_meaning)
+
+        saved_card = self.request_json(
+            "POST",
+            "/api/vocab/save",
+            {
+                "word": "Rauchtestwort",
+                "surface_word": "Rauchtestwort",
+                "context": "Das ist ein Rauchtestwort.",
+                "source_title": "API Contract Smoke",
+                "meaning_markdown": generated_meaning["meaning_markdown"],
+            },
+        )
+        card_key = saved_card["card"]["key"]
+
+        deck = self.request_json("GET", "/api/vocab/deck?q=Rauchtestwort&bucket=all")
+        self.assertEqual(deck["cards"][0]["key"], card_key)
+
+        review_queue = self.request_json("GET", "/api/vocab/review?limit=5")
+        self.assertTrue(any(card["key"] == card_key for card in review_queue["cards"]))
+
+        reviewed = self.request_json("POST", "/api/vocab/review", {"card_key": card_key, "rating": "good"})
+        self.assertEqual(reviewed["card"]["key"], card_key)
+
+        export_status, export_body, export_headers = self.request_bytes("GET", "/api/vocab/export")
+        self.assertEqual(export_status, 200)
+        self.assertIn(b"Rauchtestwort", export_body)
+        self.assertIn("text/csv", export_headers.get("Content-Type", ""))
+
+        deleted_speech = self.request_json("POST", "/api/library/delete", {"slug": speech_slug})
+        self.assertTrue(deleted_speech["ok"])
+
+        deleted_audio = self.request_json("POST", "/api/library/delete", {"slug": audio_item["slug"]})
+        self.assertTrue(deleted_audio["ok"])
+
+
+if __name__ == "__main__":
+    unittest.main()

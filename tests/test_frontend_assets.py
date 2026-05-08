@@ -1,0 +1,117 @@
+import re
+import unittest
+from html.parser import HTMLParser
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+STATIC_JS_DIR = ROOT / "static" / "js"
+STATIC_CSS_DIR = ROOT / "static" / "css"
+
+
+class AssetReferenceParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.script_sources = []
+        self.module_script_sources = []
+        self.stylesheets = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "script" and attrs.get("src"):
+            self.script_sources.append(attrs["src"])
+            if attrs.get("type") == "module":
+                self.module_script_sources.append(attrs["src"])
+        if tag == "link" and attrs.get("rel") == "stylesheet" and attrs.get("href"):
+            self.stylesheets.append(attrs["href"])
+
+
+def parse_html_assets():
+    parser = AssetReferenceParser()
+    parser.feed((ROOT / "index.html").read_text(encoding="utf-8"))
+    return parser
+
+
+def js_static_imports(source):
+    imports = []
+    pending = []
+
+    for line in source.splitlines():
+        if not pending and not line.lstrip().startswith("import "):
+            continue
+
+        pending.append(line)
+        if ";" not in line:
+            continue
+
+        statement = "\n".join(pending)
+        pending = []
+        match = re.search(r'\bfrom\s+["\']([^"\']+)["\']', statement)
+        if not match:
+            match = re.search(r'^\s*import\s+["\']([^"\']+)["\']', statement)
+        if match:
+            imports.append(match.group(1))
+
+    return imports
+
+
+def css_imports(source):
+    return re.findall(r'@import\s+url\(["\']?([^"\')]+)["\']?\)', source)
+
+
+def resolve_graph(entrypoint, root, import_parser):
+    seen = set()
+    pending = [entrypoint]
+
+    while pending:
+        path = pending.pop()
+        resolved = path.resolve()
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+
+        source = resolved.read_text(encoding="utf-8")
+        for specifier in import_parser(source):
+            if not specifier.startswith("."):
+                raise AssertionError(f"{resolved.relative_to(ROOT)} imports non-relative asset {specifier!r}")
+            dependency = (resolved.parent / specifier).resolve()
+            dependency.relative_to(root)
+            if not dependency.is_file():
+                raise AssertionError(f"{resolved.relative_to(ROOT)} imports missing asset {specifier!r}")
+            pending.append(dependency)
+
+    return seen
+
+
+class FrontendAssetTests(unittest.TestCase):
+    def test_index_uses_final_module_and_css_entrypoints(self):
+        assets = parse_html_assets()
+
+        self.assertEqual(assets.module_script_sources, ["./static/js/main.js"])
+        self.assertNotIn("./app.js", assets.script_sources)
+        self.assertEqual(assets.stylesheets, ["./static/css/main.css"])
+        self.assertNotIn("./styles.css", assets.stylesheets)
+
+    def test_static_js_import_graph_is_resolvable_and_complete(self):
+        reachable = resolve_graph(STATIC_JS_DIR / "main.js", STATIC_JS_DIR, js_static_imports)
+        js_files = {path.resolve() for path in STATIC_JS_DIR.rglob("*.js")}
+
+        self.assertEqual(js_files, reachable)
+
+    def test_static_css_import_graph_is_resolvable_and_complete(self):
+        reachable = resolve_graph(STATIC_CSS_DIR / "main.css", STATIC_CSS_DIR, css_imports)
+        css_files = {path.resolve() for path in STATIC_CSS_DIR.rglob("*.css")}
+
+        self.assertEqual(css_files, reachable)
+
+    def test_frontend_bridge_globals_are_not_reintroduced(self):
+        for path in sorted(STATIC_JS_DIR.rglob("*.js")):
+            source = path.read_text(encoding="utf-8")
+
+            with self.subTest(path=path.relative_to(ROOT)):
+                self.assertNotIn("window.sprechly", source)
+                self.assertIsNone(re.search(r"\binstall[A-Z][A-Za-z]+Bridge\b", source))
+
+
+if __name__ == "__main__":
+    unittest.main()

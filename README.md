@@ -50,6 +50,11 @@ Run the test suite with:
 python3 -m unittest discover -s tests
 ```
 
+The test suite includes frontend asset checks that verify `index.html` points at
+the final JS/CSS entrypoints and that the static JS/CSS import graphs resolve.
+It also includes an HTTP API contract smoke test that starts a temporary
+localhost server, uses temporary app data, and patches OpenAI/TTS calls.
+
 The app is served by `server.py`, with backend behavior split into the `sprechly/`
 package. Route handlers live in `sprechly/routes/`, while domain modules such as
 `library.py`, `vocab.py`, `stats.py`, `grammar.py`, `tts.py`, and `openai_client.py`
