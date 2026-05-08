@@ -1,7 +1,5 @@
 # AGENTS.md
 
-## Project
-
 Sprechly is a Python stdlib web app for German speaking practice. It serves a static browser app from `server.py`, stores local practice/vocab/stats data on disk, and uses OpenAI-backed workflows for generated text, meanings, translation, and speech audio when `OPENAI_API_KEY` is set.
 
 ## Instruction Scope
@@ -15,11 +13,11 @@ This root `AGENTS.md` applies to the entire repository. If a future subdirectory
 - `sprechly/http_handler.py`: `SprechlyHandler`, static file serving, request parsing, response helpers, and route dispatch.
 - `sprechly/routes/`: thin HTTP route handlers for system, stats, vocab, and library endpoints.
 - `sprechly/*.py`: domain services for library storage, vocab/SRS, stats, grammar, text processing, TTS, and OpenAI client helpers.
-- `static/js/main.js`: browser module entrypoint.
-- `static/js/app.js`: app startup/orchestration and cross-feature event wiring.
-- `static/js/**`: feature modules for library, practice, speech, vocab, stats, shared API/DOM/state/preferences/markdown/audio helpers.
+- `static/js/main.js`: frontend module entrypoint.
+- `static/js/app.js`: cross-feature startup/orchestration.
+- `static/js/**`: feature modules and shared frontend helpers.
 - `static/css/main.css`: CSS entrypoint.
-- `static/css/tokens.css`, `base.css`, `layout.css`, `components/`, `features/`: theme tokens, base rules, app shell, shared components, and feature styles.
+- `static/css/**`: theme tokens, base rules, layout, shared components, and feature styles.
 
 ## Commands
 
@@ -50,17 +48,19 @@ PORT=8011 python3 server.py
 
 ## Testing Expectations
 
-- Run `python3 -m unittest discover -s tests` after code changes.
-- Run `tests.test_frontend_assets` after touching `index.html`, `static/js/**`, or `static/css/**`.
+- Match verification effort to the size and risk of the change.
+- For tiny, localized edits such as copy changes, CSS-only tweaks, comments, or simple default value updates, avoid running the full suite unless shared behavior or contracts are affected.
+- Run `tests.test_frontend_assets` after touching `index.html`, `static/js/**`, or `static/css/**` when the change could affect asset loading, imports, selectors, or CSS structure.
 - Run `tests.test_api_contract_smoke` after touching route dispatch, endpoint payload handling, storage paths, API wrappers, or `server.py` runtime wiring. This test starts a localhost server with temporary data and patches OpenAI/TTS calls.
-- Run a manual browser smoke after frontend, CSS, or workflow changes. Check app load, theme switching, Library, Practice, Speech, Vocab, Stats, and mobile/desktop layout.
-- For docs-only changes, run `git diff --check`; run the full suite too if the docs change commands, contracts, or expected behavior.
+- Run `python3 -m unittest discover -s tests` after backend/domain changes, API/storage changes, cross-feature workflow changes, or before larger handoffs.
+- Run a manual browser smoke after meaningful frontend, CSS, or workflow changes. For tiny visual tweaks, describing the expected visual result is sufficient.
+- For docs-only changes, run `git diff --check`; run tests only if the docs change commands, contracts, or expected behavior.
 
 ## Done Means
 
 - The implementation follows the existing module boundaries and public contracts.
-- Relevant automated tests pass, or any skipped checks are explicitly called out with the reason.
-- Frontend/CSS/workflow changes have an appropriate browser smoke recommendation or result.
+- Relevant verification was performed for the size and risk of the change, or skipped checks are briefly explained.
+- Frontend/CSS/workflow changes include an appropriate browser smoke recommendation or result when relevant.
 - The final response summarizes changed files, verification, and any residual risk.
 
 ## Change Guidelines
@@ -75,6 +75,23 @@ PORT=8011 python3 server.py
 - Patch OpenAI/TTS calls in tests unless the task explicitly requires a live external API check.
 - Keep changes scoped and reviewable; avoid combining feature work with broad refactors or formatting churn.
 
+## Stability Boundaries
+
+Treat these as stable integration surfaces unless explicitly changing them:
+
+- HTTP endpoint paths and payload formats
+- Persisted JSON schemas and storage formats
+- localStorage keys
+- DOM IDs and JS-dependent CSS selectors/classes
+- Public helper APIs used across modules
+
+## Implementation Style
+
+- Prefer small, focused changes over broad refactors.
+- Match existing patterns before introducing new abstractions.
+- Prefer explicit, readable code over cleverness.
+- Avoid adding dependencies unless clearly justified.
+
 ## Maintenance
 
-Keep this file short, accurate, and practical. Update it when a change affects future coding sessions: architecture, commands, tests, startup flow, persistent data formats, public API/DOM/CSS contracts, or repo workflow expectations. Do not use it as a changelog.
+Keep this file short, accurate, and practical. Update it when architecture, workflows, commands, tests, startup flow, persistent formats, or public contracts materially change. Do not use it as a changelog.
