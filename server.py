@@ -160,20 +160,6 @@ def saved_item_exists(slug):
     return library_service.saved_item_exists(slug, library_dir=LIBRARY_DIR)
 
 
-def speech_request_payload(text, voice=None, instructions=None):
-    return tts_service.speech_request_payload(
-        text,
-        voice=voice,
-        instructions=instructions,
-        normalize_voice_name_fn=normalize_voice_name,
-        resolve_voice_instructions_fn=resolve_voice_instructions,
-        supported_voice_options=SUPPORTED_VOICE_OPTIONS,
-        default_voice=DEFAULT_VOICE_NAME,
-        default_instructions=DEFAULT_VOICE_INSTRUCTIONS,
-        speech_format=SPEECH_FORMAT,
-    )
-
-
 def allocate_saved_item_identity(title):
     base_title = clean_text(title) or "Practice"
     existing_titles = {
@@ -559,30 +545,6 @@ def create_vocab_meaning(word, surface_word, context, prompt):
     }
 
 
-def default_vocab_srs_state(created_at):
-    return vocab_service.default_vocab_srs_state(created_at, now_iso_fn=utc_now_iso)
-
-
-def vocab_card_id_is_valid(value):
-    return vocab_service.vocab_card_id_is_valid(value)
-
-
-def new_vocab_card_id():
-    return vocab_service.new_vocab_card_id()
-
-
-def normalize_vocab_card_id(value, fallback=""):
-    return vocab_service.normalize_vocab_card_id(value, fallback=fallback)
-
-
-def normalize_vocab_deck_key(word):
-    return vocab_service.normalize_vocab_deck_key(word)
-
-
-def normalize_vocab_context_items(items, allow_empty=False):
-    return vocab_service.normalize_vocab_context_items(items, allow_empty=allow_empty, now_iso_fn=utc_now_iso)
-
-
 def normalize_vocab_review_history(items, allow_empty=False):
     return vocab_service.normalize_vocab_review_history(items, allow_empty=allow_empty, now_iso_fn=utc_now_iso)
 
@@ -591,99 +553,12 @@ def normalize_vocab_srs_state(value, created_at):
     return vocab_service.normalize_vocab_srs_state(value, created_at, now_iso_fn=utc_now_iso)
 
 
-def default_vocab_card(word, surface_word, card_id=""):
-    return vocab_service.default_vocab_card(word, surface_word, card_id=card_id, now_iso_fn=utc_now_iso)
-
-
-def merge_vocab_context_item(existing_context, incoming_context):
-    return vocab_service.merge_vocab_context_item(existing_context, incoming_context, now_iso_fn=utc_now_iso)
-
-
 def normalize_vocab_card(value, fallback_id=""):
     return vocab_service.normalize_vocab_card(value, fallback_id=fallback_id, now_iso_fn=utc_now_iso)
 
 
-def default_vocab_deck_store():
-    return vocab_service.default_vocab_deck_store(now_iso_fn=utc_now_iso)
-
-
-def vocab_deck_card_filename(card_id):
-    return vocab_service.vocab_deck_card_filename(card_id)
-
-
 def vocab_deck_card_path(card_id):
     return vocab_service.vocab_deck_card_path(card_id, cards_dir=VOCAB_DECK_CARDS_DIR)
-
-
-def iter_vocab_deck_card_paths():
-    return sorted(VOCAB_DECK_CARDS_DIR.glob("*.json"))
-
-
-def read_vocab_deck_card_payload(path):
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise RuntimeError(f"Saved vocabulary card file is invalid: {path.name}") from exc
-
-    if not isinstance(payload, dict):
-        raise RuntimeError(f"Saved vocabulary card file is invalid: {path.name}")
-    return payload
-
-
-def load_vocab_deck_card_from_path(path):
-    return vocab_service.load_vocab_deck_card_from_path(path, now_iso_fn=utc_now_iso)
-
-
-def save_vocab_deck_card(card):
-    return vocab_service.save_vocab_deck_card(card, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=utc_now_iso)
-
-
-def load_vocab_deck_store():
-    return vocab_service.load_vocab_deck_store(cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=utc_now_iso)
-
-
-def parse_iso_datetime(value, fallback=None):
-    return vocab_service.parse_iso_datetime(value, fallback=fallback)
-
-
-def vocab_card_due_at(card):
-    return vocab_service.vocab_card_due_at(card, utc_now_fn=utc_now)
-
-
-def vocab_card_bucket(card):
-    return vocab_service.vocab_card_bucket(card)
-
-
-def vocab_card_is_due(card, now=None):
-    return vocab_service.vocab_card_is_due(card, now=now, utc_now_fn=utc_now)
-
-
-def merge_vocab_contexts(existing_contexts, incoming_context):
-    return vocab_service.merge_vocab_contexts(existing_contexts, incoming_context, now_iso_fn=utc_now_iso)
-
-
-def find_vocab_card_for_surface_context(cards, selected_word, surface_word, context):
-    return vocab_service.find_vocab_card_for_surface_context(cards, selected_word, surface_word, context, now_iso_fn=utc_now_iso)
-
-
-def serialize_vocab_card(card):
-    return vocab_service.serialize_vocab_card(card, utc_now_fn=utc_now)
-
-
-def vocab_card_sort_key(card):
-    return vocab_service.vocab_card_sort_key(card, utc_now_fn=utc_now)
-
-
-def build_vocab_deck_summary(cards):
-    return vocab_service.build_vocab_deck_summary(cards, utc_now_fn=utc_now)
-
-
-def vocab_card_matches_query(card, query):
-    return vocab_service.vocab_card_matches_query(card, query)
-
-
-def vocab_card_in_bucket(card, bucket, now=None):
-    return vocab_service.vocab_card_in_bucket(card, bucket, now=now, utc_now_fn=utc_now)
 
 
 def list_vocab_cards(query="", bucket="all"):
@@ -874,27 +749,6 @@ def normalize_voice_name(voice):
 
 def voice_preview_asset_filename(voice):
     return tts_service.voice_preview_asset_filename(
-        voice,
-        speech_format=SPEECH_FORMAT,
-        normalize_voice_name_fn=normalize_voice_name,
-        supported_voice_options=SUPPORTED_VOICE_OPTIONS,
-        default_voice=DEFAULT_VOICE_NAME,
-    )
-
-
-def voice_preview_asset_path(voice):
-    return tts_service.voice_preview_asset_path(
-        voice,
-        voice_preview_dir=VOICE_PREVIEW_DIR,
-        speech_format=SPEECH_FORMAT,
-        normalize_voice_name_fn=normalize_voice_name,
-        supported_voice_options=SUPPORTED_VOICE_OPTIONS,
-        default_voice=DEFAULT_VOICE_NAME,
-    )
-
-
-def voice_preview_asset_url(voice):
-    return tts_service.voice_preview_asset_url(
         voice,
         speech_format=SPEECH_FORMAT,
         normalize_voice_name_fn=normalize_voice_name,

@@ -4318,10 +4318,6 @@ function getSprechlyApi() {
   return window.sprechlyApi;
 }
 
-async function fetchJson(path, payload = null, method = "GET") {
-  return getSprechlyApi().fetchJson(path, payload, method);
-}
-
 function attachSessionRecordingAudioListeners() {
   const cleanup = () => {
     state.audio.removeEventListener("ended", onEnded);
