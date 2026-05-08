@@ -600,14 +600,6 @@ export function createStatsDashboardController({
 
 export function installStatsDashboardBridge(target = window) {
   target.sprechlyStatsDashboard = {
-    canAdvanceStatsMonth,
-    canRetreatStatsMonth,
     createStatsDashboardController,
-    formatDurationStat,
-    normalizeStatsMonthSelection,
-    normalizeStatsMonthValue,
-    normalizeStatsSummary,
-    shiftStatsMonthSelection,
-    statsDateKey,
   };
 }

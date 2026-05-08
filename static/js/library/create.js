@@ -783,6 +783,5 @@ export function installLibraryCreateBridge(target = window) {
     availableVoiceOptions,
     createLibraryCreateController,
     firstAlternativeVoice,
-    normalizeCreatePreviewLines,
   };
 }

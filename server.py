@@ -1,19 +1,14 @@
-import csv
-import io
 import json
 import os
 import re
 import shutil
 import sys
 import tempfile
-import uuid
-from socket import timeout as SocketTimeout
 from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
 
 from sprechly import library as library_service
 from sprechly import openai_client as openai_service
@@ -24,8 +19,6 @@ from sprechly.config import (
     CACHE_DIR,
     DEFAULT_VOICE_INSTRUCTIONS,
     DEFAULT_VOICE_NAME,
-    GRAMMAR_ANNOTATION_BATCH_SIZE,
-    GRAMMAR_ANNOTATION_MAX_ATTEMPTS,
     LIBRARY_DIR,
     RESPONSES_API_TIMEOUT_SECONDS,
     RESPONSES_API_URL,
@@ -45,7 +38,6 @@ from sprechly.config import (
 )
 from sprechly.grammar import (
     annotation_batch_items,
-    normalize_line_annotations,
     normalized_annotation_payload,
     resolved_line_annotations,
     tokenize_grammar_line,
@@ -1015,160 +1007,6 @@ def translate_sentences(sentences):
         batch = sentences[index:index + TRANSLATION_BATCH_SIZE]
         translated.extend(translate_batch(batch, index + 1))
     return translated
-
-
-def annotate_practice_lines(sentences):
-    if not sentences:
-        return []
-
-    system_prompt = (
-        "You are a German tutor preparing inline grammar hints for a learner. "
-        "Return JSON only. Preserve one output item per input item. "
-        "Do not merge, split, omit, or reorder items."
-    )
-
-    def parse_annotation_batch(payload, batch_items):
-        if isinstance(payload, list):
-            annotations = payload
-        elif isinstance(payload, dict):
-            annotations = payload.get("annotations")
-        else:
-            return None
-        if not isinstance(annotations, list):
-            return None
-
-        expected_ids = [item["id"] for item in batch_items]
-        item_by_id = {item["id"]: item for item in batch_items}
-        normalized_by_id = {}
-
-        for item in annotations:
-            if not isinstance(item, dict):
-                return None
-            try:
-                item_id = int(item.get("id"))
-            except (TypeError, ValueError):
-                return None
-            if item_id not in item_by_id or item_id in normalized_by_id:
-                return None
-            if not isinstance(item.get("highlights"), list):
-                return None
-
-            normalized = normalize_line_annotations(
-                {
-                    "tokens": item_by_id[item_id]["tokens"],
-                    "highlights": item.get("highlights"),
-                },
-                item_by_id[item_id]["german"],
-                allow_empty=True,
-            )
-            if normalized is None:
-                return None
-            if item.get("highlights") and not normalized["highlights"]:
-                return None
-            normalized_by_id[item_id] = resolved_line_annotations(
-                normalized,
-                item_by_id[item_id]["german"],
-                preserve_empty=True,
-            ) or normalized
-
-        if len(normalized_by_id) != len(batch_items):
-            return None
-
-        ordered = []
-        for item_id in expected_ids:
-            ordered.append(normalized_by_id[item_id])
-        return ordered
-
-    def annotate_batch(batch_sentences, start_index):
-        batch_items = [
-            {
-                "id": start_index + offset,
-                "german": sentence,
-                "tokens": tokenize_grammar_line(sentence),
-            }
-            for offset, sentence in enumerate(batch_sentences)
-        ]
-
-        for attempt in range(GRAMMAR_ANNOTATION_MAX_ATTEMPTS):
-            user_prompt = json.dumps(
-                {
-                    "task": (
-                        "Annotate each German practice line for inline grammar highlighting. "
-                        "Use only the provided token indexes."
-                    ),
-                    "requirements": [
-                        f"Return exactly {len(batch_items)} annotation items.",
-                        "Include every id exactly once.",
-                        "Use only the provided token indexes.",
-                        (
-                            "Use noun_gender only for visible noun phrase tokens whose gender is clear in"
-                            " context. Highlight the noun itself and also any article or determiner token"
-                            " in the same phrase that visibly marks the same gender."
-                        ),
-                        (
-                            "Use only noun_gender highlights. Allowed gender values are masculine,"
-                            " feminine, neuter, and plural."
-                        ),
-                        (
-                            "For plural noun phrases, use gender plural for the noun itself and any"
-                            " article or determiner token in the same phrase that clearly marks plural."
-                        ),
-                        "If a line has no valid noun highlights, return an empty highlights array.",
-                    ],
-                    "items": batch_items,
-                    "output_format": {
-                        "annotations": [
-                            {
-                                "id": 1,
-                                "highlights": [
-                                    {
-                                        "type": "noun_gender",
-                                        "token_index": 0,
-                                        "gender": "plural",
-                                        "surface": "Die",
-                                    },
-                                    {
-                                        "type": "noun_gender",
-                                        "token_index": 1,
-                                        "gender": "plural",
-                                        "surface": "Kinder",
-                                    },
-                                ],
-                            }
-                        ]
-                    },
-                    "retry_reason": (
-                        "The previous response did not preserve the required ids or valid token indexes."
-                        if attempt > 0 else ""
-                    ),
-                },
-                ensure_ascii=False,
-            )
-
-            try:
-                payload = call_responses_json(system_prompt, user_prompt)
-            except RuntimeError:
-                if len(batch_items) == 1:
-                    return [None]
-                break
-
-            annotations = parse_annotation_batch(payload, batch_items)
-            if annotations is not None:
-                return annotations
-
-        if len(batch_items) == 1:
-            return [None]
-
-        recovered = []
-        for offset, sentence in enumerate(batch_sentences):
-            recovered.extend(annotate_batch([sentence], start_index + offset))
-        return recovered
-
-    annotated = []
-    for index in range(0, len(sentences), GRAMMAR_ANNOTATION_BATCH_SIZE):
-        batch = sentences[index:index + GRAMMAR_ANNOTATION_BATCH_SIZE]
-        annotated.extend(annotate_batch(batch, index + 1))
-    return annotated
 
 
 def build_lines_with_staged_audio(

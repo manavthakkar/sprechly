@@ -309,10 +309,6 @@ export function createAppState(domRefs = {}) {
 
 export function installStateBridge(target = window) {
   target.sprechlyState = {
-    STATS_MIN_YEAR,
-    currentCalendarMonth,
-    currentCalendarYear,
-    emptyStatsSummary,
     emptyVocabMeaningState,
     state: createAppState(target.sprechlyDom),
   };

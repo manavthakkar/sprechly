@@ -962,7 +962,6 @@ export function createVocabDeckController({
 
 export function installVocabDeckBridge(target = window) {
   target.sprechlyVocabDeck = {
-    VOCAB_BUCKET_LABELS,
     createVocabDeckHelpers,
     createVocabDeckController,
     createVocabDeckRenderer,

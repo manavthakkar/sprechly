@@ -552,10 +552,8 @@ class TextCreationTests(unittest.TestCase):
     @mock.patch.object(server, "build_lines_with_staged_audio", return_value=[])
     @mock.patch.object(server, "allocate_saved_item_identity", return_value=("Demo", "demo"))
     @mock.patch.object(server, "translate_sentences", return_value=["The dog sleeps."])
-    @mock.patch.object(server, "annotate_practice_lines", side_effect=AssertionError("should not be called"))
     def test_create_item_from_text_skips_annotation_generation(
         self,
-        annotate_mock,
         translate_mock,
         allocate_mock,
         build_lines_mock,
@@ -568,7 +566,6 @@ class TextCreationTests(unittest.TestCase):
         )
 
         self.assertEqual(result, {"slug": "demo"})
-        annotate_mock.assert_not_called()
         translate_mock.assert_called_once()
         allocate_mock.assert_called_once()
         build_lines_mock.assert_called_once()

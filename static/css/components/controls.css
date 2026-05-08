@@ -267,10 +267,6 @@
   display: none;
 }
 
-.session-recording-panel.speech-hidden {
-  display: none !important;
-}
-
 .session-recording-summary {
   margin: 8px 0 0;
   color: var(--muted);

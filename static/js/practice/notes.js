@@ -642,7 +642,6 @@ export function createPracticeNotesController({
 
 export function installPracticeNotesBridge(target = window) {
   target.sprechlyPracticeNotes = {
-    buildSentenceNotesPrompt,
     createPracticeNotesController,
     normalizePracticeLineNote,
     normalizePracticeNoteDraftValue,

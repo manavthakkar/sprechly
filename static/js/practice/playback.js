@@ -556,11 +556,6 @@ export function createPracticePlaybackController({
 
 export function installPracticePlaybackBridge(target = window) {
   target.sprechlyPracticePlayback = {
-    MAX_REPEAT_WINDOW_SECONDS,
-    MIN_PARTIAL_REPEAT_WINDOW_SECONDS,
-    MIN_REPEAT_WINDOW_SECONDS,
-    REPEAT_WINDOW_AUDIO_BUFFER_SECONDS,
-    REPEAT_WINDOW_WORD_SECONDS,
     createPracticePlaybackController,
   };
 }

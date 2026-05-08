@@ -57,12 +57,10 @@ export function installPreferencesBridge(target = window) {
     DEFAULT_THEME,
     GRAMMAR_HINTS_MAIN_STORAGE_KEY,
     GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY,
-    THEME_STORAGE_KEY,
     loadPersistedGrammarHintSettings,
     normalizeTheme,
     persistBooleanPreference,
     persistThemePreference,
-    storedBooleanPreference,
     storedThemePreference,
   };
 }

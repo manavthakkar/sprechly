@@ -854,10 +854,6 @@ export function createSpeechPlaybackController({
 
 export function installSpeechPlaybackBridge(target = window) {
   target.sprechlySpeechPlayback = {
-    SPEECH_SPEED_MAX,
-    SPEECH_SPEED_MIN,
-    SPEECH_SPEED_STEP,
-    clampSpeechSpeed,
     createSpeechPlaybackController,
     speechHighlightIntervalMs,
     speechPlaybackComplete,

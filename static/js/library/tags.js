@@ -362,7 +362,6 @@ export function installLibraryTagsBridge(target = window) {
     legacyLibraryTagFromItem,
     libraryTagKey,
     normalizeLibraryTags,
-    renderTagChipList,
     setSelectOptions,
     syncSelectAddButtonState,
     syncTagAddButtonState,
