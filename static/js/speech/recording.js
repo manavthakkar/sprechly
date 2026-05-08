@@ -692,9 +692,5 @@ export function createSpeechRecordingController({
 export function installSpeechRecordingBridge(target = window) {
   target.sprechlySpeechRecording = {
     createSpeechRecordingController,
-    nextSpeechRecordingMode,
-    normalizeSpeechRecordingMode,
-    speechRecordingModeLabel,
-    speechRecordingStatusText,
   };
 }

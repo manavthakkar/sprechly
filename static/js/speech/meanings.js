@@ -1892,7 +1892,6 @@ export function createSpeechMeaningsController({
 
 export function installSpeechMeaningsBridge(target = window) {
   target.sprechlySpeechMeanings = {
-    buildSpeechMeaningPrompt,
     createSpeechMeaningHelpers,
     createSpeechMeaningsController,
   };

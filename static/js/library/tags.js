@@ -359,11 +359,5 @@ export function createLibraryTagsController({
 export function installLibraryTagsBridge(target = window) {
   target.sprechlyLibraryTags = {
     createLibraryTagsController,
-    legacyLibraryTagFromItem,
-    libraryTagKey,
-    normalizeLibraryTags,
-    setSelectOptions,
-    syncSelectAddButtonState,
-    syncTagAddButtonState,
   };
 }

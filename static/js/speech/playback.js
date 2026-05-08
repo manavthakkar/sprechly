@@ -855,9 +855,5 @@ export function createSpeechPlaybackController({
 export function installSpeechPlaybackBridge(target = window) {
   target.sprechlySpeechPlayback = {
     createSpeechPlaybackController,
-    speechHighlightIntervalMs,
-    speechPlaybackComplete,
-    speechWordCount,
-    speechWordProgressValue,
   };
 }

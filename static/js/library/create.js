@@ -780,8 +780,6 @@ export function createLibraryCreateController({
 
 export function installLibraryCreateBridge(target = window) {
   target.sprechlyLibraryCreate = {
-    availableVoiceOptions,
     createLibraryCreateController,
-    firstAlternativeVoice,
   };
 }
