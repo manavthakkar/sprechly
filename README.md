@@ -58,7 +58,7 @@ hold the reusable application logic.
 The browser entrypoint is `static/js/main.js`. Feature code is split under
 `static/js/library/`, `static/js/practice/`, `static/js/speech/`, `static/js/vocab/`,
 and `static/js/stats/`, with shared helpers in files such as `api.js`, `dom.js`,
-`state.js`, and `preferences.js`.
+`state.js`, `preferences.js`, and `markdown.js`.
 
 CSS is loaded through `static/css/main.css`. Shared styles live in
 `static/css/components/`, app shell styles live in `static/css/layout.css`, theme
