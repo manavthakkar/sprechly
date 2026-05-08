@@ -14,7 +14,6 @@
   min-width: 140px;
 }
 
-.stats-subtitle,
 .stats-updated,
 .stats-error,
 .stats-empty,
@@ -212,7 +211,6 @@
   align-items: center;
 }
 
-.stats-bar-value,
 .stats-bar-label {
   min-height: 1em;
   margin: 0;
@@ -220,10 +218,6 @@
   line-height: 1;
   color: var(--stats-muted);
   text-align: center;
-}
-
-.stats-bar-value {
-  display: none;
 }
 
 .stats-bar-track {

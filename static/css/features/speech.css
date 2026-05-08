@@ -36,11 +36,6 @@
   overflow: auto;
 }
 
-.speech-meaning-nav {
-  display: flex;
-  justify-content: flex-end;
-}
-
 .speech-meaning-field {
   display: flex;
   flex-direction: column;
@@ -110,17 +105,11 @@
   flex-basis: 18px;
 }
 
-.speech-meaning-save-button {
-  width: min(100%, 220px) !important;
-  min-width: 0;
-}
-
 .speech-meaning-library-save-button {
   width: min(100%, 180px) !important;
   min-width: 0;
 }
 
-.speech-meaning-sidebar .speech-meaning-save-button,
 .speech-meaning-sidebar .speech-meaning-library-save-button {
   width: 100% !important;
 }

@@ -40,13 +40,6 @@ textarea {
   grid-column: 1 / -1;
 }
 
-.inline-action {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 12px;
-  align-items: center;
-}
-
 .saved-actions {
   flex: 0 0 auto;
   margin-top: 0;
@@ -161,8 +154,7 @@ button.button-loading::before {
 }
 
 @media (max-width: 720px) {
-  .input-grid,
-  .inline-action {
+  .input-grid {
     grid-template-columns: 1fr;
   }
 

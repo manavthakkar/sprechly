@@ -10,11 +10,7 @@
   overflow-y: hidden;
 }
 
-.vocab-copy,
-.vocab-status,
-.vocab-grammar-part,
-.vocab-usage-german,
-.vocab-usage-english {
+.vocab-status {
   margin: 0;
 }
 
@@ -31,14 +27,6 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   transform: none;
-}
-
-.vocab-tabs {
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 8px;
-  flex: 0 1 auto;
 }
 
 .vocab-header-tabs {
@@ -87,49 +75,6 @@
   color: var(--danger);
 }
 
-.vocab-tab {
-  padding: 4px 8px;
-  border: 1px solid var(--vocab-tab-border);
-  border-radius: 999px;
-  background: var(--vocab-tab-bg);
-  color: var(--muted);
-  font-size: 0.82rem;
-  line-height: 1;
-  font-weight: 400;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  transform: none;
-}
-
-.vocab-tab-icon {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 24px;
-  min-width: 24px;
-  max-width: 24px;
-  min-height: 24px;
-  max-height: 24px;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-}
-
-.vocab-tab-icon svg {
-  width: 14px;
-  height: 14px;
-}
-
-.vocab-tab.active {
-  border-color: var(--vocab-tab-active-border);
-  background: var(--vocab-tab-active-bg);
-  color: var(--accent-dark);
-  font-weight: 600;
-  box-shadow: var(--vocab-tab-active-shadow);
-}
-
-.vocab-tab:hover:not(:disabled),
 .vocab-close-button:hover:not(:disabled) {
   transform: none;
   background: var(--tab-hover-bg);
@@ -172,16 +117,8 @@
   min-width: 168px;
 }
 
-.vocab-copy,
 .vocab-status {
   line-height: 1.55;
-}
-
-.vocab-status-group {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 
 .vocab-section {
@@ -208,25 +145,6 @@
   gap: 10px;
 }
 
-.vocab-retry-button {
-  padding: 4px 10px;
-  border: 1px solid var(--vocab-chip-border);
-  border-radius: 999px;
-  background: var(--vocab-chip-bg);
-  color: var(--accent-dark);
-  font-size: 0.82rem;
-  line-height: 1;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  transform: none;
-}
-
-.vocab-retry-button:hover:not(:disabled) {
-  transform: none;
-  background: var(--tab-hover-bg);
-  color: var(--accent-dark);
-}
-
 .vocab-loading-spinner {
   width: 14px;
   height: 14px;
@@ -251,130 +169,7 @@
   }
 }
 
-.vocab-meaning-list {
-  margin: 0;
-  padding-left: 18px;
-  color: var(--text);
-}
-
-.vocab-meaning-item {
-  line-height: 1.5;
-}
-
-.vocab-noun-info {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.vocab-noun-row {
-  display: grid;
-  grid-template-columns: minmax(72px, auto) minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
-}
-
-.vocab-noun-label {
-  color: var(--muted);
-  font-size: 0.84rem;
-  font-weight: 600;
-}
-
-.vocab-noun-value {
-  color: var(--text);
-  line-height: 1.45;
-}
-
-.vocab-usage-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.vocab-usage-item {
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: var(--vocab-usage-bg);
-  border: 1px solid var(--vocab-usage-border);
-}
-
-.vocab-usage-meta {
-  display: flex;
-  margin-bottom: 8px;
-}
-
-.vocab-usage-tense,
-.vocab-grammar-part {
-  display: inline-flex;
-  width: fit-content;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--vocab-usage-chip-bg);
-  color: var(--accent-dark);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.vocab-usage-german {
-  color: var(--text);
-  font-weight: 600;
-  line-height: 1.45;
-}
-
-.vocab-usage-english {
-  margin-top: 6px;
-  color: var(--muted);
-  line-height: 1.45;
-}
-
-.vocab-form-groups {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.vocab-form-group {
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--vocab-form-group-border);
-  background: var(--vocab-form-group-bg);
-}
-
-.vocab-forms {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.vocab-form {
-  display: grid;
-  grid-template-columns: minmax(140px, 180px) 1fr;
-  gap: 12px;
-  align-items: start;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--vocab-form-bg);
-  border: 1px solid var(--vocab-form-border);
-}
-
-.vocab-form-label {
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.vocab-form-value {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.vocab-ask-section,
-.vocab-ask-history {
-  gap: 12px;
-}
-
-.vocab-ask-context,
-.vocab-ask-item {
+.vocab-ask-context {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -382,17 +177,10 @@
   border-radius: 14px;
   border: 1px solid var(--vocab-usage-border);
   background: var(--vocab-usage-bg);
-}
-
-.vocab-ask-item.is-latest {
-  border-color: var(--vocab-tab-active-border);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--vocab-tab-active-border) 45%, transparent);
 }
 
 .vocab-ask-context-label,
-.vocab-ask-sentence,
-.vocab-ask-question,
-.vocab-ask-answer {
+.vocab-ask-sentence {
   margin: 0;
 }
 
@@ -403,51 +191,10 @@
   font-weight: 700;
 }
 
-.vocab-ask-sentence,
-.vocab-ask-question,
-.vocab-ask-answer {
+.vocab-ask-sentence {
   color: var(--text);
   line-height: 1.55;
   white-space: pre-line;
-}
-
-.vocab-ask-form {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.vocab-ask-field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.vocab-ask-input {
-  min-height: 88px;
-  resize: vertical;
-  border-radius: 14px;
-}
-
-.vocab-ask-controls {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.vocab-ask-history-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.vocab-ask-item-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 
 .vocab-review-markdown {
@@ -583,7 +330,6 @@
 .vocab-card-context-meta,
 .vocab-review-due,
 .vocab-review-hint,
-.vocab-review-copy,
 .vocab-review-context-text,
 .vocab-review-context-meta {
   margin: 0;
@@ -717,7 +463,6 @@
 
 .vocab-review-due,
 .vocab-review-hint,
-.vocab-review-copy,
 .vocab-review-context-meta {
   color: var(--muted);
   line-height: 1.55;
@@ -729,20 +474,7 @@
   gap: 8px;
 }
 
-.vocab-review-meaning-list {
-  margin: 0;
-  padding-left: 18px;
-  color: var(--muted);
-  display: grid;
-  gap: 6px;
-}
-
-.vocab-review-meaning-item {
-  line-height: 1.55;
-}
-
-.vocab-review-context,
-.vocab-review-example {
+.vocab-review-context {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -913,10 +645,6 @@
 }
 
 @media (max-width: 720px) {
-  .vocab-form-groups {
-    grid-template-columns: 1fr;
-  }
-
   .vocab-deck-hero {
     flex-direction: column;
   }
@@ -965,8 +693,7 @@
   .vocab-filter-button,
   .vocab-save-button,
   .vocab-close-button,
-  .context-header-actions > .notes-mode-toggle button,
-  .vocab-tab {
+  .context-header-actions > .notes-mode-toggle button {
     width: auto;
   }
 

@@ -21,7 +21,6 @@ from sprechly import tts as tts_service
 from sprechly import vocab as vocab_service
 from sprechly.http_handler import SprechlyHandler, configure_handler_runtime
 from sprechly.config import (
-    APP_DATA_DIR,
     CACHE_DIR,
     DEFAULT_VOICE_INSTRUCTIONS,
     DEFAULT_VOICE_NAME,
@@ -39,25 +38,16 @@ from sprechly.config import (
     TRANSLATION_BATCH_SIZE,
     TRANSLATION_MAX_ATTEMPTS,
     VOCAB_DECK_CARDS_DIR,
-    VOCAB_DECK_DIR,
     VOICE_MODEL,
     VOICE_PREVIEW_DIR,
     VOICE_PREVIEW_TEMPLATE,
     ensure_data_directories,
 )
 from sprechly.grammar import (
-    GRAMMAR_GENDER_VALUES,
-    GRAMMAR_HIGHLIGHT_TYPES,
-    GRAMMAR_TOKEN_RE,
-    GRAMMAR_WORD_TOKEN_RE,
     annotation_batch_items,
-    empty_line_annotations,
-    is_grammar_word_token,
-    normalize_line_annotation_highlight,
     normalize_line_annotations,
     normalized_annotation_payload,
     resolved_line_annotations,
-    sort_annotation_highlights,
     tokenize_grammar_line,
 )
 from sprechly.stats import (
@@ -76,7 +66,6 @@ from sprechly.stats import (
     streak_lengths,
 )
 from sprechly.text_processing import (
-    clean_instructions,
     clean_multiline_text,
     clean_text,
     normalize_speaker_slot,
