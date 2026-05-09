@@ -1030,11 +1030,10 @@ export function createSpeechMeaningsController({
   function restoreSpeechMeaningForSpeechActivation() {
     const restoredDraft = restoreSpeechMeaningDraftForActiveWord();
     const restoredPersisted = !restoredDraft && restorePersistedSpeechMeaningForActiveWord();
-    if (!restoredPersisted) {
-      state.vocab.meaning.viewMode = "edit";
-      if (restoredDraft) {
-        saveSpeechMeaningDraftForActiveWord();
-      }
+    const hasMeaning = Boolean(normalizePracticeLineNote(state.vocab.meaning.draftMarkdown));
+    state.vocab.meaning.viewMode = hasMeaning ? "preview" : "edit";
+    if (restoredDraft) {
+      saveSpeechMeaningDraftForActiveWord();
     }
     return { restoredPersisted, restoredDraft };
   }

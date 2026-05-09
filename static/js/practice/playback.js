@@ -20,6 +20,7 @@ export function createPracticePlaybackController({
   } = refs;
   const {
     abortCompletedSessionRevision = noop,
+    clearActiveVocabHelp = noop,
     clearAudioListeners = noop,
     clearSessionRecordingState = noop,
     clearSessionPlaybackTimer = noop,
@@ -485,6 +486,7 @@ export function createPracticePlaybackController({
         await pauseSpeechWordPlayback();
         return;
       }
+      clearActiveVocabHelp();
       await startSpeechWordPlayback();
       return;
     }

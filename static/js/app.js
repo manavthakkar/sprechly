@@ -579,6 +579,7 @@ const practicePlaybackController = createPracticePlaybackController({
   },
   callbacks: {
     abortCompletedSessionRevision,
+    clearActiveVocabHelp,
     clearAudioListeners,
     clearSessionRecordingState,
     clearSessionPlaybackTimer,
