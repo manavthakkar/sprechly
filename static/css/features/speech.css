@@ -197,7 +197,7 @@
 }
 
 .speech-control-panel:not(.meaning-mode) .speech-control-settings {
-  width: min(100%, 560px);
+  width: min(100%, 740px);
 }
 
 .speech-speed-actions {

@@ -3,6 +3,14 @@ export const SPEECH_SPEED_MAX = 2.0;
 export const SPEECH_SPEED_STEP = 0.1;
 export const SPEECH_HIGHLIGHT_BASE_INTERVAL_MS = 380;
 export const SPEECH_HIGHLIGHT_MIN_INTERVAL_MS = 120;
+export const SPEECH_HIGHLIGHT_UI_TO_INTERNAL_SPEED_FACTOR = 0.8;
+export const SPEECH_COMMA_PAUSE_MULTIPLIER = 1.45;
+export const SPEECH_CLAUSE_PAUSE_MULTIPLIER = 1.65;
+export const SPEECH_SENTENCE_PAUSE_MULTIPLIER = 2.2;
+
+const SPEECH_COMMA_PAUSE_RE = /[,،，、]/u;
+const SPEECH_CLAUSE_PAUSE_RE = /[;:\-–—―]/u;
+const SPEECH_SENTENCE_PAUSE_RE = /[.!?。！？…]/u;
 
 export function speechWordCount(line, tokenizePracticeGerman) {
   if (typeof tokenizePracticeGerman !== "function") {
@@ -30,9 +38,69 @@ export function speechHighlightIntervalMs(speed) {
   const normalizedSpeed = Number.isFinite(speed) && speed > 0
     ? speed
     : 1;
+  const internalSpeed = normalizedSpeed * SPEECH_HIGHLIGHT_UI_TO_INTERNAL_SPEED_FACTOR;
   return Math.max(
     SPEECH_HIGHLIGHT_MIN_INTERVAL_MS,
-    Math.round(SPEECH_HIGHLIGHT_BASE_INTERVAL_MS / normalizedSpeed),
+    Math.round(SPEECH_HIGHLIGHT_BASE_INTERVAL_MS / internalSpeed),
+  );
+}
+
+export function speechPauseMultiplierForPunctuation(punctuation) {
+  const value = String(punctuation || "");
+  if (SPEECH_SENTENCE_PAUSE_RE.test(value)) {
+    return SPEECH_SENTENCE_PAUSE_MULTIPLIER;
+  }
+  if (SPEECH_CLAUSE_PAUSE_RE.test(value)) {
+    return SPEECH_CLAUSE_PAUSE_MULTIPLIER;
+  }
+  if (SPEECH_COMMA_PAUSE_RE.test(value)) {
+    return SPEECH_COMMA_PAUSE_MULTIPLIER;
+  }
+  return 1;
+}
+
+export function speechPauseMultipliersForLine(line, tokenizePracticeGerman) {
+  if (typeof tokenizePracticeGerman !== "function") {
+    return [];
+  }
+
+  const segments = tokenizePracticeGerman(line?.german || "").segments || [];
+  const multipliers = [];
+
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index];
+    if (segment.kind !== "word" || !Number.isInteger(segment.wordIndex)) {
+      continue;
+    }
+
+    let multiplier = 1;
+    for (let nextIndex = index + 1; nextIndex < segments.length; nextIndex += 1) {
+      const nextSegment = segments[nextIndex];
+      if (nextSegment.kind === "word") {
+        break;
+      }
+      if (nextSegment.kind !== "punctuation") {
+        continue;
+      }
+      multiplier = Math.max(
+        multiplier,
+        speechPauseMultiplierForPunctuation(nextSegment.text),
+      );
+    }
+    multipliers[segment.wordIndex] = multiplier;
+  }
+
+  return multipliers;
+}
+
+export function speechHighlightDelayMs(speed, pauseMultiplier = 1) {
+  const intervalMs = speechHighlightIntervalMs(speed);
+  const normalizedMultiplier = Number.isFinite(pauseMultiplier) && pauseMultiplier > 0
+    ? pauseMultiplier
+    : 1;
+  return Math.max(
+    SPEECH_HIGHLIGHT_MIN_INTERVAL_MS,
+    Math.round(intervalMs * normalizedMultiplier),
   );
 }
 
@@ -62,6 +130,7 @@ export function createSpeechPlaybackController({
     exitSpeechButton,
     speechAutoscrollButton,
     speechPlayPauseButton,
+    speechPunctuationToggleButton,
     speechSpeedDecreaseButton,
     speechSpeedIncreaseButton,
     speechSpeedValue,
@@ -129,6 +198,39 @@ export function createSpeechPlaybackController({
 
   function speechHighlightIntervalMsForCurrent() {
     return speechHighlightIntervalMs(state.speech.speed);
+  }
+
+  function speechPauseMultiplierForCurrentWord() {
+    if (state.speech.punctuationPausesEnabled === false) {
+      return 1;
+    }
+
+    const wordIndex = state.speech.wordIndex;
+    if (!Number.isInteger(wordIndex) || wordIndex < 0) {
+      return 1;
+    }
+
+    const multipliers = speechPauseMultipliersForLine(currentLine(), tokenizePracticeGerman);
+    return multipliers[wordIndex] || 1;
+  }
+
+  function speechHighlightDelayMsForCurrentWord() {
+    return speechHighlightDelayMs(state.speech.speed, speechPauseMultiplierForCurrentWord());
+  }
+
+  function speechCurrentTickDurationMs() {
+    return state.speechTickDurationMs || speechHighlightDelayMsForCurrentWord();
+  }
+
+  function preserveActiveSpeechTickProgress(nextIntervalMs) {
+    const now = currentTimestamp();
+    const previousIntervalMs = speechCurrentTickDurationMs();
+    const inFlightProgress = state.speechTickStartedAt && currentSessionIsSpeech() && state.speech.playing
+      ? Math.max(0, Math.min((now - state.speechTickStartedAt) / previousIntervalMs, 1))
+      : 0;
+
+    state.speechTickDurationMs = nextIntervalMs;
+    state.speechTickStartedAt = now - (inFlightProgress * nextIntervalMs);
   }
 
   function speechPlaybackCompleteForCurrent(totalWords = speechWordCountForCurrent()) {
@@ -289,7 +391,7 @@ export function createSpeechPlaybackController({
         }
       }
 
-      const intervalMs = speechHighlightIntervalMsForCurrent();
+      const intervalMs = speechCurrentTickDurationMs();
       const progress = state.speechTickStartedAt
         ? Math.max(0, Math.min((timestamp - state.speechTickStartedAt) / intervalMs, 1))
         : 0;
@@ -406,6 +508,36 @@ export function createSpeechPlaybackController({
     });
   }
 
+  function syncSpeechPunctuationToggle() {
+    if (!isHTMLButtonElement(speechPunctuationToggleButton)) {
+      return;
+    }
+
+    const hasScript = currentSessionIsSpeech() && speechWordCountForCurrent() > 0;
+    const enabled = state.speech.punctuationPausesEnabled !== false;
+    speechPunctuationToggleButton.disabled = !hasScript
+      || state.sessionRecordingMode
+      || state.compareSourceAudioPlaying
+      || speechTakeFinalizing();
+    speechPunctuationToggleButton.textContent = enabled ? "On" : "Off";
+    speechPunctuationToggleButton.title = enabled
+      ? "Pause after punctuation during speech highlight."
+      : "Use a constant speech highlight pace.";
+    speechPunctuationToggleButton.setAttribute("aria-label", "Punctuation-aware speech highlight");
+    speechPunctuationToggleButton.setAttribute("aria-pressed", enabled ? "true" : "false");
+  }
+
+  function setSpeechPunctuationPausesEnabled(enabled) {
+    state.speech.punctuationPausesEnabled = Boolean(enabled);
+    syncSpeechPunctuationToggle();
+
+    if (currentSessionIsSpeech() && state.speech.playing) {
+      preserveActiveSpeechTickProgress(speechHighlightDelayMsForCurrentWord());
+      syncSpeechPlaybackTimer();
+      syncSpeechContinuousScroll();
+    }
+  }
+
   function syncSpeechSpeedControl() {
     const speed = clampSpeechSpeed(state.speech.speed);
     const controlsEnabled = currentSessionIsSpeech()
@@ -431,16 +563,10 @@ export function createSpeechPlaybackController({
   }
 
   function setSpeechSpeed(nextSpeed) {
-    const now = currentTimestamp();
-    const previousIntervalMs = speechHighlightIntervalMsForCurrent();
-    const inFlightProgress = state.speechTickStartedAt && currentSessionIsSpeech() && state.speech.playing
-      ? Math.max(0, Math.min((now - state.speechTickStartedAt) / previousIntervalMs, 1))
-      : 0;
-
     state.speech.speed = clampSpeechSpeed(nextSpeed);
     syncSpeechSpeedControl();
     if (currentSessionIsSpeech() && state.speech.playing) {
-      state.speechTickStartedAt = now - (inFlightProgress * speechHighlightIntervalMsForCurrent());
+      preserveActiveSpeechTickProgress(speechHighlightDelayMsForCurrentWord());
       syncSpeechPlaybackTimer();
       syncSpeechContinuousScroll();
     }
@@ -452,7 +578,7 @@ export function createSpeechPlaybackController({
 
   function clearSpeechHighlightTimer() {
     if (state.highlightTimer) {
-      windowRef.clearInterval(state.highlightTimer);
+      windowRef.clearTimeout(state.highlightTimer);
       state.highlightTimer = null;
     }
   }
@@ -464,9 +590,21 @@ export function createSpeechPlaybackController({
       return;
     }
 
-    state.highlightTimer = windowRef.setInterval(() => {
+    const now = currentTimestamp();
+    const intervalMs = speechHighlightDelayMsForCurrentWord();
+    const elapsedMs = state.speechTickStartedAt
+      ? Math.max(0, now - state.speechTickStartedAt)
+      : 0;
+    const remainingMs = Math.max(0, intervalMs - elapsedMs);
+
+    state.speechTickDurationMs = intervalMs;
+    state.highlightTimer = windowRef.setTimeout(() => {
+      state.highlightTimer = null;
       advanceSpeechWordPlayback();
-    }, speechHighlightIntervalMsForCurrent());
+      if (currentSessionIsSpeech() && state.speech.playing) {
+        syncSpeechPlaybackTimer();
+      }
+    }, remainingMs);
   }
 
   function setSpeechPracticePhase() {
@@ -500,6 +638,7 @@ export function createSpeechPlaybackController({
     cancelSpeechScrollAnimation();
     flushSpeechStatsTime();
     state.speechTickStartedAt = 0;
+    state.speechTickDurationMs = 0;
     state.speech.playing = false;
     state.speech.finalizingTake = false;
     state.speech.wordIndex = -1;
@@ -514,6 +653,7 @@ export function createSpeechPlaybackController({
     cancelSpeechScrollAnimation();
     flushSpeechStatsTime();
     state.speechTickStartedAt = 0;
+    state.speechTickDurationMs = 0;
     state.speech.playing = false;
 
     if (markComplete) {
@@ -612,6 +752,7 @@ export function createSpeechPlaybackController({
 
     state.speech.wordIndex += 1;
     state.speechTickStartedAt = currentTimestamp();
+    state.speechTickDurationMs = speechHighlightDelayMsForCurrentWord();
     applySpeechWordHighlight();
     centerSpeechFocusWord({ behavior: "smooth" });
     setSpeechPracticePhase();
@@ -645,6 +786,7 @@ export function createSpeechPlaybackController({
     await startSpeechTurnRecording({ restartTake: restartingTake });
     state.speech.playing = true;
     state.speechTickStartedAt = currentTimestamp();
+    state.speechTickDurationMs = 0;
     startSpeechStatsTimer();
     syncSpeechPlayPauseButtonState();
     syncSpeechRecordingPreview();
@@ -681,6 +823,7 @@ export function createSpeechPlaybackController({
     cancelSpeechScrollAnimation();
     state.speech.playing = false;
     state.speechTickStartedAt = 0;
+    state.speechTickDurationMs = 0;
     state.speech.wordIndex = -1;
     clearWordHighlightClasses();
     syncSpeechPlayPauseButtonState();
@@ -798,6 +941,11 @@ export function createSpeechPlaybackController({
         setSpeechAutoscrollEnabled(!state.speech.autoscrollEnabled);
       });
     }
+    if (isHTMLButtonElement(speechPunctuationToggleButton)) {
+      speechPunctuationToggleButton.addEventListener("click", () => {
+        setSpeechPunctuationPausesEnabled(!state.speech.punctuationPausesEnabled);
+      });
+    }
     if (isHTMLButtonElement(speechPlayPauseButton)) {
       speechPlayPauseButton.addEventListener("click", async () => {
         await handleSpeechPlayPauseAction();
@@ -829,6 +977,7 @@ export function createSpeechPlaybackController({
     resetSpeechPlaybackState,
     resetSpeechScrollPosition,
     setSpeechAutoscrollEnabled,
+    setSpeechPunctuationPausesEnabled,
     setSpeechSpeed,
     setSpeechPracticePhase,
     speechAutoscrollEnabled,
@@ -845,6 +994,7 @@ export function createSpeechPlaybackController({
     syncExitSpeechButton,
     syncSpeechPlaybackTimer,
     syncSpeechPlayPauseButtonState,
+    syncSpeechPunctuationToggle,
     syncSpeechScrollPadding,
     syncSpeechSpeedControl,
     syncSpeechTransportControls,

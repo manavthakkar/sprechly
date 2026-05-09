@@ -202,6 +202,7 @@ const {
   speechSpeedIncreaseButton,
   speechAutoscrollButton,
   speechRecordingToggleButton,
+  speechPunctuationToggleButton,
   speechPlayPauseButton,
   exitSpeechButton,
   endSpeechButton,
@@ -502,6 +503,7 @@ const speechPlaybackController = createSpeechPlaybackController({
     speechSpeedDecreaseButton,
     speechSpeedIncreaseButton,
     speechSpeedValue,
+    speechPunctuationToggleButton,
   },
   callbacks: {
     clearSpeechRecordingDraft,
@@ -1658,6 +1660,10 @@ function syncSpeechSpeedControl() {
   speechPlaybackController.syncSpeechSpeedControl();
 }
 
+function syncSpeechPunctuationToggle() {
+  speechPlaybackController.syncSpeechPunctuationToggle();
+}
+
 function syncSpeechRecordingToggle() {
   speechRecordingController.syncSpeechRecordingToggle();
 }
@@ -2164,6 +2170,7 @@ function renderSpeechControls() {
   speechPlaybackController.syncSpeechTransportControls();
   syncSpeechAutoscrollToggle();
   syncSpeechSpeedControl();
+  syncSpeechPunctuationToggle();
   syncSpeechRecordingToggle();
   renderSpeechMeaningTransportControls();
 }
