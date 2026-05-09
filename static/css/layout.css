@@ -36,8 +36,78 @@ h1 {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
+  gap: 10px;
   padding: 10px 18px 10px 14px;
   border-right: 1px solid var(--brand-divider);
+}
+
+.app-brand-logo {
+  display: block;
+  flex: 0 0 auto;
+  width: clamp(24px, 2.2vw, 32px);
+  height: auto;
+  --logo-blue-1: #5b7cff;
+  --logo-blue-2: #55a6ff;
+  --logo-blue-3: #39bdf8;
+  --logo-blue-4: #48b8f6;
+  --logo-blue-5: #45b5f2;
+  --logo-violet-1: #9c5cf6;
+  --logo-violet-2: #9b5cf6;
+  --logo-violet-3: #6366f1;
+  --logo-violet-4: #8b5cf6;
+}
+
+:root[data-theme="dark"] .app-brand-logo {
+  --logo-blue-1: #8d87ff;
+  --logo-blue-2: #9a8cff;
+  --logo-blue-3: #b195ff;
+  --logo-blue-4: #c89dff;
+  --logo-blue-5: #d5a5f7;
+  --logo-violet-1: #ffb088;
+  --logo-violet-2: #ffbd9a;
+  --logo-violet-3: #d6a3ff;
+  --logo-violet-4: #ffc7ad;
+}
+
+.app-brand-logo-bar-1 {
+  fill: var(--logo-blue-1);
+}
+
+.app-brand-logo-bar-2 {
+  fill: var(--logo-violet-1);
+}
+
+.app-brand-logo-bar-3 {
+  fill: var(--logo-blue-2);
+}
+
+.app-brand-logo-bar-4 {
+  fill: var(--logo-violet-2);
+}
+
+.app-brand-logo-bar-5 {
+  fill: var(--logo-blue-3);
+}
+
+.app-brand-logo-bar-6 {
+  fill: var(--logo-violet-3);
+}
+
+.app-brand-logo-bar-7,
+.app-brand-logo-bar-9 {
+  fill: var(--logo-violet-4);
+}
+
+.app-brand-logo-bar-8 {
+  fill: var(--logo-blue-4);
+}
+
+.app-brand-logo-bar-10 {
+  fill: var(--logo-blue-5);
+}
+
+.app-brand-logo-bar-11 {
+  fill: var(--logo-violet-2);
 }
 
 .app-brand-mark {

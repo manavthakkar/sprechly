@@ -1,7 +1,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --font-body: "Avenir Next", "Trebuchet MS", sans-serif;
-  --font-display: "Iowan Old Style", "Palatino Linotype", serif;
+  --font-display: "Avenir Next", "Trebuchet MS", sans-serif;
   --body-background:
     radial-gradient(circle at top left, rgba(109, 167, 255, 0.22), transparent 28%),
     linear-gradient(155deg, #09111f, #13233a 55%, #0d1728);
