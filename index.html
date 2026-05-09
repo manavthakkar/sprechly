@@ -131,25 +131,23 @@
             <section id="savedLibraryBrowserView" class="saved-setup-view">
               <div class="saved-library-toolbar">
                 <label class="saved-search-field">
-                  <span class="field-label">Search Library</span>
                   <input
                     id="savedSearchInput"
                     type="text"
+                    aria-label="Search library"
                     placeholder="Search title or tag"
                   />
                 </label>
 
                 <div class="saved-library-toolbar-controls">
                   <label class="saved-tag-filter-field">
-                    <span class="field-label">Tag</span>
-                    <select id="savedTagPicker">
+                    <select id="savedTagPicker" aria-label="Filter library by tag">
                       <option value="">All tags</option>
                     </select>
                   </label>
 
                   <label>
-                    <span class="field-label">Sort</span>
-                    <select id="savedSortSelect">
+                    <select id="savedSortSelect" aria-label="Sort library">
                       <option value="favorites">Favorites first</option>
                       <option value="recent">Recently practiced</option>
                       <option value="title">Title A-Z</option>
@@ -163,8 +161,7 @@
                   </label>
 
                   <div class="saved-library-toolbar-action">
-                    <span class="field-label">Create</span>
-                    <button id="showCreateTextButton" type="button">New</button>
+                    <button id="showCreateTextButton" type="button" aria-label="Create new library text">New</button>
                   </div>
                 </div>
               </div>
@@ -308,6 +305,31 @@
                       <p class="field-label">German Text</p>
                       <div id="savedPreviewText" class="saved-preview-text"></div>
                     </div>
+
+                    <div id="savedPreviewActions" class="controls saved-actions">
+                      <button
+                        id="loadSavedButton"
+                        class="transport-button transport-button-primary saved-preview-play-button"
+                        type="button"
+                        aria-label="Open in practice"
+                        title="Open in practice"
+                        disabled
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M8.5 6.3v11.4c0 0.66 0.73 1.08 1.31 0.74l8.28-5.7a0.86 0.86 0 0 0 0-1.42L9.81 5.56A0.86 0.86 0 0 0 8.5 6.3z" fill="currentColor"></path>
+                        </svg>
+                      </button>
+                      <button
+                        id="openSavedSpeechButton"
+                        class="transport-button saved-preview-speech-button"
+                        type="button"
+                        aria-label="Open in speech mode"
+                        title="Open in speech mode"
+                        disabled
+                      >
+                        Speech
+                      </button>
+                    </div>
                   </section>
 
                   <section id="savedPreviewEditSection" class="saved-preview saved-preview-edit" hidden>
@@ -355,30 +377,6 @@
                     </div>
                   </section>
 
-                  <div id="savedPreviewActions" class="controls saved-actions">
-                    <button
-                      id="loadSavedButton"
-                      class="transport-button transport-button-primary saved-preview-play-button"
-                      type="button"
-                      aria-label="Open in practice"
-                      title="Open in practice"
-                      disabled
-                    >
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M8.5 6.3v11.4c0 0.66 0.73 1.08 1.31 0.74l8.28-5.7a0.86 0.86 0 0 0 0-1.42L9.81 5.56A0.86 0.86 0 0 0 8.5 6.3z" fill="currentColor"></path>
-                      </svg>
-                    </button>
-                    <button
-                      id="openSavedSpeechButton"
-                      class="transport-button saved-preview-speech-button"
-                      type="button"
-                      aria-label="Open in speech mode"
-                      title="Open in speech mode"
-                      disabled
-                    >
-                      Speech
-                    </button>
-                  </div>
                 </div>
               </div>
             </section>

@@ -1059,7 +1059,7 @@ export function createSavedLibraryController({
     renderSavedLibraryList();
   }
 
-  async function refreshLibrary() {
+  async function refreshLibrary({ selectFirst = false } = {}) {
     const payload = await api.listLibraryItems();
     state.savedLibrary.items = Array.isArray(payload.items)
       ? normalizeSavedLibraryItems(payload.items)
@@ -1071,6 +1071,14 @@ export function createSavedLibraryController({
     if (selectedSlug && !state.savedLibrary.items.some((item) => item.slug === selectedSlug)) {
       state.savedLibrary.selectedSlug = "";
       clearSavedPreview();
+    }
+
+    if (selectFirst && !currentSavedLibrarySelection()) {
+      const [firstVisibleItem] = filteredSavedLibraryItems();
+      if (firstVisibleItem?.slug) {
+        await previewSavedItem(firstVisibleItem.slug);
+        return;
+      }
     }
 
     renderSavedLibraryList();

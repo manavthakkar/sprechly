@@ -5636,7 +5636,7 @@ async function init() {
     void loadVoicePreviews({ silent: true });
   }
   try {
-    await refreshLibrary();
+    await refreshLibrary({ selectFirst: true });
   } catch (error) {
     state.savedLibrary.disabled = true;
     renderSavedLibraryList();
