@@ -180,7 +180,7 @@ export function createAppState(domRefs = {}) {
       playing: false,
       wordIndex: -1,
       speed: 1,
-      autoscrollEnabled: false,
+      autoscrollEnabled: true,
       recordingMode: "off",
       previewMinimized: false,
       draftKind: "off",

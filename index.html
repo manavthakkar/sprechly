@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="sky">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,12 +8,12 @@
       (() => {
         try {
           const storedTheme = window.localStorage.getItem("sprechly-theme");
-          const theme = storedTheme === "classic" || storedTheme === "dark" || storedTheme === "sky"
-            ? storedTheme
-            : "sky";
+          const theme = storedTheme === "dark"
+            ? "dark"
+            : "light";
           document.documentElement.dataset.theme = theme;
         } catch (_error) {
-          document.documentElement.dataset.theme = "sky";
+          document.documentElement.dataset.theme = "light";
         }
       })();
     </script>
@@ -77,26 +77,32 @@
           <button
             class="theme-option"
             type="button"
-            data-theme-option="classic"
-            aria-pressed="false"
-          >
-            Classic
-          </button>
-          <button
-            class="theme-option"
-            type="button"
             data-theme-option="dark"
             aria-pressed="false"
+            aria-label="Dark theme"
           >
-            Dark
+            <svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M20.6 14.6A8.7 8.7 0 0 1 9.4 3.4a8.9 8.9 0 1 0 11.2 11.2Z" />
+            </svg>
           </button>
           <button
             class="theme-option active"
             type="button"
-            data-theme-option="sky"
+            data-theme-option="light"
             aria-pressed="true"
+            aria-label="Light theme"
           >
-            Sky
+            <svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2" />
+              <path d="M12 20v2" />
+              <path d="m4.9 4.9 1.4 1.4" />
+              <path d="m17.7 17.7 1.4 1.4" />
+              <path d="M2 12h2" />
+              <path d="M20 12h2" />
+              <path d="m6.3 17.7-1.4 1.4" />
+              <path d="m19.1 4.9-1.4 1.4" />
+            </svg>
           </button>
         </div>
       </header>
@@ -812,7 +818,7 @@
 
                     <div class="control-card toggle-card speech-autoscroll-card">
                       <span>Autoscroll</span>
-                      <button id="speechAutoscrollButton" type="button">Off</button>
+                      <button id="speechAutoscrollButton" type="button">On</button>
                     </div>
 
                     <div class="control-card toggle-card speech-recording-card">

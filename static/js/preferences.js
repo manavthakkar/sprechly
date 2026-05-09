@@ -1,10 +1,14 @@
 export const THEME_STORAGE_KEY = "sprechly-theme";
 export const GRAMMAR_HINTS_MAIN_STORAGE_KEY = "sprechly-grammar-hints-main";
 export const GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY = "sprechly-grammar-hints-transcript";
-export const DEFAULT_THEME = "sky";
-export const AVAILABLE_THEMES = new Set(["classic", "dark", "sky"]);
+export const DEFAULT_THEME = "light";
+export const AVAILABLE_THEMES = new Set(["dark", "light"]);
 
 export function normalizeTheme(theme) {
+  if (theme === "sky") {
+    return "light";
+  }
+
   return AVAILABLE_THEMES.has(theme) ? theme : DEFAULT_THEME;
 }
 
