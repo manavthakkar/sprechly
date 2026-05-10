@@ -233,7 +233,7 @@ h1 {
 .app-brand-mark {
   margin: 0;
   max-width: none;
-  font-size: clamp(1.55rem, 3vw, 2.3rem);
+  font-size: clamp(1.45rem, 2.6vw, 2.1rem);
   font-family: var(--font-display);
   line-height: 1;
   letter-spacing: 0.02em;

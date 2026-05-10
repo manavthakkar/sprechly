@@ -151,9 +151,13 @@ const {
   cancelClearNoteButton,
   confirmClearNoteButton,
   rateInput,
+  rateDecreaseButton,
   rateValue,
+  rateIncreaseButton,
   pauseInput,
+  pauseDecreaseButton,
   pauseValue,
+  pauseIncreaseButton,
   repeatToggleButton,
   highlightToggleButton,
   recordingToggleButton,
@@ -3991,9 +3995,78 @@ function stopEverything() {
   stopTurnRecording({ persist: false });
 }
 
+function decimalPlaces(value) {
+  const text = String(value);
+  const decimalIndex = text.indexOf(".");
+  return decimalIndex >= 0 ? text.length - decimalIndex - 1 : 0;
+}
+
+function clampInputValue(input, value) {
+  const min = Number(input.min);
+  const max = Number(input.max);
+  const lowerBound = Number.isFinite(min) ? min : value;
+  const upperBound = Number.isFinite(max) ? max : value;
+  return Math.min(upperBound, Math.max(lowerBound, value));
+}
+
+function inputValueAtBoundary(input, boundary) {
+  const value = Number(input.value);
+  const limit = Number(input[boundary]);
+  if (!Number.isFinite(value) || !Number.isFinite(limit)) {
+    return false;
+  }
+  return boundary === "min" ? value <= limit : value >= limit;
+}
+
+function setPracticeStepperButtonDisabled(button, disabled) {
+  if (button instanceof HTMLButtonElement) {
+    button.disabled = disabled;
+  }
+}
+
+function practiceStepperControlsDisabled() {
+  return state.compareSourceAudioPlaying
+    || (state.sessionRecordingMode && state.isPlayingSessionRecording);
+}
+
+function syncPracticeStepperButtons() {
+  const controlsDisabled = practiceStepperControlsDisabled();
+  rateInput.disabled = controlsDisabled;
+  pauseInput.disabled = controlsDisabled;
+  setPracticeStepperButtonDisabled(
+    rateDecreaseButton,
+    controlsDisabled || inputValueAtBoundary(rateInput, "min"),
+  );
+  setPracticeStepperButtonDisabled(
+    rateIncreaseButton,
+    controlsDisabled || inputValueAtBoundary(rateInput, "max"),
+  );
+  setPracticeStepperButtonDisabled(
+    pauseDecreaseButton,
+    controlsDisabled || inputValueAtBoundary(pauseInput, "min"),
+  );
+  setPracticeStepperButtonDisabled(
+    pauseIncreaseButton,
+    controlsDisabled || inputValueAtBoundary(pauseInput, "max"),
+  );
+}
+
+function adjustPracticeStepperInput(input, direction) {
+  const currentValue = Number(input.value);
+  const step = Number(input.step);
+  if (!Number.isFinite(currentValue) || !Number.isFinite(step) || step <= 0) {
+    return;
+  }
+
+  const precision = decimalPlaces(input.step);
+  const nextValue = clampInputValue(input, currentValue + (direction * step));
+  input.value = nextValue.toFixed(precision);
+  updateSliderLabels();
+}
+
 function updateSliderLabels() {
-  rateValue.textContent = `${Number(rateInput.value).toFixed(2)}x`;
-  pauseValue.textContent = `${Number(pauseInput.value).toFixed(1)}x`;
+  rateValue.textContent = `${Number(rateInput.value).toFixed(1)}x`;
+  pauseValue.textContent = `+${Math.max(0, Number(pauseInput.value) || 0).toFixed(0)}s`;
   repeatToggleButton.textContent = state.repeatPlayback ? "On" : "Off";
   highlightToggleButton.textContent = state.highlightPlayback ? "On" : "Off";
   recordingToggleButton.textContent = state.recordingEnabled ? "On" : "Off";
@@ -4014,6 +4087,7 @@ function updateSliderLabels() {
   autoplayToggleButton.title = "Advance to the next sentence automatically.";
   autoplayToggleButton.setAttribute("aria-label", "Autoplay");
   autoplayToggleButton.setAttribute("aria-pressed", state.autoplayEnabled ? "true" : "false");
+  syncPracticeStepperButtons();
   syncSpeechRecordingToggle();
   syncEndSpeechButton();
   syncSpeechSpeedControl();
@@ -4021,10 +4095,7 @@ function updateSliderLabels() {
 }
 
 function updateSliderInteractivity() {
-  const slidersDisabled = state.compareSourceAudioPlaying
-    || (state.sessionRecordingMode && state.isPlayingSessionRecording);
-  rateInput.disabled = slidersDisabled;
-  pauseInput.disabled = slidersDisabled;
+  syncPracticeStepperButtons();
 }
 
 function updateTransportControls() {
@@ -5437,6 +5508,18 @@ discardSessionRecordingButton.addEventListener("click", () => {
 
 vocabDeckController.bindEvents();
 
+rateDecreaseButton.addEventListener("click", () => {
+  adjustPracticeStepperInput(rateInput, -1);
+});
+rateIncreaseButton.addEventListener("click", () => {
+  adjustPracticeStepperInput(rateInput, 1);
+});
+pauseDecreaseButton.addEventListener("click", () => {
+  adjustPracticeStepperInput(pauseInput, -1);
+});
+pauseIncreaseButton.addEventListener("click", () => {
+  adjustPracticeStepperInput(pauseInput, 1);
+});
 rateInput.addEventListener("input", updateSliderLabels);
 pauseInput.addEventListener("input", updateSliderLabels);
 repeatToggleButton.addEventListener("click", () => {

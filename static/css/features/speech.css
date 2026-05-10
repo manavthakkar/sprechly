@@ -200,28 +200,6 @@
   width: min(100%, 740px);
 }
 
-.speech-speed-actions {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 12px;
-}
-
-.speech-speed-actions strong {
-  text-align: center;
-  font-size: 1.1rem;
-  color: var(--accent-dark);
-}
-
-.speech-speed-actions button {
-  min-width: 44px;
-  padding: 0;
-  aspect-ratio: 1 / 1;
-  border-radius: 999px;
-  font-size: 1.35rem;
-  line-height: 1;
-}
-
 .speech-control-actions {
   display: grid;
   grid-template-columns: repeat(3, auto);

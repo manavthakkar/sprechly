@@ -2,7 +2,6 @@ export const MIN_PARTIAL_REPEAT_WINDOW_SECONDS = 1;
 export const MIN_REPEAT_WINDOW_SECONDS = 2;
 export const MAX_REPEAT_WINDOW_SECONDS = 24;
 export const REPEAT_WINDOW_WORD_SECONDS = 0.85;
-export const REPEAT_WINDOW_AUDIO_BUFFER_SECONDS = 1;
 
 function noop() {}
 
@@ -169,23 +168,27 @@ export function createPracticePlaybackController({
     return audioDuration / (playbackRate > 0 ? playbackRate : 1);
   }
 
+  function clampRepeatSeconds(seconds) {
+    return Math.max(
+      MIN_REPEAT_WINDOW_SECONDS,
+      Math.min(MAX_REPEAT_WINDOW_SECONDS, seconds),
+    );
+  }
+
   function repeatSecondsForLine(line) {
     const words = String(line?.german || "").split(/\s+/).filter(Boolean).length;
     const playbackRate = Number(rateInput.value) || 1;
-    const allowance = Number(pauseInput.value) || 1;
+    const extraSeconds = Math.max(0, Number(pauseInput.value) || 0);
     const playbackDurationSeconds = currentPlaybackDurationSeconds(playbackRate);
+    if (playbackDurationSeconds > 0) {
+      return clampRepeatSeconds(playbackDurationSeconds + extraSeconds);
+    }
+
     const wordEstimateSeconds = Math.max(
       MIN_REPEAT_WINDOW_SECONDS,
       Math.ceil((words * REPEAT_WINDOW_WORD_SECONDS) / playbackRate),
     );
-    const audioBasedSeconds = playbackDurationSeconds > 0
-      ? Math.ceil(playbackDurationSeconds + REPEAT_WINDOW_AUDIO_BUFFER_SECONDS)
-      : 0;
-    const baselineSeconds = Math.max(wordEstimateSeconds, audioBasedSeconds);
-    return Math.max(
-      MIN_REPEAT_WINDOW_SECONDS,
-      Math.min(MAX_REPEAT_WINDOW_SECONDS, Math.round(baselineSeconds * allowance)),
-    );
+    return clampRepeatSeconds(wordEstimateSeconds + extraSeconds);
   }
 
   async function runRepeatWindowForLine(index, line, loopId, phaseText, { recordTurn = true } = {}) {

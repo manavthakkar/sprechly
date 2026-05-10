@@ -725,33 +725,39 @@
 
                 <div id="controlPanelContent" class="control-panel-content">
                   <div class="control-grid">
-                    <label class="control-card slider-card" title="Adjust playback speed for sentence audio.">
+                    <div class="control-card stepper-card" title="Adjust playback speed for sentence audio.">
                       <span>Playback</span>
                       <input
                         id="rateInput"
-                        type="range"
+                        type="hidden"
                         min="0.8"
                         max="2.0"
-                        step="0.05"
-                        value="1.0"
-                        title="Adjust playback speed for sentence audio."
-                      />
-                      <strong id="rateValue">1.00x</strong>
-                    </label>
-
-                    <label class="control-card slider-card" title="Adjust how much time you get to repeat aloud.">
-                      <span>Speaking Time</span>
-                      <input
-                        id="pauseInput"
-                        type="range"
-                        min="0.5"
-                        max="1.5"
                         step="0.1"
                         value="1.0"
-                        title="Adjust how much time you get to repeat aloud."
                       />
-                      <strong id="pauseValue">1.0x</strong>
-                    </label>
+                      <div class="stepper-actions" role="group" aria-label="Playback speed controls">
+                        <button id="rateDecreaseButton" type="button" aria-label="Decrease playback speed" title="Decrease playback speed">-</button>
+                        <strong id="rateValue">1.0x</strong>
+                        <button id="rateIncreaseButton" type="button" aria-label="Increase playback speed" title="Increase playback speed">+</button>
+                      </div>
+                    </div>
+
+                    <div class="control-card stepper-card" title="Add extra time after the line audio for repeating aloud.">
+                      <span>Extra Time</span>
+                      <input
+                        id="pauseInput"
+                        type="hidden"
+                        min="0"
+                        max="10"
+                        step="1"
+                        value="1"
+                      />
+                      <div class="stepper-actions" role="group" aria-label="Extra speaking time controls">
+                        <button id="pauseDecreaseButton" type="button" aria-label="Decrease extra speaking time" title="Decrease extra speaking time">-</button>
+                        <strong id="pauseValue">+1s</strong>
+                        <button id="pauseIncreaseButton" type="button" aria-label="Increase extra speaking time" title="Increase extra speaking time">+</button>
+                      </div>
+                    </div>
 
                     <div class="control-card toggle-card">
                       <span>Play Twice</span>
@@ -823,9 +829,9 @@
                   </div>
 
                   <div class="speech-control-settings">
-                    <div class="control-card speech-speed-card">
+                    <div class="control-card stepper-card speech-speed-card">
                       <span>Highlight Speed</span>
-                      <div class="speech-speed-actions" role="group" aria-label="Speech highlight speed controls">
+                      <div class="stepper-actions speech-speed-actions" role="group" aria-label="Speech highlight speed controls">
                         <button id="speechSpeedDecreaseButton" type="button" aria-label="Decrease highlight speed" title="Decrease highlight speed">-</button>
                         <strong id="speechSpeedValue">1.00x</strong>
                         <button id="speechSpeedIncreaseButton" type="button" aria-label="Increase highlight speed" title="Increase highlight speed">+</button>

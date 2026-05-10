@@ -113,9 +113,31 @@
   font-size: 0.88rem;
 }
 
-.slider-card strong {
-  font-size: 1rem;
+.stepper-card {
+  justify-content: space-between;
+}
+
+.stepper-actions {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 8px;
+}
+
+.stepper-actions strong {
+  text-align: center;
+  font-size: 1.1rem;
   color: var(--accent-dark);
+}
+
+.stepper-actions button {
+  width: 40px;
+  min-width: 40px;
+  padding: 0;
+  aspect-ratio: 1 / 1;
+  border-radius: 999px;
+  font-size: 1.35rem;
+  line-height: 1;
 }
 
 .toggle-card {
