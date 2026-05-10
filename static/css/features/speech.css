@@ -325,6 +325,17 @@
   display: none;
 }
 
+#endSpeechButton {
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+}
+
+#endSpeechButton[data-action="end"] .transport-icon-reset,
+#endSpeechButton[data-action="reset"] .transport-icon-stop {
+  display: none;
+}
+
 @media (min-width: 721px) and (max-width: 1099px) {
   .speech-control-panel:not(.meaning-mode) .speech-transport-button {
     height: 60px;

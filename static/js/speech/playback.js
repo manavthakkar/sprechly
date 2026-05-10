@@ -127,7 +127,6 @@ export function createSpeechPlaybackController({
   const {
     sentenceCard,
     endSpeechButton,
-    exitSpeechButton,
     speechAutoscrollButton,
     speechPlayPauseButton,
     speechPunctuationToggleButton,
@@ -141,7 +140,6 @@ export function createSpeechPlaybackController({
     currentPracticeRecordingLabel = () => "recording",
     currentSessionIsSpeech = () => false,
     endSpeechPractice = async () => {},
-    exitSpeechPractice = async () => {},
     finalizeSpeechTake = async () => false,
     flushSpeechStatsTime = () => {},
     handleSpeechPlayPauseAction = async () => {},
@@ -904,29 +902,23 @@ export function createSpeechPlaybackController({
     const hasScript = currentSessionIsSpeech() && speechWordCountForCurrent() > 0;
     const controlsBusy = state.sessionRecordingMode || state.compareSourceAudioPlaying || speechTakeFinalizing();
     let actionLabel = "End speech";
+    let actionKind = "end";
     if (speechTakeFinalizing()) {
       actionLabel = "Finishing speech recording";
     } else if (!speechRecordingEnabled() || speechRecordingReviewReady()) {
       actionLabel = "Reset speech";
+      actionKind = "reset";
     }
 
     endSpeechButton.hidden = !currentSessionIsSpeech();
     endSpeechButton.disabled = !hasScript || controlsBusy;
+    endSpeechButton.dataset.action = actionKind;
     endSpeechButton.setAttribute("aria-label", actionLabel);
     endSpeechButton.title = actionLabel;
   }
 
-  function syncExitSpeechButton() {
-    if (!isHTMLButtonElement(exitSpeechButton)) {
-      return;
-    }
-
-    exitSpeechButton.disabled = !currentSessionIsSpeech() || speechTakeFinalizing();
-  }
-
   function syncSpeechTransportControls() {
     syncSpeechPlayPauseButtonState();
-    syncExitSpeechButton();
     syncEndSpeechButton();
   }
 
@@ -954,11 +946,6 @@ export function createSpeechPlaybackController({
     if (isHTMLButtonElement(speechPlayPauseButton)) {
       speechPlayPauseButton.addEventListener("click", async () => {
         await handleSpeechPlayPauseAction();
-      });
-    }
-    if (isHTMLButtonElement(exitSpeechButton)) {
-      exitSpeechButton.addEventListener("click", async () => {
-        await exitSpeechPractice();
       });
     }
     if (isHTMLButtonElement(endSpeechButton)) {
@@ -996,7 +983,6 @@ export function createSpeechPlaybackController({
     syncSpeechAutoscrollToggle,
     syncSpeechContinuousScroll,
     syncEndSpeechButton,
-    syncExitSpeechButton,
     syncSpeechPlaybackTimer,
     syncSpeechPlayPauseButtonState,
     syncSpeechPunctuationToggle,

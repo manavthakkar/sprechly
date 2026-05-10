@@ -214,7 +214,6 @@ const {
   speechRecordingToggleButton,
   speechPunctuationToggleButton,
   speechPlayPauseButton,
-  exitSpeechButton,
   endSpeechButton,
   speechRecordingPreviewCard,
   speechRecordingPreviewToggleButton,
@@ -539,7 +538,6 @@ const speechPlaybackController = createSpeechPlaybackController({
   refs: {
     sentenceCard,
     endSpeechButton,
-    exitSpeechButton,
     speechAutoscrollButton,
     speechPlayPauseButton,
     speechSpeedDecreaseButton,
@@ -553,7 +551,6 @@ const speechPlaybackController = createSpeechPlaybackController({
     currentPracticeRecordingLabel,
     currentSessionIsSpeech,
     endSpeechPractice,
-    exitSpeechPractice,
     finalizeSpeechTake,
     flushSpeechStatsTime,
     handleSpeechPlayPauseAction: handlePlayPauseAction,
@@ -5464,29 +5461,6 @@ async function endSpeechPractice() {
   if (!finalized) {
     await resetSpeechWordPlayback();
   }
-}
-
-async function exitSpeechPractice() {
-  if (!currentSessionIsSpeech()) {
-    return;
-  }
-
-  if (speechTakeFinalizing()) {
-    setRecordingStatus("Finishing your speech recording...");
-    return;
-  }
-
-  await pauseSpeechWordPlayback();
-  resetSpeechPlaybackState();
-  clearWordHighlight();
-  if (currentLine()) {
-    setSentenceCardFromLine(currentLine(), false, { preserveVocabHelp: true });
-    setSpeechPracticePhase();
-    updateProgress();
-  }
-  setSetupView("library");
-  await activateTab("setup");
-  setSetupView("library", { focus: true });
 }
 
 async function loadServerStatus() {
