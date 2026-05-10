@@ -46,6 +46,8 @@ h1 {
   flex: 0 0 auto;
   width: clamp(24px, 2.2vw, 32px);
   height: auto;
+  --logo-intro-duration: 720ms;
+  --logo-speaking-speed: 2100ms;
   --logo-blue-1: #5b7cff;
   --logo-blue-2: #55a6ff;
   --logo-blue-3: #39bdf8;
@@ -58,38 +60,89 @@ h1 {
 }
 
 :root[data-theme="dark"] .app-brand-logo {
-  --logo-blue-1: #8d87ff;
-  --logo-blue-2: #9a8cff;
-  --logo-blue-3: #b195ff;
-  --logo-blue-4: #c89dff;
-  --logo-blue-5: #d5a5f7;
-  --logo-violet-1: #ffb088;
+  --logo-blue-1: #f39a5b;
+  --logo-blue-2: #ffac76;
+  --logo-blue-3: #ffc49f;
+  --logo-blue-4: #ffb067;
+  --logo-blue-5: #e68249;
+  --logo-violet-1: #ffd1b2;
   --logo-violet-2: #ffbd9a;
-  --logo-violet-3: #d6a3ff;
-  --logo-violet-4: #ffc7ad;
+  --logo-violet-3: #f6a66f;
+  --logo-violet-4: #d56b34;
+}
+
+.app-brand-logo-bar {
+  --logo-bar-h: 2px;
+  --logo-bar-y: 119px;
+  --logo-intro-delay: 0ms;
+  --logo-pulse-scale: 1.18;
+  --logo-pulse-offset: 0ms;
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.app-brand-logo.is-intro .app-brand-logo-bar {
+  animation: app-logo-intro var(--logo-intro-duration) cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--logo-intro-delay);
+}
+
+.app-brand-logo.is-speaking .app-brand-logo-bar {
+  animation: app-logo-speaking-pulse var(--logo-speaking-speed) cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  animation-delay: var(--logo-pulse-offset);
 }
 
 .app-brand-logo-bar-1 {
+  --logo-bar-h: 76.10px;
+  --logo-bar-y: 26.84px;
+  --logo-intro-delay: 288ms;
+  --logo-pulse-scale: 1.18;
+  --logo-pulse-offset: 0ms;
   fill: var(--logo-blue-1);
 }
 
 .app-brand-logo-bar-2 {
+  --logo-bar-h: 44.60px;
+  --logo-bar-y: 189.59px;
+  --logo-intro-delay: 224ms;
+  --logo-pulse-scale: 1.22;
+  --logo-pulse-offset: -420ms;
   fill: var(--logo-violet-1);
 }
 
 .app-brand-logo-bar-3 {
+  --logo-bar-h: 131.25px;
+  --logo-bar-y: -0.10px;
+  --logo-intro-delay: 96ms;
+  --logo-pulse-scale: 1.17;
+  --logo-pulse-offset: -140ms;
   fill: var(--logo-blue-2);
 }
 
 .app-brand-logo-bar-4 {
+  --logo-bar-h: 59.05px;
+  --logo-bar-y: 190.90px;
+  --logo-intro-delay: 192ms;
+  --logo-pulse-scale: 1.2;
+  --logo-pulse-offset: -560ms;
   fill: var(--logo-violet-2);
 }
 
 .app-brand-logo-bar-5 {
+  --logo-bar-h: 79.42px;
+  --logo-bar-y: -21.10px;
+  --logo-intro-delay: 32ms;
+  --logo-pulse-scale: 1.18;
+  --logo-pulse-offset: -260ms;
   fill: var(--logo-blue-3);
 }
 
 .app-brand-logo-bar-6 {
+  --logo-bar-h: 62.33px;
+  --logo-bar-y: 86.53px;
+  --logo-intro-delay: 0ms;
+  --logo-pulse-scale: 1.25;
+  --logo-pulse-offset: -700ms;
   fill: var(--logo-violet-3);
 }
 
@@ -98,16 +151,83 @@ h1 {
   fill: var(--logo-violet-4);
 }
 
+.app-brand-logo-bar-7 {
+  --logo-bar-h: 79.42px;
+  --logo-bar-y: 181.68px;
+  --logo-intro-delay: 64ms;
+  --logo-pulse-scale: 1.18;
+  --logo-pulse-offset: -350ms;
+}
+
 .app-brand-logo-bar-8 {
+  --logo-bar-h: 56.45px;
+  --logo-bar-y: -8.65px;
+  --logo-intro-delay: 160ms;
+  --logo-pulse-scale: 1.22;
+  --logo-pulse-offset: -470ms;
   fill: var(--logo-blue-4);
 }
 
+.app-brand-logo-bar-9 {
+  --logo-bar-h: 133.90px;
+  --logo-bar-y: 104.25px;
+  --logo-intro-delay: 128ms;
+  --logo-pulse-scale: 1.17;
+  --logo-pulse-offset: -70ms;
+}
+
 .app-brand-logo-bar-10 {
+  --logo-bar-h: 40.70px;
+  --logo-bar-y: 6.45px;
+  --logo-intro-delay: 320ms;
+  --logo-pulse-scale: 1.24;
+  --logo-pulse-offset: -630ms;
   fill: var(--logo-blue-5);
 }
 
 .app-brand-logo-bar-11 {
+  --logo-bar-h: 79.42px;
+  --logo-bar-y: 125.90px;
+  --logo-intro-delay: 256ms;
+  --logo-pulse-scale: 1.2;
+  --logo-pulse-offset: -280ms;
   fill: var(--logo-violet-2);
+}
+
+@keyframes app-logo-intro {
+  from {
+    height: 2px;
+    opacity: 0.45;
+    y: 119px;
+  }
+
+  70% {
+    opacity: 1;
+  }
+
+  to {
+    height: var(--logo-bar-h);
+    opacity: 1;
+    y: var(--logo-bar-y);
+  }
+}
+
+@keyframes app-logo-speaking-pulse {
+  0%,
+  100% {
+    transform: scaleY(0.9);
+  }
+
+  50% {
+    transform: scaleY(var(--logo-pulse-scale));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-brand-logo.is-intro .app-brand-logo-bar,
+  .app-brand-logo.is-speaking .app-brand-logo-bar {
+    animation: none;
+  }
 }
 
 .app-brand-mark {

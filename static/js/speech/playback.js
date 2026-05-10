@@ -149,6 +149,7 @@ export function createSpeechPlaybackController({
     renderPracticeSidebar = () => {},
     renderSpeechControls = () => {},
     sessionRecordingPlaybackComplete = () => false,
+    setBrandLogoSpeaking = () => {},
     setPhase = () => {},
     setRecordingStatus = () => {},
     setSessionStatus = () => {},
@@ -640,6 +641,7 @@ export function createSpeechPlaybackController({
     state.speechTickStartedAt = 0;
     state.speechTickDurationMs = 0;
     state.speech.playing = false;
+    setBrandLogoSpeaking(false);
     state.speech.finalizingTake = false;
     state.speech.wordIndex = -1;
     syncSpeechPlayPauseButtonState();
@@ -655,6 +657,7 @@ export function createSpeechPlaybackController({
     state.speechTickStartedAt = 0;
     state.speechTickDurationMs = 0;
     state.speech.playing = false;
+    setBrandLogoSpeaking(false);
 
     if (markComplete) {
       const totalWords = speechWordCountForCurrent();
@@ -785,6 +788,7 @@ export function createSpeechPlaybackController({
 
     await startSpeechTurnRecording({ restartTake: restartingTake });
     state.speech.playing = true;
+    setBrandLogoSpeaking(true);
     state.speechTickStartedAt = currentTimestamp();
     state.speechTickDurationMs = 0;
     startSpeechStatsTimer();
@@ -822,6 +826,7 @@ export function createSpeechPlaybackController({
     clearSpeechHighlightTimer();
     cancelSpeechScrollAnimation();
     state.speech.playing = false;
+    setBrandLogoSpeaking(false);
     state.speechTickStartedAt = 0;
     state.speechTickDurationMs = 0;
     state.speech.wordIndex = -1;

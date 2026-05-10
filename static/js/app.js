@@ -54,6 +54,7 @@ const sprechlyDomRefs = queryDomRefs(document);
 
 const {
   titleInput,
+  appBrandLogo,
   appShell,
   setupTabButton,
   practiceTabButton,
@@ -519,6 +520,7 @@ const speechPlaybackController = createSpeechPlaybackController({
     renderPracticeSidebar,
     renderSpeechControls,
     sessionRecordingPlaybackComplete,
+    setBrandLogoSpeaking,
     setPhase,
     setRecordingStatus,
     setSessionStatus,
@@ -608,6 +610,7 @@ const practicePlaybackController = createPracticePlaybackController({
     setSentenceCard,
     setSessionStatus,
     setSourceStatus,
+    setBrandLogoSpeaking,
     startTurnProgress,
     startTurnRecording,
     startSpeechWordPlayback,
@@ -2438,6 +2441,52 @@ function updateSessionRecordingButtonState() {
   renderSpeechControls();
 }
 
+function initializeAppBrandLogo() {
+  if (!appBrandLogo?.classList.contains("is-intro")) {
+    return;
+  }
+
+  const bars = appBrandLogo.querySelectorAll(".app-brand-logo-bar");
+  if (!bars.length) {
+    appBrandLogo.classList.remove("is-intro");
+    return;
+  }
+
+  let completedBars = 0;
+  let fallbackTimer = null;
+
+  function finishIntro() {
+    appBrandLogo.classList.remove("is-intro");
+    appBrandLogo.removeEventListener("animationend", handleAnimationEnd);
+    if (fallbackTimer !== null) {
+      window.clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+  }
+
+  function handleAnimationEnd(event) {
+    if (
+      event.animationName !== "app-logo-intro"
+      || !(event.target instanceof Element)
+      || !event.target.classList.contains("app-brand-logo-bar")
+    ) {
+      return;
+    }
+
+    completedBars += 1;
+    if (completedBars >= bars.length) {
+      finishIntro();
+    }
+  }
+
+  appBrandLogo.addEventListener("animationend", handleAnimationEnd);
+  fallbackTimer = window.setTimeout(finishIntro, 1700);
+}
+
+function setBrandLogoSpeaking(active) {
+  appBrandLogo?.classList.toggle("is-speaking", active);
+}
+
 function setRecordingIndicator(active) {
   recordingIndicator.classList.toggle("active", active);
   recordingIndicator.setAttribute("aria-hidden", active ? "false" : "true");
@@ -3931,6 +3980,7 @@ function releaseMicStream() {
 function stopEverything() {
   state.activeLoopId += 1;
   state.paused = true;
+  setBrandLogoSpeaking(false);
   clearTurnProgress();
   clearRepeatWindowWait();
   stopVoicePreview();
@@ -5606,6 +5656,8 @@ window.addEventListener("beforeunload", () => {
 
 async function init() {
   applyTheme(storedThemePreference() || DEFAULT_THEME, { persist: false });
+  initializeAppBrandLogo();
+  setBrandLogoSpeaking(false);
   loadPersistedGrammarHintSettings(state);
   updateSliderLabels();
   resetSessionRecordingPrompt();

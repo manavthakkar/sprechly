@@ -47,6 +47,7 @@ export function createPracticePlaybackController({
     setSentenceCard = noop,
     setSessionStatus = noop,
     setSourceStatus = noop,
+    setBrandLogoSpeaking = noop,
     startTurnProgress = noop,
     startTurnRecording = noop,
     startSpeechWordPlayback = noop,
@@ -149,6 +150,7 @@ export function createPracticePlaybackController({
     state.activeLoopId += 1;
     clearTurnProgress();
     const repeatWindowResult = clearRepeatWindowWait();
+    setBrandLogoSpeaking(false);
     const partialSpeakingSeconds = countPartialRepeatWindow
       ? partialSpeakingSecondsForRepeatWindow(repeatWindowResult)
       : 0;
@@ -192,9 +194,15 @@ export function createPracticePlaybackController({
     if (recordTurn) {
       await startTurnRecording(index);
     }
-    startTurnProgress(pauseSeconds, loopId);
-    const repeatWindowResult = await waitForRepeatWindow(pauseSeconds);
-    clearTurnProgress();
+    setBrandLogoSpeaking(true);
+    let repeatWindowResult = null;
+    try {
+      startTurnProgress(pauseSeconds, loopId);
+      repeatWindowResult = await waitForRepeatWindow(pauseSeconds);
+    } finally {
+      clearTurnProgress();
+      setBrandLogoSpeaking(false);
+    }
     if (recordTurn) {
       await stopTurnRecording();
     }
