@@ -177,25 +177,22 @@
 }
 
 .stats-bar-chart {
+  --stats-y-axis-width: 38px;
+  --stats-bar-gap: 6px;
+  --stats-bar-label-size: 0.76rem;
+  --stats-bar-track-height: 156px;
   display: grid;
   grid-template-columns: repeat(var(--bar-count, 1), minmax(0, 1fr));
   align-items: end;
   gap: 8px;
   min-height: 196px;
-  padding-top: 8px;
+  padding: 8px 0 0 var(--stats-y-axis-width);
   position: relative;
-  background:
-    repeating-linear-gradient(
-      to top,
-      transparent 0,
-      transparent 39px,
-      var(--stats-gridline) 39px,
-      var(--stats-gridline) 40px
-    );
 }
 
 .stats-bar-chart-month {
   gap: 4px;
+  --stats-bar-label-size: 0.68rem;
 }
 
 .stats-bar-chart-year {
@@ -203,9 +200,11 @@
 }
 
 .stats-bar {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--stats-bar-gap);
   min-width: 0;
   align-items: center;
 }
@@ -213,7 +212,7 @@
 .stats-bar-label {
   min-height: 1em;
   margin: 0;
-  font-size: 0.76rem;
+  font-size: var(--stats-bar-label-size);
   line-height: 1;
   color: var(--stats-muted);
   text-align: center;
@@ -223,7 +222,7 @@
   display: flex;
   align-items: end;
   width: 100%;
-  height: 156px;
+  height: var(--stats-bar-track-height);
   padding: 0;
   border: 0;
   background: transparent;
@@ -279,8 +278,40 @@
   color: var(--stats-muted);
 }
 
-.stats-bar-chart-month .stats-bar-label {
-  font-size: 0.68rem;
+.stats-y-axis {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--stats-bar-label-size) + var(--stats-bar-gap));
+  height: var(--stats-bar-track-height);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.stats-y-axis-mark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--stats-axis-ratio) * 100%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--stats-muted);
+  font-size: 0.64rem;
+  line-height: 1;
+  transform: translateY(50%);
+}
+
+.stats-y-axis-mark span {
+  width: calc(var(--stats-y-axis-width) - 8px);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.stats-y-axis-mark::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--stats-gridline);
 }
 
 .stats-legend {
@@ -464,10 +495,7 @@
 
   .stats-bar-chart-month {
     gap: 2px;
-  }
-
-  .stats-bar-chart-month .stats-bar-label {
-    font-size: 0.62rem;
+    --stats-bar-label-size: 0.62rem;
   }
 
   .stats-heatmap-panel {
