@@ -76,7 +76,7 @@ export function queryDomRefs(root = document) {
     savedPreviewText: queryOne(root, "#savedPreviewText"),
     savedPreviewActions: queryOne(root, "#savedPreviewActions"),
     editSavedButton: queryOne(root, "#editSavedButton"),
-    savedPreviewEditTitle: queryOne(root, "#savedPreviewEditTitle"),
+    savedPreviewTitleInput: queryOne(root, "#savedPreviewTitleInput"),
     savedPreviewSourceInput: queryOne(root, "#savedPreviewSourceInput"),
     savedPreviewTagsList: queryOne(root, "#savedPreviewTagsList"),
     savedPreviewTagSuggestionSelect: queryOne(root, "#savedPreviewTagSuggestionSelect"),

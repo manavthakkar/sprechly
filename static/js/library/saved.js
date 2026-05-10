@@ -20,7 +20,7 @@ export function createSavedLibraryController({
     savedPreviewText,
     savedPreviewActions,
     editSavedButton,
-    savedPreviewEditTitle,
+    savedPreviewTitleInput,
     savedPreviewSourceInput,
     savedPreviewTagsList,
     savedPreviewTagSuggestionSelect,
@@ -173,18 +173,26 @@ export function createSavedLibraryController({
     return canonicalizeLibraryTags(tags).map(libraryTagKey).join("\n");
   }
 
+  function normalizeEditableTitle(title) {
+    return String(title || "").trim();
+  }
+
   function savedPreviewEditHasChanges() {
+    const titleChanged = normalizeEditableTitle(state.savedPreviewEdit.title)
+      !== normalizeEditableTitle(state.savedPreviewEdit.initialTitle);
     const sourceChanged = normalizeSourceText(state.savedPreviewEdit.source)
       !== normalizeSourceText(state.savedPreviewEdit.initialSource);
     const tagsChanged = tagListSignature(state.savedPreviewEdit.tags)
       !== tagListSignature(state.savedPreviewEdit.initialTags);
     return state.savedPreviewEdit.editing
-      && (sourceChanged || tagsChanged);
+      && (titleChanged || sourceChanged || tagsChanged);
   }
 
   function resetSavedPreviewEditState({ closeDiscardDialog = true } = {}) {
     state.savedPreviewEdit.editing = false;
     state.savedPreviewEdit.saving = false;
+    state.savedPreviewEdit.title = "";
+    state.savedPreviewEdit.initialTitle = "";
     state.savedPreviewEdit.source = "";
     state.savedPreviewEdit.initialSource = "";
     state.savedPreviewEdit.tags = [];
@@ -246,7 +254,7 @@ export function createSavedLibraryController({
       : backSavedPreviewButton;
 
     if (!supportsSavedPreviewDiscardDialogElement()) {
-      const confirmed = viewport.confirm("Discard your unsaved source and tag changes?");
+      const confirmed = viewport.confirm("Discard your unsaved detail changes?");
       if (!confirmed) {
         closeSavedPreviewDiscardDialog();
         return;
@@ -272,6 +280,8 @@ export function createSavedLibraryController({
 
     state.savedPreviewEdit.editing = true;
     state.savedPreviewEdit.saving = false;
+    state.savedPreviewEdit.initialTitle = normalizeEditableTitle(activeItem.title);
+    state.savedPreviewEdit.title = normalizeEditableTitle(activeItem.title);
     state.savedPreviewEdit.initialSource = normalizeSourceText(activeItem.source);
     state.savedPreviewEdit.source = normalizeSourceText(activeItem.source);
     state.savedPreviewEdit.initialTags = canonicalizeLibraryTags(activeItem.tags);
@@ -281,8 +291,8 @@ export function createSavedLibraryController({
     renderSavedPreview();
 
     viewport.requestAnimationFrame(() => {
-      if (savedPreviewSourceInput instanceof HTMLInputElement && !savedPreviewSourceInput.disabled) {
-        savedPreviewSourceInput.focus();
+      if (savedPreviewTitleInput instanceof HTMLInputElement && !savedPreviewTitleInput.disabled) {
+        savedPreviewTitleInput.focus();
       }
     });
   }
@@ -373,7 +383,7 @@ export function createSavedLibraryController({
   }
 
   function savedPreviewMetadataSuccessMessage() {
-    return "Updated source and tags.";
+    return "Updated details.";
   }
 
   function syncSavedPreviewSaveButtonState() {
@@ -383,9 +393,11 @@ export function createSavedLibraryController({
 
     const activeItem = activeSavedPreviewItem();
     const editing = Boolean(activeItem && state.savedPreviewEdit.editing);
+    const hasTitle = normalizeEditableTitle(state.savedPreviewEdit.title).length > 0;
     saveSavedPreviewButton.disabled = !editing
       || state.savedPreviewEdit.saving
       || state.savedLibrary.disabled
+      || !hasTitle
       || !savedPreviewEditHasChanges();
     saveSavedPreviewButton.classList.toggle("button-loading", state.savedPreviewEdit.saving);
     saveSavedPreviewButton.textContent = state.savedPreviewEdit.saving ? "Saving" : "Save";
@@ -746,6 +758,10 @@ export function createSavedLibraryController({
     if (backSavedPreviewButton instanceof HTMLButtonElement) {
       backSavedPreviewButton.disabled = !editing || state.savedPreviewEdit.saving;
     }
+    if (savedPreviewTitleInput instanceof HTMLInputElement) {
+      savedPreviewTitleInput.disabled = !editing || state.savedPreviewEdit.saving || state.savedLibrary.disabled;
+      savedPreviewTitleInput.value = editing ? state.savedPreviewEdit.title : "";
+    }
     if (savedPreviewSourceInput instanceof HTMLInputElement) {
       savedPreviewSourceInput.disabled = !editing || state.savedPreviewEdit.saving || state.savedLibrary.disabled;
       savedPreviewSourceInput.value = editing ? state.savedPreviewEdit.source : "";
@@ -762,9 +778,6 @@ export function createSavedLibraryController({
         savedPreviewSourceButton.dataset.href = "";
         savedPreviewSourceButton.title = "";
         savedPreviewSourceButton.setAttribute("aria-label", "Open source");
-      }
-      if (savedPreviewEditTitle instanceof HTMLElement) {
-        savedPreviewEditTitle.textContent = "";
       }
       savedPreviewTitle.textContent = "";
       savedPreviewText.textContent = "";
@@ -786,9 +799,6 @@ export function createSavedLibraryController({
       savedPreviewSourceButton.dataset.href = sourceHref;
       savedPreviewSourceButton.title = source;
       savedPreviewSourceButton.setAttribute("aria-label", sourceHref ? "Open source link" : "Source information");
-    }
-    if (savedPreviewEditTitle instanceof HTMLElement) {
-      savedPreviewEditTitle.textContent = activeItem.title || "Untitled text";
     }
     if (editing) {
       renderTagEditor("saved-preview");
@@ -992,6 +1002,13 @@ export function createSavedLibraryController({
       return;
     }
 
+    const requestedTitle = normalizeEditableTitle(state.savedPreviewEdit.title);
+    if (!requestedTitle) {
+      state.savedPreview.message = "Add a title first.";
+      renderSavedPreview();
+      return;
+    }
+
     if (!savedPreviewEditHasChanges()) {
       resetSavedPreviewEditState();
       renderSavedLibraryList();
@@ -1009,13 +1026,14 @@ export function createSavedLibraryController({
       updatedItem = normalizeSavedPreviewItem(
         await api.updateLibraryItem({
           slug: activeItem.slug,
+          title: requestedTitle,
           source: normalizeSourceText(state.savedPreviewEdit.source),
           tags: state.savedPreviewEdit.tags,
         }),
       );
     } catch (error) {
       state.savedPreviewEdit.saving = false;
-      state.savedPreview.message = error?.message || "Could not update source and tags.";
+      state.savedPreview.message = error?.message || "Could not update details.";
       renderSavedLibraryList();
       renderSavedPreview();
       return;
@@ -1029,6 +1047,7 @@ export function createSavedLibraryController({
     if (state.currentItem?.slug === activeItem.slug) {
       state.currentItem = {
         ...state.currentItem,
+        title: updatedItem.title,
         source: updatedItem.source,
         tags: updatedItem.tags,
         updated_at: updatedItem.updated_at,
@@ -1371,6 +1390,13 @@ export function createSavedLibraryController({
     if (saveSavedPreviewButton instanceof HTMLButtonElement) {
       saveSavedPreviewButton.addEventListener("click", async () => {
         await saveSavedPreviewMetadata();
+      });
+    }
+
+    if (savedPreviewTitleInput instanceof HTMLInputElement) {
+      savedPreviewTitleInput.addEventListener("input", () => {
+        state.savedPreviewEdit.title = savedPreviewTitleInput.value;
+        syncSavedPreviewSaveButtonState();
       });
     }
 

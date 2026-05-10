@@ -205,6 +205,8 @@ export function createAppState(domRefs = {}) {
     savedPreviewEdit: {
       editing: false,
       saving: false,
+      title: "",
+      initialTitle: "",
       source: "",
       initialSource: "",
       tags: [],

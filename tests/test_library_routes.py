@@ -351,6 +351,7 @@ class LibraryRoutesTests(unittest.TestCase):
 
         body = {
             "slug": "eins",
+            "title": "Neuer Titel",
             "favorite": True,
             "source": "book",
             "topics": ["topic"],
@@ -376,6 +377,7 @@ class LibraryRoutesTests(unittest.TestCase):
                     },
                     "favorite": True,
                     "source": "book",
+                    "title": "Neuer Titel",
                 },
             ),
         )

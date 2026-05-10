@@ -1051,7 +1051,7 @@ def mark_saved_item_practiced(slug):
     return write_saved_item(item)
 
 
-def update_saved_item_metadata(slug, tags=None, favorite=None, source=None):
+def update_saved_item_metadata(slug, tags=None, favorite=None, source=None, title=None):
     candidate = clean_text(slug)
     if not candidate:
         raise RuntimeError("Saved practice slug is required.")
@@ -1061,6 +1061,10 @@ def update_saved_item_metadata(slug, tags=None, favorite=None, source=None):
         raise RuntimeError("Saved practice not found.")
 
     item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
+    if title is not None:
+        normalized_title = clean_text(title)
+        if normalized_title:
+            item["title"] = normalized_title
     if tags is not None:
         item["tags"] = normalize_library_tags(tags)
     if source is not None:

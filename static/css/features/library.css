@@ -692,12 +692,6 @@
   margin: 0;
 }
 
-.saved-preview-edit-title {
-  color: var(--text);
-  font-size: 1.02rem;
-  line-height: 1.45;
-}
-
 .saved-preview-text {
   flex: 1 1 auto;
   min-height: 0;

@@ -48,6 +48,34 @@ class LibraryModuleTests(unittest.TestCase):
                     library_dir / "demo" / "audio" / "001.mp3",
                 )
 
+    def test_server_metadata_update_edits_title_without_renaming_slug(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                item = server.write_saved_item({"title": "Original Title", "lines": []})
+                updated = server.update_saved_item_metadata(
+                    item["slug"],
+                    title=" Neuer Titel ",
+                    source=" imported ",
+                )
+
+                self.assertEqual(updated["slug"], item["slug"])
+                self.assertEqual(updated["title"], "Neuer Titel")
+                self.assertEqual(updated["source"], "imported")
+                self.assertTrue((library_dir / item["slug"] / "item.json").exists())
+                self.assertFalse((library_dir / "neuer-titel").exists())
+
+                preserved = server.update_saved_item_metadata(
+                    item["slug"],
+                    title="   ",
+                    source=" second ",
+                )
+
+                self.assertEqual(preserved["slug"], item["slug"])
+                self.assertEqual(preserved["title"], "Neuer Titel")
+                self.assertEqual(preserved["source"], "second")
+
     def test_normalizes_and_deduplicates_tags(self):
         self.assertEqual(
             library.normalize_library_tags(" News, Grammar\nnews "),

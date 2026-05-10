@@ -161,9 +161,17 @@ class ApiContractSmokeTests(unittest.TestCase):
         updated = self.request_json(
             "POST",
             "/api/library/update",
-            {"slug": speech_slug, "favorite": True, "source": "updated-source", "topics": ["smoke"]},
+            {
+                "slug": speech_slug,
+                "title": "API Contract Renamed Speech Smoke",
+                "favorite": True,
+                "source": "updated-source",
+                "topics": ["smoke"],
+            },
         )
         self.assertTrue(updated["favorite"])
+        self.assertEqual(updated["slug"], speech_slug)
+        self.assertEqual(updated["title"], "API Contract Renamed Speech Smoke")
         self.assertEqual(updated["source"], "updated-source")
 
         noted = self.request_json(

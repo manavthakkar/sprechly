@@ -222,8 +222,8 @@
                             id="editSavedButton"
                             class="saved-preview-icon-button"
                             type="button"
-                            aria-label="Edit source and tags"
-                            title="Edit source and tags"
+                            aria-label="Edit details"
+                            title="Edit details"
                           >
                             <svg viewBox="0 0 24 24" aria-hidden="true">
                               <path
@@ -336,10 +336,20 @@
                     <div class="saved-preview-edit-header">
                       <div class="saved-preview-edit-intro">
                         <p class="field-label">Edit Details</p>
-                        <p id="savedPreviewEditTitle" class="saved-preview-edit-title"></p>
                       </div>
 
                       <button id="backSavedPreviewButton" type="button">Back to Preview</button>
+                    </div>
+
+                    <div class="saved-preview-block">
+                      <label for="savedPreviewTitleInput">
+                        <span class="field-label">Title</span>
+                      </label>
+                      <input
+                        id="savedPreviewTitleInput"
+                        type="text"
+                        placeholder="Saved text title"
+                      />
                     </div>
 
                     <div class="saved-preview-block">
@@ -1219,9 +1229,9 @@
     >
       <section class="app-dialog-card">
         <p class="field-label">Discard Changes</p>
-        <h2 id="discardSavedPreviewDialogTitle" class="app-dialog-title">Discard tag changes?</h2>
+        <h2 id="discardSavedPreviewDialogTitle" class="app-dialog-title">Discard detail changes?</h2>
         <p id="discardSavedPreviewDialogText" class="app-dialog-copy">
-          Your unsaved tag changes will be lost.
+          Your unsaved detail changes will be lost.
         </p>
 
         <div class="controls app-dialog-actions">

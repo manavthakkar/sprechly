@@ -117,6 +117,7 @@ def handle_library_update_request(handler):
             tags=_merge_tags_from_payload(app, payload),
             favorite=payload.get("favorite"),
             source=payload.get("source") if "source" in payload else None,
+            title=payload.get("title") if "title" in payload else None,
         )
     except RuntimeError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
