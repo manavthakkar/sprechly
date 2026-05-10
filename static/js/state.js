@@ -108,6 +108,7 @@ export function createAppState(domRefs = {}) {
     activeTab: "setup",
     theme: DEFAULT_THEME,
     currentItem: null,
+    practiceSourceItem: null,
     currentIndex: 0,
     paused: false,
     sessionStatus: "idle",
@@ -245,6 +246,10 @@ export function createAppState(domRefs = {}) {
       lineId: 0,
       persisted: false,
       status: "",
+      returnFocus: null,
+    },
+    practiceModeSwitchDialog: {
+      open: false,
       returnFocus: null,
     },
     grammarImport: {

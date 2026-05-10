@@ -150,6 +150,10 @@ const {
   clearNoteDialogStatus,
   cancelClearNoteButton,
   confirmClearNoteButton,
+  practiceModeSwitchDialog,
+  practiceModeSwitchDialogTitle,
+  cancelPracticeModeSwitchButton,
+  confirmPracticeModeSwitchButton,
   rateInput,
   rateDecreaseButton,
   rateValue,
@@ -196,6 +200,7 @@ const {
   controlPanel,
   practiceSidebarLabel,
   openNotesButton,
+  switchPracticeModeButton,
   notesModeToggle,
   backToControlsButton,
   transportBar,
@@ -350,6 +355,7 @@ const speechMeaningsController = createSpeechMeaningsController({
 
 let practiceLayoutFrame = null;
 let savedLibraryLayoutFrame = null;
+let practiceModeSwitchDialogResolve = null;
 
 function currentLines() {
   return state.currentItem?.lines || [];
@@ -357,6 +363,33 @@ function currentLines() {
 
 function currentSessionIsSpeech() {
   return state.practiceSessionType === "speech";
+}
+
+function practiceItemHasAudio(item) {
+  if (Array.isArray(item?.lines) && item.lines.some((line) => String(line?.audio_url || "").trim())) {
+    return true;
+  }
+  if (Object.prototype.hasOwnProperty.call(item || {}, "has_audio")) {
+    return Boolean(item?.has_audio);
+  }
+  return false;
+}
+
+function currentPracticeSourceItem() {
+  return state.practiceSourceItem || state.currentItem;
+}
+
+function practiceModeSwitchBlockedByRecording() {
+  return Boolean(state.mediaRecorder)
+    || Boolean(state.currentRecordingChunks.length)
+    || Boolean(state.recordedTurns.length)
+    || Boolean(state.sessionRecordingBlob)
+    || Boolean(state.sessionRecordingUrl)
+    || Boolean(state.sessionRecordingSegments.length)
+    || Boolean(state.sessionRecordingMode)
+    || speechRecordingActive()
+    || speechRecordingDraftAvailable()
+    || speechRecordingReviewReady();
 }
 
 function vocabMeaningActive() {
@@ -436,6 +469,10 @@ function supportsDialogElement(dialog) {
 
 function supportsCreateChoiceDialogElement() {
   return supportsDialogElement(createChoiceDialog);
+}
+
+function supportsPracticeModeSwitchDialogElement() {
+  return supportsDialogElement(practiceModeSwitchDialog);
 }
 
 function vocabBackendUnavailableMessage() {
@@ -1367,6 +1404,85 @@ function chooseCreateType(setupView) {
   setSetupView(setupView, { focus: true });
 }
 
+function focusPracticeModeSwitchDialogPrimaryAction() {
+  window.requestAnimationFrame(() => {
+    if (
+      cancelPracticeModeSwitchButton instanceof HTMLButtonElement
+      && !cancelPracticeModeSwitchButton.disabled
+    ) {
+      cancelPracticeModeSwitchButton.focus();
+    }
+  });
+}
+
+function closePracticeModeSwitchDialog({ restoreFocus = true } = {}) {
+  const returnFocusTarget = restoreFocus ? state.practiceModeSwitchDialog.returnFocus : null;
+  state.practiceModeSwitchDialog.open = false;
+  state.practiceModeSwitchDialog.returnFocus = null;
+
+  if (supportsPracticeModeSwitchDialogElement() && practiceModeSwitchDialog.open) {
+    practiceModeSwitchDialog.close();
+  }
+
+  if (!(returnFocusTarget instanceof HTMLElement)) {
+    return;
+  }
+
+  window.requestAnimationFrame(() => {
+    if (!document.contains(returnFocusTarget) || returnFocusTarget.hidden) {
+      return;
+    }
+    if ("disabled" in returnFocusTarget && returnFocusTarget.disabled) {
+      return;
+    }
+    returnFocusTarget.focus();
+  });
+}
+
+function resolvePracticeModeSwitchDialog(confirmed, { restoreFocus = true } = {}) {
+  const resolve = practiceModeSwitchDialogResolve;
+  practiceModeSwitchDialogResolve = null;
+  closePracticeModeSwitchDialog({ restoreFocus });
+  if (resolve) {
+    resolve(Boolean(confirmed));
+  }
+}
+
+function confirmPracticeModeSwitchRecordingLoss() {
+  if (!supportsPracticeModeSwitchDialogElement()) {
+    return Promise.resolve(
+      window.confirm("Your current recording will be lost if you switch modes. Continue?"),
+    );
+  }
+
+  if (state.practiceModeSwitchDialog.open) {
+    focusPracticeModeSwitchDialogPrimaryAction();
+    return Promise.resolve(false);
+  }
+
+  state.practiceModeSwitchDialog.open = true;
+  state.practiceModeSwitchDialog.returnFocus = switchPracticeModeButton instanceof HTMLButtonElement
+    ? switchPracticeModeButton
+    : null;
+  if (practiceModeSwitchDialogTitle instanceof HTMLElement) {
+    practiceModeSwitchDialogTitle.textContent = currentSessionIsSpeech()
+      ? "Switch to audio practice?"
+      : "Switch to speech mode?";
+  }
+
+  return new Promise((resolve) => {
+    practiceModeSwitchDialogResolve = resolve;
+
+    if (!practiceModeSwitchDialog.open) {
+      practiceModeSwitchDialog.showModal();
+      focusPracticeModeSwitchDialogPrimaryAction();
+      return;
+    }
+
+    focusPracticeModeSwitchDialogPrimaryAction();
+  });
+}
+
 function updateSavedLibraryLayoutHeight() {
   if (!(savedBrowserLayout instanceof HTMLElement)) {
     return;
@@ -2156,6 +2272,7 @@ function resetLoadedPracticeItem(detail = "") {
   setRecordingStatus("");
   state.practiceSessionType = "saved";
   state.currentItem = null;
+  state.practiceSourceItem = null;
   state.currentIndex = 0;
   state.practiceSidebarMode = "control";
   clearAllNotesDrafts();
@@ -2220,6 +2337,31 @@ function renderPracticeSidebar() {
     openNotesButton.textContent = hasCurrentLineNote ? "Show note" : "Add note";
     openNotesButton.setAttribute("aria-label", hasCurrentLineNote ? "Show note" : "Add note");
     openNotesButton.title = hasCurrentLineNote ? "Show note" : "Add note";
+  }
+  if (switchPracticeModeButton instanceof HTMLButtonElement) {
+    const sourceItem = currentPracticeSourceItem();
+    const sourceHasAudio = practiceItemHasAudio(sourceItem);
+    const recordingBlocked = practiceModeSwitchBlockedByRecording();
+    const finalizingBlocked = speechTakeFinalizing();
+    const hidden = notesMode || speechMeaningMode || !sourceItem;
+    const disabled = !sourceItem
+      || !currentLine()
+      || state.notes.saving
+      || finalizingBlocked
+      || (speechSession && !sourceHasAudio);
+    const title = finalizingBlocked
+      ? "Finishing speech recording"
+      : (speechSession
+        ? (sourceHasAudio ? "Open in audio practice" : "No audio available for this text")
+        : "Open in speech mode");
+    const actionTitle = recordingBlocked && !disabled
+      ? `${title}. Current recording will be lost.`
+      : title;
+    switchPracticeModeButton.hidden = hidden;
+    switchPracticeModeButton.disabled = disabled;
+    switchPracticeModeButton.textContent = speechSession ? "Audio" : "Speech";
+    switchPracticeModeButton.setAttribute("aria-label", actionTitle);
+    switchPracticeModeButton.title = actionTitle;
   }
   if (notesModeToggle instanceof HTMLElement) {
     notesModeToggle.hidden = !notesMode && !speechMeaningMode;
@@ -2300,6 +2442,10 @@ function applyUpdatedSavedItem(item, { rerenderPractice = false } = {}) {
 
   if (state.savedPreview.item?.slug === updatedItem.slug) {
     state.savedPreview.item = updatedItem;
+  }
+
+  if (state.practiceSourceItem?.slug === updatedItem.slug) {
+    state.practiceSourceItem = updatedItem;
   }
 
   if (state.currentItem?.slug === updatedItem.slug) {
@@ -4977,10 +5123,11 @@ function abortCompletedSessionRevision(message) {
   setPhase("Playback failed", message);
 }
 
-function loadItemIntoPractice(item, { sessionType = "saved" } = {}) {
+function loadItemIntoPractice(item, { sessionType = "saved", preserveRecordingState = false } = {}) {
   const previousSessionWasSpeech = currentSessionIsSpeech();
   const speechSession = sessionType === "speech";
-  const practiceItem = speechSession ? speechPracticeItemFromSavedItem(item) : item;
+  const sourceItem = normalizeSavedPreviewItem(item);
+  const practiceItem = speechSession ? speechPracticeItemFromSavedItem(sourceItem) : sourceItem;
   closeClearNoteDialog({ restoreFocus: false });
   closeGrammarLegendDialog({ restoreFocus: false });
   stopEverything();
@@ -4990,11 +5137,12 @@ function loadItemIntoPractice(item, { sessionType = "saved" } = {}) {
   setRecordingStatus("");
   resetGrammarImportState({ invalidatePending: true });
   state.practiceSessionType = speechSession ? "speech" : "saved";
-  if (previousSessionWasSpeech) {
+  if (previousSessionWasSpeech && !preserveRecordingState) {
     state.speech.recordingMode = "off";
     releaseMicStream();
   }
   state.currentItem = practiceItem;
+  state.practiceSourceItem = sourceItem;
   state.currentIndex = 0;
   state.paused = false;
   state.practiceSidebarMode = "control";
@@ -5022,7 +5170,7 @@ function loadItemIntoPractice(item, { sessionType = "saved" } = {}) {
 }
 
 function discardSessionRecordingAndResetPractice() {
-  const currentItem = state.currentItem;
+  const currentItem = currentPracticeSourceItem();
   const speechSession = currentSessionIsSpeech();
   const statusText = `${currentPracticeRecordingLabel({ capitalize: true })} discarded.`;
   if (!currentItem) {
@@ -5033,6 +5181,43 @@ function discardSessionRecordingAndResetPractice() {
 
   loadItemIntoPractice(currentItem, { sessionType: speechSession ? "speech" : "saved" });
   setRecordingStatus(statusText);
+}
+
+async function switchCurrentPracticeMode() {
+  const sourceItem = currentPracticeSourceItem();
+  if (!sourceItem || !currentLine() || speechTakeFinalizing()) {
+    return;
+  }
+
+  const switchingFromSpeech = currentSessionIsSpeech();
+  const audioRecordingWasEnabled = state.recordingEnabled;
+  const speechRecordingModeBeforeSwitch = speechRecordingModeValue();
+
+  if (practiceModeSwitchBlockedByRecording()) {
+    const confirmed = await confirmPracticeModeSwitchRecordingLoss();
+    if (!confirmed) {
+      return;
+    }
+    if (speechTakeFinalizing() || currentSessionIsSpeech() !== switchingFromSpeech) {
+      return;
+    }
+    await stopTurnRecording({ persist: false, suppressStatus: true });
+  }
+
+  if (switchingFromSpeech) {
+    if (!practiceItemHasAudio(sourceItem)) {
+      return;
+    }
+    loadItemIntoPractice(sourceItem, { sessionType: "saved", preserveRecordingState: true });
+    await setRecordingEnabled(speechRecordingModeBeforeSwitch !== "off");
+  } else {
+    loadItemIntoPractice(sourceItem, { sessionType: "speech", preserveRecordingState: true });
+    state.recordingEnabled = false;
+    if (audioRecordingWasEnabled && speechRecordingModeValue() === "audio") {
+      state.speech.recordingMode = "off";
+    }
+    await setSpeechRecordingMode(audioRecordingWasEnabled ? "audio" : "off");
+  }
 }
 
 function sessionRecordingSegmentAtTime(seconds) {
@@ -5429,6 +5614,25 @@ if (showLibraryFromSpeechButton instanceof HTMLButtonElement) {
     setSetupView("library", { focus: true });
   });
 }
+
+if (switchPracticeModeButton instanceof HTMLButtonElement) {
+  switchPracticeModeButton.addEventListener("click", async () => {
+    await switchCurrentPracticeMode();
+  });
+}
+
+if (cancelPracticeModeSwitchButton instanceof HTMLButtonElement) {
+  cancelPracticeModeSwitchButton.addEventListener("click", () => {
+    resolvePracticeModeSwitchDialog(false);
+  });
+}
+
+if (confirmPracticeModeSwitchButton instanceof HTMLButtonElement) {
+  confirmPracticeModeSwitchButton.addEventListener("click", () => {
+    resolvePracticeModeSwitchDialog(true, { restoreFocus: false });
+  });
+}
+
 libraryCreateController.bindEvents();
 librarySpeechCreateController.bindEvents();
 savedLibraryController.bindEvents();
@@ -5448,6 +5652,19 @@ if (supportsCreateChoiceDialogElement()) {
       return;
     }
     closeCreateChoiceDialog();
+  });
+}
+if (supportsPracticeModeSwitchDialogElement()) {
+  practiceModeSwitchDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    resolvePracticeModeSwitchDialog(false);
+  });
+
+  practiceModeSwitchDialog.addEventListener("click", (event) => {
+    if (event.target !== practiceModeSwitchDialog) {
+      return;
+    }
+    resolvePracticeModeSwitchDialog(false);
   });
 }
 voiceSelect.addEventListener("change", async () => {

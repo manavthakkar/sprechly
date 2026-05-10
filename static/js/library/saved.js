@@ -1066,6 +1066,13 @@ export function createSavedLibraryController({
       return;
     }
 
+    if (state.practiceSourceItem?.slug === slug) {
+      state.practiceSourceItem = {
+        ...state.practiceSourceItem,
+        ...updates,
+      };
+    }
+
     const index = state.savedLibrary.items.findIndex((item) => item.slug === slug);
     if (index === -1) {
       return;

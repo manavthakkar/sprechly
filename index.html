@@ -660,6 +660,7 @@
                   <p id="practiceSidebarLabel" class="field-label">Control Panel</p>
                   <div class="control-panel-header-actions">
                     <button id="openNotesButton" type="button">Notes</button>
+                    <button id="switchPracticeModeButton" type="button" hidden>Speech</button>
                     <div id="notesModeToggle" class="notes-mode-toggle" role="tablist" aria-label="Notes view" hidden>
                       <button id="notesEditModeButton" type="button" role="tab" aria-selected="true">Edit</button>
                       <button id="notesPreviewModeButton" type="button" role="tab" aria-selected="false">Preview</button>
@@ -1258,6 +1259,26 @@
         <div class="controls app-dialog-actions">
           <button id="cancelClearNoteButton" type="button">Cancel</button>
           <button id="confirmClearNoteButton" type="button" class="danger">Clear</button>
+        </div>
+      </section>
+    </dialog>
+
+    <dialog
+      id="practiceModeSwitchDialog"
+      class="app-dialog"
+      aria-labelledby="practiceModeSwitchDialogTitle"
+      aria-describedby="practiceModeSwitchDialogText"
+    >
+      <section class="app-dialog-card">
+        <p class="field-label">Switch Modes</p>
+        <h2 id="practiceModeSwitchDialogTitle" class="app-dialog-title">Switch to speech mode?</h2>
+        <p id="practiceModeSwitchDialogText" class="app-dialog-copy">
+          Your current recording will be lost if you switch modes.
+        </p>
+
+        <div class="controls app-dialog-actions">
+          <button id="cancelPracticeModeSwitchButton" type="button">Cancel</button>
+          <button id="confirmPracticeModeSwitchButton" type="button" class="danger">Switch</button>
         </div>
       </section>
     </dialog>
