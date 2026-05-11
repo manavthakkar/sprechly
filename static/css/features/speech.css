@@ -220,6 +220,22 @@
   justify-self: center;
 }
 
+.speech-audio-toggle-button {
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+}
+
+.speech-audio-toggle-button .speech-audio-icon {
+  display: none;
+}
+
+.speech-audio-toggle-button[data-audio-mode="on"] .speech-audio-icon-on,
+.speech-audio-toggle-button[data-audio-mode="off"] .speech-audio-icon-off,
+.speech-audio-toggle-button[data-audio-mode="unavailable"] .speech-audio-icon-unavailable {
+  display: block;
+}
+
 .speech-control-actions .transport-button {
   justify-self: center;
 }

@@ -213,6 +213,7 @@ const {
   speechAutoscrollButton,
   speechRecordingToggleButton,
   speechPunctuationToggleButton,
+  speechAudioToggleButton,
   speechPlayPauseButton,
   endSpeechButton,
   speechRecordingPreviewCard,
@@ -539,6 +540,7 @@ const speechPlaybackController = createSpeechPlaybackController({
     sentenceCard,
     endSpeechButton,
     speechAutoscrollButton,
+    speechAudioToggleButton,
     speechPlayPauseButton,
     speechSpeedDecreaseButton,
     speechSpeedIncreaseButton,
@@ -547,6 +549,7 @@ const speechPlaybackController = createSpeechPlaybackController({
   },
   callbacks: {
     clearSpeechRecordingDraft,
+    clearAudioListeners,
     currentLine,
     currentPracticeRecordingLabel,
     currentSessionIsSpeech,
@@ -572,6 +575,7 @@ const speechPlaybackController = createSpeechPlaybackController({
     startSpeechStatsTimer,
     startSpeechTurnRecording,
     stopSpeechTurnRecording,
+    stopVoicePreview,
     syncSpeechRecordingPreview,
     tokenizePracticeGerman,
     updateProgress,
@@ -1867,6 +1871,7 @@ function speechSourceLinesForSavedItem(item) {
     .map((line) => ({
       id: Math.max(0, Number(line?.id) || 0),
       german: normalizeSpeechScriptText(line?.german || "").trim(),
+      audio_url: String(line?.audio_url || "").trim(),
       speech_meanings: normalizePracticeLineSpeechMeanings(line?.speech_meanings),
     }))
     .filter((line) => line.id && line.german);
@@ -1882,6 +1887,7 @@ function speechSourceLinesFromPracticeItem(item) {
     .map((line) => ({
       id: Math.max(0, Number(line?.id) || 0),
       german: normalizeSpeechScriptText(line?.german || "").trim(),
+      audio_url: String(line?.audio_url || "").trim(),
       speech_meanings: normalizePracticeLineSpeechMeanings(line?.speech_meanings),
     }))
     .filter((line) => line.id && line.german);
