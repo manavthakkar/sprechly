@@ -529,8 +529,17 @@
   flex: 0 0 auto;
 }
 
-.saved-library-media-badge.has-audio {
+.saved-library-media-badge.single-audio {
   color: var(--accent);
+}
+
+.saved-library-media-badge.conversation-audio {
+  color: var(--accent-dark);
+}
+
+.saved-library-media-badge.conversation-audio svg {
+  width: 17px;
+  height: 17px;
 }
 
 .saved-library-chips {
@@ -575,7 +584,8 @@
 .saved-library-footer {
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
 

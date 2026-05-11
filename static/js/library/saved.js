@@ -127,6 +127,9 @@ export function createSavedLibraryController({
       practice_seconds: Math.max(0, Math.round(Number(item?.practice_seconds) || 0)),
       voice: String(item?.voice || "").trim(),
       secondary_voice: String(item?.secondary_voice || "").trim(),
+      audio_voices: Array.isArray(item?.audio_voices)
+        ? item.audio_voices.map((voice) => String(voice || "").trim()).filter(Boolean)
+        : [],
       conversation_enabled: Boolean(item?.conversation_enabled),
       prompt: String(item?.prompt || "").trim(),
       content: String(item?.content || ""),
@@ -172,6 +175,124 @@ export function createSavedLibraryController({
       return Boolean(item?.has_audio);
     }
     return savedItemAudioUrls(item).length > 0;
+  }
+
+  function displayVoiceName(voice) {
+    const value = String(voice || "").trim();
+    return value ? value.charAt(0).toUpperCase() + value.slice(1) : "";
+  }
+
+  function savedItemVoiceSummary(item) {
+    const voices = [];
+    const seen = new Set();
+    const pushVoice = (voice) => {
+      const label = displayVoiceName(voice);
+      const key = label.toLowerCase();
+      if (!label || seen.has(key)) {
+        return;
+      }
+      seen.add(key);
+      voices.push(label);
+    };
+
+    pushVoice(item?.voice);
+    pushVoice(item?.secondary_voice);
+    if (Array.isArray(item?.audio_voices)) {
+      for (const voice of item.audio_voices) {
+        pushVoice(voice);
+      }
+    }
+    if (Array.isArray(item?.lines)) {
+      for (const line of item.lines) {
+        pushVoice(line?.voice);
+      }
+    }
+    return voices.join(" / ");
+  }
+
+  function savedItemUsesConversationAudio(item) {
+    if (item?.conversation_enabled) {
+      return true;
+    }
+    if (!Array.isArray(item?.lines)) {
+      return false;
+    }
+
+    const audioVoices = new Set();
+    const speakerSlots = new Set();
+    for (const line of item.lines) {
+      if (!String(line?.audio_url || "").trim()) {
+        continue;
+      }
+
+      const voice = String(line?.voice || "").trim().toLowerCase();
+      if (voice) {
+        audioVoices.add(voice);
+      }
+
+      const speakerSlot = Number(line?.speaker_slot);
+      if (speakerSlot === 0 || speakerSlot === 1) {
+        speakerSlots.add(speakerSlot);
+      }
+    }
+
+    return speakerSlots.size > 1 || audioVoices.size > 1;
+  }
+
+  function savedItemAudioMode(item) {
+    if (!savedItemHasAudio(item)) {
+      return {
+        className: "no-audio",
+        label: "No audio",
+        title: "Speech text without audio",
+      };
+    }
+
+    const voiceSummary = savedItemVoiceSummary(item);
+    const voiceSuffix = voiceSummary ? ` (${voiceSummary})` : "";
+    if (savedItemUsesConversationAudio(item)) {
+      return {
+        className: "conversation-audio",
+        label: "Conversation audio",
+        title: `Conversation audio${voiceSuffix}`,
+      };
+    }
+
+    return {
+      className: "single-audio",
+      label: "Single voice audio",
+      title: `Single voice audio${voiceSuffix}`,
+    };
+  }
+
+  const savedAudioModeIcons = {
+    "single-audio": `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 9.5v5h3.3l4.2 3.3c.55.43 1.35.04 1.35-.67V6.87c0-.71-.8-1.1-1.35-.67L8.3 9.5H5z" fill="currentColor"></path>
+        <path d="M16.2 8.3a5 5 0 0 1 0 7.4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
+      </svg>
+    `,
+    "conversation-audio": `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="currentColor" fill-rule="evenodd" d="M1.75 1A1.75 1.75 0 000 2.75v9.5C0 13.216.784 14 1.75 14H3v1.543a1.457 1.457 0 002.487 1.03L8.061 14h6.189A1.75 1.75 0 0016 12.25v-9.5A1.75 1.75 0 0014.25 1H1.75zM1.5 2.75a.25.25 0 01.25-.25h12.5a.25.25 0 01.25.25v9.5a.25.25 0 01-.25.25h-6.5a.75.75 0 00-.53.22L4.5 15.44v-2.19a.75.75 0 00-.75-.75h-2a.25.25 0 01-.25-.25v-9.5z"></path>
+        <path fill="currentColor" d="M22.5 8.75a.25.25 0 00-.25-.25h-3.5a.75.75 0 010-1.5h3.5c.966 0 1.75.784 1.75 1.75v9.5A1.75 1.75 0 0122.25 20H21v1.543a1.457 1.457 0 01-2.487 1.03L15.939 20H10.75A1.75 1.75 0 019 18.25v-1.465a.75.75 0 011.5 0v1.465c0 .138.112.25.25.25h5.5a.75.75 0 01.53.22l2.72 2.72v-2.19a.75.75 0 01.75-.75h2a.25.25 0 00.25-.25v-9.5z"></path>
+      </svg>
+    `,
+    "no-audio": `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 5.5h12M6 9.5h12M6 13.5h9M6 17.5h7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
+      </svg>
+    `,
+  };
+
+  function createSavedAudioModeBadge(item) {
+    const mode = savedItemAudioMode(item);
+    const badge = root.createElement("span");
+    badge.className = `saved-library-media-badge ${mode.className}`;
+    badge.title = mode.title;
+    badge.setAttribute("aria-label", mode.title);
+    badge.innerHTML = savedAudioModeIcons[mode.className] || "";
+    return badge;
   }
 
   function currentSavedLibrarySelection() {
@@ -672,28 +793,12 @@ export function createSavedLibraryController({
       title.className = "saved-library-title";
       title.textContent = item.title;
 
-      const hasAudio = savedItemHasAudio(item);
       const wordCount = Math.max(0, Number(item.word_count) || 0);
       const wordCountBadge = root.createElement("span");
       wordCountBadge.className = "saved-library-count";
       wordCountBadge.textContent = `${wordCount} word${wordCount === 1 ? "" : "s"}`;
 
-      const mediaBadge = root.createElement("span");
-      mediaBadge.className = `saved-library-media-badge${hasAudio ? " has-audio" : " speech-only"}`;
-      mediaBadge.title = hasAudio ? "Text with audio" : "Speech text without audio";
-      mediaBadge.setAttribute("aria-label", mediaBadge.title);
-      mediaBadge.innerHTML = hasAudio
-        ? `
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 9.5v5h3.3l4.2 3.3c.55.43 1.35.04 1.35-.67V6.87c0-.71-.8-1.1-1.35-.67L8.3 9.5H5z" fill="currentColor"></path>
-            <path d="M16.2 8.3a5 5 0 0 1 0 7.4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
-          </svg>
-        `
-        : `
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 5.5h12M6 9.5h12M6 13.5h9M6 17.5h7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
-          </svg>
-        `;
+      const mediaBadge = createSavedAudioModeBadge(item);
 
       titleGroup.append(title);
       if (wordCount > 0) {

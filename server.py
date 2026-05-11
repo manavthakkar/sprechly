@@ -1020,6 +1020,7 @@ def list_saved_items():
     entries = load_saved_library_entries()
     catalog = build_library_tag_catalog(entries)
     for payload in entries:
+        audio_voices = saved_item_audio_voices(payload)
         items.append(
             {
                 "slug": payload.get("slug") or "",
@@ -1030,6 +1031,10 @@ def list_saved_items():
                 "source": clean_text(payload.get("source")),
                 "tags": canonicalize_library_tags(payload.get("tags"), catalog=catalog),
                 "has_audio": coerce_bool_default(payload.get("has_audio"), False),
+                "voice": payload.get("voice") or "",
+                "secondary_voice": payload.get("secondary_voice") or "",
+                "conversation_enabled": saved_item_has_conversation_audio(payload, audio_voices=audio_voices),
+                "audio_voices": audio_voices,
                 "favorite": coerce_bool_default(payload.get("favorite"), False),
                 "created_at": payload.get("created_at") or "",
                 "last_practiced_at": payload.get("last_practiced_at") or "",
@@ -1039,6 +1044,44 @@ def list_saved_items():
             }
         )
     return items
+
+
+def saved_item_audio_voices(item):
+    payload = item if isinstance(item, dict) else {}
+    voices = []
+    seen = set()
+
+    def push_voice(value):
+        voice = clean_text(value).lower()
+        if not voice or voice in seen:
+            return
+        seen.add(voice)
+        voices.append(voice)
+
+    push_voice(payload.get("voice"))
+    push_voice(payload.get("secondary_voice"))
+    for line in payload.get("lines") or []:
+        if not isinstance(line, dict) or not clean_text(line.get("audio_url")):
+            continue
+        push_voice(line.get("voice"))
+    return voices
+
+
+def saved_item_has_conversation_audio(item, audio_voices=None):
+    payload = item if isinstance(item, dict) else {}
+    if coerce_bool_default(payload.get("conversation_enabled"), False):
+        return True
+
+    speaker_slots = set()
+    for line in payload.get("lines") or []:
+        if not isinstance(line, dict) or not clean_text(line.get("audio_url")):
+            continue
+        speaker_slot = normalize_speaker_slot(line.get("speaker_slot"))
+        if speaker_slot is not None:
+            speaker_slots.add(speaker_slot)
+
+    voices = audio_voices if audio_voices is not None else saved_item_audio_voices(payload)
+    return len(speaker_slots) > 1 or len(voices) > 1
 
 
 def mark_saved_item_practiced(slug, practice_seconds=0, count_session=True):

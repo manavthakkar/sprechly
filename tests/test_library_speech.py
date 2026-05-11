@@ -88,6 +88,47 @@ class LibrarySpeechTextTests(unittest.TestCase):
 
         self.assertTrue(item["has_audio"])
 
+    def test_list_saved_items_exposes_conversation_audio_summary(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            item_dir = library_dir / "dialog-demo"
+            item_dir.mkdir(parents=True, exist_ok=True)
+            (item_dir / "item.json").write_text(
+                json.dumps(
+                    {
+                        "slug": "dialog-demo",
+                        "title": "Dialog Demo",
+                        "voice": "alloy",
+                        "lines": [
+                            {
+                                "id": 1,
+                                "german": "Hallo.",
+                                "audio_url": "/library/dialog-demo/audio/001.mp3",
+                                "voice": "alloy",
+                                "speaker_slot": 0,
+                            },
+                            {
+                                "id": 2,
+                                "german": "Guten Tag.",
+                                "audio_url": "/library/dialog-demo/audio/002.mp3",
+                                "voice": "echo",
+                                "speaker_slot": 1,
+                            },
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                listed = server.list_saved_items()
+
+        self.assertEqual(listed[0]["slug"], "dialog-demo")
+        self.assertTrue(listed[0]["has_audio"])
+        self.assertTrue(listed[0]["conversation_enabled"])
+        self.assertEqual(listed[0]["voice"], "alloy")
+        self.assertEqual(listed[0]["audio_voices"], ["alloy", "echo"])
+
     def test_update_speech_meaning_upserts_and_removes_line_meaning(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             library_dir = Path(tmpdir) / "library"
