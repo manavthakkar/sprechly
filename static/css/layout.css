@@ -46,6 +46,8 @@ h1 {
   flex: 0 0 auto;
   width: clamp(24px, 2.2vw, 32px);
   height: auto;
+  transform: scale(1.0);
+  transform-origin: center;
   --logo-intro-duration: 720ms;
   --logo-speaking-speed: 2100ms;
   --logo-blue-1: #5b7cff;
@@ -233,7 +235,7 @@ h1 {
 .app-brand-mark {
   margin: 0;
   max-width: none;
-  font-size: clamp(1.45rem, 2.6vw, 2.1rem);
+  font-size: clamp(1.35rem, 2.4vw, 1.95rem);
   font-family: var(--font-display);
   line-height: 1;
   letter-spacing: 0.02em;
