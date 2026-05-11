@@ -120,6 +120,25 @@
   white-space: pre-wrap;
 }
 
+.sentence-card.speech-session .speech-conversation-turn {
+  display: block;
+  margin: 0;
+  padding: 0.48em 0.62em;
+  border-radius: 8px;
+}
+
+.sentence-card.speech-session .speech-conversation-turn + .speech-conversation-turn {
+  margin-top: 0.42em;
+}
+
+.sentence-card.speech-session .speech-conversation-speaker-0 {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.sentence-card.speech-session .speech-conversation-speaker-1 {
+  background: color-mix(in srgb, var(--grammar-neuter) 13%, transparent);
+}
+
 .grammar-dialog-settings {
   display: grid;
   gap: 10px;

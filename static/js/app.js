@@ -1865,17 +1865,30 @@ function flattenedSpeechMeaningsForSavedItem(item) {
   return meanings;
 }
 
+function normalizeSpeechSourceLine(line) {
+  const sourceLine = {
+    id: Math.max(0, Number(line?.id) || 0),
+    german: normalizeSpeechScriptText(line?.german || "").trim(),
+    audio_url: String(line?.audio_url || "").trim(),
+    speech_meanings: normalizePracticeLineSpeechMeanings(line?.speech_meanings),
+  };
+  const speakerSlot = Number(line?.speaker_slot);
+  if (speakerSlot === 0 || speakerSlot === 1) {
+    sourceLine.speaker_slot = speakerSlot;
+  }
+  const speakerName = String(line?.speaker_name || "").trim();
+  if (speakerName) {
+    sourceLine.speaker_name = speakerName;
+  }
+  return sourceLine;
+}
+
 function speechSourceLinesForSavedItem(item) {
   if (!Array.isArray(item?.lines)) {
     return [];
   }
   return item.lines
-    .map((line) => ({
-      id: Math.max(0, Number(line?.id) || 0),
-      german: normalizeSpeechScriptText(line?.german || "").trim(),
-      audio_url: String(line?.audio_url || "").trim(),
-      speech_meanings: normalizePracticeLineSpeechMeanings(line?.speech_meanings),
-    }))
+    .map((line) => normalizeSpeechSourceLine(line))
     .filter((line) => line.id && line.german);
 }
 
@@ -1886,13 +1899,65 @@ function speechSourceLinesFromPracticeItem(item) {
   }
 
   return speechLine.speech_source_lines
-    .map((line) => ({
-      id: Math.max(0, Number(line?.id) || 0),
-      german: normalizeSpeechScriptText(line?.german || "").trim(),
-      audio_url: String(line?.audio_url || "").trim(),
-      speech_meanings: normalizePracticeLineSpeechMeanings(line?.speech_meanings),
-    }))
+    .map((line) => normalizeSpeechSourceLine(line))
     .filter((line) => line.id && line.german);
+}
+
+function speechConversationTurnsForSavedItem(item, script) {
+  if (!item?.conversation_enabled || !Array.isArray(item?.lines)) {
+    return [];
+  }
+
+  const sourceLines = item.lines
+    .map((line) => ({
+      german: normalizeSpeechScriptText(line?.german || "").trim(),
+      speaker_slot: Number(line?.speaker_slot),
+      speaker_name: String(line?.speaker_name || "").trim(),
+    }))
+    .filter((line) => line.german);
+  const expectedScript = sourceLines.map((line) => line.german).join("\n");
+  if (!expectedScript || expectedScript !== script) {
+    return [];
+  }
+
+  const turns = [];
+  const speakerSlots = new Set();
+  let startCharIndex = 0;
+  let startWordIndex = 0;
+
+  for (const line of sourceLines) {
+    if (line.speaker_slot !== 0 && line.speaker_slot !== 1) {
+      return [];
+    }
+
+    const wordCount = tokenizePracticeGerman(line.german).segments
+      .filter((segment) => segment.kind === "word").length;
+    if (!wordCount) {
+      return [];
+    }
+
+    const endCharIndex = startCharIndex + line.german.length;
+    const endWordIndex = startWordIndex + wordCount;
+    const turn = {
+      speaker_slot: line.speaker_slot,
+      start_char_index: startCharIndex,
+      end_char_index: endCharIndex,
+      start_word_index: startWordIndex,
+      end_word_index: endWordIndex,
+    };
+    if (line.speaker_name) {
+      turn.speaker_name = line.speaker_name;
+    }
+    turns.push(turn);
+    speakerSlots.add(line.speaker_slot);
+
+    startCharIndex = endCharIndex + 1;
+    startWordIndex = endWordIndex;
+  }
+
+  const scriptWordCount = tokenizePracticeGerman(script).segments
+    .filter((segment) => segment.kind === "word").length;
+  return speakerSlots.size === 2 && startWordIndex === scriptWordCount ? turns : [];
 }
 
 function speechAnnotationsForSavedItem(item, script) {
@@ -1967,6 +2032,10 @@ function speechPracticeItemFromSavedItem(item) {
   }
   if (speechAnnotations) {
     speechLine.annotations = speechAnnotations;
+  }
+  const speechConversationTurns = speechConversationTurnsForSavedItem(normalized, script);
+  if (speechConversationTurns.length) {
+    speechLine.speech_conversation_turns = speechConversationTurns;
   }
 
   return {
@@ -3247,6 +3316,49 @@ function createSpeechMeaningRenderLookup(line, german, tokenized) {
   return speechMeaningHelpers.createSpeechMeaningRenderLookup(line, german, tokenized);
 }
 
+function speechConversationTurnsForRender(line, german, tokenized) {
+  if (!currentSessionIsSpeech() || !Array.isArray(line?.speech_conversation_turns)) {
+    return [];
+  }
+
+  const textLength = String(german || "").length;
+  const turns = line.speech_conversation_turns
+    .map((turn) => ({
+      speaker_slot: Number(turn?.speaker_slot),
+      start_char_index: Math.max(0, Number(turn?.start_char_index) || 0),
+      end_char_index: Math.max(0, Number(turn?.end_char_index) || 0),
+    }))
+    .filter((turn) => (
+      (turn.speaker_slot === 0 || turn.speaker_slot === 1)
+      && turn.start_char_index < turn.end_char_index
+      && turn.end_char_index <= textLength
+    ))
+    .sort((left, right) => left.start_char_index - right.start_char_index);
+
+  if (turns.length < 2) {
+    return [];
+  }
+
+  let previousEnd = 0;
+  const speakerSlots = new Set();
+  for (const turn of turns) {
+    if (turn.start_char_index < previousEnd) {
+      return [];
+    }
+    previousEnd = turn.end_char_index;
+    speakerSlots.add(turn.speaker_slot);
+  }
+
+  const wordSegments = tokenized.segments.filter((segment) => segment.kind === "word");
+  const coveredWords = wordSegments.filter((segment) => (
+    turns.some((turn) => (
+      segment.start >= turn.start_char_index
+      && segment.end <= turn.end_char_index
+    ))
+  ));
+  return speakerSlots.size === 2 && coveredWords.length === wordSegments.length ? turns : [];
+}
+
 function createPracticeGermanFragment(
   german,
   line,
@@ -3260,10 +3372,10 @@ function createPracticeGermanFragment(
     ? createSpeechMeaningRenderLookup(line, german, tokenized)
     : null;
 
-  for (const segment of tokenized.segments) {
+  const appendSegment = (target, segment) => {
     if (segment.kind === "whitespace") {
-      fragment.append(document.createTextNode(segment.text));
-      continue;
+      target.append(document.createTextNode(segment.text));
+      return;
     }
 
     if (interactive && segment.kind === "word") {
@@ -3277,13 +3389,13 @@ function createPracticeGermanFragment(
         span.classList.add("has-meaning");
       }
       span.append(createAnnotatedTokenContent(segment.text, highlightMap.get(segment.tokenIndex)));
-      fragment.append(span);
-      continue;
+      target.append(span);
+      return;
     }
 
     if (!className && !highlightMap.has(segment.tokenIndex)) {
-      fragment.append(document.createTextNode(segment.text));
-      continue;
+      target.append(document.createTextNode(segment.text));
+      return;
     }
 
     const span = document.createElement("span");
@@ -3291,7 +3403,30 @@ function createPracticeGermanFragment(
       span.className = className;
     }
     span.append(createAnnotatedTokenContent(segment.text, highlightMap.get(segment.tokenIndex)));
-    fragment.append(span);
+    target.append(span);
+  };
+
+  const conversationTurns = speechConversationTurnsForRender(line, german, tokenized);
+  if (interactive && conversationTurns.length) {
+    for (const turn of conversationTurns) {
+      const turnElement = document.createElement("div");
+      turnElement.className = [
+        "speech-conversation-turn",
+        `speech-conversation-speaker-${turn.speaker_slot}`,
+      ].join(" ");
+      turnElement.dataset.speakerSlot = String(turn.speaker_slot);
+      for (const segment of tokenized.segments) {
+        if (segment.start >= turn.start_char_index && segment.end <= turn.end_char_index) {
+          appendSegment(turnElement, segment);
+        }
+      }
+      fragment.append(turnElement);
+    }
+    return fragment;
+  }
+
+  for (const segment of tokenized.segments) {
+    appendSegment(fragment, segment);
   }
 
   return fragment;
