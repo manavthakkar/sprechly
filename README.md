@@ -1,5 +1,9 @@
 # Sprechly
 
+<p align="center">
+  <img src="docs/media/sprechly_logo_full_transparent.gif" alt="Sprechly Logo">
+</p>
+
 Sprechly is a German speaking-practice app. You paste German text, turn it into line-by-line practice with audio and English translations, record yourself while shadowing, save useful words, and track how much speaking you are doing over time.
 
 ## What You Can Do
