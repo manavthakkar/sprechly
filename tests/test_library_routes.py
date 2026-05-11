@@ -77,13 +77,21 @@ class FakeLibraryApp:
         self._maybe_raise("delete_saved_item")
         return {"deleted": slug}
 
-    def mark_saved_item_practiced(self, slug):
-        self.calls.append(("mark_saved_item_practiced", {"slug": slug}))
+    def mark_saved_item_practiced(self, slug, practice_seconds=0, count_session=True):
+        self.calls.append((
+            "mark_saved_item_practiced",
+            {
+                "slug": slug,
+                "practice_seconds": practice_seconds,
+                "count_session": count_session,
+            },
+        ))
         self._maybe_raise("mark_saved_item_practiced")
         return {
             "slug": slug,
             "last_practiced_at": "2026-04-25T21:00:00+00:00",
             "practice_count": 3,
+            "practice_seconds": 5520,
         }
 
 
@@ -496,8 +504,19 @@ class LibraryRoutesTests(unittest.TestCase):
             [(HTTPStatus.BAD_REQUEST, {"error": "Saved practice slug is invalid."})],
         )
 
-        handler = FakeLibraryHandler(body={"slug": "eins"})
+        handler = FakeLibraryHandler(body={"slug": "eins", "practice_seconds": 56, "count_session": False})
         library_routes.handle_library_practice_request(handler)
+        self.assertEqual(
+            handler.app.calls[-1],
+            (
+                "mark_saved_item_practiced",
+                {
+                    "slug": "eins",
+                    "practice_seconds": 56,
+                    "count_session": False,
+                },
+            ),
+        )
         self.assertEqual(
             handler.responses,
             [
@@ -508,6 +527,7 @@ class LibraryRoutesTests(unittest.TestCase):
                         "slug": "eins",
                         "last_practiced_at": "2026-04-25T21:00:00+00:00",
                         "practice_count": 3,
+                        "practice_seconds": 5520,
                     },
                 )
             ],

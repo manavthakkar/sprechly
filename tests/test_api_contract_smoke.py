@@ -141,6 +141,7 @@ class ApiContractSmokeTests(unittest.TestCase):
         )
         self.assertEqual(audio_item["source_type"], "manual")
         self.assertEqual(audio_item["lines"][0]["english"], "English: Hallo Welt.")
+        self.assertEqual(audio_item["word_count"], 2)
 
         speech_item = self.request_json(
             "POST",
@@ -153,6 +154,7 @@ class ApiContractSmokeTests(unittest.TestCase):
             },
         )
         speech_slug = speech_item["slug"]
+        self.assertEqual(speech_item["word_count"], 3)
         self.assertEqual(speech_item["source_type"], "speech")
 
         loaded = self.request_json("POST", "/api/library/load", {"slug": speech_slug})
@@ -223,9 +225,14 @@ class ApiContractSmokeTests(unittest.TestCase):
         )
         self.assertEqual(annotated["lines"][0]["annotations"]["highlights"][0]["gender"], "masculine")
 
-        practice = self.request_json("POST", "/api/library/practice", {"slug": speech_slug})
+        practice = self.request_json(
+            "POST",
+            "/api/library/practice",
+            {"slug": speech_slug, "practice_seconds": 30},
+        )
         self.assertTrue(practice["ok"])
         self.assertEqual(practice["practice_count"], 1)
+        self.assertEqual(practice["practice_seconds"], 30)
 
         self.request_json(
             "POST",

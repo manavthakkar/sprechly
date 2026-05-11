@@ -130,6 +130,17 @@ class LibraryModuleTests(unittest.TestCase):
         self.assertFalse(library.coerce_bool_default("off", default=True))
         self.assertTrue(library.coerce_bool_default("unknown", default=True))
 
+    def test_counts_saved_item_words_from_german_lines(self):
+        self.assertEqual(library.count_german_words("Hallo, Welt! Läuft's gut?"), 4)
+        self.assertEqual(
+            library.saved_item_word_count([
+                {"german": "Der Hund schläft."},
+                {"german": "Anna: Bitte komm morgen."},
+                {"english": "Ignored"},
+            ]),
+            7,
+        )
+
     def test_normalizes_secondary_voice_with_explicit_dependencies(self):
         voices = ["alloy", "echo", "nova"]
 
@@ -308,6 +319,7 @@ class LibraryModuleTests(unittest.TestCase):
                 "prompt": " Speak clearly ",
                 "last_practiced_at": " yesterday ",
                 "practice_count": "2.6",
+                "practice_seconds": "89.5",
                 "content": " Zeile eins\r\nZeile zwei ",
             },
             now_iso_fn=lambda: "2026-01-01T00:00:00+00:00",
@@ -329,6 +341,7 @@ class LibraryModuleTests(unittest.TestCase):
         self.assertEqual(metadata["updated_at"], "2026-01-01T00:00:00+00:00")
         self.assertEqual(metadata["last_practiced_at"], "yesterday")
         self.assertEqual(metadata["practice_count"], 3)
+        self.assertEqual(metadata["practice_seconds"], 90)
         self.assertEqual(metadata["content"], "Zeile eins\nZeile zwei")
 
     def test_normalizes_saved_item_with_explicit_dependencies(self):
@@ -363,6 +376,8 @@ class LibraryModuleTests(unittest.TestCase):
         self.assertEqual(item["tags"], ["Saved", "Practice", "Conversation"])
         self.assertEqual(item["voice"], "voice:echo")
         self.assertEqual(item["secondary_voice"], "secondary:nova:voice:echo")
+        self.assertEqual(item["practice_seconds"], 0)
+        self.assertEqual(item["word_count"], 1)
         self.assertEqual(item["prompt"], "prompt:None")
         self.assertEqual(item["created_at"], "2026-01-01T00:00:00+00:00")
         self.assertEqual(item["content"], "Anna: Hallo")

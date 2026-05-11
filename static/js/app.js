@@ -356,6 +356,7 @@ const speechMeaningsController = createSpeechMeaningsController({
 let practiceLayoutFrame = null;
 let savedLibraryLayoutFrame = null;
 let practiceModeSwitchDialogResolve = null;
+let libraryPracticeSync = Promise.resolve();
 
 function currentLines() {
   return state.currentItem?.lines || [];
@@ -1810,6 +1811,7 @@ function buildSpeechPracticeItem(text) {
     created_at: "",
     last_practiced_at: "",
     practice_count: 0,
+    practice_seconds: 0,
     voice: "",
     secondary_voice: "",
     conversation_enabled: false,
@@ -2674,6 +2676,12 @@ async function logSpeakingWindow(seconds) {
     return;
   }
 
+  const librarySlug = String(state.currentItem?.slug || "").trim();
+  const countLibrarySession = Boolean(librarySlug && !state.libraryPracticeTracked);
+  if (countLibrarySession) {
+    state.libraryPracticeTracked = true;
+  }
+
   const sessionIncrement = state.statsSessionCounted ? 0 : 1;
   if (sessionIncrement) {
     state.statsSessionCounted = true;
@@ -2685,7 +2693,7 @@ async function logSpeakingWindow(seconds) {
       speaking_seconds: speakingSeconds,
       session_increment: sessionIncrement,
     });
-    void markCurrentItemPracticed();
+    void markCurrentItemPracticed(librarySlug, speakingSeconds, { countSession: countLibrarySession });
     state.statsNeedsRefresh = true;
     if (state.activeTab === "stats") {
       void refreshStatsSummary({ silent: true, year: state.statsSelectedYear });
@@ -2694,38 +2702,59 @@ async function logSpeakingWindow(seconds) {
     if (sessionIncrement) {
       state.statsSessionCounted = false;
     }
+    if (countLibrarySession && state.currentItem?.slug === librarySlug) {
+      state.libraryPracticeTracked = false;
+    }
     if (state.activeTab === "stats") {
       setStatsError(error?.message || "Could not log speaking stats.");
     }
   }
 }
 
-async function markCurrentItemPracticed() {
-  const slug = String(state.currentItem?.slug || "").trim();
-  if (!slug || state.libraryPracticeTracked || state.libraryPracticeTracking) {
+function markCurrentItemPracticed(slug, seconds, { countSession = false } = {}) {
+  const practiceSlug = String(slug || "").trim();
+  const practiceSeconds = Math.max(0, Math.round(Number(seconds) || 0));
+  const shouldCountSession = Boolean(countSession);
+  if (!practiceSlug || (!practiceSeconds && !shouldCountSession)) {
     return;
   }
 
+  libraryPracticeSync = libraryPracticeSync
+    .catch(() => {})
+    .then(() => syncLibraryPracticeMeta(practiceSlug, practiceSeconds, {
+      countSession: shouldCountSession,
+    }));
+}
+
+async function syncLibraryPracticeMeta(slug, practiceSeconds, { countSession = false } = {}) {
   state.libraryPracticeTracking = true;
 
   try {
-    const payload = await getSprechlyApi().markLibraryItemPracticed(slug);
+    const payload = await getSprechlyApi().markLibraryItemPracticed(slug, {
+      practiceSeconds,
+      countSession,
+    });
     const nextMeta = {
       last_practiced_at: String(payload?.last_practiced_at || ""),
       practice_count: Math.max(0, Number(payload?.practice_count) || 0),
+      practice_seconds: Math.max(0, Math.round(Number(payload?.practice_seconds) || 0)),
     };
     if (state.currentItem?.slug === slug) {
-      state.libraryPracticeTracked = true;
       state.currentItem.last_practiced_at = nextMeta.last_practiced_at;
       state.currentItem.practice_count = nextMeta.practice_count;
+      state.currentItem.practice_seconds = nextMeta.practice_seconds;
     }
 
     if (state.savedPreview.item?.slug === slug) {
       state.savedPreview.item.last_practiced_at = nextMeta.last_practiced_at;
       state.savedPreview.item.practice_count = nextMeta.practice_count;
+      state.savedPreview.item.practice_seconds = nextMeta.practice_seconds;
     }
     updateSavedLibraryItemMeta(slug, nextMeta);
   } catch (_error) {
+    if (countSession && state.currentItem?.slug === slug) {
+      state.libraryPracticeTracked = false;
+    }
     // Ignore metadata sync failures and retry on the next speaking window.
   } finally {
     state.libraryPracticeTracking = false;

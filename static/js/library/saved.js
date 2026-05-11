@@ -82,6 +82,18 @@ export function createSavedLibraryController({
     return supportsDialogElement(discardSavedPreviewDialog);
   }
 
+  function countLibraryWords(text) {
+    const matches = String(text || "").match(/[\p{L}\p{N}]+(?:[’'][\p{L}\p{N}]+)?/gu);
+    return matches ? matches.length : 0;
+  }
+
+  function wordCountForLines(lines) {
+    if (!Array.isArray(lines)) {
+      return 0;
+    }
+    return lines.reduce((total, line) => total + countLibraryWords(line?.german), 0);
+  }
+
   function normalizeSavedLibraryItem(item, { catalog = null } = {}) {
     const legacyFormatTag = legacyLibraryTagFromItem(item);
     const rawTags = normalizeLibraryTags([
@@ -94,10 +106,15 @@ export function createSavedLibraryController({
     const hasAudio = Object.prototype.hasOwnProperty.call(item || {}, "has_audio")
       ? Boolean(item?.has_audio)
       : lines.some((line) => Boolean(String(line.audio_url || "").trim()));
+    const rawWordCount = Number(item?.word_count);
+    const computedWordCount = wordCountForLines(lines);
     return {
       slug: String(item?.slug || "").trim(),
       title: String(item?.title || "").trim() || "Untitled text",
       line_count: Math.max(0, Number(item?.line_count) || lines.length),
+      word_count: Number.isFinite(rawWordCount) && rawWordCount > 0
+        ? Math.round(rawWordCount)
+        : computedWordCount,
       updated_at: String(item?.updated_at || "").trim(),
       source_type: String(item?.source_type || "").trim() || "manual",
       source: normalizeSourceText(item?.source),
@@ -107,6 +124,7 @@ export function createSavedLibraryController({
       created_at: String(item?.created_at || "").trim(),
       last_practiced_at: String(item?.last_practiced_at || "").trim(),
       practice_count: Math.max(0, Number(item?.practice_count) || 0),
+      practice_seconds: Math.max(0, Math.round(Number(item?.practice_seconds) || 0)),
       voice: String(item?.voice || "").trim(),
       secondary_voice: String(item?.secondary_voice || "").trim(),
       conversation_enabled: Boolean(item?.conversation_enabled),
@@ -506,9 +524,13 @@ export function createSavedLibraryController({
         return collator.compare(left.title, right.title);
       }
       if (sortMode === "practiced") {
-        const practiceDelta = (right.practice_count || 0) - (left.practice_count || 0);
+        const practiceDelta = (right.practice_seconds || 0) - (left.practice_seconds || 0);
         if (practiceDelta !== 0) {
           return practiceDelta;
+        }
+        const practicedAtDelta = Date.parse(right.last_practiced_at || "") - Date.parse(left.last_practiced_at || "");
+        if (Number.isFinite(practicedAtDelta) && practicedAtDelta !== 0) {
+          return practicedAtDelta;
         }
         return collator.compare(left.title, right.title);
       }
@@ -534,16 +556,16 @@ export function createSavedLibraryController({
         return collator.compare(left.title, right.title);
       }
       if (sortMode === "shortest") {
-        const lineDelta = (left.line_count || 0) - (right.line_count || 0);
-        if (lineDelta !== 0) {
-          return lineDelta;
+        const wordDelta = (left.word_count || 0) - (right.word_count || 0);
+        if (wordDelta !== 0) {
+          return wordDelta;
         }
         return collator.compare(left.title, right.title);
       }
       if (sortMode === "longest") {
-        const lineDelta = (right.line_count || 0) - (left.line_count || 0);
-        if (lineDelta !== 0) {
-          return lineDelta;
+        const wordDelta = (right.word_count || 0) - (left.word_count || 0);
+        if (wordDelta !== 0) {
+          return wordDelta;
         }
         return collator.compare(left.title, right.title);
       }
@@ -568,6 +590,23 @@ export function createSavedLibraryController({
       month: "short",
       day: "numeric",
     }).format(parsed);
+  }
+
+  function formatSavedLibraryPracticeDuration(seconds) {
+    const totalSeconds = Math.max(0, Math.round(Number(seconds) || 0));
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const remainder = totalSeconds % 60;
+
+    if (hours > 0) {
+      return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+    }
+
+    if (minutes > 0) {
+      return `${minutes}m`;
+    }
+
+    return totalSeconds > 0 ? `${remainder}s` : "";
   }
 
   function renderSavedLibraryList() {
@@ -634,9 +673,10 @@ export function createSavedLibraryController({
       title.textContent = item.title;
 
       const hasAudio = savedItemHasAudio(item);
-      const lineCount = root.createElement("span");
-      lineCount.className = "saved-library-count";
-      lineCount.textContent = `${item.line_count || (item.lines?.length || 0)} lines`;
+      const wordCount = Math.max(0, Number(item.word_count) || 0);
+      const wordCountBadge = root.createElement("span");
+      wordCountBadge.className = "saved-library-count";
+      wordCountBadge.textContent = `${wordCount} word${wordCount === 1 ? "" : "s"}`;
 
       const mediaBadge = root.createElement("span");
       mediaBadge.className = `saved-library-media-badge${hasAudio ? " has-audio" : " speech-only"}`;
@@ -656,8 +696,8 @@ export function createSavedLibraryController({
         `;
 
       titleGroup.append(title);
-      if (hasAudio) {
-        titleGroup.append(lineCount);
+      if (wordCount > 0) {
+        titleGroup.append(wordCountBadge);
       }
 
       const favoriteButton = root.createElement("button");
@@ -695,12 +735,13 @@ export function createSavedLibraryController({
       const meta = root.createElement("p");
       meta.className = "saved-library-meta";
       const metaParts = [];
-      if (item.practice_count > 0) {
-        metaParts.push(`Practiced ${item.practice_count} time${item.practice_count === 1 ? "" : "s"}`);
-      }
-      const practicedAt = formatSavedLibraryTimestamp(item.last_practiced_at);
-      if (practicedAt) {
-        metaParts.push(`Last practiced ${practicedAt}`);
+      const practiceDuration = formatSavedLibraryPracticeDuration(item.practice_seconds);
+      if (practiceDuration) {
+        metaParts.push(`Practiced ${practiceDuration}`);
+        const practicedAt = formatSavedLibraryTimestamp(item.last_practiced_at);
+        if (practicedAt) {
+          metaParts.push(`Last practiced ${practicedAt}`);
+        }
       }
       if (!metaParts.length) {
         metaParts.push("Not practiced yet");

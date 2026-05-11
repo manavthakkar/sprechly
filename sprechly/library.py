@@ -21,6 +21,7 @@ from sprechly.text_processing import (
 
 
 LIBRARY_TAG_KEY_RE = re.compile(r"[_\W]+", re.UNICODE)
+LIBRARY_WORD_RE = re.compile(r"[^\W_]+(?:[’'][^\W_]+)?", re.UNICODE)
 LIBRARY_FORMAT_LABELS = {
     "conversation": "Conversation",
     "podcast": "Podcast",
@@ -159,6 +160,16 @@ def coerce_bool_default(value, default=False):
     return default
 
 
+def count_german_words(text):
+    return len(LIBRARY_WORD_RE.findall(clean_text(text)))
+
+
+def saved_item_word_count(lines):
+    if not isinstance(lines, list):
+        return 0
+    return sum(count_german_words(line.get("german")) for line in lines if isinstance(line, dict))
+
+
 def normalize_library_voice_name(
     voice,
     supported_voice_options=SUPPORTED_VOICE_OPTIONS,
@@ -216,6 +227,7 @@ def normalize_saved_item_scalar_metadata(
         "updated_at": updated_at,
         "last_practiced_at": clean_text(payload.get("last_practiced_at")),
         "practice_count": coerce_non_negative_int_default(payload.get("practice_count"), 0),
+        "practice_seconds": coerce_non_negative_int_default(payload.get("practice_seconds"), 0),
         "content": clean_multiline_text(payload.get("content")),
     }
 
@@ -260,6 +272,7 @@ def normalize_saved_item(
         normalize_line_speech_meanings_fn=normalize_meanings,
     )
     has_audio = any(clean_text(line.get("audio_url")) for line in normalized_lines)
+    computed_word_count = saved_item_word_count(normalized_lines)
 
     merged_tags = merge_library_tags(
         tags=raw.get("tags"),
@@ -289,7 +302,10 @@ def normalize_saved_item(
         "updated_at": metadata["updated_at"],
         "last_practiced_at": metadata["last_practiced_at"],
         "practice_count": metadata["practice_count"],
+        "practice_seconds": metadata["practice_seconds"],
         "line_count": coerce_non_negative_int_default(raw.get("line_count"), len(normalized_lines)),
+        "word_count": computed_word_count
+        if normalized_lines else coerce_non_negative_int_default(raw.get("word_count"), 0),
         "has_audio": has_audio,
         "content": content,
         "lines": normalized_lines,

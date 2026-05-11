@@ -29,9 +29,47 @@ class LibrarySpeechTextTests(unittest.TestCase):
             self.assertEqual(item["content"], "Ich habe heute viel gesagt.\n\nDas  bleibt als Absatz.")
             self.assertEqual(item["lines"][0]["german"], "Ich habe heute viel gesagt.\n\nDas  bleibt als Absatz.")
             self.assertEqual(item["lines"][0]["audio_url"], "")
+            self.assertEqual(item["word_count"], 9)
             self.assertEqual(item["tags"], ["Speech", "Perfekt"])
             self.assertEqual(listed[0]["slug"], item["slug"])
             self.assertFalse(listed[0]["has_audio"])
+            self.assertEqual(listed[0]["word_count"], 9)
+            self.assertEqual(listed[0]["practice_seconds"], 0)
+
+    def test_mark_saved_item_practiced_accumulates_duration(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            library_dir.mkdir(parents=True, exist_ok=True)
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                item = server.create_speech_text_item(
+                    title="Practice Time Demo",
+                    text="Ich spreche jetzt.",
+                )
+                first = server.mark_saved_item_practiced(
+                    item["slug"],
+                    practice_seconds="56",
+                    count_session=True,
+                )
+                second = server.mark_saved_item_practiced(
+                    item["slug"],
+                    practice_seconds=92,
+                    count_session=False,
+                )
+                listed = server.list_saved_items()
+
+            saved_payload = json.loads(
+                (library_dir / item["slug"] / "item.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(first["practice_count"], 1)
+            self.assertEqual(first["practice_seconds"], 56)
+            self.assertEqual(first["word_count"], 3)
+            self.assertEqual(second["practice_count"], 1)
+            self.assertEqual(second["practice_seconds"], 148)
+            self.assertEqual(listed[0]["practice_seconds"], 148)
+            self.assertEqual(listed[0]["word_count"], 3)
+            self.assertEqual(saved_payload["practice_seconds"], 148)
+            self.assertEqual(saved_payload["word_count"], 3)
 
     def test_normalize_saved_item_reports_audio_presence(self):
         item = library.normalize_saved_item(

@@ -875,7 +875,9 @@ def save_practice_item(
         "updated_at": now,
         "last_practiced_at": "",
         "practice_count": 0,
+        "practice_seconds": 0,
         "line_count": len(lines),
+        "word_count": library_service.saved_item_word_count(lines),
         "content": preserved_content,
         "lines": lines,
     }
@@ -891,6 +893,7 @@ def save_practice_item(
         item["favorite"] = coerce_bool_default(existing.get("favorite"), False)
         item["last_practiced_at"] = existing.get("last_practiced_at") or ""
         item["practice_count"] = coerce_non_negative_int_default(existing.get("practice_count"), 0)
+        item["practice_seconds"] = coerce_non_negative_int_default(existing.get("practice_seconds"), 0)
 
     return write_saved_item(item)
 
@@ -1031,12 +1034,14 @@ def list_saved_items():
                 "created_at": payload.get("created_at") or "",
                 "last_practiced_at": payload.get("last_practiced_at") or "",
                 "practice_count": coerce_non_negative_int_default(payload.get("practice_count"), 0),
+                "practice_seconds": coerce_non_negative_int_default(payload.get("practice_seconds"), 0),
+                "word_count": coerce_non_negative_int_default(payload.get("word_count"), 0),
             }
         )
     return items
 
 
-def mark_saved_item_practiced(slug):
+def mark_saved_item_practiced(slug, practice_seconds=0, count_session=True):
     candidate = clean_text(slug)
     if not candidate:
         raise RuntimeError("Saved practice slug is required.")
@@ -1047,7 +1052,12 @@ def mark_saved_item_practiced(slug):
 
     item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
     item["last_practiced_at"] = utc_now_iso()
-    item["practice_count"] = coerce_non_negative_int_default(item.get("practice_count"), 0) + 1
+    if coerce_bool_default(count_session, True):
+        item["practice_count"] = coerce_non_negative_int_default(item.get("practice_count"), 0) + 1
+    item["practice_seconds"] = (
+        coerce_non_negative_int_default(item.get("practice_seconds"), 0)
+        + coerce_non_negative_int_default(practice_seconds, 0)
+    )
     return write_saved_item(item)
 
 

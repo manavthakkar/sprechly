@@ -91,8 +91,16 @@ export function deleteLibraryItem(slug) {
   return fetchJson("/api/library/delete", { slug }, "POST");
 }
 
-export function markLibraryItemPracticed(slug) {
-  return fetchJson("/api/library/practice", { slug }, "POST");
+export function markLibraryItemPracticed(slug, { practiceSeconds = 0, countSession = true } = {}) {
+  return fetchJson(
+    "/api/library/practice",
+    {
+      slug,
+      practice_seconds: Math.max(0, Math.round(Number(practiceSeconds) || 0)),
+      count_session: Boolean(countSession),
+    },
+    "POST",
+  );
 }
 
 export function getVocabDeck({ query = "", q = query, bucket = "all" } = {}) {

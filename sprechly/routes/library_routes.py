@@ -219,7 +219,11 @@ def handle_library_practice_request(handler):
         return
 
     try:
-        item = handler.app.mark_saved_item_practiced(str(payload.get("slug") or ""))
+        item = handler.app.mark_saved_item_practiced(
+            str(payload.get("slug") or ""),
+            practice_seconds=payload.get("practice_seconds"),
+            count_session=payload.get("count_session", True),
+        )
     except RuntimeError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return
@@ -231,5 +235,6 @@ def handle_library_practice_request(handler):
             "slug": item["slug"],
             "last_practiced_at": item["last_practiced_at"],
             "practice_count": item["practice_count"],
+            "practice_seconds": item["practice_seconds"],
         },
     )
