@@ -848,6 +848,9 @@ export function createSavedLibraryController({
       if (state.savedLibrary.sort === "without-audio" && savedItemHasAudio(item)) {
         return false;
       }
+      if (state.savedLibrary.sort === "conversation" && !savedItemUsesConversationAudio(item)) {
+        return false;
+      }
       if (state.savedLibrary.tag) {
         const itemTagKeys = new Set(item.tags.map(libraryTagKey));
         if (!itemTagKeys.has(libraryTagKey(state.savedLibrary.tag))) {
@@ -859,7 +862,7 @@ export function createSavedLibraryController({
 
     const sorted = [...items];
     const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
-    const sortMode = ["with-audio", "without-audio"].includes(state.savedLibrary.sort)
+    const sortMode = ["conversation", "with-audio", "without-audio"].includes(state.savedLibrary.sort)
       ? "recent"
       : state.savedLibrary.sort;
 
