@@ -9,7 +9,11 @@ export function createSavedLibraryController({
   const {
     savedSearchInput,
     savedTagPicker,
+    savedTagPickerButton,
+    savedTagPickerMenu,
     savedSortSelect,
+    savedSortSelectButton,
+    savedSortSelectMenu,
     savedLibraryList,
     savedPreviewStatus,
     savedPreviewSection,
@@ -69,6 +73,235 @@ export function createSavedLibraryController({
   } = callbacks;
 
   let eventsBound = false;
+
+  function savedLibraryMenuConfigs() {
+    return [
+      {
+        key: "tag",
+        select: savedTagPicker,
+        button: savedTagPickerButton,
+        menu: savedTagPickerMenu,
+      },
+      {
+        key: "sort",
+        select: savedSortSelect,
+        button: savedSortSelectButton,
+        menu: savedSortSelectMenu,
+      },
+    ].filter((config) => (
+      config.select instanceof HTMLSelectElement
+      && config.button instanceof HTMLButtonElement
+      && config.menu instanceof HTMLElement
+    ));
+  }
+
+  function activeRootElement() {
+    return root?.activeElement || root?.ownerDocument?.activeElement || document.activeElement;
+  }
+
+  function savedLibraryMenuOptions(menu) {
+    return Array.from(menu.querySelectorAll(".saved-library-menu-option"))
+      .filter((option) => option instanceof HTMLButtonElement && !option.disabled);
+  }
+
+  function focusSavedLibraryMenuOption(menu, index) {
+    const options = savedLibraryMenuOptions(menu);
+    if (!options.length) {
+      return;
+    }
+
+    const normalizedIndex = ((index % options.length) + options.length) % options.length;
+    options.forEach((option, optionIndex) => {
+      option.tabIndex = optionIndex === normalizedIndex ? 0 : -1;
+    });
+    options[normalizedIndex].focus();
+  }
+
+  function focusSavedLibraryMenuSelection(menu, { fallback = "first" } = {}) {
+    const options = savedLibraryMenuOptions(menu);
+    if (!options.length) {
+      return;
+    }
+
+    const selectedIndex = options.findIndex((option) => option.classList.contains("is-selected"));
+    if (selectedIndex >= 0) {
+      focusSavedLibraryMenuOption(menu, selectedIndex);
+      return;
+    }
+
+    focusSavedLibraryMenuOption(menu, fallback === "last" ? options.length - 1 : 0);
+  }
+
+  function syncSavedLibraryMenuControl(config) {
+    const { select, button, menu } = config;
+    const selectedOption = select.selectedOptions[0]
+      || select.options[select.selectedIndex]
+      || select.options[0]
+      || null;
+    const selectedLabel = selectedOption ? selectedOption.textContent.trim() : "";
+
+    button.textContent = selectedLabel;
+    button.disabled = select.disabled;
+    button.setAttribute("aria-disabled", select.disabled ? "true" : "false");
+    if (select.disabled || !select.options.length) {
+      menu.hidden = true;
+    }
+
+    const open = !menu.hidden;
+    button.classList.toggle("is-open", open);
+    button.setAttribute("aria-expanded", open ? "true" : "false");
+
+    menu.innerHTML = "";
+    Array.from(select.options).forEach((option, index) => {
+      const menuOption = root.createElement("button");
+      menuOption.type = "button";
+      menuOption.className = "saved-library-menu-option";
+      menuOption.id = `${menu.id || select.id}-option-${index}`;
+      menuOption.dataset.selectValue = option.value;
+      menuOption.dataset.optionIndex = String(index);
+      menuOption.setAttribute("role", "option");
+      menuOption.setAttribute("aria-selected", option.selected ? "true" : "false");
+      menuOption.tabIndex = option.selected ? 0 : -1;
+      menuOption.textContent = option.textContent;
+      menuOption.classList.toggle("is-selected", option.selected);
+      menu.append(menuOption);
+    });
+  }
+
+  function syncSavedLibraryMenuControls() {
+    for (const config of savedLibraryMenuConfigs()) {
+      syncSavedLibraryMenuControl(config);
+    }
+  }
+
+  function closeSavedLibraryMenu(config, { restoreFocus = false } = {}) {
+    config.menu.hidden = true;
+    syncSavedLibraryMenuControl(config);
+    if (restoreFocus && !config.button.disabled) {
+      config.button.focus();
+    }
+  }
+
+  function closeSavedLibraryMenus({ exceptKey = "", restoreFocus = false } = {}) {
+    for (const config of savedLibraryMenuConfigs()) {
+      if (exceptKey && config.key === exceptKey) {
+        continue;
+      }
+      if (!config.menu.hidden) {
+        closeSavedLibraryMenu(config, { restoreFocus: restoreFocus && !exceptKey });
+      }
+    }
+  }
+
+  function openSavedLibraryMenu(config, { focus = "selected" } = {}) {
+    if (config.select.disabled || config.button.disabled || !config.select.options.length) {
+      return;
+    }
+
+    closeSavedLibraryMenus({ exceptKey: config.key });
+    config.menu.hidden = false;
+    syncSavedLibraryMenuControl(config);
+    viewport.requestAnimationFrame(() => {
+      if (focus === "last") {
+        focusSavedLibraryMenuSelection(config.menu, { fallback: "last" });
+        return;
+      }
+      focusSavedLibraryMenuSelection(config.menu);
+    });
+  }
+
+  function toggleSavedLibraryMenu(config) {
+    if (config.menu.hidden) {
+      openSavedLibraryMenu(config);
+      return;
+    }
+    closeSavedLibraryMenu(config, { restoreFocus: true });
+  }
+
+  function selectSavedLibraryMenuOption(config, value) {
+    const previousValue = config.select.value;
+    config.select.value = value;
+    closeSavedLibraryMenu(config, { restoreFocus: true });
+    if (config.select.value !== previousValue) {
+      config.select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  }
+
+  function handleSavedLibraryMenuButtonKeydown(config, event) {
+    if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openSavedLibraryMenu(config);
+      return;
+    }
+
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      openSavedLibraryMenu(config, { focus: "last" });
+      return;
+    }
+
+    if (event.key === "Escape" && !config.menu.hidden) {
+      event.preventDefault();
+      closeSavedLibraryMenu(config, { restoreFocus: true });
+    }
+  }
+
+  function handleSavedLibraryMenuKeydown(config, event) {
+    const options = savedLibraryMenuOptions(config.menu);
+    const currentIndex = Math.max(0, options.indexOf(activeRootElement()));
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      focusSavedLibraryMenuOption(config.menu, currentIndex + 1);
+      return;
+    }
+
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      focusSavedLibraryMenuOption(config.menu, currentIndex - 1);
+      return;
+    }
+
+    if (event.key === "Home") {
+      event.preventDefault();
+      focusSavedLibraryMenuOption(config.menu, 0);
+      return;
+    }
+
+    if (event.key === "End") {
+      event.preventDefault();
+      focusSavedLibraryMenuOption(config.menu, options.length - 1);
+      return;
+    }
+
+    if (event.key === "Enter" || event.key === " ") {
+      const option = activeRootElement();
+      if (option instanceof HTMLButtonElement && option.classList.contains("saved-library-menu-option")) {
+        event.preventDefault();
+        selectSavedLibraryMenuOption(config, option.dataset.selectValue || "");
+      }
+      return;
+    }
+
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeSavedLibraryMenu(config, { restoreFocus: true });
+      return;
+    }
+
+    if (event.key === "Tab") {
+      closeSavedLibraryMenu(config);
+    }
+  }
+
+  function targetInsideSavedLibraryMenu(target) {
+    if (!(target instanceof Element)) {
+      return false;
+    }
+    return savedLibraryMenuConfigs().some((config) => (
+      config.button.contains(target) || config.menu.contains(target)
+    ));
+  }
 
   function supportsDialogElement(dialog) {
     return typeof HTMLDialogElement !== "undefined" && dialog instanceof HTMLDialogElement;
@@ -573,6 +806,7 @@ export function createSavedLibraryController({
       savedSortSelect.disabled = disabled || !hasItems;
     }
     renderSavedTagFilter(disabled || !hasItems);
+    syncSavedLibraryMenuControls();
   }
 
   function syncSavedLibraryFilterOptions() {
@@ -1428,6 +1662,41 @@ export function createSavedLibraryController({
         renderSavedLibraryList();
       });
     }
+
+    for (const config of savedLibraryMenuConfigs()) {
+      config.button.addEventListener("click", () => {
+        toggleSavedLibraryMenu(config);
+      });
+      config.button.addEventListener("keydown", (event) => {
+        handleSavedLibraryMenuButtonKeydown(config, event);
+      });
+      config.menu.addEventListener("click", (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) {
+          return;
+        }
+        const option = target.closest(".saved-library-menu-option");
+        if (!(option instanceof HTMLButtonElement) || !config.menu.contains(option)) {
+          return;
+        }
+        selectSavedLibraryMenuOption(config, option.dataset.selectValue || "");
+      });
+      config.menu.addEventListener("keydown", (event) => {
+        handleSavedLibraryMenuKeydown(config, event);
+      });
+    }
+
+    root.addEventListener("click", (event) => {
+      if (!targetInsideSavedLibraryMenu(event.target)) {
+        closeSavedLibraryMenus();
+      }
+    });
+    root.addEventListener("focusin", (event) => {
+      if (!targetInsideSavedLibraryMenu(event.target)) {
+        closeSavedLibraryMenus();
+      }
+    });
+    syncSavedLibraryMenuControls();
 
     if (savedTagPicker instanceof HTMLSelectElement) {
       savedTagPicker.addEventListener("change", () => {

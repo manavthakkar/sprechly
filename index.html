@@ -140,14 +140,42 @@
                 </label>
 
                 <div class="saved-library-toolbar-controls">
-                  <label class="saved-tag-filter-field">
-                    <select id="savedTagPicker" aria-label="Filter library by tag">
+                  <div class="saved-library-menu-field saved-tag-filter-field">
+                    <select
+                      id="savedTagPicker"
+                      class="saved-library-native-select"
+                      aria-label="Filter library by tag"
+                      aria-hidden="true"
+                      tabindex="-1"
+                    >
                       <option value="">All tags</option>
                     </select>
-                  </label>
+                    <button
+                      id="savedTagPickerButton"
+                      class="saved-library-menu-button"
+                      type="button"
+                      aria-label="Filter library by tag"
+                      aria-haspopup="listbox"
+                      aria-expanded="false"
+                      aria-controls="savedTagPickerMenu"
+                    >All tags</button>
+                    <div
+                      id="savedTagPickerMenu"
+                      class="saved-library-menu"
+                      role="listbox"
+                      aria-label="Filter library by tag"
+                      hidden
+                    ></div>
+                  </div>
 
-                  <label>
-                    <select id="savedSortSelect" aria-label="Sort library">
+                  <div class="saved-library-menu-field">
+                    <select
+                      id="savedSortSelect"
+                      class="saved-library-native-select"
+                      aria-label="Sort library"
+                      aria-hidden="true"
+                      tabindex="-1"
+                    >
                       <option value="favorites">Favorites first</option>
                       <option value="recent">Recently practiced</option>
                       <option value="title">Title A-Z</option>
@@ -158,7 +186,23 @@
                       <option value="with-audio">Texts with audio</option>
                       <option value="without-audio">Texts without audio</option>
                     </select>
-                  </label>
+                    <button
+                      id="savedSortSelectButton"
+                      class="saved-library-menu-button"
+                      type="button"
+                      aria-label="Sort library"
+                      aria-haspopup="listbox"
+                      aria-expanded="false"
+                      aria-controls="savedSortSelectMenu"
+                    >Recently practiced</button>
+                    <div
+                      id="savedSortSelectMenu"
+                      class="saved-library-menu"
+                      role="listbox"
+                      aria-label="Sort library"
+                      hidden
+                    ></div>
+                  </div>
 
                   <div class="saved-library-toolbar-action">
                     <button id="showCreateTextButton" type="button" aria-label="Create new library text">New</button>

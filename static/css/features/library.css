@@ -4,6 +4,8 @@
   gap: 18px;
   align-items: end;
   margin-top: 0;
+  position: relative;
+  z-index: 3;
 }
 
 .saved-panel-body {
@@ -32,6 +34,113 @@
 
 .saved-tag-filter-field {
   min-width: 0;
+}
+
+.saved-library-menu-field {
+  position: relative;
+  min-width: 0;
+}
+
+.saved-library-native-select {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.saved-library-menu-button {
+  position: relative;
+  width: 100%;
+  padding: 16px 44px 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface-strong);
+  color: var(--text);
+  text-align: left;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.saved-library-menu-button::after {
+  content: "";
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-65%) rotate(45deg);
+  transform-origin: center;
+}
+
+.saved-library-menu-button:hover:not(:disabled) {
+  transform: none;
+  background: var(--surface-strong);
+  border-color: color-mix(in srgb, var(--border) 72%, var(--accent) 28%);
+}
+
+.saved-library-menu-button.is-open {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.saved-library-menu-button.is-open::after {
+  transform: translateY(-35%) rotate(225deg);
+}
+
+.saved-library-menu-button:disabled {
+  opacity: 0.55;
+}
+
+.saved-library-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  display: grid;
+  gap: 3px;
+  max-height: min(280px, calc(100vh - 140px));
+  padding: 6px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface-strong);
+  box-shadow: var(--shadow);
+}
+
+.saved-library-menu[hidden] {
+  display: none !important;
+}
+
+.saved-library-menu-option {
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  line-height: 1.25;
+}
+
+.saved-library-menu-option:hover,
+.saved-library-menu-option:focus-visible,
+.saved-library-menu-option.is-selected {
+  transform: none;
+  background: var(--button-hover-bg);
+}
+
+.saved-library-menu-option.is-selected {
+  color: var(--accent-dark);
+  font-weight: 700;
 }
 
 .saved-library-toolbar-action {
