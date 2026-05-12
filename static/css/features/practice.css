@@ -17,6 +17,7 @@
 }
 
 .practice-reading-column {
+  position: relative;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -39,6 +40,53 @@
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
+}
+
+.speech-fullscreen-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 30px;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  opacity: 0.78;
+}
+
+.speech-fullscreen-button[hidden] {
+  display: none !important;
+}
+
+.speech-fullscreen-button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+  opacity: 0.9;
+}
+
+.speech-fullscreen-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.speech-fullscreen-button .speech-fullscreen-icon-collapse,
+.speech-fullscreen-button[data-mode="collapse"] .speech-fullscreen-icon-expand {
+  display: none;
+}
+
+.speech-fullscreen-button[data-mode="collapse"] .speech-fullscreen-icon-collapse {
+  display: block;
+}
+
+.practice-reading-column > .speech-fullscreen-button {
+  position: absolute;
+  z-index: 4;
 }
 
 .session-title {
@@ -114,6 +162,32 @@
   height: auto;
   max-height: none;
   overflow: auto;
+}
+
+.practice-reading-column.speech-fullscreen .practice-status-row {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  justify-content: flex-end;
+  margin: 0;
+  pointer-events: none;
+}
+
+.practice-reading-column.speech-fullscreen .status-meta {
+  gap: 0;
+  pointer-events: auto;
+}
+
+.practice-reading-column.speech-fullscreen #practiceTitle,
+.practice-reading-column.speech-fullscreen #recordingIndicator,
+.practice-reading-column.speech-fullscreen #grammarLegendButton,
+.practice-reading-column.speech-fullscreen #progressPill {
+  display: none !important;
+}
+
+.practice-reading-column.speech-fullscreen .sentence-card.speech-session {
+  margin-top: 0;
 }
 
 .sentence-card.speech-session .sentence-card-copy {
@@ -613,5 +687,9 @@
 
   .status-meta {
     justify-content: flex-end;
+  }
+
+  .practice-reading-column.speech-fullscreen .sentence-card.speech-session {
+    min-height: calc(100dvh - 150px);
   }
 }

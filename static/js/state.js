@@ -190,6 +190,7 @@ export function createAppState(domRefs = {}) {
       punctuationPausesEnabled: true,
       recordingMode: "off",
       previewMinimized: false,
+      fullscreen: false,
       draftKind: "off",
       finalizingTake: false,
       recordingSegments: [],

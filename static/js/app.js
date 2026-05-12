@@ -178,6 +178,7 @@ const {
   copySentenceButton,
   copySentencePromptButton,
   sentenceCard,
+  speechFullscreenButton,
   grammarLegendButton,
   grammarLegendDialog,
   grammarLegendDialogTitle,
@@ -1252,6 +1253,7 @@ function updatePracticePanelHeight() {
   layout.style.height = "";
   panel.style.height = `${availableHeight}px`;
   fitSentenceCardText();
+  syncSpeechFullscreenUi();
   centerSpeechFocusWord({
     behavior: state.speech.playing ? "smooth" : "auto",
   });
@@ -2353,6 +2355,7 @@ function resetLoadedPracticeItem(detail = "") {
   resetStatsSessionTracking();
   setRecordingStatus("");
   state.practiceSessionType = "saved";
+  state.speech.fullscreen = false;
   state.currentItem = null;
   state.practiceSourceItem = null;
   state.currentIndex = 0;
@@ -2381,6 +2384,59 @@ function renderSpeechControls() {
   renderSpeechMeaningTransportControls();
 }
 
+function speechFullscreenActive() {
+  return currentSessionIsSpeech() && Boolean(state.speech.fullscreen);
+}
+
+function syncSpeechFullscreenUi() {
+  const speechSession = currentSessionIsSpeech();
+  if (!speechSession && state.speech.fullscreen) {
+    state.speech.fullscreen = false;
+  }
+
+  if (speechFullscreenButton instanceof HTMLButtonElement) {
+    if (speechSession && practiceReadingColumn instanceof HTMLElement && sentenceCard instanceof HTMLElement) {
+      if (speechFullscreenButton.parentElement !== practiceReadingColumn) {
+        practiceReadingColumn.append(speechFullscreenButton);
+      }
+      const columnRect = practiceReadingColumn.getBoundingClientRect();
+      const cardRect = sentenceCard.getBoundingClientRect();
+      speechFullscreenButton.style.top = `${Math.max(0, cardRect.top - columnRect.top + 2)}px`;
+      speechFullscreenButton.style.right = `${Math.max(0, columnRect.right - cardRect.right + 2)}px`;
+    } else if (progressPill instanceof HTMLElement && progressPill.parentElement) {
+      progressPill.after(speechFullscreenButton);
+      speechFullscreenButton.style.top = "";
+      speechFullscreenButton.style.right = "";
+    }
+  }
+
+  const active = speechFullscreenActive();
+  if (speechFullscreenButton instanceof HTMLButtonElement) {
+    const label = active ? "Collapse speech text" : "Expand speech text";
+    speechFullscreenButton.hidden = !speechSession;
+    speechFullscreenButton.disabled = !speechSession;
+    speechFullscreenButton.dataset.mode = active ? "collapse" : "expand";
+    speechFullscreenButton.setAttribute("aria-label", label);
+    speechFullscreenButton.setAttribute("aria-pressed", active ? "true" : "false");
+    speechFullscreenButton.title = label;
+  }
+  if (practiceLayout instanceof HTMLElement) {
+    practiceLayout.classList.toggle("speech-fullscreen", active);
+  }
+  if (practiceReadingColumn instanceof HTMLElement) {
+    practiceReadingColumn.classList.toggle("speech-fullscreen", active);
+  }
+  if (sentenceCard instanceof HTMLElement) {
+    sentenceCard.classList.toggle("speech-fullscreen", active);
+  }
+}
+
+function setSpeechFullscreen(enabled) {
+  state.speech.fullscreen = currentSessionIsSpeech() && Boolean(enabled);
+  syncSpeechFullscreenUi();
+  schedulePracticeLayoutUpdate();
+}
+
 function renderPracticeReadingLayout() {
   const speechSession = currentSessionIsSpeech();
   const showTranscriptPanel = !speechSession;
@@ -2398,6 +2454,7 @@ function renderPracticeReadingLayout() {
   if (transcriptPanel instanceof HTMLElement) {
     transcriptPanel.hidden = !showTranscriptPanel;
   }
+  syncSpeechFullscreenUi();
   syncSpeechScrollPadding();
 }
 
@@ -3449,6 +3506,7 @@ function renderSentenceWords(german, line = null) {
     showGrammarHints: state.showGrammarHintsMain,
   }));
   sentenceCard.append(copy);
+  syncSpeechFullscreenUi();
 }
 
 function normalizeVocabText(text) {
@@ -5312,6 +5370,7 @@ function loadItemIntoPractice(item, { sessionType = "saved", preserveRecordingSt
   setRecordingStatus("");
   resetGrammarImportState({ invalidatePending: true });
   state.practiceSessionType = speechSession ? "speech" : "saved";
+  state.speech.fullscreen = false;
   if (previousSessionWasSpeech && !preserveRecordingState) {
     state.speech.recordingMode = "off";
     releaseMicStream();
@@ -5629,6 +5688,7 @@ async function endSpeechPractice() {
     return;
   }
 
+  setSpeechFullscreen(false);
   if (!speechRecordingEnabled() || speechRecordingReviewReady()) {
     await resetSpeechWordPlayback();
     return;
@@ -5910,6 +5970,11 @@ autoplayToggleButton.addEventListener("click", () => {
   state.autoplayEnabled = !state.autoplayEnabled;
   updateSliderLabels();
 });
+if (speechFullscreenButton instanceof HTMLButtonElement) {
+  speechFullscreenButton.addEventListener("click", () => {
+    setSpeechFullscreen(!speechFullscreenActive());
+  });
+}
 
 sentenceCard.addEventListener("click", async (event) => {
   const target = event.target;

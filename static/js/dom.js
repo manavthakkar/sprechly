@@ -129,6 +129,7 @@ export function queryDomRefs(root = document) {
     copySentenceButton: queryOne(root, "#copySentenceButton"),
     copySentencePromptButton: queryOne(root, "#copySentencePromptButton"),
     sentenceCard: queryOne(root, "#sentenceCard"),
+    speechFullscreenButton: queryOne(root, "#speechFullscreenButton"),
     grammarLegendButton: queryOne(root, "#grammarLegendButton"),
     grammarLegendDialog: queryOne(root, "#grammarLegendDialog"),
     grammarLegendDialogTitle: queryOne(root, "#grammarLegendDialogTitle"),
