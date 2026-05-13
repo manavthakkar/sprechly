@@ -947,28 +947,48 @@ def create_item_from_text(
         )
 
 
-def create_speech_text_item(title, text, tags=None, source=None):
+def create_speech_text_item(title, text, tags=None, source=None, conversation_enabled=False):
     script = clean_multiline_text(text)
     if not clean_text(title):
         raise ValueError("Add a title first.")
     if not script:
         raise ValueError("Paste German text first.")
 
+    enabled = coerce_bool_default(conversation_enabled, False)
     resolved_title, _slug = allocate_saved_item_identity(clean_text(title))
-    lines = [
-        {
-            "id": 1,
-            "german": script,
-            "english": "",
-            "audio_url": "",
-            "voice": "",
-        }
-    ]
+    if enabled:
+        parsed = parse_conversation_turns(script)
+        lines = []
+        for index, turn in enumerate(parsed["turns"], start=1):
+            speaker_slot = normalize_speaker_slot(turn.get("speaker_slot")) or 0
+            lines.append(
+                {
+                    "id": index,
+                    "german": turn["german"],
+                    "english": "",
+                    "audio_url": "",
+                    "voice": "",
+                    "speaker_slot": speaker_slot,
+                    "speaker_name": parsed["speakers"][speaker_slot],
+                }
+            )
+    else:
+        lines = [
+            {
+                "id": 1,
+                "german": script,
+                "english": "",
+                "audio_url": "",
+                "voice": "",
+            }
+        ]
+
     return save_practice_item(
         resolved_title,
         lines,
         "speech",
         voice=DEFAULT_VOICE_NAME,
+        conversation_enabled=enabled,
         tags=tags,
         content=script,
         source=source,

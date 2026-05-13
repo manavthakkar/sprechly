@@ -94,6 +94,9 @@ const {
   showLibraryFromSpeechButton,
   speechTitleInput,
   speechSourceInput,
+  speechConversationToggle,
+  speechConversationDetails,
+  speechConversationHelpText,
   speechTagsList,
   speechTagSuggestionSelect,
   speechAddSuggestedTagButton,
@@ -1115,6 +1118,9 @@ librarySpeechCreateController = createLibrarySpeechCreateController({
   refs: {
     speechTitleInput,
     speechSourceInput,
+    speechConversationToggle,
+    speechConversationDetails,
+    speechConversationHelpText,
     speechTagsList,
     speechTagSuggestionSelect,
     speechAddSuggestedTagButton,
@@ -1842,6 +1848,15 @@ function buildSpeechPracticeItem(text) {
 function speechScriptFromSavedItem(item) {
   const content = normalizeSpeechScriptText(item?.content || "").trim();
   const sourceType = String(item?.source_type || "").trim().toLocaleLowerCase();
+  if (sourceType === "speech" && item?.conversation_enabled && Array.isArray(item?.lines)) {
+    const scriptFromLines = item.lines
+      .map((line) => normalizeSpeechScriptText(line?.german || "").trim())
+      .filter(Boolean)
+      .join("\n");
+    if (scriptFromLines) {
+      return scriptFromLines;
+    }
+  }
   if (sourceType === "speech" && content) {
     return content;
   }

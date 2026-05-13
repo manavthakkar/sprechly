@@ -487,7 +487,7 @@
 
                     <div id="conversationDetails" class="saved-create-conversation-details" hidden>
                       <p id="conversationHelpText" class="saved-create-conversation-help">
-                        Write one speaker-prefixed turn per line, like <code>Anna: Guten Morgen</code>. Conversation mode expects exactly two speakers.
+                        Use speaker-prefixed turns like <code>Anna: Guten Morgen</code> or speaker headers like <code>Anna:</code>. Conversation mode expects exactly two speakers.
                       </p>
 
                       <label id="secondaryVoiceField" class="saved-create-conversation-voice">
@@ -610,6 +610,26 @@
                     <span class="field-label">Source</span>
                     <input id="speechSourceInput" type="text" placeholder="https://example.com or book / lesson name" />
                   </label>
+
+                  <section class="full-width saved-create-conversation-panel" aria-labelledby="speechConversationLabel">
+                    <div class="saved-create-conversation-header">
+                      <span id="speechConversationLabel" class="field-label">Conversation</span>
+                    </div>
+
+                    <label class="saved-create-conversation-choice" for="speechConversationToggle">
+                      <input id="speechConversationToggle" type="checkbox" />
+                      <span class="saved-create-conversation-copy">
+                        <strong>Render as a two-person conversation</strong>
+                        <span>Turn on dialogue mode for speech scripts with two speakers.</span>
+                      </span>
+                    </label>
+
+                    <div id="speechConversationDetails" class="saved-create-conversation-details" hidden>
+                      <p id="speechConversationHelpText" class="saved-create-conversation-help">
+                        Use speaker-prefixed turns like <code>Anna: Guten Morgen</code> or speaker headers like <code>Anna:</code>. Conversation mode expects exactly two speakers.
+                      </p>
+                    </div>
+                  </section>
                 </div>
 
                 <div class="saved-create-block">

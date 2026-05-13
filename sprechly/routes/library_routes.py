@@ -77,6 +77,7 @@ def handle_speech_text_create_request(handler):
             title=str(payload.get("title") or ""),
             text=str(payload.get("text") or ""),
             source=payload.get("source") if "source" in payload else None,
+            conversation_enabled=payload.get("conversation_enabled"),
             tags=_merge_tags_from_payload(app, payload),
         )
     except ValueError as exc:

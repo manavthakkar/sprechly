@@ -282,6 +282,7 @@ class LibraryRoutesTests(unittest.TestCase):
             "title": "Speech",
             "text": "Rede",
             "source": "notes",
+            "conversation_enabled": True,
             "format_key": "speech",
         }
         app = FakeLibraryApp()
@@ -308,6 +309,7 @@ class LibraryRoutesTests(unittest.TestCase):
                         "title": "Speech",
                         "text": "Rede",
                         "source": "notes",
+                        "conversation_enabled": True,
                         "tags": {
                             "merged_tags": {
                                 "tags": None,
@@ -331,6 +333,7 @@ class LibraryRoutesTests(unittest.TestCase):
                             "title": "Speech",
                             "text": "Rede",
                             "source": "notes",
+                            "conversation_enabled": True,
                             "tags": {
                                 "merged_tags": {
                                     "tags": None,

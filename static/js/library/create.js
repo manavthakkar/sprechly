@@ -1,5 +1,5 @@
 const EMPTY_CREATE_PREVIEW_SUMMARY = "Paste German text to preview the line breaks before generating audio and translations.";
-const EMPTY_CREATE_PREVIEW_CONVERSATION_SUMMARY = "Paste dialogue with one speaker-prefixed turn per line to preview alternating voices.";
+const EMPTY_CREATE_PREVIEW_CONVERSATION_SUMMARY = "Paste dialogue with speaker-prefixed turns or speaker headers to preview alternating voices.";
 const CREATE_PREVIEW_QUEUED_MESSAGE = "Updating preview...";
 const CREATE_PREVIEW_DEBOUNCE_MS = 280;
 

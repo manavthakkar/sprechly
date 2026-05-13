@@ -28,6 +28,9 @@ export function createLibrarySpeechCreateController({
   const {
     speechTitleInput,
     speechSourceInput,
+    speechConversationToggle,
+    speechConversationDetails,
+    speechConversationHelpText,
     speechTagsList,
     speechTagSuggestionSelect,
     speechAddSuggestedTagButton,
@@ -65,6 +68,10 @@ export function createLibrarySpeechCreateController({
   let eventsBound = false;
   const startSpeechButtonLabel = startSpeechButton?.textContent.trim() || "Start Speech";
 
+  function speechConversationEnabled() {
+    return speechConversationToggle instanceof HTMLInputElement && speechConversationToggle.checked;
+  }
+
   function setSpeechStatus(text, { error = false } = {}) {
     state.speech.status = normalizeUiText(text);
     state.speech.error = error && Boolean(state.speech.status);
@@ -90,6 +97,15 @@ export function createLibrarySpeechCreateController({
     }
     if (speechSourceInput instanceof HTMLInputElement) {
       speechSourceInput.disabled = loading;
+    }
+    if (speechConversationToggle instanceof HTMLInputElement) {
+      speechConversationToggle.disabled = loading;
+    }
+    if (speechConversationDetails instanceof HTMLElement) {
+      speechConversationDetails.hidden = !speechConversationEnabled();
+    }
+    if (speechConversationHelpText instanceof HTMLElement) {
+      speechConversationHelpText.hidden = false;
     }
     if (speechTextInput instanceof HTMLTextAreaElement && speechTextInput.value !== state.speech.text) {
       speechTextInput.value = state.speech.text;
@@ -118,6 +134,9 @@ export function createLibrarySpeechCreateController({
     }
     if (speechTagsInput instanceof HTMLInputElement) {
       speechTagsInput.value = "";
+    }
+    if (speechConversationToggle instanceof HTMLInputElement) {
+      speechConversationToggle.checked = false;
     }
     state.speech.text = "";
     setSpeechTags([]);
@@ -152,6 +171,7 @@ export function createLibrarySpeechCreateController({
       const item = await api.createLibrarySpeechText({
         title,
         text,
+        ...(speechConversationEnabled() ? { conversation_enabled: true } : {}),
         ...(requestedTags.length ? { tags: requestedTags } : {}),
         ...(requestedSource ? { source: requestedSource } : {}),
       });
@@ -211,6 +231,16 @@ export function createLibrarySpeechCreateController({
         }
         syncSpeechComposer();
       });
+    }
+    if (speechConversationToggle instanceof HTMLInputElement) {
+      const handleSpeechConversationToggle = () => {
+        if (state.speech.error && state.speech.status) {
+          setSpeechStatus("");
+        }
+        syncSpeechComposer();
+      };
+      speechConversationToggle.addEventListener("input", handleSpeechConversationToggle);
+      speechConversationToggle.addEventListener("change", handleSpeechConversationToggle);
     }
     if (startSpeechButton instanceof HTMLButtonElement) {
       startSpeechButton.addEventListener("click", async () => {

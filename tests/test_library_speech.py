@@ -36,6 +36,63 @@ class LibrarySpeechTextTests(unittest.TestCase):
             self.assertEqual(listed[0]["word_count"], 9)
             self.assertEqual(listed[0]["practice_seconds"], 0)
 
+    def test_create_speech_text_item_saves_conversation_lines_without_audio(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            library_dir.mkdir(parents=True, exist_ok=True)
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                item = server.create_speech_text_item(
+                    title="Dialog ohne Audio",
+                    text=(
+                        "Philipp:\n"
+                        "Guten Tag.\n\n"
+                        "Manav:\n"
+                        "Guten Tag, Philipp.\n\n"
+                        "Philipp:\n"
+                        "Sehr gut.\n\n"
+                        "Wie geht es Ihnen?\n\n"
+                        "Manav:\n"
+                        "Sehr gut, danke.\n\n"
+                        "Ciao."
+                    ),
+                    conversation_enabled=True,
+                    tags=["Conversation"],
+                )
+                listed = server.list_saved_items()
+
+            self.assertEqual(item["source_type"], "speech")
+            self.assertTrue(item["conversation_enabled"])
+            self.assertFalse(item["has_audio"])
+            self.assertEqual(item["line_count"], 4)
+            self.assertEqual([line["german"] for line in item["lines"]], [
+                "Guten Tag.",
+                "Guten Tag, Philipp.",
+                "Sehr gut.\n\nWie geht es Ihnen?",
+                "Sehr gut, danke.\n\nCiao.",
+            ])
+            self.assertEqual([line["speaker_slot"] for line in item["lines"]], [0, 1, 0, 1])
+            self.assertEqual(
+                [line["speaker_name"] for line in item["lines"]],
+                ["Philipp", "Manav", "Philipp", "Manav"],
+            )
+            self.assertTrue(all(not line["audio_url"] for line in item["lines"]))
+            self.assertFalse(listed[0]["has_audio"])
+            self.assertTrue(listed[0]["conversation_enabled"])
+
+    def test_create_speech_text_item_validates_checked_conversation_format(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            library_dir.mkdir(parents=True, exist_ok=True)
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                with self.assertRaisesRegex(ValueError, "Conversation line 1 must use 'Speaker: text'"):
+                    server.create_speech_text_item(
+                        title="Dialog",
+                        text="Guten Morgen ohne Sprecher.",
+                        conversation_enabled=True,
+                    )
+
     def test_mark_saved_item_practiced_accumulates_duration(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             library_dir = Path(tmpdir) / "library"

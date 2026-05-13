@@ -6,6 +6,8 @@ SENTENCE_SPLIT_RE = re.compile(
     r"(?:(?<=[!?…])|(?<=[!?…][\"'\)\]»”“’])|(?<!\d\.)(?<=\.)|(?<!\d\.)(?<=\.[\"'\)\]»”“’]))\s+|\n+"
 )
 SPEAKER_PREFIX_RE = re.compile(r"^\s*([^:\n：]+?)\s*[:：]\s*(.*)$")
+SPEAKER_LABEL_MAX_WORDS = 5
+SPEAKER_LABEL_MAX_CHARS = 48
 ORDERED_LIST_ITEM_RE = re.compile(r"^(\d+)([.)])\s+(.*\S.*)$")
 ORDERED_LIST_INTRO_ITEM_RE = re.compile(r"^(.*?:)\s+(\d+[.)]\s+.+)$")
 INLINE_WHITESPACE_RE = re.compile(r"[^\S\n]+")
@@ -182,6 +184,27 @@ def normalize_speaker_slot(value):
     return candidate if candidate in {0, 1} else None
 
 
+def speaker_label_looks_valid(label):
+    candidate = clean_text(label)
+    if not candidate or len(candidate) > SPEAKER_LABEL_MAX_CHARS:
+        return False
+
+    words = candidate.split()
+    if not words or len(words) > SPEAKER_LABEL_MAX_WORDS:
+        return False
+
+    for word in words:
+        stripped = word.strip(".,'\"()[]{}")
+        if not stripped or any(character in stripped for character in ";!?"):
+            return False
+
+        first_alpha = next((character for character in stripped if character.isalpha()), "")
+        if first_alpha and not first_alpha.isupper():
+            return False
+
+    return True
+
+
 def parse_conversation_turns(text):
     cleaned = clean_multiline_text(text)
     if not cleaned:
@@ -190,34 +213,79 @@ def parse_conversation_turns(text):
     turns = []
     speaker_slots = {}
     speaker_order = []
+    current_speaker_label = ""
+    current_speaker_slot = None
+    current_speaker_line_number = 0
+    current_text_lines = []
+    speaker_format = ""
 
-    for line_number, raw_line in enumerate(cleaned.split("\n"), start=1):
-        candidate = raw_line.strip()
-        if not candidate:
-            continue
-
-        match = SPEAKER_PREFIX_RE.fullmatch(raw_line)
-        if not match:
-            raise ValueError(f"Conversation line {line_number} must use 'Speaker: text'.")
-
-        speaker_label = clean_text(match.group(1))
-        utterance = clean_text(match.group(2))
-        if not utterance:
-            raise ValueError(f"Conversation line {line_number} needs text after the speaker name.")
-
+    def speaker_slot_for(speaker_label):
         speaker_key = speaker_label.casefold()
         if speaker_key not in speaker_slots:
             if len(speaker_slots) >= 2:
                 raise ValueError("Conversation mode supports exactly 2 speakers.")
             speaker_slots[speaker_key] = len(speaker_slots)
             speaker_order.append(speaker_label)
+        return speaker_slots[speaker_key]
 
+    def emit_current_turn():
+        if not current_speaker_label:
+            return
+        utterance = clean_multiline_text("\n".join(current_text_lines))
+        if not utterance:
+            raise ValueError(
+                f"Conversation line {current_speaker_line_number} needs text after the speaker name."
+            )
         turns.append(
             {
                 "german": utterance,
-                "speaker_slot": speaker_slots[speaker_key],
+                "speaker_slot": current_speaker_slot,
             }
         )
+
+    for line_number, raw_line in enumerate(cleaned.split("\n"), start=1):
+        candidate = raw_line.strip()
+        if not candidate:
+            if current_speaker_label:
+                current_text_lines.append("")
+            continue
+
+        match = SPEAKER_PREFIX_RE.fullmatch(raw_line)
+        if match:
+            speaker_label = clean_text(match.group(1))
+            speaker_key = speaker_label.casefold()
+            inline_utterance = match.group(2).strip()
+            if (
+                speaker_format == "header"
+                and current_speaker_label
+                and speaker_key not in speaker_slots
+                and inline_utterance
+            ):
+                current_text_lines.append(raw_line)
+                continue
+            if speaker_key not in speaker_slots and not speaker_label_looks_valid(speaker_label):
+                if not current_speaker_label:
+                    raise ValueError(f"Conversation line {line_number} must use 'Speaker: text'.")
+                current_text_lines.append(raw_line)
+                continue
+
+            emit_current_turn()
+            if not speaker_format:
+                speaker_format = "inline" if inline_utterance else "header"
+            current_speaker_label = speaker_label
+            current_speaker_slot = speaker_slot_for(speaker_label)
+            current_speaker_line_number = line_number
+            current_text_lines = []
+            if inline_utterance:
+                current_text_lines.append(inline_utterance)
+            continue
+
+        if not current_speaker_label:
+            raise ValueError(f"Conversation line {line_number} must use 'Speaker: text'.")
+
+        current_text_lines.append(raw_line)
+
+    emit_current_turn()
 
     if not turns:
         raise ValueError("Paste German text first.")
