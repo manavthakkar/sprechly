@@ -187,11 +187,13 @@ const {
   grammarLegendDialogTitle,
   grammarLegendDialogText,
   grammarDialogStatus,
-  grammarImportPanel,
+  grammarDictionaryPanel,
+  grammarDictionaryMeta,
+  grammarDownloadProgress,
+  grammarDownloadProgressBar,
+  grammarDownloadButton,
+  grammarReinstallButton,
   grammarExistingPanel,
-  grammarCopyPromptButton,
-  grammarImportTextarea,
-  grammarImportButton,
   grammarMainToggleButton,
   grammarTranscriptToggleButton,
   turnProgress,
@@ -308,9 +310,6 @@ const SPEECH_MEANING_LOADING_MESSAGE = "Asking AI...this may take some time";
 const PRACTICE_TEXT_SEGMENT_RE = /\s+|\d+(?:[.,:/-]\d+)*|[\p{L}]+(?:[-’'][\p{L}]+)*|[^\s]/gu;
 const SENTENCE_END_RE = /[.!?。！？…]/u;
 const SENTENCE_CLOSER_RE = /["'”’»)\]]/u;
-const GRAMMAR_HIGHLIGHT_TYPES = new Set(["noun_gender"]);
-const GRAMMAR_GENDER_VALUES = new Set(["masculine", "feminine", "neuter", "plural"]);
-
 const speechMeaningHelpers = createSpeechMeaningHelpers({
   normalizePracticeLineNote,
   normalizeVocabLemma,
@@ -741,26 +740,25 @@ const practiceGrammarController = createPracticeGrammarController({
     grammarLegendDialogTitle,
     grammarLegendDialogText,
     grammarDialogStatus,
-    grammarImportPanel,
+    grammarDictionaryPanel,
+    grammarDictionaryMeta,
+    grammarDownloadProgress,
+    grammarDownloadProgressBar,
+    grammarDownloadButton,
+    grammarReinstallButton,
     grammarExistingPanel,
-    grammarCopyPromptButton,
-    grammarImportTextarea,
-    grammarImportButton,
     grammarMainToggleButton,
     grammarTranscriptToggleButton,
     sentenceCard,
   },
   api: getSprechlyApi(),
   callbacks: {
-    applyUpdatedSavedItem,
     currentLine,
     currentLines,
     currentSessionIsSpeech,
     pausePlaybackForGrammarDialog,
     refreshTranscriptIfVisible,
     setSentenceCardFromLine,
-    tokenizePracticeGerman,
-    writeClipboardText,
   },
   preferences: {
     GRAMMAR_HINTS_MAIN_STORAGE_KEY,
@@ -769,32 +767,12 @@ const practiceGrammarController = createPracticeGrammarController({
   },
 });
 
-function lineHasGrammarAnnotations(line) {
-  return practiceGrammarController.lineHasGrammarAnnotations(line);
+function grammarHintsForLine(line) {
+  return practiceGrammarController.grammarHintsForLine(line);
 }
 
-function lineHasStoredGrammarAnnotations(line) {
-  return practiceGrammarController.lineHasStoredGrammarAnnotations(line);
-}
-
-function currentItemHasGrammarAnnotations() {
-  return practiceGrammarController.currentItemHasGrammarAnnotations();
-}
-
-function currentItemHasStoredGrammarAnnotations() {
-  return practiceGrammarController.currentItemHasStoredGrammarAnnotations();
-}
-
-function currentItemSupportsGrammarHints() {
-  return practiceGrammarController.currentItemSupportsGrammarHints();
-}
-
-function currentItemCanImportGrammarAnnotations() {
-  return practiceGrammarController.currentItemCanImportGrammarAnnotations();
-}
-
-function resetGrammarImportState(options = {}) {
-  practiceGrammarController.resetGrammarImportState(options);
+function resetGrammarDictionaryState(options = {}) {
+  practiceGrammarController.resetGrammarDictionaryState(options);
 }
 
 function renderGrammarHintDialogControls() {
@@ -807,6 +785,10 @@ function renderGrammarLegendButton(line, muted = false) {
 
 function closeGrammarLegendDialog(options = {}) {
   practiceGrammarController.closeGrammarLegendDialog(options);
+}
+
+function lookupGrammarHintsForLines(lines, options = {}) {
+  return practiceGrammarController.lookupGrammarHintsForLines(lines, options);
 }
 
 const practiceNotesController = createPracticeNotesController({
@@ -1985,63 +1967,11 @@ function speechConversationTurnsForSavedItem(item, script) {
   return speakerSlots.size === 2 && startWordIndex === scriptWordCount ? turns : [];
 }
 
-function speechAnnotationsForSavedItem(item, script) {
-  const lines = Array.isArray(item?.lines) ? item.lines : [];
-  const scriptTokens = tokenizePracticeGerman(script).tokens;
-  if (!lines.length || !scriptTokens.length) {
-    return null;
-  }
-
-  const highlights = [];
-  let sawStoredAnnotations = false;
-  let tokenOffset = 0;
-
-  for (const line of lines) {
-    const german = normalizeSpeechScriptText(line?.german || "").trim();
-    if (!german) {
-      continue;
-    }
-
-    const lineTokens = tokenizePracticeGerman(german).tokens;
-    if (!lineTokens.length) {
-      continue;
-    }
-
-    for (let index = 0; index < lineTokens.length; index += 1) {
-      if (scriptTokens[tokenOffset + index] !== lineTokens[index]) {
-        return null;
-      }
-    }
-
-    if (lineHasStoredGrammarAnnotations(line)) {
-      sawStoredAnnotations = true;
-      for (const highlight of line.annotations.highlights || []) {
-        highlights.push({
-          ...highlight,
-          token_index: Number(highlight.token_index) + tokenOffset,
-        });
-      }
-    }
-
-    tokenOffset += lineTokens.length;
-  }
-
-  if (tokenOffset !== scriptTokens.length || !sawStoredAnnotations) {
-    return null;
-  }
-
-  return {
-    tokens: scriptTokens,
-    highlights,
-  };
-}
-
 function speechPracticeItemFromSavedItem(item) {
   const existingSourceLines = speechSourceLinesFromPracticeItem(item);
   const normalized = normalizeSavedPreviewItem(item);
   const script = speechScriptFromSavedItem(normalized);
   const speechMeanings = flattenedSpeechMeaningsForSavedItem(normalized);
-  const speechAnnotations = speechAnnotationsForSavedItem(normalized, script);
   const speechLine = {
     id: 1,
     german: script,
@@ -2054,9 +1984,6 @@ function speechPracticeItemFromSavedItem(item) {
   };
   if (speechMeanings.length) {
     speechLine.speech_meanings = speechMeanings;
-  }
-  if (speechAnnotations) {
-    speechLine.annotations = speechAnnotations;
   }
   const speechConversationTurns = speechConversationTurnsForSavedItem(normalized, script);
   if (speechConversationTurns.length) {
@@ -2163,99 +2090,6 @@ function sentenceContextForSegment(text, segment) {
   return sentenceContextRangeForSegment(text, segment).context;
 }
 
-function normalizeAnnotationTokens(tokens) {
-  if (!Array.isArray(tokens)) {
-    return [];
-  }
-
-  return tokens
-    .map((token) => String(token ?? ""))
-    .filter((token) => token && !/^\s+$/u.test(token));
-}
-
-function normalizeGrammarHighlight(value, tokens) {
-  if (!value || typeof value !== "object") {
-    return null;
-  }
-
-  const type = String(value.type || "").trim();
-  if (!GRAMMAR_HIGHLIGHT_TYPES.has(type)) {
-    return null;
-  }
-
-  const tokenIndex = Number.parseInt(value.token_index, 10);
-  if (!Number.isInteger(tokenIndex) || tokenIndex < 0 || tokenIndex >= tokens.length) {
-    return null;
-  }
-
-  const tokenText = tokens[tokenIndex];
-  const normalized = {
-    type,
-    token_index: tokenIndex,
-    surface: String(value.surface || "").trim() || tokenText,
-  };
-
-  const groupId = String(value.group_id || "").trim();
-  if (groupId) {
-    normalized.group_id = groupId;
-  }
-
-  if (type === "noun_gender") {
-    const gender = String(value.gender || "").trim().toLocaleLowerCase();
-    if (!GRAMMAR_GENDER_VALUES.has(gender)) {
-      return null;
-    }
-    normalized.gender = gender;
-    const article = String(value.article || "").trim();
-    if (article) {
-      normalized.article = article;
-    }
-    return normalized;
-  }
-  return normalized;
-}
-
-function normalizePracticeLineAnnotations(value, german) {
-  if (!value || typeof value !== "object") {
-    return null;
-  }
-
-  const tokenized = tokenizePracticeGerman(german);
-  const providedTokens = normalizeAnnotationTokens(value.tokens);
-  const tokens = providedTokens.length ? providedTokens : tokenized.tokens;
-  if (!tokens.length || tokens.length !== tokenized.tokens.length) {
-    return null;
-  }
-
-  for (let index = 0; index < tokens.length; index += 1) {
-    if (tokens[index] !== tokenized.tokens[index]) {
-      return null;
-    }
-  }
-
-  if (!Array.isArray(value.highlights)) {
-    return null;
-  }
-
-  const highlights = [];
-  const seen = new Set();
-  for (const item of value.highlights) {
-    const normalized = normalizeGrammarHighlight(item, tokens);
-    if (!normalized) {
-      continue;
-    }
-
-    const dedupeKey = JSON.stringify(normalized);
-    if (seen.has(dedupeKey)) {
-      continue;
-    }
-    seen.add(dedupeKey);
-    highlights.push(normalized);
-  }
-
-  return { tokens, highlights };
-}
-
 function normalizePracticeLineSpeechMeanings(items) {
   return speechMeaningHelpers.normalizePracticeLineSpeechMeanings(items);
 }
@@ -2286,11 +2120,6 @@ function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
   const speakerName = String(line.speaker_name || "").trim();
   if (speakerName) {
     normalizedLine.speaker_name = speakerName;
-  }
-
-  const annotations = normalizePracticeLineAnnotations(line.annotations, german);
-  if (annotations) {
-    normalizedLine.annotations = annotations;
   }
 
   const noteMarkdown = normalizePracticeLineNote(line.note_markdown);
@@ -3354,17 +3183,13 @@ function startTurnProgress(seconds, loopId) {
   });
 }
 
-function grammarHintsEnabledForLine(line, showGrammarHints = false) {
-  return showGrammarHints && lineHasGrammarAnnotations(line);
-}
-
-function grammarHighlightMap(annotations) {
+function grammarHintMap(hints) {
   const map = new Map();
-  if (!annotations?.highlights?.length) {
+  if (!hints?.highlights?.length) {
     return map;
   }
 
-  for (const highlight of annotations.highlights) {
+  for (const highlight of hints.highlights) {
     if (highlight.type === "noun_gender" && !map.has(highlight.token_index)) {
       map.set(highlight.token_index, highlight);
     }
@@ -3446,8 +3271,8 @@ function createPracticeGermanFragment(
 ) {
   const fragment = document.createDocumentFragment();
   const tokenized = tokenizePracticeGerman(german);
-  const annotations = grammarHintsEnabledForLine(line, showGrammarHints) ? line.annotations : null;
-  const highlightMap = grammarHighlightMap(annotations);
+  const hints = showGrammarHints ? grammarHintsForLine(line) : null;
+  const highlightMap = grammarHintMap(hints);
   const speechMeaningLookup = interactive
     ? createSpeechMeaningRenderLookup(line, german, tokenized)
     : null;
@@ -5383,7 +5208,7 @@ function loadItemIntoPractice(item, { sessionType = "saved", preserveRecordingSt
   resetSpeechPlaybackState();
   resetStatsSessionTracking();
   setRecordingStatus("");
-  resetGrammarImportState({ invalidatePending: true });
+  resetGrammarDictionaryState({ invalidatePending: true });
   state.practiceSessionType = speechSession ? "speech" : "saved";
   state.speech.fullscreen = false;
   if (previousSessionWasSpeech && !preserveRecordingState) {
@@ -5402,6 +5227,7 @@ function loadItemIntoPractice(item, { sessionType = "saved", preserveRecordingSt
 
   if (practiceItem.lines?.length) {
     setSentenceCardFromLine(practiceItem.lines[0]);
+    void lookupGrammarHintsForLines(practiceItem.lines);
     if (currentSessionIsSpeech()) {
       setSpeechPracticePhase();
     } else {
@@ -6191,6 +6017,7 @@ async function init() {
   initializeAppBrandLogo();
   setBrandLogoSpeaking(false);
   loadPersistedGrammarHintSettings(state);
+  void practiceGrammarController.refreshGrammarStatus({ silent: true });
   updateSliderLabels();
   resetSessionRecordingPrompt();
   clearAllNotesDrafts();

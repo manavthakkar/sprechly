@@ -183,19 +183,6 @@ class LibraryModuleTests(unittest.TestCase):
         )
 
     def test_normalizes_saved_item_lines_with_explicit_callbacks(self):
-        annotations = {
-            "tokens": ["Das", "Haus"],
-            "highlights": [
-                {
-                    "type": "noun_gender",
-                    "token_index": 1,
-                    "surface": "Haus",
-                    "gender": "neuter",
-                    "article": "das",
-                }
-            ],
-        }
-
         lines = [
             "not-a-line",
             {
@@ -207,7 +194,6 @@ class LibraryModuleTests(unittest.TestCase):
                 "speaker_slot": "1",
                 "speaker_name": " Anna ",
                 "staged_audio_path": " /tmp/demo.mp3 ",
-                "annotations": annotations,
                 "note_markdown": " Note\r\ntext ",
                 "speech_meanings": [{"raw": True}],
             },
@@ -230,7 +216,6 @@ class LibraryModuleTests(unittest.TestCase):
         self.assertEqual(normalized[0]["staged_audio_path"], "/tmp/demo.mp3")
         self.assertEqual(normalized[0]["note_markdown"], "Note\ntext")
         self.assertEqual(normalized[0]["speech_meanings"], [{"key": "meaning"}])
-        self.assertEqual(normalized[0]["annotations"]["highlights"][0]["gender"], "neuter")
 
     def test_normalizes_saved_item_lines_preserves_speech_format(self):
         normalized = library.normalize_saved_item_lines(

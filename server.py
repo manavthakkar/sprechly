@@ -10,6 +10,7 @@ from threading import Lock
 from urllib.request import urlopen
 
 from sprechly import library as library_service
+from sprechly import noun_dictionary as noun_dictionary_service
 from sprechly import openai_client as openai_service
 from sprechly import tts as tts_service
 from sprechly import vocab as vocab_service
@@ -18,6 +19,14 @@ from sprechly.config import (
     CACHE_DIR,
     DEFAULT_VOICE_INSTRUCTIONS,
     DEFAULT_VOICE_NAME,
+    GERMAN_NOUNS_COMMIT_SHA,
+    GERMAN_NOUNS_CSV_PATH,
+    GERMAN_NOUNS_CSV_URL,
+    GERMAN_NOUNS_DB_PATH,
+    GERMAN_NOUNS_FORK_URL,
+    GERMAN_NOUNS_LICENSE,
+    GERMAN_NOUNS_METADATA_PATH,
+    GERMAN_NOUNS_UPSTREAM_URL,
     LIBRARY_DIR,
     RESPONSES_API_TIMEOUT_SECONDS,
     RESPONSES_API_URL,
@@ -34,12 +43,6 @@ from sprechly.config import (
     VOICE_PREVIEW_DIR,
     VOICE_PREVIEW_TEMPLATE,
     ensure_data_directories,
-)
-from sprechly.grammar import (
-    annotation_batch_items,
-    normalized_annotation_payload,
-    resolved_line_annotations,
-    tokenize_grammar_line,
 )
 from sprechly.stats import (
     build_month_period,
@@ -69,6 +72,13 @@ from sprechly.text_processing import (
 ensure_data_directories()
 STATS_LOCK = Lock()
 VOCAB_DECK_LOCK = Lock()
+GRAMMAR_DICTIONARY_LOCK = Lock()
+GRAMMAR_DICTIONARY_PROGRESS_LOCK = Lock()
+GRAMMAR_DICTIONARY_PROGRESS = {
+    "active": False,
+    "phase": "",
+    "updated_at": "",
+}
 
 
 def utc_now():
@@ -77,16 +87,6 @@ def utc_now():
 
 def utc_now_iso():
     return utc_now().isoformat()
-
-
-def parse_annotation_import_payload(value):
-    candidate = str(value or "").strip()
-    if not candidate:
-        raise RuntimeError("Paste the annotation JSON first.")
-    try:
-        return extract_json_object(candidate)
-    except RuntimeError as exc:
-        raise RuntimeError("Pasted grammar annotations were not valid JSON.") from exc
 
 
 def preview_lines_from_text(text, line_texts=None):
@@ -117,6 +117,78 @@ def preview_line_items_from_text(text, conversation_enabled=False, line_texts=No
             ],
         }
     return preview_lines_from_text(text, line_texts=line_texts)
+
+
+def grammar_dictionary_progress():
+    with GRAMMAR_DICTIONARY_PROGRESS_LOCK:
+        return dict(GRAMMAR_DICTIONARY_PROGRESS)
+
+
+def update_grammar_dictionary_progress(**payload):
+    normalized = {
+        "active": coerce_bool_default(payload.get("active"), True),
+        "phase": clean_text(payload.get("phase")),
+        "updated_at": utc_now_iso(),
+    }
+    for key in ("bytes_received", "bytes_total", "row_count", "form_count"):
+        if key in payload:
+            normalized[key] = coerce_non_negative_int_default(payload.get(key), 0)
+    if "percent" in payload and payload.get("percent") is not None:
+        try:
+            normalized["percent"] = max(0, min(100, int(round(float(payload.get("percent"))))))
+        except (TypeError, ValueError):
+            pass
+
+    with GRAMMAR_DICTIONARY_PROGRESS_LOCK:
+        GRAMMAR_DICTIONARY_PROGRESS.clear()
+        GRAMMAR_DICTIONARY_PROGRESS.update(normalized)
+
+
+def grammar_dictionary_status():
+    status = noun_dictionary_service.dictionary_status(
+        GERMAN_NOUNS_CSV_PATH,
+        GERMAN_NOUNS_DB_PATH,
+        GERMAN_NOUNS_METADATA_PATH,
+        source_url=GERMAN_NOUNS_CSV_URL,
+        fork_url=GERMAN_NOUNS_FORK_URL,
+        upstream_url=GERMAN_NOUNS_UPSTREAM_URL,
+        license_name=GERMAN_NOUNS_LICENSE,
+        commit_sha=GERMAN_NOUNS_COMMIT_SHA,
+    )
+    status["operation"] = grammar_dictionary_progress()
+    return status
+
+
+def download_grammar_dictionary():
+    with GRAMMAR_DICTIONARY_LOCK:
+        update_grammar_dictionary_progress(active=True, phase="starting")
+        try:
+            result = noun_dictionary_service.install_dictionary(
+                source_url=GERMAN_NOUNS_CSV_URL,
+                csv_path=GERMAN_NOUNS_CSV_PATH,
+                db_path=GERMAN_NOUNS_DB_PATH,
+                metadata_path=GERMAN_NOUNS_METADATA_PATH,
+                fork_url=GERMAN_NOUNS_FORK_URL,
+                upstream_url=GERMAN_NOUNS_UPSTREAM_URL,
+                license_name=GERMAN_NOUNS_LICENSE,
+                commit_sha=GERMAN_NOUNS_COMMIT_SHA,
+                progress_callback=lambda payload: update_grammar_dictionary_progress(
+                    active=True,
+                    **payload,
+                ),
+            )
+        except Exception as exc:
+            update_grammar_dictionary_progress(active=False, phase="error")
+            raise RuntimeError("Could not download or index the noun dictionary.") from exc
+        update_grammar_dictionary_progress(active=False, phase="complete", percent=100)
+        result["operation"] = grammar_dictionary_progress()
+        return result
+
+
+def lookup_grammar_dictionary_lines(lines):
+    if not isinstance(lines, list):
+        raise RuntimeError("Grammar lookup payload was invalid.")
+    return noun_dictionary_service.lookup_lines(lines, GERMAN_NOUNS_DB_PATH)
 
 
 def saved_item_dir(slug):
@@ -752,13 +824,6 @@ def build_lines_with_staged_audio(
             "audio_url": saved_item_audio_url(slug, filename),
             "staged_audio_path": str(staged_audio_path),
         }
-        annotations = resolved_line_annotations(
-            blueprint.get("annotations"),
-            german,
-            preserve_empty="annotations" in blueprint,
-        )
-        if annotations is not None:
-            line["annotations"] = annotations
         speaker_slot = normalize_speaker_slot(blueprint.get("speaker_slot"))
         if speaker_slot is not None:
             line["speaker_slot"] = speaker_slot
@@ -1271,119 +1336,6 @@ def update_saved_item_speech_meaning(
         target_line["speech_meanings"] = meanings
     else:
         target_line.pop("speech_meanings", None)
-
-    item["updated_at"] = utc_now_iso()
-    return write_saved_item(item)
-
-
-def speech_script_from_saved_item(item):
-    content = clean_multiline_text(item.get("content"))
-    source_type = clean_text(item.get("source_type")).casefold()
-    if source_type == "speech" and content:
-        return content
-
-    script_lines = []
-    for line in item.get("lines", []):
-        if not isinstance(line, dict):
-            continue
-        german = clean_multiline_text(line.get("german")) if source_type == "speech" else clean_text(line.get("german"))
-        if german:
-            script_lines.append(german)
-    return "\n".join(script_lines) or content
-
-
-def speech_annotation_batch_items(item):
-    script = speech_script_from_saved_item(item)
-    tokens = tokenize_grammar_line(script)
-    if not script or not tokens:
-        return []
-    return [
-        {
-            "id": 1,
-            "german": script,
-            "tokens": tokens,
-        }
-    ]
-
-
-def split_speech_annotation_by_source_line(lines, speech_annotation):
-    source_items = annotation_batch_items(lines)
-    if not source_items:
-        raise RuntimeError("Saved practice has no lines to annotate.")
-
-    speech_tokens = list(speech_annotation.get("tokens") or [])
-    source_tokens = []
-    for item in source_items:
-        source_tokens.extend(item["tokens"])
-    if source_tokens != speech_tokens:
-        raise RuntimeError("Speech grammar annotations could not be mapped to saved lines.")
-
-    highlights_by_line_id = {item["id"]: [] for item in source_items}
-    ranges = []
-    token_offset = 0
-    for item in source_items:
-        token_count = len(item["tokens"])
-        ranges.append((item, token_offset, token_offset + token_count))
-        token_offset += token_count
-
-    for highlight in speech_annotation.get("highlights", []):
-        try:
-            token_index = int(highlight.get("token_index"))
-        except (TypeError, ValueError):
-            continue
-        for item, start, end in ranges:
-            if start <= token_index < end:
-                localized = dict(highlight)
-                localized["token_index"] = token_index - start
-                highlights_by_line_id[item["id"]].append(localized)
-                break
-
-    annotations_by_id = {}
-    for item in source_items:
-        annotations_by_id[item["id"]] = resolved_line_annotations(
-            {
-                "tokens": item["tokens"],
-                "highlights": highlights_by_line_id[item["id"]],
-            },
-            item["german"],
-            preserve_empty=True,
-        )
-    return annotations_by_id
-
-
-def update_saved_item_annotations_from_import(slug, annotation_text, speech_mode=False):
-    candidate = clean_text(slug)
-    if not candidate:
-        raise RuntimeError("Saved practice slug is required.")
-
-    path = saved_item_path(candidate)
-    if not path.exists():
-        raise RuntimeError("Saved practice not found.")
-
-    payload = parse_annotation_import_payload(annotation_text)
-    item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
-    batch_items = speech_annotation_batch_items(item) if speech_mode else annotation_batch_items(item.get("lines"))
-    if not batch_items:
-        raise RuntimeError("Saved practice has no lines to annotate.")
-
-    ordered_annotations = normalized_annotation_payload(payload, batch_items)
-    if speech_mode:
-        annotations_by_id = split_speech_annotation_by_source_line(
-            item.get("lines"),
-            ordered_annotations[0],
-        )
-    else:
-        annotations_by_id = {
-            batch_item["id"]: annotation
-            for batch_item, annotation in zip(batch_items, ordered_annotations)
-        }
-
-    for line in item.get("lines", []):
-        line_id = coerce_non_negative_int_default(line.get("id"), 0)
-        line.pop("annotations", None)
-        annotation = annotations_by_id.get(line_id)
-        if annotation is not None:
-            line["annotations"] = annotation
 
     item["updated_at"] = utc_now_iso()
     return write_saved_item(item)

@@ -257,13 +257,16 @@ export function createAppState(domRefs = {}) {
       open: false,
       returnFocus: null,
     },
-    grammarImport: {
-      text: "",
-      importing: false,
+    grammarDictionary: {
+      metadata: null,
+      loading: false,
+      downloading: false,
       requestId: 0,
       status: "",
       error: false,
     },
+    grammarHintCache: new Map(),
+    grammarHintPendingKeys: new Set(),
     practiceSidebarMode: "control",
     notes: {
       draftLineId: 0,

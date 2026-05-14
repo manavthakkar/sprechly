@@ -9,6 +9,18 @@ APP_DATA_DIR = ROOT / ".data"
 STATS_PATH = APP_DATA_DIR / "stats.json"
 VOCAB_DECK_DIR = APP_DATA_DIR / "vocab_deck"
 VOCAB_DECK_CARDS_DIR = VOCAB_DECK_DIR / "cards"
+GERMAN_NOUNS_DIR = APP_DATA_DIR / "german-nouns"
+GERMAN_NOUNS_CSV_PATH = GERMAN_NOUNS_DIR / "nouns.csv"
+GERMAN_NOUNS_DB_PATH = GERMAN_NOUNS_DIR / "nouns.sqlite"
+GERMAN_NOUNS_METADATA_PATH = GERMAN_NOUNS_DIR / "metadata.json"
+GERMAN_NOUNS_COMMIT_SHA = "da71a2bc519b952b28c9b0b80971cff6efb508f6"
+GERMAN_NOUNS_CSV_URL = (
+    "https://raw.githubusercontent.com/manavthakkar/german-nouns/"
+    f"{GERMAN_NOUNS_COMMIT_SHA}/german_nouns/nouns.csv"
+)
+GERMAN_NOUNS_FORK_URL = "https://github.com/manavthakkar/german-nouns"
+GERMAN_NOUNS_UPSTREAM_URL = "https://github.com/gambolputty/german-nouns"
+GERMAN_NOUNS_LICENSE = "CC BY-SA 4.0"
 
 RESPONSES_API_URL = "https://api.openai.com/v1/responses"
 SPEECH_API_URL = "https://api.openai.com/v1/audio/speech"
@@ -18,8 +30,6 @@ RESPONSES_API_TIMEOUT_SECONDS = 120
 DEFAULT_VOICE_NAME = "alloy"
 TRANSLATION_BATCH_SIZE = 10
 TRANSLATION_MAX_ATTEMPTS = 2
-GRAMMAR_ANNOTATION_BATCH_SIZE = 8
-GRAMMAR_ANNOTATION_MAX_ATTEMPTS = 2
 SUPPORTED_VOICE_OPTIONS = [
     "alloy",
     "ash",
@@ -50,3 +60,4 @@ def ensure_data_directories():
     LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
     APP_DATA_DIR.mkdir(parents=True, exist_ok=True)
     VOCAB_DECK_CARDS_DIR.mkdir(parents=True, exist_ok=True)
+    GERMAN_NOUNS_DIR.mkdir(parents=True, exist_ok=True)

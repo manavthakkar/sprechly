@@ -693,7 +693,7 @@
                       <path d="M9 20h6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
                     </svg>
                   </span>
-                  <button id="grammarLegendButton" class="toggle-card-info-button" type="button" hidden aria-label="Grammar hints settings" title="Grammar hints settings">i</button>
+                  <button id="grammarLegendButton" class="toggle-card-info-button" type="button" hidden aria-label="Grammar dictionary settings" title="Grammar dictionary settings">i</button>
                   <span id="progressPill" class="pill">0 / 0</span>
                   <button
                     id="speechFullscreenButton"
@@ -1390,25 +1390,19 @@
     >
       <section class="app-dialog-card">
         <p class="field-label">Grammar Hints</p>
-        <h2 id="grammarLegendDialogTitle" class="app-dialog-title">Grammar hints and legend</h2>
+        <h2 id="grammarLegendDialogTitle" class="app-dialog-title">Noun dictionary</h2>
         <p id="grammarLegendDialogText" class="app-dialog-copy">
-          The legend shows what each highlight means. Choose where grammar hints appear below.
+          Download a German noun list so Sprechly can show article hints while you practice.
         </p>
         <p id="grammarDialogStatus" class="app-dialog-status" hidden></p>
 
-        <section id="grammarImportPanel" class="grammar-dialog-import" hidden>
-          <div class="grammar-dialog-import-actions">
-            <button id="grammarCopyPromptButton" type="button">Copy Prompt</button>
+        <section id="grammarDictionaryPanel" class="grammar-dialog-import">
+          <p id="grammarDictionaryMeta" class="grammar-dictionary-meta"></p>
+          <div id="grammarDownloadProgress" class="grammar-download-progress" hidden aria-hidden="true">
+            <span id="grammarDownloadProgressBar" class="grammar-download-progress-bar"></span>
           </div>
-          <label class="field-label" for="grammarImportTextarea">Paste LLM JSON</label>
-          <textarea
-            id="grammarImportTextarea"
-            class="grammar-import-textarea"
-            placeholder='{"annotations":[{"id":1,"highlights":[...]}]}'
-            spellcheck="false"
-          ></textarea>
           <div class="controls app-dialog-actions">
-            <button id="grammarImportButton" type="button">Import Annotations</button>
+            <button id="grammarDownloadButton" type="button">Download Dictionary</button>
           </div>
         </section>
 
@@ -1432,6 +1426,9 @@
               <span>Plural</span>
             </span>
           </div>
+          <p class="grammar-dictionary-credit">
+            Dictionary credits: <span>@gambolputty/german-nouns</span> GitHub.
+          </p>
 
           <div class="grammar-dialog-settings" aria-label="Grammar hint settings">
             <p class="field-label">Show Hints In</p>
@@ -1451,6 +1448,10 @@
               </div>
               <button id="grammarTranscriptToggleButton" type="button">On</button>
             </div>
+          </div>
+
+          <div class="controls app-dialog-actions">
+            <button id="grammarReinstallButton" type="button">Reinstall Dictionary</button>
           </div>
         </section>
       </section>

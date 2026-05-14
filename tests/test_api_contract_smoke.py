@@ -23,16 +23,21 @@ class ApiContractSmokeTests(unittest.TestCase):
         self.cache_dir = self.root / "cache"
         self.vocab_dir = self.root / "vocab"
         self.stats_path = self.root / "stats" / "stats.json"
+        self.grammar_dir = self.root / "grammar"
         self.library_dir.mkdir(parents=True, exist_ok=True)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.vocab_dir.mkdir(parents=True, exist_ok=True)
         self.stats_path.parent.mkdir(parents=True, exist_ok=True)
+        self.grammar_dir.mkdir(parents=True, exist_ok=True)
 
         self.patchers = [
             mock.patch.object(server, "LIBRARY_DIR", self.library_dir),
             mock.patch.object(server, "CACHE_DIR", self.cache_dir),
             mock.patch.object(server, "VOCAB_DECK_CARDS_DIR", self.vocab_dir),
             mock.patch.object(server, "STATS_PATH", self.stats_path),
+            mock.patch.object(server, "GERMAN_NOUNS_CSV_PATH", self.grammar_dir / "nouns.csv"),
+            mock.patch.object(server, "GERMAN_NOUNS_DB_PATH", self.grammar_dir / "nouns.sqlite"),
+            mock.patch.object(server, "GERMAN_NOUNS_METADATA_PATH", self.grammar_dir / "metadata.json"),
             mock.patch.object(server.SprechlyHandler, "log_message", lambda *_args: None),
             mock.patch.object(
                 server,
@@ -120,6 +125,9 @@ class ApiContractSmokeTests(unittest.TestCase):
         voice_previews = self.request_json("GET", "/api/voice-previews")
         self.assertIn("preview_urls", voice_previews)
 
+        grammar_status = self.request_json("GET", "/api/grammar/status")
+        self.assertFalse(grammar_status["installed"])
+
         self.assertEqual(self.request_json("GET", "/api/library/list"), {"items": []})
 
         preview = self.request_json(
@@ -201,29 +209,13 @@ class ApiContractSmokeTests(unittest.TestCase):
         )
         self.assertEqual(meaning["lines"][0]["speech_meanings"][0]["key"], "rauchtest-1")
 
-        annotation_text = json.dumps(
-            {
-                "annotations": [
-                    {
-                        "id": 1,
-                        "highlights": [
-                            {
-                                "type": "noun_gender",
-                                "token_index": 1,
-                                "surface": "Rauchtest",
-                                "gender": "masculine",
-                            }
-                        ],
-                    }
-                ]
-            }
-        )
-        annotated = self.request_json(
+        grammar_lookup = self.request_json(
             "POST",
-            "/api/library/annotations/import",
-            {"slug": speech_slug, "annotation_text": annotation_text, "speech_mode": True},
+            "/api/grammar/lookup",
+            {"lines": [{"id": 1, "german": "Der Rauchtest läuft."}]},
         )
-        self.assertEqual(annotated["lines"][0]["annotations"]["highlights"][0]["gender"], "masculine")
+        self.assertFalse(grammar_lookup["available"])
+        self.assertEqual(grammar_lookup["lines"][0]["hints"]["highlights"], [])
 
         practice = self.request_json(
             "POST",

@@ -172,25 +172,6 @@ def handle_library_speech_meaning_request(handler):
     handler.respond_json(HTTPStatus.OK, item)
 
 
-def handle_library_annotation_import_request(handler):
-    payload, parse_error = handler.read_json_body()
-    if parse_error:
-        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
-        return
-
-    try:
-        item = handler.app.update_saved_item_annotations_from_import(
-            slug=str(payload.get("slug") or ""),
-            annotation_text=payload.get("annotation_text"),
-            speech_mode=handler.app.coerce_bool_default(payload.get("speech_mode"), False),
-        )
-    except RuntimeError as exc:
-        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-        return
-
-    handler.respond_json(HTTPStatus.OK, item)
-
-
 def handle_library_delete_request(handler):
     app = handler.app
     payload, parse_error = handler.read_json_body()

@@ -4,6 +4,34 @@ function supportsDialogElement(dialog) {
   return typeof HTMLDialogElement !== "undefined" && dialog instanceof HTMLDialogElement;
 }
 
+function grammarLineKey(german) {
+  return String(german || "").trim().replace(/\s+/gu, " ");
+}
+
+function normalizeLookupHints(value) {
+  if (!value || typeof value !== "object" || !Array.isArray(value.highlights)) {
+    return { tokens: [], highlights: [] };
+  }
+  return {
+    tokens: Array.isArray(value.tokens) ? value.tokens.map((token) => String(token || "")) : [],
+    highlights: value.highlights
+      .filter((highlight) => highlight && typeof highlight === "object")
+      .map((highlight) => ({
+        type: String(highlight.type || ""),
+        token_index: Number(highlight.token_index),
+        surface: String(highlight.surface || ""),
+        gender: String(highlight.gender || ""),
+        article: String(highlight.article || ""),
+        lemma: String(highlight.lemma || ""),
+      }))
+      .filter((highlight) => (
+        highlight.type === "noun_gender"
+        && Number.isInteger(highlight.token_index)
+        && ["masculine", "feminine", "neuter", "plural"].includes(highlight.gender)
+      )),
+  };
+}
+
 export function createPracticeGrammarController({
   state,
   refs = {},
@@ -19,28 +47,25 @@ export function createPracticeGrammarController({
     grammarLegendDialogTitle,
     grammarLegendDialogText,
     grammarDialogStatus,
-    grammarImportPanel,
+    grammarDictionaryPanel,
+    grammarDictionaryMeta,
+    grammarDownloadProgress,
+    grammarDownloadProgressBar,
+    grammarDownloadButton,
+    grammarReinstallButton,
     grammarExistingPanel,
-    grammarCopyPromptButton,
-    grammarImportTextarea,
-    grammarImportButton,
     grammarMainToggleButton,
     grammarTranscriptToggleButton,
     sentenceCard,
   } = refs;
 
   const {
-    applyUpdatedSavedItem = noop,
     currentLine = () => null,
     currentLines = () => [],
     currentSessionIsSpeech = () => false,
     pausePlaybackForGrammarDialog = async () => {},
     refreshTranscriptIfVisible = noop,
     setSentenceCardFromLine = noop,
-    tokenizePracticeGerman = () => ({ tokens: [] }),
-    writeClipboardText = async () => {
-      throw new Error("Clipboard is unavailable");
-    },
   } = callbacks;
 
   const {
@@ -50,169 +75,292 @@ export function createPracticeGrammarController({
   } = preferences;
 
   let eventsBound = false;
+  let grammarProgressTimer = 0;
 
-  function lineHasGrammarAnnotations(line) {
-    return Boolean(line?.annotations?.highlights?.length);
+  function dictionaryStatus() {
+    return state.grammarDictionary?.metadata || {};
   }
 
-  function lineHasStoredGrammarAnnotations(line) {
-    return Boolean(line?.annotations && Array.isArray(line.annotations.highlights));
+  function dictionaryInstalled() {
+    return Boolean(dictionaryStatus().installed);
   }
 
-  function currentItemHasGrammarAnnotations() {
-    return currentLines().some((line) => lineHasGrammarAnnotations(line));
+  function dictionaryOperation() {
+    const operation = dictionaryStatus().operation;
+    return operation && typeof operation === "object" ? operation : {};
   }
 
-  function currentItemHasStoredGrammarAnnotations() {
-    return currentLines().some((line) => lineHasStoredGrammarAnnotations(line));
+  function operationProgressPercent(operation) {
+    const percent = Number(operation?.percent);
+    if (Number.isFinite(percent)) {
+      return Math.max(0, Math.min(100, Math.round(percent)));
+    }
+    const received = Number(operation?.bytes_received);
+    const total = Number(operation?.bytes_total);
+    if (Number.isFinite(received) && Number.isFinite(total) && total > 0) {
+      return Math.max(0, Math.min(100, Math.round((received / total) * 100)));
+    }
+    return null;
+  }
+
+  function grammarOperationStatusText(operation, fallbackText = "") {
+    if (!operation?.active) {
+      return fallbackText;
+    }
+
+    const phase = String(operation.phase || "");
+    const percent = operationProgressPercent(operation);
+    if (phase === "downloading") {
+      return percent === null ? "Downloading dictionary..." : `Downloading dictionary... ${percent}%`;
+    }
+    if (phase === "preparing") {
+      return "Preparing article hints...";
+    }
+    if (phase === "finishing" || phase === "installing") {
+      return "Finishing setup...";
+    }
+    return fallbackText || "Setting up dictionary...";
+  }
+
+  function setGrammarStatus(text, { error = false } = {}) {
+    state.grammarDictionary.status = String(text || "").trim();
+    state.grammarDictionary.error = error && Boolean(state.grammarDictionary.status);
+  }
+
+  function resetGrammarDictionaryState({ invalidatePending = false } = {}) {
+    if (invalidatePending) {
+      state.grammarHintPendingKeys.clear();
+      if (!state.grammarDictionary.downloading && !dictionaryOperation().active) {
+        setGrammarStatus("");
+      }
+      return;
+    }
+
+    stopGrammarProgressPolling();
+    setGrammarStatus("");
+    state.grammarDictionary.loading = false;
+    state.grammarDictionary.downloading = false;
+    state.grammarDictionary.requestId += 1;
+    state.grammarHintPendingKeys.clear();
+  }
+
+  function stopGrammarProgressPolling() {
+    if (!grammarProgressTimer) {
+      return;
+    }
+    viewport.clearTimeout(grammarProgressTimer);
+    grammarProgressTimer = 0;
+  }
+
+  function scheduleGrammarProgressPolling(requestId, fallbackText) {
+    stopGrammarProgressPolling();
+    if (!api?.getGrammarStatus || !viewport.setTimeout) {
+      return;
+    }
+
+    grammarProgressTimer = viewport.setTimeout(async () => {
+      grammarProgressTimer = 0;
+      if (requestId !== state.grammarDictionary.requestId || !state.grammarDictionary.downloading) {
+        return;
+      }
+
+      try {
+        const status = await api.getGrammarStatus();
+        if (requestId !== state.grammarDictionary.requestId) {
+          return;
+        }
+        state.grammarDictionary.metadata = status || state.grammarDictionary.metadata;
+        setGrammarStatus(grammarOperationStatusText(status?.operation, fallbackText));
+        renderGrammarLegendDialog();
+      } catch (_error) {
+        if (requestId === state.grammarDictionary.requestId) {
+          setGrammarStatus(fallbackText);
+          renderGrammarLegendDialog();
+        }
+      }
+
+      if (requestId === state.grammarDictionary.requestId && state.grammarDictionary.downloading) {
+        scheduleGrammarProgressPolling(requestId, fallbackText);
+      }
+    }, 500);
+  }
+
+  function lineGrammarKey(line) {
+    return grammarLineKey(line?.german);
+  }
+
+  function grammarHintsForLine(line) {
+    const key = lineGrammarKey(line);
+    if (!key) {
+      return null;
+    }
+    return state.grammarHintCache.get(key) || null;
+  }
+
+  function lineHasGrammarHints(line) {
+    return Boolean(grammarHintsForLine(line)?.highlights?.length);
+  }
+
+  function currentItemHasGrammarHints() {
+    return currentLines().some((line) => lineHasGrammarHints(line));
   }
 
   function currentItemSupportsGrammarHints() {
-    return Boolean(String(state.currentItem?.slug || "").trim() && currentLines().length);
+    return Boolean(currentLines().length);
   }
 
-  function currentItemCanImportGrammarAnnotations() {
-    return currentItemSupportsGrammarHints();
-  }
-
-  function currentItemNeedsGrammarImport() {
-    return currentItemCanImportGrammarAnnotations()
-      && !currentItemHasStoredGrammarAnnotations();
-  }
-
-  function resetGrammarImportState({ clearText = true, invalidatePending = false } = {}) {
-    if (clearText) {
-      state.grammarImport.text = "";
+  async function refreshGrammarStatus({ silent = false } = {}) {
+    if (!api?.getGrammarStatus) {
+      return;
     }
-    if (invalidatePending) {
-      state.grammarImport.requestId += 1;
+    const requestId = state.grammarDictionary.requestId + 1;
+    state.grammarDictionary.requestId = requestId;
+    state.grammarDictionary.loading = true;
+    if (!silent) {
+      setGrammarStatus("");
+      renderGrammarLegendDialog();
     }
-    state.grammarImport.importing = false;
-    state.grammarImport.status = "";
-    state.grammarImport.error = false;
-  }
 
-  function setGrammarImportStatus(text, { error = false } = {}) {
-    state.grammarImport.status = String(text || "").trim();
-    state.grammarImport.error = error && Boolean(state.grammarImport.status);
-  }
-
-  function grammarAnnotationPromptItems(item) {
-    if (!Array.isArray(item?.lines)) {
-      return [];
+    try {
+      const status = await api.getGrammarStatus();
+      if (requestId !== state.grammarDictionary.requestId) {
+        return;
+      }
+      state.grammarDictionary.metadata = status || {};
+      if (!silent && status?.operation?.active) {
+        setGrammarStatus(grammarOperationStatusText(status.operation));
+      } else if (!silent && !status?.installed) {
+        setGrammarStatus("Download the noun dictionary to enable hints.");
+      }
+    } catch (error) {
+      if (requestId !== state.grammarDictionary.requestId) {
+        return;
+      }
+      setGrammarStatus(error?.message || "Could not load dictionary status.", { error: true });
+    } finally {
+      if (requestId !== state.grammarDictionary.requestId) {
+        return;
+      }
+      state.grammarDictionary.loading = false;
+      renderGrammarLegendDialog();
+      renderGrammarLegendButton(currentLine(), sentenceCard instanceof HTMLElement && sentenceCard.classList.contains("muted"));
+      if (dictionaryInstalled()) {
+        void lookupGrammarHintsForLines(currentLines());
+      }
     }
-    return item.lines.map((line) => ({
-      id: Number(line?.id) || 0,
-      german: String(line?.german || "").trim(),
-      tokens: tokenizePracticeGerman(line?.german || "").tokens,
-    })).filter((line) => line.id > 0 && line.german && line.tokens.length);
   }
 
-  function buildGrammarAnnotationPrompt(item) {
-    const promptItems = grammarAnnotationPromptItems(item);
+  async function installGrammarDictionary({ reinstall = false } = {}) {
+    const action = reinstall ? api?.reinstallGrammarDictionary : api?.downloadGrammarDictionary;
+    if (!action || state.grammarDictionary.downloading) {
+      return;
+    }
 
-    return [
-      "You are a German tutor preparing inline grammar hints for a learner.",
-      "",
-      "Return final JSON only.",
-      "Do not output analysis, reasoning, notes, explanations, or status messages.",
-      "Do not write prose before or after the JSON.",
-      "Do not mention fixes, errors, or line numbers in prose.",
-      "Do not wrap the response in markdown code fences.",
-      "The first character of your response must be { and the last character must be }.",
-      "Your response must be directly parseable by JSON.parse without any cleanup.",
-      "Preserve one output item per input item. Do not merge, split, omit, or reorder items.",
-      "",
-      "Requirements:",
-      `- Return exactly ${promptItems.length} annotation items inside {\"annotations\":[...]}.`,
-      "- Include every id exactly once.",
-      "- Use only the provided token indexes.",
-      "- Use noun_gender only for visible noun phrase tokens whose gender is clear in context. Highlight the noun itself and also any article or determiner token in the same phrase that visibly marks the same gender.",
-      "- Allowed gender values are masculine, feminine, neuter, and plural.",
-      "- For plural noun phrases, use gender plural for the noun itself and any article or determiner token in the same phrase that clearly marks plural. Do not assign masculine, feminine, or neuter to plural noun phrases.",
-      "- If a line has no valid noun highlights, return an empty highlights array.",
-      "",
-      "Output schema example:",
-      JSON.stringify(
-        {
-          annotations: [
-            {
-              id: 1,
-              highlights: [
-                {
-                  type: "noun_gender",
-                  token_index: 0,
-                  gender: "plural",
-                  surface: "Die",
-                },
-                {
-                  type: "noun_gender",
-                  token_index: 1,
-                  gender: "plural",
-                  surface: "Kinder",
-                },
-              ],
-            },
-          ],
-        },
-        null,
-        2,
-      ),
-      "",
-      `Text title: ${String(item?.title || "").trim()}`,
-      `Text slug: ${String(item?.slug || "").trim()}`,
-      "",
-      "Full text:",
-      promptItems.map((line) => line.german).join("\n"),
-      "",
-      "Line items:",
-      JSON.stringify({ annotations_request: promptItems }, null, 2),
-    ].join("\n");
+    const requestId = state.grammarDictionary.requestId + 1;
+    state.grammarDictionary.requestId = requestId;
+    state.grammarDictionary.downloading = true;
+    const fallbackText = reinstall ? "Reinstalling dictionary..." : "Downloading dictionary...";
+    setGrammarStatus(fallbackText);
+    renderGrammarLegendDialog();
+    scheduleGrammarProgressPolling(requestId, fallbackText);
+
+    try {
+      const status = await action();
+      if (requestId !== state.grammarDictionary.requestId) {
+        return;
+      }
+      state.grammarDictionary.metadata = status || {};
+      state.grammarHintCache.clear();
+      state.grammarHintPendingKeys.clear();
+      setGrammarStatus(reinstall ? "Dictionary reinstalled." : "Dictionary downloaded.");
+      await lookupGrammarHintsForLines(currentLines(), { force: true });
+    } catch (error) {
+      if (requestId !== state.grammarDictionary.requestId) {
+        return;
+      }
+      setGrammarStatus(error?.message || "Could not download the dictionary.", { error: true });
+    } finally {
+      if (requestId !== state.grammarDictionary.requestId) {
+        return;
+      }
+      stopGrammarProgressPolling();
+      state.grammarDictionary.downloading = false;
+      renderGrammarLegendDialog();
+      renderGrammarLegendButton(currentLine(), sentenceCard instanceof HTMLElement && sentenceCard.classList.contains("muted"));
+    }
+  }
+
+  async function lookupGrammarHintsForLines(lines = currentLines(), { force = false } = {}) {
+    if (!dictionaryInstalled() || !api?.lookupGrammarHints || !Array.isArray(lines) || !lines.length) {
+      return;
+    }
+
+    const requested = [];
+    for (const line of lines) {
+      const key = lineGrammarKey(line);
+      if (!key || (!force && (state.grammarHintCache.has(key) || state.grammarHintPendingKeys.has(key)))) {
+        continue;
+      }
+      state.grammarHintPendingKeys.add(key);
+      requested.push({
+        id: Number(line?.id) || requested.length + 1,
+        german: String(line?.german || "").trim(),
+        key,
+      });
+    }
+    if (!requested.length) {
+      return;
+    }
+
+    try {
+      const payload = await api.lookupGrammarHints({
+        lines: requested.map((line) => ({ id: line.id, german: line.german })),
+      });
+      const keyById = new Map(requested.map((line) => [line.id, line.key]));
+      for (const line of payload?.lines || []) {
+        const key = keyById.get(Number(line?.id));
+        if (!key) {
+          continue;
+        }
+        state.grammarHintCache.set(key, normalizeLookupHints(line.hints));
+      }
+    } catch (_error) {
+      for (const line of requested) {
+        state.grammarHintCache.set(line.key, { tokens: [], highlights: [] });
+      }
+    } finally {
+      for (const line of requested) {
+        state.grammarHintPendingKeys.delete(line.key);
+      }
+      const line = currentLine();
+      if (line && !(sentenceCard instanceof HTMLElement && sentenceCard.classList.contains("muted"))) {
+        setSentenceCardFromLine(line, false, { preserveVocabHelp: true });
+      } else {
+        renderGrammarLegendButton(line, sentenceCard instanceof HTMLElement && sentenceCard.classList.contains("muted"));
+      }
+      refreshTranscriptIfVisible({ suppressActiveLineScroll: true });
+      renderGrammarLegendDialog();
+    }
   }
 
   function supportsGrammarLegendDialogElement() {
     return supportsDialogElement(grammarLegendDialog);
   }
 
-  function focusGrammarLegendDialogPrimaryAction() {
-    viewport.requestAnimationFrame(() => {
-      if (
-        currentItemCanImportGrammarAnnotations()
-        && !currentItemHasGrammarAnnotations()
-        && grammarCopyPromptButton instanceof HTMLButtonElement
-        && !grammarCopyPromptButton.disabled
-      ) {
-        grammarCopyPromptButton.focus();
-        return;
-      }
-
-      if (
-        grammarMainToggleButton instanceof HTMLButtonElement
-        && !grammarMainToggleButton.disabled
-      ) {
-        grammarMainToggleButton.focus();
-        return;
-      }
-
-      if (
-        grammarTranscriptToggleButton instanceof HTMLButtonElement
-        && !grammarTranscriptToggleButton.disabled
-      ) {
-        grammarTranscriptToggleButton.focus();
-        return;
-      }
-
-      if (
-        grammarImportButton instanceof HTMLButtonElement
-        && !grammarImportButton.disabled
-      ) {
-        grammarImportButton.focus();
-      }
-    });
+  function dictionaryMetaText() {
+    const status = dictionaryStatus();
+    if (!status.installed) {
+      return "This one-time download lets Sprechly show der, die, and das hints without sending your text anywhere.";
+    }
+    return "";
   }
 
   function renderGrammarHintDialogControls() {
-    const hintsAvailable = currentItemHasGrammarAnnotations();
+    const installed = dictionaryInstalled();
+    const busy = state.grammarDictionary.loading
+      || state.grammarDictionary.downloading
+      || Boolean(dictionaryOperation().active);
+    const hintsAvailable = currentItemHasGrammarHints();
     const speechSession = currentSessionIsSpeech();
 
     if (grammarMainToggleButton instanceof HTMLButtonElement) {
@@ -226,14 +374,8 @@ export function createPracticeGrammarController({
         mainNote.textContent = speechSession ? "Speech mode text" : "Top German sentence card";
       }
       grammarMainToggleButton.textContent = state.showGrammarHintsMain ? "On" : "Off";
-      grammarMainToggleButton.disabled = !hintsAvailable;
-      grammarMainToggleButton.title = hintsAvailable
-        ? (speechSession ? "Show grammar hints in the speech script." : "Show grammar hints in the main text.")
-        : "Grammar hints not available for this text";
-      grammarMainToggleButton.setAttribute(
-        "aria-label",
-        speechSession ? "Speech script grammar hints" : "Main text grammar hints",
-      );
+      grammarMainToggleButton.disabled = !installed || !hintsAvailable;
+      grammarMainToggleButton.title = installed ? "Toggle noun gender hints." : "Download the dictionary first.";
       grammarMainToggleButton.setAttribute("aria-pressed", state.showGrammarHintsMain ? "true" : "false");
     }
 
@@ -243,164 +385,93 @@ export function createPracticeGrammarController({
         transcriptSetting.hidden = speechSession;
       }
       grammarTranscriptToggleButton.textContent = state.showGrammarHintsTranscript ? "On" : "Off";
-      grammarTranscriptToggleButton.disabled = speechSession || !hintsAvailable;
-      grammarTranscriptToggleButton.title = hintsAvailable
-        ? "Show grammar hints in the context and script transcript."
-        : "Grammar hints not available for this text";
-      grammarTranscriptToggleButton.setAttribute("aria-label", "Context and script grammar hints");
+      grammarTranscriptToggleButton.disabled = speechSession || !installed || !hintsAvailable;
+      grammarTranscriptToggleButton.title = installed ? "Toggle transcript noun gender hints." : "Download the dictionary first.";
       grammarTranscriptToggleButton.setAttribute("aria-pressed", state.showGrammarHintsTranscript ? "true" : "false");
+    }
+
+    if (grammarDownloadButton instanceof HTMLButtonElement) {
+      grammarDownloadButton.hidden = installed;
+      grammarDownloadButton.disabled = busy;
+      grammarDownloadButton.textContent = state.grammarDictionary.downloading && !installed ? "Downloading..." : "Download Dictionary";
+    }
+    if (grammarReinstallButton instanceof HTMLButtonElement) {
+      grammarReinstallButton.hidden = !installed;
+      grammarReinstallButton.disabled = busy;
+      grammarReinstallButton.textContent = state.grammarDictionary.downloading && installed ? "Reinstalling..." : "Reinstall Dictionary";
+    }
+  }
+
+  function renderGrammarDownloadProgress() {
+    if (!(grammarDownloadProgress instanceof HTMLElement)) {
+      return;
+    }
+    const operation = dictionaryOperation();
+    const visible = state.grammarDictionary.downloading || Boolean(operation.active);
+    const percent = operationProgressPercent(operation);
+
+    grammarDownloadProgress.hidden = !visible;
+    grammarDownloadProgress.setAttribute("aria-hidden", visible ? "false" : "true");
+    grammarDownloadProgress.classList.toggle("is-indeterminate", visible && percent === null);
+    if (visible) {
+      grammarDownloadProgress.setAttribute("role", "progressbar");
+      if (percent === null) {
+        grammarDownloadProgress.removeAttribute("aria-valuenow");
+      } else {
+        grammarDownloadProgress.setAttribute("aria-valuemin", "0");
+        grammarDownloadProgress.setAttribute("aria-valuemax", "100");
+        grammarDownloadProgress.setAttribute("aria-valuenow", String(percent));
+      }
+    } else {
+      grammarDownloadProgress.removeAttribute("role");
+      grammarDownloadProgress.removeAttribute("aria-valuenow");
+    }
+
+    if (grammarDownloadProgressBar instanceof HTMLElement) {
+      grammarDownloadProgressBar.style.width = visible && percent !== null ? `${percent}%` : "";
     }
   }
 
   function renderGrammarLegendDialog() {
-    const hasCurrentItem = currentItemCanImportGrammarAnnotations();
-    const needsImport = currentItemNeedsGrammarImport();
-    const hasStoredHints = currentItemHasStoredGrammarAnnotations();
-    const hasVisibleHints = currentItemHasGrammarAnnotations();
-    const speechSession = currentSessionIsSpeech();
-
+    const installed = dictionaryInstalled();
+    const operation = dictionaryOperation();
+    const operationActive = state.grammarDictionary.downloading || Boolean(operation.active);
     if (grammarLegendDialogTitle instanceof HTMLElement) {
-      grammarLegendDialogTitle.textContent = needsImport
-        ? "Import grammar hints"
-        : (hasVisibleHints ? "Grammar hints and legend" : "Replace grammar hints");
+      grammarLegendDialogTitle.textContent = installed ? "Noun dictionary ready" : "Download noun dictionary";
     }
-
     if (grammarLegendDialogText instanceof HTMLElement) {
-      if (!hasCurrentItem) {
-        grammarLegendDialogText.textContent = "Open or create a practice set first.";
-      } else if (needsImport) {
-        grammarLegendDialogText.textContent = "This text has no grammar hints yet. Copy the prompt, ask any LLM, and paste the JSON response here.";
-      } else if (hasStoredHints && !hasVisibleHints) {
-        grammarLegendDialogText.textContent = "Imported annotations for this text did not produce any inline grammar hints. Paste new JSON below to replace them.";
-      } else if (speechSession) {
-        grammarLegendDialogText.textContent = "The legend shows what each highlight means. Choose whether grammar hints appear in the speech script, or paste new JSON to replace the current annotations.";
-      } else {
-        grammarLegendDialogText.textContent = "The legend shows what each highlight means. Choose where grammar hints appear below, or paste new JSON to replace the current annotations.";
-      }
+      grammarLegendDialogText.textContent = installed
+        ? "Sprechly can now show article hints while you practice."
+        : "Download a German noun list so Sprechly can show article hints while you practice.";
     }
-
-    if (grammarImportPanel instanceof HTMLElement) {
-      grammarImportPanel.hidden = !hasCurrentItem;
+    if (grammarDictionaryPanel instanceof HTMLElement) {
+      grammarDictionaryPanel.hidden = installed && !operationActive;
     }
+    if (grammarDictionaryMeta instanceof HTMLElement) {
+      const metaText = dictionaryMetaText();
+      grammarDictionaryMeta.textContent = metaText;
+      grammarDictionaryMeta.hidden = !metaText;
+    }
+    renderGrammarDownloadProgress();
     if (grammarExistingPanel instanceof HTMLElement) {
-      grammarExistingPanel.hidden = !hasVisibleHints;
-    }
-
-    if (grammarCopyPromptButton instanceof HTMLButtonElement) {
-      grammarCopyPromptButton.disabled = !hasCurrentItem || state.grammarImport.importing;
-    }
-    if (grammarImportTextarea instanceof HTMLTextAreaElement) {
-      if (grammarImportTextarea.value !== state.grammarImport.text) {
-        grammarImportTextarea.value = state.grammarImport.text;
-      }
-      grammarImportTextarea.disabled = !hasCurrentItem || state.grammarImport.importing;
-    }
-    if (grammarImportButton instanceof HTMLButtonElement) {
-      grammarImportButton.disabled = !hasCurrentItem
-        || state.grammarImport.importing
-        || !state.grammarImport.text.trim();
-      grammarImportButton.classList.toggle("button-loading", state.grammarImport.importing);
-      grammarImportButton.textContent = state.grammarImport.importing
-        ? "Importing..."
-        : (hasStoredHints ? "Replace Annotations" : "Import Annotations");
+      grammarExistingPanel.hidden = !installed;
     }
     if (grammarDialogStatus instanceof HTMLElement) {
-      const status = String(state.grammarImport.status || "").trim();
+      const status = String(state.grammarDictionary.status || "").trim();
       grammarDialogStatus.textContent = status;
       grammarDialogStatus.hidden = !status;
-      grammarDialogStatus.classList.toggle("is-success", Boolean(status) && !state.grammarImport.error);
+      grammarDialogStatus.classList.toggle("is-success", Boolean(status) && !state.grammarDictionary.error);
     }
-
     renderGrammarHintDialogControls();
-  }
-
-  async function copyGrammarAnnotationPrompt() {
-    const item = state.currentItem;
-    if (!currentItemSupportsGrammarHints() || !item) {
-      setGrammarImportStatus("Open or create a practice set first.", { error: true });
-      renderGrammarLegendDialog();
-      return;
-    }
-
-    try {
-      await writeClipboardText(buildGrammarAnnotationPrompt(item));
-      setGrammarImportStatus("Grammar prompt copied");
-    } catch (error) {
-      setGrammarImportStatus(error?.message || "Could not copy grammar prompt.", { error: true });
-    }
-
-    renderGrammarLegendDialog();
-  }
-
-  async function importGrammarAnnotations() {
-    const slug = String(state.currentItem?.slug || "").trim();
-    if (!currentItemCanImportGrammarAnnotations() || !slug) {
-      setGrammarImportStatus("Open a saved text with lines first.", { error: true });
-      renderGrammarLegendDialog();
-      return;
-    }
-
-    if (!state.grammarImport.text.trim()) {
-      setGrammarImportStatus("Paste the annotation JSON first.", { error: true });
-      renderGrammarLegendDialog();
-      return;
-    }
-
-    const annotationText = state.grammarImport.text;
-    const replacingExistingAnnotations = currentItemHasStoredGrammarAnnotations();
-    const requestId = state.grammarImport.requestId + 1;
-    state.grammarImport.requestId = requestId;
-    state.grammarImport.importing = true;
-    setGrammarImportStatus("");
-    renderGrammarLegendDialog();
-
-    try {
-      const updatedItem = await api.importLibraryAnnotations({
-        slug,
-        annotation_text: annotationText,
-        speech_mode: currentSessionIsSpeech(),
-      });
-      if (
-        requestId !== state.grammarImport.requestId
-        || String(state.currentItem?.slug || "").trim() !== slug
-      ) {
-        return;
-      }
-      applyUpdatedSavedItem(updatedItem, { rerenderPractice: true });
-      state.grammarImport.text = "";
-      setGrammarImportStatus(replacingExistingAnnotations ? "Grammar hints replaced." : "Grammar hints imported.");
-    } catch (error) {
-      if (
-        requestId !== state.grammarImport.requestId
-        || String(state.currentItem?.slug || "").trim() !== slug
-      ) {
-        return;
-      }
-      setGrammarImportStatus(error?.message || "Could not import grammar hints.", { error: true });
-    } finally {
-      if (
-        requestId !== state.grammarImport.requestId
-        || String(state.currentItem?.slug || "").trim() !== slug
-      ) {
-        return;
-      }
-      state.grammarImport.importing = false;
-      renderGrammarLegendDialog();
-    }
   }
 
   function closeGrammarLegendDialog({ restoreFocus = true } = {}) {
     if (supportsGrammarLegendDialogElement() && grammarLegendDialog.open) {
       grammarLegendDialog.close();
     }
-
-    if (!state.grammarImport.importing) {
-      setGrammarImportStatus("");
-      if (!currentItemCanImportGrammarAnnotations()) {
-        state.grammarImport.text = "";
-      }
+    if (!state.grammarDictionary.downloading) {
+      setGrammarStatus("");
     }
-
     if (
       !restoreFocus
       || !(grammarLegendButton instanceof HTMLButtonElement)
@@ -411,10 +482,9 @@ export function createPracticeGrammarController({
     }
 
     viewport.requestAnimationFrame(() => {
-      if (!root.contains(grammarLegendButton)) {
-        return;
+      if (root.contains(grammarLegendButton)) {
+        grammarLegendButton.focus();
       }
-      grammarLegendButton.focus();
     });
   }
 
@@ -426,45 +496,26 @@ export function createPracticeGrammarController({
     ) {
       return;
     }
-
     if (!supportsGrammarLegendDialogElement()) {
-      viewport.alert(
-        currentItemCanImportGrammarAnnotations() && !currentItemHasGrammarAnnotations()
-          ? "This text has no visible grammar hints yet. Open Sprechly in a browser with dialog support to copy a prompt, paste JSON from an LLM, and import or replace annotations."
-          : "Masculine: solid blue underline\n"
-            + "Feminine: dotted pink underline\n"
-            + "Neuter: solid green underline\n"
-            + "Plural: dashed amber underline",
-      );
+      viewport.alert(dictionaryMetaText());
       return;
     }
-
     renderGrammarLegendDialog();
     if (!grammarLegendDialog.open) {
       grammarLegendDialog.showModal();
     }
-    focusGrammarLegendDialogPrimaryAction();
   }
 
   function renderGrammarLegendButton(_line, muted = false) {
     if (!(grammarLegendButton instanceof HTMLButtonElement)) {
       return;
     }
-
     const visible = currentItemSupportsGrammarHints();
     grammarLegendButton.hidden = !visible;
     grammarLegendButton.disabled = !visible;
-    grammarLegendButton.title = currentItemHasGrammarAnnotations()
-      ? "Grammar hints settings"
-      : (currentItemHasStoredGrammarAnnotations() ? "Replace grammar hints" : "Import grammar hints");
-    grammarLegendButton.setAttribute(
-      "aria-label",
-      currentItemHasGrammarAnnotations()
-        ? "Grammar hints settings"
-        : (currentItemHasStoredGrammarAnnotations() ? "Replace grammar hints" : "Import grammar hints"),
-    );
-
-    if (!visible) {
+    grammarLegendButton.title = dictionaryInstalled() ? "Grammar dictionary settings" : "Download grammar dictionary";
+    grammarLegendButton.setAttribute("aria-label", grammarLegendButton.title);
+    if (!visible || muted) {
       closeGrammarLegendDialog({ restoreFocus: false });
     }
   }
@@ -480,71 +531,46 @@ export function createPracticeGrammarController({
         event.preventDefault();
         closeGrammarLegendDialog();
       });
-
       grammarLegendDialog.addEventListener("click", (event) => {
-        if (event.target !== grammarLegendDialog) {
-          return;
+        if (event.target === grammarLegendDialog) {
+          closeGrammarLegendDialog();
         }
-        closeGrammarLegendDialog();
       });
     }
     if (grammarLegendButton instanceof HTMLButtonElement) {
       grammarLegendButton.addEventListener("click", async () => {
         await pausePlaybackForGrammarDialog();
         openGrammarLegendDialog();
-      });
-    }
-    if (grammarCopyPromptButton instanceof HTMLButtonElement) {
-      grammarCopyPromptButton.addEventListener("click", async () => {
-        await copyGrammarAnnotationPrompt();
-      });
-    }
-    if (grammarImportTextarea instanceof HTMLTextAreaElement) {
-      grammarImportTextarea.addEventListener("input", () => {
-        state.grammarImport.text = grammarImportTextarea.value;
-        if (state.grammarImport.error && state.grammarImport.status) {
-          setGrammarImportStatus("");
+        if (!state.grammarDictionary.metadata && !state.grammarDictionary.loading) {
+          await refreshGrammarStatus();
         }
-        renderGrammarLegendDialog();
       });
     }
-    if (grammarImportButton instanceof HTMLButtonElement) {
-      grammarImportButton.addEventListener("click", async () => {
-        await importGrammarAnnotations();
+    if (grammarDownloadButton instanceof HTMLButtonElement) {
+      grammarDownloadButton.addEventListener("click", async () => {
+        await installGrammarDictionary();
+      });
+    }
+    if (grammarReinstallButton instanceof HTMLButtonElement) {
+      grammarReinstallButton.addEventListener("click", async () => {
+        await installGrammarDictionary({ reinstall: true });
       });
     }
     if (grammarMainToggleButton instanceof HTMLButtonElement) {
       grammarMainToggleButton.addEventListener("click", () => {
-        if (!currentItemHasGrammarAnnotations()) {
-          return;
-        }
-
         state.showGrammarHintsMain = !state.showGrammarHintsMain;
         persistBooleanPreference(GRAMMAR_HINTS_MAIN_STORAGE_KEY, state.showGrammarHintsMain);
         renderGrammarHintDialogControls();
-
         const line = currentLine();
         if (line && !(sentenceCard instanceof HTMLElement && sentenceCard.classList.contains("muted"))) {
           setSentenceCardFromLine(line, false, { preserveVocabHelp: true });
-        } else {
-          renderGrammarLegendButton(
-            line,
-            sentenceCard instanceof HTMLElement && sentenceCard.classList.contains("muted"),
-          );
         }
       });
     }
     if (grammarTranscriptToggleButton instanceof HTMLButtonElement) {
       grammarTranscriptToggleButton.addEventListener("click", () => {
-        if (!currentItemHasGrammarAnnotations()) {
-          return;
-        }
-
         state.showGrammarHintsTranscript = !state.showGrammarHintsTranscript;
-        persistBooleanPreference(
-          GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY,
-          state.showGrammarHintsTranscript,
-        );
+        persistBooleanPreference(GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY, state.showGrammarHintsTranscript);
         renderGrammarHintDialogControls();
         refreshTranscriptIfVisible({ suppressActiveLineScroll: true });
       });
@@ -553,21 +579,17 @@ export function createPracticeGrammarController({
 
   return {
     bindEvents,
-    buildGrammarAnnotationPrompt,
     closeGrammarLegendDialog,
-    copyGrammarAnnotationPrompt,
-    currentItemCanImportGrammarAnnotations,
-    currentItemHasGrammarAnnotations,
-    currentItemHasStoredGrammarAnnotations,
-    currentItemNeedsGrammarImport,
+    currentItemHasGrammarHints,
     currentItemSupportsGrammarHints,
-    importGrammarAnnotations,
-    lineHasGrammarAnnotations,
-    lineHasStoredGrammarAnnotations,
+    grammarHintsForLine,
+    lineHasGrammarHints,
+    lookupGrammarHintsForLines,
+    refreshGrammarStatus,
     renderGrammarHintDialogControls,
     renderGrammarLegendButton,
     renderGrammarLegendDialog,
-    resetGrammarImportState,
-    setGrammarImportStatus,
+    resetGrammarDictionaryState,
+    setGrammarDictionaryStatus: setGrammarStatus,
   };
 }

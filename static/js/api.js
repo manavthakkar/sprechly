@@ -79,8 +79,20 @@ export function updateLibraryLineNote(payload) {
   return fetchJson("/api/library/line-note", payload, "POST");
 }
 
-export function importLibraryAnnotations(payload) {
-  return fetchJson("/api/library/annotations/import", payload, "POST");
+export function getGrammarStatus() {
+  return fetchJson("/api/grammar/status");
+}
+
+export function downloadGrammarDictionary() {
+  return fetchJson("/api/grammar/download", {}, "POST");
+}
+
+export function reinstallGrammarDictionary() {
+  return fetchJson("/api/grammar/reinstall", {}, "POST");
+}
+
+export function lookupGrammarHints(payload) {
+  return fetchJson("/api/grammar/lookup", payload, "POST");
 }
 
 export function saveLibrarySpeechMeaning(payload) {

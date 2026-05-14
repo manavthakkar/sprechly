@@ -3,7 +3,7 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
-from sprechly.routes import library_routes, stats_routes, system_routes, vocab_routes
+from sprechly.routes import grammar_routes, library_routes, stats_routes, system_routes, vocab_routes
 
 
 _RUNTIME = None
@@ -41,6 +41,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return
         if route == "/api/voice-previews":
             self.handle_voice_previews_request()
+            return
+        if route == "/api/grammar/status":
+            self.handle_grammar_status_request()
             return
         if route == "/api/library/list":
             self.handle_library_list_request()
@@ -87,8 +90,14 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/library/speech-meaning":
             self.handle_library_speech_meaning_request()
             return
-        if self.path == "/api/library/annotations/import":
-            self.handle_library_annotation_import_request()
+        if self.path == "/api/grammar/download":
+            self.handle_grammar_download_request()
+            return
+        if self.path == "/api/grammar/reinstall":
+            self.handle_grammar_reinstall_request()
+            return
+        if self.path == "/api/grammar/lookup":
+            self.handle_grammar_lookup_request()
             return
         if self.path == "/api/library/delete":
             self.handle_library_delete_request()
@@ -157,8 +166,17 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
     def handle_library_speech_meaning_request(self):
         library_routes.handle_library_speech_meaning_request(self)
 
-    def handle_library_annotation_import_request(self):
-        library_routes.handle_library_annotation_import_request(self)
+    def handle_grammar_status_request(self):
+        grammar_routes.handle_grammar_status_request(self)
+
+    def handle_grammar_download_request(self):
+        grammar_routes.handle_grammar_download_request(self)
+
+    def handle_grammar_reinstall_request(self):
+        grammar_routes.handle_grammar_reinstall_request(self)
+
+    def handle_grammar_lookup_request(self):
+        grammar_routes.handle_grammar_lookup_request(self)
 
     def handle_library_delete_request(self):
         library_routes.handle_library_delete_request(self)

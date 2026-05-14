@@ -63,11 +63,6 @@ class FakeLibraryApp:
         self.calls.append(("coerce_bool_default", {"value": value, "default": default}))
         return bool(value)
 
-    def update_saved_item_annotations_from_import(self, **kwargs):
-        self.calls.append(("update_saved_item_annotations_from_import", kwargs))
-        self._maybe_raise("update_saved_item_annotations_from_import")
-        return {"annotations": kwargs}
-
     def clean_text(self, value):
         self.calls.append(("clean_text", {"value": value}))
         return str(value).strip()
@@ -418,7 +413,7 @@ class LibraryRoutesTests(unittest.TestCase):
             [(HTTPStatus.BAD_REQUEST, {"error": "update_saved_item_line_note failed"})],
         )
 
-    def test_speech_meaning_and_annotation_routes_forward_payloads(self):
+    def test_speech_meaning_route_forwards_payload(self):
         speech_body = {
             "slug": "eins",
             "line_id": "line-1",
@@ -454,28 +449,6 @@ class LibraryRoutesTests(unittest.TestCase):
                         "meaning_markdown": "house",
                     },
                 )
-            ],
-        )
-        self.assertEqual(handler.responses[0][0], HTTPStatus.OK)
-
-        annotation_body = {
-            "slug": "eins",
-            "annotation_text": "Grammar",
-            "speech_mode": "yes",
-        }
-        app = FakeLibraryApp()
-        handler = FakeLibraryHandler(app, annotation_body)
-
-        library_routes.handle_library_annotation_import_request(handler)
-
-        self.assertEqual(
-            app.calls,
-            [
-                ("coerce_bool_default", {"value": "yes", "default": False}),
-                (
-                    "update_saved_item_annotations_from_import",
-                    {"slug": "eins", "annotation_text": "Grammar", "speech_mode": True},
-                ),
             ],
         )
         self.assertEqual(handler.responses[0][0], HTTPStatus.OK)

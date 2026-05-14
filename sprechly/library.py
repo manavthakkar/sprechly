@@ -9,7 +9,6 @@ from sprechly.config import (
     SPEECH_FORMAT,
     SUPPORTED_VOICE_OPTIONS,
 )
-from sprechly.grammar import resolved_line_annotations
 from sprechly.text_processing import (
     clean_instructions,
     clean_multiline_text,
@@ -436,13 +435,6 @@ def normalize_saved_item_lines(
         staged_audio_path = str(line.get("staged_audio_path") or "").strip()
         if staged_audio_path:
             normalized_line["staged_audio_path"] = staged_audio_path
-        annotations = resolved_line_annotations(
-            line.get("annotations"),
-            german,
-            preserve_empty="annotations" in line,
-        )
-        if annotations is not None:
-            normalized_line["annotations"] = annotations
         note_markdown = clean_multiline_text(line.get("note_markdown"))
         if note_markdown:
             normalized_line["note_markdown"] = note_markdown

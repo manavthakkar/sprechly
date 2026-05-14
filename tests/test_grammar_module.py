@@ -4,50 +4,19 @@ from sprechly import grammar
 
 
 class GrammarModuleTests(unittest.TestCase):
-    def test_normalizes_noun_gender_highlight_directly(self):
-        sentence = "Der Hund schläft."
-        annotations = {
-            "tokens": grammar.tokenize_grammar_line(sentence),
-            "highlights": [
-                {
-                    "type": "noun_gender",
-                    "token_index": 1,
-                    "surface": "Hund",
-                    "gender": "masculine",
-                    "article": "der",
-                }
-            ],
-        }
+    def test_tokenizes_german_text_for_dictionary_lookup(self):
+        sentence = "Der Hund schläft um 12:30."
 
         self.assertEqual(
-            grammar.resolved_line_annotations(annotations, sentence),
-            {
-                "tokens": ["Der", "Hund", "schläft", "."],
-                "highlights": [
-                    {
-                        "type": "noun_gender",
-                        "token_index": 1,
-                        "surface": "Hund",
-                        "gender": "masculine",
-                        "article": "der",
-                    }
-                ],
-            },
+            grammar.tokenize_grammar_line(sentence),
+            ["Der", "Hund", "schläft", "um", "12:30", "."],
         )
 
-    def test_batch_payload_requires_every_line_once(self):
-        batch_items = grammar.annotation_batch_items(
-            [
-                {"id": 1, "german": "Der Hund schläft."},
-                {"id": 2, "german": "Die Katze spielt."},
-            ]
-        )
-
-        with self.assertRaisesRegex(RuntimeError, "every line id exactly once"):
-            grammar.normalized_annotation_payload(
-                {"annotations": [{"id": 1, "highlights": []}]},
-                batch_items,
-            )
+    def test_identifies_word_tokens_for_dictionary_lookup(self):
+        self.assertTrue(grammar.is_grammar_word_token("Schattentechnik"))
+        self.assertTrue(grammar.is_grammar_word_token("E-Mail"))
+        self.assertFalse(grammar.is_grammar_word_token("12:30"))
+        self.assertFalse(grammar.is_grammar_word_token("."))
 
 
 if __name__ == "__main__":
