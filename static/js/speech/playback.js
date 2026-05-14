@@ -649,7 +649,7 @@ export function createSpeechPlaybackController({
     }
 
     cancelSpeechScrollAnimation();
-    scrollContainerTo(container, targetScrollTop);
+    scrollContainerTo(container, targetScrollTop, behavior);
   }
 
   function resetSpeechScrollPosition() {
