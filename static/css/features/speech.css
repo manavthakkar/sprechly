@@ -228,30 +228,32 @@
 }
 
 .speech-control-actions {
-  display: grid;
-  grid-template-columns: repeat(3, auto);
-  justify-content: center;
-  align-items: center;
-  gap: 12px;
-}
-
-.speech-control-panel:not(.meaning-mode) .speech-control-actions {
   display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   width: fit-content;
+  max-width: 100%;
   margin-inline: auto;
+  margin-bottom: 0;
+  padding: 6px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--transport-bar-border);
+  background: var(--transport-bar-bg);
+  box-shadow: var(--transport-bar-shadow);
 }
 
 .speech-transport-button {
-  width: 68px !important;
-  height: 68px;
+  width: 46px !important;
+  height: 46px;
   justify-self: center;
 }
 
 .speech-audio-toggle-button {
-  width: 46px;
-  height: 46px;
-  min-width: 46px;
-  min-height: 46px;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
   aspect-ratio: 1 / 1;
   border-radius: 999px;
 }
@@ -270,17 +272,20 @@
   justify-self: center;
 }
 
+.speech-control-actions .transport-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.speech-control-actions .speech-meaning-icon-button:not(.speech-meaning-nav-button) {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+}
+
 .speech-control-panel.meaning-mode .speech-control-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin-bottom: 0;
-  padding: 6px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--transport-bar-border);
-  background: var(--transport-bar-bg);
-  box-shadow: var(--transport-bar-shadow);
+  width: fit-content;
 }
 
 .speech-meaning-control-divider {
@@ -320,6 +325,18 @@
 .speech-control-panel.meaning-mode .transport-button svg {
   width: 18px;
   height: 18px;
+}
+
+.speech-control-actions .speech-control-placeholder {
+  pointer-events: none;
+}
+
+.speech-control-actions .transport-button.speech-control-placeholder {
+  opacity: 0;
+}
+
+.speech-control-panel.meaning-mode .speech-control-placeholder {
+  display: none;
 }
 
 .speech-control-panel.meaning-mode .speech-meaning-card-action-button,
@@ -407,10 +424,10 @@
 }
 
 #endSpeechButton {
-  width: 46px;
-  height: 46px;
-  min-width: 46px;
-  min-height: 46px;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
   aspect-ratio: 1 / 1;
   color: var(--text);
   background: var(--transport-button-bg);
@@ -423,7 +440,7 @@
 
 @media (min-width: 721px) and (max-width: 1099px) {
   .speech-control-panel:not(.meaning-mode) .speech-transport-button {
-    height: 60px;
+    height: 46px;
   }
 }
 
@@ -433,6 +450,6 @@
   }
 
   .speech-control-panel:not(.meaning-mode) .speech-transport-button {
-    height: 58px;
+    height: 46px;
   }
 }
