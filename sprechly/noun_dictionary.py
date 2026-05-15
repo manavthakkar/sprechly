@@ -551,8 +551,9 @@ def lookup_form(conn, token, context_genders=None):
     genders = {row[0] for row in gender_rows}
     if context_genders:
         context_matches = genders.intersection(context_genders)
-        if context_matches:
-            genders = context_matches
+        if not context_matches:
+            return None
+        genders = context_matches
     if len(genders) != 1:
         return None
 

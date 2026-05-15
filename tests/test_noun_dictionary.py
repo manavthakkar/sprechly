@@ -161,6 +161,15 @@ class NounDictionaryTests(unittest.TestCase):
                 "nominativ plural": "Videos",
                 "dativ plural": "Videos",
             },
+            {
+                "lemma": "Warte",
+                "pos": "Substantiv",
+                "genus": "f",
+                "nominativ singular": "Warte",
+                "genitiv singular": "",
+                "nominativ plural": "Warten",
+                "dativ plural": "Warten",
+            },
         ]
         with path.open("w", encoding="utf-8", newline="") as handle:
             writer = csv.DictWriter(handle, fieldnames=fieldnames)
@@ -342,6 +351,22 @@ class NounDictionaryTests(unittest.TestCase):
         self.assertEqual(len(noun_context["highlights"]), 1)
         self.assertEqual(noun_context["highlights"][0]["surface"], "Schau")
         self.assertEqual(noun_context["highlights"][0]["gender"], "feminine")
+
+    def test_rejects_noun_lookup_when_left_context_cannot_match_gender(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            csv_path = root / "nouns.csv"
+            db_path = root / "nouns.sqlite"
+            self.write_guardrail_fixture_csv(csv_path)
+            noun_dictionary.build_sqlite_index(csv_path, db_path)
+
+            result = noun_dictionary.lookup_line_hints(
+                "Beim Warten im Bus denke ich nach.",
+                db_path,
+            )
+
+        surfaces = {highlight["surface"] for highlight in result["highlights"]}
+        self.assertNotIn("Warten", surfaces)
 
     def test_status_reports_metadata_when_installed(self):
         with tempfile.TemporaryDirectory() as tmpdir:
