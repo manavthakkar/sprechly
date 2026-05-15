@@ -54,7 +54,9 @@ const sprechlyDomRefs = queryDomRefs(document);
 
 const {
   titleInput,
+  appBrandButton,
   appBrandLogo,
+  appInfoDialog,
   appShell,
   setupTabButton,
   practiceTabButton,
@@ -372,6 +374,25 @@ let practiceLayoutFrame = null;
 let savedLibraryLayoutFrame = null;
 let practiceModeSwitchDialogResolve = null;
 let libraryPracticeSync = Promise.resolve();
+let appInfoLogoFrame = null;
+let appInfoLogoStartTime = 0;
+let appInfoLogoTargetCache = null;
+
+const APP_INFO_LOGO_INTENSITY = 1.2;
+const APP_INFO_LOGO_SPEED_SECONDS = 25;
+const APP_INFO_LOGO_BARS = [
+  [".app-brand-logo-bar-1", 0.05, 0.0],
+  [".app-brand-logo-bar-2", 0.07, 1.8],
+  [".app-brand-logo-bar-3", 0.04, 0.6],
+  [".app-brand-logo-bar-4", 0.06, 2.4],
+  [".app-brand-logo-bar-5", 0.055, 1.1],
+  [".app-brand-logo-bar-6", 0.09, 3.0],
+  [".app-brand-logo-bar-7", 0.055, 1.5],
+  [".app-brand-logo-bar-8", 0.065, 2.0],
+  [".app-brand-logo-bar-9", 0.04, 0.3],
+  [".app-brand-logo-bar-10", 0.08, 2.7],
+  [".app-brand-logo-bar-11", 0.06, 1.2],
+];
 
 function currentLines() {
   return state.currentItem?.lines || [];
@@ -481,6 +502,10 @@ function recordedTurnPreviewPlaying(lineIndex) {
 
 function supportsDialogElement(dialog) {
   return typeof HTMLDialogElement !== "undefined" && dialog instanceof HTMLDialogElement;
+}
+
+function supportsAppInfoDialogElement() {
+  return supportsDialogElement(appInfoDialog);
 }
 
 function supportsCreateChoiceDialogElement() {
@@ -1353,6 +1378,152 @@ function focusCreateChoiceDialogPrimaryAction() {
       chooseAudioTextButton.focus();
     }
   });
+}
+
+function appInfoLogoReducedMotion() {
+  return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+}
+
+function appInfoLogoClamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function appInfoLogoTargets() {
+  if (appInfoLogoTargetCache) {
+    return appInfoLogoTargetCache;
+  }
+
+  const logo = appInfoDialog?.querySelector(".app-info-dialog-logo");
+  if (!(logo instanceof Element)) {
+    return [];
+  }
+
+  appInfoLogoTargetCache = APP_INFO_LOGO_BARS
+    .map(([selector, amp, phase]) => {
+      const rect = logo.querySelector(selector);
+      if (!(rect instanceof Element)) {
+        return null;
+      }
+
+      return {
+        rect,
+        amp,
+        phase,
+      };
+    })
+    .filter(Boolean);
+
+  return appInfoLogoTargetCache;
+}
+
+function resetAppInfoLogoAnimation() {
+  for (const target of appInfoLogoTargets()) {
+    target.rect.style.transform = "";
+  }
+}
+
+function appInfoLogoSpeechLevel(t, amp, phase) {
+  const level = 1
+    + amp * APP_INFO_LOGO_INTENSITY * Math.sin(4.5 * t + phase)
+    + amp * APP_INFO_LOGO_INTENSITY * 0.40 * Math.sin(10.0 * t + phase * 1.7);
+
+  return appInfoLogoClamp(level, 0.78, 1.26);
+}
+
+function animateAppInfoLogo(timestamp) {
+  if (!state.appInfoDialog.open || appInfoLogoReducedMotion()) {
+    appInfoLogoFrame = null;
+    resetAppInfoLogoAnimation();
+    return;
+  }
+
+  if (!appInfoLogoStartTime) {
+    appInfoLogoStartTime = timestamp;
+  }
+
+  const elapsed = (timestamp - appInfoLogoStartTime) / 1000;
+  const t = (elapsed / APP_INFO_LOGO_SPEED_SECONDS) * Math.PI * 2;
+
+  for (const target of appInfoLogoTargets()) {
+    const level = appInfoLogoSpeechLevel(t, target.amp, target.phase);
+    target.rect.style.transform = `scaleY(${level.toFixed(4)})`;
+  }
+
+  appInfoLogoFrame = window.requestAnimationFrame(animateAppInfoLogo);
+}
+
+function startAppInfoLogoAnimation() {
+  if (appInfoLogoFrame !== null) {
+    window.cancelAnimationFrame(appInfoLogoFrame);
+  }
+
+  appInfoLogoStartTime = 0;
+  resetAppInfoLogoAnimation();
+
+  if (appInfoLogoReducedMotion()) {
+    appInfoLogoFrame = null;
+    return;
+  }
+
+  appInfoLogoFrame = window.requestAnimationFrame(animateAppInfoLogo);
+}
+
+function stopAppInfoLogoAnimation() {
+  if (appInfoLogoFrame !== null) {
+    window.cancelAnimationFrame(appInfoLogoFrame);
+    appInfoLogoFrame = null;
+  }
+
+  appInfoLogoStartTime = 0;
+  resetAppInfoLogoAnimation();
+}
+
+function closeAppInfoDialog({ restoreFocus = true } = {}) {
+  const returnFocusTarget = restoreFocus ? state.appInfoDialog.returnFocus : null;
+  state.appInfoDialog.open = false;
+  state.appInfoDialog.returnFocus = null;
+  stopAppInfoLogoAnimation();
+
+  if (supportsAppInfoDialogElement() && appInfoDialog.open) {
+    appInfoDialog.close();
+  }
+
+  if (!(returnFocusTarget instanceof HTMLElement)) {
+    return;
+  }
+
+  window.requestAnimationFrame(() => {
+    if (!document.contains(returnFocusTarget) || returnFocusTarget.hidden) {
+      return;
+    }
+    if ("disabled" in returnFocusTarget && returnFocusTarget.disabled) {
+      return;
+    }
+    returnFocusTarget.focus();
+  });
+}
+
+function openAppInfoDialog() {
+  state.appInfoDialog.open = true;
+  state.appInfoDialog.returnFocus = appBrandButton instanceof HTMLButtonElement
+    ? appBrandButton
+    : null;
+
+  if (!supportsAppInfoDialogElement()) {
+    window.alert(
+      "Sprechly\n\nSprechly is a shadowing app for better speaking, pronunciation, and fluency.\n\nCreate audio, follow translations, record yourself, track progress, and review vocabulary with spaced repetition.\n\nContact: manavt2000@gmail.com\nGitHub: https://github.com/manavthakkar/sprechly",
+    );
+    closeAppInfoDialog();
+    return;
+  }
+
+  if (!appInfoDialog.open) {
+    appInfoDialog.showModal();
+    startAppInfoLogoAnimation();
+    return;
+  }
+
+  startAppInfoLogoAnimation();
 }
 
 function closeCreateChoiceDialog({ restoreFocus = true } = {}) {
@@ -2706,7 +2877,7 @@ function markCurrentItemPracticed(slug, seconds, { countSession = false } = {}) 
   }
 
   libraryPracticeSync = libraryPracticeSync
-    .catch(() => {})
+    .catch(() => { })
     .then(() => syncLibraryPracticeMeta(practiceSlug, practiceSeconds, {
       countSession: shouldCountSession,
     }));
@@ -5635,6 +5806,12 @@ for (const button of themeOptionButtons) {
   });
 }
 
+if (appBrandButton instanceof HTMLButtonElement) {
+  appBrandButton.addEventListener("click", () => {
+    openAppInfoDialog();
+  });
+}
+
 if (showCreateTextButton instanceof HTMLButtonElement) {
   showCreateTextButton.addEventListener("click", () => {
     openCreateChoiceDialog();
@@ -5702,6 +5879,19 @@ practiceGrammarController.bindEvents();
 practiceNotesController.bindEvents();
 speechPlaybackController.bindEvents();
 speechRecordingController.bindEvents();
+if (supportsAppInfoDialogElement()) {
+  appInfoDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeAppInfoDialog();
+  });
+
+  appInfoDialog.addEventListener("click", (event) => {
+    if (event.target !== appInfoDialog) {
+      return;
+    }
+    closeAppInfoDialog();
+  });
+}
 if (supportsCreateChoiceDialogElement()) {
   createChoiceDialog.addEventListener("cancel", (event) => {
     event.preventDefault();

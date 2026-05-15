@@ -9,7 +9,9 @@ function queryAll(root, selector) {
 export function queryDomRefs(root = document) {
   return {
     titleInput: queryOne(root, "#titleInput"),
-    appBrandLogo: queryOne(root, ".app-brand-logo"),
+    appBrandButton: queryOne(root, "#appBrandButton"),
+    appBrandLogo: queryOne(root, "#appBrandLogo"),
+    appInfoDialog: queryOne(root, "#appInfoDialog"),
     appShell: queryOne(root, ".app-shell"),
     setupTabButton: queryOne(root, "#setupTabButton"),
     practiceTabButton: queryOne(root, "#practiceTabButton"),

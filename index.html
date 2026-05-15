@@ -1,1462 +1,1318 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="light">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Sprechly | Deutsch Sprechen</title>
-    <script>
-      (() => {
-        try {
-          const storedTheme = window.localStorage.getItem("sprechly-theme");
-          const theme = storedTheme === "dark"
-            ? "dark"
-            : "light";
-          document.documentElement.dataset.theme = theme;
-        } catch (_error) {
-          document.documentElement.dataset.theme = "light";
-        }
-      })();
-    </script>
-    <link rel="stylesheet" href="./static/css/main.css" />
-  </head>
-  <body>
-    <main class="app-shell">
-      <header class="app-header">
-        <div class="app-brand" aria-label="Sprechly">
-          <svg
-            class="app-brand-logo is-intro"
-            viewBox="0 -28 240 296"
-            aria-hidden="true"
-            focusable="false"
-          >
-            <rect class="app-brand-logo-bar app-brand-logo-bar-1" x="22.88" y="26.84" width="25.58" height="76.10" rx="12.79" />
-            <rect class="app-brand-logo-bar app-brand-logo-bar-2" x="22.88" y="189.59" width="25.58" height="44.60" rx="12.79" />
-            <rect class="app-brand-logo-bar app-brand-logo-bar-3" x="64.25" y="-0.10" width="25.58" height="131.25" rx="12.79" />
-            <rect class="app-brand-logo-bar app-brand-logo-bar-4" x="64.25" y="190.90" width="25.58" height="59.05" rx="12.79" />
-            <rect class="app-brand-logo-bar app-brand-logo-bar-5" x="106.88" y="-21.10" width="26.25" height="79.42" rx="13.12" />
-            <rect class="app-brand-logo-bar app-brand-logo-bar-6" x="106.88" y="86.53" width="26.25" height="62.33" rx="13.12" />
-            <rect class="app-brand-logo-bar app-brand-logo-bar-7" x="106.88" y="181.68" width="26.25" height="79.42" rx="13.12" />
-            <rect class="app-brand-logo-bar app-brand-logo-bar-8" x="148.88" y="-8.65" width="26.25" height="56.45" rx="13.12" />
-            <rect class="app-brand-logo-bar app-brand-logo-bar-9" x="148.20" y="104.25" width="26.25" height="133.90" rx="13.12" />
-            <rect class="app-brand-logo-bar app-brand-logo-bar-10" x="190.88" y="6.45" width="26.25" height="40.70" rx="13.12" />
-            <rect class="app-brand-logo-bar app-brand-logo-bar-11" x="190.25" y="125.90" width="25.58" height="79.42" rx="12.79" />
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sprechly | Deutsch Sprechen</title>
+  <script>
+    (() => {
+      try {
+        const storedTheme = window.localStorage.getItem("sprechly-theme");
+        const theme = storedTheme === "dark"
+          ? "dark"
+          : "light";
+        document.documentElement.dataset.theme = theme;
+      } catch (_error) {
+        document.documentElement.dataset.theme = "light";
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./static/css/main.css" />
+</head>
+
+<body>
+  <main class="app-shell">
+    <header class="app-header">
+      <h1 class="app-brand-heading">
+        <button id="appBrandButton" class="app-brand" type="button" aria-label="About Sprechly" aria-haspopup="dialog"
+          aria-controls="appInfoDialog">
+          <svg id="appBrandLogo" class="app-brand-logo is-intro" viewBox="0 -28 240 296" aria-hidden="true"
+            focusable="false">
+            <rect class="app-brand-logo-bar app-brand-logo-bar-1" x="22.88" y="26.84" width="25.58" height="76.10"
+              rx="12.79" />
+            <rect class="app-brand-logo-bar app-brand-logo-bar-2" x="22.88" y="189.59" width="25.58" height="44.60"
+              rx="12.79" />
+            <rect class="app-brand-logo-bar app-brand-logo-bar-3" x="64.25" y="-0.10" width="25.58" height="131.25"
+              rx="12.79" />
+            <rect class="app-brand-logo-bar app-brand-logo-bar-4" x="64.25" y="190.90" width="25.58" height="59.05"
+              rx="12.79" />
+            <rect class="app-brand-logo-bar app-brand-logo-bar-5" x="106.88" y="-21.10" width="26.25" height="79.42"
+              rx="13.12" />
+            <rect class="app-brand-logo-bar app-brand-logo-bar-6" x="106.88" y="86.53" width="26.25" height="62.33"
+              rx="13.12" />
+            <rect class="app-brand-logo-bar app-brand-logo-bar-7" x="106.88" y="181.68" width="26.25" height="79.42"
+              rx="13.12" />
+            <rect class="app-brand-logo-bar app-brand-logo-bar-8" x="148.88" y="-8.65" width="26.25" height="56.45"
+              rx="13.12" />
+            <rect class="app-brand-logo-bar app-brand-logo-bar-9" x="148.20" y="104.25" width="26.25" height="133.90"
+              rx="13.12" />
+            <rect class="app-brand-logo-bar app-brand-logo-bar-10" x="190.88" y="6.45" width="26.25" height="40.70"
+              rx="13.12" />
+            <rect class="app-brand-logo-bar app-brand-logo-bar-11" x="190.25" y="125.90" width="25.58" height="79.42"
+              rx="12.79" />
           </svg>
-          <h1 class="app-brand-mark">Sprechly</h1>
-        </div>
+          <span class="app-brand-mark">Sprechly</span>
+        </button>
+      </h1>
 
-        <div class="tab-list" role="tablist" aria-label="Main sections">
-          <button
-            id="setupTabButton"
-            class="tab-button active"
-            type="button"
-            role="tab"
-            aria-selected="true"
-            aria-controls="setupTabPanel"
-            tabindex="0"
-          >
-            Library
-          </button>
-          <button
-            id="practiceTabButton"
-            class="tab-button"
-            type="button"
-            role="tab"
-            aria-selected="false"
-            aria-controls="practiceTabPanel"
-            tabindex="-1"
-          >
-            Practice
-          </button>
-          <button
-            id="vocabTabButton"
-            class="tab-button"
-            type="button"
-            role="tab"
-            aria-selected="false"
-            aria-controls="vocabTabPanel"
-            tabindex="-1"
-          >
-            Vocab
-          </button>
-          <button
-            id="statsTabButton"
-            class="tab-button"
-            type="button"
-            role="tab"
-            aria-selected="false"
-            aria-controls="statsTabPanel"
-            tabindex="-1"
-          >
-            Stats
-          </button>
-        </div>
+      <div class="tab-list" role="tablist" aria-label="Main sections">
+        <button id="setupTabButton" class="tab-button active" type="button" role="tab" aria-selected="true"
+          aria-controls="setupTabPanel" tabindex="0">
+          Library
+        </button>
+        <button id="practiceTabButton" class="tab-button" type="button" role="tab" aria-selected="false"
+          aria-controls="practiceTabPanel" tabindex="-1">
+          Practice
+        </button>
+        <button id="vocabTabButton" class="tab-button" type="button" role="tab" aria-selected="false"
+          aria-controls="vocabTabPanel" tabindex="-1">
+          Vocab
+        </button>
+        <button id="statsTabButton" class="tab-button" type="button" role="tab" aria-selected="false"
+          aria-controls="statsTabPanel" tabindex="-1">
+          Stats
+        </button>
+      </div>
 
-        <div class="theme-switcher" role="group" aria-label="Color theme">
-          <button
-            class="theme-option"
-            type="button"
-            data-theme-option="dark"
-            aria-pressed="false"
-            aria-label="Dark theme"
-          >
-            <svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M20.6 14.6A8.7 8.7 0 0 1 9.4 3.4a8.9 8.9 0 1 0 11.2 11.2Z" />
-            </svg>
-          </button>
-          <button
-            class="theme-option active"
-            type="button"
-            data-theme-option="light"
-            aria-pressed="true"
-            aria-label="Light theme"
-          >
-            <svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <circle cx="12" cy="12" r="4" />
-              <path d="M12 2v2" />
-              <path d="M12 20v2" />
-              <path d="m4.9 4.9 1.4 1.4" />
-              <path d="m17.7 17.7 1.4 1.4" />
-              <path d="M2 12h2" />
-              <path d="M20 12h2" />
-              <path d="m6.3 17.7-1.4 1.4" />
-              <path d="m19.1 4.9-1.4 1.4" />
-            </svg>
-          </button>
-        </div>
-      </header>
+      <div class="theme-switcher" role="group" aria-label="Color theme">
+        <button class="theme-option" type="button" data-theme-option="dark" aria-pressed="false"
+          aria-label="Dark theme">
+          <svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M20.6 14.6A8.7 8.7 0 0 1 9.4 3.4a8.9 8.9 0 1 0 11.2 11.2Z" />
+          </svg>
+        </button>
+        <button class="theme-option active" type="button" data-theme-option="light" aria-pressed="true"
+          aria-label="Light theme">
+          <svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2" />
+            <path d="M12 20v2" />
+            <path d="m4.9 4.9 1.4 1.4" />
+            <path d="m17.7 17.7 1.4 1.4" />
+            <path d="M2 12h2" />
+            <path d="M20 12h2" />
+            <path d="m6.3 17.7-1.4 1.4" />
+            <path d="m19.1 4.9-1.4 1.4" />
+          </svg>
+        </button>
+      </div>
+    </header>
 
-      <section id="setupTabPanel" class="tab-panel" role="tabpanel" aria-labelledby="setupTabButton">
-        <section class="panel saved-panel">
-          <div class="panel-body saved-panel-body">
-            <section id="savedLibraryBrowserView" class="saved-setup-view">
-              <div class="saved-library-toolbar">
-                <label class="saved-search-field">
-                  <input
-                    id="savedSearchInput"
-                    type="text"
-                    aria-label="Search library"
-                    placeholder="Search title or tag"
-                  />
-                </label>
+    <section id="setupTabPanel" class="tab-panel" role="tabpanel" aria-labelledby="setupTabButton">
+      <section class="panel saved-panel">
+        <div class="panel-body saved-panel-body">
+          <section id="savedLibraryBrowserView" class="saved-setup-view">
+            <div class="saved-library-toolbar">
+              <label class="saved-search-field">
+                <input id="savedSearchInput" type="text" aria-label="Search library"
+                  placeholder="Search title or tag" />
+              </label>
 
-                <div class="saved-library-toolbar-controls">
-                  <div class="saved-library-menu-field saved-tag-filter-field">
-                    <select
-                      id="savedTagPicker"
-                      class="saved-library-native-select"
-                      aria-label="Filter library by tag"
-                      aria-hidden="true"
-                      tabindex="-1"
-                    >
-                      <option value="">All tags</option>
-                    </select>
-                    <button
-                      id="savedTagPickerButton"
-                      class="saved-library-menu-button"
-                      type="button"
-                      aria-label="Filter library by tag"
-                      aria-haspopup="listbox"
-                      aria-expanded="false"
-                      aria-controls="savedTagPickerMenu"
-                    >All tags</button>
-                    <div
-                      id="savedTagPickerMenu"
-                      class="saved-library-menu"
-                      role="listbox"
-                      aria-label="Filter library by tag"
-                      hidden
-                    ></div>
-                  </div>
-
-                  <div class="saved-library-menu-field">
-                    <select
-                      id="savedSortSelect"
-                      class="saved-library-native-select"
-                      aria-label="Sort library"
-                      aria-hidden="true"
-                      tabindex="-1"
-                    >
-                      <option value="favorites">Favorites first</option>
-                      <option value="recent">Recently practiced</option>
-                      <option value="title">Title A-Z</option>
-                      <option value="practiced">Most practiced</option>
-                      <option value="newest">Newest</option>
-                      <option value="shortest">Shortest</option>
-                      <option value="longest">Longest</option>
-                      <option value="conversation">Conversation</option>
-                      <option value="with-audio">Texts with audio</option>
-                      <option value="without-audio">Texts without audio</option>
-                    </select>
-                    <button
-                      id="savedSortSelectButton"
-                      class="saved-library-menu-button"
-                      type="button"
-                      aria-label="Sort library"
-                      aria-haspopup="listbox"
-                      aria-expanded="false"
-                      aria-controls="savedSortSelectMenu"
-                    >Recently practiced</button>
-                    <div
-                      id="savedSortSelectMenu"
-                      class="saved-library-menu"
-                      role="listbox"
-                      aria-label="Sort library"
-                      hidden
-                    ></div>
-                  </div>
-
-                  <div class="saved-library-toolbar-action">
-                    <button id="showCreateTextButton" type="button" aria-label="Create new library text">New</button>
-                  </div>
-                </div>
-              </div>
-
-              <div id="savedBrowserLayout" class="saved-browser-layout">
-                <div class="saved-library-column">
-                  <div id="savedLibraryList" class="saved-library-list">
-                    <p class="saved-library-empty">No texts in your library yet.</p>
-                  </div>
+              <div class="saved-library-toolbar-controls">
+                <div class="saved-library-menu-field saved-tag-filter-field">
+                  <select id="savedTagPicker" class="saved-library-native-select" aria-label="Filter library by tag"
+                    aria-hidden="true" tabindex="-1">
+                    <option value="">All tags</option>
+                  </select>
+                  <button id="savedTagPickerButton" class="saved-library-menu-button" type="button"
+                    aria-label="Filter library by tag" aria-haspopup="listbox" aria-expanded="false"
+                    aria-controls="savedTagPickerMenu">All tags</button>
+                  <div id="savedTagPickerMenu" class="saved-library-menu" role="listbox"
+                    aria-label="Filter library by tag" hidden></div>
                 </div>
 
-                <div class="saved-preview-column">
-                  <p id="savedPreviewStatus" class="preload-status saved-preview-status"></p>
-
-                  <section id="savedPreviewSection" class="saved-preview" hidden>
-                    <div class="saved-preview-block">
-                      <div class="saved-preview-header">
-                        <p class="field-label">Title</p>
-                        <div class="saved-preview-header-actions">
-                          <span id="savedPreviewSourceButtonWrap" class="saved-preview-icon-button-wrap" hidden>
-                            <button
-                              id="savedPreviewSourceButton"
-                              class="saved-preview-icon-button"
-                              type="button"
-                              aria-label="Open source"
-                              title=""
-                            >
-                              <svg viewBox="0 0 24 24" aria-hidden="true">
-                                <path
-                                  d="M10.8 13.2 13.2 10.8"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  stroke-linecap="round"
-                                  stroke-linejoin="round"
-                                  stroke-width="1.8"
-                                ></path>
-                                <path
-                                  d="M8.1 15.9 6.3 17.7a3 3 0 0 1-4.2 0 3 3 0 0 1 0-4.2l3.3-3.3a3 3 0 0 1 4.2 0"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  stroke-linecap="round"
-                                  stroke-linejoin="round"
-                                  stroke-width="1.8"
-                                ></path>
-                                <path
-                                  d="m15.9 8.1 1.8-1.8a3 3 0 0 1 4.2 0 3 3 0 0 1 0 4.2l-3.3 3.3a3 3 0 0 1-4.2 0"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  stroke-linecap="round"
-                                  stroke-linejoin="round"
-                                  stroke-width="1.8"
-                                ></path>
-                              </svg>
-                            </button>
-                          </span>
-
-                          <button
-                            id="editSavedButton"
-                            class="saved-preview-icon-button"
-                            type="button"
-                            aria-label="Edit details"
-                            title="Edit details"
-                          >
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                              <path
-                                d="M4.5 19.5 8.7 18.6 18.9 8.4a1.5 1.5 0 0 0 0-2.1l-1.2-1.2a1.5 1.5 0 0 0-2.1 0L5.4 15.3 4.5 19.5Z"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                stroke-width="1.8"
-                              ></path>
-                              <path
-                                d="M13.8 6.9 17.1 10.2"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                stroke-width="1.8"
-                              ></path>
-                            </svg>
-                          </button>
-
-                          <button
-                            id="deleteSavedButton"
-                            class="saved-preview-icon-button saved-preview-icon-button-danger"
-                            type="button"
-                            aria-label="Delete text"
-                            title="Delete text"
-                            hidden
-                          >
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                              <path
-                                d="M4.5 7.5h15"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                stroke-width="1.8"
-                              ></path>
-                              <path
-                                d="M9.3 3.9h5.4"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                stroke-width="1.8"
-                              ></path>
-                              <path
-                                d="M7.2 7.5v10.2A1.8 1.8 0 0 0 9 19.5h6a1.8 1.8 0 0 0 1.8-1.8V7.5"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                stroke-width="1.8"
-                              ></path>
-                              <path
-                                d="M10.2 10.8v4.8"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                stroke-width="1.8"
-                              ></path>
-                              <path
-                                d="M13.8 10.8v4.8"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                stroke-width="1.8"
-                              ></path>
-                            </svg>
-                          </button>
-                        </div>
-                      </div>
-                      <p id="savedPreviewTitle" class="saved-preview-title"></p>
-                    </div>
-
-                    <div class="saved-preview-block saved-preview-text-block">
-                      <p class="field-label">German Text</p>
-                      <div id="savedPreviewText" class="saved-preview-text"></div>
-                    </div>
-
-                    <div id="savedPreviewActions" class="controls saved-actions">
-                      <button
-                        id="loadSavedButton"
-                        class="transport-button transport-button-primary saved-preview-play-button"
-                        type="button"
-                        aria-label="Open in practice"
-                        title="Open in practice"
-                        disabled
-                      >
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                          <path d="M8.5 6.3v11.4c0 0.66 0.73 1.08 1.31 0.74l8.28-5.7a0.86 0.86 0 0 0 0-1.42L9.81 5.56A0.86 0.86 0 0 0 8.5 6.3z" fill="currentColor"></path>
-                        </svg>
-                      </button>
-                      <button
-                        id="openSavedSpeechButton"
-                        class="transport-button saved-preview-speech-button"
-                        type="button"
-                        aria-label="Open in speech mode"
-                        title="Open in speech mode"
-                        disabled
-                      >
-                        Speech
-                      </button>
-                    </div>
-                  </section>
-
-                  <section id="savedPreviewEditSection" class="saved-preview saved-preview-edit" hidden>
-                    <div class="saved-preview-edit-header">
-                      <div class="saved-preview-edit-intro">
-                        <p class="field-label">Edit Details</p>
-                      </div>
-
-                      <button id="backSavedPreviewButton" type="button">Back to Preview</button>
-                    </div>
-
-                    <div class="saved-preview-block">
-                      <label for="savedPreviewTitleInput">
-                        <span class="field-label">Title</span>
-                      </label>
-                      <input
-                        id="savedPreviewTitleInput"
-                        type="text"
-                        placeholder="Saved text title"
-                      />
-                    </div>
-
-                    <div class="saved-preview-block">
-                      <label for="savedPreviewSourceInput">
-                        <span class="field-label">Source</span>
-                      </label>
-                      <input
-                        id="savedPreviewSourceInput"
-                        type="text"
-                        placeholder="https://example.com or book / lesson name"
-                      />
-                    </div>
-
-                    <div class="saved-preview-block">
-                      <p class="field-label">Tags</p>
-                      <div class="chip-editor">
-                        <div id="savedPreviewTagsList" class="chip-list" aria-live="polite"></div>
-                        <div class="chip-input-grid">
-                          <div class="chip-input-row">
-                            <select id="savedPreviewTagSuggestionSelect">
-                              <option value="">Add existing tag</option>
-                            </select>
-                            <button id="savedPreviewAddSuggestedTagButton" type="button">Add existing</button>
-                          </div>
-                          <div class="chip-input-row">
-                            <input id="savedPreviewTagsInput" type="text" placeholder="Create a new tag" />
-                            <button id="savedPreviewAddTagButton" type="button">Add new</button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="controls saved-actions saved-edit-actions">
-                      <button id="saveSavedPreviewButton" class="primary" type="button">Save</button>
-                    </div>
-                  </section>
-
-                </div>
-              </div>
-            </section>
-
-            <section id="savedLibraryCreateView" class="saved-setup-view saved-create-view" hidden>
-              <div class="saved-create-header">
-                <div class="saved-create-intro">
-                  <p class="field-label">New Text</p>
-                  <p>Create a practice text and add it to your library.</p>
+                <div class="saved-library-menu-field">
+                  <select id="savedSortSelect" class="saved-library-native-select" aria-label="Sort library"
+                    aria-hidden="true" tabindex="-1">
+                    <option value="favorites">Favorites first</option>
+                    <option value="recent">Recently practiced</option>
+                    <option value="title">Title A-Z</option>
+                    <option value="practiced">Most practiced</option>
+                    <option value="newest">Newest</option>
+                    <option value="shortest">Shortest</option>
+                    <option value="longest">Longest</option>
+                    <option value="conversation">Conversation</option>
+                    <option value="with-audio">Texts with audio</option>
+                    <option value="without-audio">Texts without audio</option>
+                  </select>
+                  <button id="savedSortSelectButton" class="saved-library-menu-button" type="button"
+                    aria-label="Sort library" aria-haspopup="listbox" aria-expanded="false"
+                    aria-controls="savedSortSelectMenu">Recently practiced</button>
+                  <div id="savedSortSelectMenu" class="saved-library-menu" role="listbox" aria-label="Sort library"
+                    hidden></div>
                 </div>
 
-                <button id="showLibraryButton" type="button">Back to Library</button>
-              </div>
-
-              <div id="savedCreateLayout" class="saved-create-layout">
-                <div class="input-grid saved-create-grid">
-                  <label>
-                    <span class="field-label">Title <span class="required-indicator" aria-hidden="true">*</span></span>
-                    <input id="titleInput" type="text" placeholder="Morning routine in Berlin" />
-                  </label>
-
-                  <label>
-                    <span class="field-label">Voice</span>
-                    <select id="voiceSelect">
-                      <option value="alloy" selected>Alloy</option>
-                      <option value="ash">Ash</option>
-                      <option value="ballad">Ballad</option>
-                      <option value="coral">Coral</option>
-                      <option value="echo">Echo</option>
-                      <option value="fable">Fable</option>
-                      <option value="nova">Nova</option>
-                      <option value="onyx">Onyx</option>
-                      <option value="sage">Sage</option>
-                      <option value="shimmer">Shimmer</option>
-                      <option value="verse">Verse</option>
-                      <option value="marin">Marin</option>
-                      <option value="cedar">Cedar</option>
-                    </select>
-                  </label>
-
-                  <section class="full-width saved-create-conversation-panel" aria-labelledby="conversationLabel">
-                    <div class="saved-create-conversation-header">
-                      <span id="conversationLabel" class="field-label">Conversation</span>
-                    </div>
-
-                    <label class="saved-create-conversation-choice" for="conversationToggle">
-                      <input id="conversationToggle" type="checkbox" />
-                      <span class="saved-create-conversation-copy">
-                        <strong>Use two alternating voices</strong>
-                        <span>Turn on dialogue mode for texts with two speakers.</span>
-                      </span>
-                    </label>
-
-                    <div id="conversationDetails" class="saved-create-conversation-details" hidden>
-                      <p id="conversationHelpText" class="saved-create-conversation-help">
-                        Use speaker-prefixed turns like <code>Anna: Guten Morgen</code> or speaker headers like <code>Anna:</code>. Conversation mode expects exactly two speakers.
-                      </p>
-
-                      <label id="secondaryVoiceField" class="saved-create-conversation-voice">
-                        <span class="field-label">Second Voice</span>
-                        <select id="secondaryVoiceSelect">
-                          <option value="alloy">Alloy</option>
-                          <option value="ash" selected>Ash</option>
-                          <option value="ballad">Ballad</option>
-                          <option value="coral">Coral</option>
-                          <option value="echo">Echo</option>
-                          <option value="fable">Fable</option>
-                          <option value="nova">Nova</option>
-                          <option value="onyx">Onyx</option>
-                          <option value="sage">Sage</option>
-                          <option value="shimmer">Shimmer</option>
-                          <option value="verse">Verse</option>
-                          <option value="marin">Marin</option>
-                          <option value="cedar">Cedar</option>
-                        </select>
-                      </label>
-                    </div>
-                  </section>
-
-                  <label class="full-width">
-                    <span class="field-label">Tags</span>
-                    <div class="chip-editor">
-                      <div id="tagsList" class="chip-list" aria-live="polite"></div>
-                      <div class="chip-input-grid">
-                        <div class="chip-input-row">
-                          <select id="tagSuggestionSelect">
-                            <option value="">Add existing tag</option>
-                          </select>
-                          <button id="addSuggestedTagButton" type="button">Add existing</button>
-                        </div>
-                        <div class="chip-input-row">
-                          <input id="tagsInput" type="text" placeholder="Create a new tag" />
-                          <button id="addTagButton" type="button">Add new</button>
-                        </div>
-                      </div>
-                    </div>
-                  </label>
-
-                  <label class="full-width">
-                    <span class="field-label">Source</span>
-                    <input
-                      id="sourceInput"
-                      type="text"
-                      placeholder="https://example.com or book / lesson name"
-                    />
-                  </label>
-
-                  <label class="full-width">
-                    <span class="field-label">Prompt</span>
-                    <textarea
-                      id="promptInput"
-                      class="prompt-input"
-                    >Speak in clear, standard German with natural pronunciation. Use a slightly slower pace than normal conversation. Articulate each word distinctly so learners can repeat the sentence while shadowing. Maintain natural rhythm and intonation.</textarea>
-                  </label>
-                </div>
-
-                <label class="saved-create-text-field">
-                  <span class="field-label">German Text <span class="required-indicator" aria-hidden="true">*</span></span>
-                  <textarea
-                    id="textInput"
-                    placeholder="Paste German text here. When you generate it, Sprechly will translate the text and create the audio for practice."
-                  ></textarea>
-                </label>
-
-                <section id="createPreviewPanel" class="create-preview" aria-labelledby="createPreviewLabel">
-                  <div class="create-preview-header">
-                    <div class="create-preview-intro">
-                      <p id="createPreviewLabel" class="field-label">Line Preview</p>
-                      <p id="createPreviewSummary" class="create-preview-summary">
-                        Paste German text to preview the line breaks before generating audio and translations.
-                      </p>
-                    </div>
-
-                    <button
-                      id="createPreviewUndoButton"
-                      class="create-preview-undo-button"
-                      type="button"
-                      aria-label="Undo last merge"
-                      title="Undo last merge"
-                    >
-                      Undo
-                    </button>
-                  </div>
-
-                  <p id="createPreviewStatus" class="preload-status create-preview-status" aria-live="polite"></p>
-                  <ol id="createPreviewList" class="create-preview-list"></ol>
-                </section>
-
-                <div class="controls input-actions">
-                  <button id="previewLinesButton" type="button">Preview lines</button>
-                  <button id="saveTextButton" class="primary" type="button">Generate</button>
-                </div>
-
-                <p id="sourceStatus" class="preload-status"></p>
-              </div>
-            </section>
-
-            <section id="savedLibrarySpeechView" class="saved-setup-view saved-create-view" hidden>
-              <div class="saved-create-header">
-                <div class="saved-create-intro">
-                  <p class="field-label">Speech Mode</p>
-                  <p>Save your own German script to the library and start a no-audio reading session.</p>
-                </div>
-
-                <button id="showLibraryFromSpeechButton" type="button">Back to Library</button>
-              </div>
-
-              <div id="savedSpeechLayout" class="saved-speech-layout">
-                <div class="input-grid saved-create-grid">
-                  <label>
-                    <span class="field-label">Title <span class="required-indicator" aria-hidden="true">*</span></span>
-                    <input id="speechTitleInput" type="text" placeholder="Speech drill text" />
-                  </label>
-
-                  <label>
-                    <span class="field-label">Source</span>
-                    <input id="speechSourceInput" type="text" placeholder="https://example.com or book / lesson name" />
-                  </label>
-
-                  <section class="full-width saved-create-conversation-panel" aria-labelledby="speechConversationLabel">
-                    <div class="saved-create-conversation-header">
-                      <span id="speechConversationLabel" class="field-label">Conversation</span>
-                    </div>
-
-                    <label class="saved-create-conversation-choice" for="speechConversationToggle">
-                      <input id="speechConversationToggle" type="checkbox" />
-                      <span class="saved-create-conversation-copy">
-                        <strong>Render as a two-person conversation</strong>
-                        <span>Turn on dialogue mode for speech scripts with two speakers.</span>
-                      </span>
-                    </label>
-
-                    <div id="speechConversationDetails" class="saved-create-conversation-details" hidden>
-                      <p id="speechConversationHelpText" class="saved-create-conversation-help">
-                        Use speaker-prefixed turns like <code>Anna: Guten Morgen</code> or speaker headers like <code>Anna:</code>. Conversation mode expects exactly two speakers.
-                      </p>
-                    </div>
-                  </section>
-                </div>
-
-                <div class="saved-create-block">
-                  <p class="field-label">Tags</p>
-                  <div class="chip-editor">
-                    <div id="speechTagsList" class="chip-list" aria-live="polite"></div>
-                    <div class="chip-input-grid">
-                      <div class="chip-input-row">
-                        <select id="speechTagSuggestionSelect">
-                          <option value="">Add existing tag</option>
-                        </select>
-                        <button id="speechAddSuggestedTagButton" type="button">Add existing</button>
-                      </div>
-                      <div class="chip-input-row">
-                        <input id="speechTagsInput" type="text" placeholder="Create a new tag" />
-                        <button id="speechAddTagButton" type="button">Add new</button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <label class="saved-create-text-field" for="speechTextInput">
-                  <span class="field-label">German Script</span>
-                  <textarea
-                    id="speechTextInput"
-                    class="speech-script-textarea"
-                    placeholder="Paste the German script you want to read aloud."
-                    spellcheck="false"
-                  ></textarea>
-                </label>
-
-                <div class="controls input-actions">
-                  <button id="startSpeechButton" class="primary" type="button">Save and Start Speech</button>
-                </div>
-
-                <p id="speechStatus" class="preload-status" aria-live="polite"></p>
-              </div>
-            </section>
-          </div>
-        </section>
-      </section>
-
-      <section
-        id="practiceTabPanel"
-        class="tab-panel practice-tab-panel"
-        role="tabpanel"
-        aria-labelledby="practiceTabButton"
-        hidden
-      >
-        <section class="panel practice-panel">
-          <div class="practice-layout">
-            <div class="practice-reading-column">
-              <div class="status-row practice-status-row">
-                <p id="practiceTitle" class="session-title">Idle</p>
-                <div class="status-meta">
-                  <span id="recordingIndicator" class="recording-indicator" aria-label="Recording in progress" title="Recording in progress">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="9" y="4.5" width="6" height="10" rx="3" fill="currentColor"></rect>
-                      <path d="M6.5 10.5a5.5 5.5 0 0 0 11 0" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
-                      <path d="M12 16.5v3.5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
-                      <path d="M9 20h6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
-                    </svg>
-                  </span>
-                  <button id="grammarLegendButton" class="toggle-card-info-button" type="button" hidden aria-label="Grammar dictionary settings" title="Grammar dictionary settings">i</button>
-                  <span id="progressPill" class="pill">0 / 0</span>
-                  <button
-                    id="speechFullscreenButton"
-                    class="speech-fullscreen-button"
-                    type="button"
-                    data-mode="expand"
-                    aria-label="Expand speech text"
-                    aria-pressed="false"
-                    title="Expand speech text"
-                    hidden
-                  >
-                    <svg class="speech-fullscreen-icon speech-fullscreen-icon-expand" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M5 19 19 5M13 5h6v6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"></path>
-                    </svg>
-                    <svg class="speech-fullscreen-icon speech-fullscreen-icon-collapse" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M19 5 5 19M5 13v6h6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"></path>
-                    </svg>
-                  </button>
-                </div>
-              </div>
-
-              <div id="sentenceCard" class="sentence-card muted">
-                Select a text from the library or create a new one
-              </div>
-              <div id="translationCard" class="translation-card muted">
-                English translation will appear here
-              </div>
-              <div id="turnProgress" class="turn-progress" aria-hidden="true">
-                <div id="turnProgressFill" class="turn-progress-fill"></div>
-              </div>
-
-              <div class="transcript-panel">
-                <div class="status-row transcript-header">
-                  <p id="contextPanelLabel" class="field-label">Context</p>
-                  <div id="contextHeaderActions" class="context-header-actions" hidden></div>
-                </div>
-                <div id="transcriptList" class="transcript-list">
-                  <p class="transcript-empty">Text script will appear here</p>
+                <div class="saved-library-toolbar-action">
+                  <button id="showCreateTextButton" type="button" aria-label="Create new library text">New</button>
                 </div>
               </div>
             </div>
 
-            <div class="practice-controls-column">
-              <section class="control-panel">
-                <div class="control-panel-header">
-                  <p id="practiceSidebarLabel" class="field-label">Control Panel</p>
-                  <div class="control-panel-header-actions">
-                    <button id="openNotesButton" type="button">Notes</button>
-                    <button id="switchPracticeModeButton" type="button" hidden>Speech</button>
-                    <div id="notesModeToggle" class="notes-mode-toggle" role="tablist" aria-label="Notes view" hidden>
-                      <button id="notesEditModeButton" type="button" role="tab" aria-selected="true">Edit</button>
-                      <button id="notesPreviewModeButton" type="button" role="tab" aria-selected="false">Preview</button>
+            <div id="savedBrowserLayout" class="saved-browser-layout">
+              <div class="saved-library-column">
+                <div id="savedLibraryList" class="saved-library-list">
+                  <p class="saved-library-empty">No texts in your library yet.</p>
+                </div>
+              </div>
+
+              <div class="saved-preview-column">
+                <p id="savedPreviewStatus" class="preload-status saved-preview-status"></p>
+
+                <section id="savedPreviewSection" class="saved-preview" hidden>
+                  <div class="saved-preview-block">
+                    <div class="saved-preview-header">
+                      <p class="field-label">Title</p>
+                      <div class="saved-preview-header-actions">
+                        <span id="savedPreviewSourceButtonWrap" class="saved-preview-icon-button-wrap" hidden>
+                          <button id="savedPreviewSourceButton" class="saved-preview-icon-button" type="button"
+                            aria-label="Open source" title="">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M10.8 13.2 13.2 10.8" fill="none" stroke="currentColor" stroke-linecap="round"
+                                stroke-linejoin="round" stroke-width="1.8"></path>
+                              <path d="M8.1 15.9 6.3 17.7a3 3 0 0 1-4.2 0 3 3 0 0 1 0-4.2l3.3-3.3a3 3 0 0 1 4.2 0"
+                                fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                                stroke-width="1.8"></path>
+                              <path d="m15.9 8.1 1.8-1.8a3 3 0 0 1 4.2 0 3 3 0 0 1 0 4.2l-3.3 3.3a3 3 0 0 1-4.2 0"
+                                fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                                stroke-width="1.8"></path>
+                            </svg>
+                          </button>
+                        </span>
+
+                        <button id="editSavedButton" class="saved-preview-icon-button" type="button"
+                          aria-label="Edit details" title="Edit details">
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              d="M4.5 19.5 8.7 18.6 18.9 8.4a1.5 1.5 0 0 0 0-2.1l-1.2-1.2a1.5 1.5 0 0 0-2.1 0L5.4 15.3 4.5 19.5Z"
+                              fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                              stroke-width="1.8"></path>
+                            <path d="M13.8 6.9 17.1 10.2" fill="none" stroke="currentColor" stroke-linecap="round"
+                              stroke-linejoin="round" stroke-width="1.8"></path>
+                          </svg>
+                        </button>
+
+                        <button id="deleteSavedButton"
+                          class="saved-preview-icon-button saved-preview-icon-button-danger" type="button"
+                          aria-label="Delete text" title="Delete text" hidden>
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M4.5 7.5h15" fill="none" stroke="currentColor" stroke-linecap="round"
+                              stroke-linejoin="round" stroke-width="1.8"></path>
+                            <path d="M9.3 3.9h5.4" fill="none" stroke="currentColor" stroke-linecap="round"
+                              stroke-linejoin="round" stroke-width="1.8"></path>
+                            <path d="M7.2 7.5v10.2A1.8 1.8 0 0 0 9 19.5h6a1.8 1.8 0 0 0 1.8-1.8V7.5" fill="none"
+                              stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">
+                            </path>
+                            <path d="M10.2 10.8v4.8" fill="none" stroke="currentColor" stroke-linecap="round"
+                              stroke-linejoin="round" stroke-width="1.8"></path>
+                            <path d="M13.8 10.8v4.8" fill="none" stroke="currentColor" stroke-linecap="round"
+                              stroke-linejoin="round" stroke-width="1.8"></path>
+                          </svg>
+                        </button>
+                      </div>
                     </div>
-                    <button id="backToControlsButton" type="button" hidden>Back to Control Panel</button>
+                    <p id="savedPreviewTitle" class="saved-preview-title"></p>
+                  </div>
+
+                  <div class="saved-preview-block saved-preview-text-block">
+                    <p class="field-label">German Text</p>
+                    <div id="savedPreviewText" class="saved-preview-text"></div>
+                  </div>
+
+                  <div id="savedPreviewActions" class="controls saved-actions">
+                    <button id="loadSavedButton"
+                      class="transport-button transport-button-primary saved-preview-play-button" type="button"
+                      aria-label="Open in practice" title="Open in practice" disabled>
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          d="M8.5 6.3v11.4c0 0.66 0.73 1.08 1.31 0.74l8.28-5.7a0.86 0.86 0 0 0 0-1.42L9.81 5.56A0.86 0.86 0 0 0 8.5 6.3z"
+                          fill="currentColor"></path>
+                      </svg>
+                    </button>
+                    <button id="openSavedSpeechButton" class="transport-button saved-preview-speech-button"
+                      type="button" aria-label="Open in speech mode" title="Open in speech mode" disabled>
+                      Speech
+                    </button>
+                  </div>
+                </section>
+
+                <section id="savedPreviewEditSection" class="saved-preview saved-preview-edit" hidden>
+                  <div class="saved-preview-edit-header">
+                    <div class="saved-preview-edit-intro">
+                      <p class="field-label">Edit Details</p>
+                    </div>
+
+                    <button id="backSavedPreviewButton" type="button">Back to Preview</button>
+                  </div>
+
+                  <div class="saved-preview-block">
+                    <label for="savedPreviewTitleInput">
+                      <span class="field-label">Title</span>
+                    </label>
+                    <input id="savedPreviewTitleInput" type="text" placeholder="Saved text title" />
+                  </div>
+
+                  <div class="saved-preview-block">
+                    <label for="savedPreviewSourceInput">
+                      <span class="field-label">Source</span>
+                    </label>
+                    <input id="savedPreviewSourceInput" type="text"
+                      placeholder="https://example.com or book / lesson name" />
+                  </div>
+
+                  <div class="saved-preview-block">
+                    <p class="field-label">Tags</p>
+                    <div class="chip-editor">
+                      <div id="savedPreviewTagsList" class="chip-list" aria-live="polite"></div>
+                      <div class="chip-input-grid">
+                        <div class="chip-input-row">
+                          <select id="savedPreviewTagSuggestionSelect">
+                            <option value="">Add existing tag</option>
+                          </select>
+                          <button id="savedPreviewAddSuggestedTagButton" type="button">Add existing</button>
+                        </div>
+                        <div class="chip-input-row">
+                          <input id="savedPreviewTagsInput" type="text" placeholder="Create a new tag" />
+                          <button id="savedPreviewAddTagButton" type="button">Add new</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="controls saved-actions saved-edit-actions">
+                    <button id="saveSavedPreviewButton" class="primary" type="button">Save</button>
+                  </div>
+                </section>
+
+              </div>
+            </div>
+          </section>
+
+          <section id="savedLibraryCreateView" class="saved-setup-view saved-create-view" hidden>
+            <div class="saved-create-header">
+              <div class="saved-create-intro">
+                <p class="field-label">New Text</p>
+                <p>Create a practice text and add it to your library.</p>
+              </div>
+
+              <button id="showLibraryButton" type="button">Back to Library</button>
+            </div>
+
+            <div id="savedCreateLayout" class="saved-create-layout">
+              <div class="input-grid saved-create-grid">
+                <label>
+                  <span class="field-label">Title <span class="required-indicator" aria-hidden="true">*</span></span>
+                  <input id="titleInput" type="text" placeholder="Morning routine in Berlin" />
+                </label>
+
+                <label>
+                  <span class="field-label">Voice</span>
+                  <select id="voiceSelect">
+                    <option value="alloy" selected>Alloy</option>
+                    <option value="ash">Ash</option>
+                    <option value="ballad">Ballad</option>
+                    <option value="coral">Coral</option>
+                    <option value="echo">Echo</option>
+                    <option value="fable">Fable</option>
+                    <option value="nova">Nova</option>
+                    <option value="onyx">Onyx</option>
+                    <option value="sage">Sage</option>
+                    <option value="shimmer">Shimmer</option>
+                    <option value="verse">Verse</option>
+                    <option value="marin">Marin</option>
+                    <option value="cedar">Cedar</option>
+                  </select>
+                </label>
+
+                <section class="full-width saved-create-conversation-panel" aria-labelledby="conversationLabel">
+                  <div class="saved-create-conversation-header">
+                    <span id="conversationLabel" class="field-label">Conversation</span>
+                  </div>
+
+                  <label class="saved-create-conversation-choice" for="conversationToggle">
+                    <input id="conversationToggle" type="checkbox" />
+                    <span class="saved-create-conversation-copy">
+                      <strong>Use two alternating voices</strong>
+                      <span>Turn on dialogue mode for texts with two speakers.</span>
+                    </span>
+                  </label>
+
+                  <div id="conversationDetails" class="saved-create-conversation-details" hidden>
+                    <p id="conversationHelpText" class="saved-create-conversation-help">
+                      Use speaker-prefixed turns like <code>Anna: Guten Morgen</code> or speaker headers like
+                      <code>Anna:</code>. Conversation mode expects exactly two speakers.
+                    </p>
+
+                    <label id="secondaryVoiceField" class="saved-create-conversation-voice">
+                      <span class="field-label">Second Voice</span>
+                      <select id="secondaryVoiceSelect">
+                        <option value="alloy">Alloy</option>
+                        <option value="ash" selected>Ash</option>
+                        <option value="ballad">Ballad</option>
+                        <option value="coral">Coral</option>
+                        <option value="echo">Echo</option>
+                        <option value="fable">Fable</option>
+                        <option value="nova">Nova</option>
+                        <option value="onyx">Onyx</option>
+                        <option value="sage">Sage</option>
+                        <option value="shimmer">Shimmer</option>
+                        <option value="verse">Verse</option>
+                        <option value="marin">Marin</option>
+                        <option value="cedar">Cedar</option>
+                      </select>
+                    </label>
+                  </div>
+                </section>
+
+                <label class="full-width">
+                  <span class="field-label">Tags</span>
+                  <div class="chip-editor">
+                    <div id="tagsList" class="chip-list" aria-live="polite"></div>
+                    <div class="chip-input-grid">
+                      <div class="chip-input-row">
+                        <select id="tagSuggestionSelect">
+                          <option value="">Add existing tag</option>
+                        </select>
+                        <button id="addSuggestedTagButton" type="button">Add existing</button>
+                      </div>
+                      <div class="chip-input-row">
+                        <input id="tagsInput" type="text" placeholder="Create a new tag" />
+                        <button id="addTagButton" type="button">Add new</button>
+                      </div>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="full-width">
+                  <span class="field-label">Source</span>
+                  <input id="sourceInput" type="text" placeholder="https://example.com or book / lesson name" />
+                </label>
+
+                <label class="full-width">
+                  <span class="field-label">Prompt</span>
+                  <textarea id="promptInput"
+                    class="prompt-input">Speak in clear, standard German with natural pronunciation. Use a slightly slower pace than normal conversation. Articulate each word distinctly so learners can repeat the sentence while shadowing. Maintain natural rhythm and intonation.</textarea>
+                </label>
+              </div>
+
+              <label class="saved-create-text-field">
+                <span class="field-label">German Text <span class="required-indicator"
+                    aria-hidden="true">*</span></span>
+                <textarea id="textInput"
+                  placeholder="Paste German text here. When you generate it, Sprechly will translate the text and create the audio for practice."></textarea>
+              </label>
+
+              <section id="createPreviewPanel" class="create-preview" aria-labelledby="createPreviewLabel">
+                <div class="create-preview-header">
+                  <div class="create-preview-intro">
+                    <p id="createPreviewLabel" class="field-label">Line Preview</p>
+                    <p id="createPreviewSummary" class="create-preview-summary">
+                      Paste German text to preview the line breaks before generating audio and translations.
+                    </p>
+                  </div>
+
+                  <button id="createPreviewUndoButton" class="create-preview-undo-button" type="button"
+                    aria-label="Undo last merge" title="Undo last merge">
+                    Undo
+                  </button>
+                </div>
+
+                <p id="createPreviewStatus" class="preload-status create-preview-status" aria-live="polite"></p>
+                <ol id="createPreviewList" class="create-preview-list"></ol>
+              </section>
+
+              <div class="controls input-actions">
+                <button id="previewLinesButton" type="button">Preview lines</button>
+                <button id="saveTextButton" class="primary" type="button">Generate</button>
+              </div>
+
+              <p id="sourceStatus" class="preload-status"></p>
+            </div>
+          </section>
+
+          <section id="savedLibrarySpeechView" class="saved-setup-view saved-create-view" hidden>
+            <div class="saved-create-header">
+              <div class="saved-create-intro">
+                <p class="field-label">Speech Mode</p>
+                <p>Save your own German script to the library and start a no-audio reading session.</p>
+              </div>
+
+              <button id="showLibraryFromSpeechButton" type="button">Back to Library</button>
+            </div>
+
+            <div id="savedSpeechLayout" class="saved-speech-layout">
+              <div class="input-grid saved-create-grid">
+                <label>
+                  <span class="field-label">Title <span class="required-indicator" aria-hidden="true">*</span></span>
+                  <input id="speechTitleInput" type="text" placeholder="Speech drill text" />
+                </label>
+
+                <label>
+                  <span class="field-label">Source</span>
+                  <input id="speechSourceInput" type="text" placeholder="https://example.com or book / lesson name" />
+                </label>
+
+                <section class="full-width saved-create-conversation-panel" aria-labelledby="speechConversationLabel">
+                  <div class="saved-create-conversation-header">
+                    <span id="speechConversationLabel" class="field-label">Conversation</span>
+                  </div>
+
+                  <label class="saved-create-conversation-choice" for="speechConversationToggle">
+                    <input id="speechConversationToggle" type="checkbox" />
+                    <span class="saved-create-conversation-copy">
+                      <strong>Render as a two-person conversation</strong>
+                      <span>Turn on dialogue mode for speech scripts with two speakers.</span>
+                    </span>
+                  </label>
+
+                  <div id="speechConversationDetails" class="saved-create-conversation-details" hidden>
+                    <p id="speechConversationHelpText" class="saved-create-conversation-help">
+                      Use speaker-prefixed turns like <code>Anna: Guten Morgen</code> or speaker headers like
+                      <code>Anna:</code>. Conversation mode expects exactly two speakers.
+                    </p>
+                  </div>
+                </section>
+              </div>
+
+              <div class="saved-create-block">
+                <p class="field-label">Tags</p>
+                <div class="chip-editor">
+                  <div id="speechTagsList" class="chip-list" aria-live="polite"></div>
+                  <div class="chip-input-grid">
+                    <div class="chip-input-row">
+                      <select id="speechTagSuggestionSelect">
+                        <option value="">Add existing tag</option>
+                      </select>
+                      <button id="speechAddSuggestedTagButton" type="button">Add existing</button>
+                    </div>
+                    <div class="chip-input-row">
+                      <input id="speechTagsInput" type="text" placeholder="Create a new tag" />
+                      <button id="speechAddTagButton" type="button">Add new</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <label class="saved-create-text-field" for="speechTextInput">
+                <span class="field-label">German Script</span>
+                <textarea id="speechTextInput" class="speech-script-textarea"
+                  placeholder="Paste the German script you want to read aloud." spellcheck="false"></textarea>
+              </label>
+
+              <div class="controls input-actions">
+                <button id="startSpeechButton" class="primary" type="button">Save and Start Speech</button>
+              </div>
+
+              <p id="speechStatus" class="preload-status" aria-live="polite"></p>
+            </div>
+          </section>
+        </div>
+      </section>
+    </section>
+
+    <section id="practiceTabPanel" class="tab-panel practice-tab-panel" role="tabpanel"
+      aria-labelledby="practiceTabButton" hidden>
+      <section class="panel practice-panel">
+        <div class="practice-layout">
+          <div class="practice-reading-column">
+            <div class="status-row practice-status-row">
+              <p id="practiceTitle" class="session-title">Idle</p>
+              <div class="status-meta">
+                <span id="recordingIndicator" class="recording-indicator" aria-label="Recording in progress"
+                  title="Recording in progress">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="9" y="4.5" width="6" height="10" rx="3" fill="currentColor"></rect>
+                    <path d="M6.5 10.5a5.5 5.5 0 0 0 11 0" fill="none" stroke="currentColor" stroke-linecap="round"
+                      stroke-width="1.8"></path>
+                    <path d="M12 16.5v3.5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8">
+                    </path>
+                    <path d="M9 20h6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8">
+                    </path>
+                  </svg>
+                </span>
+                <button id="grammarLegendButton" class="toggle-card-info-button" type="button" hidden
+                  aria-label="Grammar dictionary settings" title="Grammar dictionary settings">i</button>
+                <span id="progressPill" class="pill">0 / 0</span>
+                <button id="speechFullscreenButton" class="speech-fullscreen-button" type="button" data-mode="expand"
+                  aria-label="Expand speech text" aria-pressed="false" title="Expand speech text" hidden>
+                  <svg class="speech-fullscreen-icon speech-fullscreen-icon-expand" viewBox="0 0 24 24"
+                    aria-hidden="true">
+                    <path d="M5 19 19 5M13 5h6v6" fill="none" stroke="currentColor" stroke-linecap="round"
+                      stroke-linejoin="round" stroke-width="2.2"></path>
+                  </svg>
+                  <svg class="speech-fullscreen-icon speech-fullscreen-icon-collapse" viewBox="0 0 24 24"
+                    aria-hidden="true">
+                    <path d="M19 5 5 19M5 13v6h6" fill="none" stroke="currentColor" stroke-linecap="round"
+                      stroke-linejoin="round" stroke-width="2.2"></path>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div id="sentenceCard" class="sentence-card muted">
+              Select a text from the library or create a new one
+            </div>
+            <div id="translationCard" class="translation-card muted">
+              English translation will appear here
+            </div>
+            <div id="turnProgress" class="turn-progress" aria-hidden="true">
+              <div id="turnProgressFill" class="turn-progress-fill"></div>
+            </div>
+
+            <div class="transcript-panel">
+              <div class="status-row transcript-header">
+                <p id="contextPanelLabel" class="field-label">Context</p>
+                <div id="contextHeaderActions" class="context-header-actions" hidden></div>
+              </div>
+              <div id="transcriptList" class="transcript-list">
+                <p class="transcript-empty">Text script will appear here</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="practice-controls-column">
+            <section class="control-panel">
+              <div class="control-panel-header">
+                <p id="practiceSidebarLabel" class="field-label">Control Panel</p>
+                <div class="control-panel-header-actions">
+                  <button id="openNotesButton" type="button">Notes</button>
+                  <button id="switchPracticeModeButton" type="button" hidden>Speech</button>
+                  <div id="notesModeToggle" class="notes-mode-toggle" role="tablist" aria-label="Notes view" hidden>
+                    <button id="notesEditModeButton" type="button" role="tab" aria-selected="true">Edit</button>
+                    <button id="notesPreviewModeButton" type="button" role="tab" aria-selected="false">Preview</button>
+                  </div>
+                  <button id="backToControlsButton" type="button" hidden>Back to Control Panel</button>
+                </div>
+              </div>
+
+              <div id="transportBar" class="transport-bar" aria-label="Session controls">
+                <button id="previousButton" class="transport-button" type="button" aria-label="Previous line"
+                  aria-keyshortcuts="ArrowLeft" title="Previous line (Left Arrow)" disabled>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="5" y="6" width="2.5" height="12" rx="1.2" fill="currentColor"></rect>
+                    <path
+                      d="M18 6.8v10.4c0 0.68-0.75 1.09-1.32 0.72l-7.15-5.2a0.87 0.87 0 0 1 0-1.44l7.15-5.2A0.87 0.87 0 0 1 18 6.8z"
+                      fill="currentColor"></path>
+                  </svg>
+                </button>
+
+                <button id="playPauseButton" class="transport-button transport-button-primary" type="button"
+                  data-mode="play" aria-label="Play session" aria-keyshortcuts="Space" title="Play session (Space)"
+                  disabled>
+                  <svg class="transport-icon transport-icon-play" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M8.5 6.3v11.4c0 0.66 0.73 1.08 1.31 0.74l8.28-5.7a0.86 0.86 0 0 0 0-1.42L9.81 5.56A0.86 0.86 0 0 0 8.5 6.3z"
+                      fill="currentColor"></path>
+                  </svg>
+                  <svg class="transport-icon transport-icon-pause" viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="7" y="6" width="3.8" height="12" rx="1.4" fill="currentColor"></rect>
+                    <rect x="13.2" y="6" width="3.8" height="12" rx="1.4" fill="currentColor"></rect>
+                  </svg>
+                </button>
+
+                <button id="nextButton" class="transport-button" type="button" aria-label="Next line"
+                  aria-keyshortcuts="ArrowRight" title="Next line (Right Arrow)" disabled>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="16.5" y="6" width="2.5" height="12" rx="1.2" fill="currentColor"></rect>
+                    <path
+                      d="M6 6.8v10.4c0 0.68 0.75 1.09 1.32 0.72l7.15-5.2a0.87 0.87 0 0 0 0-1.44L7.32 6.08A0.87 0.87 0 0 0 6 6.8z"
+                      fill="currentColor"></path>
+                  </svg>
+                </button>
+
+                <button id="endSessionButton" class="transport-button transport-button-end" type="button"
+                  aria-label="End session" title="End session" disabled>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="7" y="7" width="10" height="10" rx="2.4" fill="currentColor"></rect>
+                  </svg>
+                </button>
+
+                <button id="restartButton" class="transport-button" type="button" aria-label="Restart session"
+                  title="Restart session" disabled>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M7.5 7.75V4.75L4.5 7.75l3 3" fill="none" stroke="currentColor" stroke-linecap="round"
+                      stroke-linejoin="round" stroke-width="1.9"></path>
+                    <path d="M7.75 7.75h5.5a5 5 0 1 1 0 10h-6" fill="none" stroke="currentColor" stroke-linecap="round"
+                      stroke-linejoin="round" stroke-width="1.9"></path>
+                  </svg>
+                </button>
+
+                <span id="transportNotesDivider" class="transport-divider" aria-hidden="true" hidden></span>
+
+                <button id="copySentenceButton" class="transport-button" type="button"
+                  aria-label="Copy current sentence" title="Copy current sentence" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="9" y="7" width="9" height="11" rx="1.9" fill="none" stroke="currentColor"
+                      stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></rect>
+                    <path d="M7 15.5H6.4A1.9 1.9 0 0 1 4.5 13.6V6.4A1.9 1.9 0 0 1 6.4 4.5h6.2A1.9 1.9 0 0 1 14.5 6.4V7"
+                      fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                      stroke-width="1.8"></path>
+                  </svg>
+                </button>
+
+                <button id="copySentencePromptButton" class="transport-button" type="button"
+                  aria-label="Copy current sentence with tutor prompt" title="Copy current sentence with tutor prompt"
+                  hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="6" y="4.5" width="12" height="15" rx="2.1" fill="none" stroke="currentColor"
+                      stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></rect>
+                    <path d="M9 9h6M9 12h6M9 15h3.4" fill="none" stroke="currentColor" stroke-linecap="round"
+                      stroke-linejoin="round" stroke-width="1.8"></path>
+                    <path d="M18 16.5h1.5M20.25 16.5h1.5M19.5 15.75v1.5M19.5 18v1.5" fill="none" stroke="currentColor"
+                      stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"></path>
+                  </svg>
+                </button>
+              </div>
+
+              <div id="controlPanelContent" class="control-panel-content">
+                <div class="control-grid">
+                  <div class="control-card stepper-card" title="Adjust playback speed for sentence audio.">
+                    <span>Playback</span>
+                    <input id="rateInput" type="hidden" min="0.8" max="2.0" step="0.1" value="1.0" />
+                    <div class="stepper-actions" role="group" aria-label="Playback speed controls">
+                      <button id="rateDecreaseButton" type="button" aria-label="Decrease playback speed"
+                        title="Decrease playback speed">-</button>
+                      <strong id="rateValue">1.0x</strong>
+                      <button id="rateIncreaseButton" type="button" aria-label="Increase playback speed"
+                        title="Increase playback speed">+</button>
+                    </div>
+                  </div>
+
+                  <div class="control-card stepper-card"
+                    title="Add extra time after the line audio for repeating aloud.">
+                    <span>Extra Time</span>
+                    <input id="pauseInput" type="hidden" min="0" max="10" step="1" value="1" />
+                    <div class="stepper-actions" role="group" aria-label="Extra speaking time controls">
+                      <button id="pauseDecreaseButton" type="button" aria-label="Decrease extra speaking time"
+                        title="Decrease extra speaking time">-</button>
+                      <strong id="pauseValue">+1s</strong>
+                      <button id="pauseIncreaseButton" type="button" aria-label="Increase extra speaking time"
+                        title="Increase extra speaking time">+</button>
+                    </div>
+                  </div>
+
+                  <div class="control-card toggle-card">
+                    <span>Play Twice</span>
+                    <button id="repeatToggleButton" type="button">Off</button>
+                  </div>
+
+                  <div class="control-card toggle-card">
+                    <span>Word Highlight</span>
+                    <button id="highlightToggleButton" type="button">On</button>
+                  </div>
+
+                  <div class="control-card toggle-card">
+                    <span>Recording</span>
+                    <button id="recordingToggleButton" type="button">Off</button>
+                  </div>
+
+                  <div class="control-card toggle-card">
+                    <span>Autoplay</span>
+                    <button id="autoplayToggleButton" type="button">Off</button>
                   </div>
                 </div>
 
-                <div id="transportBar" class="transport-bar" aria-label="Session controls">
-                  <button id="previousButton" class="transport-button" type="button" aria-label="Previous line" aria-keyshortcuts="ArrowLeft" title="Previous line (Left Arrow)" disabled>
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="5" y="6" width="2.5" height="12" rx="1.2" fill="currentColor"></rect>
-                      <path d="M18 6.8v10.4c0 0.68-0.75 1.09-1.32 0.72l-7.15-5.2a0.87 0.87 0 0 1 0-1.44l7.15-5.2A0.87 0.87 0 0 1 18 6.8z" fill="currentColor"></path>
-                    </svg>
-                  </button>
+              </div>
 
-                  <button
-                    id="playPauseButton"
-                    class="transport-button transport-button-primary"
-                    type="button"
-                    data-mode="play"
-                    aria-label="Play session"
-                    aria-keyshortcuts="Space"
-                    title="Play session (Space)"
-                    disabled
-                  >
+              <div id="speechControlPanel" class="speech-control-panel" hidden>
+                <div class="speech-control-actions">
+                  <button id="speechPlayPauseButton"
+                    class="transport-button transport-button-primary speech-transport-button" type="button"
+                    data-mode="play" aria-label="Play speech highlight" title="Play speech highlight">
                     <svg class="transport-icon transport-icon-play" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M8.5 6.3v11.4c0 0.66 0.73 1.08 1.31 0.74l8.28-5.7a0.86 0.86 0 0 0 0-1.42L9.81 5.56A0.86 0.86 0 0 0 8.5 6.3z" fill="currentColor"></path>
+                      <path
+                        d="M8.5 6.3v11.4c0 0.66 0.73 1.08 1.31 0.74l8.28-5.7a0.86 0.86 0 0 0 0-1.42L9.81 5.56A0.86 0.86 0 0 0 8.5 6.3z"
+                        fill="currentColor"></path>
                     </svg>
                     <svg class="transport-icon transport-icon-pause" viewBox="0 0 24 24" aria-hidden="true">
                       <rect x="7" y="6" width="3.8" height="12" rx="1.4" fill="currentColor"></rect>
                       <rect x="13.2" y="6" width="3.8" height="12" rx="1.4" fill="currentColor"></rect>
                     </svg>
                   </button>
-
-                  <button id="nextButton" class="transport-button" type="button" aria-label="Next line" aria-keyshortcuts="ArrowRight" title="Next line (Right Arrow)" disabled>
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="16.5" y="6" width="2.5" height="12" rx="1.2" fill="currentColor"></rect>
-                      <path d="M6 6.8v10.4c0 0.68 0.75 1.09 1.32 0.72l7.15-5.2a0.87 0.87 0 0 0 0-1.44L7.32 6.08A0.87 0.87 0 0 0 6 6.8z" fill="currentColor"></path>
+                  <button id="speechAudioToggleButton" class="transport-button speech-audio-toggle-button" type="button"
+                    data-audio-mode="unavailable" aria-label="Source audio unavailable" aria-pressed="false"
+                    title="Source audio unavailable" disabled>
+                    <svg class="transport-icon speech-audio-icon speech-audio-icon-on" viewBox="0 0 24 24"
+                      aria-hidden="true">
+                      <path
+                        d="M4.8 14.5h3.4l4.1 3.7a.8.8 0 0 0 1.34-.59V6.42a.8.8 0 0 0-1.34-.6L8.2 9.5H4.8A1.8 1.8 0 0 0 3 11.3v1.4a1.8 1.8 0 0 0 1.8 1.8z"
+                        fill="currentColor"></path>
+                      <path d="M16.5 9a4.7 4.7 0 0 1 0 6" fill="none" stroke="currentColor" stroke-linecap="round"
+                        stroke-width="1.7"></path>
+                      <path d="M18.95 6.65a8 8 0 0 1 0 10.7" fill="none" stroke="currentColor" stroke-linecap="round"
+                        stroke-width="1.7"></path>
+                    </svg>
+                    <svg class="transport-icon speech-audio-icon speech-audio-icon-off" viewBox="0 0 24 24"
+                      aria-hidden="true">
+                      <path
+                        d="M4.8 14.5h3.4l4.1 3.7a.8.8 0 0 0 1.34-.59V6.42a.8.8 0 0 0-1.34-.6L8.2 9.5H4.8A1.8 1.8 0 0 0 3 11.3v1.4a1.8 1.8 0 0 0 1.8 1.8z"
+                        fill="currentColor"></path>
+                      <path d="M5 5 19 19" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2">
+                      </path>
+                      <path d="M16.4 9.1a4.7 4.7 0 0 1 .1 5.8" fill="none" stroke="currentColor" stroke-linecap="round"
+                        stroke-width="1.7"></path>
+                      <path d="M18.95 6.65a8 8 0 0 1 .25 10.35" fill="none" stroke="currentColor" stroke-linecap="round"
+                        stroke-width="1.7"></path>
+                    </svg>
+                    <svg class="transport-icon speech-audio-icon speech-audio-icon-unavailable" viewBox="0 0 24 24"
+                      aria-hidden="true">
+                      <path
+                        d="M4.8 14.5h3.4l4.1 3.7a.8.8 0 0 0 1.34-.59V6.42a.8.8 0 0 0-1.34-.6L8.2 9.5H4.8A1.8 1.8 0 0 0 3 11.3v1.4a1.8 1.8 0 0 0 1.8 1.8z"
+                        fill="currentColor"></path>
+                      <path d="m17 9 4 4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.2">
+                      </path>
+                      <path d="m21 9-4 4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.2">
+                      </path>
                     </svg>
                   </button>
-
-                  <button id="endSessionButton" class="transport-button transport-button-end" type="button" aria-label="End session" title="End session" disabled>
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <button id="endSpeechButton" class="transport-button transport-button-end" type="button"
+                    data-action="end" aria-label="End speech" title="End speech" hidden>
+                    <svg class="transport-icon transport-icon-stop" viewBox="0 0 24 24" aria-hidden="true">
                       <rect x="7" y="7" width="10" height="10" rx="2.4" fill="currentColor"></rect>
                     </svg>
-                  </button>
-
-                  <button id="restartButton" class="transport-button" type="button" aria-label="Restart session" title="Restart session" disabled>
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M7.5 7.75V4.75L4.5 7.75l3 3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"></path>
-                      <path d="M7.75 7.75h5.5a5 5 0 1 1 0 10h-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"></path>
-                    </svg>
-                  </button>
-
-                  <span id="transportNotesDivider" class="transport-divider" aria-hidden="true" hidden></span>
-
-                  <button id="copySentenceButton" class="transport-button" type="button" aria-label="Copy current sentence" title="Copy current sentence" hidden>
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="9" y="7" width="9" height="11" rx="1.9" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></rect>
-                      <path d="M7 15.5H6.4A1.9 1.9 0 0 1 4.5 13.6V6.4A1.9 1.9 0 0 1 6.4 4.5h6.2A1.9 1.9 0 0 1 14.5 6.4V7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
-                    </svg>
-                  </button>
-
-                  <button id="copySentencePromptButton" class="transport-button" type="button" aria-label="Copy current sentence with tutor prompt" title="Copy current sentence with tutor prompt" hidden>
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="6" y="4.5" width="12" height="15" rx="2.1" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></rect>
-                      <path d="M9 9h6M9 12h6M9 15h3.4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
-                      <path d="M18 16.5h1.5M20.25 16.5h1.5M19.5 15.75v1.5M19.5 18v1.5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"></path>
+                    <svg class="transport-icon transport-icon-reset" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8Z"
+                        fill="currentColor"></path>
                     </svg>
                   </button>
                 </div>
 
-                <div id="controlPanelContent" class="control-panel-content">
-                  <div class="control-grid">
-                    <div class="control-card stepper-card" title="Adjust playback speed for sentence audio.">
-                      <span>Playback</span>
-                      <input
-                        id="rateInput"
-                        type="hidden"
-                        min="0.8"
-                        max="2.0"
-                        step="0.1"
-                        value="1.0"
-                      />
-                      <div class="stepper-actions" role="group" aria-label="Playback speed controls">
-                        <button id="rateDecreaseButton" type="button" aria-label="Decrease playback speed" title="Decrease playback speed">-</button>
-                        <strong id="rateValue">1.0x</strong>
-                        <button id="rateIncreaseButton" type="button" aria-label="Increase playback speed" title="Increase playback speed">+</button>
-                      </div>
-                    </div>
-
-                    <div class="control-card stepper-card" title="Add extra time after the line audio for repeating aloud.">
-                      <span>Extra Time</span>
-                      <input
-                        id="pauseInput"
-                        type="hidden"
-                        min="0"
-                        max="10"
-                        step="1"
-                        value="1"
-                      />
-                      <div class="stepper-actions" role="group" aria-label="Extra speaking time controls">
-                        <button id="pauseDecreaseButton" type="button" aria-label="Decrease extra speaking time" title="Decrease extra speaking time">-</button>
-                        <strong id="pauseValue">+1s</strong>
-                        <button id="pauseIncreaseButton" type="button" aria-label="Increase extra speaking time" title="Increase extra speaking time">+</button>
-                      </div>
-                    </div>
-
-                    <div class="control-card toggle-card">
-                      <span>Play Twice</span>
-                      <button id="repeatToggleButton" type="button">Off</button>
-                    </div>
-
-                    <div class="control-card toggle-card">
-                      <span>Word Highlight</span>
-                      <button id="highlightToggleButton" type="button">On</button>
-                    </div>
-
-                    <div class="control-card toggle-card">
-                      <span>Recording</span>
-                      <button id="recordingToggleButton" type="button">Off</button>
-                    </div>
-
-                    <div class="control-card toggle-card">
-                      <span>Autoplay</span>
-                      <button id="autoplayToggleButton" type="button">Off</button>
+                <div class="speech-control-settings">
+                  <div class="control-card stepper-card speech-speed-card">
+                    <span>Highlight Speed</span>
+                    <div class="stepper-actions speech-speed-actions" role="group"
+                      aria-label="Speech highlight speed controls">
+                      <button id="speechSpeedDecreaseButton" type="button" aria-label="Decrease highlight speed"
+                        title="Decrease highlight speed">-</button>
+                      <strong id="speechSpeedValue">1.00x</strong>
+                      <button id="speechSpeedIncreaseButton" type="button" aria-label="Increase highlight speed"
+                        title="Increase highlight speed">+</button>
                     </div>
                   </div>
 
-                </div>
-
-                <div id="speechControlPanel" class="speech-control-panel" hidden>
-                  <div class="speech-control-actions">
-                    <button
-                      id="speechPlayPauseButton"
-                      class="transport-button transport-button-primary speech-transport-button"
-                      type="button"
-                      data-mode="play"
-                      aria-label="Play speech highlight"
-                      title="Play speech highlight"
-                    >
-                      <svg class="transport-icon transport-icon-play" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M8.5 6.3v11.4c0 0.66 0.73 1.08 1.31 0.74l8.28-5.7a0.86 0.86 0 0 0 0-1.42L9.81 5.56A0.86 0.86 0 0 0 8.5 6.3z" fill="currentColor"></path>
-                      </svg>
-                      <svg class="transport-icon transport-icon-pause" viewBox="0 0 24 24" aria-hidden="true">
-                        <rect x="7" y="6" width="3.8" height="12" rx="1.4" fill="currentColor"></rect>
-                        <rect x="13.2" y="6" width="3.8" height="12" rx="1.4" fill="currentColor"></rect>
-                      </svg>
-                    </button>
-                    <button
-                      id="speechAudioToggleButton"
-                      class="transport-button speech-audio-toggle-button"
-                      type="button"
-                      data-audio-mode="unavailable"
-                      aria-label="Source audio unavailable"
-                      aria-pressed="false"
-                      title="Source audio unavailable"
-                      disabled
-                    >
-                      <svg class="transport-icon speech-audio-icon speech-audio-icon-on" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M4.8 14.5h3.4l4.1 3.7a.8.8 0 0 0 1.34-.59V6.42a.8.8 0 0 0-1.34-.6L8.2 9.5H4.8A1.8 1.8 0 0 0 3 11.3v1.4a1.8 1.8 0 0 0 1.8 1.8z" fill="currentColor"></path>
-                        <path d="M16.5 9a4.7 4.7 0 0 1 0 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"></path>
-                        <path d="M18.95 6.65a8 8 0 0 1 0 10.7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"></path>
-                      </svg>
-                      <svg class="transport-icon speech-audio-icon speech-audio-icon-off" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M4.8 14.5h3.4l4.1 3.7a.8.8 0 0 0 1.34-.59V6.42a.8.8 0 0 0-1.34-.6L8.2 9.5H4.8A1.8 1.8 0 0 0 3 11.3v1.4a1.8 1.8 0 0 0 1.8 1.8z" fill="currentColor"></path>
-                        <path d="M5 5 19 19" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"></path>
-                        <path d="M16.4 9.1a4.7 4.7 0 0 1 .1 5.8" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"></path>
-                        <path d="M18.95 6.65a8 8 0 0 1 .25 10.35" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"></path>
-                      </svg>
-                      <svg class="transport-icon speech-audio-icon speech-audio-icon-unavailable" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M4.8 14.5h3.4l4.1 3.7a.8.8 0 0 0 1.34-.59V6.42a.8.8 0 0 0-1.34-.6L8.2 9.5H4.8A1.8 1.8 0 0 0 3 11.3v1.4a1.8 1.8 0 0 0 1.8 1.8z" fill="currentColor"></path>
-                        <path d="m17 9 4 4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.2"></path>
-                        <path d="m21 9-4 4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.2"></path>
-                      </svg>
-                    </button>
-                    <button
-                      id="endSpeechButton"
-                      class="transport-button transport-button-end"
-                      type="button"
-                      data-action="end"
-                      aria-label="End speech"
-                      title="End speech"
-                      hidden
-                    >
-                      <svg class="transport-icon transport-icon-stop" viewBox="0 0 24 24" aria-hidden="true">
-                        <rect x="7" y="7" width="10" height="10" rx="2.4" fill="currentColor"></rect>
-                      </svg>
-                      <svg class="transport-icon transport-icon-reset" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8Z" fill="currentColor"></path>
-                      </svg>
-                    </button>
+                  <div class="control-card toggle-card speech-autoscroll-card">
+                    <span>Autoscroll</span>
+                    <button id="speechAutoscrollButton" type="button">On</button>
                   </div>
 
-                  <div class="speech-control-settings">
-                    <div class="control-card stepper-card speech-speed-card">
-                      <span>Highlight Speed</span>
-                      <div class="stepper-actions speech-speed-actions" role="group" aria-label="Speech highlight speed controls">
-                        <button id="speechSpeedDecreaseButton" type="button" aria-label="Decrease highlight speed" title="Decrease highlight speed">-</button>
-                        <strong id="speechSpeedValue">1.00x</strong>
-                        <button id="speechSpeedIncreaseButton" type="button" aria-label="Increase highlight speed" title="Increase highlight speed">+</button>
-                      </div>
-                    </div>
-
-                    <div class="control-card toggle-card speech-autoscroll-card">
-                      <span>Autoscroll</span>
-                      <button id="speechAutoscrollButton" type="button">On</button>
-                    </div>
-
-                    <div class="control-card toggle-card speech-recording-card">
-                      <span>Recording</span>
-                      <button id="speechRecordingToggleButton" type="button">Off</button>
-                    </div>
-
-                    <div class="control-card toggle-card speech-punctuation-card">
-                      <span>Punctuation</span>
-                      <button id="speechPunctuationToggleButton" type="button">On</button>
-                    </div>
+                  <div class="control-card toggle-card speech-recording-card">
+                    <span>Recording</span>
+                    <button id="speechRecordingToggleButton" type="button">Off</button>
                   </div>
-                </div>
 
-                <div id="notesPanelContent" class="notes-panel" hidden>
-                  <label id="notesEditorField" class="notes-editor-field">
-                    <textarea
-                      id="notesTextarea"
-                      class="notes-textarea"
-                      rows="10"
-                      placeholder="Add a note for this line using markdown."
-                    ></textarea>
-                  </label>
-
-                  <section id="notesPreviewSection" class="notes-preview-section" hidden aria-live="polite">
-                    <div id="notesPreview" class="notes-preview">
-                      <p class="notes-empty">Preview will appear here.</p>
-                    </div>
-                  </section>
-
-                  <p id="notesStatus" class="notes-status" aria-live="polite"></p>
-
-                  <div id="notesActions" class="notes-actions">
-                    <button id="saveNoteButton" class="primary" type="button">Save note</button>
-                    <button id="clearNoteButton" type="button">Clear note</button>
+                  <div class="control-card toggle-card speech-punctuation-card">
+                    <span>Punctuation</span>
+                    <button id="speechPunctuationToggleButton" type="button">On</button>
                   </div>
-                </div>
-
-                <div id="sessionRecordingPanel" class="session-recording-panel hidden">
-                  <p class="field-label">Session Recording</p>
-                  <p id="sessionRecordingSummary" class="session-recording-summary"></p>
-                  <video
-                    id="sessionRecordingVideo"
-                    class="session-recording-video"
-                    playsinline
-                    preload="metadata"
-                    hidden
-                  ></video>
-                  <div class="session-recording-actions">
-                    <button id="playSessionRecordingButton">Play session recording</button>
-                    <button id="saveSessionRecordingButton" class="primary">Save recording</button>
-                    <button id="discardSessionRecordingButton">Discard</button>
-                  </div>
-                </div>
-
-                <div id="speechRecordingPreviewCard" class="speech-recording-preview-card" hidden>
-                  <div class="speech-recording-preview-header">
-                    <p class="field-label">Video Preview</p>
-                    <button id="speechRecordingPreviewToggleButton" type="button" aria-label="Minimize video preview" title="Minimize video preview">−</button>
-                  </div>
-                  <video
-                    id="speechRecordingPreviewVideo"
-                    class="speech-recording-preview-video"
-                    autoplay
-                    muted
-                    playsinline
-                    hidden
-                  ></video>
-                </div>
-              </section>
-            </div>
-          </div>
-        </section>
-      </section>
-
-      <section
-        id="vocabTabPanel"
-        class="tab-panel vocab-tab-panel"
-        role="tabpanel"
-        aria-labelledby="vocabTabButton"
-        hidden
-      >
-        <section class="panel vocab-deck-panel">
-          <div class="vocab-deck-hero">
-            <div>
-              <p class="eyebrow">Vocab</p>
-              <p class="vocab-deck-title">Saved vocabulary and review</p>
-              <p class="vocab-deck-subtitle">
-                Build your vocabulary by saving words and reviewing them over time.
-              </p>
-            </div>
-            <div class="vocab-deck-actions">
-              <button id="vocabStartReviewButton" class="primary" type="button">Start Review</button>
-              <button id="vocabExportButton" type="button">Export CSV</button>
-            </div>
-          </div>
-
-          <p id="vocabDeckStatus" class="vocab-deck-status" hidden></p>
-
-          <div class="vocab-summary-grid" aria-label="Saved vocabulary totals">
-            <article class="vocab-summary-card vocab-summary-card-featured">
-              <span class="vocab-summary-label">Total Cards</span>
-              <strong id="vocabTotalValue" class="vocab-summary-value">0</strong>
-            </article>
-            <article class="vocab-summary-card">
-              <span class="vocab-summary-label">Due Now</span>
-              <strong id="vocabDueValue" class="vocab-summary-value">0</strong>
-            </article>
-            <article class="vocab-summary-card">
-              <span class="vocab-summary-label">New</span>
-              <strong id="vocabNewValue" class="vocab-summary-value">0</strong>
-            </article>
-            <article class="vocab-summary-card">
-              <span class="vocab-summary-label">Learning</span>
-              <strong id="vocabLearningValue" class="vocab-summary-value">0</strong>
-            </article>
-            <article class="vocab-summary-card">
-              <span class="vocab-summary-label">Review</span>
-              <strong id="vocabReviewValue" class="vocab-summary-value">0</strong>
-            </article>
-          </div>
-
-          <div class="vocab-deck-grid">
-            <section class="vocab-review-panel" aria-labelledby="vocabReviewHeading">
-              <div class="status-row vocab-section-head">
-                <div>
-                  <p id="vocabReviewHeading" class="field-label">Review</p>
-                  <p id="vocabReviewMeta" class="vocab-review-meta">No cards due right now.</p>
-                </div>
-                <button id="vocabRefreshButton" type="button">Refresh</button>
-              </div>
-
-              <div id="vocabReviewCard" class="vocab-review-card vocab-review-card-empty">
-                <p class="vocab-empty-copy">Save a few words in Practice to start your review deck.</p>
-              </div>
-
-              <div class="vocab-review-controls">
-                <button id="vocabRevealButton" class="primary" type="button" disabled>Reveal Answer</button>
-                <div id="vocabRatingButtons" class="vocab-rating-buttons" hidden>
-                  <button type="button" data-vocab-rating="again">Again</button>
-                  <button type="button" data-vocab-rating="hard">Hard</button>
-                  <button type="button" data-vocab-rating="good">Good</button>
-                  <button type="button" data-vocab-rating="easy">Easy</button>
-                </div>
-                <button id="vocabEndReviewButton" type="button" hidden>End Review</button>
-              </div>
-            </section>
-
-            <section class="vocab-browser-panel" aria-labelledby="vocabBrowseHeading">
-              <div class="status-row vocab-section-head">
-                <div>
-                  <p id="vocabBrowseHeading" class="field-label">Browse</p>
-                  <p id="vocabBrowseMeta" class="vocab-browse-meta">0 saved cards.</p>
                 </div>
               </div>
 
-              <div class="vocab-browser-controls">
-                <label class="vocab-search-field">
-                  <span class="field-label">Search</span>
-                  <input id="vocabSearchInput" type="text" placeholder="Search German, meaning, or example" />
+              <div id="notesPanelContent" class="notes-panel" hidden>
+                <label id="notesEditorField" class="notes-editor-field">
+                  <textarea id="notesTextarea" class="notes-textarea" rows="10"
+                    placeholder="Add a note for this line using markdown."></textarea>
                 </label>
 
-                <div class="vocab-filter-group" role="group" aria-label="Vocabulary filters">
-                  <button type="button" class="vocab-filter-button active" data-vocab-bucket="all" aria-pressed="true">All</button>
-                  <button type="button" class="vocab-filter-button" data-vocab-bucket="due" aria-pressed="false">Due</button>
-                  <button type="button" class="vocab-filter-button" data-vocab-bucket="new" aria-pressed="false">New</button>
-                  <button type="button" class="vocab-filter-button" data-vocab-bucket="learning" aria-pressed="false">Learning</button>
-                  <button type="button" class="vocab-filter-button" data-vocab-bucket="review" aria-pressed="false">Review</button>
+                <section id="notesPreviewSection" class="notes-preview-section" hidden aria-live="polite">
+                  <div id="notesPreview" class="notes-preview">
+                    <p class="notes-empty">Preview will appear here.</p>
+                  </div>
+                </section>
+
+                <p id="notesStatus" class="notes-status" aria-live="polite"></p>
+
+                <div id="notesActions" class="notes-actions">
+                  <button id="saveNoteButton" class="primary" type="button">Save note</button>
+                  <button id="clearNoteButton" type="button">Clear note</button>
                 </div>
               </div>
 
-              <div id="vocabCardList" class="vocab-card-list">
-                <p class="vocab-empty-copy">No saved vocabulary yet.</p>
+              <div id="sessionRecordingPanel" class="session-recording-panel hidden">
+                <p class="field-label">Session Recording</p>
+                <p id="sessionRecordingSummary" class="session-recording-summary"></p>
+                <video id="sessionRecordingVideo" class="session-recording-video" playsinline preload="metadata"
+                  hidden></video>
+                <div class="session-recording-actions">
+                  <button id="playSessionRecordingButton">Play session recording</button>
+                  <button id="saveSessionRecordingButton" class="primary">Save recording</button>
+                  <button id="discardSessionRecordingButton">Discard</button>
+                </div>
+              </div>
+
+              <div id="speechRecordingPreviewCard" class="speech-recording-preview-card" hidden>
+                <div class="speech-recording-preview-header">
+                  <p class="field-label">Video Preview</p>
+                  <button id="speechRecordingPreviewToggleButton" type="button" aria-label="Minimize video preview"
+                    title="Minimize video preview">−</button>
+                </div>
+                <video id="speechRecordingPreviewVideo" class="speech-recording-preview-video" autoplay muted
+                  playsinline hidden></video>
               </div>
             </section>
           </div>
-        </section>
+        </div>
       </section>
+    </section>
 
-      <section
-        id="statsTabPanel"
-        class="tab-panel stats-tab-panel"
-        role="tabpanel"
-        aria-labelledby="statsTabButton"
-        hidden
-      >
-        <section class="panel stats-panel">
-          <p id="statsError" class="stats-error hidden"></p>
-          <p id="statsEmpty" class="stats-empty" hidden>
-            Complete a few speaking windows in Practice to start building your history.
-          </p>
-
-          <div class="stats-grid" aria-label="Speaking totals and streaks">
-            <article class="stats-card stats-card-featured">
-              <span class="stats-label">Lifetime Speaking</span>
-              <strong id="totalSpeakingValue" class="stats-value">0m</strong>
-              <p class="stats-note">Tracked speaking time across all recorded practice days.</p>
-            </article>
-
-            <article class="stats-card">
-              <span class="stats-label">Today</span>
-              <strong id="todaySpeakingValue" class="stats-value">0m</strong>
-              <p id="todayPeriodMeta" class="stats-note">Today</p>
-            </article>
-
-            <article class="stats-card stats-card-meta">
-              <label class="stats-year-picker">
-                <span class="field-label">Year</span>
-                <select id="statsYearSelect" aria-label="Select stats year"></select>
-              </label>
-              <p id="statsUpdatedAt" class="stats-updated">Loading stats...</p>
-            </article>
-
-            <article class="stats-card">
-              <span class="stats-label">Current Streak</span>
-              <strong id="currentStreakValue" class="stats-value">0 days</strong>
-              <p class="stats-note">Days in a row with at least 10 minutes of speaking.</p>
-            </article>
-
-            <article class="stats-card">
-              <span class="stats-label">Longest Streak</span>
-              <strong id="longestStreakValue" class="stats-value">0 days</strong>
-              <p class="stats-note">Your best run so far.</p>
-            </article>
-
-            <article class="stats-card">
-              <span class="stats-label">Yesterday</span>
-              <strong id="yesterdaySpeakingValue" class="stats-value">0m</strong>
-              <p id="yesterdayPeriodMeta" class="stats-note">Yesterday</p>
-            </article>
-
-            <article class="stats-card">
-              <span class="stats-label">This Week</span>
-              <strong id="weeklySpeakingValue" class="stats-value">0m</strong>
-              <p id="weeklyPeriodMeta" class="stats-note">Calendar week</p>
-            </article>
-
+    <section id="vocabTabPanel" class="tab-panel vocab-tab-panel" role="tabpanel" aria-labelledby="vocabTabButton"
+      hidden>
+      <section class="panel vocab-deck-panel">
+        <div class="vocab-deck-hero">
+          <div>
+            <p class="eyebrow">Vocab</p>
+            <p class="vocab-deck-title">Saved vocabulary and review</p>
+            <p class="vocab-deck-subtitle">
+              Build your vocabulary by saving words and reviewing them over time.
+            </p>
           </div>
-
-          <div class="stats-visual-grid" aria-label="Visual speaking charts">
-            <article class="stats-visual-card">
-              <div class="stats-visual-head">
-                <div class="stats-visual-copy">
-                  <span id="monthlyChartLabel" class="stats-label">Month</span>
-                  <strong id="monthlySpeakingValue" class="stats-value">0m</strong>
-                </div>
-                <div class="stats-visual-actions">
-                  <p id="monthlyPeriodMeta" class="stats-kicker">Month</p>
-                  <div class="stats-month-nav" aria-label="Browse months">
-                    <button
-                      id="statsPreviousMonthButton"
-                      class="stats-month-nav-button"
-                      type="button"
-                      aria-label="Previous month"
-                      title="Previous month"
-                    >
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M14.5 6 8.5 12l6 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
-                      </svg>
-                    </button>
-                    <button
-                      id="statsNextMonthButton"
-                      class="stats-month-nav-button"
-                      type="button"
-                      aria-label="Next month"
-                      title="Next month"
-                    >
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-              </div>
-              <div id="monthlyBarChart" class="stats-bar-chart stats-bar-chart-month" aria-label="Monthly speaking chart"></div>
-            </article>
-
-            <article class="stats-visual-card">
-              <div class="stats-visual-head">
-                <div class="stats-visual-copy">
-                  <span id="yearlyChartLabel" class="stats-label">Year</span>
-                  <strong id="yearlySpeakingValue" class="stats-value">0m</strong>
-                </div>
-                <p id="yearlyPeriodMeta" class="stats-kicker">Year</p>
-              </div>
-              <div id="yearlyBarChart" class="stats-bar-chart stats-bar-chart-year" aria-label="Yearly speaking chart"></div>
-            </article>
+          <div class="vocab-deck-actions">
+            <button id="vocabStartReviewButton" class="primary" type="button">Start Review</button>
+            <button id="vocabExportButton" type="button">Export CSV</button>
           </div>
+        </div>
 
-          <section class="stats-heatmap-panel" aria-labelledby="streakHeatmapTitle">
-            <div class="status-row stats-streak-header">
+        <p id="vocabDeckStatus" class="vocab-deck-status" hidden></p>
+
+        <div class="vocab-summary-grid" aria-label="Saved vocabulary totals">
+          <article class="vocab-summary-card vocab-summary-card-featured">
+            <span class="vocab-summary-label">Total Cards</span>
+            <strong id="vocabTotalValue" class="vocab-summary-value">0</strong>
+          </article>
+          <article class="vocab-summary-card">
+            <span class="vocab-summary-label">Due Now</span>
+            <strong id="vocabDueValue" class="vocab-summary-value">0</strong>
+          </article>
+          <article class="vocab-summary-card">
+            <span class="vocab-summary-label">New</span>
+            <strong id="vocabNewValue" class="vocab-summary-value">0</strong>
+          </article>
+          <article class="vocab-summary-card">
+            <span class="vocab-summary-label">Learning</span>
+            <strong id="vocabLearningValue" class="vocab-summary-value">0</strong>
+          </article>
+          <article class="vocab-summary-card">
+            <span class="vocab-summary-label">Review</span>
+            <strong id="vocabReviewValue" class="vocab-summary-value">0</strong>
+          </article>
+        </div>
+
+        <div class="vocab-deck-grid">
+          <section class="vocab-review-panel" aria-labelledby="vocabReviewHeading">
+            <div class="status-row vocab-section-head">
               <div>
-                <p id="streakHeatmapTitle" class="field-label">Year Activity</p>
-                <p id="heatmapSubtitle" class="stats-note">
-                  GitHub-style daily activity view for the selected year.
-                </p>
+                <p id="vocabReviewHeading" class="field-label">Review</p>
+                <p id="vocabReviewMeta" class="vocab-review-meta">No cards due right now.</p>
               </div>
-              <div class="stats-legend">
-                <span>Less</span>
-                <div class="stats-legend-scale" aria-hidden="true">
-                  <span class="stats-legend-cell stats-day-level-0"></span>
-                  <span class="stats-legend-cell stats-day-level-1"></span>
-                  <span class="stats-legend-cell stats-day-level-2"></span>
-                  <span class="stats-legend-cell stats-day-level-3"></span>
-                  <span class="stats-legend-cell stats-day-level-4"></span>
-                </div>
-                <span>More</span>
-              </div>
+              <button id="vocabRefreshButton" type="button">Refresh</button>
             </div>
-            <div id="statsHeatmapMonthLabels" class="stats-heatmap-months" aria-hidden="true"></div>
-            <div class="stats-heatmap-frame">
-              <div class="stats-heatmap-weekdays" aria-hidden="true">
-                <span>Mon</span>
-                <span></span>
-                <span>Wed</span>
-                <span></span>
-                <span>Fri</span>
-                <span></span>
-                <span>Sun</span>
+
+            <div id="vocabReviewCard" class="vocab-review-card vocab-review-card-empty">
+              <p class="vocab-empty-copy">Save a few words in Practice to start your review deck.</p>
+            </div>
+
+            <div class="vocab-review-controls">
+              <button id="vocabRevealButton" class="primary" type="button" disabled>Reveal Answer</button>
+              <div id="vocabRatingButtons" class="vocab-rating-buttons" hidden>
+                <button type="button" data-vocab-rating="again">Again</button>
+                <button type="button" data-vocab-rating="hard">Hard</button>
+                <button type="button" data-vocab-rating="good">Good</button>
+                <button type="button" data-vocab-rating="easy">Easy</button>
               </div>
-              <div id="statsHeatmap" class="stats-heatmap" aria-label="Selected year speaking activity heatmap"></div>
+              <button id="vocabEndReviewButton" type="button" hidden>End Review</button>
             </div>
           </section>
-        </section>
-      </section>
-    </main>
 
-    <dialog
-      id="createChoiceDialog"
-      class="app-dialog"
-      aria-labelledby="createChoiceDialogTitle"
-      aria-describedby="createChoiceDialogText"
-    >
-      <section class="app-dialog-card">
-        <p class="field-label">New</p>
-        <h2 id="createChoiceDialogTitle" class="app-dialog-title">Choose creation type</h2>
-        <p id="createChoiceDialogText" class="app-dialog-copy">
-          Create audio-backed practice or a text-only speech script.
-        </p>
-
-        <div class="create-choice-actions">
-          <button id="chooseAudioTextButton" class="primary" type="button">Audio + Text</button>
-          <button id="chooseSpeechTextButton" type="button">Text for Speech mode</button>
-        </div>
-
-        <div class="controls app-dialog-actions">
-          <button id="cancelCreateChoiceButton" type="button">Cancel</button>
-        </div>
-      </section>
-    </dialog>
-
-    <dialog
-      id="deleteSavedDialog"
-      class="app-dialog"
-      aria-labelledby="deleteSavedDialogTitle"
-      aria-describedby="deleteSavedDialogText"
-    >
-      <section class="app-dialog-card">
-        <p class="field-label">Delete</p>
-        <h2 id="deleteSavedDialogTitle" class="app-dialog-title">Delete this text?</h2>
-        <p id="deleteSavedDialogText" class="app-dialog-copy"></p>
-        <p id="deleteSavedDialogStatus" class="app-dialog-status" hidden></p>
-
-        <div class="controls app-dialog-actions">
-          <button id="cancelDeleteSavedButton" type="button">Cancel</button>
-          <button id="confirmDeleteSavedButton" type="button" class="danger">Delete</button>
-        </div>
-      </section>
-    </dialog>
-
-    <dialog
-      id="discardSavedPreviewDialog"
-      class="app-dialog"
-      aria-labelledby="discardSavedPreviewDialogTitle"
-      aria-describedby="discardSavedPreviewDialogText"
-    >
-      <section class="app-dialog-card">
-        <p class="field-label">Discard Changes</p>
-        <h2 id="discardSavedPreviewDialogTitle" class="app-dialog-title">Discard detail changes?</h2>
-        <p id="discardSavedPreviewDialogText" class="app-dialog-copy">
-          Your unsaved detail changes will be lost.
-        </p>
-
-        <div class="controls app-dialog-actions">
-          <button id="cancelDiscardSavedPreviewButton" type="button">Keep Editing</button>
-          <button id="confirmDiscardSavedPreviewButton" type="button" class="danger">Discard</button>
-        </div>
-      </section>
-    </dialog>
-
-    <dialog
-      id="clearNoteDialog"
-      class="app-dialog"
-      aria-labelledby="clearNoteDialogTitle"
-      aria-describedby="clearNoteDialogText"
-    >
-      <section class="app-dialog-card">
-        <p class="field-label">Clear Note</p>
-        <h2 id="clearNoteDialogTitle" class="app-dialog-title">Clear this note?</h2>
-        <p id="clearNoteDialogText" class="app-dialog-copy">
-          This will remove the note for the current line.
-        </p>
-        <p id="clearNoteDialogStatus" class="app-dialog-status" hidden></p>
-
-        <div class="controls app-dialog-actions">
-          <button id="cancelClearNoteButton" type="button">Cancel</button>
-          <button id="confirmClearNoteButton" type="button" class="danger">Clear</button>
-        </div>
-      </section>
-    </dialog>
-
-    <dialog
-      id="practiceModeSwitchDialog"
-      class="app-dialog"
-      aria-labelledby="practiceModeSwitchDialogTitle"
-      aria-describedby="practiceModeSwitchDialogText"
-    >
-      <section class="app-dialog-card">
-        <p class="field-label">Switch Modes</p>
-        <h2 id="practiceModeSwitchDialogTitle" class="app-dialog-title">Switch to speech mode?</h2>
-        <p id="practiceModeSwitchDialogText" class="app-dialog-copy">
-          Your current recording will be lost if you switch modes.
-        </p>
-
-        <div class="controls app-dialog-actions">
-          <button id="cancelPracticeModeSwitchButton" type="button">Cancel</button>
-          <button id="confirmPracticeModeSwitchButton" type="button" class="danger">Switch</button>
-        </div>
-      </section>
-    </dialog>
-
-    <dialog
-      id="grammarLegendDialog"
-      class="app-dialog"
-      aria-labelledby="grammarLegendDialogTitle"
-      aria-describedby="grammarLegendDialogText"
-    >
-      <section class="app-dialog-card">
-        <p class="field-label">Grammar Hints</p>
-        <h2 id="grammarLegendDialogTitle" class="app-dialog-title">Noun dictionary</h2>
-        <p id="grammarLegendDialogText" class="app-dialog-copy">
-          Download a German noun list so Sprechly can show article hints while you practice.
-        </p>
-        <p id="grammarDialogStatus" class="app-dialog-status" hidden></p>
-
-        <section id="grammarDictionaryPanel" class="grammar-dialog-import">
-          <p id="grammarDictionaryMeta" class="grammar-dictionary-meta"></p>
-          <div id="grammarDownloadProgress" class="grammar-download-progress" hidden aria-hidden="true">
-            <span id="grammarDownloadProgressBar" class="grammar-download-progress-bar"></span>
-          </div>
-          <div class="controls app-dialog-actions">
-            <button id="grammarDownloadButton" type="button">Download Dictionary</button>
-          </div>
-        </section>
-
-        <section id="grammarExistingPanel" hidden>
-          <p class="field-label">Legend</p>
-          <div id="grammarLegend" class="grammar-legend" aria-label="Grammar highlight legend">
-            <span class="grammar-legend-item">
-              <span class="grammar-legend-swatch grammar-legend-swatch-masculine" aria-hidden="true">der</span>
-              <span>Masculine</span>
-            </span>
-            <span class="grammar-legend-item">
-              <span class="grammar-legend-swatch grammar-legend-swatch-feminine" aria-hidden="true">die</span>
-              <span>Feminine</span>
-            </span>
-            <span class="grammar-legend-item">
-              <span class="grammar-legend-swatch grammar-legend-swatch-neuter" aria-hidden="true">das</span>
-              <span>Neuter</span>
-            </span>
-            <span class="grammar-legend-item">
-              <span class="grammar-legend-swatch grammar-legend-swatch-plural" aria-hidden="true">pl</span>
-              <span>Plural</span>
-            </span>
-          </div>
-          <p class="grammar-dictionary-credit">
-            Dictionary credits: <span>@gambolputty/german-nouns</span> GitHub.
-          </p>
-
-          <div class="grammar-dialog-settings" aria-label="Grammar hint settings">
-            <p class="field-label">Show Hints In</p>
-
-            <div class="grammar-dialog-setting">
-              <div class="grammar-dialog-setting-copy">
-                <p class="grammar-dialog-setting-label">Main Text</p>
-                <p class="grammar-dialog-setting-note">Top German sentence card</p>
+          <section class="vocab-browser-panel" aria-labelledby="vocabBrowseHeading">
+            <div class="status-row vocab-section-head">
+              <div>
+                <p id="vocabBrowseHeading" class="field-label">Browse</p>
+                <p id="vocabBrowseMeta" class="vocab-browse-meta">0 saved cards.</p>
               </div>
-              <button id="grammarMainToggleButton" type="button">On</button>
             </div>
 
-            <div class="grammar-dialog-setting">
-              <div class="grammar-dialog-setting-copy">
-                <p class="grammar-dialog-setting-label">Context / Script</p>
-                <p class="grammar-dialog-setting-note">Transcript line list below</p>
+            <div class="vocab-browser-controls">
+              <label class="vocab-search-field">
+                <span class="field-label">Search</span>
+                <input id="vocabSearchInput" type="text" placeholder="Search German, meaning, or example" />
+              </label>
+
+              <div class="vocab-filter-group" role="group" aria-label="Vocabulary filters">
+                <button type="button" class="vocab-filter-button active" data-vocab-bucket="all"
+                  aria-pressed="true">All</button>
+                <button type="button" class="vocab-filter-button" data-vocab-bucket="due"
+                  aria-pressed="false">Due</button>
+                <button type="button" class="vocab-filter-button" data-vocab-bucket="new"
+                  aria-pressed="false">New</button>
+                <button type="button" class="vocab-filter-button" data-vocab-bucket="learning"
+                  aria-pressed="false">Learning</button>
+                <button type="button" class="vocab-filter-button" data-vocab-bucket="review"
+                  aria-pressed="false">Review</button>
               </div>
-              <button id="grammarTranscriptToggleButton" type="button">On</button>
+            </div>
+
+            <div id="vocabCardList" class="vocab-card-list">
+              <p class="vocab-empty-copy">No saved vocabulary yet.</p>
+            </div>
+          </section>
+        </div>
+      </section>
+    </section>
+
+    <section id="statsTabPanel" class="tab-panel stats-tab-panel" role="tabpanel" aria-labelledby="statsTabButton"
+      hidden>
+      <section class="panel stats-panel">
+        <p id="statsError" class="stats-error hidden"></p>
+        <p id="statsEmpty" class="stats-empty" hidden>
+          Complete a few speaking windows in Practice to start building your history.
+        </p>
+
+        <div class="stats-grid" aria-label="Speaking totals and streaks">
+          <article class="stats-card stats-card-featured">
+            <span class="stats-label">Lifetime Speaking</span>
+            <strong id="totalSpeakingValue" class="stats-value">0m</strong>
+            <p class="stats-note">Tracked speaking time across all recorded practice days.</p>
+          </article>
+
+          <article class="stats-card">
+            <span class="stats-label">Today</span>
+            <strong id="todaySpeakingValue" class="stats-value">0m</strong>
+            <p id="todayPeriodMeta" class="stats-note">Today</p>
+          </article>
+
+          <article class="stats-card stats-card-meta">
+            <label class="stats-year-picker">
+              <span class="field-label">Year</span>
+              <select id="statsYearSelect" aria-label="Select stats year"></select>
+            </label>
+            <p id="statsUpdatedAt" class="stats-updated">Loading stats...</p>
+          </article>
+
+          <article class="stats-card">
+            <span class="stats-label">Current Streak</span>
+            <strong id="currentStreakValue" class="stats-value">0 days</strong>
+            <p class="stats-note">Days in a row with at least 10 minutes of speaking.</p>
+          </article>
+
+          <article class="stats-card">
+            <span class="stats-label">Longest Streak</span>
+            <strong id="longestStreakValue" class="stats-value">0 days</strong>
+            <p class="stats-note">Your best run so far.</p>
+          </article>
+
+          <article class="stats-card">
+            <span class="stats-label">Yesterday</span>
+            <strong id="yesterdaySpeakingValue" class="stats-value">0m</strong>
+            <p id="yesterdayPeriodMeta" class="stats-note">Yesterday</p>
+          </article>
+
+          <article class="stats-card">
+            <span class="stats-label">This Week</span>
+            <strong id="weeklySpeakingValue" class="stats-value">0m</strong>
+            <p id="weeklyPeriodMeta" class="stats-note">Calendar week</p>
+          </article>
+
+        </div>
+
+        <div class="stats-visual-grid" aria-label="Visual speaking charts">
+          <article class="stats-visual-card">
+            <div class="stats-visual-head">
+              <div class="stats-visual-copy">
+                <span id="monthlyChartLabel" class="stats-label">Month</span>
+                <strong id="monthlySpeakingValue" class="stats-value">0m</strong>
+              </div>
+              <div class="stats-visual-actions">
+                <p id="monthlyPeriodMeta" class="stats-kicker">Month</p>
+                <div class="stats-month-nav" aria-label="Browse months">
+                  <button id="statsPreviousMonthButton" class="stats-month-nav-button" type="button"
+                    aria-label="Previous month" title="Previous month">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M14.5 6 8.5 12l6 6" fill="none" stroke="currentColor" stroke-linecap="round"
+                        stroke-linejoin="round" stroke-width="1.8"></path>
+                    </svg>
+                  </button>
+                  <button id="statsNextMonthButton" class="stats-month-nav-button" type="button" aria-label="Next month"
+                    title="Next month">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-linecap="round"
+                        stroke-linejoin="round" stroke-width="1.8"></path>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div id="monthlyBarChart" class="stats-bar-chart stats-bar-chart-month" aria-label="Monthly speaking chart">
+            </div>
+          </article>
+
+          <article class="stats-visual-card">
+            <div class="stats-visual-head">
+              <div class="stats-visual-copy">
+                <span id="yearlyChartLabel" class="stats-label">Year</span>
+                <strong id="yearlySpeakingValue" class="stats-value">0m</strong>
+              </div>
+              <p id="yearlyPeriodMeta" class="stats-kicker">Year</p>
+            </div>
+            <div id="yearlyBarChart" class="stats-bar-chart stats-bar-chart-year" aria-label="Yearly speaking chart">
+            </div>
+          </article>
+        </div>
+
+        <section class="stats-heatmap-panel" aria-labelledby="streakHeatmapTitle">
+          <div class="status-row stats-streak-header">
+            <div>
+              <p id="streakHeatmapTitle" class="field-label">Year Activity</p>
+              <p id="heatmapSubtitle" class="stats-note">
+                GitHub-style daily activity view for the selected year.
+              </p>
+            </div>
+            <div class="stats-legend">
+              <span>Less</span>
+              <div class="stats-legend-scale" aria-hidden="true">
+                <span class="stats-legend-cell stats-day-level-0"></span>
+                <span class="stats-legend-cell stats-day-level-1"></span>
+                <span class="stats-legend-cell stats-day-level-2"></span>
+                <span class="stats-legend-cell stats-day-level-3"></span>
+                <span class="stats-legend-cell stats-day-level-4"></span>
+              </div>
+              <span>More</span>
             </div>
           </div>
-
-          <div class="controls app-dialog-actions">
-            <button id="grammarReinstallButton" type="button">Reinstall Dictionary</button>
+          <div id="statsHeatmapMonthLabels" class="stats-heatmap-months" aria-hidden="true"></div>
+          <div class="stats-heatmap-frame">
+            <div class="stats-heatmap-weekdays" aria-hidden="true">
+              <span>Mon</span>
+              <span></span>
+              <span>Wed</span>
+              <span></span>
+              <span>Fri</span>
+              <span></span>
+              <span>Sun</span>
+            </div>
+            <div id="statsHeatmap" class="stats-heatmap" aria-label="Selected year speaking activity heatmap"></div>
           </div>
         </section>
       </section>
-    </dialog>
+    </section>
+  </main>
 
-    <script type="module" src="./static/js/main.js"></script>
-  </body>
+  <dialog id="appInfoDialog" class="app-dialog app-info-dialog" aria-labelledby="appInfoDialogTitle"
+    aria-describedby="appInfoDialogText">
+    <section class="app-dialog-card app-info-dialog-card">
+      <div class="app-info-dialog-identity">
+        <svg class="app-brand-logo app-info-dialog-logo is-speaking" viewBox="0 -28 240 296" aria-hidden="true"
+          focusable="false">
+          <rect class="app-brand-logo-bar app-brand-logo-bar-1" x="22.88" y="26.84" width="25.58" height="76.10"
+            rx="12.79" />
+          <rect class="app-brand-logo-bar app-brand-logo-bar-2" x="22.88" y="189.59" width="25.58" height="44.60"
+            rx="12.79" />
+          <rect class="app-brand-logo-bar app-brand-logo-bar-3" x="64.25" y="-0.10" width="25.58" height="131.25"
+            rx="12.79" />
+          <rect class="app-brand-logo-bar app-brand-logo-bar-4" x="64.25" y="190.90" width="25.58" height="59.05"
+            rx="12.79" />
+          <rect class="app-brand-logo-bar app-brand-logo-bar-5" x="106.88" y="-21.10" width="26.25" height="79.42"
+            rx="13.12" />
+          <rect class="app-brand-logo-bar app-brand-logo-bar-6" x="106.88" y="86.53" width="26.25" height="62.33"
+            rx="13.12" />
+          <rect class="app-brand-logo-bar app-brand-logo-bar-7" x="106.88" y="181.68" width="26.25" height="79.42"
+            rx="13.12" />
+          <rect class="app-brand-logo-bar app-brand-logo-bar-8" x="148.88" y="-8.65" width="26.25" height="56.45"
+            rx="13.12" />
+          <rect class="app-brand-logo-bar app-brand-logo-bar-9" x="148.20" y="104.25" width="26.25" height="133.90"
+            rx="13.12" />
+          <rect class="app-brand-logo-bar app-brand-logo-bar-10" x="190.88" y="6.45" width="26.25" height="40.70"
+            rx="13.12" />
+          <rect class="app-brand-logo-bar app-brand-logo-bar-11" x="190.25" y="125.90" width="25.58" height="79.42"
+            rx="12.79" />
+        </svg>
+        <h2 id="appInfoDialogTitle" class="app-dialog-title app-info-dialog-title">Sprechly</h2>
+      </div>
+
+      <div id="appInfoDialogText" class="app-dialog-copy app-info-dialog-copy">
+        <p>Sprechly is a shadowing app for better speaking, pronunciation, and fluency. Create audio, follow
+          translations, record yourself, track progress, and review vocabulary with spaced repetition.</p>
+      </div>
+
+      <div class="app-info-dialog-links" aria-label="Project links">
+        <a class="app-info-dialog-link app-info-dialog-icon-link" href="mailto:manavt2000@gmail.com" aria-label="Email"
+          title="Email">
+          <svg class="app-info-dialog-link-icon app-info-dialog-email-icon" viewBox="0 0 24 24" aria-hidden="true"
+            focusable="false">
+            <path
+              d="M4.5 6.8h15a1.7 1.7 0 0 1 1.7 1.7v7a1.7 1.7 0 0 1-1.7 1.7h-15a1.7 1.7 0 0 1-1.7-1.7v-7a1.7 1.7 0 0 1 1.7-1.7Z" />
+            <path d="m4 8 8 5.7L20 8" />
+          </svg>
+        </a>
+
+        <a class="app-info-dialog-link app-info-dialog-icon-link" href="https://github.com/manavthakkar/sprechly"
+          target="_blank" rel="noopener noreferrer" aria-label="Open Sprechly on GitHub"
+          title="Open Sprechly on GitHub">
+          <svg class="app-info-dialog-link-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path
+              d="M12 2.4a9.6 9.6 0 0 0-3 18.7c.5.1.7-.2.7-.5v-1.9c-2.8.6-3.4-1.2-3.4-1.2-.5-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 0 1.6 1.1 1.6 1.1.9 1.5 2.4 1.1 3 .8.1-.7.4-1.1.7-1.3-2.3-.3-4.6-1.1-4.6-4.8 0-1.1.4-1.9 1-2.6-.1-.3-.4-1.3.1-2.6 0 0 .8-.3 2.7 1a9.3 9.3 0 0 1 4.9 0c1.9-1.3 2.7-1 2.7-1 .5 1.3.2 2.3.1 2.6.6.7 1 1.5 1 2.6 0 3.7-2.3 4.5-4.6 4.8.4.3.7.9.7 1.8v2.7c0 .3.2.6.7.5A9.6 9.6 0 0 0 12 2.4Z" />
+          </svg>
+        </a>
+      </div>
+
+    </section>
+  </dialog>
+
+  <dialog id="createChoiceDialog" class="app-dialog" aria-labelledby="createChoiceDialogTitle"
+    aria-describedby="createChoiceDialogText">
+    <section class="app-dialog-card">
+      <p class="field-label">New</p>
+      <h2 id="createChoiceDialogTitle" class="app-dialog-title">Choose creation type</h2>
+      <p id="createChoiceDialogText" class="app-dialog-copy">
+        Create audio-backed practice or a text-only speech script.
+      </p>
+
+      <div class="create-choice-actions">
+        <button id="chooseAudioTextButton" class="primary" type="button">Audio + Text</button>
+        <button id="chooseSpeechTextButton" type="button">Text for Speech mode</button>
+      </div>
+
+      <div class="controls app-dialog-actions">
+        <button id="cancelCreateChoiceButton" type="button">Cancel</button>
+      </div>
+    </section>
+  </dialog>
+
+  <dialog id="deleteSavedDialog" class="app-dialog" aria-labelledby="deleteSavedDialogTitle"
+    aria-describedby="deleteSavedDialogText">
+    <section class="app-dialog-card">
+      <p class="field-label">Delete</p>
+      <h2 id="deleteSavedDialogTitle" class="app-dialog-title">Delete this text?</h2>
+      <p id="deleteSavedDialogText" class="app-dialog-copy"></p>
+      <p id="deleteSavedDialogStatus" class="app-dialog-status" hidden></p>
+
+      <div class="controls app-dialog-actions">
+        <button id="cancelDeleteSavedButton" type="button">Cancel</button>
+        <button id="confirmDeleteSavedButton" type="button" class="danger">Delete</button>
+      </div>
+    </section>
+  </dialog>
+
+  <dialog id="discardSavedPreviewDialog" class="app-dialog" aria-labelledby="discardSavedPreviewDialogTitle"
+    aria-describedby="discardSavedPreviewDialogText">
+    <section class="app-dialog-card">
+      <p class="field-label">Discard Changes</p>
+      <h2 id="discardSavedPreviewDialogTitle" class="app-dialog-title">Discard detail changes?</h2>
+      <p id="discardSavedPreviewDialogText" class="app-dialog-copy">
+        Your unsaved detail changes will be lost.
+      </p>
+
+      <div class="controls app-dialog-actions">
+        <button id="cancelDiscardSavedPreviewButton" type="button">Keep Editing</button>
+        <button id="confirmDiscardSavedPreviewButton" type="button" class="danger">Discard</button>
+      </div>
+    </section>
+  </dialog>
+
+  <dialog id="clearNoteDialog" class="app-dialog" aria-labelledby="clearNoteDialogTitle"
+    aria-describedby="clearNoteDialogText">
+    <section class="app-dialog-card">
+      <p class="field-label">Clear Note</p>
+      <h2 id="clearNoteDialogTitle" class="app-dialog-title">Clear this note?</h2>
+      <p id="clearNoteDialogText" class="app-dialog-copy">
+        This will remove the note for the current line.
+      </p>
+      <p id="clearNoteDialogStatus" class="app-dialog-status" hidden></p>
+
+      <div class="controls app-dialog-actions">
+        <button id="cancelClearNoteButton" type="button">Cancel</button>
+        <button id="confirmClearNoteButton" type="button" class="danger">Clear</button>
+      </div>
+    </section>
+  </dialog>
+
+  <dialog id="practiceModeSwitchDialog" class="app-dialog" aria-labelledby="practiceModeSwitchDialogTitle"
+    aria-describedby="practiceModeSwitchDialogText">
+    <section class="app-dialog-card">
+      <p class="field-label">Switch Modes</p>
+      <h2 id="practiceModeSwitchDialogTitle" class="app-dialog-title">Switch to speech mode?</h2>
+      <p id="practiceModeSwitchDialogText" class="app-dialog-copy">
+        Your current recording will be lost if you switch modes.
+      </p>
+
+      <div class="controls app-dialog-actions">
+        <button id="cancelPracticeModeSwitchButton" type="button">Cancel</button>
+        <button id="confirmPracticeModeSwitchButton" type="button" class="danger">Switch</button>
+      </div>
+    </section>
+  </dialog>
+
+  <dialog id="grammarLegendDialog" class="app-dialog" aria-labelledby="grammarLegendDialogTitle"
+    aria-describedby="grammarLegendDialogText">
+    <section class="app-dialog-card">
+      <p class="field-label">Grammar Hints</p>
+      <h2 id="grammarLegendDialogTitle" class="app-dialog-title">Noun dictionary</h2>
+      <p id="grammarLegendDialogText" class="app-dialog-copy">
+        Download a German noun list so Sprechly can show article hints while you practice.
+      </p>
+      <p id="grammarDialogStatus" class="app-dialog-status" hidden></p>
+
+      <section id="grammarDictionaryPanel" class="grammar-dialog-import">
+        <p id="grammarDictionaryMeta" class="grammar-dictionary-meta"></p>
+        <div id="grammarDownloadProgress" class="grammar-download-progress" hidden aria-hidden="true">
+          <span id="grammarDownloadProgressBar" class="grammar-download-progress-bar"></span>
+        </div>
+        <div class="controls app-dialog-actions">
+          <button id="grammarDownloadButton" type="button">Download Dictionary</button>
+        </div>
+      </section>
+
+      <section id="grammarExistingPanel" hidden>
+        <p class="field-label">Legend</p>
+        <div id="grammarLegend" class="grammar-legend" aria-label="Grammar highlight legend">
+          <span class="grammar-legend-item">
+            <span class="grammar-legend-swatch grammar-legend-swatch-masculine" aria-hidden="true">der</span>
+            <span>Masculine</span>
+          </span>
+          <span class="grammar-legend-item">
+            <span class="grammar-legend-swatch grammar-legend-swatch-feminine" aria-hidden="true">die</span>
+            <span>Feminine</span>
+          </span>
+          <span class="grammar-legend-item">
+            <span class="grammar-legend-swatch grammar-legend-swatch-neuter" aria-hidden="true">das</span>
+            <span>Neuter</span>
+          </span>
+          <span class="grammar-legend-item">
+            <span class="grammar-legend-swatch grammar-legend-swatch-plural" aria-hidden="true">pl</span>
+            <span>Plural</span>
+          </span>
+        </div>
+        <p class="grammar-dictionary-credit">
+          Dictionary credits: <span>@gambolputty/german-nouns</span> GitHub.
+        </p>
+
+        <div class="grammar-dialog-settings" aria-label="Grammar hint settings">
+          <p class="field-label">Show Hints In</p>
+
+          <div class="grammar-dialog-setting">
+            <div class="grammar-dialog-setting-copy">
+              <p class="grammar-dialog-setting-label">Main Text</p>
+              <p class="grammar-dialog-setting-note">Top German sentence card</p>
+            </div>
+            <button id="grammarMainToggleButton" type="button">On</button>
+          </div>
+
+          <div class="grammar-dialog-setting">
+            <div class="grammar-dialog-setting-copy">
+              <p class="grammar-dialog-setting-label">Context / Script</p>
+              <p class="grammar-dialog-setting-note">Transcript line list below</p>
+            </div>
+            <button id="grammarTranscriptToggleButton" type="button">On</button>
+          </div>
+        </div>
+
+        <div class="controls app-dialog-actions">
+          <button id="grammarReinstallButton" type="button">Reinstall Dictionary</button>
+        </div>
+      </section>
+    </section>
+  </dialog>
+
+  <script type="module" src="./static/js/main.js"></script>
+</body>
+
 </html>

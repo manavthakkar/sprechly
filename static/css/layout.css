@@ -32,13 +32,37 @@ h1 {
   backdrop-filter: blur(10px);
 }
 
+.app-brand-heading {
+  flex: 0 0 auto;
+  margin: 0;
+  max-width: none;
+  font-size: inherit;
+  line-height: 1;
+}
+
 .app-brand {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 10px;
+  width: auto;
   padding: 10px 18px 10px 14px;
-  border-right: 1px solid var(--brand-divider);
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  text-align: left;
+}
+
+.app-brand:hover:not(:disabled) {
+  transform: none;
+  background: var(--tab-hover-bg);
+}
+
+.app-brand:focus-visible {
+  outline: 2px solid var(--tab-focus);
+  outline-offset: 2px;
 }
 
 .app-brand-logo {
@@ -346,6 +370,7 @@ h1 {
   }
 
   .app-brand {
+    width: 100%;
     justify-content: center;
     padding: 10px 14px 12px;
     border-right: 0;

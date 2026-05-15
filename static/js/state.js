@@ -226,6 +226,10 @@ export function createAppState(domRefs = {}) {
       selectedSlug: "",
       disabled: false,
     },
+    appInfoDialog: {
+      open: false,
+      returnFocus: null,
+    },
     createChoiceDialog: {
       open: false,
       returnFocus: null,
