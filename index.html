@@ -729,7 +729,7 @@
                       <rect x="13.2" y="6" width="3.8" height="12" rx="1.4" fill="currentColor"></rect>
                     </svg>
                   </button>
-                  <span class="speech-control-placeholder speech-meaning-control-divider" aria-hidden="true"></span>
+                  <span class="speech-transport-play-divider speech-meaning-control-divider" aria-hidden="true"></span>
                   <button id="speechAudioToggleButton" class="transport-button speech-audio-toggle-button" type="button"
                     data-audio-mode="unavailable" aria-label="Source audio unavailable" aria-pressed="false"
                     title="Source audio unavailable" disabled>
@@ -777,30 +777,18 @@
                         fill="currentColor"></path>
                     </svg>
                   </button>
-                  <span class="transport-button speech-control-placeholder speech-meaning-icon-button"
-                    aria-hidden="true"></span>
-                  <span class="speech-control-placeholder speech-meaning-control-divider" aria-hidden="true"></span>
-                  <span
-                    class="transport-button speech-control-placeholder speech-meaning-icon-button speech-meaning-nav-button"
-                    aria-hidden="true"></span>
-                  <span
-                    class="transport-button speech-control-placeholder speech-meaning-icon-button speech-meaning-nav-button"
-                    aria-hidden="true"></span>
+                  <span class="speech-transport-speed-divider speech-meaning-control-divider" aria-hidden="true"></span>
+                  <div class="speech-transport-speed speech-speed-actions" role="group"
+                    aria-label="Speech highlight speed controls">
+                    <button id="speechSpeedIncreaseButton" class="transport-button speech-speed-button" type="button"
+                      aria-label="Increase highlight speed" title="Increase highlight speed">+</button>
+                    <strong id="speechSpeedValue" class="speech-speed-value">1.00x</strong>
+                    <button id="speechSpeedDecreaseButton" class="transport-button speech-speed-button" type="button"
+                      aria-label="Decrease highlight speed" title="Decrease highlight speed">-</button>
+                  </div>
                 </div>
 
                 <div class="speech-control-settings">
-                  <div class="control-card stepper-card speech-speed-card">
-                    <span>Highlight Speed</span>
-                    <div class="stepper-actions speech-speed-actions" role="group"
-                      aria-label="Speech highlight speed controls">
-                      <button id="speechSpeedDecreaseButton" type="button" aria-label="Decrease highlight speed"
-                        title="Decrease highlight speed">-</button>
-                      <strong id="speechSpeedValue">1.00x</strong>
-                      <button id="speechSpeedIncreaseButton" type="button" aria-label="Increase highlight speed"
-                        title="Increase highlight speed">+</button>
-                    </div>
-                  </div>
-
                   <div class="control-card toggle-card speech-autoscroll-card">
                     <span>Autoscroll</span>
                     <button id="speechAutoscrollButton" type="button">On</button>

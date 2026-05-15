@@ -297,6 +297,31 @@
   opacity: 0.9;
 }
 
+.speech-transport-speed {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.speech-control-actions .speech-speed-button {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  color: var(--text);
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.speech-speed-value {
+  min-width: 44px;
+  color: var(--accent-dark);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
 .speech-control-panel.meaning-mode .transport-button {
   width: 38px;
   height: 38px;
@@ -327,15 +352,9 @@
   height: 18px;
 }
 
-.speech-control-actions .speech-control-placeholder {
-  pointer-events: none;
-}
-
-.speech-control-actions .transport-button.speech-control-placeholder {
-  opacity: 0;
-}
-
-.speech-control-panel.meaning-mode .speech-control-placeholder {
+.speech-control-panel.meaning-mode .speech-transport-speed,
+.speech-control-panel.meaning-mode .speech-transport-speed-divider,
+.speech-control-panel.meaning-mode .speech-transport-play-divider {
   display: none;
 }
 
