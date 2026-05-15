@@ -1,8 +1,41 @@
 .app-shell {
-  width: min(980px, calc(100vw - 32px));
+  --app-shell-default-width: 980px;
+  --app-shell-viewport-padding: 32px;
+  position: relative;
+  width: min(
+    var(--app-shell-default-width),
+    calc(100vw - var(--app-shell-viewport-padding))
+  );
   margin: 0 auto;
-  min-height: 100dvh;
+  min-height: calc(100dvh * var(--app-shell-zoom-inverse, 1));
   padding: 40px 0 56px;
+  zoom: var(--app-shell-zoom, 1);
+}
+
+.app-shell-resize-handle {
+  position: absolute;
+  top: 40px;
+  bottom: 56px;
+  z-index: 30;
+  width: 32px;
+  background: transparent;
+  color: var(--accent);
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.app-shell-resize-handle-left {
+  left: -16px;
+}
+
+.app-shell-resize-handle-right {
+  right: -16px;
+}
+
+body.app-shell-is-resizing,
+body.app-shell-is-resizing * {
+  cursor: ew-resize !important;
+  user-select: none;
 }
 
 .eyebrow {
@@ -353,14 +386,23 @@ h1 {
 
 @media (min-width: 721px) {
   .app-shell {
-    width: min(1360px, calc(100vw - 40px));
+    --app-shell-default-width: 1360px;
+    --app-shell-viewport-padding: 40px;
   }
 }
 
 @media (max-width: 720px) {
   .app-shell {
+    --app-shell-viewport-padding: 20px;
+    --app-shell-zoom: 1;
+    --app-shell-zoom-inverse: 1;
     width: min(100vw - 20px, 980px);
     padding-top: 20px;
+    zoom: 1;
+  }
+
+  .app-shell-resize-handle {
+    display: none;
   }
 
   .app-header {

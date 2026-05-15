@@ -44,6 +44,7 @@ import {
   createAppState,
   emptyVocabMeaningState,
 } from "./state.js";
+import { createAppShellResizeController } from "./shell-resize.js";
 import {
   createVocabDeckController,
   createVocabDeckHelpers,
@@ -1196,8 +1197,31 @@ function applyTheme(theme, { persist = true } = {}) {
     persistThemePreference(nextTheme);
   }
 
+  scheduleAppLayoutUpdate();
+}
+
+function scheduleAppLayoutUpdate() {
   schedulePracticeLayoutUpdate();
   scheduleSavedLibraryLayoutUpdate();
+}
+
+function appShellZoomFactor() {
+  if (!(appShell instanceof HTMLElement)) {
+    return 1;
+  }
+
+  const zoom = Number.parseFloat(
+    window.getComputedStyle(appShell).getPropertyValue("--app-shell-zoom"),
+  );
+  return Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+}
+
+function availableViewportHeightInAppShellPx(anchorTop, bottomGap = 0, extraHeight = 0) {
+  const zoom = appShellZoomFactor();
+  return Math.max(
+    1,
+    Math.floor(((window.innerHeight - anchorTop - (bottomGap * zoom)) / zoom) + extraHeight),
+  );
 }
 
 function sentenceCardTextFits() {
@@ -1272,7 +1296,7 @@ function updatePracticePanelHeight() {
   const bottomGap = Number.parseFloat(appShellStyles.paddingBottom) || 0;
   const panelBottomPadding = Number.parseFloat(panelStyles.paddingBottom) || 0;
   const anchorTop = panel.getBoundingClientRect().top;
-  const availableHeight = Math.max(1, Math.floor(window.innerHeight - anchorTop - bottomGap + panelBottomPadding));
+  const availableHeight = availableViewportHeightInAppShellPx(anchorTop, bottomGap, panelBottomPadding);
 
   layout.style.height = "";
   panel.style.height = `${availableHeight}px`;
@@ -1693,7 +1717,7 @@ function updateSavedLibraryLayoutHeight() {
   if (state.setupView !== "library") {
     if (activeSetupLayout) {
       const layoutTop = activeSetupLayout.getBoundingClientRect().top;
-      const availableHeight = Math.max(1, Math.floor(window.innerHeight - layoutTop - bottomGap));
+      const availableHeight = availableViewportHeightInAppShellPx(layoutTop, bottomGap);
       activeSetupLayout.style.height = "";
       activeSetupLayout.style.minHeight = `${availableHeight}px`;
     }
@@ -1719,7 +1743,7 @@ function updateSavedLibraryLayoutHeight() {
   }
 
   const layoutTop = savedBrowserLayout.getBoundingClientRect().top;
-  const availableHeight = Math.max(1, Math.floor(window.innerHeight - layoutTop - bottomGap));
+  const availableHeight = availableViewportHeightInAppShellPx(layoutTop, bottomGap);
 
   savedBrowserLayout.style.height = `${availableHeight}px`;
 }
@@ -2432,8 +2456,9 @@ function syncSpeechFullscreenUi() {
       }
       const columnRect = practiceReadingColumn.getBoundingClientRect();
       const cardRect = sentenceCard.getBoundingClientRect();
-      speechFullscreenButton.style.top = `${Math.max(0, cardRect.top - columnRect.top + 2)}px`;
-      speechFullscreenButton.style.right = `${Math.max(0, columnRect.right - cardRect.right + 2)}px`;
+      const zoom = appShellZoomFactor();
+      speechFullscreenButton.style.top = `${Math.max(0, ((cardRect.top - columnRect.top) / zoom) + 2)}px`;
+      speechFullscreenButton.style.right = `${Math.max(0, ((columnRect.right - cardRect.right) / zoom) + 2)}px`;
     } else if (progressPill instanceof HTMLElement && progressPill.parentElement) {
       progressPill.after(speechFullscreenButton);
       speechFullscreenButton.style.top = "";
@@ -6149,8 +6174,7 @@ transcriptPanel.addEventListener("input", (event) => {
 });
 
 window.addEventListener("resize", () => {
-  schedulePracticeLayoutUpdate();
-  scheduleSavedLibraryLayoutUpdate();
+  scheduleAppLayoutUpdate();
 });
 
 document.addEventListener("visibilitychange", () => {
@@ -6291,6 +6315,11 @@ async function init() {
 window.addEventListener("pageshow", () => {
   syncConversationCreateState();
   renderCreatePreview();
+});
+
+createAppShellResizeController({
+  appShell,
+  onScaleChange: scheduleAppLayoutUpdate,
 });
 
 init();
