@@ -170,6 +170,158 @@ class NounDictionaryTests(unittest.TestCase):
                 "nominativ plural": "Warten",
                 "dativ plural": "Warten",
             },
+            {
+                "lemma": "Minute",
+                "pos": "Substantiv",
+                "genus": "f",
+                "nominativ singular": "Minute",
+                "genitiv singular": "",
+                "nominativ plural": "Minuten",
+                "dativ plural": "Minuten",
+            },
+            {
+                "lemma": "Wien",
+                "pos": "Substantiv",
+                "genus": "f",
+                "nominativ singular": "Wien",
+                "genitiv singular": "",
+                "nominativ plural": "",
+                "dativ plural": "",
+            },
+            {
+                "lemma": "Man",
+                "pos": "Substantiv",
+                "genus": "m",
+                "nominativ singular": "Man",
+                "genitiv singular": "",
+                "nominativ plural": "",
+                "dativ plural": "",
+            },
+            {
+                "lemma": "U-Bahn",
+                "pos": "Substantiv",
+                "genus": "f",
+                "nominativ singular": "U-Bahn",
+                "genitiv singular": "",
+                "nominativ plural": "U-Bahnen",
+                "dativ plural": "U-Bahnen",
+            },
+            {
+                "lemma": "E-Mail",
+                "pos": "Substantiv",
+                "genus": "f",
+                "nominativ singular": "E-Mail",
+                "genitiv singular": "",
+                "nominativ plural": "E-Mails",
+                "dativ plural": "E-Mails",
+            },
+            {
+                "lemma": "Ladestation",
+                "pos": "Substantiv",
+                "genus": "f",
+                "nominativ singular": "Ladestation",
+                "genitiv singular": "",
+                "nominativ plural": "Ladestationen",
+                "dativ plural": "Ladestationen",
+            },
+            {
+                "lemma": "Roggenmehl",
+                "pos": "Substantiv",
+                "genus": "n",
+                "nominativ singular": "Roggenmehl",
+                "genitiv singular": "",
+                "nominativ plural": "",
+                "dativ plural": "",
+            },
+            {
+                "lemma": "Vereinbarung",
+                "pos": "Substantiv",
+                "genus": "f",
+                "nominativ singular": "Vereinbarung",
+                "genitiv singular": "",
+                "nominativ plural": "Vereinbarungen",
+                "dativ plural": "Vereinbarungen",
+            },
+            {
+                "lemma": "Vollzeit",
+                "pos": "Substantiv",
+                "genus": "f",
+                "nominativ singular": "Vollzeit",
+                "genitiv singular": "",
+                "nominativ plural": "",
+                "dativ plural": "",
+            },
+        ]
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerows(rows)
+
+    def write_article_ambiguity_fixture_csv(self, path):
+        fieldnames = [
+            "lemma",
+            "pos",
+            "genus",
+            "nominativ singular",
+            "genitiv singular",
+            "nominativ plural",
+            "dativ plural",
+        ]
+        rows = [
+            {
+                "lemma": "Leiter",
+                "pos": "Substantiv",
+                "genus": "m",
+                "nominativ singular": "Leiter",
+                "genitiv singular": "",
+                "nominativ plural": "",
+                "dativ plural": "",
+            },
+            {
+                "lemma": "Leiter",
+                "pos": "Substantiv",
+                "genus": "f",
+                "nominativ singular": "Leiter",
+                "genitiv singular": "",
+                "nominativ plural": "",
+                "dativ plural": "",
+            },
+            {
+                "lemma": "See",
+                "pos": "Substantiv",
+                "genus": "m",
+                "nominativ singular": "See",
+                "genitiv singular": "",
+                "nominativ plural": "",
+                "dativ plural": "",
+            },
+            {
+                "lemma": "See",
+                "pos": "Substantiv",
+                "genus": "f",
+                "nominativ singular": "See",
+                "genitiv singular": "",
+                "nominativ plural": "",
+                "dativ plural": "",
+            },
+            {
+                "lemma": "Band",
+                "pos": "Substantiv",
+                "genus": "n",
+                "nominativ singular": "Band",
+                "genitiv singular": "",
+                "nominativ plural": "",
+                "dativ plural": "",
+            },
+            {
+                "lemma": "Band",
+                "pos": "Substantiv",
+                "genus": "m",
+                "nominativ singular": "Band",
+                "genitiv singular": "",
+                "nominativ plural": "",
+                "dativ plural": "",
+            },
         ]
         with path.open("w", encoding="utf-8", newline="") as handle:
             writer = csv.DictWriter(handle, fieldnames=fieldnames)
@@ -367,6 +519,159 @@ class NounDictionaryTests(unittest.TestCase):
 
         surfaces = {highlight["surface"] for highlight in result["highlights"]}
         self.assertNotIn("Warten", surfaces)
+
+    def test_rejects_noun_lookup_when_left_context_cannot_match_case_or_number(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            csv_path = root / "nouns.csv"
+            db_path = root / "nouns.sqlite"
+            self.write_fixture_csv(csv_path)
+            noun_dictionary.build_sqlite_index(csv_path, db_path)
+
+            wrong_cases = [
+                "Das Hauses ist alt.",
+                "Den Haus sehe ich.",
+                "Das Häuser ist alt.",
+                "Dem Häusern geht es gut.",
+                "Die Haus ist groß.",
+            ]
+            valid_cases = [
+                "Des Hauses Dach ist rot.",
+                "Den Häusern geht es gut.",
+                "Die Häuser sind alt.",
+                "Das Haus ist groß.",
+            ]
+            wrong_results = [
+                noun_dictionary.lookup_line_hints(sentence, db_path)
+                for sentence in wrong_cases
+            ]
+            valid_results = [
+                noun_dictionary.lookup_line_hints(sentence, db_path)
+                for sentence in valid_cases
+            ]
+
+        self.assertTrue(all(not result["highlights"] for result in wrong_results))
+        self.assertEqual(valid_results[0]["highlights"][0]["surface"], "Hauses")
+        self.assertEqual(valid_results[1]["highlights"][0]["surface"], "Häusern")
+        self.assertEqual(valid_results[2]["highlights"][0]["surface"], "Häuser")
+        self.assertEqual(valid_results[3]["highlights"][0]["surface"], "Haus")
+
+    def test_skips_capitalized_verb_like_forms_after_dialogue_or_list_markers(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            csv_path = root / "nouns.csv"
+            db_path = root / "nouns.sqlite"
+            self.write_guardrail_fixture_csv(csv_path)
+            noun_dictionary.build_sqlite_index(csv_path, db_path)
+
+            results = [
+                noun_dictionary.lookup_line_hints(sentence, db_path)
+                for sentence in [
+                    "Markus: Warten hilft nicht.",
+                    "Tipp: Warten hilft selten.",
+                    "A: Warten wir kurz.",
+                    "- Warten hilft nicht.",
+                    "Hinweis: Man muss warten.",
+                ]
+            ]
+            reported_speech = noun_dictionary.lookup_line_hints(
+                "Er sagt: Ladestationen sind gut.",
+                db_path,
+            )
+
+        surfaces = {
+            highlight["surface"]
+            for result in results
+            for highlight in result["highlights"]
+        }
+        self.assertNotIn("Warten", surfaces)
+        self.assertNotIn("Man", surfaces)
+        self.assertIn(
+            "Ladestationen",
+            {highlight["surface"] for highlight in reported_speech["highlights"]},
+        )
+
+    def test_skips_bare_place_names_after_place_prepositions_without_hiding_other_nouns(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            csv_path = root / "nouns.csv"
+            db_path = root / "nouns.sqlite"
+            self.write_guardrail_fixture_csv(csv_path)
+            noun_dictionary.build_sqlite_index(csv_path, db_path)
+
+            travel = noun_dictionary.lookup_line_hints("Ich fahre nach Wien.", db_path)
+            location = noun_dictionary.lookup_line_hints("Ich lebe in Wien.", db_path)
+            explicit_context = noun_dictionary.lookup_line_hints("Die Wien beginnt.", db_path)
+            material = noun_dictionary.lookup_line_hints("Brot aus Roggenmehl schmeckt gut.", db_path)
+            agreement = noun_dictionary.lookup_line_hints("Das geht nach Vereinbarung.", db_path)
+            work_mode = noun_dictionary.lookup_line_hints("Ich arbeite in Vollzeit.", db_path)
+
+        self.assertNotIn("Wien", {highlight["surface"] for highlight in travel["highlights"]})
+        self.assertNotIn("Wien", {highlight["surface"] for highlight in location["highlights"]})
+        self.assertIn("Wien", {highlight["surface"] for highlight in explicit_context["highlights"]})
+        self.assertIn("Roggenmehl", {highlight["surface"] for highlight in material["highlights"]})
+        self.assertIn("Vereinbarung", {highlight["surface"] for highlight in agreement["highlights"]})
+        self.assertIn("Vollzeit", {highlight["surface"] for highlight in work_mode["highlights"]})
+
+    def test_keeps_safe_hints_for_valid_article_contexts_and_hyphenated_nouns(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            csv_path = root / "nouns.csv"
+            db_path = root / "nouns.sqlite"
+            self.write_guardrail_fixture_csv(csv_path)
+            noun_dictionary.build_sqlite_index(csv_path, db_path)
+
+            valid_cases = [
+                "Eine Minute später.",
+                "Ich nehme die U-Bahn.",
+                "Ich schreibe eine E-Mail.",
+                "Ich schaue YouTube-Videos.",
+                "Der Deutsch-Kurs beginnt.",
+            ]
+            results = [
+                noun_dictionary.lookup_line_hints(sentence, db_path)
+                for sentence in valid_cases
+            ]
+
+        highlights = [
+            [
+                (highlight["surface"], highlight["gender"], highlight["article"])
+                for highlight in result["highlights"]
+            ]
+            for result in results
+        ]
+        self.assertEqual(highlights[0], [("Minute", "feminine", "die")])
+        self.assertEqual(highlights[1], [("U-Bahn", "feminine", "die")])
+        self.assertEqual(highlights[2], [("E-Mail", "feminine", "die")])
+        self.assertEqual(highlights[3], [])
+        self.assertEqual(highlights[4], [])
+
+    def test_uses_article_context_to_resolve_same_surface_nouns(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            csv_path = root / "nouns.csv"
+            db_path = root / "nouns.sqlite"
+            self.write_article_ambiguity_fixture_csv(csv_path)
+            noun_dictionary.build_sqlite_index(csv_path, db_path)
+
+            result = noun_dictionary.lookup_line_hints(
+                "Der Leiter kommt. Die Leiter steht. Der See ist tief. "
+                "Die See ist ruhig. Das Band ist rot. Der Band steht im Regal.",
+                db_path,
+            )
+
+        highlights = [
+            (highlight["surface"], highlight["gender"], highlight["article"])
+            for highlight in result["highlights"]
+        ]
+        self.assertEqual(highlights, [
+            ("Leiter", "masculine", "der"),
+            ("Leiter", "feminine", "die"),
+            ("See", "masculine", "der"),
+            ("See", "feminine", "die"),
+            ("Band", "neuter", "das"),
+            ("Band", "masculine", "der"),
+        ])
 
     def test_status_reports_metadata_when_installed(self):
         with tempfile.TemporaryDirectory() as tmpdir:

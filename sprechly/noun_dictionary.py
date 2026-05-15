@@ -24,8 +24,13 @@ GENDER_BY_GENUS = {
 }
 SKIP_COLUMNS = {"lemma", "pos"}
 NUMERIC_SUFFIXES = {"1", "2", "3", "4"}
+GRAMMATICAL_CASES = {"nominativ", "genitiv", "dativ", "akkusativ"}
+GRAMMATICAL_NUMBERS = {"singular", "plural"}
 SENTENCE_END_TOKENS = {".", "!", "?", "…", "。", "！", "？"}
-SENTENCE_EDGE_TOKENS = {"\"", "'", "“", "”", "„", "“", "‚", "‘", "’", "»", "«", "(", "[", "{"}
+SENTENCE_EDGE_TOKENS = {
+    "\"", "'", "“", "”", "„", "“", "‚", "‘", "’", "»", "«",
+    "(", "[", "{", "-", "–", "—", "•",
+}
 COMMON_NON_NOUN_FORMS = {
     "ich",
     "du",
@@ -43,148 +48,121 @@ COMMON_NON_NOUN_FORMS = {
     "dir",
     "ihm",
     "ihnen",
+    "man",
 }
-CONTEXT_REQUIRED_NOUN_FORMS = {"nutze", "schau"}
-NOUN_LEFT_CONTEXT_FORMS = {
-    "der",
-    "die",
-    "das",
-    "den",
-    "dem",
-    "des",
-    "ein",
-    "eine",
-    "einen",
-    "einem",
-    "einer",
-    "eines",
-    "kein",
-    "keine",
-    "keinen",
-    "keinem",
-    "keiner",
-    "keines",
-    "mein",
-    "meine",
-    "meinen",
-    "meinem",
-    "meiner",
-    "meines",
-    "dein",
-    "deine",
-    "deinen",
-    "deinem",
-    "deiner",
-    "deines",
-    "sein",
-    "seine",
-    "seinen",
-    "seinem",
-    "seiner",
-    "seines",
-    "ihr",
-    "ihre",
-    "ihren",
-    "ihrem",
-    "ihrer",
-    "ihres",
-    "unser",
-    "unsere",
-    "unseren",
-    "unserem",
-    "unserer",
-    "unseres",
-    "dieser",
-    "diese",
-    "dieses",
-    "diesen",
-    "diesem",
-    "jener",
-    "jene",
-    "jenes",
-    "jenen",
-    "jenem",
-    "welcher",
-    "welche",
-    "welches",
-    "welchen",
-    "welchem",
-    "zur",
-    "zum",
-    "im",
-    "am",
-    "beim",
+CONTEXT_REQUIRED_NOUN_FORMS = {"nutze", "schau", "warten"}
+NOUN_CONTEXT_OPTIONS_BY_FORM = {
+    "der": (
+        ("nominativ", "masculine", "singular"),
+        ("genitiv", "feminine", "singular"),
+        ("dativ", "feminine", "singular"),
+        ("genitiv", "plural", "plural"),
+    ),
+    "die": (
+        ("nominativ", "feminine", "singular"),
+        ("akkusativ", "feminine", "singular"),
+        ("nominativ", "plural", "plural"),
+        ("akkusativ", "plural", "plural"),
+    ),
+    "das": (
+        ("nominativ", "neuter", "singular"),
+        ("akkusativ", "neuter", "singular"),
+    ),
+    "den": (
+        ("akkusativ", "masculine", "singular"),
+        ("dativ", "plural", "plural"),
+    ),
+    "dem": (
+        ("dativ", "masculine", "singular"),
+        ("dativ", "neuter", "singular"),
+    ),
+    "des": (
+        ("genitiv", "masculine", "singular"),
+        ("genitiv", "neuter", "singular"),
+    ),
+    "ein": (
+        ("nominativ", "masculine", "singular"),
+        ("nominativ", "neuter", "singular"),
+        ("akkusativ", "neuter", "singular"),
+    ),
+    "eine": (
+        ("nominativ", "feminine", "singular"),
+        ("akkusativ", "feminine", "singular"),
+    ),
+    "einen": (("akkusativ", "masculine", "singular"),),
+    "einem": (
+        ("dativ", "masculine", "singular"),
+        ("dativ", "neuter", "singular"),
+    ),
+    "einer": (
+        ("genitiv", "feminine", "singular"),
+        ("dativ", "feminine", "singular"),
+    ),
+    "eines": (
+        ("genitiv", "masculine", "singular"),
+        ("genitiv", "neuter", "singular"),
+    ),
+    "zur": (("dativ", "feminine", "singular"),),
+    "zum": (
+        ("dativ", "masculine", "singular"),
+        ("dativ", "neuter", "singular"),
+    ),
+    "im": (
+        ("dativ", "masculine", "singular"),
+        ("dativ", "neuter", "singular"),
+    ),
+    "am": (
+        ("dativ", "masculine", "singular"),
+        ("dativ", "neuter", "singular"),
+    ),
+    "beim": (
+        ("dativ", "masculine", "singular"),
+        ("dativ", "neuter", "singular"),
+    ),
 }
-NOUN_CONTEXT_GENDERS_BY_FORM = {
-    "der": {"masculine", "feminine", "plural"},
-    "die": {"feminine", "plural"},
-    "das": {"neuter"},
-    "den": {"masculine", "plural"},
-    "dem": {"masculine", "neuter"},
-    "des": {"masculine", "neuter"},
-    "ein": {"masculine", "neuter"},
-    "eine": {"feminine"},
-    "einen": {"masculine"},
-    "einem": {"masculine", "neuter"},
-    "einer": {"feminine"},
-    "eines": {"masculine", "neuter"},
-    "kein": {"masculine", "neuter"},
-    "keine": {"feminine", "plural"},
-    "keinen": {"masculine", "plural"},
-    "keinem": {"masculine", "neuter"},
-    "keiner": {"feminine", "plural"},
-    "keines": {"masculine", "neuter"},
-    "mein": {"masculine", "neuter"},
-    "meine": {"feminine", "plural"},
-    "meinen": {"masculine", "plural"},
-    "meinem": {"masculine", "neuter"},
-    "meiner": {"feminine", "plural"},
-    "meines": {"masculine", "neuter"},
-    "dein": {"masculine", "neuter"},
-    "deine": {"feminine", "plural"},
-    "deinen": {"masculine", "plural"},
-    "deinem": {"masculine", "neuter"},
-    "deiner": {"feminine", "plural"},
-    "deines": {"masculine", "neuter"},
-    "sein": {"masculine", "neuter"},
-    "seine": {"feminine", "plural"},
-    "seinen": {"masculine", "plural"},
-    "seinem": {"masculine", "neuter"},
-    "seiner": {"feminine", "plural"},
-    "seines": {"masculine", "neuter"},
-    "ihr": {"masculine", "neuter"},
-    "ihre": {"feminine", "plural"},
-    "ihren": {"masculine", "plural"},
-    "ihrem": {"masculine", "neuter"},
-    "ihrer": {"feminine", "plural"},
-    "ihres": {"masculine", "neuter"},
-    "unser": {"masculine", "neuter"},
-    "unsere": {"feminine", "plural"},
-    "unseren": {"masculine", "plural"},
-    "unserem": {"masculine", "neuter"},
-    "unserer": {"feminine", "plural"},
-    "unseres": {"masculine", "neuter"},
-    "dieser": {"masculine"},
-    "diese": {"feminine", "plural"},
-    "dieses": {"neuter"},
-    "diesen": {"masculine", "plural"},
-    "diesem": {"masculine", "neuter"},
-    "jener": {"masculine"},
-    "jene": {"feminine", "plural"},
-    "jenes": {"neuter"},
-    "jenen": {"masculine", "plural"},
-    "jenem": {"masculine", "neuter"},
-    "welcher": {"masculine"},
-    "welche": {"feminine", "plural"},
-    "welches": {"neuter"},
-    "welchen": {"masculine", "plural"},
-    "welchem": {"masculine", "neuter"},
-    "zur": {"feminine"},
-    "zum": {"masculine", "neuter"},
-    "im": {"masculine", "neuter"},
-    "am": {"masculine", "neuter"},
-    "beim": {"masculine", "neuter"},
+DECLINED_EIN_CONTEXT_OPTIONS = {
+    "": NOUN_CONTEXT_OPTIONS_BY_FORM["ein"],
+    "e": (
+        ("nominativ", "feminine", "singular"),
+        ("akkusativ", "feminine", "singular"),
+        ("nominativ", "plural", "plural"),
+        ("akkusativ", "plural", "plural"),
+    ),
+    "en": (
+        ("akkusativ", "masculine", "singular"),
+        ("dativ", "plural", "plural"),
+    ),
+    "em": NOUN_CONTEXT_OPTIONS_BY_FORM["einem"],
+    "er": (
+        ("genitiv", "feminine", "singular"),
+        ("dativ", "feminine", "singular"),
+        ("genitiv", "plural", "plural"),
+    ),
+    "es": NOUN_CONTEXT_OPTIONS_BY_FORM["eines"],
 }
+for _stem in ("kein", "mein", "dein", "sein", "ihr", "unser"):
+    for _suffix, _options in DECLINED_EIN_CONTEXT_OPTIONS.items():
+        NOUN_CONTEXT_OPTIONS_BY_FORM[f"{_stem}{_suffix}"] = _options
+
+DECLINED_DIESER_CONTEXT_OPTIONS = {
+    "er": NOUN_CONTEXT_OPTIONS_BY_FORM["der"],
+    "e": NOUN_CONTEXT_OPTIONS_BY_FORM["die"],
+    "es": (
+        ("nominativ", "neuter", "singular"),
+        ("akkusativ", "neuter", "singular"),
+        ("genitiv", "masculine", "singular"),
+        ("genitiv", "neuter", "singular"),
+    ),
+    "en": NOUN_CONTEXT_OPTIONS_BY_FORM["den"],
+    "em": NOUN_CONTEXT_OPTIONS_BY_FORM["dem"],
+}
+for _stem in ("dies", "jen", "welch"):
+    for _suffix, _options in DECLINED_DIESER_CONTEXT_OPTIONS.items():
+        NOUN_CONTEXT_OPTIONS_BY_FORM[f"{_stem}{_suffix}"] = _options
+
+NOUN_LEFT_CONTEXT_FORMS = set(NOUN_CONTEXT_OPTIONS_BY_FORM)
+PLACE_PREPOSITION_FORMS = {"in", "nach", "aus", "von", "bei", "zu"}
+BARE_PLACE_NAME_FORMS = {"deutschland", "schweiz", "wien"}
 COMMON_NON_NOUN_FORMS.update(NOUN_LEFT_CONTEXT_FORMS)
 COMMON_NON_NOUN_FORMS.update({
     "heute",
@@ -201,6 +179,36 @@ def utc_now_iso():
 
 def normalize_lookup_form(value):
     return clean_text(value).casefold()
+
+
+def source_column_case(source_column):
+    column = clean_text(source_column).casefold()
+    matches = {case for case in GRAMMATICAL_CASES if case in column}
+    if len(matches) == 1:
+        return next(iter(matches))
+    return ""
+
+
+def source_column_number(source_column):
+    column = clean_text(source_column).casefold()
+    matches = {number for number in GRAMMATICAL_NUMBERS if number in column}
+    if len(matches) == 1:
+        return next(iter(matches))
+    return ""
+
+
+def noun_form_matches_context(gender, source_column, context_options):
+    row_case = source_column_case(source_column)
+    row_number = source_column_number(source_column)
+    for context_case, context_gender, context_number in context_options or ():
+        if gender != context_gender:
+            continue
+        if not row_case or row_case != context_case:
+            continue
+        if not row_number or row_number != context_number:
+            continue
+        return True
+    return False
 
 
 def metadata_payload(
@@ -534,44 +542,34 @@ def install_dictionary(
     )
 
 
-def lookup_form(conn, token, context_genders=None):
+def lookup_form(conn, token, context_options=None):
     form_key = normalize_lookup_form(token)
-    gender_rows = conn.execute(
+    rows = conn.execute(
         """
-        SELECT DISTINCT gender
+        SELECT form, lemma, gender, article, source_column
         FROM noun_forms
         WHERE form_key = ?
-        ORDER BY gender
+        ORDER BY lemma, form, source_column
         """,
         (form_key,),
     ).fetchall()
-    if not gender_rows:
+    if not rows:
         return None
 
-    genders = {row[0] for row in gender_rows}
-    if context_genders:
-        context_matches = genders.intersection(context_genders)
-        if not context_matches:
+    if context_options:
+        rows = [
+            row
+            for row in rows
+            if noun_form_matches_context(row[2], row[4], context_options)
+        ]
+        if not rows:
             return None
-        genders = context_matches
+
+    genders = {row[2] for row in rows}
     if len(genders) != 1:
         return None
 
-    gender = next(iter(genders))
-    row = conn.execute(
-        """
-        SELECT form, lemma, gender, article
-        FROM noun_forms
-        WHERE form_key = ? AND gender = ?
-        ORDER BY lemma, form
-        LIMIT 1
-        """,
-        (form_key, gender),
-    ).fetchone()
-    if not row:
-        return None
-
-    form, lemma, gender, article = row
+    form, lemma, gender, article, _source_column = rows[0]
     return {
         "surface": token,
         "lemma": lemma,
@@ -598,10 +596,29 @@ def has_noun_context_before(tokens, index):
     return any(key in NOUN_LEFT_CONTEXT_FORMS for key in preceding_word_keys(tokens, index))
 
 
-def noun_context_genders_before(tokens, index):
+def noun_context_options_before(tokens, index):
     for key in preceding_word_keys(tokens, index, limit=1):
-        return NOUN_CONTEXT_GENDERS_BY_FORM.get(key, set())
-    return set()
+        return NOUN_CONTEXT_OPTIONS_BY_FORM.get(key, ())
+    return ()
+
+
+def immediate_preceding_word_key(tokens, index):
+    for token in reversed(tokens[:index]):
+        if token in SENTENCE_END_TOKENS:
+            return ""
+        if token in SENTENCE_EDGE_TOKENS:
+            continue
+        if is_grammar_word_token(token):
+            return normalize_lookup_form(token)
+        return ""
+    return ""
+
+
+def has_bare_place_name_context_before(tokens, index):
+    token_key = normalize_lookup_form(tokens[index])
+    if token_key not in BARE_PLACE_NAME_FORMS:
+        return False
+    return immediate_preceding_word_key(tokens, index) in PLACE_PREPOSITION_FORMS
 
 
 def is_sentence_initial_word(tokens, index):
@@ -623,6 +640,8 @@ def should_lookup_noun_token(tokens, index):
         return False
     if is_sentence_initial_word(tokens, index) and not has_noun_context_before(tokens, index):
         return False
+    if has_bare_place_name_context_before(tokens, index):
+        return False
     if form_key in CONTEXT_REQUIRED_NOUN_FORMS and not has_noun_context_before(tokens, index):
         return False
     return True
@@ -641,7 +660,7 @@ def lookup_line_hints_with_connection(conn, german):
             continue
         if not should_lookup_noun_token(tokens, index):
             continue
-        match = lookup_form(conn, token, context_genders=noun_context_genders_before(tokens, index))
+        match = lookup_form(conn, token, context_options=noun_context_options_before(tokens, index))
         if not match:
             continue
         highlights.append({
