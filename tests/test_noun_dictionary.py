@@ -32,6 +32,7 @@ class NounDictionaryTests(unittest.TestCase):
             "genus",
             "nominativ singular",
             "genitiv singular",
+            "genitiv plural",
             "nominativ plural",
             "dativ plural",
         ]
@@ -76,6 +77,7 @@ class NounDictionaryTests(unittest.TestCase):
             "genus",
             "nominativ singular",
             "genitiv singular",
+            "genitiv plural",
             "nominativ plural",
             "dativ plural",
         ]
@@ -264,6 +266,7 @@ class NounDictionaryTests(unittest.TestCase):
             "genus",
             "nominativ singular",
             "genitiv singular",
+            "genitiv plural",
             "nominativ plural",
             "dativ plural",
         ]
@@ -321,6 +324,16 @@ class NounDictionaryTests(unittest.TestCase):
                 "genitiv singular": "",
                 "nominativ plural": "",
                 "dativ plural": "",
+            },
+            {
+                "lemma": "Koffer",
+                "pos": "Substantiv",
+                "genus": "m",
+                "nominativ singular": "Koffer",
+                "genitiv singular": "",
+                "genitiv plural": "Koffer",
+                "nominativ plural": "Koffer",
+                "dativ plural": "Koffern",
             },
         ]
         with path.open("w", encoding="utf-8", newline="") as handle:
@@ -672,6 +685,25 @@ class NounDictionaryTests(unittest.TestCase):
             ("Band", "neuter", "das"),
             ("Band", "masculine", "der"),
         ])
+
+    def test_uses_finite_verb_context_for_der_nominative_masculine_ambiguity(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            csv_path = root / "nouns.csv"
+            db_path = root / "nouns.sqlite"
+            self.write_article_ambiguity_fixture_csv(csv_path)
+            noun_dictionary.build_sqlite_index(csv_path, db_path)
+
+            result = noun_dictionary.lookup_line_hints(
+                "Der Koffer ist neu. Der Koffer neu.",
+                db_path,
+            )
+
+        highlights = [
+            (highlight["surface"], highlight["gender"], highlight["article"], highlight["token_index"])
+            for highlight in result["highlights"]
+        ]
+        self.assertEqual(highlights, [("Koffer", "masculine", "der", 1)])
 
     def test_status_reports_metadata_when_installed(self):
         with tempfile.TemporaryDirectory() as tmpdir:

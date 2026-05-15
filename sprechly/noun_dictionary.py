@@ -51,6 +51,20 @@ COMMON_NON_NOUN_FORMS = {
     "man",
 }
 CONTEXT_REQUIRED_NOUN_FORMS = {"nutze", "schau", "warten"}
+NOMINATIVE_MASCULINE_SINGULAR = ("nominativ", "masculine", "singular")
+GENITIVE_PLURAL = ("genitiv", "plural", "plural")
+NOMINATIVE_SUBJECT_VERB_FORMS = {
+    "ist",
+    "war",
+    "wird",
+    "bleibt",
+    "kommt",
+    "steht",
+    "liegt",
+    "beginnt",
+    "endet",
+    "hilft",
+}
 NOUN_CONTEXT_OPTIONS_BY_FORM = {
     "der": (
         ("nominativ", "masculine", "singular"),
@@ -209,6 +223,43 @@ def noun_form_matches_context(gender, source_column, context_options):
             continue
         return True
     return False
+
+
+def noun_form_signature(row):
+    return (source_column_case(row[4]), row[2], source_column_number(row[4]))
+
+
+def next_word_key(tokens, index):
+    for token in tokens[index + 1:]:
+        if token in SENTENCE_END_TOKENS:
+            return ""
+        if token in SENTENCE_EDGE_TOKENS:
+            continue
+        if is_grammar_word_token(token):
+            return normalize_lookup_form(token)
+        return ""
+    return ""
+
+
+def has_nominative_subject_right_context(tokens, index):
+    return next_word_key(tokens, index) in NOMINATIVE_SUBJECT_VERB_FORMS
+
+
+def resolve_nominative_masculine_subject_rows(rows, tokens, index):
+    if not tokens or index is None or not has_nominative_subject_right_context(tokens, index):
+        return rows
+
+    signatures = {noun_form_signature(row) for row in rows}
+    if not signatures or not signatures <= {NOMINATIVE_MASCULINE_SINGULAR, GENITIVE_PLURAL}:
+        return rows
+    if NOMINATIVE_MASCULINE_SINGULAR not in signatures:
+        return rows
+
+    return [
+        row
+        for row in rows
+        if noun_form_signature(row) == NOMINATIVE_MASCULINE_SINGULAR
+    ]
 
 
 def metadata_payload(
@@ -542,7 +593,7 @@ def install_dictionary(
     )
 
 
-def lookup_form(conn, token, context_options=None):
+def lookup_form(conn, token, context_options=None, tokens=None, index=None):
     form_key = normalize_lookup_form(token)
     rows = conn.execute(
         """
@@ -567,7 +618,10 @@ def lookup_form(conn, token, context_options=None):
 
     genders = {row[2] for row in rows}
     if len(genders) != 1:
-        return None
+        rows = resolve_nominative_masculine_subject_rows(rows, tokens, index)
+        genders = {row[2] for row in rows}
+        if len(genders) != 1:
+            return None
 
     form, lemma, gender, article, _source_column = rows[0]
     return {
@@ -660,7 +714,13 @@ def lookup_line_hints_with_connection(conn, german):
             continue
         if not should_lookup_noun_token(tokens, index):
             continue
-        match = lookup_form(conn, token, context_options=noun_context_options_before(tokens, index))
+        match = lookup_form(
+            conn,
+            token,
+            context_options=noun_context_options_before(tokens, index),
+            tokens=tokens,
+            index=index,
+        )
         if not match:
             continue
         highlights.append({
