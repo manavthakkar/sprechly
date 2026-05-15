@@ -176,6 +176,7 @@ export function queryDomRefs(root = document) {
     speechAutoscrollButton: queryOne(root, "#speechAutoscrollButton"),
     speechRecordingToggleButton: queryOne(root, "#speechRecordingToggleButton"),
     speechPunctuationToggleButton: queryOne(root, "#speechPunctuationToggleButton"),
+    speechMeaningPauseToggleButton: queryOne(root, "#speechMeaningPauseToggleButton"),
     speechAudioToggleButton: queryOne(root, "#speechAudioToggleButton"),
     speechPlayPauseButton: queryOne(root, "#speechPlayPauseButton"),
     endSpeechButton: queryOne(root, "#endSpeechButton"),

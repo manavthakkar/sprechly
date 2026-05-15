@@ -129,6 +129,7 @@ export function createSpeechPlaybackController({
     endSpeechButton,
     speechAutoscrollButton,
     speechAudioToggleButton,
+    speechMeaningPauseToggleButton,
     speechPlayPauseButton,
     speechPunctuationToggleButton,
     speechSpeedDecreaseButton,
@@ -148,6 +149,7 @@ export function createSpeechPlaybackController({
     pauseSpeechVideoTurnRecording = async () => false,
     renderPracticeSidebar = () => {},
     renderSpeechControls = () => {},
+    reviewSavedMeaningWord = () => {},
     sessionRecordingPlaybackComplete = () => false,
     setBrandLogoSpeaking = () => {},
     setPhase = () => {},
@@ -402,6 +404,53 @@ export function createSpeechPlaybackController({
 
     const normalizedIndex = Math.max(0, Math.min(words.length - 1, index));
     return words[normalizedIndex];
+  }
+
+  function activeSpeechWordElement() {
+    const words = speechWordElements();
+    const wordIndex = state.speech.wordIndex;
+    if (!Number.isInteger(wordIndex) || wordIndex < 0 || wordIndex >= words.length) {
+      return null;
+    }
+    return words[wordIndex] || null;
+  }
+
+  function activeSpeechWordHasSavedMeaning() {
+    return activeSpeechWordElement()?.classList.contains("has-meaning") || false;
+  }
+
+  function shouldPauseSpeechForSavedMeaning() {
+    if (!state.speech.pauseOnMeaningEnabled || !currentSessionIsSpeech() || !state.speech.playing) {
+      return false;
+    }
+
+    const wordIndex = state.speech.wordIndex;
+    if (!Number.isInteger(wordIndex) || wordIndex < 0) {
+      return false;
+    }
+
+    if (state.speech.meaningPauseSkipWordIndex === wordIndex) {
+      return false;
+    }
+
+    state.speech.meaningPauseSkipWordIndex = null;
+    return activeSpeechWordHasSavedMeaning();
+  }
+
+  function pauseSpeechForSavedMeaningReview() {
+    const wordIndex = state.speech.wordIndex;
+    if (!Number.isInteger(wordIndex) || wordIndex < 0) {
+      return false;
+    }
+
+    state.speech.meaningPauseSkipWordIndex = wordIndex;
+    const wordElement = activeSpeechWordElement();
+    const pausePromise = pauseSpeechWordPlayback();
+    if (wordElement) {
+      reviewSavedMeaningWord(wordElement);
+    }
+    void pausePromise;
+    return true;
   }
 
   function syncSpeechScrollPadding() {
@@ -832,6 +881,35 @@ export function createSpeechPlaybackController({
     }
   }
 
+  function syncSpeechMeaningPauseToggle() {
+    if (!isHTMLButtonElement(speechMeaningPauseToggleButton)) {
+      return;
+    }
+
+    const hasScript = currentSessionIsSpeech() && speechWordCountForCurrent() > 0;
+    const enabled = state.speech.pauseOnMeaningEnabled === true;
+    speechMeaningPauseToggleButton.disabled = !hasScript
+      || state.sessionRecordingMode
+      || state.compareSourceAudioPlaying
+      || speechTakeFinalizing();
+    speechMeaningPauseToggleButton.textContent = enabled ? "On" : "Off";
+    speechMeaningPauseToggleButton.title = enabled
+      ? "Pause speech playback at saved meaning words."
+      : "Follow saved meaning words without pausing.";
+    speechMeaningPauseToggleButton.setAttribute("aria-label", "Pause at saved meaning words");
+    speechMeaningPauseToggleButton.setAttribute("aria-pressed", enabled ? "true" : "false");
+  }
+
+  function setSpeechMeaningPauseEnabled(enabled) {
+    state.speech.pauseOnMeaningEnabled = Boolean(enabled);
+    state.speech.meaningPauseSkipWordIndex = (
+      state.speech.pauseOnMeaningEnabled && activeSpeechWordHasSavedMeaning()
+    )
+      ? state.speech.wordIndex
+      : null;
+    syncSpeechMeaningPauseToggle();
+  }
+
   async function setSpeechAudioEnabled(enabled) {
     const nextEnabled = Boolean(enabled);
     const available = speechSourceAudioAvailable();
@@ -842,12 +920,14 @@ export function createSpeechPlaybackController({
       stopSpeechSourceAudioPlayback();
       syncSpeechAudioToggle();
       syncSpeechPunctuationToggle();
+      syncSpeechMeaningPauseToggle();
       return;
     }
 
     if (state.speech.audioEnabled === nextEnabled) {
       syncSpeechAudioToggle();
       syncSpeechPunctuationToggle();
+      syncSpeechMeaningPauseToggle();
       return;
     }
 
@@ -858,6 +938,7 @@ export function createSpeechPlaybackController({
     state.speech.audioEnabled = nextEnabled;
     syncSpeechAudioToggle();
     syncSpeechPunctuationToggle();
+    syncSpeechMeaningPauseToggle();
     syncSpeechPlayPauseButtonState();
     syncSpeechSpeedControl();
 
@@ -1024,6 +1105,10 @@ export function createSpeechPlaybackController({
       ensureSpeechContinuousScroll();
       setSpeechPracticePhase();
       updateProgress();
+    }
+
+    if (shouldPauseSpeechForSavedMeaning()) {
+      pauseSpeechForSavedMeaningReview();
     }
   }
 
@@ -1221,12 +1306,14 @@ export function createSpeechPlaybackController({
     setBrandLogoSpeaking(false);
     state.speech.finalizingTake = false;
     state.speech.wordIndex = -1;
+    state.speech.meaningPauseSkipWordIndex = null;
     syncSpeechPlayPauseButtonState();
     if (resetSpeed) {
       state.speech.speed = 1;
     }
     syncSpeechAudioToggle();
     syncSpeechPunctuationToggle();
+    syncSpeechMeaningPauseToggle();
   }
 
   function stopSpeechPlaybackUi({ markComplete = false, focusBehavior = "auto" } = {}) {
@@ -1344,6 +1431,10 @@ export function createSpeechPlaybackController({
     centerSpeechFocusWord({ behavior: "smooth" });
     setSpeechPracticePhase();
     updateProgress();
+
+    if (shouldPauseSpeechForSavedMeaning()) {
+      pauseSpeechForSavedMeaningReview();
+    }
   }
 
   async function startSpeechWordPlayback({ restart = false } = {}) {
@@ -1365,6 +1456,12 @@ export function createSpeechPlaybackController({
 
     const restartingTake = restart || speechPlaybackCompleteForCurrent(totalWords) || state.speech.wordIndex < 0;
 
+    if (restartingTake) {
+      state.speech.meaningPauseSkipWordIndex = null;
+    } else if (state.speech.pauseOnMeaningEnabled && activeSpeechWordHasSavedMeaning()) {
+      state.speech.meaningPauseSkipWordIndex = state.speech.wordIndex;
+    }
+
     if (restart || speechPlaybackCompleteForCurrent(totalWords)) {
       state.speech.wordIndex = -1;
       clearWordHighlightClasses();
@@ -1379,6 +1476,7 @@ export function createSpeechPlaybackController({
     syncSpeechPlayPauseButtonState();
     syncSpeechAudioToggle();
     syncSpeechPunctuationToggle();
+    syncSpeechMeaningPauseToggle();
     syncSpeechRecordingPreview();
     setSessionStatus("running");
 
@@ -1426,10 +1524,12 @@ export function createSpeechPlaybackController({
     state.speechTickStartedAt = 0;
     state.speechTickDurationMs = 0;
     state.speech.wordIndex = -1;
+    state.speech.meaningPauseSkipWordIndex = null;
     clearWordHighlightClasses();
     syncSpeechPlayPauseButtonState();
     syncSpeechAudioToggle();
     syncSpeechPunctuationToggle();
+    syncSpeechMeaningPauseToggle();
     resetSpeechScrollPosition();
     setSessionStatus("ready");
     setRecordingStatus(speechRecordingStatusText());
@@ -1547,6 +1647,11 @@ export function createSpeechPlaybackController({
         setSpeechPunctuationPausesEnabled(!state.speech.punctuationPausesEnabled);
       });
     }
+    if (isHTMLButtonElement(speechMeaningPauseToggleButton)) {
+      speechMeaningPauseToggleButton.addEventListener("click", () => {
+        setSpeechMeaningPauseEnabled(!state.speech.pauseOnMeaningEnabled);
+      });
+    }
     if (isHTMLButtonElement(speechAudioToggleButton)) {
       speechAudioToggleButton.addEventListener("click", async () => {
         await setSpeechAudioEnabled(!state.speech.audioEnabled);
@@ -1579,6 +1684,7 @@ export function createSpeechPlaybackController({
     resetSpeechScrollPosition,
     setSpeechAutoscrollEnabled,
     setSpeechAudioEnabled,
+    setSpeechMeaningPauseEnabled,
     setSpeechPunctuationPausesEnabled,
     setSpeechSpeed,
     setSpeechPracticePhase,
@@ -1596,6 +1702,7 @@ export function createSpeechPlaybackController({
     syncEndSpeechButton,
     syncSpeechPlaybackTimer,
     syncSpeechPlayPauseButtonState,
+    syncSpeechMeaningPauseToggle,
     syncSpeechPunctuationToggle,
     syncSpeechScrollPadding,
     syncSpeechSpeedControl,

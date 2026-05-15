@@ -225,6 +225,7 @@ const {
   speechAutoscrollButton,
   speechRecordingToggleButton,
   speechPunctuationToggleButton,
+  speechMeaningPauseToggleButton,
   speechAudioToggleButton,
   speechPlayPauseButton,
   endSpeechButton,
@@ -587,6 +588,7 @@ const speechPlaybackController = createSpeechPlaybackController({
     speechSpeedIncreaseButton,
     speechSpeedValue,
     speechPunctuationToggleButton,
+    speechMeaningPauseToggleButton,
   },
   callbacks: {
     clearSpeechRecordingDraft,
@@ -601,6 +603,7 @@ const speechPlaybackController = createSpeechPlaybackController({
     pauseSpeechVideoTurnRecording,
     renderPracticeSidebar,
     renderSpeechControls,
+    reviewSavedMeaningWord: activateSpeechMeaningWordElement,
     sessionRecordingPlaybackComplete,
     setBrandLogoSpeaking,
     setPhase,
@@ -1966,6 +1969,10 @@ function syncSpeechPunctuationToggle() {
   speechPlaybackController.syncSpeechPunctuationToggle();
 }
 
+function syncSpeechMeaningPauseToggle() {
+  speechPlaybackController.syncSpeechMeaningPauseToggle();
+}
+
 function syncSpeechRecordingToggle() {
   speechRecordingController.syncSpeechRecordingToggle();
 }
@@ -2403,6 +2410,7 @@ function renderSpeechControls() {
   syncSpeechAutoscrollToggle();
   syncSpeechSpeedControl();
   syncSpeechPunctuationToggle();
+  syncSpeechMeaningPauseToggle();
   syncSpeechRecordingToggle();
   renderSpeechMeaningTransportControls();
 }
@@ -4197,6 +4205,22 @@ async function activateVocabWord(surfaceWord, tokenIndex, word, context) {
 
 function activateSpeechMeaningWord(surfaceWord, tokenIndex, word, context) {
   return speechMeaningsController.activateSpeechMeaningWord(surfaceWord, tokenIndex, word, context);
+}
+
+function activateSpeechMeaningWordElement(wordElement) {
+  if (!(wordElement instanceof HTMLElement) || !wordElement.classList.contains("has-meaning")) {
+    return;
+  }
+
+  const context = wordElement.dataset.contextSentence || currentContextSentence();
+  const surfaceWord = wordElement.dataset.surfaceWord || wordElement.textContent || "";
+  const tokenIndex = wordElement.dataset.tokenIndex || "";
+  const normalizedWord = normalizeVocabWord(surfaceWord);
+  if (!normalizedWord || !context) {
+    return;
+  }
+
+  activateSpeechMeaningWord(surfaceWord, tokenIndex, normalizedWord, context);
 }
 
 async function pausePlaybackForVocabLookup() {
