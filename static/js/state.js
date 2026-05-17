@@ -121,6 +121,7 @@ export function createAppState(domRefs = {}) {
     speechTickDurationMs: 0,
     speechStatsStartedAt: 0,
     speechStatsUnloggedMs: 0,
+    practiceContextExpanded: false,
     statusPhase: "Idle",
     statusDetail: "",
     statusRecording: "",

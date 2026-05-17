@@ -89,6 +89,17 @@
   z-index: 4;
 }
 
+.sentence-card.has-expansion-button {
+  padding-right: 58px;
+}
+
+.sentence-card > .speech-fullscreen-button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 4;
+}
+
 .session-title {
   flex: 1;
   min-width: 0;
@@ -188,6 +199,18 @@
 
 .practice-reading-column.speech-fullscreen .sentence-card.speech-session {
   margin-top: 0;
+}
+
+.practice-reading-column.audio-context-expanded .sentence-card:not(.speech-session) {
+  margin-top: 0;
+}
+
+.practice-reading-column.audio-context-expanded .turn-progress {
+  margin-top: 10px;
+}
+
+.practice-reading-column.audio-context-expanded .practice-status-row {
+  display: none;
 }
 
 .sentence-card.speech-session .sentence-card-copy {
@@ -754,5 +777,9 @@
 
   .practice-reading-column.speech-fullscreen .sentence-card.speech-session {
     min-height: calc(100dvh - 150px);
+  }
+
+  .practice-reading-column.audio-context-expanded .transcript-panel {
+    min-height: calc(100dvh - 260px);
   }
 }
