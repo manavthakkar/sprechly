@@ -878,7 +878,6 @@
       <section class="panel vocab-deck-panel">
         <div class="vocab-deck-hero">
           <div>
-            <p class="eyebrow">Vocab</p>
             <p class="vocab-deck-title">Saved vocabulary and review</p>
             <p class="vocab-deck-subtitle">
               Build your vocabulary by saving words and reviewing them over time.
@@ -886,43 +885,20 @@
           </div>
           <div class="vocab-deck-actions">
             <button id="vocabStartReviewButton" class="primary" type="button">Start Review</button>
+            <button id="vocabRefreshButton" type="button">Refresh</button>
             <button id="vocabExportButton" type="button">Export CSV</button>
           </div>
         </div>
 
         <p id="vocabDeckStatus" class="vocab-deck-status" hidden></p>
 
-        <div class="vocab-summary-grid" aria-label="Saved vocabulary totals">
-          <article class="vocab-summary-card vocab-summary-card-featured">
-            <span class="vocab-summary-label">Total Cards</span>
-            <strong id="vocabTotalValue" class="vocab-summary-value">0</strong>
-          </article>
-          <article class="vocab-summary-card">
-            <span class="vocab-summary-label">Due Now</span>
-            <strong id="vocabDueValue" class="vocab-summary-value">0</strong>
-          </article>
-          <article class="vocab-summary-card">
-            <span class="vocab-summary-label">New</span>
-            <strong id="vocabNewValue" class="vocab-summary-value">0</strong>
-          </article>
-          <article class="vocab-summary-card">
-            <span class="vocab-summary-label">Learning</span>
-            <strong id="vocabLearningValue" class="vocab-summary-value">0</strong>
-          </article>
-          <article class="vocab-summary-card">
-            <span class="vocab-summary-label">Review</span>
-            <strong id="vocabReviewValue" class="vocab-summary-value">0</strong>
-          </article>
-        </div>
-
         <div class="vocab-deck-grid">
-          <section class="vocab-review-panel" aria-labelledby="vocabReviewHeading">
+          <section class="vocab-review-panel" aria-labelledby="vocabReviewHeading" hidden>
             <div class="status-row vocab-section-head">
               <div>
                 <p id="vocabReviewHeading" class="field-label">Review</p>
                 <p id="vocabReviewMeta" class="vocab-review-meta">No cards due right now.</p>
               </div>
-              <button id="vocabRefreshButton" type="button">Refresh</button>
             </div>
 
             <div id="vocabReviewCard" class="vocab-review-card vocab-review-card-empty">
@@ -941,18 +917,10 @@
             </div>
           </section>
 
-          <section class="vocab-browser-panel" aria-labelledby="vocabBrowseHeading">
-            <div class="status-row vocab-section-head">
-              <div>
-                <p id="vocabBrowseHeading" class="field-label">Browse</p>
-                <p id="vocabBrowseMeta" class="vocab-browse-meta">0 saved cards.</p>
-              </div>
-            </div>
-
+          <section class="vocab-browser-panel" aria-label="Browse vocabulary">
             <div class="vocab-browser-controls">
               <label class="vocab-search-field">
-                <span class="field-label">Search</span>
-                <input id="vocabSearchInput" type="text" placeholder="Search German, meaning, or example" />
+                <input id="vocabSearchInput" type="text" aria-label="Search vocabulary" placeholder="Search words..." />
               </label>
 
               <div class="vocab-filter-group" role="group" aria-label="Vocabulary filters">

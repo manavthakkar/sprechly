@@ -259,20 +259,24 @@ const {
   playSessionRecordingButton,
   saveSessionRecordingButton,
   discardSessionRecordingButton,
+  vocabDeckPanel,
   vocabDeckStatus,
   vocabStartReviewButton,
   vocabExportButton,
   vocabRefreshButton,
+  vocabSummaryGrid,
   vocabTotalValue,
   vocabDueValue,
   vocabNewValue,
   vocabLearningValue,
   vocabReviewValue,
+  vocabReviewPanel,
   vocabReviewMeta,
   vocabReviewCard,
   vocabRevealButton,
   vocabRatingButtons,
   vocabEndReviewButton,
+  vocabBrowserPanel,
   vocabBrowseMeta,
   vocabBrowserControls,
   vocabSearchInput,
@@ -382,6 +386,7 @@ const speechMeaningsController = createSpeechMeaningsController({
 
 let practiceLayoutFrame = null;
 let savedLibraryLayoutFrame = null;
+let vocabDeckLayoutFrame = null;
 let practiceModeSwitchDialogResolve = null;
 let libraryPracticeSync = Promise.resolve();
 let appInfoLogoFrame = null;
@@ -938,6 +943,7 @@ const navigationController = createNavigationController({
     refreshVocabDeckData,
     schedulePracticeLayoutUpdate,
     scheduleSavedLibraryLayoutUpdate,
+    scheduleVocabDeckLayoutUpdate,
     setPhase,
     setSessionStatus,
     stopVoicePreview,
@@ -953,6 +959,7 @@ const {
   setActiveTab,
   setupTabIsVisible,
   syncTabUi,
+  vocabTabIsVisible,
 } = navigationController;
 
 let librarySpeechCreateController = null;
@@ -1223,6 +1230,7 @@ function applyTheme(theme, { persist = true } = {}) {
 function scheduleAppLayoutUpdate() {
   schedulePracticeLayoutUpdate();
   scheduleSavedLibraryLayoutUpdate();
+  scheduleVocabDeckLayoutUpdate();
 }
 
 function appShellZoomFactor() {
@@ -1886,6 +1894,40 @@ function scheduleSavedLibraryLayoutUpdate() {
   savedLibraryLayoutFrame = window.requestAnimationFrame(() => {
     savedLibraryLayoutFrame = null;
     updateSavedLibraryLayoutHeight();
+  });
+}
+
+function updateVocabDeckLayoutHeight() {
+  const panel = vocabDeckPanel instanceof HTMLElement ? vocabDeckPanel : null;
+  if (!panel) {
+    return;
+  }
+
+  if (!vocabTabIsVisible()) {
+    panel.style.height = "";
+    return;
+  }
+
+  const appShellStyles = window.getComputedStyle(appShell);
+  const bottomGap = Number.parseFloat(appShellStyles.paddingBottom) || 0;
+  const panelTop = panel.getBoundingClientRect().top;
+  const availableHeight = availableViewportHeightInAppShellPx(panelTop, bottomGap);
+
+  panel.style.height = `${availableHeight}px`;
+}
+
+function scheduleVocabDeckLayoutUpdate() {
+  if (!(vocabDeckPanel instanceof HTMLElement)) {
+    return;
+  }
+
+  if (vocabDeckLayoutFrame) {
+    window.cancelAnimationFrame(vocabDeckLayoutFrame);
+  }
+
+  vocabDeckLayoutFrame = window.requestAnimationFrame(() => {
+    vocabDeckLayoutFrame = null;
+    updateVocabDeckLayoutHeight();
   });
 }
 
@@ -3128,20 +3170,24 @@ const {
 } = vocabDeckHelpers;
 
 const vocabDeckRefs = {
+  vocabDeckPanel,
   vocabDeckStatus,
   vocabStartReviewButton,
   vocabExportButton,
   vocabRefreshButton,
+  vocabSummaryGrid,
   vocabTotalValue,
   vocabDueValue,
   vocabNewValue,
   vocabLearningValue,
   vocabReviewValue,
+  vocabReviewPanel,
   vocabReviewMeta,
   vocabReviewCard,
   vocabRevealButton,
   vocabRatingButtons,
   vocabEndReviewButton,
+  vocabBrowserPanel,
   vocabBrowseMeta,
   vocabBrowserControls,
   vocabSearchInput,
@@ -6575,6 +6621,10 @@ window.addEventListener("beforeunload", () => {
   if (savedLibraryLayoutFrame) {
     window.cancelAnimationFrame(savedLibraryLayoutFrame);
     savedLibraryLayoutFrame = null;
+  }
+  if (vocabDeckLayoutFrame) {
+    window.cancelAnimationFrame(vocabDeckLayoutFrame);
+    vocabDeckLayoutFrame = null;
   }
   clearCreatePreviewDebounce();
   stopEverything();
