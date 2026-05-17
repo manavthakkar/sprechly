@@ -21,6 +21,7 @@ export function queryDomRefs(root = document) {
     practiceTabPanel: queryOne(root, "#practiceTabPanel"),
     vocabTabPanel: queryOne(root, "#vocabTabPanel"),
     statsTabPanel: queryOne(root, "#statsTabPanel"),
+    statsPanel: queryOne(root, ".stats-panel"),
     practicePanel: queryOne(root, ".practice-panel"),
     practiceLayout: queryOne(root, ".practice-layout"),
     practiceReadingColumn: queryOne(root, ".practice-reading-column"),

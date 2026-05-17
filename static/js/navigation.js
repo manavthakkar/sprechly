@@ -36,6 +36,7 @@ export function createNavigationController({
     refreshVocabDeckData,
     schedulePracticeLayoutUpdate,
     scheduleSavedLibraryLayoutUpdate,
+    scheduleStatsPanelLayoutUpdate,
     scheduleVocabDeckLayoutUpdate,
     setPhase,
     setSessionStatus,
@@ -58,6 +59,10 @@ export function createNavigationController({
 
   function vocabTabIsVisible() {
     return state.activeTab === "vocab" && !vocabTabPanel.hidden;
+  }
+
+  function statsTabIsVisible() {
+    return state.activeTab === "stats" && !statsTabPanel.hidden;
   }
 
   function activeTabButton() {
@@ -135,6 +140,9 @@ export function createNavigationController({
     }
     if (state.activeTab === "vocab") {
       scheduleVocabDeckLayoutUpdate();
+    }
+    if (state.activeTab === "stats") {
+      scheduleStatsPanelLayoutUpdate();
     }
   }
 
@@ -268,6 +276,7 @@ export function createNavigationController({
     preserveSessionRecordingModeForTabSwitch,
     setActiveTab,
     setupTabIsVisible,
+    statsTabIsVisible,
     syncTabUi,
     terminateActivePracticeSession,
     vocabTabIsVisible,

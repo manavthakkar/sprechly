@@ -1,10 +1,27 @@
+.stats-tab-panel {
+  min-height: 0;
+}
+
 .stats-panel {
   display: flex;
   flex-direction: column;
   gap: 22px;
+  min-height: 0;
+  margin-bottom: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   --stats-ink: var(--text);
   --stats-muted: var(--muted);
   --stats-accent-strong: var(--accent-dark);
+}
+
+.stats-grid,
+.stats-visual-grid,
+.stats-heatmap-panel,
+.stats-error,
+.stats-empty {
+  flex: 0 0 auto;
 }
 
 .stats-year-picker {

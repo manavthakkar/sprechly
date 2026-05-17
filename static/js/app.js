@@ -69,6 +69,7 @@ const {
   practiceTabPanel,
   vocabTabPanel,
   statsTabPanel,
+  statsPanel,
   practicePanel,
   practiceLayout,
   practiceReadingColumn,
@@ -401,6 +402,7 @@ const speechMeaningsController = createSpeechMeaningsController({
 let practiceLayoutFrame = null;
 let savedLibraryLayoutFrame = null;
 let vocabDeckLayoutFrame = null;
+let statsPanelLayoutFrame = null;
 let practiceModeSwitchDialogResolve = null;
 let libraryPracticeSync = Promise.resolve();
 let appInfoLogoFrame = null;
@@ -957,6 +959,7 @@ const navigationController = createNavigationController({
     refreshVocabDeckData,
     schedulePracticeLayoutUpdate,
     scheduleSavedLibraryLayoutUpdate,
+    scheduleStatsPanelLayoutUpdate,
     scheduleVocabDeckLayoutUpdate,
     setPhase,
     setSessionStatus,
@@ -972,6 +975,7 @@ const {
   practiceTabIsVisible,
   setActiveTab,
   setupTabIsVisible,
+  statsTabIsVisible,
   syncTabUi,
   vocabTabIsVisible,
 } = navigationController;
@@ -1245,6 +1249,7 @@ function scheduleAppLayoutUpdate() {
   schedulePracticeLayoutUpdate();
   scheduleSavedLibraryLayoutUpdate();
   scheduleVocabDeckLayoutUpdate();
+  scheduleStatsPanelLayoutUpdate();
 }
 
 function appShellZoomFactor() {
@@ -1942,6 +1947,40 @@ function scheduleVocabDeckLayoutUpdate() {
   vocabDeckLayoutFrame = window.requestAnimationFrame(() => {
     vocabDeckLayoutFrame = null;
     updateVocabDeckLayoutHeight();
+  });
+}
+
+function updateStatsPanelHeight() {
+  const panel = statsPanel instanceof HTMLElement ? statsPanel : null;
+  if (!panel) {
+    return;
+  }
+
+  if (!statsTabIsVisible()) {
+    panel.style.height = "";
+    return;
+  }
+
+  const appShellStyles = window.getComputedStyle(appShell);
+  const bottomGap = Number.parseFloat(appShellStyles.paddingBottom) || 0;
+  const panelTop = panel.getBoundingClientRect().top;
+  const availableHeight = availableViewportHeightInAppShellPx(panelTop, bottomGap);
+
+  panel.style.height = `${availableHeight}px`;
+}
+
+function scheduleStatsPanelLayoutUpdate() {
+  if (!(statsPanel instanceof HTMLElement)) {
+    return;
+  }
+
+  if (statsPanelLayoutFrame) {
+    window.cancelAnimationFrame(statsPanelLayoutFrame);
+  }
+
+  statsPanelLayoutFrame = window.requestAnimationFrame(() => {
+    statsPanelLayoutFrame = null;
+    updateStatsPanelHeight();
   });
 }
 
@@ -6706,6 +6745,10 @@ window.addEventListener("beforeunload", () => {
   if (vocabDeckLayoutFrame) {
     window.cancelAnimationFrame(vocabDeckLayoutFrame);
     vocabDeckLayoutFrame = null;
+  }
+  if (statsPanelLayoutFrame) {
+    window.cancelAnimationFrame(statsPanelLayoutFrame);
+    statsPanelLayoutFrame = null;
   }
   clearCreatePreviewDebounce();
   stopEverything();
