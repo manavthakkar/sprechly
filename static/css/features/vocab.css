@@ -303,6 +303,25 @@
 
 .vocab-tab-panel {
   min-height: 0;
+  --vocab-control-shadow: var(--tab-active-shadow);
+  --vocab-filter-active-bg: color-mix(in srgb, var(--accent) 12%, var(--surface-strong));
+  --vocab-filter-active-hover-bg: color-mix(in srgb, var(--accent) 16%, var(--surface-strong));
+  --vocab-card-due-border: var(--tab-active-border);
+  --vocab-card-due-shadow: 0 14px 30px rgba(0, 0, 0, 0.06);
+  --vocab-card-focus-shadow: inset 0 0 0 1px color-mix(in srgb, var(--muted) 42%, transparent);
+  --vocab-card-due-focus-shadow: var(--vocab-card-focus-shadow), var(--vocab-card-due-shadow);
+}
+
+:root[data-theme="light"] .vocab-tab-panel {
+  --vocab-control-shadow:
+    0 10px 24px rgba(44, 92, 164, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  --vocab-filter-active-bg: color-mix(in srgb, var(--accent-dark) 8%, var(--surface-strong));
+  --vocab-filter-active-hover-bg: color-mix(in srgb, var(--accent-dark) 11%, var(--surface-strong));
+  --vocab-card-due-border: var(--border);
+  --vocab-card-due-shadow: none;
+  --vocab-card-focus-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-dark) 22%, transparent);
+  --vocab-card-due-focus-shadow: var(--vocab-card-focus-shadow);
 }
 
 .vocab-deck-panel {
@@ -834,7 +853,7 @@
   border-radius: 18px;
   border-color: var(--border);
   background: var(--surface-strong);
-  box-shadow: var(--tab-active-shadow);
+  box-shadow: var(--vocab-control-shadow);
 }
 
 .vocab-filter-group {
@@ -851,7 +870,7 @@
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--surface-strong);
-  box-shadow: var(--tab-active-shadow);
+  box-shadow: var(--vocab-control-shadow);
   scrollbar-width: thin;
 }
 
@@ -898,13 +917,13 @@
 }
 
 .vocab-filter-button.active {
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-strong));
+  background: var(--vocab-filter-active-bg);
   color: var(--accent-dark);
   box-shadow: none;
 }
 
 .vocab-filter-button.active:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface-strong));
+  background: var(--vocab-filter-active-hover-bg);
   color: var(--accent-dark);
   box-shadow: none;
 }
@@ -949,19 +968,17 @@
 }
 
 .vocab-card-item.is-due {
-  border-color: var(--tab-active-border);
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.06);
+  border-color: var(--vocab-card-due-border);
+  box-shadow: var(--vocab-card-due-shadow);
 }
 
 .vocab-card-item:focus-within {
   outline: none;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--muted) 42%, transparent);
+  box-shadow: var(--vocab-card-focus-shadow);
 }
 
 .vocab-card-item.is-due:focus-within {
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--muted) 42%, transparent),
-    0 14px 30px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--vocab-card-due-focus-shadow);
 }
 
 .vocab-card-detail-button {
