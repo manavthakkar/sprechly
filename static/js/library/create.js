@@ -184,17 +184,6 @@ export function createLibraryCreateController({
     state.createPreview.undoStack = [];
   }
 
-  function serializeCreatePreviewLines(lines = state.createPreview.lines) {
-    if (!Array.isArray(lines)) {
-      return "";
-    }
-
-    return lines
-      .map((line) => String(line?.text || "").trim())
-      .filter(Boolean)
-      .join("\n");
-  }
-
   function clearCreatePreviewDebounce() {
     if (!createPreviewDebounceTimer) {
       return;
@@ -488,7 +477,6 @@ export function createLibraryCreateController({
         speakerName: String(line?.speakerName || "").trim(),
       })),
       lineCount: state.createPreview.lineCount || state.createPreview.lines.length,
-      textareaValue: textInput?.value || "",
     });
 
     const nextLines = [...state.createPreview.lines];
@@ -503,9 +491,6 @@ export function createLibraryCreateController({
     state.createPreview.lineCount = nextLines.length;
     state.createPreview.message = "";
     state.createPreview.stale = false;
-    if (textInput instanceof HTMLTextAreaElement) {
-      textInput.value = serializeCreatePreviewLines(nextLines);
-    }
     renderCreatePreview();
     syncCreateButtonState();
   }
@@ -528,11 +513,6 @@ export function createLibraryCreateController({
     state.createPreview.lineCount = Math.max(0, Number(previousState.lineCount) || previousState.lines.length);
     state.createPreview.message = "";
     state.createPreview.stale = false;
-    if (textInput instanceof HTMLTextAreaElement) {
-      textInput.value = typeof previousState.textareaValue === "string"
-        ? previousState.textareaValue
-        : serializeCreatePreviewLines(previousState.lines);
-    }
     renderCreatePreview();
     syncCreateButtonState();
   }

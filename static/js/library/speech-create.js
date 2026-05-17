@@ -2,6 +2,29 @@ export function normalizeSpeechScriptText(value) {
   return String(value || "").replace(/\r\n?/gu, "\n");
 }
 
+function speechLineScriptFromSavedItem(item) {
+  if (!Array.isArray(item?.lines)) {
+    return "";
+  }
+
+  return item.lines
+    .map((line) => normalizeSpeechScriptText(line?.german || "").trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+export function speechScriptFromSavedItem(item) {
+  const content = normalizeSpeechScriptText(item?.content || "").trim();
+  if (item?.conversation_enabled) {
+    const scriptFromLines = speechLineScriptFromSavedItem(item);
+    if (scriptFromLines) {
+      return scriptFromLines;
+    }
+  }
+
+  return content || speechLineScriptFromSavedItem(item);
+}
+
 function noop() {}
 
 function defaultNormalizeUiText(text) {
