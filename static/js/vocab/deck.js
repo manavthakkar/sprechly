@@ -250,6 +250,7 @@ export function createVocabDeckRenderer({
     vocabCardList,
     vocabFilterButtons,
     vocabRatingButtonList,
+    vocabCardDialogContent,
   } = refs;
 
   function setStatus(text, tone = "") {
@@ -396,6 +397,146 @@ export function createVocabDeckRenderer({
       sessionTotal,
       percent,
     };
+  }
+
+  function currentDetailCard() {
+    const key = String(state.vocabDeck.detailDialog?.key || "").trim();
+    if (!key) {
+      return null;
+    }
+    return state.vocabDeck.cards.find((card) => card.key === key)
+      || state.vocabDeck.review.cards.find((card) => card.key === key)
+      || null;
+  }
+
+  function appendVocabCardDetailContent(container, card) {
+    const prompt = root.createElement("div");
+    prompt.className = "vocab-review-prompt is-revealed";
+
+    const word = root.createElement("strong");
+    word.className = "vocab-review-word";
+    word.textContent = card.word || card.surface_word;
+    prompt.append(word);
+
+    if (card.surface_word && card.word && card.surface_word.toLocaleLowerCase() !== card.word.toLocaleLowerCase()) {
+      const surface = root.createElement("p");
+      surface.className = "vocab-review-due";
+      surface.textContent = `Seen as ${card.surface_word}`;
+      prompt.append(surface);
+    }
+
+    container.append(prompt);
+
+    const contexts = card.contexts.slice();
+    const promotedMeaningContext = firstVocabMarkdownMeaningContext(contexts) || contexts[0] || null;
+    const promotedMeaningMarkdown = reviewMeaningMarkdown(promotedMeaningContext?.meaning_markdown);
+    const promotedSourceTitle = promotedMeaningContext
+      ? formatVocabContextMeta(promotedMeaningContext)
+      : "";
+    const reviewContexts = promotedMeaningContext
+      ? contexts.filter((context) => context !== promotedMeaningContext)
+      : contexts;
+
+    if (promotedMeaningContext) {
+      const sentenceSection = createVocabReviewSection("Sentence");
+      const sentenceBlock = root.createElement("div");
+      sentenceBlock.className = "vocab-review-context";
+
+      const sentence = root.createElement("p");
+      sentence.className = "vocab-review-context-text";
+      sentence.textContent = promotedMeaningContext.context;
+      sentenceBlock.append(sentence);
+
+      sentenceSection.append(sentenceBlock);
+      container.append(sentenceSection);
+    }
+
+    if (promotedMeaningMarkdown) {
+      const markdownMeaningSection = root.createElement("div");
+      markdownMeaningSection.className = "vocab-review-section";
+      const markdownMeaningPreview = root.createElement("div");
+      markdownMeaningPreview.className = "notes-preview vocab-review-markdown";
+      renderMarkdownPreview(markdownMeaningPreview, promotedMeaningMarkdown, {
+        emptyMessage: "No meaning saved for this card.",
+      });
+      markdownMeaningSection.append(markdownMeaningPreview);
+      container.append(markdownMeaningSection);
+    }
+
+    if (reviewContexts.length) {
+      const contextSection = createVocabReviewSection("Contexts");
+
+      for (const context of reviewContexts) {
+        const block = root.createElement("div");
+        block.className = "vocab-review-context";
+
+        const sentence = root.createElement("p");
+        sentence.className = "vocab-review-context-text";
+        sentence.textContent = context.context;
+        block.append(sentence);
+
+        const meaningMarkdown = reviewMeaningMarkdown(context.meaning_markdown);
+        if (meaningMarkdown) {
+          const contextMeaningBlock = root.createElement("div");
+          contextMeaningBlock.className = "vocab-review-context-meaning";
+          const contextMeaningLabel = root.createElement("p");
+          contextMeaningLabel.className = "field-label vocab-review-context-label";
+          contextMeaningLabel.textContent = "Meaning";
+          const contextMeaningPreview = root.createElement("div");
+          contextMeaningPreview.className = "notes-preview vocab-review-markdown";
+          renderMarkdownPreview(contextMeaningPreview, meaningMarkdown, {
+            emptyMessage: "No meaning saved for this context.",
+          });
+          contextMeaningBlock.append(contextMeaningLabel, contextMeaningPreview);
+          block.append(contextMeaningBlock);
+        }
+
+        const sourceTitle = formatVocabContextMeta(context);
+        if (sourceTitle) {
+          const sourceBlock = root.createElement("div");
+          sourceBlock.className = "vocab-review-context-meaning";
+          const sourceLabel = root.createElement("p");
+          sourceLabel.className = "field-label vocab-review-context-label";
+          sourceLabel.textContent = "Source";
+          const sourceText = root.createElement("p");
+          sourceText.className = "vocab-review-context-meta";
+          sourceText.textContent = sourceTitle;
+          sourceBlock.append(sourceLabel, sourceText);
+          block.append(sourceBlock);
+        }
+
+        contextSection.append(block);
+      }
+
+      container.append(contextSection);
+    }
+
+    if (promotedSourceTitle) {
+      const sourceSection = createVocabReviewSection("Source");
+      const sourceText = root.createElement("p");
+      sourceText.className = "vocab-review-context-meta";
+      sourceText.textContent = promotedSourceTitle;
+      sourceSection.append(sourceText);
+      container.append(sourceSection);
+    }
+  }
+
+  function renderVocabCardDialog() {
+    if (!(vocabCardDialogContent instanceof HTMLElement)) {
+      return;
+    }
+
+    vocabCardDialogContent.innerHTML = "";
+    const card = currentDetailCard();
+    if (!card) {
+      const copy = root.createElement("p");
+      copy.className = "vocab-empty-copy";
+      copy.textContent = "Vocabulary card not found.";
+      vocabCardDialogContent.append(copy);
+      return;
+    }
+
+    appendVocabCardDetailContent(vocabCardDialogContent, card);
   }
 
   function renderReviewProgress(review, card) {
@@ -681,9 +822,24 @@ export function createVocabDeckRenderer({
         item.classList.add("is-due");
       }
 
+      const detailButton = root.createElement("button");
+      detailButton.className = "vocab-card-detail-button";
+      detailButton.type = "button";
+      detailButton.dataset.vocabCardKey = card.key;
+      detailButton.setAttribute("aria-label", `Open ${card.word || card.surface_word || "vocabulary card"}`);
+
       const title = root.createElement("strong");
       title.className = "vocab-card-word";
       title.textContent = card.word || card.surface_word;
+      detailButton.append(title);
+
+      const dueLabel = formatVocabDueLabel(card.srs.due_at);
+      if (dueLabel) {
+        const due = root.createElement("span");
+        due.className = "vocab-card-due-label";
+        due.textContent = dueLabel;
+        detailButton.append(due);
+      }
 
       const deleteButton = root.createElement("button");
       deleteButton.className = "vocab-card-delete-button";
@@ -695,14 +851,7 @@ export function createVocabDeckRenderer({
       deleteButton.disabled = Boolean(state.vocabDeck.deleteDialog?.pending);
       deleteButton.append(createVocabDeleteIcon());
 
-      const dueLabel = formatVocabDueLabel(card.srs.due_at);
-      item.append(deleteButton, title);
-      if (dueLabel) {
-        const due = root.createElement("span");
-        due.className = "vocab-card-due-label";
-        due.textContent = dueLabel;
-        item.append(due);
-      }
+      item.append(detailButton, deleteButton);
 
       vocabCardList.append(item);
     }
@@ -727,6 +876,7 @@ export function createVocabDeckRenderer({
     syncFilterUi();
     renderReviewCard();
     renderCardList();
+    renderVocabCardDialog();
     vocabRefreshButton.disabled = backendBlocked;
     vocabExportButton.disabled = backendBlocked;
     vocabBrowserControls.hidden = reviewActive;
@@ -744,6 +894,7 @@ export function createVocabDeckRenderer({
     renderSummary,
     renderReviewCard,
     renderCardList,
+    renderVocabCardDialog,
     render,
   };
 }
@@ -796,6 +947,8 @@ export function createVocabDeckController({
     deleteVocabDialogStatus,
     cancelDeleteVocabButton,
     confirmDeleteVocabButton,
+    vocabCardDialog,
+    closeVocabCardDialogButton,
   } = refs;
   let searchDebounceTimer = null;
   let eventsBound = false;
@@ -824,6 +977,22 @@ export function createVocabDeckController({
   function supportsDeleteVocabDialogElement() {
     const DialogElement = windowRef.HTMLDialogElement;
     return typeof DialogElement !== "undefined" && deleteVocabDialog instanceof DialogElement;
+  }
+
+  function supportsVocabCardDialogElement() {
+    const DialogElement = windowRef.HTMLDialogElement;
+    return typeof DialogElement !== "undefined" && vocabCardDialog instanceof DialogElement;
+  }
+
+  function vocabCardDetailDialogState() {
+    if (!state.vocabDeck.detailDialog) {
+      state.vocabDeck.detailDialog = {
+        open: false,
+        key: "",
+        returnFocus: null,
+      };
+    }
+    return state.vocabDeck.detailDialog;
   }
 
   function deleteVocabDialogState() {
@@ -904,6 +1073,67 @@ export function createVocabDeckController({
         return;
       }
       returnFocusTarget.focus();
+    });
+  }
+
+  function closeVocabCardDialog({ restoreFocus = true } = {}) {
+    const dialogState = vocabCardDetailDialogState();
+    const returnFocusKey = restoreFocus ? String(dialogState.key || "").trim() : "";
+    const fallbackFocusTarget = restoreFocus ? dialogState.returnFocus : null;
+    dialogState.open = false;
+    dialogState.key = "";
+    dialogState.returnFocus = null;
+
+    if (supportsVocabCardDialogElement() && vocabCardDialog.open) {
+      vocabCardDialog.close();
+    }
+
+    render();
+
+    windowRef.requestAnimationFrame(() => {
+      const rebuiltFocusTarget = returnFocusKey && vocabCardList instanceof HTMLElement
+        ? Array.from(vocabCardList.querySelectorAll("[data-vocab-card-key]"))
+          .find((element) => element instanceof HTMLElement && element.dataset.vocabCardKey === returnFocusKey)
+        : null;
+      const returnFocusTarget = rebuiltFocusTarget
+        || (fallbackFocusTarget instanceof HTMLElement && root.contains(fallbackFocusTarget) ? fallbackFocusTarget : null)
+        || (vocabSearchInput instanceof HTMLElement ? vocabSearchInput : null);
+      if (!(returnFocusTarget instanceof HTMLElement)) {
+        return;
+      }
+      if (!root.contains(returnFocusTarget) || returnFocusTarget.hidden) {
+        return;
+      }
+      if ("disabled" in returnFocusTarget && returnFocusTarget.disabled) {
+        return;
+      }
+      returnFocusTarget.focus();
+    });
+  }
+
+  function openVocabCardDialog(cardElement) {
+    const key = String(cardElement?.dataset?.vocabCardKey || "").trim();
+    if (!key || vocabBackendBlocked()) {
+      return;
+    }
+
+    const dialogState = vocabCardDetailDialogState();
+    dialogState.open = true;
+    dialogState.key = key;
+    dialogState.returnFocus = cardElement instanceof HTMLElement ? cardElement : vocabSearchInput;
+    render();
+
+    if (!supportsVocabCardDialogElement()) {
+      return;
+    }
+
+    if (!vocabCardDialog.open) {
+      vocabCardDialog.showModal();
+    }
+    windowRef.requestAnimationFrame(() => {
+      if (closeVocabCardDialogButton instanceof HTMLButtonElement) {
+        closeVocabCardDialogButton.focus();
+      }
     });
   }
 
@@ -1212,12 +1442,19 @@ export function createVocabDeckController({
     if (vocabCardList instanceof HTMLElement) {
       vocabCardList.addEventListener("click", (event) => {
         const deleteButton = event.target?.closest?.("[data-vocab-delete-key]");
-        if (!(deleteButton instanceof HTMLButtonElement)) {
+        if (deleteButton instanceof HTMLButtonElement) {
+          event.preventDefault();
+          event.stopPropagation();
+          openDeleteVocabDialog(deleteButton);
+          return;
+        }
+
+        const cardElement = event.target?.closest?.("[data-vocab-card-key]");
+        if (!(cardElement instanceof HTMLElement)) {
           return;
         }
         event.preventDefault();
-        event.stopPropagation();
-        openDeleteVocabDialog(deleteButton);
+        openVocabCardDialog(cardElement);
       });
     }
 
@@ -1266,6 +1503,12 @@ export function createVocabDeckController({
       });
     }
 
+    if (closeVocabCardDialogButton instanceof HTMLButtonElement) {
+      closeVocabCardDialogButton.addEventListener("click", () => {
+        closeVocabCardDialog();
+      });
+    }
+
     if (supportsDeleteVocabDialogElement()) {
       deleteVocabDialog.addEventListener("cancel", (event) => {
         if (deleteVocabDialogState().pending) {
@@ -1282,6 +1525,19 @@ export function createVocabDeckController({
         closeDeleteVocabDialog();
       });
     }
+
+    if (supportsVocabCardDialogElement()) {
+      vocabCardDialog.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        closeVocabCardDialog();
+      });
+      vocabCardDialog.addEventListener("click", (event) => {
+        if (event.target !== vocabCardDialog) {
+          return;
+        }
+        closeVocabCardDialog();
+      });
+    }
   }
 
   return {
@@ -1294,6 +1550,7 @@ export function createVocabDeckController({
     refreshData,
     render,
     renderDeleteVocabDialog,
+    closeVocabCardDialog,
     setStatus,
     submitReview,
     syncFilterUi,

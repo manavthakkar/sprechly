@@ -354,6 +354,11 @@ export function createAppState(domRefs = {}) {
         status: "",
         returnFocus: null,
       },
+      detailDialog: {
+        open: false,
+        key: "",
+        returnFocus: null,
+      },
     },
   };
 }

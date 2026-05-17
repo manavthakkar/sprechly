@@ -294,6 +294,9 @@ const {
   deleteVocabDialogStatus,
   cancelDeleteVocabButton,
   confirmDeleteVocabButton,
+  vocabCardDialog,
+  vocabCardDialogContent,
+  closeVocabCardDialogButton,
   statsUpdatedAt,
   statsError,
   statsEmpty,
@@ -3216,6 +3219,9 @@ const vocabDeckRefs = {
   deleteVocabDialogStatus,
   cancelDeleteVocabButton,
   confirmDeleteVocabButton,
+  vocabCardDialog,
+  vocabCardDialogContent,
+  closeVocabCardDialogButton,
 };
 
 const vocabDeckRenderer = createVocabDeckRenderer({

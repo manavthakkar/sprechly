@@ -934,22 +934,64 @@
 
 .vocab-card-item {
   position: relative;
-  display: flex;
-  flex-direction: column;
   align-self: start;
-  gap: 14px;
   min-width: 0;
   min-height: 116px;
-  padding: 14px 48px 14px 14px;
+  padding: 0;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 22px;
   background: var(--surface);
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .vocab-card-item.is-due {
   border-color: var(--tab-active-border);
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.06);
+}
+
+.vocab-card-item:focus-within {
+  outline: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--muted) 42%, transparent);
+}
+
+.vocab-card-item.is-due:focus-within {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--muted) 42%, transparent),
+    0 14px 30px rgba(0, 0, 0, 0.06);
+}
+
+.vocab-card-detail-button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  min-height: 116px;
+  padding: 14px 48px 14px 14px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.vocab-card-detail-button:hover:not(:disabled),
+.vocab-card-detail-button:focus-visible {
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+
+.vocab-card-detail-button:focus-visible {
+  outline: none;
 }
 
 .vocab-card-delete-button {
@@ -967,6 +1009,7 @@
   border-radius: 4px;
   background: transparent;
   color: color-mix(in srgb, var(--muted) 68%, transparent);
+  cursor: pointer;
 }
 
 .vocab-card-delete-button:hover:not(:disabled) {
@@ -978,6 +1021,56 @@
   width: 13px;
   height: 13px;
   display: block;
+}
+
+.vocab-card-dialog {
+  width: min(calc(100vw - 32px), 880px);
+  max-width: 880px;
+}
+
+.vocab-card-dialog-card {
+  position: relative;
+  max-height: min(86dvh, 820px);
+  overflow: auto;
+  padding: clamp(24px, 4vw, 44px);
+}
+
+.vocab-card-dialog-close-button {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: color-mix(in srgb, var(--muted) 74%, transparent);
+}
+
+.vocab-card-dialog-close-button:hover:not(:disabled) {
+  color: color-mix(in srgb, var(--muted) 90%, var(--text));
+  background: transparent;
+}
+
+.vocab-card-dialog-close-button svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+
+.vocab-card-dialog-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.vocab-card-dialog-content .vocab-review-prompt {
+  margin: 0 auto 6px;
 }
 
 .vocab-card-head {
@@ -1121,8 +1214,7 @@
 
   .vocab-review-panel,
   .vocab-browser-panel,
-  .vocab-review-card,
-  .vocab-card-item {
+  .vocab-review-card {
     padding: 18px;
   }
 
