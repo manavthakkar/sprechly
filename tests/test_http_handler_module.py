@@ -43,6 +43,7 @@ def fake_handler(path="/"):
         "handle_vocab_meaning_request",
         "handle_vocab_save_request",
         "handle_vocab_review_submit_request",
+        "handle_vocab_delete_request",
     ):
         setattr(handler, name, record(name))
 
@@ -104,6 +105,7 @@ class HttpHandlerModuleTests(unittest.TestCase):
             "/api/vocab/meaning": "handle_vocab_meaning_request",
             "/api/vocab/save": "handle_vocab_save_request",
             "/api/vocab/review": "handle_vocab_review_submit_request",
+            "/api/vocab/delete": "handle_vocab_delete_request",
         }
 
         for route, expected_name in route_expectations.items():

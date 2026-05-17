@@ -280,6 +280,9 @@ class ApiContractSmokeTests(unittest.TestCase):
         self.assertIn(b"Rauchtestwort", export_body)
         self.assertIn("text/csv", export_headers.get("Content-Type", ""))
 
+        deleted_vocab = self.request_json("POST", "/api/vocab/delete", {"card_key": card_key})
+        self.assertTrue(deleted_vocab["ok"])
+
         deleted_speech = self.request_json("POST", "/api/library/delete", {"slug": speech_slug})
         self.assertTrue(deleted_speech["ok"])
 

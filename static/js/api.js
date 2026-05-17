@@ -139,6 +139,10 @@ export function submitVocabReview(payload) {
   return fetchJson("/api/vocab/review", payload, "POST");
 }
 
+export function deleteVocabCard(cardKey) {
+  return fetchJson("/api/vocab/delete", { card_key: cardKey }, "POST");
+}
+
 export function vocabExportUrl() {
   return "/api/vocab/export";
 }

@@ -272,7 +272,12 @@ const {
   vocabReviewValue,
   vocabReviewPanel,
   vocabReviewMeta,
+  vocabReviewProgress,
+  vocabReviewProgressCount,
+  vocabReviewProgressFill,
+  vocabReviewProgressPercent,
   vocabReviewCard,
+  vocabReviewCardContent,
   vocabRevealButton,
   vocabRatingButtons,
   vocabEndReviewButton,
@@ -283,6 +288,12 @@ const {
   vocabCardList,
   vocabFilterButtons,
   vocabRatingButtonList,
+  deleteVocabDialog,
+  deleteVocabDialogTitle,
+  deleteVocabDialogText,
+  deleteVocabDialogStatus,
+  cancelDeleteVocabButton,
+  confirmDeleteVocabButton,
   statsUpdatedAt,
   statsError,
   statsEmpty,
@@ -3183,7 +3194,12 @@ const vocabDeckRefs = {
   vocabReviewValue,
   vocabReviewPanel,
   vocabReviewMeta,
+  vocabReviewProgress,
+  vocabReviewProgressCount,
+  vocabReviewProgressFill,
+  vocabReviewProgressPercent,
   vocabReviewCard,
+  vocabReviewCardContent,
   vocabRevealButton,
   vocabRatingButtons,
   vocabEndReviewButton,
@@ -3194,6 +3210,12 @@ const vocabDeckRefs = {
   vocabCardList,
   vocabFilterButtons,
   vocabRatingButtonList,
+  deleteVocabDialog,
+  deleteVocabDialogTitle,
+  deleteVocabDialogText,
+  deleteVocabDialogStatus,
+  cancelDeleteVocabButton,
+  confirmDeleteVocabButton,
 };
 
 const vocabDeckRenderer = createVocabDeckRenderer({
@@ -3215,6 +3237,7 @@ const vocabDeckController = createVocabDeckController({
   renderer: vocabDeckRenderer,
   vocabBackendBlocked,
   vocabBackendUnavailableMessage,
+  onCardDeleted: clearDeletedVocabCardSaveState,
   normalizePracticeLineNote,
   renderMarkdownPreview,
   root: document,
@@ -4051,6 +4074,17 @@ function unmarkVocabSaveCandidateSaved(candidate = currentVocabSaveCandidate()) 
   return state.vocab.savedCandidateKeys.delete(key);
 }
 
+function vocabCardCandidateWords(card) {
+  const normalizedCard = normalizeSavedVocabCard(card);
+  return [
+    normalizedCard.word,
+    normalizedCard.surface_word,
+    ...(normalizedCard.contexts || []).map((context) => context.surface_word),
+  ]
+    .map((word) => normalizeVocabSavedWordKey(word))
+    .filter((word, index, words) => word && words.indexOf(word) === index);
+}
+
 function vocabCardMatchesSaveCandidate(card, candidate = currentVocabSaveCandidate()) {
   const normalizedCard = normalizeSavedVocabCard(card);
   const candidateWord = normalizeVocabSavedWordKey(candidate.word);
@@ -4058,10 +4092,7 @@ function vocabCardMatchesSaveCandidate(card, candidate = currentVocabSaveCandida
     return false;
   }
 
-  const cardWords = [normalizedCard.word]
-    .map((word) => normalizeVocabSavedWordKey(word))
-    .filter(Boolean);
-  if (!cardWords.includes(candidateWord)) {
+  if (!vocabCardCandidateWords(normalizedCard).includes(candidateWord)) {
     return false;
   }
 
@@ -4134,6 +4165,50 @@ function upsertSavedVocabDeckCard(card, summary = null) {
   if (savedVocabCardVisibleInCurrentDeck(normalizedCard)) {
     state.vocabDeck.cards.unshift(normalizedCard);
   }
+}
+
+function unmarkVocabCardSavedCandidates(card) {
+  const normalizedCard = normalizeSavedVocabCard(card);
+  const cardWords = vocabCardCandidateWords(normalizedCard);
+  let removed = false;
+  for (const contextItem of normalizedCard.contexts || []) {
+    for (const word of cardWords) {
+      const key = vocabSaveCandidateKey({
+        word,
+        surfaceWord: contextItem.surface_word || normalizedCard.surface_word || word,
+        context: contextItem.context,
+        sourceTitle: contextItem.source_title,
+      });
+      if (key) {
+        removed = state.vocab.savedCandidateKeys.delete(key) || removed;
+      }
+    }
+  }
+  return removed;
+}
+
+function clearDeletedVocabCardSaveState(card) {
+  if (!card) {
+    return;
+  }
+
+  const candidate = currentVocabSaveCandidate();
+  const activeCandidateKey = vocabSaveCandidateKey(candidate);
+  const activeCandidateWasMarked = activeCandidateKey
+    ? state.vocab.savedCandidateKeys.has(activeCandidateKey)
+    : false;
+  unmarkVocabCardSavedCandidates(card);
+  const activeCandidateWasUnmarked = activeCandidateWasMarked
+    && !state.vocab.savedCandidateKeys.has(activeCandidateKey);
+
+  if (!vocabCardMatchesSaveCandidate(card, candidate) && !activeCandidateWasUnmarked) {
+    return;
+  }
+
+  state.vocab.saveState = "";
+  state.vocab.saveMessage = "";
+  state.vocab.saveStateLookupId += 1;
+  renderContextPanel();
 }
 
 function findSavedVocabDeckCardForCandidate(candidate = currentVocabSaveCandidate()) {

@@ -343,6 +343,16 @@ export function createAppState(domRefs = {}) {
         active: false,
         revealed: false,
         currentIndex: 0,
+        completedCount: 0,
+        sessionTotal: 0,
+      },
+      deleteDialog: {
+        open: false,
+        pending: false,
+        key: "",
+        word: "",
+        status: "",
+        returnFocus: null,
       },
     },
   };

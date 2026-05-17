@@ -53,6 +53,49 @@ class VocabModuleTests(unittest.TestCase):
         self.assertEqual(reviewed["review_history"][0]["from_status"], "new")
         self.assertIn(reviewed["srs"]["status"], {"learning", "review"})
 
+    def test_delete_vocab_card_removes_duplicate_files_for_same_key(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cards_dir = Path(tmpdir) / "cards"
+            cards_dir.mkdir(parents=True, exist_ok=True)
+
+            older = vocab.default_vocab_card(
+                "ziehen",
+                "gezogen",
+                card_id="aaaaaaaa",
+                now_iso_fn=lambda: "2026-01-01T00:00:00+00:00",
+            )
+            older["updated_at"] = "2026-01-01T00:00:00+00:00"
+            newer = vocab.default_vocab_card(
+                "ziehen",
+                "zieht",
+                card_id="bbbbbbbb",
+                now_iso_fn=lambda: "2026-01-02T00:00:00+00:00",
+            )
+            newer["updated_at"] = "2026-01-02T00:00:00+00:00"
+            vocab.save_vocab_deck_card(older, cards_dir=cards_dir)
+            vocab.save_vocab_deck_card(newer, cards_dir=cards_dir)
+
+            result = vocab.delete_vocab_card(
+                "ziehen",
+                cards_dir=cards_dir,
+                now_iso_fn=lambda: "2026-01-03T00:00:00+00:00",
+                utc_now_fn=lambda: datetime(2026, 1, 3, tzinfo=timezone.utc),
+            )
+            store = vocab.load_vocab_deck_store(cards_dir=cards_dir)
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["card"]["id"], "bbbbbbbb")
+        self.assertEqual(result["summary"]["total"], 0)
+        self.assertEqual(store["cards"], {})
+
+    def test_delete_vocab_card_rejects_blank_key(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cards_dir = Path(tmpdir) / "cards"
+            cards_dir.mkdir(parents=True, exist_ok=True)
+
+            with self.assertRaisesRegex(RuntimeError, "Choose a vocabulary card to delete."):
+                vocab.delete_vocab_card("  ", cards_dir=cards_dir)
+
 
 class VocabMeaningMarkdownTests(unittest.TestCase):
     def test_create_vocab_meaning_uses_prompt_for_ai_markdown(self):

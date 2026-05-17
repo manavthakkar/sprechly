@@ -5,14 +5,15 @@ from sprechly.routes import vocab_routes
 
 
 class FakeVocabApp:
-    def __init__(self, error_method=None, error_type=RuntimeError):
+    def __init__(self, error_method=None, error_type=RuntimeError, error_message=None):
         self.error_method = error_method
         self.error_type = error_type
+        self.error_message = error_message
         self.calls = []
 
     def _maybe_raise(self, method):
         if self.error_method == method:
-            raise self.error_type(f"{method} failed")
+            raise self.error_type(self.error_message or f"{method} failed")
 
     def create_vocab_meaning(self, **kwargs):
         self.calls.append(("create_vocab_meaning", kwargs))
@@ -42,6 +43,11 @@ class FakeVocabApp:
         self.calls.append(("submit_vocab_review", kwargs))
         self._maybe_raise("submit_vocab_review")
         return {"review": kwargs}
+
+    def delete_vocab_card(self, card_key):
+        self.calls.append(("delete_vocab_card", {"card_key": card_key}))
+        self._maybe_raise("delete_vocab_card")
+        return {"deleted": card_key}
 
 
 class FakeVocabHandler:
@@ -182,6 +188,37 @@ class VocabRoutesTests(unittest.TestCase):
         handler = FakeVocabHandler(FakeVocabApp(error_method="submit_vocab_review"), body)
         vocab_routes.handle_vocab_review_submit_request(handler)
         self.assertEqual(handler.responses, [(HTTPStatus.BAD_REQUEST, {"error": "submit_vocab_review failed"})])
+
+    def test_delete_route_reads_body_and_reports_errors(self):
+        body = {"card_key": "Haus"}
+        app = FakeVocabApp()
+        handler = FakeVocabHandler(app, body)
+
+        vocab_routes.handle_vocab_delete_request(handler)
+
+        self.assertEqual(app.calls, [("delete_vocab_card", {"card_key": "Haus"})])
+        self.assertEqual(handler.responses, [(HTTPStatus.OK, {"deleted": "Haus"})])
+
+        handler = FakeVocabHandler(parse_error={"error": "Invalid JSON body."})
+        vocab_routes.handle_vocab_delete_request(handler)
+        self.assertEqual(handler.responses, [(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON body."})])
+
+        handler = FakeVocabHandler(FakeVocabApp(error_method="delete_vocab_card"), body)
+        vocab_routes.handle_vocab_delete_request(handler)
+        self.assertEqual(handler.responses, [(HTTPStatus.NOT_FOUND, {"error": "delete_vocab_card failed"})])
+
+        handler = FakeVocabHandler(
+            FakeVocabApp(
+                error_method="delete_vocab_card",
+                error_message="Choose a vocabulary card to delete.",
+            ),
+            {"card_key": ""},
+        )
+        vocab_routes.handle_vocab_delete_request(handler)
+        self.assertEqual(
+            handler.responses,
+            [(HTTPStatus.BAD_REQUEST, {"error": "Choose a vocabulary card to delete."})],
+        )
 
 
 if __name__ == "__main__":

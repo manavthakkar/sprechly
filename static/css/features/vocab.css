@@ -324,13 +324,15 @@
 
 .vocab-deck-panel.is-review-active {
   gap: 0;
+  height: calc(100dvh - 164px);
+  overflow: hidden;
 }
 
-.vocab-deck-panel.is-review-active .vocab-deck-hero,
-.vocab-deck-panel.is-review-active .vocab-review-panel > .vocab-section-head {
+.vocab-deck-panel.is-review-active .vocab-deck-hero {
   display: none;
 }
 
+.vocab-review-heading,
 .vocab-deck-title,
 .vocab-deck-subtitle,
 .vocab-review-meta,
@@ -432,6 +434,10 @@
   align-items: stretch;
 }
 
+.vocab-deck-panel.is-review-active .vocab-deck-grid {
+  height: 100%;
+}
+
 .vocab-review-panel,
 .vocab-browser-panel {
   display: flex;
@@ -447,11 +453,72 @@
 }
 
 .vocab-deck-panel.is-review-active .vocab-review-panel {
-  gap: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 24px;
+  height: 100%;
+  overflow: hidden;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
+}
+
+.vocab-review-session-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.vocab-review-heading {
+  color: var(--text);
+  font-size: clamp(1.55rem, 2.8vw, 2.1rem);
+  font-weight: 750;
+  line-height: 1.08;
+}
+
+.vocab-review-session-head .vocab-review-meta {
+  margin-top: 8px;
+}
+
+.vocab-review-exit-button {
+  flex: 0 0 auto;
+  min-width: 116px;
+  padding: 10px 16px;
+  border-radius: 999px;
+}
+
+.vocab-review-progress {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  color: color-mix(in srgb, var(--muted) 92%, var(--text));
+  font-size: 0.92rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.vocab-review-progress[hidden] {
+  display: none !important;
+}
+
+.vocab-review-progress-track {
+  height: 9px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
+}
+
+.vocab-review-progress-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent-bright), var(--accent));
+  transition: width 180ms ease;
 }
 
 .vocab-section-head {
@@ -465,6 +532,7 @@
 }
 
 .vocab-review-card {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -481,11 +549,36 @@
 }
 
 .vocab-deck-panel.is-review-active .vocab-review-card {
-  padding: 22px 0 18px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: clamp(26px, 4vw, 56px);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at center 20%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 34%),
+    linear-gradient(145deg, color-mix(in srgb, var(--surface) 96%, transparent), color-mix(in srgb, var(--surface-strong) 94%, transparent));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 22px 54px rgba(3, 8, 18, 0.12);
+}
+
+.vocab-review-card-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
+.vocab-deck-panel.is-review-active .vocab-review-card-content {
+  align-items: center;
+  justify-content: flex-start;
+  text-align: center;
+}
+
+.vocab-deck-panel.is-review-active .vocab-review-card.is-review-prompt .vocab-review-card-content {
+  flex: 1 1 auto;
+  justify-content: center;
 }
 
 .vocab-review-card-empty {
@@ -506,11 +599,55 @@
   color: var(--accent-dark);
 }
 
+.vocab-review-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(680px, 100%);
+  margin: auto;
+  gap: 14px;
+}
+
+.vocab-review-prompt.is-revealed {
+  margin: 0 auto 6px;
+}
+
+.vocab-deck-panel.is-review-active .vocab-review-card.is-review-prompt .vocab-review-prompt {
+  margin: 0 auto;
+}
+
+.vocab-deck-panel.is-review-active .vocab-review-word {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: clamp(2rem, 4.4vw, 2.9rem);
+  font-weight: 750;
+}
+
 .vocab-review-due,
 .vocab-review-hint,
+.vocab-review-prompt-sentence,
 .vocab-review-context-meta {
   color: var(--muted);
   line-height: 1.55;
+}
+
+.vocab-review-prompt-sentence {
+  width: 100%;
+  max-width: 64ch;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface-strong) 72%, transparent);
+  color: color-mix(in srgb, var(--text) 90%, var(--muted));
+  font-size: clamp(1.05rem, 1.25vw, 1.25rem);
+  text-align: center;
+}
+
+.vocab-deck-panel.is-review-active .vocab-review-hint {
+  margin-top: 18px;
+  color: color-mix(in srgb, var(--muted) 74%, var(--text));
+  font-size: 1.05rem;
+  font-weight: 700;
 }
 
 .vocab-review-section {
@@ -519,6 +656,12 @@
   gap: 10px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
+}
+
+.vocab-deck-panel.is-review-active .vocab-review-section {
+  align-self: center;
+  width: min(760px, 100%);
+  text-align: left;
 }
 
 .vocab-review-context {
@@ -543,6 +686,7 @@
 
 .vocab-review-context-text {
   color: var(--text);
+  font-size: clamp(1.05rem, 1.2vw, 1.2rem);
   line-height: 1.55;
 }
 
@@ -551,12 +695,36 @@
   border: 0;
   border-radius: 0;
   background: transparent;
+  font-size: clamp(1.05rem, 1.2vw, 1.2rem);
+  line-height: 1.6;
 }
 
 .vocab-review-controls {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+}
+
+.vocab-review-reveal-actions {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: center;
+}
+
+.vocab-deck-panel.is-review-active .vocab-review-card.is-review-prompt .vocab-review-reveal-actions {
+  margin-top: 0;
+}
+
+.vocab-review-reveal-button {
+  min-width: 190px;
+}
+
+.vocab-deck-panel.is-review-active .vocab-review-reveal-button {
+  padding: 14px 24px;
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--button-bg) 86%, transparent);
+  color: var(--text);
+  box-shadow: var(--tab-active-shadow);
 }
 
 #vocabRevealButton[hidden],
@@ -568,11 +736,52 @@
 .vocab-rating-buttons {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: 22px;
 }
 
 .vocab-rating-buttons button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   min-width: 0;
+  min-height: 72px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--button-bg) 88%, transparent), color-mix(in srgb, var(--surface) 92%, transparent));
+}
+
+.vocab-rating-buttons button:disabled {
+  opacity: 0.72;
+}
+
+.vocab-rating-buttons [data-vocab-rating="again"] {
+  border-color: color-mix(in srgb, var(--error) 48%, var(--border));
+}
+
+.vocab-rating-buttons [data-vocab-rating="hard"] {
+  border-color: color-mix(in srgb, var(--accent) 54%, var(--border));
+}
+
+.vocab-rating-buttons [data-vocab-rating="good"] {
+  border-color: color-mix(in srgb, var(--grammar-neuter) 45%, var(--border));
+}
+
+.vocab-rating-buttons [data-vocab-rating="easy"] {
+  border-color: color-mix(in srgb, #2ec5c3 48%, var(--border));
+}
+
+.vocab-rating-title {
+  color: var(--text);
+  font-weight: 750;
+  line-height: 1.1;
+}
+
+.vocab-rating-copy {
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.2;
 }
 
 .vocab-browser-controls {
@@ -724,13 +933,14 @@
 }
 
 .vocab-card-item {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-self: start;
   gap: 14px;
   min-width: 0;
   min-height: 116px;
-  padding: 14px;
+  padding: 14px 48px 14px 14px;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 22px;
@@ -740,6 +950,34 @@
 .vocab-card-item.is-due {
   border-color: var(--tab-active-border);
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.06);
+}
+
+.vocab-card-delete-button {
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: color-mix(in srgb, var(--muted) 68%, transparent);
+}
+
+.vocab-card-delete-button:hover:not(:disabled) {
+  background: transparent;
+  color: color-mix(in srgb, var(--muted) 88%, var(--text));
+}
+
+.vocab-card-delete-button svg {
+  width: 13px;
+  height: 13px;
+  display: block;
 }
 
 .vocab-card-head {
@@ -789,7 +1027,7 @@
   white-space: normal;
 }
 
-.vocab-card-status {
+.vocab-card-due-label {
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
@@ -800,11 +1038,9 @@
   border-radius: 999px;
   background: color-mix(in srgb, var(--muted) 8%, transparent);
   color: color-mix(in srgb, var(--muted) 92%, var(--text));
-  font-size: 0.72rem;
-  font-weight: 650;
-  letter-spacing: 0.05em;
-  line-height: 1.1;
-  text-transform: uppercase;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .vocab-card-meaning {
@@ -852,6 +1088,25 @@
     flex-direction: column;
   }
 
+  .vocab-review-session-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .vocab-review-exit-button {
+    align-self: flex-start;
+  }
+
+  .vocab-review-progress {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 12px;
+  }
+
+  .vocab-review-progress-percent {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+
   .vocab-deck-actions {
     width: 100%;
   }
@@ -871,8 +1126,18 @@
     padding: 18px;
   }
 
+  .vocab-deck-panel.is-review-active .vocab-review-card {
+    min-height: 52dvh;
+    padding: 24px 18px;
+  }
+
+  .vocab-deck-panel.is-review-active .vocab-review-card.is-review-prompt .vocab-review-reveal-actions {
+    margin-top: 0;
+  }
+
   .vocab-rating-buttons {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
 
   .vocab-card-head {
@@ -904,8 +1169,56 @@
     width: auto;
   }
 
-  .vocab-summary-grid,
-  .vocab-rating-buttons {
+  .vocab-summary-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-height: 820px) {
+  .vocab-deck-panel.is-review-active .vocab-review-panel {
+    gap: 12px;
+  }
+
+  .vocab-review-session-head .vocab-review-meta {
+    margin-top: 6px;
+  }
+
+  .vocab-deck-panel.is-review-active .vocab-review-card {
+    padding-block: 16px;
+  }
+
+  .vocab-deck-panel.is-review-active .vocab-review-card.is-review-prompt .vocab-review-reveal-actions {
+    margin-top: 0;
+  }
+
+  .vocab-deck-panel.is-review-active .vocab-review-word {
+    font-size: clamp(1.75rem, 3.4vw, 2.2rem);
+  }
+
+  .vocab-deck-panel.is-review-active .vocab-review-hint {
+    margin-top: 4px;
+  }
+
+  .vocab-review-prompt {
+    gap: 8px;
+  }
+
+  .vocab-review-prompt-sentence {
+    padding-block: 8px;
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+
+  .vocab-review-context-text,
+  .vocab-review-markdown {
+    font-size: 1rem;
+  }
+
+  .vocab-rating-buttons {
+    gap: 10px;
+  }
+
+  .vocab-rating-buttons button {
+    min-height: 64px;
   }
 }

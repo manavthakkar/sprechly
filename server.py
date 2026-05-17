@@ -733,6 +733,16 @@ def submit_vocab_review(card_key, rating):
         )
 
 
+def delete_vocab_card(card_key):
+    with VOCAB_DECK_LOCK:
+        return vocab_service.delete_vocab_card(
+            card_key,
+            cards_dir=VOCAB_DECK_CARDS_DIR,
+            now_iso_fn=utc_now_iso,
+            utc_now_fn=utc_now,
+        )
+
+
 def export_vocab_cards_csv():
     with VOCAB_DECK_LOCK:
         return vocab_service.export_vocab_cards_csv(

@@ -117,6 +117,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/vocab/review":
             self.handle_vocab_review_submit_request()
             return
+        if self.path == "/api/vocab/delete":
+            self.handle_vocab_delete_request()
+            return
 
         if self.path.startswith("/api/"):
             self.respond_json(HTTPStatus.NOT_FOUND, {"error": "Unknown endpoint."})
@@ -207,6 +210,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_vocab_review_submit_request(self):
         vocab_routes.handle_vocab_review_submit_request(self)
+
+    def handle_vocab_delete_request(self):
+        vocab_routes.handle_vocab_delete_request(self)
 
     def respond_json(self, status, payload):
         body = json.dumps(payload).encode("utf-8")

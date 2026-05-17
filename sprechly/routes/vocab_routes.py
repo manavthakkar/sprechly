@@ -94,3 +94,20 @@ def handle_vocab_review_submit_request(handler):
         return
 
     handler.respond_json(HTTPStatus.OK, item)
+
+
+def handle_vocab_delete_request(handler):
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+
+    card_key = str(payload.get("card_key") or "")
+    try:
+        item = handler.app.delete_vocab_card(card_key)
+    except RuntimeError as exc:
+        status = HTTPStatus.BAD_REQUEST if str(exc) == "Choose a vocabulary card to delete." else HTTPStatus.NOT_FOUND
+        handler.respond_json(status, {"error": str(exc)})
+        return
+
+    handler.respond_json(HTTPStatus.OK, item)

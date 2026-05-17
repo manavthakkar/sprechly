@@ -834,6 +834,49 @@ def submit_vocab_review(card_key, rating, cards_dir=VOCAB_DECK_CARDS_DIR, now_is
     }
 
 
+def delete_vocab_card(card_key, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, utc_now_fn=None):
+    if not clean_text(card_key):
+        raise RuntimeError("Choose a vocabulary card to delete.")
+    normalized_key = normalize_vocab_deck_key(card_key)
+
+    matching_cards = []
+    matching_paths = []
+    for path in iter_vocab_deck_card_paths(cards_dir=cards_dir):
+        payload = read_vocab_deck_card_payload(path)
+        try:
+            card = normalize_vocab_card(payload, fallback_id=path.stem, now_iso_fn=now_iso_fn)
+        except RuntimeError as exc:
+            raise RuntimeError(f"Saved vocabulary card file is invalid: {path.name}") from exc
+        if card["key"] == normalized_key:
+            matching_cards.append(card)
+            matching_paths.append(path)
+
+    if not matching_paths:
+        raise RuntimeError("Vocabulary card not found.")
+
+    normalized = max(
+        matching_cards,
+        key=lambda card: parse_iso_datetime(
+            card.get("updated_at"),
+            fallback=parse_iso_datetime(card.get("created_at"), fallback=utc_now()),
+        ) or utc_now(),
+    )
+
+    for path in matching_paths:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as exc:
+            raise RuntimeError("Could not delete vocabulary card.") from exc
+
+    remaining_store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn)
+    return {
+        "ok": True,
+        "key": normalized_key,
+        "card": serialize_vocab_card(normalized, utc_now_fn=utc_now_fn),
+        "summary": build_vocab_deck_summary(list(remaining_store["cards"].values()), utc_now_fn=utc_now_fn),
+    }
+
+
 def export_vocab_cards_csv(cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None):
     store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn)
 
