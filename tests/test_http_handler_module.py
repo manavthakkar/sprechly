@@ -23,6 +23,7 @@ def fake_handler(path="/"):
         "handle_voice_previews_request",
         "handle_grammar_status_request",
         "handle_library_list_request",
+        "handle_text_create_progress_request",
         "handle_vocab_deck_request",
         "handle_vocab_review_queue_request",
         "handle_vocab_export_request",
@@ -65,6 +66,10 @@ class HttpHandlerModuleTests(unittest.TestCase):
             "/api/voice-previews": ("handle_voice_previews_request", ()),
             "/api/grammar/status": ("handle_grammar_status_request", ()),
             "/api/library/list": ("handle_library_list_request", ()),
+            "/api/library/from-text/progress?operation_id=create-1": (
+                "handle_text_create_progress_request",
+                ({"operation_id": ["create-1"]},),
+            ),
             "/api/vocab/deck?q=haus&bucket=due": (
                 "handle_vocab_deck_request",
                 ({"q": ["haus"], "bucket": ["due"]},),

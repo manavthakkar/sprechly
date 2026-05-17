@@ -2,6 +2,7 @@ const EMPTY_CREATE_PREVIEW_SUMMARY = "Paste German text to preview the line brea
 const EMPTY_CREATE_PREVIEW_CONVERSATION_SUMMARY = "Paste dialogue with speaker-prefixed turns or speaker headers to preview alternating voices.";
 const CREATE_PREVIEW_QUEUED_MESSAGE = "Updating preview...";
 const CREATE_PREVIEW_DEBOUNCE_MS = 280;
+const CREATE_AUDIO_PROGRESS_POLL_MS = 500;
 
 function normalizeCreateComposerText(value) {
   return String(value || "").replace(/\r\n?/gu, "\n");
@@ -98,6 +99,9 @@ export function createLibraryCreateController({
     createPreviewList,
     previewLinesButton,
     saveTextButton,
+    createAudioProgress,
+    createAudioProgressFill,
+    createAudioProgressLabel,
   } = refs;
 
   const {
@@ -124,6 +128,7 @@ export function createLibraryCreateController({
 
   let eventsBound = false;
   let createPreviewDebounceTimer = null;
+  let createAudioProgressTimer = 0;
 
   const previewLinesButtonLabel = previewLinesButton?.textContent.trim() || "Preview lines";
   const generateButtonLabel = saveTextButton?.textContent.trim() || "Generate";
@@ -160,6 +165,186 @@ export function createLibraryCreateController({
     previewLinesButton.classList.toggle("button-loading", loading);
     previewLinesButton.setAttribute("aria-busy", loading ? "true" : "false");
     previewLinesButton.textContent = loading ? "Previewing" : previewLinesButtonLabel;
+  }
+
+  function createAudioProgressState() {
+    if (!state.createAudioProgress || typeof state.createAudioProgress !== "object") {
+      state.createAudioProgress = {
+        operationId: "",
+        active: false,
+        phase: "",
+        current: 0,
+        total: 0,
+        requestId: 0,
+      };
+    }
+    return state.createAudioProgress;
+  }
+
+  function boundedCreateAudioProgressValue(value, fallback = 0) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) {
+      return fallback;
+    }
+    return Math.max(0, Math.floor(number));
+  }
+
+  function createAudioProgressCountLabel(progress = createAudioProgressState()) {
+    const total = boundedCreateAudioProgressValue(progress.total);
+    const current = Math.min(boundedCreateAudioProgressValue(progress.current), total || Infinity);
+    return total > 0 ? `${current}/${total}` : "Preparing";
+  }
+
+  function createAudioProgressStatusText(progress = createAudioProgressState()) {
+    const label = createAudioProgressCountLabel(progress);
+    const phase = String(progress.phase || "");
+    if (phase === "translating") {
+      return label === "Preparing"
+        ? "Translating text before audio..."
+        : `Translating text before audio... ${label}`;
+    }
+    if (phase === "generating_audio") {
+      return label === "Preparing" ? "Generating audio..." : `Generating audio... ${label}`;
+    }
+    if (phase === "saving") {
+      return label === "Preparing" ? "Saving generated audio..." : `Saving generated audio... ${label}`;
+    }
+    return "Saving text, translating it, and generating audio...";
+  }
+
+  function renderCreateAudioProgress() {
+    const progress = createAudioProgressState();
+    const visible = Boolean(progress.active) || Boolean(state.creatingText);
+    const total = boundedCreateAudioProgressValue(progress.total);
+    const current = Math.min(boundedCreateAudioProgressValue(progress.current), total || Infinity);
+    const percent = total > 0 ? Math.max(0, Math.min(100, (current / total) * 100)) : null;
+
+    if (createAudioProgress instanceof HTMLElement) {
+      createAudioProgress.hidden = !visible;
+      createAudioProgress.setAttribute("aria-hidden", visible ? "false" : "true");
+      createAudioProgress.classList?.toggle("is-indeterminate", visible && percent === null);
+      if (visible) {
+        createAudioProgress.setAttribute("role", "progressbar");
+        if (total > 0) {
+          createAudioProgress.setAttribute("aria-valuemin", "0");
+          createAudioProgress.setAttribute("aria-valuemax", String(total));
+          createAudioProgress.setAttribute("aria-valuenow", String(current));
+          createAudioProgress.setAttribute("aria-valuetext", createAudioProgressCountLabel(progress));
+        } else {
+          createAudioProgress.removeAttribute?.("aria-valuenow");
+          createAudioProgress.removeAttribute?.("aria-valuetext");
+        }
+      } else {
+        createAudioProgress.removeAttribute?.("role");
+        createAudioProgress.removeAttribute?.("aria-valuenow");
+        createAudioProgress.removeAttribute?.("aria-valuetext");
+      }
+    }
+
+    if (createAudioProgressLabel instanceof HTMLElement) {
+      createAudioProgressLabel.textContent = visible ? createAudioProgressCountLabel(progress) : "0/0";
+    }
+
+    if (createAudioProgressFill instanceof HTMLElement) {
+      createAudioProgressFill.style.width = visible && percent !== null ? `${percent}%` : "";
+    }
+  }
+
+  function stopCreateAudioProgressPolling() {
+    if (!createAudioProgressTimer) {
+      return;
+    }
+    viewport.clearTimeout?.(createAudioProgressTimer);
+    createAudioProgressTimer = 0;
+  }
+
+  function resetCreateAudioProgress({ invalidate = false } = {}) {
+    stopCreateAudioProgressPolling();
+    const progress = createAudioProgressState();
+    if (invalidate) {
+      progress.requestId += 1;
+    }
+    progress.operationId = "";
+    progress.active = false;
+    progress.phase = "";
+    progress.current = 0;
+    progress.total = 0;
+    renderCreateAudioProgress();
+  }
+
+  function createAudioProgressOperationId() {
+    const cryptoSource = viewport.crypto || globalThis.crypto;
+    if (typeof cryptoSource?.randomUUID === "function") {
+      return cryptoSource.randomUUID();
+    }
+    const timestamp = Date.now().toString(36);
+    const random = Math.random().toString(36).slice(2, 10);
+    return `create-${timestamp}-${random}`;
+  }
+
+  function applyCreateAudioProgressPayload(payload) {
+    if (!payload || typeof payload !== "object") {
+      return;
+    }
+    const progress = createAudioProgressState();
+    progress.active = Boolean(payload.active);
+    progress.phase = String(payload.phase || progress.phase || "");
+    progress.current = boundedCreateAudioProgressValue(payload.current, progress.current);
+    progress.total = boundedCreateAudioProgressValue(payload.total, progress.total);
+    renderCreateAudioProgress();
+  }
+
+  function scheduleCreateAudioProgressPolling(requestId, operationId) {
+    stopCreateAudioProgressPolling();
+    if (!operationId || !api?.getLibraryTextCreateProgress || !viewport.setTimeout) {
+      return;
+    }
+
+    createAudioProgressTimer = viewport.setTimeout(async () => {
+      createAudioProgressTimer = 0;
+      const progress = createAudioProgressState();
+      if (requestId !== progress.requestId || !progress.operationId || progress.operationId !== operationId) {
+        return;
+      }
+
+      try {
+        const payload = await api.getLibraryTextCreateProgress(operationId);
+        if (requestId !== progress.requestId || progress.operationId !== operationId) {
+          return;
+        }
+        applyCreateAudioProgressPayload(payload);
+        setSourceStatus(createAudioProgressStatusText());
+      } catch (_error) {
+        if (requestId === progress.requestId && progress.operationId === operationId) {
+          renderCreateAudioProgress();
+        }
+      }
+
+      const latestProgress = createAudioProgressState();
+      if (
+        requestId === latestProgress.requestId
+        && latestProgress.operationId === operationId
+        && latestProgress.active
+      ) {
+        scheduleCreateAudioProgressPolling(requestId, operationId);
+      }
+    }, CREATE_AUDIO_PROGRESS_POLL_MS);
+  }
+
+  function startCreateAudioProgress(initialTotal = 0) {
+    const progress = createAudioProgressState();
+    progress.requestId += 1;
+    progress.operationId = createAudioProgressOperationId();
+    progress.active = true;
+    progress.phase = "starting";
+    progress.current = 0;
+    progress.total = boundedCreateAudioProgressValue(initialTotal);
+    renderCreateAudioProgress();
+    scheduleCreateAudioProgressPolling(progress.requestId, progress.operationId);
+    return {
+      operationId: progress.operationId,
+      requestId: progress.requestId,
+    };
   }
 
   function createPreviewCanMergeLines() {
@@ -407,6 +592,7 @@ export function createLibraryCreateController({
 
   function resetCreateTextComposer() {
     state.createReplaceSlug = "";
+    resetCreateAudioProgress({ invalidate: true });
     if (titleInput instanceof HTMLInputElement) {
       titleInput.value = "";
     }
@@ -645,6 +831,10 @@ export function createLibraryCreateController({
     syncCreateButtonState();
     setGenerateButtonLoading(true);
     setSourceStatus("Saving text, translating it, and generating audio...");
+    const progressTotal = shouldUsePreviewLines
+      ? Math.max(0, Number(state.createPreview.lineCount) || state.createPreview.lines.length)
+      : 0;
+    const progressOperation = startCreateAudioProgress(progressTotal);
 
     try {
       const requestedTags = tagEditorValues(state.createTags, tagsInput);
@@ -654,6 +844,7 @@ export function createLibraryCreateController({
         text,
         voice: voiceSelect?.value || "",
         prompt: String(promptInput?.value || "").trim(),
+        progress_id: progressOperation.operationId,
       };
       if (state.createReplaceSlug) {
         payload.replace_slug = state.createReplaceSlug;
@@ -689,6 +880,7 @@ export function createLibraryCreateController({
       setSourceStatus(error?.message || String(error));
     } finally {
       state.creatingText = false;
+      resetCreateAudioProgress({ invalidate: true });
       setGenerateButtonLoading(false);
       syncCreateButtonState();
     }

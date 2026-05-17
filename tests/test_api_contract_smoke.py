@@ -67,7 +67,14 @@ class ApiContractSmokeTests(unittest.TestCase):
             patcher.stop()
         self.tmpdir.cleanup()
 
-    def fake_build_lines_with_staged_audio(self, line_blueprints, slug, staging_audio_dir, instructions=None):
+    def fake_build_lines_with_staged_audio(
+        self,
+        line_blueprints,
+        slug,
+        staging_audio_dir,
+        instructions=None,
+        progress_callback=None,
+    ):
         staging_audio_dir.mkdir(parents=True, exist_ok=True)
         lines = []
         for index, blueprint in enumerate(line_blueprints, start=1):

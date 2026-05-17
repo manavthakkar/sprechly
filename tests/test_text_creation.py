@@ -64,8 +64,99 @@ class TextCreationTests(unittest.TestCase):
             },
         )
 
-    def test_create_item_from_text_replaces_speech_text_with_audio(self):
+    @mock.patch.object(server, "request_tts_audio", return_value=b"fake audio")
+    def test_build_lines_with_staged_audio_reports_line_progress(self, tts_mock):
+        updates = []
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            lines = server.build_lines_with_staged_audio(
+                [
+                    {"german": "Hallo.", "english": "Hello.", "voice": "alloy"},
+                    {"german": "Tschuss.", "english": "Bye.", "voice": "echo"},
+                ],
+                "demo",
+                Path(tmpdir) / "audio",
+                progress_callback=updates.append,
+            )
+
+        self.assertEqual([line["german"] for line in lines], ["Hallo.", "Tschuss."])
+        self.assertEqual(
+            updates,
+            [
+                {"active": True, "phase": "generating_audio", "current": 1, "total": 2},
+                {"active": True, "phase": "generating_audio", "current": 2, "total": 2},
+            ],
+        )
+        self.assertEqual(tts_mock.call_count, 2)
+
+    @mock.patch.object(server, "save_practice_item", return_value={"slug": "demo"})
+    @mock.patch.object(server, "allocate_saved_item_identity", return_value=("Demo", "demo"))
+    @mock.patch.object(server, "translate_sentences", return_value=["Hello.", "Bye."])
+    @mock.patch.object(
+        server,
+        "build_lines_with_staged_audio",
+        return_value=[
+            {"id": 1, "german": "Hallo.", "english": "Hello.", "voice": "alloy", "audio_url": "/1.mp3"},
+            {"id": 2, "german": "Tschuss.", "english": "Bye.", "voice": "alloy", "audio_url": "/2.mp3"},
+        ],
+    )
+    def test_create_item_from_text_reports_total_progress(
+        self,
+        build_lines_mock,
+        translate_mock,
+        allocate_mock,
+        save_item_mock,
+    ):
+        updates = []
+        progress_callback = updates.append
+
+        server.create_item_from_text(
+            title="Demo",
+            text="Hallo. Tschuss.",
+            voice="alloy",
+            line_texts=["Hallo.", "Tschuss."],
+            progress_callback=progress_callback,
+        )
+
+        self.assertEqual(
+            updates[:2],
+            [
+                {"active": True, "phase": "translating", "current": 0, "total": 2},
+                {"active": True, "phase": "generating_audio", "current": 0, "total": 2},
+            ],
+        )
+        self.assertEqual(updates[-1], {"active": True, "phase": "saving", "current": 2, "total": 2})
+        self.assertIs(build_lines_mock.call_args.kwargs["progress_callback"], progress_callback)
+        translate_mock.assert_called_once()
+        allocate_mock.assert_called_once()
+        save_item_mock.assert_called_once()
+
+    @mock.patch.object(server, "save_practice_item", return_value={"slug": "demo"})
+    @mock.patch.object(server, "allocate_saved_item_identity", return_value=("Demo", "demo"))
+    @mock.patch.object(server, "translate_sentences", return_value=["Hello."])
+    def test_create_item_from_text_preserves_legacy_staged_audio_stub_signature(
+        self,
+        translate_mock,
+        allocate_mock,
+        save_item_mock,
+    ):
         def fake_build_lines(line_blueprints, slug, staging_audio_dir, instructions=None):
+            return []
+
+        with mock.patch.object(server, "build_lines_with_staged_audio", side_effect=fake_build_lines):
+            result = server.create_item_from_text(
+                title="Demo",
+                text="Hallo.",
+                voice="alloy",
+            )
+
+        self.assertEqual(result, {"slug": "demo"})
+        translate_mock.assert_called_once()
+        allocate_mock.assert_called_once()
+        save_item_mock.assert_called_once()
+
+    def test_create_item_from_text_replaces_speech_text_with_audio(self):
+        def fake_build_lines(line_blueprints, slug, staging_audio_dir, instructions=None, progress_callback=None):
             staging_audio_dir.mkdir(parents=True, exist_ok=True)
             lines = []
             for index, blueprint in enumerate(line_blueprints, start=1):

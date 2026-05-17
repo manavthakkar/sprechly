@@ -79,6 +79,9 @@ GRAMMAR_DICTIONARY_PROGRESS = {
     "phase": "",
     "updated_at": "",
 }
+TEXT_CREATE_PROGRESS_LOCK = Lock()
+TEXT_CREATE_PROGRESS = {}
+TEXT_CREATE_PROGRESS_MAX_ENTRIES = 40
 
 
 def utc_now():
@@ -87,6 +90,88 @@ def utc_now():
 
 def utc_now_iso():
     return utc_now().isoformat()
+
+
+def normalize_text_create_progress_id(value):
+    operation_id = clean_text(value)
+    if not operation_id or len(operation_id) > 120:
+        return ""
+    if not all(char.isalnum() or char in "-_." for char in operation_id):
+        return ""
+    return operation_id
+
+
+def text_create_progress(operation_id):
+    progress_id = normalize_text_create_progress_id(operation_id)
+    if not progress_id:
+        return {
+            "operation_id": "",
+            "active": False,
+            "phase": "",
+            "current": 0,
+            "total": 0,
+            "updated_at": "",
+        }
+
+    with TEXT_CREATE_PROGRESS_LOCK:
+        progress = dict(TEXT_CREATE_PROGRESS.get(progress_id) or {})
+
+    if not progress:
+        return {
+            "operation_id": progress_id,
+            "active": False,
+            "phase": "",
+            "current": 0,
+            "total": 0,
+            "updated_at": "",
+        }
+    progress["operation_id"] = progress_id
+    return progress
+
+
+def prune_text_create_progress_entries():
+    if len(TEXT_CREATE_PROGRESS) <= TEXT_CREATE_PROGRESS_MAX_ENTRIES:
+        return
+
+    inactive_ids = [
+        operation_id
+        for operation_id, progress in TEXT_CREATE_PROGRESS.items()
+        if not coerce_bool_default(progress.get("active"), False)
+    ]
+    inactive_ids.sort(key=lambda operation_id: TEXT_CREATE_PROGRESS[operation_id].get("updated_at", ""))
+    for operation_id in inactive_ids[: max(0, len(TEXT_CREATE_PROGRESS) - TEXT_CREATE_PROGRESS_MAX_ENTRIES)]:
+        TEXT_CREATE_PROGRESS.pop(operation_id, None)
+
+
+def update_text_create_progress(operation_id, **payload):
+    progress_id = normalize_text_create_progress_id(operation_id)
+    if not progress_id:
+        return text_create_progress("")
+
+    with TEXT_CREATE_PROGRESS_LOCK:
+        previous = dict(TEXT_CREATE_PROGRESS.get(progress_id) or {})
+        normalized = {
+            "active": coerce_bool_default(payload.get("active"), previous.get("active", True)),
+            "phase": clean_text(payload.get("phase", previous.get("phase", ""))),
+            "current": coerce_non_negative_int_default(
+                payload.get("current", previous.get("current", 0)),
+                0,
+            ),
+            "total": coerce_non_negative_int_default(
+                payload.get("total", previous.get("total", 0)),
+                0,
+            ),
+            "updated_at": utc_now_iso(),
+        }
+        if "error" in payload:
+            normalized["error"] = clean_text(payload.get("error"))
+        elif "error" in previous:
+            normalized["error"] = previous.get("error", "")
+
+        TEXT_CREATE_PROGRESS[progress_id] = normalized
+        prune_text_create_progress_entries()
+
+    return text_create_progress(progress_id)
 
 
 def preview_lines_from_text(text, line_texts=None):
@@ -802,9 +887,14 @@ def build_lines_with_staged_audio(
     slug,
     staging_audio_dir,
     instructions=None,
+    progress_callback=None,
 ):
     lines = []
     staging_audio_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        total = len(line_blueprints)
+    except TypeError:
+        total = 0
 
     for index, blueprint in enumerate(line_blueprints, start=1):
         if not isinstance(blueprint, dict):
@@ -831,6 +921,13 @@ def build_lines_with_staged_audio(
         if speaker_name:
             line["speaker_name"] = speaker_name
         lines.append(line)
+        if progress_callback:
+            progress_callback({
+                "active": True,
+                "phase": "generating_audio",
+                "current": len(lines),
+                "total": total,
+            })
     return lines
 
 
@@ -1060,6 +1157,7 @@ def create_item_from_text(
     source=None,
     line_texts=None,
     replace_slug="",
+    progress_callback=None,
 ):
     selected_voice = normalize_voice_name(voice)
     replacement_target = replacement_audio_generation_target(replace_slug)
@@ -1072,6 +1170,13 @@ def create_item_from_text(
     )
     line_blueprints = resolved_input["line_blueprints"]
     german_sentences = [line["german"] for line in line_blueprints]
+    if progress_callback:
+        progress_callback({
+            "active": True,
+            "phase": "translating",
+            "current": 0,
+            "total": len(line_blueprints),
+        })
     english_sentences = translate_sentences(german_sentences)
     for blueprint, english in zip(line_blueprints, english_sentences):
         blueprint["english"] = english
@@ -1084,12 +1189,29 @@ def create_item_from_text(
         slug = replacement_target["slug"]
     resolved_instructions = resolve_voice_instructions(instructions)
     with tempfile.TemporaryDirectory(prefix=f"sprechly-{slug}-", dir=str(CACHE_DIR)) as staging_dir:
+        if progress_callback:
+            progress_callback({
+                "active": True,
+                "phase": "generating_audio",
+                "current": 0,
+                "total": len(line_blueprints),
+            })
+        build_lines_kwargs = {"instructions": resolved_instructions}
+        if progress_callback:
+            build_lines_kwargs["progress_callback"] = progress_callback
         lines = build_lines_with_staged_audio(
             line_blueprints,
             slug,
             Path(staging_dir) / "audio",
-            instructions=resolved_instructions,
+            **build_lines_kwargs,
         )
+        if progress_callback:
+            progress_callback({
+                "active": True,
+                "phase": "saving",
+                "current": len(lines),
+                "total": len(line_blueprints),
+            })
         if replacement_target is not None:
             replacement_script = (
                 "\n".join(german_sentences)

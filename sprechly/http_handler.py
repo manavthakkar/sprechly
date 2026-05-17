@@ -48,6 +48,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if route == "/api/library/list":
             self.handle_library_list_request()
             return
+        if route == "/api/library/from-text/progress":
+            self.handle_text_create_progress_request(query)
+            return
         if route == "/api/vocab/deck":
             self.handle_vocab_deck_request(query)
             return
@@ -135,6 +138,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_library_list_request(self):
         library_routes.handle_library_list_request(self)
+
+    def handle_text_create_progress_request(self, query):
+        library_routes.handle_text_create_progress_request(self, query)
 
     def handle_stats_summary_request(self, query):
         stats_routes.handle_stats_summary_request(self, query)

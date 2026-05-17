@@ -34,6 +34,14 @@ class FakeLibraryApp:
         self._maybe_raise("create_item_from_text")
         return {"item": kwargs}
 
+    def text_create_progress(self, operation_id):
+        self.calls.append(("text_create_progress", {"operation_id": operation_id}))
+        return {"operation_id": operation_id, "active": False, "current": 6, "total": 21}
+
+    def update_text_create_progress(self, operation_id, **kwargs):
+        self.calls.append(("update_text_create_progress", {"operation_id": operation_id, **kwargs}))
+        return {"operation_id": operation_id, **kwargs}
+
     def create_speech_text_item(self, **kwargs):
         self.calls.append(("create_speech_text_item", kwargs))
         self._maybe_raise("create_speech_text_item")
@@ -263,6 +271,40 @@ class LibraryRoutesTests(unittest.TestCase):
 
         self.assertEqual(app.calls[-1][0], "create_item_from_text")
         self.assertEqual(app.calls[-1][1]["replace_slug"], "rede")
+
+    def test_text_create_route_updates_progress_when_progress_id_is_present(self):
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(
+            app,
+            {"title": "Titel", "text": "Text", "progress_id": "create-1"},
+        )
+
+        library_routes.handle_text_create_request(handler)
+
+        self.assertEqual(app.calls[0][0], "update_text_create_progress")
+        self.assertEqual(app.calls[0][1]["operation_id"], "create-1")
+        self.assertEqual(app.calls[0][1]["phase"], "starting")
+        self.assertEqual(app.calls[-1][0], "update_text_create_progress")
+        self.assertEqual(app.calls[-1][1]["phase"], "complete")
+        create_call = next(call for call in app.calls if call[0] == "create_item_from_text")
+        self.assertTrue(callable(create_call[1]["progress_callback"]))
+
+    def test_text_create_progress_route_returns_operation_status(self):
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(app)
+
+        library_routes.handle_text_create_progress_request(handler, {"operation_id": ["create-1"]})
+
+        self.assertEqual(app.calls, [("text_create_progress", {"operation_id": "create-1"})])
+        self.assertEqual(
+            handler.responses,
+            [
+                (
+                    HTTPStatus.OK,
+                    {"operation_id": "create-1", "active": False, "current": 6, "total": 21},
+                )
+            ],
+        )
 
     def test_create_routes_report_parse_value_and_runtime_errors(self):
         handler = FakeLibraryHandler(parse_error={"error": "Invalid JSON body."})

@@ -431,6 +431,16 @@
                 <button id="saveTextButton" class="primary" type="button">Generate</button>
               </div>
 
+              <div id="createAudioProgress" class="create-audio-progress" hidden aria-hidden="true">
+                <div class="create-audio-progress-meta">
+                  <span>Audio generation</span>
+                  <span id="createAudioProgressLabel">0/0</span>
+                </div>
+                <div class="create-audio-progress-track">
+                  <span id="createAudioProgressFill" class="create-audio-progress-fill"></span>
+                </div>
+              </div>
+
               <p id="sourceStatus" class="preload-status"></p>
             </div>
           </section>

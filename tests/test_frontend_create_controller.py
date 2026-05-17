@@ -528,6 +528,205 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["replaceSlugBeforeSave"], "")
         self.assertNotIn("replace_slug", result["payload"])
 
+    def test_audio_creation_progress_polling_updates_line_count(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {
+                  constructor() {
+                    this.hidden = false;
+                    this.textContent = "";
+                    this.attributes = {};
+                    this.style = {};
+                    this.classList = {
+                      toggles: {},
+                      toggle: (name, value) => {
+                        this.classList.toggles[name] = Boolean(value);
+                      },
+                    };
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = value;
+                  }
+                  removeAttribute(name) {
+                    delete this.attributes[name];
+                  }
+                }
+                class HTMLButtonElement extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.disabled = false;
+                    this.textContent = "Generate";
+                  }
+                }
+                class HTMLInputElement extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.value = "";
+                    this.checked = false;
+                    this.disabled = false;
+                  }
+                }
+                class HTMLSelectElement extends HTMLInputElement {
+                  constructor(value = "") {
+                    super();
+                    this.value = value;
+                    this.options = [];
+                  }
+                }
+                class HTMLTextAreaElement extends HTMLInputElement {}
+                class HTMLOListElement extends HTMLElement {}
+                globalThis.HTMLElement = HTMLElement;
+                globalThis.HTMLButtonElement = HTMLButtonElement;
+                globalThis.HTMLInputElement = HTMLInputElement;
+                globalThis.HTMLSelectElement = HTMLSelectElement;
+                globalThis.HTMLTextAreaElement = HTMLTextAreaElement;
+                globalThis.HTMLOListElement = HTMLOListElement;
+
+                const { createLibraryCreateController } = await import("./static/js/library/create.js");
+                const titleInput = new HTMLInputElement();
+                titleInput.value = "Demo";
+                const textInput = new HTMLTextAreaElement();
+                textInput.value = "Satz 1. Satz 2.";
+                const promptInput = new HTMLTextAreaElement();
+                const voiceSelect = new HTMLSelectElement("alloy");
+                const saveTextButton = new HTMLButtonElement();
+                const createAudioProgress = new HTMLElement();
+                const createAudioProgressFill = new HTMLElement();
+                const createAudioProgressLabel = new HTMLElement();
+                const scheduled = [];
+                const viewport = {
+                  setTimeout(callback) {
+                    scheduled.push(callback);
+                    return scheduled.length;
+                  },
+                  clearTimeout() {},
+                  crypto: {
+                    randomUUID() {
+                      return "create-progress-test";
+                    },
+                  },
+                };
+                const state = {
+                  creatingText: false,
+                  createReplaceSlug: "",
+                  serverStatus: { api_key_present: true },
+                  createTags: [],
+                  savedLibrary: { query: "", tag: "", selectedSlug: "" },
+                  createPreview: {
+                    loading: false,
+                    lines: Array.from({ length: 21 }, (_value, index) => ({
+                      text: `Satz ${index + 1}.`,
+                      speakerSlot: null,
+                      speakerName: "",
+                    })),
+                    lineCount: 21,
+                    undoStack: [],
+                    message: "",
+                    stale: false,
+                    requestId: 0,
+                  },
+                };
+                const payloads = [];
+                let resolveCreate;
+                const createPromise = new Promise((resolve) => {
+                  resolveCreate = resolve;
+                });
+                const controller = createLibraryCreateController({
+                  state,
+                  refs: {
+                    titleInput,
+                    textInput,
+                    promptInput,
+                    voiceSelect,
+                    saveTextButton,
+                    createAudioProgress,
+                    createAudioProgressFill,
+                    createAudioProgressLabel,
+                  },
+                  api: {
+                    async createLibraryFromText(payload) {
+                      payloads.push(payload);
+                      return createPromise;
+                    },
+                    async getLibraryTextCreateProgress(operationId) {
+                      return {
+                        operation_id: operationId,
+                        active: true,
+                        phase: "generating_audio",
+                        current: 6,
+                        total: 21,
+                      };
+                    },
+                  },
+                  root: {},
+                  viewport,
+                  callbacks: {
+                    loadItemIntoPractice() {},
+                    normalizeSavedPreviewItem: (item) => item,
+                    refreshLibrary: async () => {},
+                    renderSavedLibraryList() {},
+                    renderSuggestedTagPicker() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    setActiveTab() {},
+                    setCreateTags(tags) {
+                      state.createTags = tags;
+                    },
+                    setSavedPreviewItem() {},
+                    setSetupView() {},
+                    setSourceStatus(value) {
+                      state.sourceStatus = value;
+                    },
+                    syncSetupViewButtons() {},
+                    syncTagAddButtonState() {},
+                    tagEditorValues: (tags) => tags,
+                  },
+                });
+
+                const task = controller.createFromText();
+                await Promise.resolve();
+                const beforePoll = {
+                  hidden: createAudioProgress.hidden,
+                  label: createAudioProgressLabel.textContent,
+                  width: createAudioProgressFill.style.width,
+                  progressId: payloads[0]?.progress_id || "",
+                  lineTexts: payloads[0]?.line_texts?.length || 0,
+                };
+
+                await scheduled.shift()();
+                const afterPoll = {
+                  hidden: createAudioProgress.hidden,
+                  label: createAudioProgressLabel.textContent,
+                  width: createAudioProgressFill.style.width,
+                  status: state.sourceStatus,
+                };
+
+                resolveCreate({ slug: "demo", title: "Demo", lines: [] });
+                await task;
+
+                console.log(JSON.stringify({
+                  beforePoll,
+                  afterPoll,
+                  afterSaveHidden: createAudioProgress.hidden,
+                }));
+            """
+        )
+
+        self.assertEqual(
+            result["beforePoll"],
+            {
+                "hidden": False,
+                "label": "0/21",
+                "width": "0%",
+                "progressId": "create-progress-test",
+                "lineTexts": 21,
+            },
+        )
+        self.assertEqual(result["afterPoll"]["hidden"], False)
+        self.assertEqual(result["afterPoll"]["label"], "6/21")
+        self.assertEqual(result["afterPoll"]["width"], "28.57142857142857%")
+        self.assertEqual(result["afterPoll"]["status"], "Generating audio... 6/21")
+        self.assertTrue(result["afterSaveHidden"])
+
 
 if __name__ == "__main__":
     unittest.main()

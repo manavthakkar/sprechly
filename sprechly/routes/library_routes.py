@@ -17,6 +17,14 @@ def handle_library_list_request(handler):
     handler.respond_json(HTTPStatus.OK, {"items": handler.app.list_saved_items()})
 
 
+def handle_text_create_progress_request(handler, query):
+    operation_id = ""
+    values = query.get("operation_id") or query.get("progress_id") or []
+    if values:
+        operation_id = str(values[0] or "")
+    handler.respond_json(HTTPStatus.OK, handler.app.text_create_progress(operation_id))
+
+
 def handle_library_preview_lines_request(handler):
     payload, parse_error = handler.read_json_body()
     if parse_error:
@@ -43,26 +51,50 @@ def handle_text_create_request(handler):
         handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
         return
 
-    try:
-        item = app.create_item_from_text(
-            title=str(payload.get("title") or ""),
-            text=str(payload.get("text") or ""),
-            voice=str(payload.get("voice") or app.DEFAULT_VOICE_NAME),
-            secondary_voice=str(payload.get("secondary_voice") or ""),
-            conversation_enabled=payload.get("conversation_enabled"),
-            instructions=str(payload.get("prompt") or ""),
-            source=payload.get("source") if "source" in payload else None,
-            line_texts=payload.get("line_texts"),
-            tags=_merge_tags_from_payload(app, payload),
-            replace_slug=str(payload.get("replace_slug") or ""),
+    progress_id = str(payload.get("progress_id") or payload.get("operation_id") or "")
+    if progress_id:
+        app.update_text_create_progress(
+            progress_id,
+            active=True,
+            phase="starting",
+            current=0,
+            total=0,
         )
+
+    def update_progress(progress):
+        if progress_id and isinstance(progress, dict):
+            app.update_text_create_progress(progress_id, **progress)
+
+    create_kwargs = {
+        "title": str(payload.get("title") or ""),
+        "text": str(payload.get("text") or ""),
+        "voice": str(payload.get("voice") or app.DEFAULT_VOICE_NAME),
+        "secondary_voice": str(payload.get("secondary_voice") or ""),
+        "conversation_enabled": payload.get("conversation_enabled"),
+        "instructions": str(payload.get("prompt") or ""),
+        "source": payload.get("source") if "source" in payload else None,
+        "line_texts": payload.get("line_texts"),
+        "tags": _merge_tags_from_payload(app, payload),
+        "replace_slug": str(payload.get("replace_slug") or ""),
+    }
+    if progress_id:
+        create_kwargs["progress_callback"] = update_progress
+
+    try:
+        item = app.create_item_from_text(**create_kwargs)
     except ValueError as exc:
+        if progress_id:
+            app.update_text_create_progress(progress_id, active=False, phase="error", error=str(exc))
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return
     except RuntimeError as exc:
+        if progress_id:
+            app.update_text_create_progress(progress_id, active=False, phase="error", error=str(exc))
         handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
         return
 
+    if progress_id:
+        app.update_text_create_progress(progress_id, active=False, phase="complete")
     handler.respond_json(HTTPStatus.OK, item)
 
 

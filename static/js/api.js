@@ -63,6 +63,10 @@ export function createLibraryFromText(payload) {
   return fetchJson("/api/library/from-text", payload, "POST");
 }
 
+export function getLibraryTextCreateProgress(operationId) {
+  return fetchJson(withQuery("/api/library/from-text/progress", { operation_id: operationId }));
+}
+
 export function createLibrarySpeechText(payload) {
   return fetchJson("/api/library/speech-text", payload, "POST");
 }

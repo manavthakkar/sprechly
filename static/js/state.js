@@ -175,6 +175,14 @@ export function createAppState(domRefs = {}) {
       stale: false,
       requestId: 0,
     },
+    createAudioProgress: {
+      operationId: "",
+      active: false,
+      phase: "",
+      current: 0,
+      total: 0,
+      requestId: 0,
+    },
     speech: {
       text: "",
       loading: false,
