@@ -588,6 +588,10 @@
   margin-bottom: 0;
 }
 
+.transcript-panel.audio-context-copy-hidden .transcript-header {
+  display: none;
+}
+
 .transcript-list {
   display: flex;
   flex: 1 1 auto;

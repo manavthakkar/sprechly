@@ -4074,8 +4074,10 @@ function syncSelectedSentenceWord() {
 
 function setContextPanelMode(mode) {
   const vocabMode = mode === "vocab";
-  const hideLabel = vocabMode && !currentSessionIsSpeech();
+  const hideAudioContextHeader = !vocabMode && audioPracticeContextExpandable();
+  const hideLabel = hideAudioContextHeader || (vocabMode && !currentSessionIsSpeech());
   transcriptPanel.classList.toggle("vocab-mode", vocabMode);
+  transcriptPanel.classList.toggle("audio-context-copy-hidden", hideAudioContextHeader);
   contextPanelLabel.hidden = hideLabel;
   if (!hideLabel) {
     contextPanelLabel.textContent = vocabMode
