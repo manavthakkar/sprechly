@@ -25,6 +25,31 @@ export function speechScriptFromSavedItem(item) {
   return content || speechLineScriptFromSavedItem(item);
 }
 
+export function speechAudioGenerationTargetFromItem(item, {
+  apiKeyPresent = false,
+  creatingText = false,
+  currentSessionIsSpeech = false,
+  hasAudio = false,
+  speechTakeFinalizing = false,
+} = {}) {
+  if (
+    !currentSessionIsSpeech
+    || creatingText
+    || speechTakeFinalizing
+    || !apiKeyPresent
+  ) {
+    return null;
+  }
+
+  const sourceType = String(item?.source_type || "").trim().toLowerCase();
+  const slug = String(item?.slug || "").trim();
+  const script = speechScriptFromSavedItem(item);
+  if (!slug || sourceType !== "speech" || !script.trim() || hasAudio) {
+    return null;
+  }
+  return item;
+}
+
 function noop() {}
 
 function defaultNormalizeUiText(text) {

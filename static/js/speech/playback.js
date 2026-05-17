@@ -146,6 +146,7 @@ export function createSpeechPlaybackController({
     finalizeSpeechTake = async () => false,
     flushSpeechStatsTime = () => {},
     handleSpeechPlayPauseAction = async () => {},
+    handleSpeechSourceAudioUnavailable = async () => {},
     pauseSpeechVideoTurnRecording = async () => false,
     renderPracticeSidebar = () => {},
     renderSpeechControls = () => {},
@@ -161,6 +162,7 @@ export function createSpeechPlaybackController({
     speechRecordingEnabled = () => false,
     speechRecordingReviewReady = () => false,
     speechRecordingStatusText = () => "",
+    speechSourceAudioUnavailableActionAvailable = () => false,
     speechTakeFinalizing = () => false,
     startSpeechStatsTimer = () => {},
     startSpeechTurnRecording = async () => {},
@@ -808,6 +810,9 @@ export function createSpeechPlaybackController({
 
     const hasScript = currentSessionIsSpeech() && speechWordCountForCurrent() > 0;
     const available = hasScript && speechSourceAudioAvailable();
+    const unavailableActionAvailable = !available
+      && hasScript
+      && speechSourceAudioUnavailableActionAvailable();
     if (!available && state.speech.audioEnabled) {
       state.speech.audioEnabled = false;
       stopSpeechSourceAudioPlayback();
@@ -824,7 +829,7 @@ export function createSpeechPlaybackController({
       ? "Source audio unavailable"
       : (enabled ? "Disable source audio" : "Enable source audio");
 
-    speechAudioToggleButton.disabled = !available || busy;
+    speechAudioToggleButton.disabled = busy || (!available && !unavailableActionAvailable);
     speechAudioToggleButton.dataset.audioMode = mode;
     speechAudioToggleButton.setAttribute("data-audio-mode", mode);
     speechAudioToggleButton.setAttribute("aria-label", label);
@@ -1654,6 +1659,10 @@ export function createSpeechPlaybackController({
     }
     if (isHTMLButtonElement(speechAudioToggleButton)) {
       speechAudioToggleButton.addEventListener("click", async () => {
+        if (!speechSourceAudioAvailable()) {
+          await handleSpeechSourceAudioUnavailable();
+          return;
+        }
         await setSpeechAudioEnabled(!state.speech.audioEnabled);
       });
     }

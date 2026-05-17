@@ -113,7 +113,10 @@ class FrontendCreateControllerTests(unittest.TestCase):
     def test_speech_mode_script_prefers_saved_original_content(self):
         result = self.run_node_script(
             """
-                const { speechScriptFromSavedItem } = await import("./static/js/library/speech-create.js");
+                const {
+                  speechAudioGenerationTargetFromItem,
+                  speechScriptFromSavedItem,
+                } = await import("./static/js/library/speech-create.js");
 
                 const manualWithContent = speechScriptFromSavedItem({
                   source_type: "manual",
@@ -149,12 +152,29 @@ class FrontendCreateControllerTests(unittest.TestCase):
                     { german: "Guten Morgen." },
                   ],
                 });
+                const speechItem = {
+                  slug: "rede",
+                  source_type: "speech",
+                  content: "Hallo Welt.",
+                  lines: [{ german: "Hallo Welt.", audio_url: "" }],
+                };
+                const eligibleTarget = speechAudioGenerationTargetFromItem(speechItem, {
+                  apiKeyPresent: true,
+                  currentSessionIsSpeech: true,
+                });
+                const recordingBlockedTarget = speechAudioGenerationTargetFromItem(speechItem, {
+                  apiKeyPresent: true,
+                  currentSessionIsSpeech: true,
+                  recordingBlocked: true,
+                });
 
                 console.log(JSON.stringify({
                   manualWithContent,
                   manualWithoutContent,
                   manualConversation,
                   speechConversation,
+                  eligibleSlug: eligibleTarget?.slug || "",
+                  recordingBlockedSlug: recordingBlockedTarget?.slug || "",
                 }));
             """
         )
@@ -169,6 +189,344 @@ class FrontendCreateControllerTests(unittest.TestCase):
         )
         self.assertEqual(result["manualConversation"], "Hallo.\nGuten Morgen.")
         self.assertEqual(result["speechConversation"], "Hallo.\nGuten Morgen.")
+        self.assertEqual(result["eligibleSlug"], "rede")
+        self.assertEqual(result["recordingBlockedSlug"], "rede")
+
+    def test_prefilling_audio_creation_from_speech_item_sends_replace_slug(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.value = "";
+                    this.checked = false;
+                    this.disabled = false;
+                  }
+                };
+                globalThis.HTMLSelectElement = class HTMLSelectElement extends HTMLInputElement {
+                  constructor(value = "") {
+                    super();
+                    this.value = value;
+                    this.options = [];
+                  }
+                };
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLInputElement {};
+                globalThis.HTMLOListElement = class HTMLOListElement extends HTMLElement {};
+
+                const { createLibraryCreateController } = await import("./static/js/library/create.js");
+                const titleInput = new HTMLInputElement();
+                const sourceInput = new HTMLInputElement();
+                const tagsInput = new HTMLInputElement();
+                const textInput = new HTMLTextAreaElement();
+                const promptInput = new HTMLTextAreaElement();
+                promptInput.value = "Prompt";
+                const conversationToggle = new HTMLInputElement();
+                const voiceSelect = new HTMLSelectElement("alloy");
+                const secondaryVoiceSelect = new HTMLSelectElement("ash");
+                secondaryVoiceSelect.options = [{ value: "alloy" }, { value: "ash" }];
+                const state = {
+                  creatingText: false,
+                  createReplaceSlug: "",
+                  serverStatus: { api_key_present: true },
+                  defaultVoice: "alloy",
+                  defaultSecondaryVoice: "ash",
+                  defaultVoicePrompt: "Prompt",
+                  createTags: [],
+                  savedLibrary: { query: "old", tag: "old", selectedSlug: "" },
+                  createPreview: {
+                    loading: false,
+                    lines: [],
+                    lineCount: 0,
+                    undoStack: [],
+                    message: "",
+                    stale: false,
+                    requestId: 0,
+                  },
+                };
+                const payloads = [];
+                const controller = createLibraryCreateController({
+                  state,
+                  refs: {
+                    titleInput,
+                    sourceInput,
+                    tagsInput,
+                    textInput,
+                    promptInput,
+                    conversationToggle,
+                    voiceSelect,
+                    secondaryVoiceSelect,
+                  },
+                  api: {
+                    async createLibraryFromText(payload) {
+                      payloads.push(payload);
+                      return { slug: "rede", title: "Rede", lines: [] };
+                    },
+                  },
+                  root: {},
+                  viewport: {},
+                  callbacks: {
+                    loadItemIntoPractice() {},
+                    normalizeSavedPreviewItem: (item) => item,
+                    refreshLibrary: async () => {},
+                    renderSavedLibraryList() {},
+                    renderSuggestedTagPicker() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    setActiveTab() {},
+                    setCreateTags(tags) {
+                      state.createTags = tags;
+                    },
+                    setSavedPreviewItem() {},
+                    setSetupView() {},
+                    setSourceStatus(value) {
+                      state.sourceStatus = value;
+                    },
+                    syncSetupViewButtons() {},
+                    syncTagAddButtonState() {},
+                    tagEditorValues: (tags) => tags,
+                  },
+                });
+
+                controller.prefillCreateFromSavedSpeechItem({
+                  slug: "rede",
+                  title: "Rede",
+                  source: "notes",
+                  tags: ["Speech"],
+                  conversation_enabled: true,
+                  content: "Anna: Hallo.\\nBen: Guten Morgen.",
+                });
+                const prefill = {
+                  title: titleInput.value,
+                  source: sourceInput.value,
+                  text: textInput.value,
+                  conversation: conversationToggle.checked,
+                  tags: state.createTags,
+                  replaceSlug: state.createReplaceSlug,
+                };
+
+                await controller.createFromText();
+
+                console.log(JSON.stringify({
+                  prefill,
+                  payload: payloads[0],
+                  replaceSlugAfterSave: state.createReplaceSlug,
+                }));
+            """
+        )
+
+        self.assertEqual(
+            result["prefill"],
+            {
+                "title": "Rede",
+                "source": "notes",
+                "text": "Anna: Hallo.\nBen: Guten Morgen.",
+                "conversation": True,
+                "tags": ["Speech"],
+                "replaceSlug": "rede",
+            },
+        )
+        self.assertEqual(result["payload"]["replace_slug"], "rede")
+        self.assertTrue(result["payload"]["conversation_enabled"])
+        self.assertEqual(result["payload"]["secondary_voice"], "ash")
+        self.assertEqual(result["payload"]["tags"], ["Speech"])
+        self.assertEqual(result["replaceSlugAfterSave"], "")
+
+    def test_unavailable_speech_audio_button_can_trigger_generation_flow(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {}
+                class HTMLButtonElement extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.disabled = false;
+                    this.dataset = {};
+                    this.attributes = {};
+                    this.listeners = {};
+                    this.classList = { toggle() {} };
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = value;
+                  }
+                  addEventListener(name, listener) {
+                    this.listeners[name] = listener;
+                  }
+                  async click() {
+                    await this.listeners.click?.({ target: this });
+                  }
+                }
+                globalThis.HTMLElement = HTMLElement;
+                globalThis.HTMLButtonElement = HTMLButtonElement;
+
+                const { createSpeechPlaybackController } = await import("./static/js/speech/playback.js");
+                const speechAudioToggleButton = new HTMLButtonElement();
+                const state = {
+                  speech: {
+                    audioEnabled: false,
+                    speed: 1,
+                    wordIndex: -1,
+                    audioSourceIndex: -1,
+                    audioRequestId: 0,
+                  },
+                  sessionRecordingMode: false,
+                  compareSourceAudioPlaying: false,
+                };
+                let unavailableClicks = 0;
+                const controller = createSpeechPlaybackController({
+                  state,
+                  refs: { speechAudioToggleButton },
+                  windowRef: { HTMLElement, HTMLButtonElement },
+                  callbacks: {
+                    currentLine: () => ({ id: 1, german: "Hallo Welt.", audio_url: "" }),
+                    currentSessionIsSpeech: () => true,
+                    handleSpeechSourceAudioUnavailable: async () => {
+                      unavailableClicks += 1;
+                    },
+                    speechSourceAudioUnavailableActionAvailable: () => true,
+                  },
+                });
+
+                controller.syncSpeechAudioToggle();
+                controller.bindEvents();
+                await speechAudioToggleButton.click();
+
+                console.log(JSON.stringify({
+                  disabled: speechAudioToggleButton.disabled,
+                  mode: speechAudioToggleButton.dataset.audioMode,
+                  label: speechAudioToggleButton.attributes["aria-label"],
+                  unavailableClicks,
+                }));
+            """
+        )
+
+        self.assertEqual(
+            result,
+            {
+                "disabled": False,
+                "mode": "unavailable",
+                "label": "Source audio unavailable",
+                "unavailableClicks": 1,
+            },
+        )
+
+    def test_resetting_create_composer_clears_stale_replace_slug(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.value = "";
+                    this.checked = false;
+                    this.disabled = false;
+                  }
+                };
+                globalThis.HTMLSelectElement = class HTMLSelectElement extends HTMLInputElement {
+                  constructor(value = "") {
+                    super();
+                    this.value = value;
+                    this.options = [];
+                    this.selectedIndex = 0;
+                  }
+                };
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLInputElement {};
+                globalThis.HTMLOListElement = class HTMLOListElement extends HTMLElement {};
+
+                const { createLibraryCreateController } = await import("./static/js/library/create.js");
+                const titleInput = new HTMLInputElement();
+                const sourceInput = new HTMLInputElement();
+                const tagsInput = new HTMLInputElement();
+                const textInput = new HTMLTextAreaElement();
+                const promptInput = new HTMLTextAreaElement();
+                promptInput.value = "Prompt";
+                const conversationToggle = new HTMLInputElement();
+                const voiceSelect = new HTMLSelectElement("alloy");
+                voiceSelect.options = [{ value: "alloy" }, { value: "ash" }];
+                const secondaryVoiceSelect = new HTMLSelectElement("ash");
+                secondaryVoiceSelect.options = [{ value: "alloy" }, { value: "ash" }];
+                const state = {
+                  creatingText: false,
+                  createReplaceSlug: "",
+                  serverStatus: { api_key_present: true },
+                  defaultVoice: "alloy",
+                  defaultSecondaryVoice: "ash",
+                  defaultVoicePrompt: "Prompt",
+                  createTags: [],
+                  savedLibrary: { query: "", tag: "", selectedSlug: "" },
+                  createPreview: {
+                    loading: false,
+                    lines: [],
+                    lineCount: 0,
+                    undoStack: [],
+                    message: "",
+                    stale: false,
+                    requestId: 0,
+                  },
+                };
+                const payloads = [];
+                const controller = createLibraryCreateController({
+                  state,
+                  refs: {
+                    titleInput,
+                    sourceInput,
+                    tagsInput,
+                    textInput,
+                    promptInput,
+                    conversationToggle,
+                    voiceSelect,
+                    secondaryVoiceSelect,
+                  },
+                  api: {
+                    async createLibraryFromText(payload) {
+                      payloads.push(payload);
+                      return { slug: "neu", title: "Neu", lines: [] };
+                    },
+                  },
+                  root: {},
+                  viewport: {},
+                  callbacks: {
+                    loadItemIntoPractice() {},
+                    normalizeSavedPreviewItem: (item) => item,
+                    refreshLibrary: async () => {},
+                    renderSavedLibraryList() {},
+                    renderSuggestedTagPicker() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    setActiveTab() {},
+                    setCreateTags(tags) {
+                      state.createTags = tags;
+                    },
+                    setSavedPreviewItem() {},
+                    setSetupView() {},
+                    setSourceStatus(value) {
+                      state.sourceStatus = value;
+                    },
+                    syncSetupViewButtons() {},
+                    syncTagAddButtonState() {},
+                    tagEditorValues: (tags) => tags,
+                  },
+                });
+
+                controller.prefillCreateFromSavedSpeechItem({
+                  slug: "alte-rede",
+                  title: "Alte Rede",
+                  content: "Alter Text.",
+                });
+                controller.resetCreateTextComposer();
+                titleInput.value = "Neu";
+                textInput.value = "Neuer Text.";
+
+                await controller.createFromText();
+
+                console.log(JSON.stringify({
+                  replaceSlugBeforeSave: state.createReplaceSlug,
+                  payload: payloads[0],
+                }));
+            """
+        )
+
+        self.assertEqual(result["replaceSlugBeforeSave"], "")
+        self.assertNotIn("replace_slug", result["payload"])
 
 
 if __name__ == "__main__":

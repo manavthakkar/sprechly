@@ -3,6 +3,10 @@ const EMPTY_CREATE_PREVIEW_CONVERSATION_SUMMARY = "Paste dialogue with speaker-p
 const CREATE_PREVIEW_QUEUED_MESSAGE = "Updating preview...";
 const CREATE_PREVIEW_DEBOUNCE_MS = 280;
 
+function normalizeCreateComposerText(value) {
+  return String(value || "").replace(/\r\n?/gu, "\n");
+}
+
 export function normalizeCreatePreviewLines(lines) {
   if (!Array.isArray(lines)) {
     return [];
@@ -402,6 +406,7 @@ export function createLibraryCreateController({
   }
 
   function resetCreateTextComposer() {
+    state.createReplaceSlug = "";
     if (titleInput instanceof HTMLInputElement) {
       titleInput.value = "";
     }
@@ -443,6 +448,45 @@ export function createLibraryCreateController({
 
     syncConversationCreateState();
     setSourceStatus("");
+    syncCreateButtonState();
+  }
+
+  function savedItemTextForCreatePrefill(item) {
+    const content = normalizeCreateComposerText(item?.content || "").trim();
+    if (content) {
+      return content;
+    }
+    if (!Array.isArray(item?.lines)) {
+      return "";
+    }
+    return item.lines
+      .map((line) => normalizeCreateComposerText(line?.german || "").trim())
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  function prefillCreateFromSavedSpeechItem(item) {
+    const slug = String(item?.slug || "").trim();
+    state.createReplaceSlug = slug;
+    if (titleInput instanceof HTMLInputElement) {
+      titleInput.value = String(item?.title || "").trim();
+    }
+    if (sourceInput instanceof HTMLInputElement) {
+      sourceInput.value = normalizeSourceText(item?.source);
+    }
+    if (textInput instanceof HTMLTextAreaElement) {
+      textInput.value = savedItemTextForCreatePrefill(item);
+    }
+    if (tagsInput instanceof HTMLInputElement) {
+      tagsInput.value = "";
+    }
+    if (conversationToggle instanceof HTMLInputElement) {
+      conversationToggle.checked = Boolean(item?.conversation_enabled);
+    }
+    setCreateTags(Array.isArray(item?.tags) ? item.tags : []);
+    resetCreatePreview({ render: true, syncButtons: false });
+    syncConversationCreateState();
+    setSourceStatus("Review settings, preview lines, then generate audio for this saved text.");
     syncCreateButtonState();
   }
 
@@ -611,6 +655,9 @@ export function createLibraryCreateController({
         voice: voiceSelect?.value || "",
         prompt: String(promptInput?.value || "").trim(),
       };
+      if (state.createReplaceSlug) {
+        payload.replace_slug = state.createReplaceSlug;
+      }
       if (shouldUsePreviewLines) {
         payload.line_texts = state.createPreview.lines.map((line) => line.text);
       }
@@ -618,10 +665,10 @@ export function createLibraryCreateController({
         payload.conversation_enabled = true;
         payload.secondary_voice = secondaryVoiceSelect.value;
       }
-      if (requestedTags.length) {
+      if (requestedTags.length || state.createReplaceSlug) {
         payload.tags = requestedTags;
       }
-      if (requestedSource) {
+      if (requestedSource || state.createReplaceSlug) {
         payload.source = requestedSource;
       }
 
@@ -745,9 +792,11 @@ export function createLibraryCreateController({
     bindEvents,
     clearCreatePreviewDebounce,
     conversationModeEnabled,
+    createFromText,
     createPreviewHasLines,
     firstAlternativeVoice,
     invalidateCreatePreview,
+    prefillCreateFromSavedSpeechItem,
     previewLinesFromText,
     renderCreatePreview,
     resetCreatePreview,

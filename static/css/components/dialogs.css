@@ -42,6 +42,11 @@
   line-height: 1.65;
 }
 
+.app-dialog-warning {
+  color: var(--error);
+  font-weight: 650;
+}
+
 .app-dialog-status {
   color: var(--error);
   font-size: 0.95rem;

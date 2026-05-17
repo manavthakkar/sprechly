@@ -210,6 +210,7 @@ class LibraryRoutesTests(unittest.TestCase):
                         "instructions": "Speak slowly",
                         "source": "book",
                         "line_texts": ["Text"],
+                        "replace_slug": "",
                         "tags": {
                             "merged_tags": {
                                 "tags": ["tag"],
@@ -238,6 +239,7 @@ class LibraryRoutesTests(unittest.TestCase):
                             "instructions": "Speak slowly",
                             "source": "book",
                             "line_texts": ["Text"],
+                            "replace_slug": "",
                             "tags": {
                                 "merged_tags": {
                                     "tags": ["tag"],
@@ -252,6 +254,15 @@ class LibraryRoutesTests(unittest.TestCase):
                 )
             ],
         )
+
+    def test_text_create_route_forwards_replace_slug(self):
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(app, {"title": "Titel", "text": "Text", "replace_slug": "rede"})
+
+        library_routes.handle_text_create_request(handler)
+
+        self.assertEqual(app.calls[-1][0], "create_item_from_text")
+        self.assertEqual(app.calls[-1][1]["replace_slug"], "rede")
 
     def test_create_routes_report_parse_value_and_runtime_errors(self):
         handler = FakeLibraryHandler(parse_error={"error": "Invalid JSON body."})

@@ -1,4 +1,6 @@
 import unittest
+import tempfile
+from pathlib import Path
 from unittest import mock
 
 import server
@@ -61,6 +63,125 @@ class TextCreationTests(unittest.TestCase):
                 "english": "The dog sleeps.",
             },
         )
+
+    def test_create_item_from_text_replaces_speech_text_with_audio(self):
+        def fake_build_lines(line_blueprints, slug, staging_audio_dir, instructions=None):
+            staging_audio_dir.mkdir(parents=True, exist_ok=True)
+            lines = []
+            for index, blueprint in enumerate(line_blueprints, start=1):
+                staged_audio_path = staging_audio_dir / f"{index:03d}.mp3"
+                staged_audio_path.write_bytes(b"fake audio")
+                lines.append(
+                    {
+                        "id": index,
+                        "german": blueprint["german"],
+                        "english": blueprint["english"],
+                        "voice": blueprint["voice"],
+                        "audio_url": server.saved_item_audio_url(slug, f"{index:03d}.mp3"),
+                        "staged_audio_path": str(staged_audio_path),
+                    }
+                )
+            return lines
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            library_dir = root / "library"
+            cache_dir = root / "cache"
+            cache_dir.mkdir()
+
+            with (
+                mock.patch.object(server, "LIBRARY_DIR", library_dir),
+                mock.patch.object(server, "CACHE_DIR", cache_dir),
+                mock.patch.object(server, "translate_sentences", return_value=["Hello world.", "Second line."]),
+                mock.patch.object(server, "build_lines_with_staged_audio", side_effect=fake_build_lines),
+            ):
+                existing = server.write_saved_item(
+                    {
+                        "slug": "rede",
+                        "title": "Rede",
+                        "source_type": "speech",
+                        "source": "notes",
+                        "tags": ["Speech"],
+                        "favorite": True,
+                        "practice_count": 2,
+                        "practice_seconds": 45,
+                        "content": "Hallo Welt.\n\nZweite Zeile.",
+                        "lines": [
+                            {
+                                "id": 1,
+                                "german": "Hallo Welt.\n\nZweite Zeile.",
+                                "english": "",
+                                "audio_url": "",
+                                "voice": "",
+                                "note_markdown": "old note",
+                                "speech_meanings": [
+                                    {
+                                        "key": "welt",
+                                        "token_index": "1",
+                                        "occurrence_index": "0",
+                                        "word": "Welt",
+                                        "surface_word": "Welt",
+                                        "context": "Hallo Welt.",
+                                        "lemma": "Welt",
+                                        "meaning_markdown": "world",
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                )
+
+                updated = server.create_item_from_text(
+                    title="Rede",
+                    text="Hallo Welt.\n\nZweite Zeile.",
+                    voice="alloy",
+                    tags=["Speech"],
+                    source="notes",
+                    line_texts=["Hallo Welt.", "Zweite Zeile."],
+                    replace_slug=existing["slug"],
+                )
+
+                self.assertEqual(updated["slug"], existing["slug"])
+                self.assertEqual(updated["source_type"], "manual")
+                self.assertTrue(updated["has_audio"])
+                self.assertTrue(updated["favorite"])
+                self.assertEqual(updated["practice_count"], 2)
+                self.assertEqual(updated["practice_seconds"], 45)
+                self.assertEqual(updated["content"], "Hallo Welt.\n\nZweite Zeile.")
+                self.assertEqual([line["german"] for line in updated["lines"]], ["Hallo Welt.", "Zweite Zeile."])
+                self.assertNotIn("note_markdown", updated["lines"][0])
+                self.assertEqual(updated["lines"][0]["speech_meanings"][0]["key"], "welt")
+                self.assertTrue((library_dir / "rede" / "audio" / "001.mp3").exists())
+
+    def test_create_item_from_text_rejects_replacing_audio_backed_item(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                existing = server.write_saved_item(
+                    {
+                        "slug": "rede",
+                        "title": "Rede",
+                        "source_type": "speech",
+                        "content": "Hallo.",
+                        "lines": [
+                            {
+                                "id": 1,
+                                "german": "Hallo.",
+                                "english": "",
+                                "audio_url": "/library/rede/audio/001.mp3",
+                                "voice": "alloy",
+                            }
+                        ],
+                    }
+                )
+
+                with self.assertRaisesRegex(ValueError, "Audio is already available"):
+                    server.create_item_from_text(
+                        title="Rede",
+                        text="Hallo.",
+                        voice="alloy",
+                        replace_slug=existing["slug"],
+                    )
 
 
 if __name__ == "__main__":

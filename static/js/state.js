@@ -165,6 +165,7 @@ export function createAppState(domRefs = {}) {
     voicePreviewPromise: null,
     voicePreviewRequestId: 0,
     creatingText: false,
+    createReplaceSlug: "",
     createPreview: {
       loading: false,
       lines: [],
@@ -260,6 +261,10 @@ export function createAppState(domRefs = {}) {
       returnFocus: null,
     },
     practiceModeSwitchDialog: {
+      open: false,
+      returnFocus: null,
+    },
+    generateAudioDialog: {
       open: false,
       returnFocus: null,
     },

@@ -10,6 +10,7 @@ import { queryDomRefs } from "./dom.js";
 import { createLibraryCreateController } from "./library/create.js";
 import {
   createLibrarySpeechCreateController,
+  speechAudioGenerationTargetFromItem,
   normalizeSpeechScriptText,
   speechScriptFromSavedItem,
 } from "./library/speech-create.js";
@@ -165,6 +166,9 @@ const {
   practiceModeSwitchDialogTitle,
   cancelPracticeModeSwitchButton,
   confirmPracticeModeSwitchButton,
+  generateAudioDialog,
+  cancelGenerateAudioButton,
+  confirmGenerateAudioButton,
   rateInput,
   rateDecreaseButton,
   rateValue,
@@ -519,6 +523,13 @@ function supportsPracticeModeSwitchDialogElement() {
   return supportsDialogElement(practiceModeSwitchDialog);
 }
 
+function supportsGenerateAudioDialogElement() {
+  return supportsDialogElement(generateAudioDialog);
+}
+
+const GENERATE_AUDIO_DIALOG_TEXT = "Currently audio for this text is not available. Proceed to generate audio for this text?";
+const GENERATE_AUDIO_RECORDING_LOSS_TEXT = "⚠️ Any unsaved recording will be lost.";
+
 function vocabBackendUnavailableMessage() {
   if (state.serverStatus?.unreachable) {
     return "Could not reach the local server.";
@@ -602,6 +613,7 @@ const speechPlaybackController = createSpeechPlaybackController({
     finalizeSpeechTake,
     flushSpeechStatsTime,
     handleSpeechPlayPauseAction: handlePlayPauseAction,
+    handleSpeechSourceAudioUnavailable: openGenerateAudioDialog,
     pauseSpeechVideoTurnRecording,
     renderPracticeSidebar,
     renderSpeechControls,
@@ -617,6 +629,7 @@ const speechPlaybackController = createSpeechPlaybackController({
     speechRecordingEnabled,
     speechRecordingReviewReady,
     speechRecordingStatusText,
+    speechSourceAudioUnavailableActionAvailable: speechAudioGenerationAvailable,
     speechTakeFinalizing,
     startSpeechStatsTimer,
     startSpeechTurnRecording,
@@ -1592,8 +1605,7 @@ function openCreateChoiceDialog() {
     const speechOnly = window.confirm(
       "Create a text-only speech script? Press Cancel for Audio + Text.",
     );
-    closeCreateChoiceDialog({ restoreFocus: false });
-    setSetupView(speechOnly ? "speech" : "create", { focus: true });
+    chooseCreateType(speechOnly ? "speech" : "create");
     return;
   }
 
@@ -1608,6 +1620,9 @@ function openCreateChoiceDialog() {
 
 function chooseCreateType(setupView) {
   closeCreateChoiceDialog({ restoreFocus: false });
+  if (setupView === "create") {
+    libraryCreateController.resetCreateTextComposer();
+  }
   setSetupView(setupView, { focus: true });
 }
 
@@ -1688,6 +1703,110 @@ function confirmPracticeModeSwitchRecordingLoss() {
 
     focusPracticeModeSwitchDialogPrimaryAction();
   });
+}
+
+function speechAudioGenerationTarget() {
+  const item = currentPracticeSourceItem();
+  return speechAudioGenerationTargetFromItem(item, {
+    apiKeyPresent: Boolean(state.serverStatus?.api_key_present),
+    creatingText: state.creatingText,
+    currentSessionIsSpeech: currentSessionIsSpeech(),
+    hasAudio: practiceItemHasAudio(item),
+    recordingBlocked: practiceModeSwitchBlockedByRecording(),
+    speechTakeFinalizing: speechTakeFinalizing(),
+  });
+}
+
+function speechAudioGenerationAvailable() {
+  return Boolean(speechAudioGenerationTarget());
+}
+
+function focusGenerateAudioDialogPrimaryAction() {
+  window.requestAnimationFrame(() => {
+    if (
+      confirmGenerateAudioButton instanceof HTMLButtonElement
+      && !confirmGenerateAudioButton.disabled
+    ) {
+      confirmGenerateAudioButton.focus();
+    }
+  });
+}
+
+function closeGenerateAudioDialog({ restoreFocus = true } = {}) {
+  const returnFocusTarget = restoreFocus ? state.generateAudioDialog.returnFocus : null;
+  state.generateAudioDialog.open = false;
+  state.generateAudioDialog.returnFocus = null;
+
+  if (supportsGenerateAudioDialogElement() && generateAudioDialog.open) {
+    generateAudioDialog.close();
+  }
+
+  if (!(returnFocusTarget instanceof HTMLElement)) {
+    return;
+  }
+
+  window.requestAnimationFrame(() => {
+    if (!document.contains(returnFocusTarget) || returnFocusTarget.hidden) {
+      return;
+    }
+    if ("disabled" in returnFocusTarget && returnFocusTarget.disabled) {
+      return;
+    }
+    returnFocusTarget.focus();
+  });
+}
+
+async function proceedGenerateAudioForSpeechText() {
+  const item = speechAudioGenerationTarget();
+  closeGenerateAudioDialog({ restoreFocus: false });
+  if (!item) {
+    return;
+  }
+
+  await activateTab("setup", { focus: false });
+  libraryCreateController.prefillCreateFromSavedSpeechItem(item);
+  setSetupView("create", { focus: true });
+}
+
+async function openGenerateAudioDialog() {
+  if (!speechAudioGenerationAvailable()) {
+    return;
+  }
+  const showRecordingLossWarning = practiceModeSwitchBlockedByRecording();
+
+  if (!supportsGenerateAudioDialogElement()) {
+    const confirmed = window.confirm(
+      showRecordingLossWarning
+        ? `${GENERATE_AUDIO_DIALOG_TEXT}\n\n${GENERATE_AUDIO_RECORDING_LOSS_TEXT}`
+        : GENERATE_AUDIO_DIALOG_TEXT,
+    );
+    if (confirmed) {
+      await proceedGenerateAudioForSpeechText();
+    }
+    return;
+  }
+
+  state.generateAudioDialog.open = true;
+  state.generateAudioDialog.returnFocus = speechAudioToggleButton instanceof HTMLButtonElement
+    ? speechAudioToggleButton
+    : null;
+  const generateAudioDialogText = document.getElementById("generateAudioDialogText");
+  if (generateAudioDialogText instanceof HTMLElement) {
+    generateAudioDialogText.textContent = GENERATE_AUDIO_DIALOG_TEXT;
+  }
+  const generateAudioWarningText = document.getElementById("generateAudioWarningText");
+  if (generateAudioWarningText instanceof HTMLElement) {
+    generateAudioWarningText.textContent = GENERATE_AUDIO_RECORDING_LOSS_TEXT;
+    generateAudioWarningText.hidden = !showRecordingLossWarning;
+  }
+
+  if (!generateAudioDialog.open) {
+    generateAudioDialog.showModal();
+    focusGenerateAudioDialogPrimaryAction();
+    return;
+  }
+
+  focusGenerateAudioDialogPrimaryAction();
 }
 
 function updateSavedLibraryLayoutHeight() {
@@ -5895,6 +6014,16 @@ if (confirmPracticeModeSwitchButton instanceof HTMLButtonElement) {
     resolvePracticeModeSwitchDialog(true, { restoreFocus: false });
   });
 }
+if (cancelGenerateAudioButton instanceof HTMLButtonElement) {
+  cancelGenerateAudioButton.addEventListener("click", () => {
+    closeGenerateAudioDialog();
+  });
+}
+if (confirmGenerateAudioButton instanceof HTMLButtonElement) {
+  confirmGenerateAudioButton.addEventListener("click", async () => {
+    await proceedGenerateAudioForSpeechText();
+  });
+}
 
 libraryCreateController.bindEvents();
 librarySpeechCreateController.bindEvents();
@@ -5941,6 +6070,19 @@ if (supportsPracticeModeSwitchDialogElement()) {
       return;
     }
     resolvePracticeModeSwitchDialog(false);
+  });
+}
+if (supportsGenerateAudioDialogElement()) {
+  generateAudioDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeGenerateAudioDialog();
+  });
+
+  generateAudioDialog.addEventListener("click", (event) => {
+    if (event.target !== generateAudioDialog) {
+      return;
+    }
+    closeGenerateAudioDialog();
   });
 }
 voiceSelect.addEventListener("change", async () => {

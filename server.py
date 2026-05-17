@@ -963,6 +963,92 @@ def save_practice_item(
     return write_saved_item(item)
 
 
+def replacement_audio_generation_target(replace_slug):
+    candidate = clean_text(replace_slug)
+    if not candidate:
+        return None
+    if candidate in {".", ".."} or "/" in candidate or "\\" in candidate:
+        raise ValueError("Saved speech text is invalid.")
+
+    path = saved_item_path(candidate)
+    if not path.exists():
+        raise ValueError("Saved speech text not found.")
+
+    item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
+    if clean_text(item.get("source_type")).lower() != "speech":
+        raise ValueError("Only speech-mode texts can be replaced with generated audio.")
+    if any(clean_text(line.get("audio_url")) for line in item.get("lines") or [] if isinstance(line, dict)):
+        raise ValueError("Audio is already available for this text.")
+    if not clean_multiline_text(item.get("content")) and not item.get("lines"):
+        raise ValueError("Saved speech text has no text to generate.")
+    return item
+
+
+def speech_meanings_safe_for_replacement(item, script):
+    script_text = clean_text(script)
+    if not script_text:
+        return []
+
+    meanings = []
+    seen = set()
+    for line in item.get("lines") or []:
+        if not isinstance(line, dict):
+            continue
+        for meaning in normalize_line_speech_meanings(line.get("speech_meanings")):
+            key = clean_text(meaning.get("key"))
+            context = clean_text(meaning.get("context"))
+            if not key or not context or key.casefold() in seen:
+                continue
+            if context not in script_text:
+                continue
+            seen.add(key.casefold())
+            meanings.append(meaning)
+    return meanings
+
+
+def save_replacement_practice_item(
+    existing,
+    title,
+    lines,
+    voice,
+    secondary_voice=None,
+    conversation_enabled=False,
+    instructions=None,
+    tags=None,
+    content=None,
+    source=None,
+):
+    now = utc_now_iso()
+    resolved_instructions = resolve_voice_instructions(instructions)
+    preserved_content = clean_multiline_text(content)
+    if not preserved_content:
+        preserved_content = "\n".join(line["german"] for line in lines)
+
+    item = {
+        "slug": existing["slug"],
+        "title": clean_text(title) or existing.get("title") or "Practice",
+        "source_type": "manual",
+        "source": clean_text(source) if source is not None else clean_text(existing.get("source")),
+        "tags": normalize_library_tags(tags) if tags is not None else normalize_library_tags(existing.get("tags")),
+        "favorite": coerce_bool_default(existing.get("favorite"), False),
+        "voice": normalize_voice_name(voice),
+        "secondary_voice": normalize_secondary_voice_name(secondary_voice, voice)
+        if coerce_bool_default(conversation_enabled, False) else "",
+        "conversation_enabled": coerce_bool_default(conversation_enabled, False),
+        "prompt": resolved_instructions,
+        "created_at": existing.get("created_at") or now,
+        "updated_at": now,
+        "last_practiced_at": existing.get("last_practiced_at") or "",
+        "practice_count": coerce_non_negative_int_default(existing.get("practice_count"), 0),
+        "practice_seconds": coerce_non_negative_int_default(existing.get("practice_seconds"), 0),
+        "line_count": len(lines),
+        "word_count": library_service.saved_item_word_count(lines),
+        "content": preserved_content,
+        "lines": lines,
+    }
+    return write_saved_item(item)
+
+
 def create_item_from_text(
     title,
     text,
@@ -973,8 +1059,10 @@ def create_item_from_text(
     tags=None,
     source=None,
     line_texts=None,
+    replace_slug="",
 ):
     selected_voice = normalize_voice_name(voice)
+    replacement_target = replacement_audio_generation_target(replace_slug)
     resolved_input = build_line_blueprints_from_text(
         text,
         selected_voice,
@@ -989,7 +1077,11 @@ def create_item_from_text(
         blueprint["english"] = english
 
     requested_title = derive_title(title, german_sentences)
-    resolved_title, slug = allocate_saved_item_identity(requested_title)
+    if replacement_target is None:
+        resolved_title, slug = allocate_saved_item_identity(requested_title)
+    else:
+        resolved_title = clean_text(title) or replacement_target.get("title") or requested_title
+        slug = replacement_target["slug"]
     resolved_instructions = resolve_voice_instructions(instructions)
     with tempfile.TemporaryDirectory(prefix=f"sprechly-{slug}-", dir=str(CACHE_DIR)) as staging_dir:
         lines = build_lines_with_staged_audio(
@@ -998,6 +1090,27 @@ def create_item_from_text(
             Path(staging_dir) / "audio",
             instructions=resolved_instructions,
         )
+        if replacement_target is not None:
+            replacement_script = (
+                "\n".join(german_sentences)
+                if resolved_input["conversation_enabled"]
+                else resolved_input["content"]
+            )
+            speech_meanings = speech_meanings_safe_for_replacement(replacement_target, replacement_script)
+            if speech_meanings and lines:
+                lines[0]["speech_meanings"] = speech_meanings
+            return save_replacement_practice_item(
+                replacement_target,
+                resolved_title,
+                lines,
+                voice=selected_voice,
+                secondary_voice=resolved_input["secondary_voice"],
+                conversation_enabled=resolved_input["conversation_enabled"],
+                instructions=resolved_instructions,
+                tags=tags,
+                content=resolved_input["content"],
+                source=source,
+            )
         return save_practice_item(
             resolved_title,
             lines,

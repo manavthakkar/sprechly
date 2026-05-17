@@ -54,6 +54,7 @@ def handle_text_create_request(handler):
             source=payload.get("source") if "source" in payload else None,
             line_texts=payload.get("line_texts"),
             tags=_merge_tags_from_payload(app, payload),
+            replace_slug=str(payload.get("replace_slug") or ""),
         )
     except ValueError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

@@ -1249,6 +1249,24 @@
     </section>
   </dialog>
 
+  <dialog id="generateAudioDialog" class="app-dialog" aria-labelledby="generateAudioDialogTitle"
+    aria-describedby="generateAudioDialogText generateAudioWarningText">
+    <section class="app-dialog-card">
+      <p class="field-label">Generate Audio</p>
+      <h2 id="generateAudioDialogTitle" class="app-dialog-title">Generate audio for this text?</h2>
+      <p id="generateAudioDialogText" class="app-dialog-copy">
+        Currently audio for this text is not available. Proceed to generate audio for this text?
+      </p>
+      <p id="generateAudioWarningText" class="app-dialog-copy app-dialog-warning" hidden>
+        ⚠️ Any unsaved recording will be lost.
+      </p>
+      <div class="controls app-dialog-actions">
+        <button id="cancelGenerateAudioButton" type="button">Cancel</button>
+        <button id="confirmGenerateAudioButton" type="button" class="primary">Proceed</button>
+      </div>
+    </section>
+  </dialog>
+
   <dialog id="grammarLegendDialog" class="app-dialog" aria-labelledby="grammarLegendDialogTitle"
     aria-describedby="grammarLegendDialogText">
     <section class="app-dialog-card">
