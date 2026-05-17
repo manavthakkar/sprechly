@@ -146,6 +146,7 @@
 
 .sentence-card,
 .translation-card {
+  position: relative;
   margin-top: 12px;
   padding: 22px 24px;
   border-radius: 20px;
@@ -154,7 +155,6 @@
 }
 
 .sentence-card {
-  position: relative;
   min-height: 0;
   height: clamp(132px, 18vh, 220px);
   background: var(--sentence-bg);
@@ -166,6 +166,63 @@
 .sentence-card-copy {
   position: relative;
   z-index: 0;
+}
+
+.translation-card-copy {
+  position: relative;
+  z-index: 0;
+}
+
+.practice-card-copy-blurred {
+  filter: blur(10px);
+  pointer-events: none;
+  user-select: none;
+}
+
+.practice-card-visibility-toggle {
+  position: absolute;
+  top: 3px;
+  left: 6px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--muted) 72%, transparent);
+  box-shadow: none;
+  opacity: 0.66;
+}
+
+.practice-card-visibility-toggle:hover:not(:disabled) {
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.86;
+  transform: none;
+}
+
+.practice-card-visibility-toggle:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 65%, white 35%);
+  outline-offset: 2px;
+}
+
+.practice-card-visibility-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.practice-card-visibility-toggle .practice-card-visibility-icon-hidden,
+.practice-card-visibility-toggle[data-visibility="hidden"] .practice-card-visibility-icon-visible {
+  display: none;
+}
+
+.practice-card-visibility-toggle[data-visibility="hidden"] .practice-card-visibility-icon-hidden {
+  display: block;
 }
 
 .practice-reading-column .sentence-card.speech-session {
@@ -622,6 +679,12 @@
   background: var(--transcript-line-active-bg);
   color: var(--text);
   border: 1px solid var(--transcript-line-active-border);
+}
+
+.transcript-list.practice-context-active-blurred .transcript-line.active > * {
+  filter: blur(10px);
+  pointer-events: none;
+  user-select: none;
 }
 
 .transcript-line.past {

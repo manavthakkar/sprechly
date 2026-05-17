@@ -3726,6 +3726,129 @@ function renderSentenceWords(german, line = null) {
   syncSpeechFullscreenUi();
 }
 
+function practiceCardVisibilityAvailable(muted = false, line = currentLine(), text = "") {
+  return !currentSessionIsSpeech()
+    && !muted
+    && Boolean(line)
+    && Boolean(String(text || "").trim());
+}
+
+function practiceCardVisibilityIconMarkup() {
+  return `
+    <svg class="practice-card-visibility-icon practice-card-visibility-icon-visible" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M2.8 12c1.8-3.4 5.1-5.5 9.2-5.5s7.4 2.1 9.2 5.5c-1.8 3.4-5.1 5.5-9.2 5.5S4.6 15.4 2.8 12Z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"></path>
+      <circle cx="12" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"></circle>
+    </svg>
+    <svg class="practice-card-visibility-icon practice-card-visibility-icon-hidden" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m4 4 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.9"></path>
+      <path d="M9.4 6.9A9.5 9.5 0 0 1 12 6.5c6 0 9.2 5.5 9.2 5.5a14 14 0 0 1-2.4 3.1" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
+      <path d="M14.2 14.2A3 3 0 0 1 9.8 9.8" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
+      <path d="M6.9 8.1A14.2 14.2 0 0 0 2.8 12s3.2 5.5 9.2 5.5c1.3 0 2.5-.25 3.5-.68" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
+    </svg>
+  `;
+}
+
+function syncPracticeCardVisibility(kind) {
+  const card = kind === "german" ? sentenceCard : translationCard;
+  const copySelector = kind === "german" ? ".sentence-card-copy" : ".translation-card-copy";
+  const label = kind === "german" ? "German text" : "English translation";
+  const visible = state.practiceCardVisibility[kind] !== false;
+  const hidden = !visible;
+  const button = card.querySelector(`[data-practice-card-visibility="${kind}"]`);
+  const copy = card.querySelector(copySelector);
+  const actionLabel = hidden ? `Show ${label}` : `Hide ${label}`;
+
+  if (copy instanceof HTMLElement) {
+    copy.classList.toggle("practice-card-copy-blurred", hidden);
+    copy.setAttribute("aria-hidden", hidden ? "true" : "false");
+  }
+  if (button instanceof HTMLButtonElement) {
+    button.dataset.visibility = hidden ? "hidden" : "visible";
+    button.setAttribute("aria-label", actionLabel);
+    button.setAttribute("aria-pressed", hidden ? "true" : "false");
+    button.title = actionLabel;
+  }
+  syncPracticeRecallContextVisibility();
+}
+
+function practiceRecallContextBlurred() {
+  if (currentSessionIsSpeech() || vocabMeaningActive()) {
+    return false;
+  }
+
+  const germanToggle = sentenceCard.querySelector("[data-practice-card-visibility='german']");
+  const englishToggle = translationCard.querySelector("[data-practice-card-visibility='english']");
+  return (
+    germanToggle instanceof HTMLButtonElement
+    && state.practiceCardVisibility.german === false
+  ) || (
+    englishToggle instanceof HTMLButtonElement
+    && state.practiceCardVisibility.english === false
+  );
+}
+
+function syncPracticeRecallContextVisibility() {
+  if (!(transcriptList instanceof HTMLElement)) {
+    return;
+  }
+
+  const blurred = practiceRecallContextBlurred();
+  transcriptList.classList.toggle("practice-context-active-blurred", blurred);
+  transcriptList.setAttribute("aria-hidden", blurred ? "true" : "false");
+}
+
+function appendPracticeCardVisibilityToggle(card, kind, muted = false, line = currentLine(), text = "") {
+  const available = practiceCardVisibilityAvailable(muted, line, text);
+
+  if (!available) {
+    return;
+  }
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "practice-card-visibility-toggle";
+  button.dataset.action = "toggle-practice-card-visibility";
+  button.dataset.practiceCardVisibility = kind;
+  button.innerHTML = practiceCardVisibilityIconMarkup();
+  card.append(button);
+  syncPracticeCardVisibility(kind);
+}
+
+function renderTranslationCard(english, muted = false, line = currentLine()) {
+  translationCard.innerHTML = "";
+  const copy = document.createElement("div");
+  copy.className = "translation-card-copy";
+  copy.textContent = english;
+  translationCard.append(copy);
+  appendPracticeCardVisibilityToggle(translationCard, "english", muted, line, english);
+}
+
+function togglePracticeCardVisibility(kind) {
+  if (kind !== "german" && kind !== "english") {
+    return;
+  }
+  state.practiceCardVisibility[kind] = state.practiceCardVisibility[kind] === false;
+  syncPracticeCardVisibility(kind);
+  schedulePracticeLayoutUpdate();
+}
+
+function handlePracticeCardVisibilityToggleClick(event, card) {
+  const target = event.target;
+  if (!(target instanceof Element)) {
+    return false;
+  }
+
+  const button = target.closest("[data-action='toggle-practice-card-visibility']");
+  if (!(button instanceof HTMLButtonElement) || !card.contains(button)) {
+    return false;
+  }
+
+  event.preventDefault();
+  event.stopPropagation();
+  togglePracticeCardVisibility(button.dataset.practiceCardVisibility || "");
+  return true;
+}
+
 function normalizeVocabText(text) {
   return String(text || "").trim();
 }
@@ -4370,6 +4493,7 @@ function renderContextPanel() {
 
   setContextPanelMode(showVocab ? "vocab" : "transcript");
   renderPracticeReadingLayout();
+  syncPracticeRecallContextVisibility();
   if (currentSessionIsSpeech()) {
     renderPracticeSidebar();
   }
@@ -4481,9 +4605,11 @@ function setSentenceCard(german, english, muted = false, line = null, { preserve
       syncSpeechPlaybackTimer();
     }
   }
-  translationCard.textContent = english;
+  renderTranslationCard(english, muted, line);
   sentenceCard.classList.toggle("muted", muted);
   translationCard.classList.toggle("muted", muted);
+  appendPracticeCardVisibilityToggle(sentenceCard, "german", muted, line, german);
+  syncPracticeRecallContextVisibility();
   sentenceCard.classList.toggle("vocab-ready", Boolean(currentContextSentence()) && !muted);
   renderGrammarLegendButton(line, muted);
   renderSentenceCompareControl();
@@ -6256,6 +6382,10 @@ if (speechFullscreenButton instanceof HTMLButtonElement) {
 }
 
 sentenceCard.addEventListener("click", async (event) => {
+  if (handlePracticeCardVisibilityToggleClick(event, sentenceCard)) {
+    return;
+  }
+
   const target = event.target;
   if (!(target instanceof Element)) {
     return;
@@ -6301,6 +6431,10 @@ sentenceCard.addEventListener("click", async (event) => {
   }
 
   await activateVocabWord(surfaceWord, tokenIndex, normalizedWord, context);
+});
+
+translationCard.addEventListener("click", (event) => {
+  handlePracticeCardVisibilityToggleClick(event, translationCard);
 });
 
 transcriptPanel.addEventListener("click", (event) => {

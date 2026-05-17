@@ -122,6 +122,10 @@ export function createAppState(domRefs = {}) {
     speechStatsStartedAt: 0,
     speechStatsUnloggedMs: 0,
     practiceContextExpanded: false,
+    practiceCardVisibility: {
+      german: true,
+      english: true,
+    },
     statusPhase: "Idle",
     statusDetail: "",
     statusRecording: "",
