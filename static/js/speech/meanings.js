@@ -825,6 +825,17 @@ export function createSpeechMeaningsController({
     return draft !== saved && (Boolean(draft) || Boolean(saved));
   }
 
+  function speechMeaningSaveButtonLabel() {
+    if (state.vocab.meaning.saving) {
+      return "Saving...";
+    }
+
+    const draft = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
+    return !draft && currentSpeechMeaningSavedMarkdown()
+      ? "Clear meaning"
+      : "Save meaning";
+  }
+
   function speechMeaningStatusMessage() {
     return state.vocab.meaning.status
       || (vocabBackendBlocked() ? vocabBackendUnavailableMessage() : "")
@@ -1360,7 +1371,7 @@ export function createSpeechMeaningsController({
         || state.vocab.meaning.saving
         || state.vocab.savingCard
         || !hasSavableChange;
-      meaningSaveButton.textContent = state.vocab.meaning.saving ? "Saving..." : "Save meaning";
+      meaningSaveButton.textContent = speechMeaningSaveButtonLabel();
     }
 
     const saveButton = actionRoot?.querySelector("[data-action='save-vocab']");
@@ -1698,9 +1709,7 @@ export function createSpeechMeaningsController({
       || meaningState.saving
       || state.vocab.savingCard
       || !speechMeaningHasSavableChange();
-    saveMeaningButton.textContent = meaningState.saving
-      ? "Saving..."
-      : "Save meaning";
+    saveMeaningButton.textContent = speechMeaningSaveButtonLabel();
     saveMeaningButton.addEventListener("click", () => {
       void saveSpeechMeaningForActiveWord();
     });
@@ -1913,9 +1922,7 @@ export function createSpeechMeaningsController({
       || state.vocab.meaning.saving
       || state.vocab.savingCard
       || !speechMeaningHasSavableChange();
-    meaningSaveButton.textContent = state.vocab.meaning.saving
-      ? "Saving..."
-      : "Save meaning";
+    meaningSaveButton.textContent = speechMeaningSaveButtonLabel();
     meaningSaveButton.addEventListener("click", () => {
       void saveSpeechMeaningForActiveWord();
     });
