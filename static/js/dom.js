@@ -16,6 +16,8 @@ export function queryDomRefs(root = document) {
     appInfoStreakGoalValue: queryOne(root, "#appInfoStreakGoalValue"),
     appInfoStreakGoalIncreaseButton: queryOne(root, "#appInfoStreakGoalIncreaseButton"),
     appInfoStreakGoalStatus: queryOne(root, "#appInfoStreakGoalStatus"),
+    appInfoScrollSensitivityInput: queryOne(root, "#appInfoScrollSensitivityInput"),
+    appInfoScrollSensitivityValue: queryOne(root, "#appInfoScrollSensitivityValue"),
     appShell: queryOne(root, ".app-shell"),
     setupTabButton: queryOne(root, "#setupTabButton"),
     practiceTabButton: queryOne(root, "#practiceTabButton"),

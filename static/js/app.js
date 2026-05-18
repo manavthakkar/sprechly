@@ -32,9 +32,21 @@ import {
   loadPersistedGrammarHintSettings,
   normalizeTheme,
   persistBooleanPreference,
+  persistNumberPreference,
   persistThemePreference,
+  SPEECH_SCROLL_SENSITIVITY_STORAGE_KEY,
+  storedNumberPreference,
   storedThemePreference,
 } from "./preferences.js";
+import {
+  applyScaledWheelScroll,
+  formatSpeechScrollSensitivity,
+  normalizeSpeechScrollSensitivity,
+  SPEECH_SCROLL_SENSITIVITY_DEFAULT,
+  SPEECH_SCROLL_SENSITIVITY_MAX,
+  SPEECH_SCROLL_SENSITIVITY_MIN,
+  SPEECH_SCROLL_SENSITIVITY_STEP,
+} from "./scroll-sensitivity.js";
 import {
   createSpeechMeaningHelpers,
   createSpeechMeaningsController,
@@ -64,6 +76,8 @@ const {
   appInfoStreakGoalValue,
   appInfoStreakGoalIncreaseButton,
   appInfoStreakGoalStatus,
+  appInfoScrollSensitivityInput,
+  appInfoScrollSensitivityValue,
   appShell,
   setupTabButton,
   practiceTabButton,
@@ -333,6 +347,11 @@ const {
 } = sprechlyDomRefs;
 
 const state = createAppState(sprechlyDomRefs);
+state.speech.scrollSensitivity = storedNumberPreference(
+  SPEECH_SCROLL_SENSITIVITY_STORAGE_KEY,
+  SPEECH_SCROLL_SENSITIVITY_DEFAULT,
+  normalizeSpeechScrollSensitivity,
+);
 
 const MIN_SENTENCE_FONT_SIZE_PX = 16;
 const TEXT_FIT_TOLERANCE_PX = 1;
@@ -441,6 +460,18 @@ function currentLines() {
 
 function currentSessionIsSpeech() {
   return state.practiceSessionType === "speech";
+}
+
+function bindScaledWheelScroll(root, { active = () => true } = {}) {
+  if (!(root instanceof HTMLElement)) {
+    return;
+  }
+
+  root.addEventListener("wheel", (event) => {
+    applyScaledWheelScroll(event, root, state.speech.scrollSensitivity, {
+      active: active(),
+    });
+  }, { passive: false });
 }
 
 function practiceItemHasAudio(item) {
@@ -1616,6 +1647,31 @@ function renderAppInfoStreakGoalControls() {
   }
 }
 
+function renderAppInfoScrollSensitivityControl() {
+  const sensitivity = normalizeSpeechScrollSensitivity(state.speech.scrollSensitivity);
+  state.speech.scrollSensitivity = sensitivity;
+
+  if (appInfoScrollSensitivityInput instanceof HTMLInputElement) {
+    appInfoScrollSensitivityInput.min = String(SPEECH_SCROLL_SENSITIVITY_MIN);
+    appInfoScrollSensitivityInput.max = String(SPEECH_SCROLL_SENSITIVITY_MAX);
+    appInfoScrollSensitivityInput.step = String(SPEECH_SCROLL_SENSITIVITY_STEP);
+    appInfoScrollSensitivityInput.value = String(sensitivity);
+    appInfoScrollSensitivityInput.setAttribute("aria-valuetext", formatSpeechScrollSensitivity(sensitivity));
+  }
+  if (appInfoScrollSensitivityValue) {
+    appInfoScrollSensitivityValue.textContent = formatSpeechScrollSensitivity(sensitivity);
+  }
+}
+
+function setSpeechScrollSensitivity(value, { persist = true } = {}) {
+  const sensitivity = normalizeSpeechScrollSensitivity(value);
+  state.speech.scrollSensitivity = sensitivity;
+  if (persist) {
+    persistNumberPreference(SPEECH_SCROLL_SENSITIVITY_STORAGE_KEY, sensitivity);
+  }
+  renderAppInfoScrollSensitivityControl();
+}
+
 async function adjustAppInfoStreakGoal(deltaMinutes) {
   if (appInfoStreakGoalPending || !state.statsSummaryLoaded) {
     return;
@@ -1678,6 +1734,7 @@ function openAppInfoDialog() {
     : null;
   setAppInfoStreakGoalStatus("");
   renderAppInfoStreakGoalControls();
+  renderAppInfoScrollSensitivityControl();
 
   if (!supportsAppInfoDialogElement()) {
     window.alert(
@@ -6368,7 +6425,6 @@ async function endSpeechPractice() {
     return;
   }
 
-  setSpeechFullscreen(false);
   if (!speechRecordingEnabled() || speechRecordingReviewReady()) {
     await resetSpeechWordPlayback();
     return;
@@ -6483,6 +6539,16 @@ if (appInfoStreakGoalIncreaseButton instanceof HTMLButtonElement) {
     void adjustAppInfoStreakGoal(STREAK_GOAL_MINUTES_STEP);
   });
 }
+
+if (appInfoScrollSensitivityInput instanceof HTMLInputElement) {
+  appInfoScrollSensitivityInput.addEventListener("input", () => {
+    setSpeechScrollSensitivity(appInfoScrollSensitivityInput.value);
+  });
+}
+
+bindScaledWheelScroll(sentenceCard, { active: currentSessionIsSpeech });
+bindScaledWheelScroll(speechControlPanel, { active: currentSessionIsSpeech });
+bindScaledWheelScroll(savedPreviewText, { active: () => state.setupView === "library" });
 
 if (showCreateTextButton instanceof HTMLButtonElement) {
   showCreateTextButton.addEventListener("click", () => {
@@ -6951,6 +7017,7 @@ async function init() {
   renderDeleteSavedDialog();
   renderClearNoteDialog();
   renderAppInfoStreakGoalControls();
+  renderAppInfoScrollSensitivityControl();
   await loadServerStatus();
   if (state.serverStatus?.api_key_present) {
     void loadVoicePreviews({ silent: true });
@@ -6968,6 +7035,7 @@ async function init() {
   await refreshVocabDeckData({ silent: true });
   await refreshStatsSummary({ silent: true });
   renderAppInfoStreakGoalControls();
+  renderAppInfoScrollSensitivityControl();
   syncCreateButtonState();
   scheduleSavedLibraryLayoutUpdate();
   window.setTimeout(() => {

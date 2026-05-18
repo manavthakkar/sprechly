@@ -1,6 +1,7 @@
 export const THEME_STORAGE_KEY = "sprechly-theme";
 export const GRAMMAR_HINTS_MAIN_STORAGE_KEY = "sprechly-grammar-hints-main";
 export const GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY = "sprechly-grammar-hints-transcript";
+export const SPEECH_SCROLL_SENSITIVITY_STORAGE_KEY = "sprechly-speech-scroll-sensitivity";
 export const DEFAULT_THEME = "light";
 export const AVAILABLE_THEMES = new Set(["dark", "light"]);
 
@@ -38,6 +39,26 @@ export function storedBooleanPreference(key, fallback = true) {
 export function persistBooleanPreference(key, value) {
   try {
     window.localStorage.setItem(key, value ? "true" : "false");
+  } catch (_error) {
+    // Ignore storage failures and keep the selected setting for this session.
+  }
+}
+
+export function storedNumberPreference(key, fallback, normalizeValue = (value) => value) {
+  try {
+    const value = window.localStorage.getItem(key);
+    if (value !== null) {
+      return normalizeValue(Number(value));
+    }
+  } catch (_error) {
+    return normalizeValue(fallback);
+  }
+  return normalizeValue(fallback);
+}
+
+export function persistNumberPreference(key, value) {
+  try {
+    window.localStorage.setItem(key, String(value));
   } catch (_error) {
     // Ignore storage failures and keep the selected setting for this session.
   }

@@ -101,7 +101,8 @@
   margin: 0;
 }
 
-.app-info-streak-goal {
+.app-info-streak-goal,
+.app-info-scroll-sensitivity {
   width: 100%;
   display: grid;
   gap: 10px;
@@ -132,6 +133,28 @@
   border-radius: 999px;
   font-size: 1.35rem;
   line-height: 1;
+}
+
+.app-info-scroll-sensitivity-header {
+  width: min(100%, 300px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+}
+
+.app-info-scroll-sensitivity-value {
+  min-width: 52px;
+  color: var(--accent-dark);
+  font-size: 1.05rem;
+  line-height: 1.2;
+  text-align: right;
+}
+
+.app-info-scroll-sensitivity input[type="range"] {
+  width: min(100%, 300px);
+  accent-color: var(--accent);
 }
 
 .app-info-dialog-links {

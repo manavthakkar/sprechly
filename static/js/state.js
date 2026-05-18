@@ -201,6 +201,7 @@ export function createAppState(domRefs = {}) {
       audioSourceIndex: -1,
       audioRequestId: 0,
       autoscrollEnabled: true,
+      scrollSensitivity: 100,
       punctuationPausesEnabled: true,
       pauseOnMeaningEnabled: false,
       meaningPauseSkipWordIndex: null,
