@@ -28,6 +28,7 @@ def fake_handler(path="/"):
         "handle_vocab_review_queue_request",
         "handle_vocab_export_request",
         "handle_stats_log_request",
+        "handle_stats_streak_goal_request",
         "handle_library_preview_lines_request",
         "handle_text_create_request",
         "handle_speech_text_create_request",
@@ -89,6 +90,7 @@ class HttpHandlerModuleTests(unittest.TestCase):
 
     def test_post_routes_dispatch_to_expected_handlers(self):
         route_expectations = {
+            "/api/stats/streak-goal": "handle_stats_streak_goal_request",
             "/api/stats/log": "handle_stats_log_request",
             "/api/library/preview-lines": "handle_library_preview_lines_request",
             "/api/library/from-text": "handle_text_create_request",

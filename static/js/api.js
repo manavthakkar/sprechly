@@ -51,6 +51,10 @@ export function logStats(payload) {
   return fetchJson("/api/stats/log", payload, "POST");
 }
 
+export function updateStatsStreakGoal(goalMinutes) {
+  return fetchJson("/api/stats/streak-goal", { goal_minutes: goalMinutes }, "POST");
+}
+
 export function listLibraryItems() {
   return fetchJson("/api/library/list");
 }

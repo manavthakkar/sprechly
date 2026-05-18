@@ -60,6 +60,10 @@ const {
   appBrandButton,
   appBrandLogo,
   appInfoDialog,
+  appInfoStreakGoalDecreaseButton,
+  appInfoStreakGoalValue,
+  appInfoStreakGoalIncreaseButton,
+  appInfoStreakGoalStatus,
   appShell,
   setupTabButton,
   practiceTabButton,
@@ -314,6 +318,7 @@ const {
   yearlyChartLabel,
   currentStreakValue,
   longestStreakValue,
+  currentStreakNote,
   weeklyPeriodMeta,
   monthlyPeriodMeta,
   yearlyPeriodMeta,
@@ -338,6 +343,10 @@ const EMPTY_PRACTICE_TRANSCRIPT = "Text script will appear here";
 const SPEECH_RECORDING_LINE_INDEX = 0;
 const SAVED_LIBRARY_TWO_COLUMN_MIN_WIDTH_PX = 721;
 const SPEECH_MEANING_LOADING_MESSAGE = "Asking AI...this may take some time";
+const STREAK_GOAL_MINUTES_MIN = 5;
+const STREAK_GOAL_MINUTES_MAX = 120;
+const STREAK_GOAL_MINUTES_STEP = 5;
+const DEFAULT_STREAK_GOAL_MINUTES = 10;
 const PRACTICE_TEXT_SEGMENT_RE = /\s+|\d+(?:[.,:/-]\d+)*|[\p{L}]+(?:[-’'][\p{L}]+)*|[^\s]/gu;
 const SENTENCE_END_RE = /[.!?。！？…]/u;
 const SENTENCE_CLOSER_RE = /["'”’»)\]]/u;
@@ -408,6 +417,7 @@ let libraryPracticeSync = Promise.resolve();
 let appInfoLogoFrame = null;
 let appInfoLogoStartTime = 0;
 let appInfoLogoTargetCache = null;
+let appInfoStreakGoalPending = false;
 
 const APP_INFO_LOGO_INTENSITY = 1.2;
 const APP_INFO_LOGO_SPEED_SECONDS = 25;
@@ -582,6 +592,7 @@ const statsDashboardRefs = {
   yearlyChartLabel,
   currentStreakValue,
   longestStreakValue,
+  currentStreakNote,
   weeklyPeriodMeta,
   monthlyPeriodMeta,
   yearlyPeriodMeta,
@@ -1562,6 +1573,79 @@ function stopAppInfoLogoAnimation() {
   resetAppInfoLogoAnimation();
 }
 
+function clampStreakGoalMinutes(value) {
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue)) {
+    return DEFAULT_STREAK_GOAL_MINUTES;
+  }
+
+  const steppedValue = Math.round(numericValue / STREAK_GOAL_MINUTES_STEP) * STREAK_GOAL_MINUTES_STEP;
+  return Math.min(STREAK_GOAL_MINUTES_MAX, Math.max(STREAK_GOAL_MINUTES_MIN, steppedValue));
+}
+
+function streakGoalMinutesFromSummary(summary = state.statsSummary) {
+  const thresholdSeconds = Number(summary?.streaks?.threshold_seconds) || (DEFAULT_STREAK_GOAL_MINUTES * 60);
+  return clampStreakGoalMinutes(Math.round(thresholdSeconds / 60));
+}
+
+function setAppInfoStreakGoalStatus(message = "") {
+  if (!appInfoStreakGoalStatus) {
+    return;
+  }
+
+  appInfoStreakGoalStatus.textContent = message;
+  appInfoStreakGoalStatus.hidden = !message;
+}
+
+function renderAppInfoStreakGoalControls() {
+  const goalLoaded = Boolean(state.statsSummaryLoaded);
+  const goalMinutes = streakGoalMinutesFromSummary();
+  if (appInfoStreakGoalValue) {
+    appInfoStreakGoalValue.textContent = goalLoaded ? `${goalMinutes} min` : "Loading";
+  }
+
+  if (appInfoStreakGoalDecreaseButton instanceof HTMLButtonElement) {
+    appInfoStreakGoalDecreaseButton.disabled = !goalLoaded
+      || appInfoStreakGoalPending
+      || goalMinutes <= STREAK_GOAL_MINUTES_MIN;
+  }
+  if (appInfoStreakGoalIncreaseButton instanceof HTMLButtonElement) {
+    appInfoStreakGoalIncreaseButton.disabled = !goalLoaded
+      || appInfoStreakGoalPending
+      || goalMinutes >= STREAK_GOAL_MINUTES_MAX;
+  }
+}
+
+async function adjustAppInfoStreakGoal(deltaMinutes) {
+  if (appInfoStreakGoalPending || !state.statsSummaryLoaded) {
+    return;
+  }
+
+  const currentGoalMinutes = streakGoalMinutesFromSummary();
+  const nextGoalMinutes = clampStreakGoalMinutes(currentGoalMinutes + deltaMinutes);
+  if (nextGoalMinutes === currentGoalMinutes) {
+    return;
+  }
+
+  appInfoStreakGoalPending = true;
+  setAppInfoStreakGoalStatus("");
+  renderAppInfoStreakGoalControls();
+
+  try {
+    await getSprechlyApi().updateStatsStreakGoal(nextGoalMinutes);
+    await refreshStatsSummary({
+      silent: true,
+      year: state.statsSelectedYear,
+      month: state.statsSelectedMonth,
+    });
+  } catch (error) {
+    setAppInfoStreakGoalStatus(error?.message || "Could not update streak goal.");
+  } finally {
+    appInfoStreakGoalPending = false;
+    renderAppInfoStreakGoalControls();
+  }
+}
+
 function closeAppInfoDialog({ restoreFocus = true } = {}) {
   const returnFocusTarget = restoreFocus ? state.appInfoDialog.returnFocus : null;
   state.appInfoDialog.open = false;
@@ -1592,6 +1676,8 @@ function openAppInfoDialog() {
   state.appInfoDialog.returnFocus = appBrandButton instanceof HTMLButtonElement
     ? appBrandButton
     : null;
+  setAppInfoStreakGoalStatus("");
+  renderAppInfoStreakGoalControls();
 
   if (!supportsAppInfoDialogElement()) {
     window.alert(
@@ -6386,6 +6472,18 @@ if (appBrandButton instanceof HTMLButtonElement) {
   });
 }
 
+if (appInfoStreakGoalDecreaseButton instanceof HTMLButtonElement) {
+  appInfoStreakGoalDecreaseButton.addEventListener("click", () => {
+    void adjustAppInfoStreakGoal(-STREAK_GOAL_MINUTES_STEP);
+  });
+}
+
+if (appInfoStreakGoalIncreaseButton instanceof HTMLButtonElement) {
+  appInfoStreakGoalIncreaseButton.addEventListener("click", () => {
+    void adjustAppInfoStreakGoal(STREAK_GOAL_MINUTES_STEP);
+  });
+}
+
 if (showCreateTextButton instanceof HTMLButtonElement) {
   showCreateTextButton.addEventListener("click", () => {
     openCreateChoiceDialog();
@@ -6852,6 +6950,7 @@ async function init() {
   renderPracticeSidebar();
   renderDeleteSavedDialog();
   renderClearNoteDialog();
+  renderAppInfoStreakGoalControls();
   await loadServerStatus();
   if (state.serverStatus?.api_key_present) {
     void loadVoicePreviews({ silent: true });
@@ -6868,6 +6967,7 @@ async function init() {
   }
   await refreshVocabDeckData({ silent: true });
   await refreshStatsSummary({ silent: true });
+  renderAppInfoStreakGoalControls();
   syncCreateButtonState();
   scheduleSavedLibraryLayoutUpdate();
   window.setTimeout(() => {

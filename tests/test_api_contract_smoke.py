@@ -240,6 +240,13 @@ class ApiContractSmokeTests(unittest.TestCase):
         )
         stats = self.request_json("GET", "/api/stats/summary?year=2026&month=05&today=2026-05-08")
         self.assertEqual(stats["total_speaking_seconds"], 30)
+        self.assertEqual(stats["streaks"]["threshold_seconds"], 600)
+
+        streak_goal = self.request_json("POST", "/api/stats/streak-goal", {"goal_minutes": 5})
+        self.assertTrue(streak_goal["ok"])
+        self.assertEqual(streak_goal["threshold_seconds"], 300)
+        stats = self.request_json("GET", "/api/stats/summary?year=2026&month=05&today=2026-05-08")
+        self.assertEqual(stats["streaks"]["threshold_seconds"], 300)
 
         generated_meaning = self.request_json(
             "POST",

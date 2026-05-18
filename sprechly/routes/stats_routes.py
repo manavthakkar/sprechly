@@ -45,3 +45,26 @@ def handle_stats_log_request(handler):
         return
 
     handler.respond_json(HTTPStatus.OK, {"ok": True, "bucket": bucket})
+
+
+def handle_stats_streak_goal_request(handler):
+    app = handler.app
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+
+    try:
+        goal_minutes = app.update_stats_streak_goal(payload.get("goal_minutes"))
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+
+    handler.respond_json(
+        HTTPStatus.OK,
+        {
+            "ok": True,
+            "goal_minutes": goal_minutes,
+            "threshold_seconds": goal_minutes * 60,
+        },
+    )

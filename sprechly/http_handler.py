@@ -69,6 +69,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
+        if self.path == "/api/stats/streak-goal":
+            self.handle_stats_streak_goal_request()
+            return
         if self.path == "/api/stats/log":
             self.handle_stats_log_request()
             return
@@ -150,6 +153,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_stats_log_request(self):
         stats_routes.handle_stats_log_request(self)
+
+    def handle_stats_streak_goal_request(self):
+        stats_routes.handle_stats_streak_goal_request(self)
 
     def handle_voice_previews_request(self):
         system_routes.handle_voice_previews_request(self)

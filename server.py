@@ -82,6 +82,11 @@ GRAMMAR_DICTIONARY_PROGRESS = {
 TEXT_CREATE_PROGRESS_LOCK = Lock()
 TEXT_CREATE_PROGRESS = {}
 TEXT_CREATE_PROGRESS_MAX_ENTRIES = 40
+DEFAULT_STREAK_GOAL_MINUTES = 10
+MIN_STREAK_GOAL_MINUTES = 5
+MAX_STREAK_GOAL_MINUTES = 120
+STREAK_GOAL_STEP_MINUTES = 5
+DEFAULT_STREAK_THRESHOLD_SECONDS = DEFAULT_STREAK_GOAL_MINUTES * 60
 
 
 def utc_now():
@@ -491,8 +496,46 @@ def default_stats_store():
         "version": 1,
         "created_at": now,
         "updated_at": now,
+        "streak_threshold_seconds": DEFAULT_STREAK_THRESHOLD_SECONDS,
         "daily": {},
     }
+
+
+def normalize_streak_goal_minutes(value):
+    try:
+        if isinstance(value, bool):
+            raise ValueError
+        numeric_value = float(value)
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("Streak goal must be numeric.") from exc
+
+    if not numeric_value.is_integer():
+        raise RuntimeError("Streak goal must be a whole number of minutes.")
+
+    goal_minutes = int(numeric_value)
+    if goal_minutes < MIN_STREAK_GOAL_MINUTES or goal_minutes > MAX_STREAK_GOAL_MINUTES:
+        raise RuntimeError(
+            f"Streak goal must be between {MIN_STREAK_GOAL_MINUTES} and {MAX_STREAK_GOAL_MINUTES} minutes."
+        )
+    if goal_minutes % STREAK_GOAL_STEP_MINUTES != 0:
+        raise RuntimeError(f"Streak goal must use {STREAK_GOAL_STEP_MINUTES}-minute increments.")
+    return goal_minutes
+
+
+def stats_streak_threshold_seconds(store):
+    try:
+        threshold_seconds = float(store.get("streak_threshold_seconds"))
+    except (AttributeError, TypeError, ValueError):
+        return DEFAULT_STREAK_THRESHOLD_SECONDS
+
+    if not threshold_seconds.is_integer() or int(threshold_seconds) % 60 != 0:
+        return DEFAULT_STREAK_THRESHOLD_SECONDS
+
+    try:
+        goal_minutes = normalize_streak_goal_minutes(int(threshold_seconds) // 60)
+    except RuntimeError:
+        return DEFAULT_STREAK_THRESHOLD_SECONDS
+    return goal_minutes * 60
 
 
 def load_stats_store():
@@ -507,6 +550,7 @@ def load_stats_store():
     daily = payload.get("daily")
     if not isinstance(daily, dict):
         payload["daily"] = {}
+    payload["streak_threshold_seconds"] = stats_streak_threshold_seconds(payload)
     return payload
 
 
@@ -537,6 +581,15 @@ def merge_stats_log(date_value, speaking_seconds, session_increment=0):
         return bucket
 
 
+def update_stats_streak_goal(goal_minutes):
+    normalized_goal_minutes = normalize_streak_goal_minutes(goal_minutes)
+    with STATS_LOCK:
+        store = load_stats_store()
+        store["streak_threshold_seconds"] = normalized_goal_minutes * 60
+        save_stats_store(store)
+    return normalized_goal_minutes
+
+
 def build_stats_summary(selected_year=None, selected_month=None, today_value=None):
     with STATS_LOCK:
         store = load_stats_store()
@@ -545,7 +598,7 @@ def build_stats_summary(selected_year=None, selected_month=None, today_value=Non
     selected_year = normalize_stats_year(selected_year, today.year)
     selected_month = normalize_stats_month(selected_month, today.month)
     available_years = stats_available_years(buckets_by_date, today.year, selected_year)
-    streak_threshold_seconds = 600
+    streak_threshold_seconds = stats_streak_threshold_seconds(store)
     current_streak, longest_streak = streak_lengths(
         buckets_by_date,
         today,

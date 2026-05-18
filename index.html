@@ -1005,7 +1005,7 @@
           <article class="stats-card">
             <span class="stats-label">Current Streak</span>
             <strong id="currentStreakValue" class="stats-value">0 days</strong>
-            <p class="stats-note">Days in a row with at least 10 minutes of speaking.</p>
+            <p id="currentStreakNote" class="stats-note">Days in a row with at least 10 minutes of speaking.</p>
           </article>
 
           <article class="stats-card">
@@ -1146,6 +1146,18 @@
         <p>Sprechly is a shadowing app for better speaking, pronunciation, and fluency. Create audio, follow
           translations, record yourself, track progress, and review vocabulary with spaced repetition.</p>
       </div>
+
+      <section class="app-info-streak-goal" aria-labelledby="appInfoStreakGoalLabel">
+        <span id="appInfoStreakGoalLabel" class="field-label">Daily streak goal</span>
+        <div class="app-info-streak-goal-controls" role="group" aria-label="Daily streak goal controls">
+          <button id="appInfoStreakGoalDecreaseButton" type="button" aria-label="Decrease daily streak goal"
+            title="Decrease daily streak goal">-</button>
+          <strong id="appInfoStreakGoalValue" aria-live="polite">10 min</strong>
+          <button id="appInfoStreakGoalIncreaseButton" type="button" aria-label="Increase daily streak goal"
+            title="Increase daily streak goal">+</button>
+        </div>
+        <p id="appInfoStreakGoalStatus" class="app-dialog-status" hidden></p>
+      </section>
 
       <div class="app-info-dialog-links" aria-label="Project links">
         <a class="app-info-dialog-link app-info-dialog-icon-link" href="mailto:manavt2000@gmail.com" aria-label="Email"

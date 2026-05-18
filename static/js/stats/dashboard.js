@@ -33,6 +33,11 @@ export function formatDurationStat(seconds) {
   return totalSeconds > 0 ? `${totalSeconds}s` : "0m";
 }
 
+function formatStreakGoalMinutes(seconds) {
+  const minutes = Math.max(1, Math.round((Number(seconds) || 600) / 60));
+  return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+}
+
 export function statsDateKey(date = new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -563,6 +568,7 @@ export function createStatsDashboardController({
     yearlyChartLabel,
     currentStreakValue,
     longestStreakValue,
+    currentStreakNote,
     weeklyPeriodMeta,
     monthlyPeriodMeta,
     yearlyPeriodMeta,
@@ -784,6 +790,9 @@ export function createStatsDashboardController({
     yearlyChartLabel.textContent = String(year.year || summary.selected_year);
     currentStreakValue.textContent = `${summary.streaks.current_days} day${summary.streaks.current_days === 1 ? "" : "s"}`;
     longestStreakValue.textContent = `${summary.streaks.longest_days} day${summary.streaks.longest_days === 1 ? "" : "s"}`;
+    if (currentStreakNote) {
+      currentStreakNote.textContent = `Days in a row with at least ${formatStreakGoalMinutes(summary.streaks.threshold_seconds)} of speaking.`;
+    }
 
     todayPeriodMeta.textContent = todayBucket?.date
       ? `${formatStatsDateLabel(todayBucket.date)}${todaySpeakingSeconds > 0 ? ` • ${todayBucket.session_count} session${todayBucket.session_count === 1 ? "" : "s"}` : ""}`
@@ -862,6 +871,7 @@ export function createStatsDashboardController({
         selectedYearFallback: state.statsSelectedYear,
       });
       syncSelectionFromSummary(state.statsSummary);
+      state.statsSummaryLoaded = true;
       state.statsNeedsRefresh = false;
       setError("");
     } catch (error) {

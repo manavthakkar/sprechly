@@ -101,6 +101,39 @@
   margin: 0;
 }
 
+.app-info-streak-goal {
+  width: 100%;
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+
+.app-info-streak-goal-controls {
+  display: grid;
+  grid-template-columns: 40px minmax(72px, auto) 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.app-info-streak-goal-controls strong {
+  min-width: 72px;
+  color: var(--accent-dark);
+  font-size: 1.1rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.app-info-streak-goal-controls button {
+  width: 40px;
+  min-width: 40px;
+  padding: 0;
+  aspect-ratio: 1 / 1;
+  border-radius: 999px;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
 .app-info-dialog-links {
   display: flex;
   flex-wrap: wrap;

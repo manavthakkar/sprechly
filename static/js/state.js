@@ -305,6 +305,7 @@ export function createAppState(domRefs = {}) {
     statsSelectedYear: currentCalendarYear(),
     statsSelectedMonth: currentCalendarMonth(),
     statsError: "",
+    statsSummaryLoaded: false,
     statsNeedsRefresh: true,
     statsRequestId: 0,
     statsSessionCounted: false,

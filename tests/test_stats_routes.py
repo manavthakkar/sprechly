@@ -5,12 +5,14 @@ from sprechly.routes import stats_routes
 
 
 class FakeStatsApp:
-    def __init__(self, summary_error=None, coerce_error=None, merge_error=None):
+    def __init__(self, summary_error=None, coerce_error=None, merge_error=None, streak_goal_error=None):
         self.summary_error = summary_error
         self.coerce_error = coerce_error
         self.merge_error = merge_error
+        self.streak_goal_error = streak_goal_error
         self.summary_calls = []
         self.merge_calls = []
+        self.streak_goal_calls = []
 
     def build_stats_summary(self, **kwargs):
         self.summary_calls.append(kwargs)
@@ -34,6 +36,12 @@ class FakeStatsApp:
         if self.merge_error:
             raise RuntimeError(self.merge_error)
         return {"date": date_value, "speaking_seconds": speaking_seconds, "session_count": session_increment}
+
+    def update_stats_streak_goal(self, goal_minutes):
+        self.streak_goal_calls.append(goal_minutes)
+        if self.streak_goal_error:
+            raise RuntimeError(self.streak_goal_error)
+        return int(goal_minutes)
 
 
 class FakeStatsHandler:
@@ -148,6 +156,41 @@ class StatsRoutesTests(unittest.TestCase):
         stats_routes.handle_stats_log_request(handler)
 
         self.assertEqual(handler.responses, [(HTTPStatus.BAD_REQUEST, {"error": "seconds bad"})])
+
+    def test_streak_goal_route_updates_runtime_app(self):
+        app = FakeStatsApp()
+        handler = FakeStatsHandler(app, {"goal_minutes": "15"})
+
+        stats_routes.handle_stats_streak_goal_request(handler)
+
+        self.assertEqual(app.streak_goal_calls, ["15"])
+        self.assertEqual(
+            handler.responses,
+            [
+                (
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "goal_minutes": 15,
+                        "threshold_seconds": 900,
+                    },
+                )
+            ],
+        )
+
+    def test_streak_goal_route_reports_parse_errors(self):
+        handler = FakeStatsHandler(parse_error={"error": "Invalid JSON body."})
+
+        stats_routes.handle_stats_streak_goal_request(handler)
+
+        self.assertEqual(handler.responses, [(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON body."})])
+
+    def test_streak_goal_route_reports_runtime_errors(self):
+        handler = FakeStatsHandler(FakeStatsApp(streak_goal_error="goal bad"), {"goal_minutes": "12"})
+
+        stats_routes.handle_stats_streak_goal_request(handler)
+
+        self.assertEqual(handler.responses, [(HTTPStatus.BAD_REQUEST, {"error": "goal bad"})])
 
 
 if __name__ == "__main__":
