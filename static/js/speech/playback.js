@@ -1288,12 +1288,12 @@ export function createSpeechPlaybackController({
     }
 
     if (state.speech.playing) {
-      setPhase("Speech mode", `Following word ${Math.max(1, progress)} of ${totalWords}.`);
+      setPhase("Speech mode");
       return;
     }
 
     if (progress > 0) {
-      setPhase("Speech paused", `Paused at word ${progress} of ${totalWords}.`);
+      setPhase("Speech paused");
       return;
     }
 

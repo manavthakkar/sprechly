@@ -73,6 +73,7 @@ export function createSavedLibraryController({
   } = callbacks;
 
   let eventsBound = false;
+  let savedPreviewMessageTimer = null;
 
   function savedLibraryMenuConfigs() {
     return [
@@ -1110,6 +1111,7 @@ export function createSavedLibraryController({
     syncSavedLibraryControls();
     syncSetupViewButtons();
     savedPreviewStatus.textContent = message;
+    savedPreviewStatus.hidden = !message;
     savedPreviewSection.hidden = editing;
     if (savedPreviewEditSection instanceof HTMLElement) {
       savedPreviewEditSection.hidden = !activeItem || !editing;
@@ -1221,7 +1223,31 @@ export function createSavedLibraryController({
     }
   }
 
+  function clearSavedPreviewMessageTimer() {
+    if (!savedPreviewMessageTimer) {
+      return;
+    }
+
+    (viewport.clearTimeout || globalThis.clearTimeout)(savedPreviewMessageTimer);
+    savedPreviewMessageTimer = null;
+  }
+
+  function scheduleSavedPreviewMessageClear(message) {
+    clearSavedPreviewMessageTimer();
+    savedPreviewMessageTimer = (viewport.setTimeout || globalThis.setTimeout)(() => {
+      savedPreviewMessageTimer = null;
+      if (state.savedPreview.message !== message) {
+        return;
+      }
+      state.savedPreview.message = "";
+      renderSavedPreview();
+    }, 3000);
+  }
+
   function clearSavedPreview({ preserveMessage = false } = {}) {
+    if (!preserveMessage) {
+      clearSavedPreviewMessageTimer();
+    }
     resetSavedPreviewEditState();
     state.savedPreview.item = null;
     state.savedPreview.loading = false;
@@ -1233,6 +1259,7 @@ export function createSavedLibraryController({
   }
 
   function setSavedPreviewItem(item, { message = "" } = {}) {
+    clearSavedPreviewMessageTimer();
     resetSavedPreviewEditState();
     state.savedPreview.item = normalizeSavedPreviewItem(item);
     state.savedPreview.loading = false;
@@ -1366,6 +1393,7 @@ export function createSavedLibraryController({
 
     state.savedPreview.message = successMessage;
     renderSavedPreview();
+    scheduleSavedPreviewMessageClear(successMessage);
 
     viewport.requestAnimationFrame(() => {
       if (savedSearchInput instanceof HTMLInputElement) {

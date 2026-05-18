@@ -470,6 +470,7 @@ export function createSpeechMeaningsController({
   const HTMLButtonElementClass = windowRef.HTMLButtonElement || globalThis.HTMLButtonElement;
   const HTMLTextAreaElementClass = windowRef.HTMLTextAreaElement || globalThis.HTMLTextAreaElement;
   const timerByKey = new Map();
+  let transientStatusTimer = null;
 
   function isHTMLElement(value) {
     return typeof HTMLElementClass === "function" && value instanceof HTMLElementClass;
@@ -842,6 +843,27 @@ export function createSpeechMeaningsController({
       || (speechMeaningHasSavableChange() ? "Unsaved changes" : "");
   }
 
+  function clearSpeechMeaningTransientStatusTimer() {
+    if (!transientStatusTimer) {
+      return;
+    }
+
+    windowRef.clearTimeout(transientStatusTimer);
+    transientStatusTimer = null;
+  }
+
+  function scheduleSpeechMeaningTransientStatusClear(status) {
+    clearSpeechMeaningTransientStatusTimer();
+    transientStatusTimer = windowRef.setTimeout(() => {
+      transientStatusTimer = null;
+      if (state.vocab.meaning.status !== status || state.vocab.meaning.error) {
+        return;
+      }
+      state.vocab.meaning.status = "";
+      renderContextPanel();
+    }, 3000);
+  }
+
   function sentenceWordElements() {
     if (!isHTMLElement(sentenceCard)) {
       return [];
@@ -1040,6 +1062,7 @@ export function createSpeechMeaningsController({
         }
         state.vocab.meaning.status = payload.meaning_markdown ? "Meaning saved" : "Meaning cleared";
         state.vocab.meaning.error = false;
+        scheduleSpeechMeaningTransientStatusClear(state.vocab.meaning.status);
         renderContextPanel();
       }
       return true;
@@ -1305,7 +1328,9 @@ export function createSpeechMeaningsController({
       await writeClipboardText(currentSpeechMeaningPrompt());
       state.vocab.meaning.status = "Prompt copied";
       state.vocab.meaning.error = false;
+      scheduleSpeechMeaningTransientStatusClear(state.vocab.meaning.status);
     } catch (error) {
+      clearSpeechMeaningTransientStatusTimer();
       state.vocab.meaning.status = error?.message || "Could not copy prompt.";
       state.vocab.meaning.error = true;
     }
@@ -1540,6 +1565,7 @@ export function createSpeechMeaningsController({
   function applySpeechMeaningTextareaInput(textarea, { renderHeader = false } = {}) {
     state.vocab.meaning.draftMarkdown = normalizePracticeNoteDraftValue(textarea.value);
     state.vocab.meaning.lemma = helpers.lemmaFromMeaningMarkdown(state.vocab.meaning.draftMarkdown);
+    clearSpeechMeaningTransientStatusTimer();
     state.vocab.meaning.status = "";
     state.vocab.meaning.error = false;
     clearVocabSaveState();

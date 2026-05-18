@@ -5255,7 +5255,11 @@ function attachSessionRecordingAudioListeners() {
         ? "Use the recording button to hear it again."
         : "Use play to hear it again.",
     );
-    setRecordingStatus(`${currentPracticeRecordingLabel({ capitalize: true })} is ready.`);
+    setRecordingStatus(
+      currentSessionIsSpeech()
+        ? ""
+        : `${currentPracticeRecordingLabel({ capitalize: true })} is ready.`,
+    );
     updateTransportMetadata();
     updateTransportControls();
   };
@@ -5301,7 +5305,7 @@ function attachSessionRecordingVideoListeners() {
       focusLine(lastSegment.lineIndex);
     }
     setPhase("Speech recording complete", "Use play to watch it again.");
-    setRecordingStatus(`${currentPracticeRecordingLabel({ capitalize: true })} is ready.`);
+    setRecordingStatus("");
     updateTransportMetadata();
     updateTransportControls();
   };
@@ -5839,7 +5843,12 @@ async function finalizeSessionRecording({ preparedResult = null } = {}) {
     saveSessionRecordingButton.disabled = false;
     discardSessionRecordingButton.disabled = false;
     sessionRecordingPanel.classList.remove("hidden");
-    setRecordingStatus(`${currentPracticeRecordingLabel({ capitalize: true })} is ready.`);
+    if (currentSessionIsSpeech()) {
+      setPhase("Speech recording ready");
+      setRecordingStatus("");
+    } else {
+      setRecordingStatus(`${currentPracticeRecordingLabel({ capitalize: true })} is ready.`);
+    }
   } catch (error) {
     resetSessionRecordingPrompt();
     state.sessionRecordingKind = "audio";
@@ -5941,7 +5950,10 @@ function discardSessionRecordingAndResetPractice() {
     return;
   }
 
-  loadItemIntoPractice(currentItem, { sessionType: speechSession ? "speech" : "saved" });
+  loadItemIntoPractice(currentItem, {
+    sessionType: speechSession ? "speech" : "saved",
+    preserveRecordingState: speechSession,
+  });
   setRecordingStatus(statusText);
 }
 
@@ -6042,6 +6054,9 @@ function pauseSessionRecordingPlayback() {
       ? "Press play to resume your speech recording."
       : "Press play to resume your stitched session audio.",
   );
+  if (currentSessionIsSpeech()) {
+    setRecordingStatus("");
+  }
   setSessionRecordingPlaybackState(false);
 }
 
@@ -6079,8 +6094,11 @@ async function resumeSessionRecordingPlayback() {
     "Playing your recording",
     sessionRecordingUsesVideo()
       ? "Watching your recorded speech take."
-      : "The highlight follows your stitched session audio.",
+      : "",
   );
+  if (currentSessionIsSpeech()) {
+    setRecordingStatus("");
+  }
   setSessionRecordingPlaybackState(true);
 }
 
@@ -6168,6 +6186,31 @@ function seekSessionRecordingSegment(index) {
   updateTransportControls();
 }
 
+function resetSpeechSessionRecordingPlaybackPosition({ render = false } = {}) {
+  if (!currentSessionIsSpeech()) {
+    return;
+  }
+
+  state.speechTickStartedAt = 0;
+  state.speechTickDurationMs = 0;
+  state.speech.meaningPauseSkipWordIndex = null;
+
+  if (!render) {
+    return;
+  }
+
+  clearWordHighlightClasses();
+  const previousWordIndex = state.speech.wordIndex;
+  state.speech.wordIndex = 0;
+  try {
+    centerSpeechFocusWord({ behavior: "auto", force: true });
+  } finally {
+    state.speech.wordIndex = previousWordIndex;
+  }
+  clearWordHighlightClasses();
+  updateProgress();
+}
+
 async function playSessionRecording() {
   if (!state.sessionRecordingUrl || !state.sessionRecordingSegments.length || state.compareSourceAudioPlaying) {
     return;
@@ -6176,10 +6219,13 @@ async function playSessionRecording() {
   stopVoicePreview();
   if (currentSessionIsSpeech()) {
     await pauseSpeechWordPlayback();
+    resetSpeechSessionRecordingPlaybackPosition();
+    setRecordingStatus("");
   } else {
     await interruptCurrentLoop({ persistRecording: hasActiveRepeatWindow() });
   }
   focusLine(state.sessionRecordingSegments[0].lineIndex);
+  resetSpeechSessionRecordingPlaybackPosition({ render: true });
 
   try {
     stopAudioPlayback();
