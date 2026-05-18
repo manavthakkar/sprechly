@@ -1338,11 +1338,9 @@ function updatePracticePanelHeight() {
   }
 
   const appShellStyles = window.getComputedStyle(appShell);
-  const panelStyles = window.getComputedStyle(panel);
   const bottomGap = Number.parseFloat(appShellStyles.paddingBottom) || 0;
-  const panelBottomPadding = Number.parseFloat(panelStyles.paddingBottom) || 0;
   const anchorTop = panel.getBoundingClientRect().top;
-  const availableHeight = availableViewportHeightInAppShellPx(anchorTop, bottomGap, panelBottomPadding);
+  const availableHeight = availableViewportHeightInAppShellPx(anchorTop, bottomGap);
 
   layout.style.height = "";
   panel.style.height = `${availableHeight}px`;
@@ -1370,6 +1368,19 @@ function schedulePracticeLayoutUpdate() {
 
 function savedLibraryUsesTwoColumnLayout() {
   return window.innerWidth >= SAVED_LIBRARY_TWO_COLUMN_MIN_WIDTH_PX;
+}
+
+function savedPanelBlockEndInsetPx() {
+  const savedPanel = savedBrowserLayout instanceof HTMLElement
+    ? savedBrowserLayout.closest(".saved-panel")
+    : null;
+  if (!(savedPanel instanceof HTMLElement)) {
+    return 0;
+  }
+
+  const styles = window.getComputedStyle(savedPanel);
+  return (Number.parseFloat(styles.paddingBottom) || 0)
+    + (Number.parseFloat(styles.borderBottomWidth) || 0);
 }
 
 function syncSetupViewButtons() {
@@ -1865,11 +1876,16 @@ function updateSavedLibraryLayoutHeight() {
 
   const appShellStyles = window.getComputedStyle(appShell);
   const bottomGap = Number.parseFloat(appShellStyles.paddingBottom) || 0;
+  const savedPanelBlockEndInset = savedPanelBlockEndInsetPx();
 
   if (state.setupView !== "library") {
     if (activeSetupLayout) {
       const layoutTop = activeSetupLayout.getBoundingClientRect().top;
-      const availableHeight = availableViewportHeightInAppShellPx(layoutTop, bottomGap);
+      const availableHeight = availableViewportHeightInAppShellPx(
+        layoutTop,
+        bottomGap,
+        -savedPanelBlockEndInset,
+      );
       activeSetupLayout.style.height = "";
       activeSetupLayout.style.minHeight = `${availableHeight}px`;
     }
@@ -1895,7 +1911,11 @@ function updateSavedLibraryLayoutHeight() {
   }
 
   const layoutTop = savedBrowserLayout.getBoundingClientRect().top;
-  const availableHeight = availableViewportHeightInAppShellPx(layoutTop, bottomGap);
+  const availableHeight = availableViewportHeightInAppShellPx(
+    layoutTop,
+    bottomGap,
+    -savedPanelBlockEndInset,
+  );
 
   savedBrowserLayout.style.height = `${availableHeight}px`;
 }

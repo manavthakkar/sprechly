@@ -1,3 +1,7 @@
+.saved-panel {
+  margin-bottom: 0;
+}
+
 .saved-library-toolbar {
   display: grid;
   grid-template-columns: var(--saved-browser-layout-columns);
