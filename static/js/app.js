@@ -948,7 +948,6 @@ const navigationController = createNavigationController({
   },
   callbacks: {
     cancelCompareSourceAudioPlayback,
-    clearActiveVocabHelp,
     currentLines,
     currentSessionIsSpeech,
     hasActiveRepeatWindow,
@@ -3343,7 +3342,7 @@ async function saveCurrentVocabCard() {
 
   const meaningMarkdown = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
 
-  if (currentSessionIsSpeech() && !meaningMarkdown) {
+  if (!meaningMarkdown) {
     state.vocab.saveState = "error";
     state.vocab.saveMessage = "Add a meaning or ask AI before saving.";
     state.vocab.meaning.status = state.vocab.saveMessage;
@@ -6690,7 +6689,7 @@ window.addEventListener("pagehide", () => {
 });
 
 window.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || state.vocab.mode !== "vocab") {
+  if (event.key !== "Escape" || state.vocab.mode !== "vocab" || !practiceTabIsVisible()) {
     return;
   }
 

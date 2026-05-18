@@ -1779,6 +1779,7 @@ export function createSpeechMeaningsController({
     contextHeaderActions.innerHTML = "";
     contextHeaderActions.hidden = false;
     const backendBlocked = vocabBackendBlocked();
+    const draft = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
     const previewMode = state.vocab.meaning.viewMode === "preview" && !state.vocab.meaning.asking;
 
     const closeButton = createElement("button");
@@ -1874,7 +1875,8 @@ export function createSpeechMeaningsController({
       || state.vocab.savingCard
       || state.vocab.meaning.asking
       || state.vocab.meaning.saving
-      || savedFlashcard;
+      || savedFlashcard
+      || !draft;
     saveButton.setAttribute("aria-label", savedFlashcard ? "Saved as Flashcard" : "Save as Flashcard");
     saveButton.title = state.vocab.savingCard
       ? "Saving flashcard"

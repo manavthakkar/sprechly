@@ -25,7 +25,6 @@ export function createNavigationController({
 
   const {
     cancelCompareSourceAudioPlayback,
-    clearActiveVocabHelp,
     currentLines,
     currentSessionIsSpeech,
     hasActiveRepeatWindow,
@@ -109,10 +108,6 @@ export function createNavigationController({
 
     if (normalizedTab !== "setup") {
       viewport.scrollTo({ top: 0, left: 0, behavior: "auto" });
-    }
-
-    if (normalizedTab !== "practice") {
-      clearActiveVocabHelp();
     }
 
     state.activeTab = normalizedTab;

@@ -237,7 +237,7 @@ export function createLibrarySpeechCreateController({
       loadItemIntoPractice(speechItem, { sessionType: "speech" });
       resetSpeechTextComposer();
       setSpeechStatus("Speech session ready.");
-      setSetupView("speech");
+      setSetupView("library");
       setActiveTab("practice");
     } catch (error) {
       if (requestId !== state.speech.requestId) {

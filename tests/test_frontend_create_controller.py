@@ -192,6 +192,100 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["eligibleSlug"], "rede")
         self.assertEqual(result["recordingBlockedSlug"], "rede")
 
+    def test_speech_text_creation_returns_setup_view_to_library(self):
+        result = self.run_node_script(
+            """
+                class ClassList {
+                  toggle() {}
+                }
+                globalThis.HTMLElement = class HTMLElement {
+                  constructor() {
+                    this.classList = new ClassList();
+                    this.textContent = "";
+                  }
+                  setAttribute() {}
+                };
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.value = "";
+                    this.checked = false;
+                    this.disabled = false;
+                  }
+                };
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLInputElement {};
+
+                const { createLibrarySpeechCreateController } = await import("./static/js/library/speech-create.js");
+                const speechTitleInput = new HTMLInputElement();
+                speechTitleInput.value = "Speech Demo";
+                const speechTextInput = new HTMLTextAreaElement();
+                const state = {
+                  speech: {
+                    text: "Hallo Welt.",
+                    loading: false,
+                    status: "",
+                    error: false,
+                    requestId: 0,
+                  },
+                  speechTags: [],
+                  savedLibrary: { query: "alt", tag: "old", selectedSlug: "" },
+                };
+                const setupViews = [];
+                const activeTabs = [];
+                const loadedSessions = [];
+
+                const controller = createLibrarySpeechCreateController({
+                  state,
+                  refs: {
+                    speechTitleInput,
+                    speechTextInput,
+                  },
+                  api: {
+                    async createLibrarySpeechText(payload) {
+                      return { slug: "speech-demo", title: payload.title, source_type: "speech", lines: [] };
+                    },
+                  },
+                  callbacks: {
+                    loadItemIntoPractice(_item, options = {}) {
+                      loadedSessions.push(options.sessionType || "saved");
+                    },
+                    normalizeSavedPreviewItem: (item) => item,
+                    refreshLibrary: async () => {},
+                    renderSavedLibraryList() {},
+                    setActiveTab(tab) {
+                      activeTabs.push(tab);
+                    },
+                    setSavedPreviewItem() {},
+                    setSetupView(view) {
+                      setupViews.push(view);
+                    },
+                    setSpeechTags(tags) {
+                      state.speechTags = tags;
+                    },
+                    syncSetupViewButtons() {},
+                    tagEditorValues: (tags) => tags,
+                  },
+                });
+
+                await controller.startSpeechPractice();
+
+                console.log(JSON.stringify({
+                  setupViews,
+                  activeTabs,
+                  loadedSessions,
+                  selectedSlug: state.savedLibrary.selectedSlug,
+                  status: state.speech.status,
+                }));
+            """
+        )
+
+        self.assertEqual(result["setupViews"], ["library"])
+        self.assertEqual(result["activeTabs"], ["practice"])
+        self.assertEqual(result["loadedSessions"], ["speech"])
+        self.assertEqual(result["selectedSlug"], "speech-demo")
+        self.assertEqual(result["status"], "Speech session ready")
+
     def test_prefilling_audio_creation_from_speech_item_sends_replace_slug(self):
         result = self.run_node_script(
             """
