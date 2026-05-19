@@ -24,6 +24,21 @@ export function mediaRecorderOptions({
   return {};
 }
 
+export function versionedMediaUrl(url, version, paramName = "v") {
+  const value = String(url || "").trim();
+  const versionValue = String(version || "").trim();
+  const parameter = String(paramName || "v").trim() || "v";
+  if (!value || !versionValue || /^(?:blob|data):/i.test(value)) {
+    return value;
+  }
+
+  const hashIndex = value.indexOf("#");
+  const base = hashIndex >= 0 ? value.slice(0, hashIndex) : value;
+  const hash = hashIndex >= 0 ? value.slice(hashIndex) : "";
+  const separator = base.includes("?") ? "&" : "?";
+  return `${base}${separator}${encodeURIComponent(parameter)}=${encodeURIComponent(versionValue)}${hash}`;
+}
+
 export function trimAudioBuffer(buffer, threshold = 0.01) {
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, index) =>
     buffer.getChannelData(index),

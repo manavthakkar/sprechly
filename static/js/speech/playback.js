@@ -1,3 +1,5 @@
+import { versionedMediaUrl } from "../audio/media.js";
+
 export const SPEECH_SPEED_MIN = 0.6;
 export const SPEECH_SPEED_MAX = 2.0;
 export const SPEECH_SPEED_STEP = 0.1;
@@ -257,6 +259,7 @@ export function createSpeechPlaybackController({
       id: line.id || 1,
       german: line.german || "",
       audio_url: line.audio_url || "",
+      audio_cache_key: line.audio_cache_key || "",
     }];
   }
 
@@ -282,6 +285,7 @@ export function createSpeechPlaybackController({
       const sourceLine = sourceLines[index];
       const german = String(sourceLine?.german || "").trim();
       const audioUrl = String(sourceLine?.audio_url || "").trim();
+      const audioCacheKey = String(sourceLine?.audio_cache_key || "").trim();
       const wordCount = speechWordCount({ german }, tokenizePracticeGerman);
 
       if (!german || !wordCount) {
@@ -290,7 +294,7 @@ export function createSpeechPlaybackController({
 
       ranges.push({
         sourceIndex: index,
-        audioUrl,
+        audioUrl: versionedMediaUrl(audioUrl, audioCacheKey),
         startWordIndex: wordOffset,
         endWordIndex: wordOffset + wordCount,
         wordCount,

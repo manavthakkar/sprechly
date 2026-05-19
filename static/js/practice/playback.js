@@ -1,3 +1,5 @@
+import { versionedMediaUrl } from "../audio/media.js";
+
 export const MIN_PARTIAL_REPEAT_WINDOW_SECONDS = 1;
 export const MIN_REPEAT_WINDOW_SECONDS = 2;
 export const MAX_REPEAT_WINDOW_SECONDS = 24;
@@ -236,7 +238,7 @@ export function createPracticePlaybackController({
     const wordSpans = state.highlightPlayback
       ? Array.from(sentenceCard.querySelectorAll(".sentence-word"))
       : [];
-    state.audio.src = line.audio_url;
+    state.audio.src = versionedMediaUrl(line.audio_url, line.audio_cache_key);
     state.audio.load();
     state.audio.defaultPlaybackRate = playbackRate;
     state.audio.playbackRate = playbackRate;

@@ -328,6 +328,18 @@ export function createSavedLibraryController({
     return lines.reduce((total, line) => total + countLibraryWords(line?.german), 0);
   }
 
+  function applySavedAudioCacheKey(lines, cacheKey) {
+    const value = String(cacheKey || "").trim();
+    if (!value) {
+      return lines;
+    }
+    return lines.map((line) => (
+      String(line?.audio_url || "").trim()
+        ? { ...line, audio_cache_key: value }
+        : line
+    ));
+  }
+
   function normalizeSavedLibraryItem(item, { catalog = null } = {}) {
     const legacyFormatTag = legacyLibraryTagFromItem(item);
     const rawTags = normalizeLibraryTags([
@@ -336,7 +348,12 @@ export function createSavedLibraryController({
       ...(legacyFormatTag ? [legacyFormatTag] : []),
     ]);
     const defaultVoice = String(item?.voice || "").trim();
-    const lines = normalizePracticeLines(item?.lines, defaultVoice);
+    const updatedAt = String(item?.updated_at || "").trim();
+    const createdAt = String(item?.created_at || "").trim();
+    const lines = applySavedAudioCacheKey(
+      normalizePracticeLines(item?.lines, defaultVoice),
+      updatedAt || createdAt,
+    );
     const hasAudio = Object.prototype.hasOwnProperty.call(item || {}, "has_audio")
       ? Boolean(item?.has_audio)
       : lines.some((line) => Boolean(String(line.audio_url || "").trim()));
@@ -349,13 +366,13 @@ export function createSavedLibraryController({
       word_count: Number.isFinite(rawWordCount) && rawWordCount > 0
         ? Math.round(rawWordCount)
         : computedWordCount,
-      updated_at: String(item?.updated_at || "").trim(),
+      updated_at: updatedAt,
       source_type: String(item?.source_type || "").trim() || "manual",
       source: normalizeSourceText(item?.source),
       tags: catalog ? canonicalizeLibraryTags(rawTags, { catalog }) : rawTags,
       has_audio: hasAudio,
       favorite: Boolean(item?.favorite),
-      created_at: String(item?.created_at || "").trim(),
+      created_at: createdAt,
       last_practiced_at: String(item?.last_practiced_at || "").trim(),
       practice_count: Math.max(0, Number(item?.practice_count) || 0),
       practice_seconds: Math.max(0, Math.round(Number(item?.practice_seconds) || 0)),

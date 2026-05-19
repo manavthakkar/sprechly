@@ -2839,6 +2839,10 @@ function normalizeSpeechSourceLine(line) {
     audio_url: String(line?.audio_url || "").trim(),
     speech_meanings: normalizePracticeLineSpeechMeanings(line?.speech_meanings),
   };
+  const audioCacheKey = String(line?.audio_cache_key || "").trim();
+  if (audioCacheKey) {
+    sourceLine.audio_cache_key = audioCacheKey;
+  }
   const speakerSlot = Number(line?.speaker_slot);
   if (speakerSlot === 0 || speakerSlot === 1) {
     sourceLine.speaker_slot = speakerSlot;
@@ -3071,6 +3075,10 @@ function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
     audio_url: String(line.audio_url || "").trim(),
     voice: String(line.voice || defaultVoice || "").trim(),
   };
+  const audioCacheKey = String(line.audio_cache_key || "").trim();
+  if (audioCacheKey) {
+    normalizedLine.audio_cache_key = audioCacheKey;
+  }
 
   const speakerSlot = Number(line.speaker_slot);
   if (speakerSlot === 0 || speakerSlot === 1) {

@@ -132,6 +132,32 @@ class HttpHandlerModuleTests(unittest.TestCase):
 
         self.assertEqual(calls, [("send_error", (HTTPStatus.NOT_FOUND, "Unknown endpoint"))])
 
+    def test_library_audio_responses_disable_browser_cache(self):
+        handler, _calls = fake_handler("/library/demo/audio/001.mp3?v=2026-05-19")
+        handler.request_version = "HTTP/1.1"
+        handler._headers_buffer = []
+        sent_headers = []
+        handler.send_header = lambda key, value: sent_headers.append((key, value))
+        handler.flush_headers = lambda: None
+
+        handler.end_headers()
+
+        self.assertIn(("Cache-Control", "no-store, max-age=0"), sent_headers)
+        self.assertIn(("Pragma", "no-cache"), sent_headers)
+        self.assertIn(("Expires", "0"), sent_headers)
+
+    def test_non_audio_static_responses_keep_default_cache_headers(self):
+        handler, _calls = fake_handler("/static/js/app.js")
+        handler.request_version = "HTTP/1.1"
+        handler._headers_buffer = []
+        sent_headers = []
+        handler.send_header = lambda key, value: sent_headers.append((key, value))
+        handler.flush_headers = lambda: None
+
+        handler.end_headers()
+
+        self.assertNotIn(("Cache-Control", "no-store, max-age=0"), sent_headers)
+
     def test_read_json_body_reports_valid_payload_or_parse_error(self):
         handler, _calls = fake_handler()
         handler.rfile = io.BytesIO(b'{"ok": true}')
