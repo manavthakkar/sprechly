@@ -9,6 +9,9 @@ function queryAll(root, selector) {
 export function queryDomRefs(root = document) {
   return {
     titleInput: queryOne(root, "#titleInput"),
+    appHeader: queryOne(root, ".app-header"),
+    dailyGoalProgressSvg: queryOne(root, "#dailyGoalProgressSvg"),
+    dailyGoalProgressPath: queryOne(root, "#dailyGoalProgressPath"),
     appBrandButton: queryOne(root, "#appBrandButton"),
     appBrandLogo: queryOne(root, "#appBrandLogo"),
     appInfoDialog: queryOne(root, "#appInfoDialog"),
@@ -16,6 +19,7 @@ export function queryDomRefs(root = document) {
     appInfoStreakGoalValue: queryOne(root, "#appInfoStreakGoalValue"),
     appInfoStreakGoalIncreaseButton: queryOne(root, "#appInfoStreakGoalIncreaseButton"),
     appInfoStreakGoalStatus: queryOne(root, "#appInfoStreakGoalStatus"),
+    appInfoDailyGoalProgressToggle: queryOne(root, "#appInfoDailyGoalProgressToggle"),
     appInfoScrollSensitivityInput: queryOne(root, "#appInfoScrollSensitivityInput"),
     appInfoScrollSensitivityValue: queryOne(root, "#appInfoScrollSensitivityValue"),
     appShell: queryOne(root, ".app-shell"),

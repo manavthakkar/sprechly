@@ -120,7 +120,10 @@ export function createAppState(domRefs = {}) {
     speechTickStartedAt: 0,
     speechTickDurationMs: 0,
     speechStatsStartedAt: 0,
+    speechStatsStartedDate: "",
+    speechStatsStartedWallMs: 0,
     speechStatsUnloggedMs: 0,
+    speechStatsUnloggedByDate: {},
     practiceContextExpanded: false,
     practiceCardVisibility: {
       german: true,

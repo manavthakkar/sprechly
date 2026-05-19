@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sprechly Logo — Discomorphism Prototype</title>
+
+  <style>
+    :root {
+      --intro-duration: 900ms;
+      --bg: #030305;
+      --panel: rgba(15, 23, 42, 0.68);
+      --border: rgba(148, 163, 184, 0.20);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 48% 34%, rgba(56, 189, 248, 0.26), transparent 26%),
+        radial-gradient(circle at 55% 66%, rgba(168, 85, 247, 0.32), transparent 32%),
+        radial-gradient(circle at 50% 50%, #111827 0%, #050505 58%, #000 100%);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: white;
+    }
+
+    body::before,
+    body::after {
+      content: "";
+      position: fixed;
+      inset: -20%;
+      pointer-events: none;
+      background-image:
+        radial-gradient(circle, rgba(255,255,255,0.58) 0 1px, transparent 1.8px),
+        radial-gradient(circle, rgba(125,211,252,0.35) 0 1px, transparent 2px);
+      background-size: 72px 72px, 118px 118px;
+      background-position: 8px 16px, 34px 52px;
+      opacity: 0.26;
+      animation: sparkleDrift 18s linear infinite;
+    }
+
+    body::after {
+      filter: blur(0.6px);
+      opacity: 0.14;
+      animation-duration: 28s;
+      animation-direction: reverse;
+    }
+
+    @keyframes sparkleDrift {
+      from { transform: translate3d(0, 0, 0) rotate(0deg); }
+      to { transform: translate3d(-56px, 42px, 0) rotate(2deg); }
+    }
+
+    .stage {
+      display: grid;
+      gap: 32px;
+      place-items: center;
+      position: relative;
+      z-index: 1;
+    }
+
+    .logo-wrap {
+      width: 300px;
+      height: 300px;
+      display: grid;
+      place-items: center;
+      border-radius: 42px;
+      background:
+        radial-gradient(circle at 50% 42%, rgba(255,255,255,0.08), transparent 42%),
+        linear-gradient(145deg, rgba(255,255,255,0.06), rgba(255,255,255,0.01));
+      box-shadow:
+        0 0 72px rgba(56, 189, 248, 0.26),
+        0 0 96px rgba(147, 51, 234, 0.22),
+        inset 0 1px 0 rgba(255,255,255,0.12);
+    }
+
+    svg {
+      width: 86%;
+      height: 86%;
+      overflow: visible;
+    }
+
+    .bar-piece,
+    .glow {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: intro var(--intro-duration) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      animation-delay: var(--delay);
+    }
+
+    .glow {
+      opacity: 0.36;
+      filter: blur(14px);
+    }
+
+    .tile-overlay {
+      opacity: 0.52;
+      mix-blend-mode: overlay;
+    }
+
+    .shine-overlay {
+      opacity: 0.72;
+      mix-blend-mode: screen;
+    }
+
+    .rim {
+      fill: none;
+      stroke: rgba(255, 255, 255, 0.52);
+      stroke-width: 1.25;
+      opacity: 0.9;
+      filter: url(#microGlow);
+    }
+
+    .sparkle {
+      transform-origin: center;
+      animation: twinkle 2.6s ease-in-out infinite;
+      opacity: 0.72;
+    }
+
+    @keyframes twinkle {
+      0%, 100% { transform: scale(0.72) rotate(0deg); opacity: 0.22; }
+      48% { transform: scale(1.15) rotate(12deg); opacity: 0.92; }
+    }
+
+    @keyframes intro {
+      from {
+        height: 2px;
+        y: 119px;
+        opacity: 0.45;
+      }
+
+      to {
+        height: var(--h);
+        y: var(--y);
+        opacity: 1;
+      }
+    }
+
+    .controls {
+      display: grid;
+      gap: 12px;
+      width: min(380px, 90vw);
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      background: var(--panel);
+      backdrop-filter: blur(18px);
+      box-shadow: 0 24px 80px rgba(0,0,0,0.36);
+    }
+
+    label {
+      display: grid;
+      gap: 6px;
+      font-size: 14px;
+      color: #dbeafe;
+    }
+
+    input { width: 100%; }
+
+    input[type="range"] { accent-color: #8b5cf6; }
+
+    .hint {
+      color: #94a3b8;
+      font-size: 13px;
+      text-align: center;
+      margin: 0;
+    }
+
+    .button-row {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    button {
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: linear-gradient(180deg, rgba(30,41,59,0.95), rgba(15,23,42,0.96));
+      color: #e0f2fe;
+      border-radius: 999px;
+      padding: 8px 14px;
+      font: inherit;
+      cursor: pointer;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+    }
+
+    button:hover {
+      background: linear-gradient(180deg, rgba(51,65,85,0.95), rgba(30,41,59,0.96));
+    }
+  </style>
+</head>
+
+<body>
+  <main class="stage">
+    <div class="logo-wrap">
+      <svg viewBox="0 0 240 240" role="img" aria-label="Sprechly discomorphism logo">
+        <defs id="svgDefs">
+          <filter id="microGlow" x="-80%" y="-80%" width="260%" height="260%">
+            <feGaussianBlur stdDeviation="1.2" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+
+          <filter id="starGlow" x="-120%" y="-120%" width="340%" height="340%">
+            <feGaussianBlur stdDeviation="1.5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+
+          <pattern id="discoTiles" width="9" height="9" patternUnits="userSpaceOnUse">
+            <rect width="9" height="9" fill="rgba(255,255,255,0.10)" />
+            <path d="M 0 0 H 9 M 0 0 V 9" stroke="rgba(255,255,255,0.82)" stroke-width="0.65" />
+            <path d="M 9 0 V 9 M 0 9 H 9" stroke="rgba(15,23,42,0.58)" stroke-width="0.6" />
+          </pattern>
+
+          <linearGradient id="shine" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="white" stop-opacity="0.96" />
+            <stop offset="0.18" stop-color="#e0f2fe" stop-opacity="0.45" />
+            <stop offset="0.42" stop-color="white" stop-opacity="0.05" />
+            <stop offset="0.72" stop-color="#f0abfc" stop-opacity="0.38" />
+            <stop offset="1" stop-color="white" stop-opacity="0.08" />
+          </linearGradient>
+        </defs>
+        <g id="ambient"></g>
+        <g id="glows"></g>
+        <g id="bars"></g>
+        <g id="sparkles"></g>
+      </svg>
+    </div>
+
+    <div class="controls">
+      <label>
+        Speech intensity: <span id="intensityLabel">1.2</span>
+        <input id="intensity" type="range" min="0" max="2.4" step="0.01" value="1.2" />
+      </label>
+
+      <label>
+        Speaking speed: <span id="speedLabel">25s</span>
+        <input id="speed" type="range" min="0.8" max="25" step="0.1" value="25" />
+      </label>
+
+      <div class="button-row">
+        <button id="replay">Replay intro</button>
+        <button id="toggleSpeaking">Pause speaking</button>
+      </div>
+
+      <p class="hint">
+        Discomorphism version: mirrored tiles, chrome highlights, glow, and subtle sparkle.
+      </p>
+    </div>
+  </main>
+
+  <script>
+    const BARS = [
+      [-2.008, 1.312, 1.812, 0.609, "#5B7CFF", 0.05, 0.0],
+      [-2.008, -2.188, 1.062, 0.609, "#9C5CF6", 0.07, 1.8],
+
+      [-1.023, 1.297, 3.125, 0.609, "#55A6FF", 0.04, 0.6],
+      [-1.023, -2.391, 1.406, 0.609, "#9B5CF6", 0.06, 2.4],
+
+      [0.000, 2.414, 1.891, 0.625, "#39BDF8", 0.055, 1.1],
+      [0.000, 0.055, 1.484, 0.625, "#6366F1", 0.09, 3.0],
+      [0.000, -2.414, 1.891, 0.625, "#8B5CF6", 0.055, 1.5],
+
+      [1.000, 2.391, 1.344, 0.625, "#48B8F6", 0.065, 2.0],
+      [0.984, -1.219, 3.188, 0.625, "#8B5CF6", 0.04, 0.3],
+
+      [2.000, 2.219, 0.969, 0.625, "#45B5F2", 0.08, 2.7],
+      [1.977, -1.086, 1.891, 0.609, "#9B5CF6", 0.06, 1.2],
+    ];
+
+    const INTRO_ORDER = [5, 4, 6, 2, 8, 7, 3, 1, 10, 0, 9];
+
+    const scale = 42;
+    const cx = 120;
+    const cy = 120;
+
+    const INTRO_WAIT_SECONDS = 1.35;
+
+    const defs = document.getElementById("svgDefs");
+    const ambientGroup = document.getElementById("ambient");
+    const barsGroup = document.getElementById("bars");
+    const glowsGroup = document.getElementById("glows");
+    const sparklesGroup = document.getElementById("sparkles");
+
+    const intensity = document.getElementById("intensity");
+    const intensityLabel = document.getElementById("intensityLabel");
+
+    const speed = document.getElementById("speed");
+    const speedLabel = document.getElementById("speedLabel");
+
+    const replayButton = document.getElementById("replay");
+    const toggleSpeakingButton = document.getElementById("toggleSpeaking");
+
+    let barGroups = [];
+    let glowRects = [];
+    let startTime = null;
+    let speakingEnabled = true;
+    let introFinished = false;
+
+    function delayFor(index) {
+      return INTRO_ORDER.indexOf(index) * 0.055 + "s";
+    }
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function speechLevel(t, amp, phase) {
+      const currentIntensity = Number(intensity.value);
+
+      const level =
+        1
+        + amp * currentIntensity * Math.sin(4.5 * t + phase)
+        + amp * currentIntensity * 0.40 * Math.sin(10.0 * t + phase * 1.7);
+
+      return clamp(level, 0.78, 1.26);
+    }
+
+    function hexToRgb(hex) {
+      const clean = hex.replace("#", "");
+      const value = parseInt(clean, 16);
+      return {
+        r: (value >> 16) & 255,
+        g: (value >> 8) & 255,
+        b: value & 255,
+      };
+    }
+
+    function rgbString(rgb, alpha = 1) {
+      return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
+    }
+
+    function makeGradient(color, index) {
+      const rgb = hexToRgb(color);
+      const gradient = document.createElementNS("http://www.w3.org/2000/svg", "linearGradient");
+      gradient.setAttribute("id", `chromeGradient${index}`);
+      gradient.setAttribute("x1", "0");
+      gradient.setAttribute("y1", "0");
+      gradient.setAttribute("x2", "1");
+      gradient.setAttribute("y2", "1");
+
+      const stops = [
+        ["0", "#ffffff", "0.94"],
+        ["0.09", "#dff7ff", "0.86"],
+        ["0.25", rgbString(rgb, 1), "1"],
+        ["0.47", "#111827", "0.26"],
+        ["0.66", rgbString(rgb, 0.92), "1"],
+        ["0.83", "#ffffff", "0.72"],
+        ["1", rgbString(rgb, 0.78), "1"],
+      ];
+
+      stops.forEach(([offset, stopColor, stopOpacity]) => {
+        const stop = document.createElementNS("http://www.w3.org/2000/svg", "stop");
+        stop.setAttribute("offset", offset);
+        stop.setAttribute("stop-color", stopColor);
+        stop.setAttribute("stop-opacity", stopOpacity);
+        gradient.appendChild(stop);
+      });
+
+      defs.appendChild(gradient);
+      return `url(#chromeGradient${index})`;
+    }
+
+    function applyAnimatedGeometry(el, index, finalHeight, finalY, finalWidth, finalCenterY, amp, phase) {
+      el.style.setProperty("--h", `${finalHeight}px`);
+      el.style.setProperty("--y", `${finalY}px`);
+      el.style.setProperty("--delay", delayFor(index));
+      el.dataset.baseHeight = finalHeight;
+      el.dataset.centerY = finalCenterY;
+      el.dataset.finalY = finalY;
+      el.dataset.amp = amp;
+      el.dataset.phase = phase;
+      el.dataset.finalWidth = finalWidth;
+    }
+
+    function makeRoundedRect(x, y, width, height, rx) {
+      const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      rect.setAttribute("x", x);
+      rect.setAttribute("y", y);
+      rect.setAttribute("width", width);
+      rect.setAttribute("height", height);
+      rect.setAttribute("rx", rx);
+      return rect;
+    }
+
+    function makeGlow(bar, index) {
+      const [mx, my, mh, mw, color, amp, phase] = bar;
+
+      const x = cx + mx * scale;
+      const finalCenterY = cy - my * scale;
+      const finalHeight = mh * scale;
+      const finalWidth = mw * scale;
+      const finalY = finalCenterY - finalHeight / 2;
+
+      const rect = makeRoundedRect(x - finalWidth / 2, cy - 1, finalWidth, 2, finalWidth / 2);
+      rect.setAttribute("fill", color);
+      rect.classList.add("glow");
+      applyAnimatedGeometry(rect, index, finalHeight, finalY, finalWidth, finalCenterY, amp, phase);
+      return rect;
+    }
+
+    function makeBarGroup(bar, index) {
+      const [mx, my, mh, mw, color, amp, phase] = bar;
+
+      const x = cx + mx * scale;
+      const finalCenterY = cy - my * scale;
+      const finalHeight = mh * scale;
+      const finalWidth = mw * scale;
+      const finalY = finalCenterY - finalHeight / 2;
+      const left = x - finalWidth / 2;
+      const rx = finalWidth / 2;
+
+      const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      group.setAttribute("data-index", index);
+
+      const fillUrl = makeGradient(color, index);
+
+      const base = makeRoundedRect(left, cy - 1, finalWidth, 2, rx);
+      base.setAttribute("fill", fillUrl);
+      base.classList.add("bar-piece", "base");
+
+      const tiles = makeRoundedRect(left, cy - 1, finalWidth, 2, rx);
+      tiles.setAttribute("fill", "url(#discoTiles)");
+      tiles.classList.add("bar-piece", "tile-overlay");
+
+      const shine = makeRoundedRect(left + finalWidth * 0.16, cy - 1, finalWidth * 0.34, 2, finalWidth * 0.17);
+      shine.setAttribute("fill", "url(#shine)");
+      shine.classList.add("bar-piece", "shine-overlay");
+
+      const rim = makeRoundedRect(left, cy - 1, finalWidth, 2, rx);
+      rim.classList.add("bar-piece", "rim");
+
+      [base, tiles, shine, rim].forEach((el) => {
+        applyAnimatedGeometry(el, index, finalHeight, finalY, finalWidth, finalCenterY, amp, phase);
+      });
+
+      shine.dataset.xOffset = finalWidth * 0.16;
+      shine.dataset.widthFactor = 0.34;
+      shine.setAttribute("width", finalWidth * 0.34);
+      shine.setAttribute("rx", finalWidth * 0.17);
+
+      group.appendChild(base);
+      group.appendChild(tiles);
+      group.appendChild(shine);
+      group.appendChild(rim);
+
+      return { group, pieces: [base, tiles, shine, rim], base, tiles, shine, rim };
+    }
+
+    function makeSparkle(x, y, size, delay) {
+      const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      g.setAttribute("class", "sparkle");
+      g.setAttribute("transform", `translate(${x} ${y})`);
+      g.style.animationDelay = `${delay}s`;
+      g.setAttribute("filter", "url(#starGlow)");
+
+      const h = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      h.setAttribute("d", `M ${-size} 0 H ${size} M 0 ${-size} V ${size}`);
+      h.setAttribute("stroke", "white");
+      h.setAttribute("stroke-width", "1.15");
+      h.setAttribute("stroke-linecap", "round");
+
+      const d = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      const s = size * 0.58;
+      d.setAttribute("d", `M ${-s} ${-s} L ${s} ${s} M ${s} ${-s} L ${-s} ${s}`);
+      d.setAttribute("stroke", "#bae6fd");
+      d.setAttribute("stroke-width", "0.85");
+      d.setAttribute("stroke-linecap", "round");
+
+      g.appendChild(h);
+      g.appendChild(d);
+      return g;
+    }
+
+    function buildLogo() {
+      barsGroup.innerHTML = "";
+      glowsGroup.innerHTML = "";
+      ambientGroup.innerHTML = "";
+      sparklesGroup.innerHTML = "";
+      [...defs.querySelectorAll('[id^="chromeGradient"]')].forEach((node) => node.remove());
+
+      barGroups = [];
+      glowRects = [];
+
+      const ambientA = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      ambientA.setAttribute("cx", "112");
+      ambientA.setAttribute("cy", "88");
+      ambientA.setAttribute("r", "80");
+      ambientA.setAttribute("fill", "rgba(56, 189, 248, 0.16)");
+      ambientA.setAttribute("filter", "url(#microGlow)");
+      ambientGroup.appendChild(ambientA);
+
+      const ambientB = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      ambientB.setAttribute("cx", "130");
+      ambientB.setAttribute("cy", "158");
+      ambientB.setAttribute("r", "92");
+      ambientB.setAttribute("fill", "rgba(168, 85, 247, 0.16)");
+      ambientB.setAttribute("filter", "url(#microGlow)");
+      ambientGroup.appendChild(ambientB);
+
+      BARS.forEach((bar, index) => {
+        const glow = makeGlow(bar, index);
+        glowsGroup.appendChild(glow);
+        glowRects.push(glow);
+      });
+
+      BARS.forEach((bar, index) => {
+        const barGroup = makeBarGroup(bar, index);
+        barsGroup.appendChild(barGroup.group);
+        barGroups.push(barGroup);
+      });
+
+      [
+        [72, 67, 7, 0.2],
+        [122, 46, 8, 0.8],
+        [164, 73, 6, 1.5],
+        [184, 143, 7, 0.4],
+        [112, 193, 8, 1.1],
+        [71, 166, 6, 1.9],
+      ].forEach(([x, y, size, delay]) => {
+        sparklesGroup.appendChild(makeSparkle(x, y, size, delay));
+      });
+
+      startTime = null;
+      introFinished = false;
+    }
+
+    function finishIntroAndStartSpeaking() {
+      glowRects.forEach((rect) => {
+        rect.style.animation = "none";
+        rect.setAttribute("height", rect.dataset.baseHeight);
+        rect.setAttribute("y", rect.dataset.finalY);
+        rect.style.opacity = "0.36";
+      });
+
+      barGroups.forEach(({ pieces }) => {
+        pieces.forEach((piece) => {
+          piece.style.animation = "none";
+          piece.setAttribute("height", piece.dataset.baseHeight);
+          piece.setAttribute("y", piece.dataset.finalY);
+          piece.style.opacity = "";
+        });
+      });
+
+      introFinished = true;
+    }
+
+    function updateElementGeometry(el, newHeight, newY) {
+      el.setAttribute("height", newHeight);
+      el.setAttribute("y", newY);
+
+      if (el.classList.contains("shine-overlay")) {
+        const width = Number(el.dataset.finalWidth);
+        const x = Number(el.getAttribute("x"));
+        el.setAttribute("x", x);
+        el.setAttribute("width", width * Number(el.dataset.widthFactor));
+      }
+    }
+
+    function updateGlows(rects, t, glowMultiplier = 1) {
+      rects.forEach((rect) => {
+        const baseHeight = Number(rect.dataset.baseHeight);
+        const centerY = Number(rect.dataset.centerY);
+        const amp = Number(rect.dataset.amp) * glowMultiplier;
+        const phase = Number(rect.dataset.phase);
+
+        const level = speechLevel(t, amp, phase);
+        const newHeight = baseHeight * level;
+        const newY = centerY - newHeight / 2;
+
+        updateElementGeometry(rect, newHeight, newY);
+      });
+    }
+
+    function updateBars(groups, t) {
+      groups.forEach(({ pieces }) => {
+        const anchor = pieces[0];
+        const baseHeight = Number(anchor.dataset.baseHeight);
+        const centerY = Number(anchor.dataset.centerY);
+        const amp = Number(anchor.dataset.amp);
+        const phase = Number(anchor.dataset.phase);
+
+        const level = speechLevel(t, amp, phase);
+        const newHeight = baseHeight * level;
+        const newY = centerY - newHeight / 2;
+
+        pieces.forEach((piece) => updateElementGeometry(piece, newHeight, newY));
+      });
+    }
+
+    function resetRectsToFinalState() {
+      glowRects.forEach((rect) => {
+        rect.setAttribute("height", rect.dataset.baseHeight);
+        rect.setAttribute("y", rect.dataset.finalY);
+      });
+
+      barGroups.forEach(({ pieces }) => {
+        pieces.forEach((piece) => {
+          piece.setAttribute("height", piece.dataset.baseHeight);
+          piece.setAttribute("y", piece.dataset.finalY);
+        });
+      });
+    }
+
+    function animate(timestamp) {
+      if (!startTime) startTime = timestamp;
+
+      const elapsed = (timestamp - startTime) / 1000;
+
+      if (elapsed > INTRO_WAIT_SECONDS) {
+        if (!introFinished) finishIntroAndStartSpeaking();
+
+        if (speakingEnabled) {
+          const speedSeconds = Number(speed.value);
+          const t = ((elapsed - INTRO_WAIT_SECONDS) / speedSeconds) * Math.PI * 2;
+
+          updateBars(barGroups, t);
+          updateGlows(glowRects, t, 0.9);
+        } else {
+          resetRectsToFinalState();
+        }
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    intensity.addEventListener("input", () => {
+      intensityLabel.textContent = intensity.value;
+    });
+
+    speed.addEventListener("input", () => {
+      speedLabel.textContent = `${speed.value}s`;
+    });
+
+    replayButton.addEventListener("click", () => {
+      buildLogo();
+    });
+
+    toggleSpeakingButton.addEventListener("click", () => {
+      speakingEnabled = !speakingEnabled;
+      toggleSpeakingButton.textContent = speakingEnabled ? "Pause speaking" : "Resume speaking";
+    });
+
+    buildLogo();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+
+</html>

@@ -54,7 +54,12 @@ h1 {
 }
 
 .app-header {
+  --daily-goal-progress-ratio: 0;
+  --daily-goal-progress-width: 2px;
+  --daily-goal-progress-color: var(--accent);
+  --daily-goal-progress-complete-color: var(--accent-bright);
   display: flex;
+  position: relative;
   align-items: center;
   gap: 8px;
   padding: 8px;
@@ -63,6 +68,37 @@ h1 {
   background: var(--header-bg);
   box-shadow: var(--header-shadow);
   backdrop-filter: blur(10px);
+}
+
+.daily-goal-progress-svg {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  overflow: visible;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.daily-goal-progress-path {
+  fill: none;
+  stroke: var(--daily-goal-progress-color);
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+}
+
+.app-header.has-daily-goal-progress .daily-goal-progress-svg {
+  opacity: 0.95;
+}
+
+.app-header.daily-goal-complete .daily-goal-progress-svg {
+  opacity: 1;
+}
+
+.app-header.daily-goal-complete .daily-goal-progress-path {
+  stroke: var(--daily-goal-progress-complete-color);
 }
 
 .app-brand-heading {

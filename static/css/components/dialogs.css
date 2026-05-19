@@ -102,6 +102,7 @@
 }
 
 .app-info-streak-goal,
+.app-info-daily-goal-progress,
 .app-info-scroll-sensitivity {
   width: 100%;
   display: grid;
@@ -155,6 +156,25 @@
 .app-info-scroll-sensitivity input[type="range"] {
   width: min(100%, 300px);
   accent-color: var(--accent);
+}
+
+.app-info-toggle-row {
+  width: min(100%, 300px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.app-info-toggle-button {
+  min-width: 68px;
+  padding: 8px 14px;
+  border-radius: 999px;
+}
+
+.app-info-toggle-button[aria-pressed="true"] {
+  background: var(--button-primary-bg);
+  color: var(--button-primary-text);
 }
 
 .app-info-dialog-links {

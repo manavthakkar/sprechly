@@ -102,6 +102,9 @@
           </svg>
         </button>
       </div>
+      <svg id="dailyGoalProgressSvg" class="daily-goal-progress-svg" aria-hidden="true" focusable="false">
+        <path id="dailyGoalProgressPath" class="daily-goal-progress-path"></path>
+      </svg>
     </header>
 
     <section id="setupTabPanel" class="tab-panel" role="tabpanel" aria-labelledby="setupTabButton">
@@ -1157,6 +1160,14 @@
             title="Increase daily streak goal">+</button>
         </div>
         <p id="appInfoStreakGoalStatus" class="app-dialog-status" hidden></p>
+      </section>
+
+      <section class="app-info-daily-goal-progress" aria-labelledby="appInfoDailyGoalProgressLabel">
+        <div class="app-info-toggle-row">
+          <span id="appInfoDailyGoalProgressLabel" class="field-label">Header progress</span>
+          <button id="appInfoDailyGoalProgressToggle" class="app-info-toggle-button" type="button"
+            aria-pressed="true">On</button>
+        </div>
       </section>
 
       <section class="app-info-scroll-sensitivity" aria-labelledby="appInfoScrollSensitivityLabel">
