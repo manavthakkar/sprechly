@@ -195,18 +195,22 @@
   background: var(--sentence-bg);
   font-size: clamp(1.35rem, 2.6vw, 2rem);
   line-height: 1.45;
-  overflow-y: auto;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 
 .sentence-card-copy {
   position: relative;
   z-index: 0;
+  max-height: 100%;
+  overflow-y: auto;
 }
 
 .translation-card-copy {
   position: relative;
   z-index: 0;
+  max-height: 100%;
+  overflow-y: auto;
 }
 
 .practice-card-copy-blurred {
@@ -295,6 +299,10 @@
 }
 
 .sentence-card.speech-session .sentence-card-copy {
+  min-height: 100%;
+  height: auto;
+  max-height: none;
+  overflow: visible;
   white-space: pre-wrap;
 }
 
@@ -604,7 +612,7 @@
   color: var(--muted);
   font-size: 1.14rem;
   line-height: 1.5;
-  overflow: auto;
+  overflow: hidden;
 }
 
 .sentence-card.muted,
