@@ -124,7 +124,8 @@ export function createAppState(domRefs = {}) {
     speechStatsStartedWallMs: 0,
     speechStatsUnloggedMs: 0,
     speechStatsUnloggedByDate: {},
-    practiceContextExpanded: false,
+    practiceCardsExpanded: false,
+    practiceContextHidden: false,
     practiceCardVisibility: {
       german: true,
       english: true,

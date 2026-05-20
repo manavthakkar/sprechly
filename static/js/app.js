@@ -243,6 +243,8 @@ const {
   transcriptPanel,
   contextPanelLabel,
   contextHeaderActions,
+  hideAudioContextButton,
+  showAudioContextButton,
   controlPanel,
   practiceSidebarLabel,
   openNotesButton,
@@ -3168,7 +3170,8 @@ function resetLoadedPracticeItem(detail = "") {
   setRecordingStatus("");
   state.practiceSessionType = "saved";
   state.speech.fullscreen = false;
-  state.practiceContextExpanded = false;
+  state.practiceCardsExpanded = false;
+  state.practiceContextHidden = false;
   state.currentItem = null;
   state.practiceSourceItem = null;
   state.currentIndex = 0;
@@ -3204,12 +3207,22 @@ function audioPracticeContextExpandable() {
     && !vocabMeaningActive();
 }
 
+function audioPracticeCardsExpandable() {
+  return !currentSessionIsSpeech()
+    && Boolean(currentLines().length)
+    && !vocabMeaningActive();
+}
+
+function audioPracticeContextHidden() {
+  return audioPracticeContextExpandable() && Boolean(state.practiceContextHidden);
+}
+
 function practiceExpansionMode() {
   if (currentSessionIsSpeech()) {
     return "speech";
   }
-  if (audioPracticeContextExpandable()) {
-    return "context";
+  if (audioPracticeCardsExpandable()) {
+    return "audio-cards";
   }
   return "";
 }
@@ -3223,8 +3236,8 @@ function practiceExpansionActive() {
   if (mode === "speech") {
     return Boolean(state.speech.fullscreen);
   }
-  if (mode === "context") {
-    return Boolean(state.practiceContextExpanded);
+  if (mode === "audio-cards") {
+    return Boolean(state.practiceCardsExpanded);
   }
   return false;
 }
@@ -3232,7 +3245,7 @@ function practiceExpansionActive() {
 function syncSpeechFullscreenUi() {
   const mode = practiceExpansionMode();
   const speechSession = mode === "speech";
-  const contextSession = mode === "context";
+  const audioCardsSession = mode === "audio-cards";
   const available = Boolean(mode);
 
   if (!currentSessionIsSpeech() && state.speech.fullscreen) {
@@ -3249,7 +3262,7 @@ function syncSpeechFullscreenUi() {
       const zoom = appShellZoomFactor();
       speechFullscreenButton.style.top = `${Math.max(0, ((cardRect.top - columnRect.top) / zoom) + 2)}px`;
       speechFullscreenButton.style.right = `${Math.max(0, ((columnRect.right - cardRect.right) / zoom) + 2)}px`;
-    } else if (contextSession && sentenceCard instanceof HTMLElement) {
+    } else if (audioCardsSession && sentenceCard instanceof HTMLElement) {
       if (speechFullscreenButton.parentElement !== sentenceCard) {
         sentenceCard.append(speechFullscreenButton);
       }
@@ -3266,7 +3279,7 @@ function syncSpeechFullscreenUi() {
   if (speechFullscreenButton instanceof HTMLButtonElement) {
     const label = speechSession
       ? (active ? "Collapse speech text" : "Expand speech text")
-      : (active ? "Collapse context" : "Expand context");
+      : (active ? "Collapse practice cards" : "Expand practice cards");
     speechFullscreenButton.hidden = !available;
     speechFullscreenButton.disabled = !available;
     speechFullscreenButton.dataset.mode = active ? "collapse" : "expand";
@@ -3276,25 +3289,25 @@ function syncSpeechFullscreenUi() {
   }
   if (practiceLayout instanceof HTMLElement) {
     practiceLayout.classList.toggle("speech-fullscreen", speechSession && active);
-    practiceLayout.classList.toggle("audio-context-expanded", contextSession && active);
+    practiceLayout.classList.toggle("audio-cards-expanded", audioCardsSession && active);
   }
   if (practiceReadingColumn instanceof HTMLElement) {
     practiceReadingColumn.classList.toggle("speech-fullscreen", speechSession && active);
-    practiceReadingColumn.classList.toggle("audio-context-expanded", contextSession && active);
+    practiceReadingColumn.classList.toggle("audio-cards-expanded", audioCardsSession && active);
   }
   if (sentenceCard instanceof HTMLElement) {
     sentenceCard.classList.toggle("speech-fullscreen", speechSession && active);
-    sentenceCard.classList.toggle("audio-context-expanded", contextSession && active);
-    sentenceCard.classList.toggle("has-expansion-button", contextSession);
+    sentenceCard.classList.toggle("audio-cards-expanded", audioCardsSession && active);
+    sentenceCard.classList.toggle("has-expansion-button", audioCardsSession);
   }
   if (transcriptPanel instanceof HTMLElement) {
-    transcriptPanel.classList.toggle("audio-context-expanded", contextSession && active);
+    transcriptPanel.classList.toggle("audio-cards-expanded", audioCardsSession && active);
   }
   if (translationCard instanceof HTMLElement) {
-    translationCard.classList.toggle("audio-context-expanded", contextSession && active);
+    translationCard.classList.toggle("audio-cards-expanded", audioCardsSession && active);
   }
   if (turnProgress instanceof HTMLElement) {
-    turnProgress.classList.toggle("audio-context-expanded", contextSession && active);
+    turnProgress.classList.toggle("audio-cards-expanded", audioCardsSession && active);
   }
 }
 
@@ -3308,19 +3321,31 @@ function setPracticeExpansion(enabled) {
   const mode = practiceExpansionMode();
   if (mode === "speech") {
     state.speech.fullscreen = Boolean(enabled);
-  } else if (mode === "context") {
-    state.practiceContextExpanded = Boolean(enabled);
+  } else if (mode === "audio-cards") {
+    state.practiceCardsExpanded = Boolean(enabled);
   }
   syncSpeechFullscreenUi();
   schedulePracticeLayoutUpdate();
 }
 
+function setAudioPracticeContextHidden(hidden) {
+  if (!audioPracticeContextExpandable() && hidden) {
+    return;
+  }
+
+  state.practiceContextHidden = Boolean(hidden);
+  renderPracticeReadingLayout();
+  schedulePracticeLayoutUpdate();
+}
+
 function renderPracticeReadingLayout() {
   const speechSession = currentSessionIsSpeech();
-  const showTranscriptPanel = !speechSession;
+  const contextHidden = audioPracticeContextHidden();
+  const showTranscriptPanel = !speechSession && (!contextHidden || vocabMeaningActive());
 
   if (practiceReadingColumn instanceof HTMLElement) {
     practiceReadingColumn.classList.toggle("speech-mode", speechSession);
+    practiceReadingColumn.classList.toggle("audio-context-hidden", contextHidden);
   }
   sentenceCard.classList.toggle("speech-session", speechSession);
   if (translationCard instanceof HTMLElement) {
@@ -3331,6 +3356,15 @@ function renderPracticeReadingLayout() {
   }
   if (transcriptPanel instanceof HTMLElement) {
     transcriptPanel.hidden = !showTranscriptPanel;
+  }
+  if (hideAudioContextButton instanceof HTMLButtonElement) {
+    const showHideButton = audioPracticeContextExpandable() && !contextHidden;
+    hideAudioContextButton.hidden = !showHideButton;
+    hideAudioContextButton.disabled = !showHideButton;
+  }
+  if (showAudioContextButton instanceof HTMLButtonElement) {
+    showAudioContextButton.hidden = !contextHidden;
+    showAudioContextButton.disabled = !contextHidden;
   }
   syncSpeechFullscreenUi();
   syncSpeechScrollPadding();
@@ -6478,7 +6512,8 @@ function loadItemIntoPractice(item, { sessionType = "saved", preserveRecordingSt
   resetGrammarDictionaryState({ invalidatePending: true });
   state.practiceSessionType = speechSession ? "speech" : "saved";
   state.speech.fullscreen = false;
-  state.practiceContextExpanded = false;
+  state.practiceCardsExpanded = false;
+  state.practiceContextHidden = false;
   if (previousSessionWasSpeech && !preserveRecordingState) {
     state.speech.recordingMode = "off";
     releaseMicStream();
@@ -7190,6 +7225,11 @@ if (speechFullscreenButton instanceof HTMLButtonElement) {
     setPracticeExpansion(!practiceExpansionActive());
   });
 }
+if (showAudioContextButton instanceof HTMLButtonElement) {
+  showAudioContextButton.addEventListener("click", () => {
+    setAudioPracticeContextHidden(false);
+  });
+}
 
 sentenceCard.addEventListener("click", async (event) => {
   if (handlePracticeCardVisibilityToggleClick(event, sentenceCard)) {
@@ -7250,6 +7290,13 @@ translationCard.addEventListener("click", (event) => {
 transcriptPanel.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof Element)) {
+    return;
+  }
+
+  const hideAudioContext = target.closest("[data-action='hide-audio-context']");
+  if (hideAudioContext instanceof HTMLButtonElement) {
+    event.preventDefault();
+    setAudioPracticeContextHidden(true);
     return;
   }
 

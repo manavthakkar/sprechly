@@ -174,6 +174,8 @@ export function queryDomRefs(root = document) {
     transcriptPanel: queryOne(root, ".transcript-panel"),
     contextPanelLabel: queryOne(root, "#contextPanelLabel"),
     contextHeaderActions: queryOne(root, "#contextHeaderActions"),
+    hideAudioContextButton: queryOne(root, "#hideAudioContextButton"),
+    showAudioContextButton: queryOne(root, "#showAudioContextButton"),
     controlPanel: queryOne(root, ".control-panel"),
     practiceSidebarLabel: queryOne(root, "#practiceSidebarLabel"),
     openNotesButton: queryOne(root, "#openNotesButton"),

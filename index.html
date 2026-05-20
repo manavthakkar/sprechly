@@ -582,10 +582,22 @@
                 <p id="contextPanelLabel" class="field-label">Context</p>
                 <div id="contextHeaderActions" class="context-header-actions" hidden></div>
               </div>
+              <button id="hideAudioContextButton" class="audio-context-hide-button" type="button"
+                data-action="hide-audio-context" aria-label="Hide context" title="Hide context" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6.5 8.5 12 15.5l5.5-7" fill="currentColor"></path>
+                </svg>
+              </button>
               <div id="transcriptList" class="transcript-list">
                 <p class="transcript-empty">Text script will appear here</p>
               </div>
             </div>
+            <button id="showAudioContextButton" class="audio-context-show-button" type="button"
+              aria-label="Show context" title="Show context" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6.5 15.5 12 8.5l5.5 7" fill="currentColor"></path>
+              </svg>
+            </button>
           </div>
 
           <div class="practice-controls-column">
