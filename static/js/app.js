@@ -777,6 +777,22 @@ function liveSpeechStatsSeconds() {
   return liveMs / 1000;
 }
 
+function audioPracticeRepeatWindowActive() {
+  return !currentSessionIsSpeech()
+    && Boolean(state.repeatWindowResolve)
+    && Boolean(state.repeatWindowStartedAt);
+}
+
+function liveAudioPracticeRepeatSeconds() {
+  if (!audioPracticeRepeatWindowActive()) {
+    return 0;
+  }
+
+  const allottedSeconds = Math.max(0, Number(state.repeatWindowSeconds) || 0);
+  const elapsedSeconds = Math.max(0, (Date.now() - state.repeatWindowStartedAt) / 1000);
+  return allottedSeconds > 0 ? Math.min(allottedSeconds, elapsedSeconds) : elapsedSeconds;
+}
+
 function addDailyGoalPendingSpeakingSeconds(seconds) {
   const speakingSeconds = Math.max(0, Number(seconds) || 0);
   if (!speakingSeconds) {
@@ -811,7 +827,8 @@ function renderDailyGoalHeaderProgress() {
 
   const todaySeconds = todaySpeakingSecondsFromSummary()
     + dailyGoalPendingSpeakingSeconds
-    + liveSpeechStatsSeconds();
+    + liveSpeechStatsSeconds()
+    + liveAudioPracticeRepeatSeconds();
   const thresholdSeconds = dailyGoalThresholdSecondsFromSummary();
   const progressRatio = Math.min(1, todaySeconds / thresholdSeconds);
   const progressText = `Today's goal: ${formatDailyGoalDuration(todaySeconds)} of ${formatDailyGoalDuration(thresholdSeconds)}`;
@@ -834,7 +851,13 @@ function scheduleDailyGoalHeaderProgressFrame() {
   dailyGoalHeaderProgressFrame = window.requestAnimationFrame(() => {
     dailyGoalHeaderProgressFrame = null;
     renderDailyGoalHeaderProgress();
-    if (state.dailyGoalProgressEnabled && currentSessionIsSpeech() && state.speech.playing && state.speechStatsStartedAt) {
+    if (
+      state.dailyGoalProgressEnabled
+      && (
+        (currentSessionIsSpeech() && state.speech.playing && state.speechStatsStartedAt)
+        || audioPracticeRepeatWindowActive()
+      )
+    ) {
       scheduleDailyGoalHeaderProgressFrame();
     }
   });
@@ -2596,7 +2619,10 @@ function flushSpeechStatsTime({ reset = false } = {}) {
       if (dateKey === todayKey) {
         addDailyGoalPendingSpeakingSeconds(speakingSeconds);
       }
-      void logSpeakingWindow(speakingSeconds, { date: dateKey });
+      void logSpeakingWindow(speakingSeconds, {
+        date: dateKey,
+        pendingAlreadyAdded: dateKey === todayKey,
+      });
     }
     if (state.speechStatsUnloggedByDate[dateKey] <= 0) {
       delete state.speechStatsUnloggedByDate[dateKey];
@@ -3716,13 +3742,20 @@ function resetStatsSessionTracking() {
   state.libraryPracticeTracking = false;
 }
 
-async function logSpeakingWindow(seconds, { date = statsDashboardController.statsDateKey() } = {}) {
+async function logSpeakingWindow(
+  seconds,
+  {
+    date = statsDashboardController.statsDateKey(),
+    pendingAlreadyAdded = false,
+  } = {},
+) {
   const speakingSeconds = Math.max(0, Math.round(Number(seconds) || 0));
   if (!speakingSeconds) {
     return;
   }
   const statsDate = String(date || "").trim() || statsDashboardController.statsDateKey();
   const isToday = statsDate === statsDashboardController.statsDateKey();
+  const managePendingSpeaking = isToday && !pendingAlreadyAdded;
 
   const librarySlug = String(state.currentItem?.slug || "").trim();
   const countLibrarySession = Boolean(librarySlug && !state.libraryPracticeTracked);
@@ -3733,6 +3766,9 @@ async function logSpeakingWindow(seconds, { date = statsDashboardController.stat
   const sessionIncrement = state.statsSessionCounted ? 0 : 1;
   if (sessionIncrement) {
     state.statsSessionCounted = true;
+  }
+  if (managePendingSpeaking) {
+    addDailyGoalPendingSpeakingSeconds(speakingSeconds);
   }
 
   try {
@@ -4262,21 +4298,33 @@ function clearTurnProgress() {
 function startTurnProgress(seconds, loopId) {
   clearTurnProgress();
 
+  const durationMs = Math.max(0, Number(seconds) || 0) * 1000;
+  const startedAt = window.performance?.now?.() || Date.now();
+
   turnProgress.classList.add("active");
   turnProgressFill.style.transition = "none";
   turnProgressFill.style.transform = "scaleX(1)";
-  void turnProgressFill.offsetWidth;
+  scheduleDailyGoalHeaderProgressFrame();
 
-  state.turnProgressFrame = window.requestAnimationFrame(() => {
-    state.turnProgressFrame = null;
+  const step = (timestamp) => {
     if (loopId !== state.activeLoopId) {
       clearTurnProgress();
       return;
     }
 
-    turnProgressFill.style.transition = `transform ${seconds}s linear`;
-    turnProgressFill.style.transform = "scaleX(0)";
-  });
+    const elapsedMs = Math.max(0, timestamp - startedAt);
+    const progress = durationMs > 0 ? Math.min(1, elapsedMs / durationMs) : 1;
+    turnProgressFill.style.transform = `scaleX(${Math.max(0, 1 - progress)})`;
+
+    if (progress < 1) {
+      state.turnProgressFrame = window.requestAnimationFrame(step);
+      return;
+    }
+
+    state.turnProgressFrame = null;
+  };
+
+  state.turnProgressFrame = window.requestAnimationFrame(step);
 }
 
 function grammarHintMap(hints) {
