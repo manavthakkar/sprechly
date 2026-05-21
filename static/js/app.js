@@ -3274,10 +3274,6 @@ function syncSpeechFullscreenUi() {
   const audioCardsSession = mode === "audio-cards";
   const available = Boolean(mode);
 
-  if (!currentSessionIsSpeech() && state.speech.fullscreen) {
-    state.speech.fullscreen = false;
-  }
-
   if (speechFullscreenButton instanceof HTMLButtonElement) {
     if (speechSession && practiceReadingColumn instanceof HTMLElement && sentenceCard instanceof HTMLElement) {
       if (speechFullscreenButton.parentElement !== practiceReadingColumn) {
@@ -6545,7 +6541,10 @@ function abortCompletedSessionRevision(message) {
   setPhase("Playback failed", message);
 }
 
-function loadItemIntoPractice(item, { sessionType = "saved", preserveRecordingState = false } = {}) {
+function loadItemIntoPractice(
+  item,
+  { sessionType = "saved", preserveRecordingState = false, preserveExpansionState = false } = {},
+) {
   const previousSessionWasSpeech = currentSessionIsSpeech();
   const speechSession = sessionType === "speech";
   const sourceItem = normalizeSavedPreviewItem(item);
@@ -6559,9 +6558,11 @@ function loadItemIntoPractice(item, { sessionType = "saved", preserveRecordingSt
   setRecordingStatus("");
   resetGrammarDictionaryState({ invalidatePending: true });
   state.practiceSessionType = speechSession ? "speech" : "saved";
-  state.speech.fullscreen = false;
-  state.practiceCardsExpanded = false;
-  state.practiceContextHidden = false;
+  if (!preserveExpansionState) {
+    state.speech.fullscreen = false;
+    state.practiceCardsExpanded = false;
+    state.practiceContextHidden = false;
+  }
   if (previousSessionWasSpeech && !preserveRecordingState) {
     state.speech.recordingMode = "off";
     releaseMicStream();
@@ -6637,10 +6638,18 @@ async function switchCurrentPracticeMode() {
     if (!practiceItemHasAudio(sourceItem)) {
       return;
     }
-    loadItemIntoPractice(sourceItem, { sessionType: "saved", preserveRecordingState: true });
+    loadItemIntoPractice(sourceItem, {
+      sessionType: "saved",
+      preserveRecordingState: true,
+      preserveExpansionState: true,
+    });
     await setRecordingEnabled(speechRecordingModeBeforeSwitch !== "off");
   } else {
-    loadItemIntoPractice(sourceItem, { sessionType: "speech", preserveRecordingState: true });
+    loadItemIntoPractice(sourceItem, {
+      sessionType: "speech",
+      preserveRecordingState: true,
+      preserveExpansionState: true,
+    });
     state.recordingEnabled = false;
     if (audioRecordingWasEnabled && speechRecordingModeValue() === "audio") {
       state.speech.recordingMode = "off";
