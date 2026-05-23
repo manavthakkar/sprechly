@@ -266,6 +266,80 @@ export function createSpeechMeaningHelpers({
     return meanings;
   }
 
+  function speechMeaningSurfaceAppearsInText(meaning, text) {
+    const surface = normalizeSpeechMeaningSurface(meaning?.surface_word || meaning?.word);
+    if (!surface) {
+      return false;
+    }
+
+    const tokenized = tokenizePracticeGerman(text);
+    return tokenized.segments.some((segment) => (
+      segment.kind === "word"
+      && normalizeSpeechMeaningSurface(segment.text) === surface
+    ));
+  }
+
+  function speechMeaningAppliesToLine(meaning, line) {
+    const context = normalizedSpeechMeaningContext(meaning?.context);
+    const lineText = normalizedSpeechMeaningContext(line?.german);
+    if (!context || !lineText) {
+      return false;
+    }
+
+    if (lineText === context || lineText.includes(context)) {
+      return true;
+    }
+
+    return context.includes(lineText) && speechMeaningSurfaceAppearsInText(meaning, lineText);
+  }
+
+  function distributeSpeechMeaningsToMatchingLines(lines) {
+    if (!Array.isArray(lines) || lines.length < 2) {
+      return Array.isArray(lines) ? lines : [];
+    }
+
+    const allMeanings = [];
+    const seen = new Set();
+    for (const line of lines) {
+      for (const meaning of normalizePracticeLineSpeechMeanings(line?.speech_meanings)) {
+        const key = String(meaning.key || "").trim().toLocaleLowerCase();
+        if (!key || seen.has(key)) {
+          continue;
+        }
+        seen.add(key);
+        allMeanings.push(meaning);
+      }
+    }
+
+    if (!allMeanings.length) {
+      return lines;
+    }
+
+    let changed = false;
+    const normalizedLines = lines.map((line) => {
+      const ownMeanings = normalizePracticeLineSpeechMeanings(line?.speech_meanings);
+      const ownKeys = new Set(ownMeanings.map((meaning) => String(meaning.key || "").trim().toLocaleLowerCase()));
+      const inheritedMeanings = allMeanings.filter((meaning) => (
+        !ownKeys.has(String(meaning.key || "").trim().toLocaleLowerCase())
+        && speechMeaningAppliesToLine(meaning, line)
+      ));
+      if (!inheritedMeanings.length) {
+        return line;
+      }
+
+      changed = true;
+      return {
+        ...line,
+        speech_meanings: normalizePracticeLineSpeechMeanings([
+          ...ownMeanings,
+          ...inheritedMeanings,
+        ]),
+      };
+    });
+
+    return changed ? normalizedLines : lines;
+  }
+
   function createSpeechMeaningRenderLookup(line, german, tokenized) {
     const wordMetaByIndex = new Map();
     const occurrenceCounts = new Map();
@@ -394,6 +468,7 @@ export function createSpeechMeaningHelpers({
   return {
     buildSpeechMeaningPrompt,
     createSpeechMeaningRenderLookup,
+    distributeSpeechMeaningsToMatchingLines,
     lemmaFromMeaningMarkdown,
     normalizePracticeLineSpeechMeanings,
     normalizeSpeechMeaningOccurrenceIndex,

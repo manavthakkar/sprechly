@@ -1166,6 +1166,45 @@ def speech_meanings_safe_for_replacement(item, script):
     return meanings
 
 
+def speech_meaning_matches_replacement_line(meaning, line):
+    context = clean_text(meaning.get("context"))
+    line_text = clean_text(line.get("german"))
+    if not context or not line_text:
+        return False
+    if context == line_text or context in line_text:
+        return True
+
+    surface = clean_text(meaning.get("surface_word") or meaning.get("word")).casefold()
+    return bool(
+        surface
+        and line_text in context
+        and any(token.casefold() == surface for token in library_service.LIBRARY_WORD_RE.findall(line_text))
+    )
+
+
+def attach_speech_meanings_to_replacement_lines(existing, lines, script):
+    speech_meanings = speech_meanings_safe_for_replacement(existing, script)
+    if not speech_meanings or not lines:
+        return
+
+    for meaning in speech_meanings:
+        target_line = next(
+            (line for line in lines if speech_meaning_matches_replacement_line(meaning, line)),
+            lines[0] if len(lines) == 1 else None,
+        )
+        if target_line is None:
+            continue
+
+        existing_meanings = normalize_line_speech_meanings(target_line.get("speech_meanings"))
+        existing_keys = {
+            clean_text(existing_meaning.get("key")).casefold()
+            for existing_meaning in existing_meanings
+        }
+        meaning_key = clean_text(meaning.get("key")).casefold()
+        if meaning_key and meaning_key not in existing_keys:
+            target_line["speech_meanings"] = existing_meanings + [meaning]
+
+
 def save_replacement_practice_item(
     existing,
     title,
@@ -1281,9 +1320,7 @@ def create_item_from_text(
                 if resolved_input["conversation_enabled"]
                 else resolved_input["content"]
             )
-            speech_meanings = speech_meanings_safe_for_replacement(replacement_target, replacement_script)
-            if speech_meanings and lines:
-                lines[0]["speech_meanings"] = speech_meanings
+            attach_speech_meanings_to_replacement_lines(replacement_target, lines, replacement_script)
             return save_replacement_practice_item(
                 replacement_target,
                 resolved_title,

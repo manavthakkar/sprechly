@@ -57,6 +57,51 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
         self.assertLess(prompt.index("## Word details"), prompt.index("## Synonyms"))
         self.assertLess(prompt.index("## Synonyms"), prompt.index("## Useful notes"))
 
+    def test_distributes_legacy_saved_meanings_to_matching_audio_lines(self):
+        result = self.run_node_script(
+            """
+                const { createSpeechMeaningHelpers } = await import("./static/js/speech/meanings.js");
+                const helpers = createSpeechMeaningHelpers();
+                const lines = helpers.distributeSpeechMeaningsToMatchingLines([
+                  {
+                    id: 1,
+                    german: "Hallo Welt.",
+                    speech_meanings: [
+                      {
+                        key: "zweite",
+                        token_index: "2",
+                        occurrence_index: "0",
+                        word: "Zweite",
+                        surface_word: "Zweite",
+                        context: "Zweite Zeile.",
+                        meaning_markdown: "second",
+                      },
+                    ],
+                  },
+                  {
+                    id: 2,
+                    german: "Zweite Zeile.",
+                  },
+                ]);
+                const tokenized = {
+                  segments: [
+                    { kind: "word", text: "Zweite", start: 0, end: 6, wordIndex: 0 },
+                  ],
+                };
+                const lookup = helpers.createSpeechMeaningRenderLookup(lines[1], lines[1].german, tokenized);
+
+                console.log(JSON.stringify({
+                  firstLineKeys: (lines[0].speech_meanings || []).map((item) => item.key),
+                  secondLineKeys: (lines[1].speech_meanings || []).map((item) => item.key),
+                  secondLineHasMeaning: lookup.hasMeaningForSegment(tokenized.segments[0]),
+                }));
+            """
+        )
+
+        self.assertEqual(result["firstLineKeys"], ["zweite"])
+        self.assertEqual(result["secondLineKeys"], ["zweite"])
+        self.assertTrue(result["secondLineHasMeaning"])
+
 
 if __name__ == "__main__":
     unittest.main()

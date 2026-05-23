@@ -215,6 +215,16 @@ class TextCreationTests(unittest.TestCase):
                                         "context": "Hallo Welt.",
                                         "lemma": "Welt",
                                         "meaning_markdown": "world",
+                                    },
+                                    {
+                                        "key": "zweite",
+                                        "token_index": "2",
+                                        "occurrence_index": "0",
+                                        "word": "Zweite",
+                                        "surface_word": "Zweite",
+                                        "context": "Zweite Zeile.",
+                                        "lemma": "zweite",
+                                        "meaning_markdown": "second",
                                     }
                                 ],
                             }
@@ -242,6 +252,7 @@ class TextCreationTests(unittest.TestCase):
                 self.assertEqual([line["german"] for line in updated["lines"]], ["Hallo Welt.", "Zweite Zeile."])
                 self.assertNotIn("note_markdown", updated["lines"][0])
                 self.assertEqual(updated["lines"][0]["speech_meanings"][0]["key"], "welt")
+                self.assertEqual(updated["lines"][1]["speech_meanings"][0]["key"], "zweite")
                 self.assertTrue((library_dir / "rede" / "audio" / "001.mp3").exists())
 
     def test_create_item_from_text_rejects_replacing_audio_backed_item(self):

@@ -3200,7 +3200,7 @@ function normalizePracticeLines(lines, defaultVoice = "") {
       normalized.push(line);
     }
   }
-  return normalized;
+  return speechMeaningHelpers.distributeSpeechMeaningsToMatchingLines(normalized);
 }
 
 function availableVoiceOptions(source = secondaryVoiceSelect) {
