@@ -648,6 +648,29 @@
                   </svg>
                 </button>
 
+                <span id="audioMuteDivider" class="transport-divider audio-mute-divider" aria-hidden="true"
+                  hidden></span>
+
+                <button id="audioMuteButton" class="transport-button" type="button" data-muted="false"
+                  aria-label="Mute audio" aria-pressed="false" title="Mute audio" hidden disabled>
+                  <svg class="transport-icon audio-mute-icon audio-mute-icon-on" viewBox="0 0 24 24"
+                    aria-hidden="true">
+                    <path d="M4.5 9.5h3.2l5.1-4.1c0.7-0.55 1.7-0.05 1.7 0.83v11.54c0 0.88-1 1.38-1.7 0.83l-5.1-4.1H4.5a1.2 1.2 0 0 1-1.2-1.2v-2.6a1.2 1.2 0 0 1 1.2-1.2z"
+                      fill="currentColor"></path>
+                    <path d="M17 9a4.4 4.4 0 0 1 0 6" fill="none" stroke="currentColor"
+                      stroke-linecap="round" stroke-width="1.9"></path>
+                    <path d="M19.3 6.8a7.8 7.8 0 0 1 0 10.4" fill="none" stroke="currentColor"
+                      stroke-linecap="round" stroke-width="1.9"></path>
+                  </svg>
+                  <svg class="transport-icon audio-mute-icon audio-mute-icon-off" viewBox="0 0 24 24"
+                    aria-hidden="true">
+                    <path d="M4.5 9.5h3.2l5.1-4.1c0.7-0.55 1.7-0.05 1.7 0.83v11.54c0 0.88-1 1.38-1.7 0.83l-5.1-4.1H4.5a1.2 1.2 0 0 1-1.2-1.2v-2.6a1.2 1.2 0 0 1 1.2-1.2z"
+                      fill="currentColor"></path>
+                    <path d="M5 5l14 14" fill="none" stroke="currentColor" stroke-linecap="round"
+                      stroke-width="2"></path>
+                  </svg>
+                </button>
+
                 <button id="endSessionButton" class="transport-button transport-button-end" type="button"
                   aria-label="End session" title="End session" disabled>
                   <svg viewBox="0 0 24 24" aria-hidden="true">

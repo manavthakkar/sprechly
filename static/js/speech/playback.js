@@ -1701,6 +1701,7 @@ export function createSpeechPlaybackController({
     setSpeechPunctuationPausesEnabled,
     setSpeechSpeed,
     setSpeechPracticePhase,
+    speechSourceAudioAvailable,
     speechAutoscrollEnabled,
     speechHighlightIntervalMs: speechHighlightIntervalMsForCurrent,
     speechPlaybackComplete: speechPlaybackCompleteForCurrent,

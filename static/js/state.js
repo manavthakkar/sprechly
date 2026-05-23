@@ -140,6 +140,7 @@ export function createAppState(domRefs = {}) {
     statusRecording: "",
     serverStatus: null,
     audio: new Audio(),
+    audioMuted: false,
     previewAudio: new Audio(),
     previewAudioCleanup: null,
     previewAudioObjectUrl: "",

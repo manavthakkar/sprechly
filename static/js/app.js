@@ -213,6 +213,8 @@ const {
   restartButton,
   playPauseButton,
   nextButton,
+  audioMuteDivider,
+  audioMuteButton,
   endSessionButton,
   copySentenceButton,
   copySentencePromptButton,
@@ -2704,6 +2706,10 @@ function resetSpeechPlaybackState({ resetSpeed = false } = {}) {
 
 function speechWordCount(line = currentLine()) {
   return speechPlaybackController.speechWordCount(line);
+}
+
+function speechSourceAudioAvailable() {
+  return speechPlaybackController.speechSourceAudioAvailable();
 }
 
 function speechWordProgressValue(totalWords = speechWordCount()) {
@@ -5540,6 +5546,39 @@ function currentSessionRecordingSegmentIndex() {
   return sessionRecordingSegmentIndexAtTime(sessionRecordingPlaybackCurrentTime());
 }
 
+function applyAudioMuteState() {
+  const muted = Boolean(state.audioMuted);
+  state.audio.muted = muted;
+  if (sessionRecordingVideo instanceof HTMLVideoElement) {
+    sessionRecordingVideo.muted = muted;
+  }
+}
+
+function syncAudioMuteButtonState() {
+  if (!(audioMuteButton instanceof HTMLButtonElement)) {
+    return;
+  }
+
+  const available = !currentSessionIsSpeech() && Boolean(currentLines().length);
+  const muted = Boolean(state.audioMuted);
+  const label = muted ? "Unmute audio" : "Mute audio";
+  if (audioMuteDivider instanceof HTMLElement) {
+    audioMuteDivider.hidden = !available;
+  }
+  audioMuteButton.hidden = !available;
+  audioMuteButton.disabled = !available;
+  audioMuteButton.dataset.muted = muted ? "true" : "false";
+  audioMuteButton.setAttribute("aria-label", label);
+  audioMuteButton.setAttribute("aria-pressed", muted ? "true" : "false");
+  audioMuteButton.title = label;
+}
+
+function setAudioMuted(muted) {
+  state.audioMuted = Boolean(muted);
+  applyAudioMuteState();
+  syncAudioMuteButtonState();
+}
+
 function updateTransportMetadata() {
   const recordingMode = state.sessionRecordingMode;
   const playMode = recordingMode
@@ -5565,6 +5604,7 @@ function updateTransportMetadata() {
   restartButton.title = "Restart session";
   endSessionButton.setAttribute("aria-label", endLabel);
   endSessionButton.title = endLabel;
+  syncAudioMuteButtonState();
   renderSentenceCompareControl();
   updateSessionRecordingButtonState();
 }
@@ -5731,6 +5771,7 @@ function updateTransportControls() {
   const ended = sessionUsesCompletedLayout();
 
   updateSliderInteractivity();
+  syncAudioMuteButtonState();
 
   if (currentSessionIsSpeech()) {
     previousButton.disabled = true;
@@ -6650,6 +6691,10 @@ function loadItemIntoPractice(
   state.currentItem = practiceItem;
   state.practiceSourceItem = sourceItem;
   state.currentIndex = nextIndex;
+  if (speechSession) {
+    setAudioMuted(false);
+  }
+  state.speech.audioEnabled = speechSession && speechSourceAudioAvailable();
   state.paused = false;
   state.practiceSidebarMode = "control";
   clearAllNotesDrafts();
@@ -7317,6 +7362,12 @@ restartButton.addEventListener("click", async () => {
 playPauseButton.addEventListener("click", handlePlayPauseAction);
 
 nextButton.addEventListener("click", handleNextAction);
+
+if (audioMuteButton instanceof HTMLButtonElement) {
+  audioMuteButton.addEventListener("click", () => {
+    setAudioMuted(!state.audioMuted);
+  });
+}
 
 endSessionButton.addEventListener("click", async () => {
   await endCurrentSession();

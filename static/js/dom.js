@@ -144,6 +144,8 @@ export function queryDomRefs(root = document) {
     restartButton: queryOne(root, "#restartButton"),
     playPauseButton: queryOne(root, "#playPauseButton"),
     nextButton: queryOne(root, "#nextButton"),
+    audioMuteDivider: queryOne(root, "#audioMuteDivider"),
+    audioMuteButton: queryOne(root, "#audioMuteButton"),
     endSessionButton: queryOne(root, "#endSessionButton"),
     copySentenceButton: queryOne(root, "#copySentenceButton"),
     copySentencePromptButton: queryOne(root, "#copySentencePromptButton"),

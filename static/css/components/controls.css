@@ -267,6 +267,42 @@
   box-shadow: var(--transport-primary-shadow);
 }
 
+.control-panel:not(.notes-mode) #transportBar {
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 6px 8px;
+}
+
+.control-panel:not(.notes-mode) #transportBar .transport-button {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+}
+
+.control-panel:not(.notes-mode) #transportBar .transport-button-primary {
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  min-height: 46px;
+}
+
+.control-panel:not(.notes-mode) #transportBar .transport-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.control-panel:not(.notes-mode) #transportBar .audio-mute-divider {
+  width: 1px;
+  height: 26px;
+  margin: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--transport-bar-border) 82%, var(--text) 18%);
+  opacity: 0.9;
+}
+
 .transport-button-end {
   color: var(--transport-end-text);
   background: var(--transport-end-bg);
@@ -316,6 +352,11 @@
 
 #playPauseButton[data-mode="play"] .transport-icon-pause,
 #playPauseButton[data-mode="pause"] .transport-icon-play {
+  display: none;
+}
+
+#audioMuteButton[data-muted="false"] .audio-mute-icon-off,
+#audioMuteButton[data-muted="true"] .audio-mute-icon-on {
   display: none;
 }
 
