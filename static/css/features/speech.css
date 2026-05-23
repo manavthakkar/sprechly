@@ -16,6 +16,10 @@
   gap: 6px;
 }
 
+.audio-meaning-sidebar .speech-meaning-context {
+  padding-right: 112px;
+}
+
 .speech-meaning-card-action-button,
 .speech-meaning-card-save-button {
   box-sizing: border-box;
@@ -395,12 +399,28 @@
   min-height: 0;
 }
 
+.control-panel.meaning-mode .audio-meaning-sidebar {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .speech-control-panel.meaning-mode .speech-meaning-preview-section {
   flex: 0 0 auto;
   min-height: auto;
 }
 
+.control-panel.meaning-mode .speech-meaning-preview-section {
+  flex: 0 0 auto;
+  min-height: auto;
+}
+
 .speech-control-panel.meaning-mode .speech-meaning-preview {
+  flex: 0 0 auto;
+  min-height: auto;
+  overflow: visible;
+}
+
+.control-panel.meaning-mode .speech-meaning-preview {
   flex: 0 0 auto;
   min-height: auto;
   overflow: visible;

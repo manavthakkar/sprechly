@@ -391,6 +391,7 @@ const speechMeaningsController = createSpeechMeaningsController({
   state,
   helpers: speechMeaningHelpers,
   refs: {
+    controlPanel,
     contextHeaderActions,
     endSpeechButton,
     notesEditModeButton,
@@ -622,7 +623,7 @@ function recordedTurnForLineIndex(lineIndex) {
 }
 
 function transcriptPreviewVisible() {
-  return state.vocab.mode !== "vocab";
+  return !currentSessionIsSpeech() || state.vocab.mode !== "vocab";
 }
 
 function refreshTranscriptIfVisible({ suppressActiveLineScroll = false } = {}) {
@@ -1266,6 +1267,7 @@ const practiceNotesController = createPracticeNotesController({
     renderPracticeSidebar,
     setPracticeSidebarMode,
     setSpeechMeaningViewMode,
+    vocabMeaningActive,
     speechMeaningActive,
     writeClipboardText,
   },
@@ -3284,8 +3286,7 @@ function renderSpeechControls() {
 
 function audioPracticeContextExpandable() {
   return !currentSessionIsSpeech()
-    && Boolean(currentLines().length)
-    && !vocabMeaningActive();
+    && Boolean(currentLines().length);
 }
 
 function audioPracticeCardsExpandable() {
@@ -3418,7 +3419,7 @@ function setAudioPracticeContextHidden(hidden) {
 function renderPracticeReadingLayout() {
   const speechSession = currentSessionIsSpeech();
   const contextHidden = audioPracticeContextHidden();
-  const showTranscriptPanel = !speechSession && (!contextHidden || vocabMeaningActive());
+  const showTranscriptPanel = !speechSession && !contextHidden;
 
   if (practiceReadingColumn instanceof HTMLElement) {
     practiceReadingColumn.classList.toggle("speech-mode", speechSession);
@@ -3449,19 +3450,21 @@ function renderPracticeReadingLayout() {
 
 function renderPracticeSidebar() {
   const speechSession = currentSessionIsSpeech();
-  const speechMeaningMode = speechMeaningActive();
-  const notesMode = !speechSession && state.practiceSidebarMode === "notes";
+  const meaningMode = vocabMeaningActive();
+  const speechMeaningMode = speechSession && meaningMode;
+  const audioMeaningMode = !speechSession && meaningMode;
+  const notesMode = !speechSession && !audioMeaningMode && state.practiceSidebarMode === "notes";
   const hasCurrentLineNote = Boolean(currentLineDisplayNoteMarkdown());
 
   if (practiceSidebarLabel instanceof HTMLElement) {
-    practiceSidebarLabel.hidden = notesMode || speechMeaningMode;
-    practiceSidebarLabel.textContent = speechMeaningMode
+    practiceSidebarLabel.hidden = notesMode || meaningMode;
+    practiceSidebarLabel.textContent = meaningMode
       ? "Meaning"
       : (speechSession ? "Speech Mode" : "Control Panel");
   }
   if (openNotesButton instanceof HTMLButtonElement) {
-    openNotesButton.hidden = notesMode || speechSession;
-    openNotesButton.disabled = speechSession || !currentLine() || state.notes.saving;
+    openNotesButton.hidden = notesMode || speechSession || audioMeaningMode;
+    openNotesButton.disabled = speechSession || audioMeaningMode || !currentLine() || state.notes.saving;
     openNotesButton.textContent = hasCurrentLineNote ? "Show note" : "Add note";
     openNotesButton.setAttribute("aria-label", hasCurrentLineNote ? "Show note" : "Add note");
     openNotesButton.title = hasCurrentLineNote ? "Show note" : "Add note";
@@ -3471,7 +3474,7 @@ function renderPracticeSidebar() {
     const sourceHasAudio = practiceItemHasAudio(sourceItem);
     const recordingBlocked = practiceModeSwitchBlockedByRecording();
     const finalizingBlocked = speechTakeFinalizing();
-    const hidden = notesMode || speechMeaningMode || !sourceItem;
+    const hidden = notesMode || meaningMode || !sourceItem;
     const disabled = !sourceItem
       || !currentLine()
       || state.notes.saving
@@ -3492,7 +3495,8 @@ function renderPracticeSidebar() {
     switchPracticeModeButton.title = actionTitle;
   }
   if (notesModeToggle instanceof HTMLElement) {
-    notesModeToggle.hidden = !notesMode && !speechMeaningMode;
+    notesModeToggle.hidden = !notesMode && !meaningMode;
+    notesModeToggle.setAttribute("aria-label", meaningMode ? "Meaning view" : "Notes view");
   }
   if (transportNotesDivider instanceof HTMLElement) {
     transportNotesDivider.hidden = speechSession || !notesMode;
@@ -3506,15 +3510,15 @@ function renderPracticeSidebar() {
     copySentencePromptButton.disabled = !currentLine();
   }
   if (backToControlsButton instanceof HTMLButtonElement) {
-    backToControlsButton.hidden = !notesMode && !speechMeaningMode;
+    backToControlsButton.hidden = !notesMode && !meaningMode;
     backToControlsButton.disabled = false;
-    backToControlsButton.textContent = speechMeaningMode ? "Back to controls" : "Back to Control Panel";
+    backToControlsButton.textContent = meaningMode ? "Back to controls" : "Back to Control Panel";
   }
   if (transportBar instanceof HTMLElement) {
     transportBar.hidden = speechSession;
   }
   if (controlPanelContent instanceof HTMLElement) {
-    controlPanelContent.hidden = speechSession || notesMode;
+    controlPanelContent.hidden = speechSession || notesMode || audioMeaningMode;
   }
   if (speechControlPanel instanceof HTMLElement) {
     speechControlPanel.hidden = !speechSession || notesMode;
@@ -3527,7 +3531,7 @@ function renderPracticeSidebar() {
     notesPanelContent.hidden = speechSession || !notesMode;
   }
   controlPanel.classList.toggle("notes-mode", !speechSession && notesMode);
-  controlPanel.classList.toggle("meaning-mode", speechMeaningMode);
+  controlPanel.classList.toggle("meaning-mode", meaningMode);
   controlPanel.classList.toggle("speech-mode", speechSession);
   renderPracticeReadingLayout();
   renderSpeechControls();
@@ -5360,16 +5364,19 @@ function renderContextPanel() {
   const showVocab = state.vocab.mode === "vocab"
     && Boolean(state.vocab.word)
     && Boolean(state.vocab.context);
+  const sidebarNeedsRefresh = showVocab
+    || currentSessionIsSpeech()
+    || controlPanel.classList.contains("meaning-mode");
 
-  setContextPanelMode(showVocab ? "vocab" : "transcript");
+  setContextPanelMode(showVocab && currentSessionIsSpeech() ? "vocab" : "transcript");
   renderPracticeReadingLayout();
   syncPracticeRecallContextVisibility();
-  if (currentSessionIsSpeech()) {
+  if (sidebarNeedsRefresh) {
     renderPracticeSidebar();
   }
+  renderVocabPanel();
 
-  if (showVocab) {
-    renderVocabPanel();
+  if (showVocab && currentSessionIsSpeech()) {
     return;
   }
 

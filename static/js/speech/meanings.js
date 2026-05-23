@@ -423,6 +423,7 @@ export function createSpeechMeaningsController({
   windowRef = window,
 } = {}) {
   const {
+    controlPanel,
     contextHeaderActions,
     endSpeechButton,
     notesEditModeButton,
@@ -586,7 +587,7 @@ export function createSpeechMeaningsController({
   }
 
   function renderSpeechMeaningHeaderControls() {
-    if (!speechMeaningActive()) {
+    if (!vocabMeaningActive()) {
       return;
     }
 
@@ -1381,8 +1382,8 @@ export function createSpeechMeaningsController({
   function syncSpeechMeaningInputDependentUi() {
     const root = currentSessionIsSpeech()
       ? (isHTMLElement(speechControlPanel) ? speechControlPanel : transcriptPanel)
-      : transcriptPanel;
-    const actionRoot = currentSessionIsSpeech() ? root : contextHeaderActions;
+      : (isHTMLElement(controlPanel) ? controlPanel : transcriptPanel);
+    const actionRoot = root;
     const preview = root?.querySelector("[data-role='speech-meaning-preview']");
     if (isHTMLElement(preview)) {
       renderMarkdownPreview(preview, state.vocab.meaning.draftMarkdown, {
@@ -1414,7 +1415,7 @@ export function createSpeechMeaningsController({
 
     const statusRoot = currentSessionIsSpeech()
       ? root
-      : contextHeaderActions;
+      : root;
     const status = statusRoot?.querySelector("[data-role='speech-meaning-status']");
     if (isHTMLElement(status)) {
       const statusMessage = speechMeaningStatusMessage();
@@ -1577,6 +1578,13 @@ export function createSpeechMeaningsController({
     if (renderHeader) {
       renderVocabHeaderActions();
     }
+  }
+
+  function clearAudioMeaningPanel() {
+    if (!isHTMLElement(controlPanel)) {
+      return;
+    }
+    controlPanel.querySelector(".audio-meaning-sidebar")?.remove();
   }
 
   function renderSpeechMeaningPanel() {
@@ -1747,6 +1755,192 @@ export function createSpeechMeaningsController({
     controls.hidden = previewMode;
     body.append(controls);
     speechControlPanel.append(body);
+  }
+
+  function renderAudioMeaningPanel() {
+    if (!isHTMLElement(controlPanel)) {
+      return;
+    }
+
+    clearAudioMeaningPanel();
+    if (currentSessionIsSpeech() || !vocabMeaningActive()) {
+      return;
+    }
+
+    const meaningState = state.vocab.meaning;
+    const backendBlocked = vocabBackendBlocked();
+    const selectedWord = state.vocab.surfaceWord || state.vocab.word;
+    const draft = normalizePracticeLineNote(meaningState.draftMarkdown);
+    const savedFlashcard = state.vocab.saveState === "saved";
+    const previewMode = meaningState.viewMode === "preview" && !meaningState.asking;
+
+    const body = createElement("div");
+    body.className = "notes-panel speech-meaning-content speech-meaning-sidebar audio-meaning-sidebar";
+
+    const contextSection = createVocabSection("");
+    const contextCard = createElement("div");
+    contextCard.className = "vocab-ask-context speech-meaning-context";
+
+    const copyButton = createElement("button");
+    copyButton.type = "button";
+    copyButton.className = "transport-button speech-meaning-icon-button speech-meaning-card-action-button";
+    copyButton.dataset.action = "copy-speech-meaning-prompt";
+    copyButton.disabled = meaningState.asking
+      || meaningState.saving
+      || state.vocab.savingCard
+      || !currentSpeechMeaningPrompt();
+    copyButton.setAttribute("aria-label", "Copy meaning prompt");
+    copyButton.title = "Copy meaning prompt";
+    copyButton.innerHTML = copyPromptIcon();
+    copyButton.addEventListener("click", () => {
+      void copySpeechMeaningPrompt();
+    });
+
+    const askButton = createSpeechMeaningTransportButton({
+      action: "ask-speech-meaning",
+      label: meaningState.asking ? "Asking AI" : "Ask AI",
+      title: meaningState.asking ? loadingMessage : "Ask AI",
+      disabled: backendBlocked
+        || meaningState.asking
+        || meaningState.saving
+        || state.vocab.savingCard,
+      loading: meaningState.asking,
+      icon: askAiIcon(),
+    });
+    askButton.classList.add("speech-meaning-card-action-button");
+    askButton.addEventListener("click", () => {
+      void askSpeechMeaningAi();
+    });
+
+    const saveButton = createElement("button");
+    saveButton.type = "button";
+    saveButton.className = "transport-button speech-meaning-icon-button speech-meaning-card-save-button";
+    saveButton.classList.toggle("is-saved", savedFlashcard);
+    saveButton.dataset.action = "save-vocab";
+    saveButton.disabled = backendBlocked
+      || meaningState.asking
+      || meaningState.saving
+      || state.vocab.savingCard
+      || savedFlashcard
+      || !draft;
+    saveButton.setAttribute("aria-label", savedFlashcard ? "Saved as Flashcard" : "Save as Flashcard");
+    saveButton.title = state.vocab.savingCard
+      ? "Saving flashcard"
+      : (savedFlashcard ? "Saved as flashcard" : "Save as Flashcard");
+    saveButton.innerHTML = state.vocab.savingCard
+      ? `<span class="vocab-loading-spinner" aria-hidden="true"></span>`
+      : saveVocabBookmarkIcon(savedFlashcard);
+    saveButton.addEventListener("click", () => {
+      void saveCurrentVocabCard();
+    });
+
+    const cardActions = createElement("div");
+    cardActions.className = "speech-meaning-card-actions";
+    cardActions.append(copyButton, askButton, saveButton);
+
+    const wordLabel = createElement("p");
+    wordLabel.className = "field-label vocab-ask-context-label";
+    wordLabel.textContent = "Word";
+
+    const wordValue = createElement("p");
+    wordValue.className = "vocab-ask-word";
+    wordValue.textContent = selectedWord;
+
+    const sentenceLabel = createElement("p");
+    sentenceLabel.className = "field-label vocab-ask-context-label";
+    sentenceLabel.textContent = "Sentence";
+
+    const sentenceValue = createElement("p");
+    sentenceValue.className = "vocab-ask-sentence";
+    sentenceValue.textContent = state.vocab.context;
+
+    contextCard.append(cardActions);
+    contextCard.append(wordLabel, wordValue, sentenceLabel, sentenceValue);
+    contextSection.append(contextCard);
+    body.append(contextSection);
+
+    const editorSection = createElement("label");
+    editorSection.className = "notes-editor-field speech-meaning-field";
+
+    const textarea = createElement("textarea");
+    textarea.className = "notes-textarea speech-meaning-input";
+    textarea.dataset.action = "speech-meaning-input";
+    textarea.rows = 8;
+    textarea.placeholder = "Enter the meaning as Markdown or ask AI.";
+    textarea.value = meaningState.asking ? loadingMessage : meaningState.draftMarkdown;
+    textarea.disabled = meaningState.asking || meaningState.saving || state.vocab.savingCard;
+    textarea.setAttribute("aria-label", "Meaning markdown");
+    if (meaningState.asking) {
+      textarea.setAttribute("aria-busy", "true");
+    }
+    textarea.addEventListener("input", () => {
+      applySpeechMeaningTextareaInput(textarea);
+    });
+    editorSection.append(textarea);
+
+    if (meaningState.asking) {
+      const loading = createElement("p");
+      loading.className = "vocab-status vocab-status-loading speech-meaning-loading";
+
+      const spinner = createElement("span");
+      spinner.className = "vocab-loading-spinner";
+      spinner.setAttribute("aria-hidden", "true");
+
+      const text = createElement("span");
+      text.textContent = loadingMessage;
+
+      loading.append(spinner, text);
+      editorSection.append(loading);
+    }
+
+    editorSection.hidden = previewMode;
+    body.append(editorSection);
+
+    if (!meaningState.asking) {
+      const previewSection = createElement("section");
+      previewSection.className = "notes-preview-section speech-meaning-preview-section";
+      previewSection.hidden = !previewMode;
+      const preview = createElement("div");
+      preview.className = "notes-preview speech-meaning-preview";
+      preview.dataset.role = "speech-meaning-preview";
+      renderMarkdownPreview(preview, meaningState.draftMarkdown, {
+        emptyMessage: "Meaning preview will appear here.",
+      });
+      previewSection.append(preview);
+      body.append(previewSection);
+    }
+
+    const statusMessage = speechMeaningStatusMessage();
+    const status = createElement("p");
+    status.className = "notes-status speech-meaning-status";
+    status.dataset.role = "speech-meaning-status";
+    status.textContent = statusMessage;
+    if (meaningState.error || backendBlocked) {
+      status.classList.add("is-error");
+    }
+    body.append(status);
+
+    const controls = createElement("div");
+    controls.className = "notes-actions speech-meaning-controls";
+
+    const saveMeaningButton = createElement("button");
+    saveMeaningButton.type = "button";
+    saveMeaningButton.className = "primary speech-meaning-library-save-button";
+    saveMeaningButton.dataset.action = "save-speech-meaning";
+    saveMeaningButton.disabled = backendBlocked
+      || meaningState.asking
+      || meaningState.saving
+      || state.vocab.savingCard
+      || !speechMeaningHasSavableChange();
+    saveMeaningButton.textContent = speechMeaningSaveButtonLabel();
+    saveMeaningButton.addEventListener("click", () => {
+      void saveSpeechMeaningForActiveWord();
+    });
+
+    controls.append(saveMeaningButton);
+    controls.hidden = previewMode;
+    body.append(controls);
+    controlPanel.append(body);
   }
 
   function renderVocabMeaningContent(container) {
@@ -1961,19 +2155,14 @@ export function createSpeechMeaningsController({
   }
 
   function renderVocabPanel() {
+    clearAudioMeaningPanel();
+
     if (currentSessionIsSpeech()) {
       renderSpeechMeaningPanel();
       return;
     }
 
-    transcriptList.innerHTML = "";
-    renderVocabHeaderActions();
-
-    const body = createElement("div");
-    body.className = "vocab-content vocab-content-meaning";
-    renderVocabMeaningContent(body);
-
-    transcriptList.append(body);
+    renderAudioMeaningPanel();
   }
 
   function resetVocabState() {
@@ -1994,7 +2183,11 @@ export function createSpeechMeaningsController({
       return;
     }
 
+    const audioMeaningMode = !currentSessionIsSpeech();
     resetVocabState();
+    if (audioMeaningMode) {
+      state.practiceSidebarMode = "control";
+    }
     renderContextPanel();
   }
 

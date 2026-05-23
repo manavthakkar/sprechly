@@ -118,6 +118,7 @@ export function createPracticeNotesController({
     renderPracticeSidebar = noop,
     setPracticeSidebarMode = noop,
     setSpeechMeaningViewMode = noop,
+    vocabMeaningActive = () => false,
     speechMeaningActive = () => false,
     writeClipboardText = async () => {
       throw new Error("Clipboard is unavailable");
@@ -574,7 +575,7 @@ export function createPracticeNotesController({
     }
     if (backToControlsButton instanceof HTMLButtonElement) {
       backToControlsButton.addEventListener("click", () => {
-        if (speechMeaningActive()) {
+        if (vocabMeaningActive() || speechMeaningActive()) {
           clearActiveVocabHelp();
           return;
         }
@@ -583,7 +584,7 @@ export function createPracticeNotesController({
     }
     if (notesEditModeButton instanceof HTMLButtonElement) {
       notesEditModeButton.addEventListener("click", () => {
-        if (speechMeaningActive()) {
+        if (vocabMeaningActive() || speechMeaningActive()) {
           setSpeechMeaningViewMode("edit");
           return;
         }
@@ -592,7 +593,7 @@ export function createPracticeNotesController({
     }
     if (notesPreviewModeButton instanceof HTMLButtonElement) {
       notesPreviewModeButton.addEventListener("click", () => {
-        if (speechMeaningActive()) {
+        if (vocabMeaningActive() || speechMeaningActive()) {
           setSpeechMeaningViewMode("preview");
           return;
         }
