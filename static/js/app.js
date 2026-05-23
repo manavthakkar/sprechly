@@ -529,6 +529,56 @@ function currentLine() {
   return currentLines()[state.currentIndex] || null;
 }
 
+function resolvePracticeLineIndex(lines, { lineId = 0, index = 0 } = {}) {
+  if (!Array.isArray(lines) || !lines.length) {
+    return 0;
+  }
+
+  const requestedLineId = Math.max(0, Number(lineId) || 0);
+  if (requestedLineId) {
+    const lineIndex = lines.findIndex((line) => (
+      Math.max(0, Number(line?.id) || 0) === requestedLineId
+    ));
+    if (lineIndex >= 0) {
+      return lineIndex;
+    }
+  }
+
+  const requestedIndex = Number(index);
+  if (!Number.isFinite(requestedIndex)) {
+    return 0;
+  }
+  return Math.min(Math.max(0, Math.trunc(requestedIndex)), lines.length - 1);
+}
+
+function rememberAudioPracticeLineState(item = currentPracticeSourceItem(), index = state.currentIndex) {
+  const itemSlug = String(item?.slug || "").trim();
+  if (!itemSlug || !Array.isArray(item?.lines) || !item.lines.length) {
+    state.audioPracticeLineState = {
+      slug: "",
+      lineId: 0,
+      index: 0,
+    };
+    return;
+  }
+
+  const lineIndex = resolvePracticeLineIndex(item.lines, { index });
+  const line = item.lines[lineIndex] || null;
+  state.audioPracticeLineState = {
+    slug: itemSlug,
+    lineId: Math.max(0, Number(line?.id) || 0),
+    index: lineIndex,
+  };
+}
+
+function rememberedAudioPracticeLineStateForItem(item) {
+  const itemSlug = String(item?.slug || "").trim();
+  if (!itemSlug || state.audioPracticeLineState.slug !== itemSlug) {
+    return null;
+  }
+  return state.audioPracticeLineState;
+}
+
 async function writeClipboardText(text) {
   const value = String(text || "");
   if (!value) {
@@ -3201,6 +3251,11 @@ function resetLoadedPracticeItem(detail = "") {
   state.currentItem = null;
   state.practiceSourceItem = null;
   state.currentIndex = 0;
+  state.audioPracticeLineState = {
+    slug: "",
+    lineId: 0,
+    index: 0,
+  };
   state.practiceSidebarMode = "control";
   clearAllNotesDrafts();
   syncNotesDraftForCurrentLine({ preserveViewMode: false, resetStatus: true });
@@ -5841,6 +5896,8 @@ function focusLine(index, { muted = false } = {}) {
   state.currentIndex = index;
   if (currentSessionIsSpeech()) {
     setSpeechPracticePhase();
+  } else {
+    rememberAudioPracticeLineState();
   }
   updateProgress();
   setSentenceCardFromLine(line, muted);
@@ -6543,12 +6600,21 @@ function abortCompletedSessionRevision(message) {
 
 function loadItemIntoPractice(
   item,
-  { sessionType = "saved", preserveRecordingState = false, preserveExpansionState = false } = {},
+  {
+    sessionType = "saved",
+    preserveRecordingState = false,
+    preserveExpansionState = false,
+    initialLineId = 0,
+    initialIndex = 0,
+  } = {},
 ) {
   const previousSessionWasSpeech = currentSessionIsSpeech();
   const speechSession = sessionType === "speech";
   const sourceItem = normalizeSavedPreviewItem(item);
   const practiceItem = speechSession ? speechPracticeItemFromSavedItem(sourceItem) : sourceItem;
+  const nextIndex = speechSession
+    ? 0
+    : resolvePracticeLineIndex(practiceItem.lines, { lineId: initialLineId, index: initialIndex });
   closeClearNoteDialog({ restoreFocus: false });
   closeGrammarLegendDialog({ restoreFocus: false });
   stopEverything();
@@ -6569,7 +6635,7 @@ function loadItemIntoPractice(
   }
   state.currentItem = practiceItem;
   state.practiceSourceItem = sourceItem;
-  state.currentIndex = 0;
+  state.currentIndex = nextIndex;
   state.paused = false;
   state.practiceSidebarMode = "control";
   clearAllNotesDrafts();
@@ -6578,7 +6644,7 @@ function loadItemIntoPractice(
   updateSliderLabels();
 
   if (practiceItem.lines?.length) {
-    setSentenceCardFromLine(practiceItem.lines[0]);
+    setSentenceCardFromLine(practiceItem.lines[state.currentIndex]);
     void lookupGrammarHintsForLines(practiceItem.lines);
     if (currentSessionIsSpeech()) {
       setSpeechPracticePhase();
@@ -6638,13 +6704,17 @@ async function switchCurrentPracticeMode() {
     if (!practiceItemHasAudio(sourceItem)) {
       return;
     }
+    const rememberedLineState = rememberedAudioPracticeLineStateForItem(sourceItem);
     loadItemIntoPractice(sourceItem, {
       sessionType: "saved",
       preserveRecordingState: true,
       preserveExpansionState: true,
+      initialLineId: rememberedLineState?.lineId || 0,
+      initialIndex: rememberedLineState?.index || 0,
     });
     await setRecordingEnabled(speechRecordingModeBeforeSwitch !== "off");
   } else {
+    rememberAudioPracticeLineState(sourceItem);
     loadItemIntoPractice(sourceItem, {
       sessionType: "speech",
       preserveRecordingState: true,

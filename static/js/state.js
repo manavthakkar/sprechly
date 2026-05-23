@@ -110,6 +110,11 @@ export function createAppState(domRefs = {}) {
     currentItem: null,
     practiceSourceItem: null,
     currentIndex: 0,
+    audioPracticeLineState: {
+      slug: "",
+      lineId: 0,
+      index: 0,
+    },
     paused: false,
     sessionStatus: "idle",
     completedSessionRevision: false,
