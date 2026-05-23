@@ -51,6 +51,10 @@
   line-height: 0;
 }
 
+.control-panel-header-actions .mode-switch-button[hidden] {
+  display: none;
+}
+
 .mode-switch-button svg {
   width: 16px;
   height: 16px;

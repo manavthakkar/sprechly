@@ -3297,8 +3297,7 @@ function audioPracticeContextExpandable() {
 
 function audioPracticeCardsExpandable() {
   return !currentSessionIsSpeech()
-    && Boolean(currentLines().length)
-    && !vocabMeaningActive();
+    && Boolean(currentLines().length);
 }
 
 function audioPracticeContextHidden() {
