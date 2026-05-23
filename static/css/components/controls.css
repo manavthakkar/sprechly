@@ -39,7 +39,8 @@
   white-space: nowrap;
 }
 
-.control-panel-header-actions .mode-switch-button {
+.control-panel-header-actions .mode-switch-button,
+.control-panel-header-actions .note-action-button {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -51,13 +52,21 @@
   line-height: 0;
 }
 
+.control-panel-header-actions .note-action-button[hidden] {
+  display: none;
+}
+
 .control-panel-header-actions .mode-switch-button[hidden] {
   display: none;
 }
 
-.mode-switch-button svg {
+.mode-switch-button svg,
+.note-action-button svg {
   width: 16px;
   height: 16px;
+}
+
+.mode-switch-button svg {
   transform-origin: 50% 50%;
 }
 
@@ -309,39 +318,43 @@
 }
 
 .control-panel.notes-mode .transport-bar {
-  gap: 6px;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  gap: 5px;
+  width: fit-content;
+  max-width: 100%;
   margin-bottom: 10px;
   padding: 6px 8px;
 }
 
 .control-panel.notes-mode .transport-button {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
 }
 
 .control-panel.notes-mode .transport-divider {
   width: 1px;
-  height: 26px;
-  margin: 0 9px;
+  height: 24px;
+  margin: 0 5px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--transport-bar-border) 82%, var(--text) 18%);
   opacity: 0.9;
 }
 
 .control-panel.notes-mode .transport-button-primary {
-  width: 46px;
-  height: 46px;
+  width: 42px;
+  height: 42px;
 }
 
 .control-panel.notes-mode .transport-button svg {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
 }
 
 .control-panel.notes-mode #copySentenceButton svg,
 .control-panel.notes-mode #copySentencePromptButton svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   transform: translateY(1px);
 }
 

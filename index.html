@@ -601,9 +601,20 @@
           <div class="practice-controls-column">
             <section class="control-panel">
               <div class="control-panel-header">
-                <p id="practiceSidebarLabel" class="field-label">Control Panel</p>
+                <p id="practiceSidebarLabel" class="field-label">Repeat Mode</p>
                 <div class="control-panel-header-actions">
-                  <button id="openNotesButton" type="button">Notes</button>
+                  <button id="openNotesButton" class="note-action-button" type="button" aria-label="Add note"
+                    title="Add note">
+                    <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+                      <rect width="48" height="48" fill="white" fill-opacity="0.01"></rect>
+                      <path
+                        d="M5.32497 43.4998L13.81 43.5L44.9227 12.3873L36.4374 3.90204L5.32471 35.0147L5.32497 43.4998Z"
+                        fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="4"
+                        stroke-linejoin="round"></path>
+                      <path d="M27.9521 12.3873L36.4374 20.8726" stroke="currentColor" stroke-width="4"
+                        stroke-linecap="round" stroke-linejoin="round"></path>
+                    </svg>
+                  </button>
                   <button id="switchPracticeModeButton" class="mode-switch-button" type="button" hidden></button>
                   <div id="notesModeToggle" class="notes-mode-toggle" role="tablist" aria-label="Notes view" hidden>
                     <button id="notesEditModeButton" type="button" role="tab" aria-selected="true">Edit</button>

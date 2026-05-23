@@ -364,21 +364,27 @@
 
 .speech-control-panel.meaning-mode .speech-meaning-card-action-button,
 .speech-control-panel.meaning-mode .speech-meaning-card-save-button {
-  width: 24px;
-  height: 24px;
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
 }
 
 .speech-control-panel.meaning-mode .speech-meaning-card-action-button svg,
 .speech-control-panel.meaning-mode .speech-meaning-card-save-button svg {
-  width: 14px;
-  height: 14px;
+  width: 20px;
+  height: 20px;
 }
 
 .speech-control-panel.meaning-mode .speech-meaning-card-action-button .vocab-loading-spinner,
 .speech-control-panel.meaning-mode .speech-meaning-card-save-button .vocab-loading-spinner {
-  width: 14px;
-  height: 14px;
-  flex-basis: 14px;
+  width: 18px;
+  height: 18px;
+  flex-basis: 18px;
+}
+
+.speech-control-panel.meaning-mode .speech-meaning-context {
+  padding-right: 112px;
 }
 
 .speech-control-panel.meaning-mode {

@@ -463,6 +463,18 @@ const PRACTICE_MODE_SWITCH_ICON = `
     <path d="M18.5249 9.46C18.8317 10.2474 19 11.1041 19 12C19 15.866 15.866 19 12 19H9M9 19L11 17M9 19L11 21M5.47507 14.54C5.16832 13.7526 5 12.8959 5 12C5 8.13401 8.13401 5 12 5H15M15 5L13 3M15 5L13 7M14 12C14 13.1045 13.1046 14 12 14C10.8954 14 10 13.1045 10 12C10 10.8954 10.8954 9.99996 12 9.99996C13.1046 9.99996 14 10.8954 14 12Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
   </svg>
 `;
+const ADD_NOTE_ICON = `
+  <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+    <rect width="48" height="48" fill="white" fill-opacity="0.01"></rect>
+    <path d="M5.32497 43.4998L13.81 43.5L44.9227 12.3873L36.4374 3.90204L5.32471 35.0147L5.32497 43.4998Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="4" stroke-linejoin="round"></path>
+    <path d="M27.9521 12.3873L36.4374 20.8726" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
+  </svg>
+`;
+const SHOW_NOTE_ICON = `
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d="M19.8201 14H15.6001C15.04 14 14.76 14 14.5461 14.109C14.3579 14.2049 14.2049 14.3578 14.1091 14.546C14.0001 14.7599 14.0001 15.0399 14.0001 15.6V19.82M20 12.7269V7.2C20 6.0799 20 5.51984 19.782 5.09202C19.5903 4.71569 19.2843 4.40973 18.908 4.21799C18.4802 4 17.9201 4 16.8 4H7.2C6.0799 4 5.51984 4 5.09202 4.21799C4.71569 4.40973 4.40973 4.71569 4.21799 5.09202C4 5.51984 4 6.0799 4 7.2V16.8C4 17.9201 4 18.4802 4.21799 18.908C4.40973 19.2843 4.71569 19.5903 5.09202 19.782C5.51984 20 6.0799 20 7.2 20H12.9496C13.4578 20 13.7118 20 13.9498 19.9407C14.1608 19.8882 14.3618 19.8016 14.5449 19.6844C14.7515 19.5522 14.926 19.3675 15.2751 18.9983L19.1254 14.9252C19.4486 14.5833 19.6101 14.4124 19.7255 14.2156C19.8278 14.041 19.903 13.8519 19.9486 13.6548C20 13.4325 20 13.1973 20 12.7269Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+  </svg>
+`;
 const APP_INFO_LOGO_BARS = [
   [".app-brand-logo-bar-1", 0.05, 0.0],
   [".app-brand-logo-bar-2", 0.07, 1.8],
@@ -3471,14 +3483,19 @@ function renderPracticeSidebar() {
     practiceSidebarLabel.hidden = notesMode || meaningMode;
     practiceSidebarLabel.textContent = meaningMode
       ? "Meaning"
-      : (speechSession ? "Speech Mode" : "Control Panel");
+      : (speechSession ? "Speech Mode" : "Repeat Mode");
   }
   if (openNotesButton instanceof HTMLButtonElement) {
+    const noteActionLabel = hasCurrentLineNote ? "Show note" : "Add note";
+    const noteActionMode = hasCurrentLineNote ? "show" : "add";
     openNotesButton.hidden = notesMode || speechSession || audioMeaningMode;
     openNotesButton.disabled = speechSession || audioMeaningMode || !currentLine() || state.notes.saving;
-    openNotesButton.textContent = hasCurrentLineNote ? "Show note" : "Add note";
-    openNotesButton.setAttribute("aria-label", hasCurrentLineNote ? "Show note" : "Add note");
-    openNotesButton.title = hasCurrentLineNote ? "Show note" : "Add note";
+    if (openNotesButton.dataset.noteActionMode !== noteActionMode || !openNotesButton.querySelector("svg")) {
+      openNotesButton.innerHTML = hasCurrentLineNote ? SHOW_NOTE_ICON : ADD_NOTE_ICON;
+      openNotesButton.dataset.noteActionMode = noteActionMode;
+    }
+    openNotesButton.setAttribute("aria-label", noteActionLabel);
+    openNotesButton.title = noteActionLabel;
   }
   if (switchPracticeModeButton instanceof HTMLButtonElement) {
     const sourceItem = currentPracticeSourceItem();
