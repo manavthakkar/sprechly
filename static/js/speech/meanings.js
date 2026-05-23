@@ -1547,6 +1547,14 @@ export function createSpeechMeaningsController({
     `;
   }
 
+  function sentenceDisclosureIcon() {
+    return `
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3.5 6 8 11l4.5-5z" fill="currentColor"></path>
+      </svg>
+    `;
+  }
+
   function chevronLeftIcon() {
     return `
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1580,6 +1588,53 @@ export function createSpeechMeaningsController({
       void navigateSpeechMeaning(direction);
     });
     return button;
+  }
+
+  function createSpeechMeaningContextCard({ selectedWord, actions }) {
+    const contextCard = createElement("div");
+    contextCard.className = "vocab-ask-context speech-meaning-context";
+
+    const sentenceExpanded = Boolean(state.vocab.meaning.sentenceExpanded);
+    const sentenceGroupId = `speechMeaningSentence-${state.vocab.requestId}`;
+
+    const wordLabel = createElement("p");
+    wordLabel.className = "field-label vocab-ask-context-label";
+    wordLabel.textContent = "Word";
+
+    const wordValue = createElement("p");
+    wordValue.className = "vocab-ask-word";
+    wordValue.textContent = selectedWord;
+
+    const sentenceToggle = createElement("button");
+    sentenceToggle.type = "button";
+    sentenceToggle.className = "speech-meaning-sentence-toggle";
+    sentenceToggle.dataset.expanded = sentenceExpanded ? "true" : "false";
+    sentenceToggle.setAttribute("aria-label", sentenceExpanded ? "Hide sentence" : "Show sentence");
+    sentenceToggle.setAttribute("aria-expanded", sentenceExpanded ? "true" : "false");
+    sentenceToggle.setAttribute("aria-controls", sentenceGroupId);
+    sentenceToggle.title = sentenceExpanded ? "Hide sentence" : "Show sentence";
+    sentenceToggle.innerHTML = sentenceDisclosureIcon();
+    sentenceToggle.addEventListener("click", () => {
+      state.vocab.meaning.sentenceExpanded = !state.vocab.meaning.sentenceExpanded;
+      renderContextPanel();
+    });
+
+    const sentenceGroup = createElement("div");
+    sentenceGroup.id = sentenceGroupId;
+    sentenceGroup.className = "speech-meaning-sentence-group";
+    sentenceGroup.hidden = !sentenceExpanded;
+
+    const sentenceLabel = createElement("p");
+    sentenceLabel.className = "field-label vocab-ask-context-label";
+    sentenceLabel.textContent = "Sentence";
+
+    const sentenceValue = createElement("p");
+    sentenceValue.className = "vocab-ask-sentence";
+    sentenceValue.textContent = state.vocab.context;
+
+    sentenceGroup.append(sentenceLabel, sentenceValue);
+    contextCard.append(actions, wordLabel, wordValue, sentenceToggle, sentenceGroup);
+    return contextCard;
   }
 
   function renderSpeechMeaningTransportControls() {
@@ -1683,8 +1738,6 @@ export function createSpeechMeaningsController({
     body.className = "notes-panel speech-meaning-content speech-meaning-sidebar";
 
     const contextSection = createVocabSection("");
-    const contextCard = createElement("div");
-    contextCard.className = "vocab-ask-context speech-meaning-context";
 
     const saveButton = createElement("button");
     saveButton.type = "button";
@@ -1727,24 +1780,10 @@ export function createSpeechMeaningsController({
     cardActions.className = "speech-meaning-card-actions";
     cardActions.append(copyButton, saveButton);
 
-    const wordLabel = createElement("p");
-    wordLabel.className = "field-label vocab-ask-context-label";
-    wordLabel.textContent = "Word";
-
-    const wordValue = createElement("p");
-    wordValue.className = "vocab-ask-word";
-    wordValue.textContent = selectedWord;
-
-    const sentenceLabel = createElement("p");
-    sentenceLabel.className = "field-label vocab-ask-context-label";
-    sentenceLabel.textContent = "Sentence";
-
-    const sentenceValue = createElement("p");
-    sentenceValue.className = "vocab-ask-sentence";
-    sentenceValue.textContent = state.vocab.context;
-
-    contextCard.append(cardActions);
-    contextCard.append(wordLabel, wordValue, sentenceLabel, sentenceValue);
+    const contextCard = createSpeechMeaningContextCard({
+      selectedWord,
+      actions: cardActions,
+    });
     contextSection.append(contextCard);
     body.append(contextSection);
 
@@ -1853,8 +1892,6 @@ export function createSpeechMeaningsController({
     body.className = "notes-panel speech-meaning-content speech-meaning-sidebar audio-meaning-sidebar";
 
     const contextSection = createVocabSection("");
-    const contextCard = createElement("div");
-    contextCard.className = "vocab-ask-context speech-meaning-context";
 
     const copyButton = createElement("button");
     copyButton.type = "button";
@@ -1913,24 +1950,10 @@ export function createSpeechMeaningsController({
     cardActions.className = "speech-meaning-card-actions";
     cardActions.append(copyButton, askButton, saveButton);
 
-    const wordLabel = createElement("p");
-    wordLabel.className = "field-label vocab-ask-context-label";
-    wordLabel.textContent = "Word";
-
-    const wordValue = createElement("p");
-    wordValue.className = "vocab-ask-word";
-    wordValue.textContent = selectedWord;
-
-    const sentenceLabel = createElement("p");
-    sentenceLabel.className = "field-label vocab-ask-context-label";
-    sentenceLabel.textContent = "Sentence";
-
-    const sentenceValue = createElement("p");
-    sentenceValue.className = "vocab-ask-sentence";
-    sentenceValue.textContent = state.vocab.context;
-
-    contextCard.append(cardActions);
-    contextCard.append(wordLabel, wordValue, sentenceLabel, sentenceValue);
+    const contextCard = createSpeechMeaningContextCard({
+      selectedWord,
+      actions: cardActions,
+    });
     contextSection.append(contextCard);
     body.append(contextSection);
 

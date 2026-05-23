@@ -92,6 +92,7 @@ export function emptyVocabMeaningState() {
     asking: false,
     saving: false,
     requestId: 0,
+    sentenceExpanded: false,
     status: "",
     error: false,
   };
