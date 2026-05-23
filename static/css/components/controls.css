@@ -39,6 +39,44 @@
   white-space: nowrap;
 }
 
+.control-panel-header-actions .mode-switch-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc((0.82rem * 1.1) + 14px);
+  min-width: calc((0.82rem * 1.1) + 14px);
+  height: calc((0.82rem * 1.1) + 14px);
+  padding: 0;
+  line-height: 0;
+}
+
+.mode-switch-button svg {
+  width: 16px;
+  height: 16px;
+  transform-origin: 50% 50%;
+}
+
+.mode-switch-button.is-flipping svg {
+  animation: mode-switch-rotate 360ms ease;
+}
+
+@keyframes mode-switch-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode-switch-button.is-flipping svg {
+    animation-duration: 1ms;
+  }
+}
+
 .control-panel-header-actions .notes-mode-toggle {
   display: inline-grid;
   grid-template-columns: repeat(2, auto);

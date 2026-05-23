@@ -451,10 +451,16 @@ let dailyGoalHeaderResizeObserver = null;
 let dailyGoalHeaderProgressFrame = null;
 let dailyGoalPendingSpeakingSeconds = 0;
 let speechStatsRolloverTimer = null;
+let practiceModeSwitchAnimationToken = 0;
 
 const APP_INFO_LOGO_INTENSITY = 1.2;
 const APP_INFO_LOGO_SPEED_SECONDS = 25;
 const SPEECH_STATS_ROLLOVER_ARM_WINDOW_MS = 5 * 60 * 1000;
+const PRACTICE_MODE_SWITCH_ICON = `
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d="M18.5249 9.46C18.8317 10.2474 19 11.1041 19 12C19 15.866 15.866 19 12 19H9M9 19L11 17M9 19L11 21M5.47507 14.54C5.16832 13.7526 5 12.8959 5 12C5 8.13401 8.13401 5 12 5H15M15 5L13 3M15 5L13 7M14 12C14 13.1045 13.1046 14 12 14C10.8954 14 10 13.1045 10 12C10 10.8954 10.8954 9.99996 12 9.99996C13.1046 9.99996 14 10.8954 14 12Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+  </svg>
+`;
 const APP_INFO_LOGO_BARS = [
   [".app-brand-logo-bar-1", 0.05, 0.0],
   [".app-brand-logo-bar-2", 0.07, 1.8],
@@ -3490,7 +3496,9 @@ function renderPracticeSidebar() {
       : title;
     switchPracticeModeButton.hidden = hidden;
     switchPracticeModeButton.disabled = disabled;
-    switchPracticeModeButton.textContent = speechSession ? "Audio" : "Speech";
+    if (!switchPracticeModeButton.querySelector("svg")) {
+      switchPracticeModeButton.innerHTML = PRACTICE_MODE_SWITCH_ICON;
+    }
     switchPracticeModeButton.setAttribute("aria-label", actionTitle);
     switchPracticeModeButton.title = actionTitle;
   }
@@ -6686,6 +6694,29 @@ function discardSessionRecordingAndResetPractice() {
   setRecordingStatus(statusText);
 }
 
+function animatePracticeModeSwitchButton() {
+  if (!(switchPracticeModeButton instanceof HTMLButtonElement)) {
+    return;
+  }
+
+  practiceModeSwitchAnimationToken += 1;
+  const animationToken = practiceModeSwitchAnimationToken;
+  let cleanupTimer = 0;
+  const clearFlipState = () => {
+    window.clearTimeout(cleanupTimer);
+    switchPracticeModeButton.removeEventListener("animationend", clearFlipState);
+    if (animationToken === practiceModeSwitchAnimationToken) {
+      switchPracticeModeButton.classList.remove("is-flipping");
+    }
+  };
+
+  switchPracticeModeButton.classList.remove("is-flipping");
+  void switchPracticeModeButton.offsetWidth;
+  switchPracticeModeButton.addEventListener("animationend", clearFlipState);
+  switchPracticeModeButton.classList.add("is-flipping");
+  cleanupTimer = window.setTimeout(clearFlipState, 600);
+}
+
 async function switchCurrentPracticeMode() {
   const sourceItem = currentPracticeSourceItem();
   if (!sourceItem || !currentLine() || speechTakeFinalizing()) {
@@ -7177,7 +7208,11 @@ if (showLibraryFromSpeechButton instanceof HTMLButtonElement) {
 
 if (switchPracticeModeButton instanceof HTMLButtonElement) {
   switchPracticeModeButton.addEventListener("click", async () => {
+    const previousSpeechMode = currentSessionIsSpeech();
     await switchCurrentPracticeMode();
+    if (currentSessionIsSpeech() !== previousSpeechMode) {
+      animatePracticeModeSwitchButton();
+    }
   });
 }
 
