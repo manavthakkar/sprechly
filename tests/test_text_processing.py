@@ -12,6 +12,88 @@ class TextProcessingTests(unittest.TestCase):
             ["Plan:", "Ich lese laut.", "Ich wiederhole den Satz."],
         )
 
+    def test_split_sentences_keeps_german_abbreviations_inside_sentence(self):
+        text = (
+            "Ich kaufe z.B. Brot und Milch. "
+            "Dr. Weber kommt ggf. später. "
+            "Der Preis ist inkl. MwSt. fair. "
+            "Das gilt i.d.R. auch für o. Ä. Fälle."
+        )
+
+        self.assertEqual(
+            text_processing.split_sentences(text),
+            [
+                "Ich kaufe z.B. Brot und Milch.",
+                "Dr. Weber kommt ggf. später.",
+                "Der Preis ist inkl. MwSt. fair.",
+                "Das gilt i.d.R. auch für o. Ä. Fälle.",
+            ],
+        )
+
+    def test_split_sentences_keeps_spaced_abbreviation_forms_inside_sentence(self):
+        text = (
+            "Sie liest z. B. Romane und Essays. "
+            "Er arbeitet d. h. a. sehr genau. "
+            "Das bleibt b. a. w. offen."
+        )
+
+        self.assertEqual(
+            text_processing.split_sentences(text),
+            [
+                "Sie liest z. B. Romane und Essays.",
+                "Er arbeitet d. h. a. sehr genau.",
+                "Das bleibt b. a. w. offen.",
+            ],
+        )
+
+    def test_split_sentences_splits_after_sentence_final_abbreviations(self):
+        text = (
+            "Wir kaufen Brot usw. Danach gehen wir. "
+            "Der Preis ist inkl. MwSt. Danach prüfen wir alles. "
+            "Das gilt i.d.R. Danach kommt eine Ausnahme. "
+            "Dazu gehören Hunde, Katzen u.a. Danach gehen wir."
+        )
+
+        self.assertEqual(
+            text_processing.split_sentences(text),
+            [
+                "Wir kaufen Brot usw.",
+                "Danach gehen wir.",
+                "Der Preis ist inkl. MwSt.",
+                "Danach prüfen wir alles.",
+                "Das gilt i.d.R.",
+                "Danach kommt eine Ausnahme.",
+                "Dazu gehören Hunde, Katzen u.a.",
+                "Danach gehen wir.",
+            ],
+        )
+
+    def test_split_sentences_splits_after_sentence_final_abbreviation_before_german_quote(self):
+        text = "Wir kaufen Brot usw. „Danach gehen wir.“"
+
+        self.assertEqual(
+            text_processing.split_sentences(text),
+            ["Wir kaufen Brot usw.", "„Danach gehen wir.“"],
+        )
+
+    def test_split_sentences_keeps_contextual_abbreviations_before_capitalized_continuations(self):
+        text = (
+            "Der General a.D. Müller spricht. "
+            "Die Dauer beträgt min. 3 Stunden. "
+            "Das betrifft o. Ä. Fälle. "
+            "Wir kaufen u.a. Brot und Milch."
+        )
+
+        self.assertEqual(
+            text_processing.split_sentences(text),
+            [
+                "Der General a.D. Müller spricht.",
+                "Die Dauer beträgt min. 3 Stunden.",
+                "Das betrifft o. Ä. Fälle.",
+                "Wir kaufen u.a. Brot und Milch.",
+            ],
+        )
+
     def test_parse_conversation_turns_assigns_stable_speaker_slots(self):
         parsed = text_processing.parse_conversation_turns(
             "Anna: Guten Morgen.\nBen: Hallo Anna.\nAnna: Wie geht es dir?"

@@ -5,6 +5,265 @@ import re
 SENTENCE_SPLIT_RE = re.compile(
     r"(?:(?<=[!?…])|(?<=[!?…][\"'\)\]»”“’])|(?<!\d\.)(?<=\.)|(?<!\d\.)(?<=\.[\"'\)\]»”“’]))\s+|\n+"
 )
+GERMAN_SENTENCE_ABBREVIATIONS = (
+    "z.B.",
+    "z. B.",
+    "bspw.",
+    "d.h.",
+    "d. h.",
+    "d.h.a.",
+    "d. h. a.",
+    "bzw.",
+    "u.a.",
+    "u. a.",
+    "u.U.",
+    "u. U.",
+    "ggf.",
+    "usw.",
+    "etc.",
+    "v.a.",
+    "v. a.",
+    "vllt.",
+    "ca.",
+    "sog.",
+    "inkl. MwSt.",
+    "inkl.",
+    "exkl.",
+    "bzgl.",
+    "hins.",
+    "lt.",
+    "gem.",
+    "i.d.R.",
+    "i. d. R.",
+    "i.A.",
+    "i. A.",
+    "i.V.m.",
+    "i. V. m.",
+    "i.V.",
+    "i. V.",
+    "i.S.v.",
+    "i. S. v.",
+    "o.Ä.",
+    "o. Ä.",
+    "o.g.",
+    "o. g.",
+    "u.g.",
+    "u. g.",
+    "s.o.",
+    "s. o.",
+    "s.u.",
+    "s. u.",
+    "z.T.",
+    "z. T.",
+    "z.Zt.",
+    "z. Zt.",
+    "m.E.",
+    "m. E.",
+    "m.W.",
+    "m. W.",
+    "a.D.",
+    "a. D.",
+    "b.a.w.",
+    "b. a. w.",
+    "z.Hd.",
+    "z. Hd.",
+    "evtl.",
+    "näml.",
+    "u.s.w.",
+    "u. s. w.",
+    "u.v.m.",
+    "u. v. m.",
+    "u.v.a.",
+    "u. v. a.",
+    "o.k.",
+    "o. k.",
+    "Nr.",
+    "Abs.",
+    "Art.",
+    "Anm.",
+    "Abb.",
+    "Tab.",
+    "vgl.",
+    "insb.",
+    "allg.",
+    "rel.",
+    "ggü.",
+    "zw.",
+    "zzgl.",
+    "MwSt.",
+    "u. Ä.",
+    "u.Ä.",
+    "u. dgl.",
+    "u.dgl.",
+    "f.",
+    "ff.",
+    "s.a.",
+    "s. a.",
+    "Hr.",
+    "Fr.",
+    "geb.",
+    "gest.",
+    "Dr.",
+    "Prof.",
+    "bsp.",
+    "u.z.",
+    "u. z.",
+    "zzt.",
+    "od.",
+    "b.",
+    "glz.",
+    "entspr.",
+    "insges.",
+    "wahrsch.",
+    "verm.",
+    "tel.",
+    "pers.",
+    "öfftl.",
+    "min.",
+    "max.",
+    "std.",
+    "tgl.",
+    "wöchentl.",
+    "mtl.",
+    "jährl.",
+)
+GERMAN_STRONG_SENTENCE_FINAL_ABBREVIATIONS = (
+    "inkl. MwSt.",
+    "usw.",
+    "etc.",
+    "b.a.w.",
+    "b. a. w.",
+    "u.s.w.",
+    "u. s. w.",
+    "u.v.m.",
+    "u. v. m.",
+    "u.v.a.",
+    "u. v. a.",
+    "o.k.",
+    "o. k.",
+    "MwSt.",
+    "f.",
+    "ff.",
+)
+GERMAN_CONTEXTUAL_SENTENCE_FINAL_ABBREVIATIONS = (
+    "ggf.",
+    "vllt.",
+    "u.a.",
+    "u. a.",
+    "i.d.R.",
+    "i. d. R.",
+    "o.Ä.",
+    "o. Ä.",
+    "s.o.",
+    "s. o.",
+    "s.u.",
+    "s. u.",
+    "z.T.",
+    "z. T.",
+    "m.E.",
+    "m. E.",
+    "m.W.",
+    "m. W.",
+    "a.D.",
+    "a. D.",
+    "evtl.",
+    "u. Ä.",
+    "u.Ä.",
+    "u. dgl.",
+    "u.dgl.",
+    "s.a.",
+    "s. a.",
+    "zzt.",
+    "wahrsch.",
+    "verm.",
+    "min.",
+    "max.",
+    "std.",
+    "tgl.",
+    "wöchentl.",
+    "mtl.",
+    "jährl.",
+)
+GERMAN_STRONG_SENTENCE_FINAL_ABBREVIATION_KEYS = {
+    abbreviation.casefold()
+    for abbreviation in GERMAN_STRONG_SENTENCE_FINAL_ABBREVIATIONS
+}
+GERMAN_CONTEXTUAL_SENTENCE_FINAL_ABBREVIATION_KEYS = {
+    abbreviation.casefold()
+    for abbreviation in GERMAN_CONTEXTUAL_SENTENCE_FINAL_ABBREVIATIONS
+}
+LIKELY_ABBREVIATION_SENTENCE_START_WORDS = {
+    "aber",
+    "anschließend",
+    "ausserdem",
+    "außerdem",
+    "beide",
+    "bitte",
+    "da",
+    "dabei",
+    "dadurch",
+    "dafür",
+    "dagegen",
+    "daher",
+    "damit",
+    "danach",
+    "dann",
+    "darauf",
+    "daraufhin",
+    "darum",
+    "das",
+    "dass",
+    "denn",
+    "der",
+    "deshalb",
+    "deswegen",
+    "die",
+    "dies",
+    "diese",
+    "dieser",
+    "dieses",
+    "doch",
+    "dort",
+    "du",
+    "ein",
+    "eine",
+    "einer",
+    "eines",
+    "er",
+    "es",
+    "heute",
+    "hier",
+    "ich",
+    "ihr",
+    "im",
+    "in",
+    "jetzt",
+    "man",
+    "morgen",
+    "nachher",
+    "nun",
+    "sie",
+    "so",
+    "trotzdem",
+    "und",
+    "wir",
+    "zudem",
+    "zuerst",
+    "zuletzt",
+}
+ABBREVIATION_DOT_SENTINEL = "__SPRECHLY_ABBR_DOT__"
+GERMAN_SENTENCE_ABBREVIATION_RE = re.compile(
+    r"(?<!\w)(?:"
+    + "|".join(re.escape(abbreviation) for abbreviation in sorted(
+        GERMAN_SENTENCE_ABBREVIATIONS,
+        key=len,
+        reverse=True,
+    ))
+    + r")(?!\w)",
+    re.IGNORECASE,
+)
+CLOSING_SENTENCE_BOUNDARY_CHARS = "\"')]}»”“’"
+OPENING_SENTENCE_BOUNDARY_CHARS = "\"'([{»“‘„‚"
 SPEAKER_PREFIX_RE = re.compile(r"^\s*([^:\n：]+?)\s*[:：]\s*(.*)$")
 SPEAKER_LABEL_MAX_WORDS = 5
 SPEAKER_LABEL_MAX_CHARS = 48
@@ -131,6 +390,64 @@ def ordered_list_item_looks_non_list(text):
     return bool(raw_first_word and UPPERCASE_TOKEN_RE.fullmatch(raw_first_word))
 
 
+def sentence_start_token_after_index(text, index):
+    cursor = index
+    while cursor < len(text) and text[cursor] in CLOSING_SENTENCE_BOUNDARY_CHARS:
+        cursor += 1
+    if cursor >= len(text) or not text[cursor].isspace():
+        return ""
+    while cursor < len(text) and text[cursor].isspace():
+        cursor += 1
+    while cursor < len(text) and text[cursor] in OPENING_SENTENCE_BOUNDARY_CHARS:
+        cursor += 1
+    if cursor >= len(text):
+        return ""
+
+    start = cursor
+    while cursor < len(text) and (text[cursor].isalnum() or text[cursor] in "-_"):
+        cursor += 1
+    return text[start:cursor]
+
+
+def text_after_index_starts_sentence(text, index, require_likely_word=False):
+    token = sentence_start_token_after_index(text, index)
+    if not token:
+        return False
+    if token[0].isdigit():
+        return not require_likely_word
+    if not token[0].isupper():
+        return False
+    return (
+        not require_likely_word
+        or token.casefold() in LIKELY_ABBREVIATION_SENTENCE_START_WORDS
+    )
+
+
+def protect_sentence_abbreviation_periods(text):
+    def protect_match(match):
+        abbreviation = match.group(0)
+        protected = abbreviation.replace(".", ABBREVIATION_DOT_SENTINEL)
+        if (
+            abbreviation.casefold() in GERMAN_STRONG_SENTENCE_FINAL_ABBREVIATION_KEYS
+            and text_after_index_starts_sentence(text, match.end())
+        ) or (
+            abbreviation.casefold() in GERMAN_CONTEXTUAL_SENTENCE_FINAL_ABBREVIATION_KEYS
+            and text_after_index_starts_sentence(text, match.end(), require_likely_word=True)
+        ):
+            protected_prefix, dot, protected_suffix = protected.rpartition(ABBREVIATION_DOT_SENTINEL)
+            return f"{protected_prefix}.{protected_suffix}" if dot else protected
+        return protected
+
+    return GERMAN_SENTENCE_ABBREVIATION_RE.sub(
+        protect_match,
+        text,
+    )
+
+
+def restore_sentence_abbreviation_periods(text):
+    return text.replace(ABBREVIATION_DOT_SENTINEL, ".")
+
+
 def split_sentences(text):
     cleaned = clean_multiline_text(text)
     if not cleaned:
@@ -138,8 +455,9 @@ def split_sentences(text):
 
     normalized = INLINE_WHITESPACE_RE.sub(" ", cleaned)
     parts = []
-    for segment in SENTENCE_SPLIT_RE.split(normalized):
-        part = segment.strip()
+    protected = protect_sentence_abbreviation_periods(normalized)
+    for segment in SENTENCE_SPLIT_RE.split(protected):
+        part = restore_sentence_abbreviation_periods(segment.strip())
         if not part:
             continue
         intro_match = ORDERED_LIST_INTRO_ITEM_RE.fullmatch(part)
