@@ -240,6 +240,7 @@ export function queryDomRefs(root = document) {
     vocabLearningValue: queryOne(root, "#vocabLearningValue"),
     vocabReviewValue: queryOne(root, "#vocabReviewValue"),
     vocabReviewPanel: queryOne(root, ".vocab-review-panel"),
+    vocabReviewHeading: queryOne(root, "#vocabReviewHeading"),
     vocabReviewMeta: queryOne(root, "#vocabReviewMeta"),
     vocabReviewProgress: queryOne(root, "#vocabReviewProgress"),
     vocabReviewProgressCount: queryOne(root, "#vocabReviewProgressCount"),

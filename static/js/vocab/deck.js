@@ -233,6 +233,7 @@ export function createVocabDeckRenderer({
     vocabLearningValue,
     vocabReviewValue,
     vocabReviewPanel,
+    vocabReviewHeading,
     vocabReviewMeta,
     vocabReviewProgress,
     vocabReviewProgressCount,
@@ -564,9 +565,12 @@ export function createVocabDeckRenderer({
     const cardContent = vocabReviewCardContent instanceof HTMLElement
       ? vocabReviewCardContent
       : vocabReviewCard;
+    const completedCount = Math.max(0, Number(review.completedCount) || 0);
+    const sessionComplete = review.active && !card && !review.loading && !review.error && completedCount > 0;
 
     cardContent.innerHTML = "";
     vocabReviewCard.classList.toggle("vocab-review-card-empty", !card || review.loading || Boolean(review.error));
+    vocabReviewCard.classList.toggle("is-review-complete", sessionComplete);
     vocabReviewCard.classList.toggle(
       "is-review-prompt",
       Boolean(card) && !review.loading && !review.error && !review.revealed,
@@ -575,6 +579,9 @@ export function createVocabDeckRenderer({
       "is-revealed",
       Boolean(card) && !review.loading && !review.error && review.revealed,
     );
+    if (vocabReviewHeading instanceof HTMLElement) {
+      vocabReviewHeading.textContent = sessionComplete ? "Review complete" : "Review in progress";
+    }
     vocabReviewMeta.hidden = false;
     renderReviewProgress(review, card);
 
@@ -607,15 +614,32 @@ export function createVocabDeckRenderer({
       copy.textContent = review.error;
       cardContent.append(copy);
     } else if (!card) {
-      vocabReviewMeta.textContent = state.vocabDeck.summary.total
-        ? "Nothing is due right now."
-        : "No cards saved yet.";
-      const copy = root.createElement("p");
-      copy.className = "vocab-empty-copy";
-      copy.textContent = state.vocabDeck.summary.total
-        ? "You are caught up. Save more words or come back when cards are due."
-        : "Save a few words in Practice to start your review deck.";
-      cardContent.append(copy);
+      vocabReviewMeta.textContent = sessionComplete
+        ? ""
+        : (state.vocabDeck.summary.total ? "Nothing is due right now." : "No cards saved yet.");
+      vocabReviewMeta.hidden = sessionComplete;
+      if (sessionComplete) {
+        const complete = root.createElement("div");
+        complete.className = "vocab-review-complete";
+
+        const count = root.createElement("strong");
+        count.className = "vocab-review-complete-count";
+        count.textContent = `${completedCount} card${completedCount === 1 ? "" : "s"} reviewed`;
+
+        const copy = root.createElement("p");
+        copy.className = "vocab-empty-copy vocab-review-complete-copy";
+        copy.textContent = "You are caught up for this session.";
+
+        complete.append(count, copy);
+        cardContent.append(complete);
+      } else {
+        const copy = root.createElement("p");
+        copy.className = "vocab-empty-copy";
+        copy.textContent = state.vocabDeck.summary.total
+          ? "You are caught up. Save more words or come back when cards are due."
+          : "Save a few words in Practice to start your review deck.";
+        cardContent.append(copy);
+      }
     } else {
       vocabReviewMeta.textContent = "";
       vocabReviewMeta.hidden = true;
@@ -757,6 +781,7 @@ export function createVocabDeckRenderer({
     }
     vocabEndReviewButton.hidden = !review.active;
     vocabEndReviewButton.disabled = backendBlocked || !review.active;
+    vocabEndReviewButton.textContent = sessionComplete ? "End Review" : "Exit Review";
     vocabStartReviewButton.disabled = backendBlocked || review.loading || review.active || state.vocabDeck.summary.due === 0;
   }
 
@@ -1387,9 +1412,6 @@ export function createVocabDeckController({
       state.vocabDeck.review.loading = false;
       state.vocabDeck.needsRefresh = true;
       await loadDeck({ silent: true });
-      if (!state.vocabDeck.review.cards.length) {
-        await loadReviewQueue({ silent: true });
-      }
     } catch (error) {
       state.vocabDeck.review.loading = false;
       state.vocabDeck.review.error = error?.message || "Could not save review rating.";

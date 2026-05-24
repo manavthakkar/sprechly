@@ -1,0 +1,297 @@
+import json
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class FrontendVocabDeckTests(unittest.TestCase):
+    def run_node_script(self, script):
+        if shutil.which("node") is None:
+            self.skipTest("Node is required to exercise the frontend vocab deck controller")
+
+        with TemporaryDirectory() as temp_dir:
+            temp_root = Path(temp_dir)
+            shutil.copytree(ROOT / "static" / "js", temp_root / "static" / "js")
+            (temp_root / "package.json").write_text('{"type":"module"}', encoding="utf-8")
+
+            completed = subprocess.run(
+                ["node", "--input-type=module", "-e", script],
+                cwd=temp_root,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        return json.loads(completed.stdout)
+
+    def test_last_reviewed_card_completes_session_without_reloading_queue(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+
+                const {
+                  createVocabDeckController,
+                  createVocabDeckHelpers,
+                } = await import("./static/js/vocab/deck.js");
+
+                const summary = { total: 1, due: 0, new: 0, learning: 1, review: 0 };
+                const card = {
+                  key: "haus",
+                  word: "Haus",
+                  surface_word: "Haus",
+                  contexts: [],
+                  srs: { status: "new", due_at: "2026-01-01T00:00:00+00:00" },
+                };
+                const state = {
+                  vocabDeck: {
+                    summary: { total: 1, due: 1, new: 1, learning: 0, review: 0 },
+                    cards: [card],
+                    loading: false,
+                    error: "",
+                    needsRefresh: false,
+                    requestId: 0,
+                    query: "",
+                    bucket: "all",
+                    review: {
+                      cards: [card],
+                      loading: false,
+                      error: "",
+                      requestId: 0,
+                      active: true,
+                      revealed: true,
+                      currentIndex: 0,
+                      completedCount: 0,
+                      sessionTotal: 1,
+                    },
+                    deleteDialog: {},
+                    detailDialog: {},
+                  },
+                };
+
+                let deckCalls = 0;
+                let reviewQueueCalls = 0;
+                const submittedRatings = [];
+                const statuses = [];
+                const endedSessions = [];
+
+                const renderer = {
+                  setStatus(text, tone = "") {
+                    statuses.push({ text, tone });
+                  },
+                  currentReviewCard() {
+                    return state.vocabDeck.review.active
+                      ? state.vocabDeck.review.cards[state.vocabDeck.review.currentIndex] || null
+                      : null;
+                  },
+                  endReviewSession({ cancelPending = false } = {}) {
+                    endedSessions.push({ cancelPending });
+                    if (cancelPending) {
+                      state.vocabDeck.review.requestId += 1;
+                    }
+                    state.vocabDeck.review.active = false;
+                    state.vocabDeck.review.loading = false;
+                    state.vocabDeck.review.error = "";
+                    state.vocabDeck.review.cards = [];
+                    state.vocabDeck.review.currentIndex = 0;
+                    state.vocabDeck.review.revealed = false;
+                    state.vocabDeck.review.completedCount = 0;
+                    state.vocabDeck.review.sessionTotal = 0;
+                  },
+                  syncFilterUi() {},
+                  render() {},
+                };
+
+                const controller = createVocabDeckController({
+                  state,
+                  api: {
+                    async submitVocabReview(payload) {
+                      submittedRatings.push(payload);
+                      return { summary, card: { ...card, is_due: false } };
+                    },
+                    async getVocabDeck() {
+                      deckCalls += 1;
+                      return { summary, cards: [{ ...card, is_due: false }] };
+                    },
+                    async getVocabReview() {
+                      reviewQueueCalls += 1;
+                      return { summary, cards: [] };
+                    },
+                  },
+                  helpers: createVocabDeckHelpers({ root: {} }),
+                  renderer,
+                  refs: {},
+                  root: {},
+                  windowRef: {},
+                });
+
+                await controller.submitReview("good");
+
+                console.log(JSON.stringify({
+                  active: state.vocabDeck.review.active,
+                  deckCalls,
+                  reviewQueueCalls,
+                  submittedRatings,
+                  endedSessions,
+                  latestStatus: statuses[statuses.length - 1] || null,
+                }));
+            """
+        )
+
+        self.assertTrue(result["active"])
+        self.assertEqual(result["deckCalls"], 1)
+        self.assertEqual(result["reviewQueueCalls"], 0)
+        self.assertEqual(result["submittedRatings"], [{"card_key": "haus", "rating": "good"}])
+        self.assertEqual(result["endedSessions"], [])
+        self.assertEqual(result["latestStatus"], {"text": "", "tone": ""})
+
+    def test_completed_review_renderer_updates_heading_and_main_count(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+
+                class ClassList {
+                  constructor() {
+                    this.values = new Set();
+                  }
+                  toggle(name, active) {
+                    if (active) {
+                      this.values.add(name);
+                    } else {
+                      this.values.delete(name);
+                    }
+                  }
+                  has(name) {
+                    return this.values.has(name);
+                  }
+                }
+
+                class FakeElement extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.children = [];
+                    this.classList = new ClassList();
+                    this.dataset = {};
+                    this.style = {};
+                    this.hidden = false;
+                    this.disabled = false;
+                    this.className = "";
+                    this._textContent = "";
+                    this._innerHTML = "";
+                  }
+                  set innerHTML(value) {
+                    this._innerHTML = String(value || "");
+                    this.children = [];
+                    this._textContent = "";
+                  }
+                  get innerHTML() {
+                    return this._innerHTML;
+                  }
+                  set textContent(value) {
+                    this._textContent = String(value || "");
+                  }
+                  get textContent() {
+                    return [
+                      this._textContent,
+                      ...this.children.map((child) => child.textContent || ""),
+                    ].join("");
+                  }
+                  append(...nodes) {
+                    this.children.push(...nodes);
+                  }
+                }
+
+                const {
+                  createVocabDeckHelpers,
+                  createVocabDeckRenderer,
+                } = await import("./static/js/vocab/deck.js");
+
+                const element = () => new FakeElement();
+                const root = { createElement: element };
+                const heading = element();
+                const meta = element();
+                const progress = element();
+                const progressCount = element();
+                const progressFill = element();
+                const progressPercent = element();
+                const card = element();
+                const cardContent = element();
+                const revealButton = element();
+                const ratingButtons = element();
+                const ratingButton = element();
+                const endButton = element();
+                const startButton = element();
+
+                const state = {
+                  vocabDeck: {
+                    summary: { total: 4, due: 0, new: 0, learning: 4, review: 0 },
+                    review: {
+                      active: true,
+                      loading: false,
+                      error: "",
+                      cards: [],
+                      currentIndex: 0,
+                      revealed: false,
+                      completedCount: 4,
+                      sessionTotal: 4,
+                    },
+                  },
+                };
+
+                const renderer = createVocabDeckRenderer({
+                  state,
+                  helpers: createVocabDeckHelpers({ root }),
+                  root,
+                  refs: {
+                    vocabReviewHeading: heading,
+                    vocabReviewMeta: meta,
+                    vocabReviewProgress: progress,
+                    vocabReviewProgressCount: progressCount,
+                    vocabReviewProgressFill: progressFill,
+                    vocabReviewProgressPercent: progressPercent,
+                    vocabReviewCard: card,
+                    vocabReviewCardContent: cardContent,
+                    vocabRevealButton: revealButton,
+                    vocabRatingButtons: ratingButtons,
+                    vocabRatingButtonList: [ratingButton],
+                    vocabEndReviewButton: endButton,
+                    vocabStartReviewButton: startButton,
+                  },
+                });
+
+                renderer.renderReviewCard();
+
+                console.log(JSON.stringify({
+                  heading: heading.textContent,
+                  meta: meta.textContent,
+                  metaHidden: meta.hidden,
+                  cardText: cardContent.textContent,
+                  endButtonText: endButton.textContent,
+                  progressCount: progressCount.textContent,
+                  progressPercent: progressPercent.textContent,
+                  completeClass: card.classList.has("is-review-complete"),
+                }));
+            """
+        )
+
+        self.assertEqual(result["heading"], "Review complete")
+        self.assertEqual(result["meta"], "")
+        self.assertTrue(result["metaHidden"])
+        self.assertIn("4 cards reviewed", result["cardText"])
+        self.assertIn("You are caught up for this session.", result["cardText"])
+        self.assertNotIn("Exit Review when you are ready to browse your deck.", result["cardText"])
+        self.assertEqual(result["endButtonText"], "End Review")
+        self.assertEqual(result["progressCount"], "4 / 4")
+        self.assertEqual(result["progressPercent"], "100% Complete")
+        self.assertTrue(result["completeClass"])
+
+
+if __name__ == "__main__":
+    unittest.main()
