@@ -1202,7 +1202,15 @@
   <dialog id="appInfoDialog" class="app-dialog app-info-dialog" aria-labelledby="appInfoDialogTitle"
     aria-describedby="appInfoDialogText">
     <section class="app-dialog-card app-info-dialog-card">
-      <div class="app-info-dialog-identity">
+      <button id="appInfoDialogCloseButton" class="app-info-dialog-close-button" type="button" aria-label="Close"
+        title="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M6 6l12 12" />
+          <path d="M18 6 6 18" />
+        </svg>
+      </button>
+
+      <header class="app-info-dialog-identity">
         <svg class="app-brand-logo app-info-dialog-logo is-speaking" viewBox="0 -28 240 296" aria-hidden="true"
           focusable="false">
           <rect class="app-brand-logo-bar app-brand-logo-bar-1" x="22.88" y="26.84" width="25.58" height="76.10"
@@ -1228,42 +1236,68 @@
           <rect class="app-brand-logo-bar app-brand-logo-bar-11" x="190.25" y="125.90" width="25.58" height="79.42"
             rx="12.79" />
         </svg>
-        <h2 id="appInfoDialogTitle" class="app-dialog-title app-info-dialog-title">Sprechly</h2>
-      </div>
-
-      <div id="appInfoDialogText" class="app-dialog-copy app-info-dialog-copy">
-        <p>Sprechly is a shadowing app for better speaking, pronunciation, and fluency. Create audio, follow
-          translations, record yourself, track progress, and review vocabulary with spaced repetition.</p>
-      </div>
+        <div class="app-info-dialog-heading">
+          <h2 id="appInfoDialogTitle" class="app-dialog-title app-info-dialog-title">Sprechly</h2>
+          <div id="appInfoDialogText" class="app-dialog-copy app-info-dialog-copy">
+            <p>Sprechly is a shadowing app for better speaking, pronunciation, and fluency. Create audio, follow
+              translations, record yourself, track progress, and review vocabulary with spaced repetition.</p>
+          </div>
+        </div>
+      </header>
 
       <section class="app-info-streak-goal" aria-labelledby="appInfoStreakGoalLabel">
-        <span id="appInfoStreakGoalLabel" class="field-label">Daily streak goal</span>
-        <div class="app-info-streak-goal-controls" role="group" aria-label="Daily streak goal controls">
-          <button id="appInfoStreakGoalDecreaseButton" type="button" aria-label="Decrease daily streak goal"
-            title="Decrease daily streak goal">-</button>
-          <strong id="appInfoStreakGoalValue" aria-live="polite">10 min</strong>
-          <button id="appInfoStreakGoalIncreaseButton" type="button" aria-label="Increase daily streak goal"
-            title="Increase daily streak goal">+</button>
+        <span class="app-info-control-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <path class="app-info-icon-fill" d="M18.7,19.38A1,1,0,0,1,17.92,21H6.08a1,1,0,0,1-.78-1.62L12,11Z" />
+            <path class="app-info-icon-stroke" d="M12,11V3m6,1H12V8h6L17,6Zm-6,7L5.3,19.38A1,1,0,0,0,6.08,21H17.92a1,1,0,0,0,.78-1.62Z" />
+          </svg>
+        </span>
+        <div class="app-info-control-main">
+          <span id="appInfoStreakGoalLabel" class="field-label">Daily speaking goal</span>
+          <p id="appInfoStreakGoalStatus" class="app-dialog-status" hidden></p>
         </div>
-        <p id="appInfoStreakGoalStatus" class="app-dialog-status" hidden></p>
+        <div class="app-info-streak-goal-controls" role="group" aria-label="Daily speaking goal controls">
+          <button id="appInfoStreakGoalDecreaseButton" type="button" aria-label="Decrease daily speaking goal"
+            title="Decrease daily speaking goal">-</button>
+          <strong id="appInfoStreakGoalValue" aria-live="polite">10 min</strong>
+          <button id="appInfoStreakGoalIncreaseButton" type="button" aria-label="Increase daily speaking goal"
+            title="Increase daily speaking goal">+</button>
+        </div>
       </section>
 
       <section class="app-info-daily-goal-progress" aria-labelledby="appInfoDailyGoalProgressLabel">
+        <span class="app-info-control-icon" aria-hidden="true">
+          <svg viewBox="0 0 32 32" focusable="false">
+            <path class="app-info-icon-solid" d="M28,21H4a2.0021,2.0021,0,0,1-2-2V13a2.0021,2.0021,0,0,1,2-2H28a2.0021,2.0021,0,0,1,2,2v6A2.0021,2.0021,0,0,1,28,21ZM4,13v6H28V13Z" />
+            <rect class="app-info-icon-solid" x="6" y="15" width="14" height="2" />
+          </svg>
+        </span>
+        <div class="app-info-control-main">
+          <span id="appInfoDailyGoalProgressLabel" class="field-label">Show progress bar</span>
+        </div>
         <div class="app-info-toggle-row">
-          <span id="appInfoDailyGoalProgressLabel" class="field-label">Header progress</span>
           <button id="appInfoDailyGoalProgressToggle" class="app-info-toggle-button" type="button"
             aria-pressed="true">On</button>
         </div>
       </section>
 
       <section class="app-info-scroll-sensitivity" aria-labelledby="appInfoScrollSensitivityLabel">
-        <div class="app-info-scroll-sensitivity-header">
+        <span class="app-info-control-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <path class="app-info-icon-stroke" d="M5 15C5 16.8565 5.73754 18.6371 7.05029 19.9498C8.36305 21.2626 10.1435 21.9999 12 21.9999C13.8565 21.9999 15.637 21.2626 16.9498 19.9498C18.2625 18.6371 19 16.8565 19 15V9C19 7.14348 18.2625 5.36305 16.9498 4.05029C15.637 2.73754 13.8565 2 12 2C10.1435 2 8.36305 2.73754 7.05029 4.05029C5.73754 5.36305 5 7.14348 5 9V15Z" />
+            <path class="app-info-icon-stroke" d="M12 6V14" />
+            <path class="app-info-icon-stroke" d="M15 11L12 14L9 11" />
+          </svg>
+        </span>
+        <div class="app-info-control-main">
           <label id="appInfoScrollSensitivityLabel" class="field-label" for="appInfoScrollSensitivityInput">Scroll
             sensitivity</label>
+        </div>
+        <div class="app-info-scroll-sensitivity-control">
+          <input id="appInfoScrollSensitivityInput" type="range" min="5" max="125" step="5" value="100" />
           <strong id="appInfoScrollSensitivityValue" class="app-info-scroll-sensitivity-value"
             aria-live="polite">100%</strong>
         </div>
-        <input id="appInfoScrollSensitivityInput" type="range" min="5" max="125" step="5" value="100" />
       </section>
 
       <div class="app-info-dialog-links" aria-label="Project links">

@@ -77,6 +77,7 @@ const {
   appBrandButton,
   appBrandLogo,
   appInfoDialog,
+  appInfoDialogCloseButton,
   appInfoStreakGoalDecreaseButton,
   appInfoStreakGoalValue,
   appInfoStreakGoalIncreaseButton,
@@ -2042,6 +2043,11 @@ function renderAppInfoScrollSensitivityControl() {
     appInfoScrollSensitivityInput.step = String(SPEECH_SCROLL_SENSITIVITY_STEP);
     appInfoScrollSensitivityInput.value = String(sensitivity);
     appInfoScrollSensitivityInput.setAttribute("aria-valuetext", formatSpeechScrollSensitivity(sensitivity));
+    const range = SPEECH_SCROLL_SENSITIVITY_MAX - SPEECH_SCROLL_SENSITIVITY_MIN;
+    const progress = range > 0
+      ? ((sensitivity - SPEECH_SCROLL_SENSITIVITY_MIN) / range) * 100
+      : 0;
+    appInfoScrollSensitivityInput.style.setProperty("--app-info-range-progress", `${progress}%`);
   }
   if (appInfoScrollSensitivityValue) {
     appInfoScrollSensitivityValue.textContent = formatSpeechScrollSensitivity(sensitivity);
@@ -7222,6 +7228,12 @@ for (const button of themeOptionButtons) {
 if (appBrandButton instanceof HTMLButtonElement) {
   appBrandButton.addEventListener("click", () => {
     openAppInfoDialog();
+  });
+}
+
+if (appInfoDialogCloseButton instanceof HTMLButtonElement) {
+  appInfoDialogCloseButton.addEventListener("click", () => {
+    closeAppInfoDialog();
   });
 }
 

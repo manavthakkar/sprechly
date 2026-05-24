@@ -15,6 +15,7 @@ export function queryDomRefs(root = document) {
     appBrandButton: queryOne(root, "#appBrandButton"),
     appBrandLogo: queryOne(root, "#appBrandLogo"),
     appInfoDialog: queryOne(root, "#appInfoDialog"),
+    appInfoDialogCloseButton: queryOne(root, "#appInfoDialogCloseButton"),
     appInfoStreakGoalDecreaseButton: queryOne(root, "#appInfoStreakGoalDecreaseButton"),
     appInfoStreakGoalValue: queryOne(root, "#appInfoStreakGoalValue"),
     appInfoStreakGoalIncreaseButton: queryOne(root, "#appInfoStreakGoalIncreaseButton"),
