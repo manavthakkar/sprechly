@@ -195,16 +195,17 @@ def preview_lines_from_text(text, line_texts=None):
 def preview_line_items_from_text(text, conversation_enabled=False, line_texts=None):
     if coerce_bool_default(conversation_enabled, False):
         parsed = parse_conversation_turns(text)
+        lines = []
+        for turn in parsed["turns"]:
+            line = {"text": turn["german"]}
+            speaker_slot = normalize_speaker_slot(turn.get("speaker_slot"))
+            if speaker_slot is not None:
+                line["speaker_slot"] = speaker_slot
+                line["speaker_name"] = parsed["speakers"][speaker_slot]
+            lines.append(line)
         return {
             "line_count": len(parsed["turns"]),
-            "lines": [
-                {
-                    "text": turn["german"],
-                    "speaker_slot": turn["speaker_slot"],
-                    "speaker_name": parsed["speakers"][turn["speaker_slot"]],
-                }
-                for turn in parsed["turns"]
-            ],
+            "lines": lines,
         }
     return preview_lines_from_text(text, line_texts=line_texts)
 
@@ -1021,35 +1022,126 @@ def normalize_line_text_items(items):
     return normalized
 
 
+def fallback_conversation_speaker_voice(index, narrator_voice, used_voices=None):
+    selected_narrator_voice = normalize_voice_name(narrator_voice)
+    used = set(used_voices or [])
+    voice_options = list(SUPPORTED_VOICE_OPTIONS or [])
+    for option in voice_options:
+        if option != selected_narrator_voice and option not in used:
+            return option
+    for option in voice_options:
+        if option != selected_narrator_voice:
+            return option
+    return selected_narrator_voice
+
+
+def normalize_conversation_speaker_configs(conversation_speakers, narrator_voice, secondary_voice=None):
+    selected_narrator_voice = normalize_voice_name(narrator_voice)
+    configs = []
+    used_voices = set()
+
+    if isinstance(conversation_speakers, list) and conversation_speakers:
+        for index, item in enumerate(conversation_speakers):
+            payload = item if isinstance(item, dict) else {}
+            name = clean_text(payload.get("name") or payload.get("speaker_name"))
+            raw_voice = clean_text(payload.get("voice")).lower()
+            voice = normalize_voice_name(raw_voice) if raw_voice else fallback_conversation_speaker_voice(
+                index,
+                selected_narrator_voice,
+                used_voices,
+            )
+            configs.append({"name": name, "voice": voice})
+            used_voices.add(voice)
+        return configs
+
+    selected_secondary_voice = normalize_secondary_voice_name(secondary_voice, selected_narrator_voice)
+    return [
+        {"name": "", "voice": selected_narrator_voice},
+        {"name": "", "voice": selected_secondary_voice},
+    ]
+
+
+def resolve_parsed_conversation_speakers(parsed_speakers, speaker_configs):
+    resolved = []
+    configs = list(speaker_configs or [])
+    configs_by_name = {}
+    unnamed_config_indexes = []
+    for index, config in enumerate(configs):
+        name_key = clean_text(config.get("name")).casefold()
+        if name_key and name_key not in configs_by_name:
+            configs_by_name[name_key] = index
+        elif not name_key:
+            unnamed_config_indexes.append(index)
+
+    matched_config_indexes = set()
+    exact_match_indexes = {}
+    for index, speaker_name in enumerate(parsed_speakers or []):
+        config_index = configs_by_name.get(clean_text(speaker_name).casefold())
+        if config_index is None:
+            continue
+        exact_match_indexes[index] = config_index
+        matched_config_indexes.add(config_index)
+
+    fallback_config_indexes = [
+        index
+        for index in unnamed_config_indexes
+        if index not in matched_config_indexes
+    ]
+
+    for index, speaker_name in enumerate(parsed_speakers or []):
+        config_index = exact_match_indexes.get(index)
+        if config_index is None and fallback_config_indexes:
+            config_index = fallback_config_indexes.pop(0)
+        config = configs[config_index] if config_index is not None else None
+        if config is None:
+            raise ValueError("Add a voice for each speaker in the conversation.")
+        resolved.append(
+            {
+                "name": clean_text(speaker_name) or clean_text(config.get("name")),
+                "voice": normalize_voice_name(config.get("voice")),
+            }
+        )
+
+    return resolved
+
+
 def build_line_blueprints_from_text(
     text,
     voice,
     secondary_voice=None,
     conversation_enabled=False,
     line_texts=None,
+    conversation_speakers=None,
 ):
     selected_voice = normalize_voice_name(voice)
     if coerce_bool_default(conversation_enabled, False):
         parsed = parse_conversation_turns(text)
-        selected_secondary_voice = normalize_secondary_voice_name(secondary_voice, selected_voice)
-        if selected_voice == selected_secondary_voice:
-            raise ValueError("Choose two different voices for conversation mode.")
+        speaker_configs = normalize_conversation_speaker_configs(
+            conversation_speakers,
+            selected_voice,
+            secondary_voice=secondary_voice,
+        )
+        resolved_speakers = resolve_parsed_conversation_speakers(parsed["speakers"], speaker_configs)
+        secondary_speaker_voice = resolved_speakers[1]["voice"] if len(resolved_speakers) > 1 else ""
 
         line_blueprints = []
         for turn in parsed["turns"]:
-            speaker_slot = normalize_speaker_slot(turn.get("speaker_slot")) or 0
-            line_blueprints.append(
-                {
-                    "german": turn["german"],
-                    "voice": selected_voice if speaker_slot == 0 else selected_secondary_voice,
-                    "speaker_slot": speaker_slot,
-                    "speaker_name": parsed["speakers"][speaker_slot],
-                }
-            )
+            speaker_slot = normalize_speaker_slot(turn.get("speaker_slot"))
+            blueprint = {
+                "german": turn["german"],
+                "voice": selected_voice,
+            }
+            if speaker_slot is not None:
+                speaker = resolved_speakers[speaker_slot]
+                blueprint["voice"] = speaker["voice"]
+                blueprint["speaker_slot"] = speaker_slot
+                blueprint["speaker_name"] = speaker["name"]
+            line_blueprints.append(blueprint)
         return {
             "line_blueprints": line_blueprints,
             "content": clean_multiline_text(text),
-            "secondary_voice": selected_secondary_voice,
+            "secondary_voice": secondary_speaker_voice,
+            "speaker_voices": resolved_speakers,
             "conversation_enabled": True,
         }
 
@@ -1062,6 +1154,7 @@ def build_line_blueprints_from_text(
         "line_blueprints": [{"german": sentence, "voice": selected_voice} for sentence in german_sentences],
         "content": text,
         "secondary_voice": "",
+        "speaker_voices": [],
         "conversation_enabled": False,
     }
 
@@ -1073,6 +1166,7 @@ def save_practice_item(
     voice,
     secondary_voice=None,
     conversation_enabled=False,
+    speaker_voices=None,
     instructions=None,
     tags=None,
     content=None,
@@ -1095,6 +1189,7 @@ def save_practice_item(
         "secondary_voice": normalize_secondary_voice_name(secondary_voice, voice)
         if coerce_bool_default(conversation_enabled, False) else "",
         "conversation_enabled": coerce_bool_default(conversation_enabled, False),
+        "speaker_voices": speaker_voices if coerce_bool_default(conversation_enabled, False) else [],
         "prompt": resolved_instructions,
         "created_at": now,
         "updated_at": now,
@@ -1212,6 +1307,7 @@ def save_replacement_practice_item(
     voice,
     secondary_voice=None,
     conversation_enabled=False,
+    speaker_voices=None,
     instructions=None,
     tags=None,
     content=None,
@@ -1234,6 +1330,7 @@ def save_replacement_practice_item(
         "secondary_voice": normalize_secondary_voice_name(secondary_voice, voice)
         if coerce_bool_default(conversation_enabled, False) else "",
         "conversation_enabled": coerce_bool_default(conversation_enabled, False),
+        "speaker_voices": speaker_voices if coerce_bool_default(conversation_enabled, False) else [],
         "prompt": resolved_instructions,
         "created_at": existing.get("created_at") or now,
         "updated_at": now,
@@ -1254,6 +1351,7 @@ def create_item_from_text(
     voice,
     secondary_voice=None,
     conversation_enabled=False,
+    conversation_speakers=None,
     instructions=None,
     tags=None,
     source=None,
@@ -1269,6 +1367,7 @@ def create_item_from_text(
         secondary_voice=secondary_voice,
         conversation_enabled=conversation_enabled,
         line_texts=line_texts,
+        conversation_speakers=conversation_speakers,
     )
     line_blueprints = resolved_input["line_blueprints"]
     german_sentences = [line["german"] for line in line_blueprints]
@@ -1328,6 +1427,7 @@ def create_item_from_text(
                 voice=selected_voice,
                 secondary_voice=resolved_input["secondary_voice"],
                 conversation_enabled=resolved_input["conversation_enabled"],
+                speaker_voices=resolved_input["speaker_voices"],
                 instructions=resolved_instructions,
                 tags=tags,
                 content=resolved_input["content"],
@@ -1340,6 +1440,7 @@ def create_item_from_text(
             voice=selected_voice,
             secondary_voice=resolved_input["secondary_voice"],
             conversation_enabled=resolved_input["conversation_enabled"],
+            speaker_voices=resolved_input["speaker_voices"],
             instructions=resolved_instructions,
             tags=tags,
             content=resolved_input["content"],
@@ -1360,18 +1461,18 @@ def create_speech_text_item(title, text, tags=None, source=None, conversation_en
         parsed = parse_conversation_turns(script)
         lines = []
         for index, turn in enumerate(parsed["turns"], start=1):
-            speaker_slot = normalize_speaker_slot(turn.get("speaker_slot")) or 0
-            lines.append(
-                {
-                    "id": index,
-                    "german": turn["german"],
-                    "english": "",
-                    "audio_url": "",
-                    "voice": "",
-                    "speaker_slot": speaker_slot,
-                    "speaker_name": parsed["speakers"][speaker_slot],
-                }
-            )
+            line = {
+                "id": index,
+                "german": turn["german"],
+                "english": "",
+                "audio_url": "",
+                "voice": "",
+            }
+            speaker_slot = normalize_speaker_slot(turn.get("speaker_slot"))
+            if speaker_slot is not None:
+                line["speaker_slot"] = speaker_slot
+                line["speaker_name"] = parsed["speakers"][speaker_slot]
+            lines.append(line)
     else:
         lines = [
             {
@@ -1389,6 +1490,7 @@ def create_speech_text_item(title, text, tags=None, source=None, conversation_en
         "speech",
         voice=DEFAULT_VOICE_NAME,
         conversation_enabled=enabled,
+        speaker_voices=[{"name": speaker} for speaker in parsed["speakers"]] if enabled else [],
         tags=tags,
         content=script,
         source=source,

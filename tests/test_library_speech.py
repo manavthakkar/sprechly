@@ -80,13 +80,44 @@ class LibrarySpeechTextTests(unittest.TestCase):
             self.assertFalse(listed[0]["has_audio"])
             self.assertTrue(listed[0]["conversation_enabled"])
 
+    def test_create_speech_text_item_saves_narration_without_speaker_slot(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            library_dir.mkdir(parents=True, exist_ok=True)
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                item = server.create_speech_text_item(
+                    title="Dialog mit Erzaehlung",
+                    text=(
+                        "Harry und Sara trafen sich im Park.\n"
+                        "Harry: Hallo Sara.\n"
+                        "Sara: Hallo Harry.\n"
+                        "Ron: Guten Abend."
+                    ),
+                    conversation_enabled=True,
+                )
+
+            self.assertEqual([line["german"] for line in item["lines"]], [
+                "Harry und Sara trafen sich im Park.",
+                "Hallo Sara.",
+                "Hallo Harry.",
+                "Guten Abend.",
+            ])
+            self.assertNotIn("speaker_slot", item["lines"][0])
+            self.assertEqual([line.get("speaker_slot") for line in item["lines"][1:]], [0, 1, 2])
+            self.assertEqual(item["speaker_voices"], [
+                {"name": "Harry"},
+                {"name": "Sara"},
+                {"name": "Ron"},
+            ])
+
     def test_create_speech_text_item_validates_checked_conversation_format(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             library_dir = Path(tmpdir) / "library"
             library_dir.mkdir(parents=True, exist_ok=True)
 
             with mock.patch.object(server, "LIBRARY_DIR", library_dir):
-                with self.assertRaisesRegex(ValueError, "Conversation line 1 must use 'Speaker: text'"):
+                with self.assertRaisesRegex(ValueError, "Conversation mode needs at least 2 speakers"):
                     server.create_speech_text_item(
                         title="Dialog",
                         text="Guten Morgen ohne Sprecher.",

@@ -31,6 +31,57 @@ class TranslationTests(unittest.TestCase):
 
 
 class TextCreationTests(unittest.TestCase):
+    def test_build_line_blueprints_maps_multiple_speakers_and_narration_voice(self):
+        result = server.build_line_blueprints_from_text(
+            (
+                "Harry und Sara trafen sich im Park.\n"
+                "Harry: Hallo Sara.\n"
+                "Sara: Hallo Harry.\n"
+                "Ron: Guten Abend."
+            ),
+            "alloy",
+            conversation_enabled=True,
+            conversation_speakers=[
+                {"name": "Sara", "voice": "nova"},
+                {"name": "Harry", "voice": "echo"},
+                {"name": "Ron", "voice": "onyx"},
+            ],
+        )
+
+        self.assertTrue(result["conversation_enabled"])
+        self.assertEqual(result["secondary_voice"], "nova")
+        self.assertEqual(result["speaker_voices"], [
+            {"name": "Harry", "voice": "echo"},
+            {"name": "Sara", "voice": "nova"},
+            {"name": "Ron", "voice": "onyx"},
+        ])
+        self.assertEqual(result["line_blueprints"], [
+            {"german": "Harry und Sara trafen sich im Park.", "voice": "alloy"},
+            {"german": "Hallo Sara.", "voice": "echo", "speaker_slot": 0, "speaker_name": "Harry"},
+            {"german": "Hallo Harry.", "voice": "nova", "speaker_slot": 1, "speaker_name": "Sara"},
+            {"german": "Guten Abend.", "voice": "onyx", "speaker_slot": 2, "speaker_name": "Ron"},
+        ])
+
+    def test_build_line_blueprints_uses_unnamed_rows_for_unmatched_speakers(self):
+        result = server.build_line_blueprints_from_text(
+            "Harry: Hallo Sara.\nSara: Hallo Harry.",
+            "alloy",
+            conversation_enabled=True,
+            conversation_speakers=[
+                {"name": "Sara", "voice": "nova"},
+                {"name": "", "voice": "echo"},
+            ],
+        )
+
+        self.assertEqual(result["speaker_voices"], [
+            {"name": "Harry", "voice": "echo"},
+            {"name": "Sara", "voice": "nova"},
+        ])
+        self.assertEqual(result["line_blueprints"], [
+            {"german": "Hallo Sara.", "voice": "echo", "speaker_slot": 0, "speaker_name": "Harry"},
+            {"german": "Hallo Harry.", "voice": "nova", "speaker_slot": 1, "speaker_name": "Sara"},
+        ])
+
     @mock.patch.object(server, "save_practice_item", return_value={"slug": "demo"})
     @mock.patch.object(server, "build_lines_with_staged_audio", return_value=[])
     @mock.patch.object(server, "allocate_saved_item_identity", return_value=("Demo", "demo"))

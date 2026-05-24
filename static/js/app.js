@@ -102,6 +102,8 @@ const {
   conversationDetails,
   secondaryVoiceField,
   secondaryVoiceSelect,
+  conversationSpeakerList,
+  addConversationSpeakerButton,
   conversationHelpText,
   tagsList,
   tagSuggestionSelect,
@@ -380,6 +382,16 @@ const DEFAULT_STREAK_GOAL_MINUTES = 10;
 const PRACTICE_TEXT_SEGMENT_RE = /\s+|\d+(?:[.,:/-]\d+)*|[\p{L}]+(?:[-’'][\p{L}]+)*|[^\s]/gu;
 const SENTENCE_END_RE = /[.!?。！？…]/u;
 const SENTENCE_CLOSER_RE = /["'”’»)\]]/u;
+const SPEECH_CONVERSATION_TURN_BACKGROUNDS = [
+  "color-mix(in srgb, var(--accent) 12%, transparent)",
+  "color-mix(in srgb, var(--grammar-neuter) 13%, transparent)",
+  "color-mix(in srgb, var(--grammar-feminine) 13%, transparent)",
+  "color-mix(in srgb, var(--grammar-masculine) 12%, transparent)",
+  "color-mix(in srgb, var(--grammar-plural) 13%, transparent)",
+  "color-mix(in srgb, var(--stats-heat-2) 12%, transparent)",
+  "color-mix(in srgb, var(--recording-color) 12%, transparent)",
+  "color-mix(in srgb, var(--muted) 12%, transparent)",
+];
 const speechMeaningHelpers = createSpeechMeaningHelpers({
   normalizePracticeLineNote,
   normalizeVocabLemma,
@@ -1514,6 +1526,8 @@ const libraryCreateController = createLibraryCreateController({
     conversationDetails,
     secondaryVoiceField,
     secondaryVoiceSelect,
+    conversationSpeakerList,
+    addConversationSpeakerButton,
     conversationHelpText,
     tagsList,
     tagSuggestionSelect,
@@ -2948,7 +2962,7 @@ function normalizeSpeechSourceLine(line) {
     sourceLine.audio_cache_key = audioCacheKey;
   }
   const speakerSlot = Number(line?.speaker_slot);
-  if (speakerSlot === 0 || speakerSlot === 1) {
+  if (Number.isInteger(speakerSlot) && speakerSlot >= 0) {
     sourceLine.speaker_slot = speakerSlot;
   }
   const speakerName = String(line?.speaker_name || "").trim();
@@ -3001,10 +3015,6 @@ function speechConversationTurnsForSavedItem(item, script) {
   let startWordIndex = 0;
 
   for (const line of sourceLines) {
-    if (line.speaker_slot !== 0 && line.speaker_slot !== 1) {
-      return [];
-    }
-
     const wordCount = tokenizePracticeGerman(line.german).segments
       .filter((segment) => segment.kind === "word").length;
     if (!wordCount) {
@@ -3014,17 +3024,19 @@ function speechConversationTurnsForSavedItem(item, script) {
     const endCharIndex = startCharIndex + line.german.length;
     const endWordIndex = startWordIndex + wordCount;
     const turn = {
-      speaker_slot: line.speaker_slot,
       start_char_index: startCharIndex,
       end_char_index: endCharIndex,
       start_word_index: startWordIndex,
       end_word_index: endWordIndex,
     };
-    if (line.speaker_name) {
-      turn.speaker_name = line.speaker_name;
+    if (Number.isInteger(line.speaker_slot) && line.speaker_slot >= 0) {
+      turn.speaker_slot = line.speaker_slot;
+      speakerSlots.add(line.speaker_slot);
+      if (line.speaker_name) {
+        turn.speaker_name = line.speaker_name;
+      }
     }
     turns.push(turn);
-    speakerSlots.add(line.speaker_slot);
 
     startCharIndex = endCharIndex + 1;
     startWordIndex = endWordIndex;
@@ -3032,7 +3044,7 @@ function speechConversationTurnsForSavedItem(item, script) {
 
   const scriptWordCount = tokenizePracticeGerman(script).segments
     .filter((segment) => segment.kind === "word").length;
-  return speakerSlots.size === 2 && startWordIndex === scriptWordCount ? turns : [];
+  return speakerSlots.size >= 2 && startWordIndex === scriptWordCount ? turns : [];
 }
 
 function speechPracticeItemFromSavedItem(item) {
@@ -3185,7 +3197,7 @@ function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
   }
 
   const speakerSlot = Number(line.speaker_slot);
-  if (speakerSlot === 0 || speakerSlot === 1) {
+  if (Number.isInteger(speakerSlot) && speakerSlot >= 0) {
     normalizedLine.speaker_slot = speakerSlot;
   }
 
@@ -4463,8 +4475,7 @@ function speechConversationTurnsForRender(line, german, tokenized) {
       end_char_index: Math.max(0, Number(turn?.end_char_index) || 0),
     }))
     .filter((turn) => (
-      (turn.speaker_slot === 0 || turn.speaker_slot === 1)
-      && turn.start_char_index < turn.end_char_index
+      turn.start_char_index < turn.end_char_index
       && turn.end_char_index <= textLength
     ))
     .sort((left, right) => left.start_char_index - right.start_char_index);
@@ -4480,7 +4491,9 @@ function speechConversationTurnsForRender(line, german, tokenized) {
       return [];
     }
     previousEnd = turn.end_char_index;
-    speakerSlots.add(turn.speaker_slot);
+    if (Number.isInteger(turn.speaker_slot) && turn.speaker_slot >= 0) {
+      speakerSlots.add(turn.speaker_slot);
+    }
   }
 
   const wordSegments = tokenized.segments.filter((segment) => segment.kind === "word");
@@ -4490,7 +4503,7 @@ function speechConversationTurnsForRender(line, german, tokenized) {
       && segment.end <= turn.end_char_index
     ))
   ));
-  return speakerSlots.size === 2 && coveredWords.length === wordSegments.length ? turns : [];
+  return speakerSlots.size >= 2 && coveredWords.length === wordSegments.length ? turns : [];
 }
 
 function createPracticeGermanFragment(
@@ -4544,11 +4557,23 @@ function createPracticeGermanFragment(
   if (interactive && conversationTurns.length) {
     for (const turn of conversationTurns) {
       const turnElement = document.createElement("div");
-      turnElement.className = [
-        "speech-conversation-turn",
-        `speech-conversation-speaker-${turn.speaker_slot}`,
-      ].join(" ");
-      turnElement.dataset.speakerSlot = String(turn.speaker_slot);
+      const speakerSlot = Number(turn.speaker_slot);
+      const hasSpeakerSlot = Number.isInteger(speakerSlot) && speakerSlot >= 0;
+      turnElement.className = hasSpeakerSlot
+        ? [
+          "speech-conversation-turn",
+          `speech-conversation-speaker-${speakerSlot}`,
+        ].join(" ")
+        : "speech-conversation-turn speech-conversation-narration";
+      if (hasSpeakerSlot) {
+        turnElement.dataset.speakerSlot = String(speakerSlot);
+        turnElement.style.setProperty(
+          "--speech-conversation-turn-bg",
+          SPEECH_CONVERSATION_TURN_BACKGROUNDS[
+            speakerSlot % SPEECH_CONVERSATION_TURN_BACKGROUNDS.length
+          ],
+        );
+      }
       for (const segment of tokenized.segments) {
         if (segment.start >= turn.start_char_index && segment.end <= turn.end_char_index) {
           appendSegment(turnElement, segment);

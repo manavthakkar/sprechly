@@ -1,8 +1,22 @@
 const EMPTY_CREATE_PREVIEW_SUMMARY = "Paste German text to preview the line breaks before generating audio and translations.";
-const EMPTY_CREATE_PREVIEW_CONVERSATION_SUMMARY = "Paste dialogue with speaker-prefixed turns or speaker headers to preview alternating voices.";
+const EMPTY_CREATE_PREVIEW_CONVERSATION_SUMMARY = "Paste dialogue with speaker-prefixed turns, speaker headers, or narration lines to preview speaker voices.";
 const CREATE_PREVIEW_QUEUED_MESSAGE = "Updating preview...";
 const CREATE_PREVIEW_DEBOUNCE_MS = 280;
 const CREATE_AUDIO_PROGRESS_POLL_MS = 500;
+const MIN_CONVERSATION_SPEAKER_ROWS = 2;
+const CONVERSATION_SPEAKER_ROW_SELECTOR = ".saved-create-speaker-row";
+const CONVERSATION_SPEAKER_NAME_SELECTOR = ".conversation-speaker-name-input";
+const CONVERSATION_SPEAKER_VOICE_SELECTOR = ".conversation-speaker-voice-select";
+const CONVERSATION_SPEAKER_NAME_PLACEHOLDERS = [
+  "Anna",
+  "Ben",
+  "Clara",
+  "David",
+  "Emma",
+  "Felix",
+  "Greta",
+  "Hanna",
+];
 
 function normalizeCreateComposerText(value) {
   return String(value || "").replace(/\r\n?/gu, "\n");
@@ -20,10 +34,17 @@ export function normalizeCreatePreviewLines(lines) {
         if (!text) {
           return null;
         }
-        const speakerSlot = Number(line.speaker_slot);
+        const rawSpeakerSlot = line.speaker_slot;
+        const speakerSlot = Number(rawSpeakerSlot);
         return {
           text,
-          speakerSlot: speakerSlot === 0 || speakerSlot === 1 ? speakerSlot : null,
+          speakerSlot: rawSpeakerSlot !== null
+            && rawSpeakerSlot !== undefined
+            && rawSpeakerSlot !== ""
+            && Number.isInteger(speakerSlot)
+            && speakerSlot >= 0
+            ? speakerSlot
+            : null,
           speakerName: String(line.speaker_name || "").trim(),
         };
       }
@@ -83,6 +104,8 @@ export function createLibraryCreateController({
     conversationDetails,
     secondaryVoiceField,
     secondaryVoiceSelect,
+    conversationSpeakerList,
+    addConversationSpeakerButton,
     conversationHelpText,
     tagsList,
     tagSuggestionSelect,
@@ -382,12 +405,319 @@ export function createLibraryCreateController({
     createPreviewDebounceTimer = null;
   }
 
+  function speakerSlotIsValid(speakerSlot) {
+    if (speakerSlot === null || speakerSlot === undefined || speakerSlot === "") {
+      return false;
+    }
+    const number = Number(speakerSlot);
+    return Number.isInteger(number) && number >= 0;
+  }
+
+  function conversationSpeakerNamePlaceholder(index) {
+    return CONVERSATION_SPEAKER_NAME_PLACEHOLDERS[index] || "Speaker";
+  }
+
+  function conversationSpeakerRows() {
+    if (!(conversationSpeakerList instanceof HTMLElement)) {
+      return [];
+    }
+    return Array.from(conversationSpeakerList.querySelectorAll(CONVERSATION_SPEAKER_ROW_SELECTOR));
+  }
+
+  function conversationSpeakerVoiceOptions() {
+    const primaryOptions = availableVoiceOptions(voiceSelect);
+    if (primaryOptions.length) {
+      return primaryOptions;
+    }
+    return availableVoiceOptions(secondaryVoiceSelect);
+  }
+
+  function fallbackSpeakerVoice(index, usedVoices = new Set()) {
+    const options = conversationSpeakerVoiceOptions();
+    const narratorVoice = String(voiceSelect?.value || "").trim();
+    return options.find((voice) => voice !== narratorVoice && !usedVoices.has(voice))
+      || options.find((voice) => !usedVoices.has(voice))
+      || options.find((voice) => voice !== narratorVoice)
+      || options[index % Math.max(1, options.length)]
+      || "";
+  }
+
+  function populateSpeakerVoiceSelect(select, selectedVoice = "") {
+    if (!(select instanceof HTMLSelectElement)) {
+      return;
+    }
+    const sourceSelect = voiceSelect instanceof HTMLSelectElement
+      ? voiceSelect
+      : secondaryVoiceSelect;
+    const sourceOptions = sourceSelect instanceof HTMLSelectElement
+      ? Array.from(sourceSelect.options).map((option) => ({
+        value: String(option.value || "").trim(),
+        label: String(option.textContent || option.value || "").trim(),
+      })).filter((option) => option.value)
+      : [];
+
+    if (sourceOptions.length && typeof select.replaceChildren === "function" && root?.createElement) {
+      const currentValue = selectedVoice || select.value;
+      const optionNodes = sourceOptions.map((option) => {
+        const node = root.createElement("option");
+        node.value = option.value;
+        node.textContent = option.label || option.value;
+        return node;
+      });
+      select.replaceChildren(...optionNodes);
+      if (sourceOptions.some((option) => option.value === currentValue)) {
+        select.value = currentValue;
+      }
+    }
+  }
+
+  function createConversationSpeakerRow(index) {
+    if (!root?.createElement) {
+      return null;
+    }
+
+    const row = root.createElement("div");
+    row.className = "saved-create-speaker-row";
+    row.dataset.speakerIndex = String(index);
+
+    const nameLabel = root.createElement("label");
+    const nameLabelText = root.createElement("span");
+    nameLabelText.className = "field-label";
+    nameLabelText.textContent = "Name";
+    const nameInput = root.createElement("input");
+    nameInput.className = CONVERSATION_SPEAKER_NAME_SELECTOR.slice(1);
+    nameInput.type = "text";
+    nameInput.placeholder = conversationSpeakerNamePlaceholder(index);
+    nameLabel.append(nameLabelText, nameInput);
+
+    const voiceLabel = root.createElement("label");
+    const voiceLabelText = root.createElement("span");
+    voiceLabelText.className = "field-label";
+    voiceLabelText.textContent = "Voice";
+    const voiceInput = root.createElement("select");
+    voiceInput.className = CONVERSATION_SPEAKER_VOICE_SELECTOR.slice(1);
+    populateSpeakerVoiceSelect(voiceInput);
+    voiceLabel.append(voiceLabelText, voiceInput);
+
+    const removeButton = root.createElement("button");
+    removeButton.type = "button";
+    removeButton.className = "saved-create-speaker-remove-button";
+    removeButton.dataset.action = "remove-conversation-speaker";
+    removeButton.setAttribute("aria-label", `Remove speaker ${index + 1}`);
+    removeButton.title = `Remove speaker ${index + 1}`;
+    removeButton.textContent = "-";
+
+    row.append(nameLabel, voiceLabel, removeButton);
+    return row;
+  }
+
+  function syncConversationSpeakerRows() {
+    const rows = conversationSpeakerRows();
+    if (!rows.length) {
+      return;
+    }
+
+    while (conversationSpeakerRows().length < MIN_CONVERSATION_SPEAKER_ROWS) {
+      const row = createConversationSpeakerRow(conversationSpeakerRows().length);
+      if (!row) {
+        break;
+      }
+      conversationSpeakerList.append(row);
+    }
+
+    const enabled = conversationModeEnabled();
+    const usedVoices = new Set();
+    for (const [index, row] of conversationSpeakerRows().entries()) {
+      if (row.dataset) {
+        row.dataset.speakerIndex = String(index);
+      }
+      const nameInput = row.querySelector(CONVERSATION_SPEAKER_NAME_SELECTOR);
+      const voiceInput = row.querySelector(CONVERSATION_SPEAKER_VOICE_SELECTOR);
+      const removeButton = row.querySelector(".saved-create-speaker-remove-button");
+
+      if (nameInput instanceof HTMLInputElement) {
+        nameInput.placeholder = conversationSpeakerNamePlaceholder(index);
+        nameInput.disabled = !enabled;
+      }
+      if (voiceInput instanceof HTMLSelectElement) {
+        const currentVoice = voiceInput.value;
+        populateSpeakerVoiceSelect(voiceInput, currentVoice);
+        const options = conversationSpeakerVoiceOptions();
+        const narratorVoice = String(voiceSelect?.value || "").trim();
+        const hasUnusedAlternative = options.some((voice) => voice !== narratorVoice && !usedVoices.has(voice));
+        if (
+          !options.includes(voiceInput.value)
+          || (voiceInput.value === narratorVoice && options.some((voice) => voice !== narratorVoice))
+          || (usedVoices.has(voiceInput.value) && hasUnusedAlternative)
+        ) {
+          voiceInput.value = fallbackSpeakerVoice(index, usedVoices);
+        }
+        if (voiceInput.value) {
+          usedVoices.add(voiceInput.value);
+        }
+        voiceInput.disabled = !enabled || options.length <= 1;
+      }
+      if (removeButton instanceof HTMLButtonElement) {
+        removeButton.disabled = !enabled || conversationSpeakerRows().length <= MIN_CONVERSATION_SPEAKER_ROWS;
+        removeButton.hidden = index < MIN_CONVERSATION_SPEAKER_ROWS;
+      }
+    }
+  }
+
+  function conversationSpeakerPayload() {
+    const rows = conversationSpeakerRows();
+    if (!rows.length) {
+      return [];
+    }
+
+    return rows
+      .map((row) => {
+        const nameInput = row.querySelector(CONVERSATION_SPEAKER_NAME_SELECTOR);
+        const voiceInput = row.querySelector(CONVERSATION_SPEAKER_VOICE_SELECTOR);
+        return {
+          name: nameInput instanceof HTMLInputElement ? String(nameInput.value || "").trim() : "",
+          voice: voiceInput instanceof HTMLSelectElement ? String(voiceInput.value || "").trim() : "",
+        };
+      })
+      .filter((speaker) => speaker.name || speaker.voice);
+  }
+
+  function conversationSecondaryVoiceValue() {
+    const speakers = conversationSpeakerPayload();
+    if (speakers.length >= 2 && speakers[1].voice) {
+      return speakers[1].voice;
+    }
+    return secondaryVoiceSelect instanceof HTMLSelectElement ? secondaryVoiceSelect.value : "";
+  }
+
+  function addConversationSpeakerRow() {
+    if (!(conversationSpeakerList instanceof HTMLElement)) {
+      return;
+    }
+    const index = conversationSpeakerRows().length;
+    const usedBeforeAdd = new Set(conversationSpeakerPayload().map((speaker) => speaker.voice).filter(Boolean));
+    const row = createConversationSpeakerRow(index);
+    if (!row) {
+      return;
+    }
+    conversationSpeakerList.append(row);
+    syncConversationSpeakerRows();
+    const voiceInput = row.querySelector(CONVERSATION_SPEAKER_VOICE_SELECTOR);
+    if (voiceInput instanceof HTMLSelectElement) {
+      voiceInput.value = fallbackSpeakerVoice(index, usedBeforeAdd);
+    }
+    const nameInput = row.querySelector(CONVERSATION_SPEAKER_NAME_SELECTOR);
+    if (nameInput instanceof HTMLInputElement) {
+      nameInput.focus();
+    }
+    syncCreateButtonState();
+  }
+
+  function resetConversationSpeakerRows() {
+    const rows = conversationSpeakerRows();
+    for (const row of rows.slice(MIN_CONVERSATION_SPEAKER_ROWS)) {
+      row.remove?.();
+    }
+
+    const usedVoices = new Set();
+    for (const [index, row] of conversationSpeakerRows().entries()) {
+      const nameInput = row.querySelector(CONVERSATION_SPEAKER_NAME_SELECTOR);
+      const voiceInput = row.querySelector(CONVERSATION_SPEAKER_VOICE_SELECTOR);
+      if (nameInput instanceof HTMLInputElement) {
+        nameInput.value = "";
+      }
+      if (voiceInput instanceof HTMLSelectElement) {
+        const preferred = index === 1
+          ? state.defaultSecondaryVoice
+          : fallbackSpeakerVoice(index, usedVoices);
+        populateSpeakerVoiceSelect(voiceInput, preferred);
+        voiceInput.value = availableVoiceOptions(voiceInput).includes(preferred) && !usedVoices.has(preferred)
+          ? preferred
+          : fallbackSpeakerVoice(index, usedVoices);
+        if (voiceInput.value) {
+          usedVoices.add(voiceInput.value);
+        }
+      }
+    }
+  }
+
+  function pushConversationSpeaker(speakers, seen, speaker) {
+    const name = String(speaker?.name || speaker?.speaker_name || "").trim();
+    const voice = String(speaker?.voice || "").trim();
+    const key = name.toLowerCase();
+    if (!name || seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    speakers.push({ name, voice });
+  }
+
+  function savedItemConversationSpeakers(item) {
+    const speakers = [];
+    const seen = new Set();
+    if (Array.isArray(item?.speaker_voices)) {
+      for (const speaker of item.speaker_voices) {
+        pushConversationSpeaker(speakers, seen, speaker);
+      }
+    }
+    if (!speakers.length && Array.isArray(item?.lines)) {
+      for (const line of item.lines) {
+        pushConversationSpeaker(speakers, seen, {
+          name: line?.speaker_name,
+          voice: "",
+        });
+      }
+    }
+    return speakers;
+  }
+
+  function applyConversationSpeakerRows(speakers = []) {
+    if (!(conversationSpeakerList instanceof HTMLElement)) {
+      return;
+    }
+
+    const requestedSpeakers = Array.isArray(speakers) ? speakers : [];
+    const targetCount = Math.max(MIN_CONVERSATION_SPEAKER_ROWS, requestedSpeakers.length);
+    while (conversationSpeakerRows().length > targetCount) {
+      const rows = conversationSpeakerRows();
+      rows[rows.length - 1]?.remove?.();
+    }
+    while (conversationSpeakerRows().length < targetCount) {
+      const row = createConversationSpeakerRow(conversationSpeakerRows().length);
+      if (!row) {
+        break;
+      }
+      conversationSpeakerList.append(row);
+    }
+
+    const usedVoices = new Set();
+    for (const [index, row] of conversationSpeakerRows().entries()) {
+      const speaker = requestedSpeakers[index] || {};
+      const nameInput = row.querySelector(CONVERSATION_SPEAKER_NAME_SELECTOR);
+      const voiceInput = row.querySelector(CONVERSATION_SPEAKER_VOICE_SELECTOR);
+      if (nameInput instanceof HTMLInputElement) {
+        nameInput.value = String(speaker.name || "").trim();
+      }
+      if (voiceInput instanceof HTMLSelectElement) {
+        const preferredVoice = String(speaker.voice || "").trim();
+        populateSpeakerVoiceSelect(voiceInput, preferredVoice);
+        voiceInput.value = availableVoiceOptions(voiceInput).includes(preferredVoice)
+          && !usedVoices.has(preferredVoice)
+          ? preferredVoice
+          : fallbackSpeakerVoice(index, usedVoices);
+        if (voiceInput.value) {
+          usedVoices.add(voiceInput.value);
+        }
+      }
+    }
+  }
+
   function createPreviewBadgeLabel(speakerSlot, speakerName = "") {
     const normalizedSpeakerName = String(speakerName || "").trim();
     if (normalizedSpeakerName) {
       return normalizedSpeakerName;
     }
-    return speakerSlot === 1 ? "Voice 2" : "Voice 1";
+    return speakerSlotIsValid(speakerSlot) ? `Speaker ${Number(speakerSlot) + 1}` : "Narration";
   }
 
   function renderCreatePreview() {
@@ -406,7 +736,7 @@ export function createLibraryCreateController({
     createPreviewPanel.classList.toggle("is-stale", state.createPreview.stale && hasLines);
     createPreviewSummary.textContent = hasLines
       ? (conversationModeEnabled()
-        ? `${lineCount} ${lineCount === 1 ? "turn" : "turns"} • alternating voices`
+        ? `${lineCount} ${lineCount === 1 ? "turn" : "turns"} • speaker voices`
         : `${lineCount} ${lineCount === 1 ? "line" : "lines"}`)
       : createPreviewEmptySummaryText();
     createPreviewUndoButton.disabled = !createPreviewCanUndoMerge();
@@ -420,14 +750,17 @@ export function createLibraryCreateController({
         const lineNumber = root.createElement("span");
         lineNumber.className = "create-preview-line-index";
         lineNumber.textContent = `${index + 1}.`;
-        if (conversationModeEnabled() && (line?.speakerSlot === 0 || line?.speakerSlot === 1)) {
+        if (conversationModeEnabled()) {
           const wrapper = root.createElement("div");
           wrapper.className = "create-preview-line";
 
           const badge = root.createElement("span");
           badge.className = "create-preview-line-badge";
-          if (line.speakerName) {
+          if (speakerSlotIsValid(line?.speakerSlot) && line.speakerName) {
             badge.classList.add("create-preview-line-badge-name");
+          }
+          if (!speakerSlotIsValid(line?.speakerSlot)) {
+            badge.classList.add("create-preview-line-badge-narration");
           }
           badge.textContent = createPreviewBadgeLabel(line.speakerSlot, line.speakerName);
 
@@ -572,12 +905,16 @@ export function createLibraryCreateController({
       conversationDetails.hidden = !enabled;
     }
     if (secondaryVoiceField instanceof HTMLElement) {
-      secondaryVoiceField.hidden = false;
+      secondaryVoiceField.hidden = !enabled;
     }
     if (conversationHelpText instanceof HTMLElement) {
-      conversationHelpText.hidden = false;
+      conversationHelpText.hidden = !enabled;
     }
-    if (secondaryVoiceSelect instanceof HTMLSelectElement) {
+    if (addConversationSpeakerButton instanceof HTMLButtonElement) {
+      addConversationSpeakerButton.disabled = !enabled;
+    }
+    syncConversationSpeakerRows();
+    if (!conversationSpeakerRows().length && secondaryVoiceSelect instanceof HTMLSelectElement) {
       const nextSecondaryVoice = firstAlternativeVoice(
         voiceSelect?.value || "",
         secondaryVoiceSelect.value || state.defaultSecondaryVoice,
@@ -631,6 +968,7 @@ export function createLibraryCreateController({
         secondaryVoiceSelect.value = nextSecondaryVoice;
       }
     }
+    resetConversationSpeakerRows();
 
     syncConversationCreateState();
     setSourceStatus("");
@@ -669,6 +1007,11 @@ export function createLibraryCreateController({
     if (conversationToggle instanceof HTMLInputElement) {
       conversationToggle.checked = Boolean(item?.conversation_enabled);
     }
+    if (item?.conversation_enabled) {
+      applyConversationSpeakerRows(savedItemConversationSpeakers(item));
+    } else {
+      resetConversationSpeakerRows();
+    }
     setCreateTags(Array.isArray(item?.tags) ? item.tags : []);
     resetCreatePreview({ render: true, syncButtons: false });
     syncConversationCreateState();
@@ -703,7 +1046,7 @@ export function createLibraryCreateController({
     state.createPreview.undoStack.push({
       lines: state.createPreview.lines.map((line) => ({
         text: String(line?.text || "").trim(),
-        speakerSlot: line?.speakerSlot === 0 || line?.speakerSlot === 1 ? line.speakerSlot : null,
+        speakerSlot: speakerSlotIsValid(line?.speakerSlot) ? Number(line.speakerSlot) : null,
         speakerName: String(line?.speakerName || "").trim(),
       })),
       lineCount: state.createPreview.lineCount || state.createPreview.lines.length,
@@ -852,9 +1195,13 @@ export function createLibraryCreateController({
       if (shouldUsePreviewLines) {
         payload.line_texts = state.createPreview.lines.map((line) => line.text);
       }
-      if (conversationEnabled && secondaryVoiceSelect instanceof HTMLSelectElement) {
+      if (conversationEnabled) {
+        const speakers = conversationSpeakerPayload();
         payload.conversation_enabled = true;
-        payload.secondary_voice = secondaryVoiceSelect.value;
+        payload.secondary_voice = conversationSecondaryVoiceValue();
+        if (speakers.length) {
+          payload.conversation_speakers = speakers;
+        }
       }
       if (requestedTags.length || state.createReplaceSlug) {
         payload.tags = requestedTags;
@@ -922,6 +1269,35 @@ export function createLibraryCreateController({
       conversationToggle.addEventListener("change", () => {
         syncConversationCreateState();
         invalidateCreatePreview();
+      });
+    }
+    if (addConversationSpeakerButton instanceof HTMLButtonElement) {
+      addConversationSpeakerButton.addEventListener("click", addConversationSpeakerRow);
+    }
+    if (conversationSpeakerList instanceof HTMLElement) {
+      conversationSpeakerList.addEventListener("input", () => {
+        syncCreateButtonState();
+      });
+      conversationSpeakerList.addEventListener("change", () => {
+        syncConversationCreateState();
+        syncCreateButtonState();
+      });
+      conversationSpeakerList.addEventListener("click", (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) {
+          return;
+        }
+        const button = target.closest("[data-action='remove-conversation-speaker']");
+        if (!(button instanceof HTMLButtonElement)) {
+          return;
+        }
+        const row = button.closest(CONVERSATION_SPEAKER_ROW_SELECTOR);
+        if (!(row instanceof HTMLElement) || conversationSpeakerRows().length <= MIN_CONVERSATION_SPEAKER_ROWS) {
+          return;
+        }
+        row.remove();
+        syncConversationSpeakerRows();
+        syncCreateButtonState();
       });
     }
     if (tagsInput instanceof HTMLInputElement) {

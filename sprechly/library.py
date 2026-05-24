@@ -270,6 +270,10 @@ def normalize_saved_item(
         normalize_voice_name_fn=normalize_voice_name_fn,
         normalize_line_speech_meanings_fn=normalize_meanings,
     )
+    speaker_voices = normalize_saved_item_speaker_voices(
+        raw.get("speaker_voices"),
+        normalize_voice_name_fn=normalize_voice_name_fn,
+    )
     has_audio = any(clean_text(line.get("audio_url")) for line in normalized_lines)
     computed_word_count = saved_item_word_count(normalized_lines)
 
@@ -286,7 +290,7 @@ def normalize_saved_item(
         else merged_tags
     )
 
-    return {
+    normalized_item = {
         "slug": metadata["slug"],
         "title": metadata["title"],
         "source_type": metadata["source_type"],
@@ -309,6 +313,9 @@ def normalize_saved_item(
         "content": content,
         "lines": normalized_lines,
     }
+    if speaker_voices:
+        normalized_item["speaker_voices"] = speaker_voices
+    return normalized_item
 
 
 def saved_item_content_fallback(lines, source_type="", conversation_enabled=False):
@@ -350,6 +357,29 @@ def normalize_secondary_voice_name(
         if option != selected_primary:
             return option
     return selected_primary
+
+
+def normalize_saved_item_speaker_voices(items, normalize_voice_name_fn=None):
+    if not isinstance(items, list):
+        return []
+
+    normalize_voice = normalize_voice_name_fn or normalize_library_voice_name
+    normalized = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        name = clean_text(item.get("name") or item.get("speaker_name"))
+        raw_voice = clean_text(item.get("voice")).lower()
+        voice = normalize_voice(raw_voice) if raw_voice else ""
+        if not name and not voice:
+            continue
+        speaker = {}
+        if name:
+            speaker["name"] = name
+        if voice:
+            speaker["voice"] = voice
+        normalized.append(speaker)
+    return normalized
 
 
 def normalize_line_speech_meanings(

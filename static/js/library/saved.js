@@ -340,6 +340,25 @@ export function createSavedLibraryController({
     ));
   }
 
+  function normalizeSpeakerVoices(items) {
+    if (!Array.isArray(items)) {
+      return [];
+    }
+    return items
+      .map((item) => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) {
+          return null;
+        }
+        const name = String(item.name || item.speaker_name || "").trim();
+        const voice = String(item.voice || "").trim();
+        if (!name && !voice) {
+          return null;
+        }
+        return { ...(name ? { name } : {}), ...(voice ? { voice } : {}) };
+      })
+      .filter(Boolean);
+  }
+
   function normalizeSavedLibraryItem(item, { catalog = null } = {}) {
     const legacyFormatTag = legacyLibraryTagFromItem(item);
     const rawTags = normalizeLibraryTags([
@@ -382,6 +401,7 @@ export function createSavedLibraryController({
         ? item.audio_voices.map((voice) => String(voice || "").trim()).filter(Boolean)
         : [],
       conversation_enabled: Boolean(item?.conversation_enabled),
+      speaker_voices: normalizeSpeakerVoices(item?.speaker_voices),
       prompt: String(item?.prompt || "").trim(),
       content: String(item?.content || ""),
       lines,
@@ -453,6 +473,11 @@ export function createSavedLibraryController({
         pushVoice(voice);
       }
     }
+    if (Array.isArray(item?.speaker_voices)) {
+      for (const speaker of item.speaker_voices) {
+        pushVoice(speaker?.voice);
+      }
+    }
     if (Array.isArray(item?.lines)) {
       for (const line of item.lines) {
         pushVoice(line?.voice);
@@ -482,7 +507,7 @@ export function createSavedLibraryController({
       }
 
       const speakerSlot = Number(line?.speaker_slot);
-      if (speakerSlot === 0 || speakerSlot === 1) {
+      if (Number.isInteger(speakerSlot) && speakerSlot >= 0) {
         speakerSlots.add(speakerSlot);
       }
     }

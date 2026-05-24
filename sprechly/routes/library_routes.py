@@ -71,6 +71,7 @@ def handle_text_create_request(handler):
         "voice": str(payload.get("voice") or app.DEFAULT_VOICE_NAME),
         "secondary_voice": str(payload.get("secondary_voice") or ""),
         "conversation_enabled": payload.get("conversation_enabled"),
+        "conversation_speakers": payload.get("conversation_speakers"),
         "instructions": str(payload.get("prompt") or ""),
         "source": payload.get("source") if "source" in payload else None,
         "line_texts": payload.get("line_texts"),

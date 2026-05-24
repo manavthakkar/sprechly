@@ -110,6 +110,24 @@ class FrontendCreateControllerTests(unittest.TestCase):
             },
         )
 
+    def test_normalize_create_preview_lines_accepts_multiple_speakers_and_narration(self):
+        result = self.run_node_script(
+            """
+                const { normalizeCreatePreviewLines } = await import("./static/js/library/create.js");
+                console.log(JSON.stringify(normalizeCreatePreviewLines([
+                  { text: "Erzaehlung.", speaker_slot: null, speaker_name: "" },
+                  { text: "Hallo.", speaker_slot: 0, speaker_name: "Harry" },
+                  { text: "Guten Abend.", speaker_slot: 2, speaker_name: "Ron" },
+                ])));
+            """
+        )
+
+        self.assertEqual(result, [
+            {"text": "Erzaehlung.", "speakerSlot": None, "speakerName": ""},
+            {"text": "Hallo.", "speakerSlot": 0, "speakerName": "Harry"},
+            {"text": "Guten Abend.", "speakerSlot": 2, "speakerName": "Ron"},
+        ])
+
     def test_speech_mode_script_prefers_saved_original_content(self):
         result = self.run_node_script(
             """
@@ -425,6 +443,347 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["payload"]["secondary_voice"], "ash")
         self.assertEqual(result["payload"]["tags"], ["Speech"])
         self.assertEqual(result["replaceSlugAfterSave"], "")
+
+    def test_prefilling_audio_creation_from_speech_item_populates_all_speaker_rows(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {
+                  constructor() {
+                    this.children = [];
+                    this.parent = null;
+                    this.className = "";
+                    this.dataset = {};
+                    this.hidden = false;
+                    this.disabled = false;
+                    this.textContent = "";
+                  }
+                  append(...nodes) {
+                    for (const node of nodes) {
+                      node.parent = this;
+                      this.children.push(node);
+                    }
+                  }
+                  remove() {
+                    if (!this.parent) {
+                      return;
+                    }
+                    this.parent.children = this.parent.children.filter((child) => child !== this);
+                  }
+                  setAttribute() {}
+                  querySelector(selector) {
+                    return this.querySelectorAll(selector)[0] || null;
+                  }
+                  querySelectorAll(selector) {
+                    const className = selector.startsWith(".") ? selector.slice(1) : "";
+                    const matches = [];
+                    const visit = (node) => {
+                      if (className && String(node.className || "").split(/\\s+/u).includes(className)) {
+                        matches.push(node);
+                      }
+                      for (const child of node.children || []) {
+                        visit(child);
+                      }
+                    };
+                    visit(this);
+                    return matches;
+                  }
+                }
+                class HTMLInputElement extends HTMLElement {
+                  constructor(value = "") {
+                    super();
+                    this.value = value;
+                    this.checked = false;
+                  }
+                }
+                class HTMLSelectElement extends HTMLInputElement {
+                  constructor(value = "") {
+                    super(value);
+                    this.options = [];
+                  }
+                  replaceChildren(...nodes) {
+                    this.children = nodes;
+                    this.options = nodes;
+                  }
+                }
+                class HTMLButtonElement extends HTMLElement {}
+                class HTMLTextAreaElement extends HTMLInputElement {}
+                globalThis.HTMLElement = HTMLElement;
+                globalThis.HTMLButtonElement = HTMLButtonElement;
+                globalThis.HTMLInputElement = HTMLInputElement;
+                globalThis.HTMLSelectElement = HTMLSelectElement;
+                globalThis.HTMLTextAreaElement = HTMLTextAreaElement;
+                globalThis.HTMLOListElement = class HTMLOListElement extends HTMLElement {};
+
+                const root = {
+                  createElement(tag) {
+                    if (tag === "input") {
+                      return new HTMLInputElement();
+                    }
+                    if (tag === "select") {
+                      return new HTMLSelectElement();
+                    }
+                    if (tag === "button") {
+                      return new HTMLButtonElement();
+                    }
+                    return new HTMLElement();
+                  },
+                };
+                const voiceOptions = ["alloy", "echo", "nova", "onyx"].map((voice) => ({
+                  value: voice,
+                  textContent: voice,
+                }));
+                function speakerRow(name = "", voice = "") {
+                  const row = root.createElement("div");
+                  row.className = "saved-create-speaker-row";
+                  const nameInput = new HTMLInputElement(name);
+                  nameInput.className = "conversation-speaker-name-input";
+                  const voiceInput = new HTMLSelectElement(voice);
+                  voiceInput.className = "conversation-speaker-voice-select";
+                  voiceInput.options = [...voiceOptions];
+                  row.append(nameInput, voiceInput);
+                  return row;
+                }
+
+                const { createLibraryCreateController } = await import("./static/js/library/create.js");
+                const titleInput = new HTMLInputElement();
+                const sourceInput = new HTMLInputElement();
+                const tagsInput = new HTMLInputElement();
+                const textInput = new HTMLTextAreaElement();
+                const promptInput = new HTMLTextAreaElement("Prompt");
+                const conversationToggle = new HTMLInputElement();
+                const voiceSelect = new HTMLSelectElement("alloy");
+                voiceSelect.options = [...voiceOptions];
+                const secondaryVoiceSelect = new HTMLSelectElement("echo");
+                secondaryVoiceSelect.options = [...voiceOptions];
+                const conversationSpeakerList = new HTMLElement();
+                conversationSpeakerList.append(speakerRow(), speakerRow());
+                const state = {
+                  creatingText: false,
+                  createReplaceSlug: "",
+                  serverStatus: { api_key_present: true },
+                  defaultVoice: "alloy",
+                  defaultSecondaryVoice: "echo",
+                  defaultVoicePrompt: "Prompt",
+                  createTags: [],
+                  savedLibrary: { query: "", tag: "", selectedSlug: "" },
+                  createPreview: {
+                    loading: false,
+                    lines: [],
+                    lineCount: 0,
+                    undoStack: [],
+                    message: "",
+                    stale: false,
+                    requestId: 0,
+                  },
+                };
+                const payloads = [];
+                const controller = createLibraryCreateController({
+                  state,
+                  refs: {
+                    titleInput,
+                    sourceInput,
+                    tagsInput,
+                    textInput,
+                    promptInput,
+                    conversationToggle,
+                    voiceSelect,
+                    secondaryVoiceSelect,
+                    conversationSpeakerList,
+                  },
+                  api: {
+                    async createLibraryFromText(payload) {
+                      payloads.push(payload);
+                      return { slug: "rede", title: "Rede", lines: [] };
+                    },
+                  },
+                  root,
+                  viewport: {},
+                  callbacks: {
+                    loadItemIntoPractice() {},
+                    normalizeSavedPreviewItem: (item) => item,
+                    refreshLibrary: async () => {},
+                    renderSavedLibraryList() {},
+                    renderSuggestedTagPicker() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    setActiveTab() {},
+                    setCreateTags(tags) {
+                      state.createTags = tags;
+                    },
+                    setSavedPreviewItem() {},
+                    setSetupView() {},
+                    setSourceStatus(value) {
+                      state.sourceStatus = value;
+                    },
+                    syncSetupViewButtons() {},
+                    syncTagAddButtonState() {},
+                    tagEditorValues: (tags) => tags,
+                  },
+                });
+
+                controller.prefillCreateFromSavedSpeechItem({
+                  slug: "rede",
+                  title: "Rede",
+                  conversation_enabled: true,
+                  content: "Harry: Hallo.\\nSara: Hallo.\\nRon: Abend.",
+                  speaker_voices: [
+                    { name: "Harry", voice: "echo" },
+                    { name: "Sara", voice: "nova" },
+                    { name: "Ron", voice: "onyx" },
+                  ],
+                });
+                const rowCountAfterPrefill = conversationSpeakerList
+                  .querySelectorAll(".saved-create-speaker-row")
+                  .length;
+                await controller.createFromText();
+
+                console.log(JSON.stringify({
+                  rowCountAfterPrefill,
+                  payload: payloads[0],
+                }));
+            """
+        )
+
+        self.assertEqual(result["rowCountAfterPrefill"], 3)
+        self.assertEqual(result["payload"]["conversation_speakers"], [
+            {"name": "Harry", "voice": "echo"},
+            {"name": "Sara", "voice": "nova"},
+            {"name": "Ron", "voice": "onyx"},
+        ])
+
+    def test_conversation_creation_sends_speaker_voice_rows(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {}
+                class HTMLInputElement extends HTMLElement {
+                  constructor(value = "") {
+                    super();
+                    this.value = value;
+                    this.checked = false;
+                    this.disabled = false;
+                  }
+                }
+                class HTMLSelectElement extends HTMLInputElement {
+                  constructor(value = "") {
+                    super(value);
+                    this.options = [];
+                  }
+                }
+                class HTMLTextAreaElement extends HTMLInputElement {}
+                globalThis.HTMLElement = HTMLElement;
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+                globalThis.HTMLInputElement = HTMLInputElement;
+                globalThis.HTMLSelectElement = HTMLSelectElement;
+                globalThis.HTMLTextAreaElement = HTMLTextAreaElement;
+                globalThis.HTMLOListElement = class HTMLOListElement extends HTMLElement {};
+
+                class SpeakerRow extends HTMLElement {
+                  constructor(name, voice) {
+                    super();
+                    this.nameInput = new HTMLInputElement(name);
+                    this.voiceInput = new HTMLSelectElement(voice);
+                  }
+                  querySelector(selector) {
+                    if (selector === ".conversation-speaker-name-input") {
+                      return this.nameInput;
+                    }
+                    if (selector === ".conversation-speaker-voice-select") {
+                      return this.voiceInput;
+                    }
+                    return null;
+                  }
+                }
+                class SpeakerList extends HTMLElement {
+                  constructor(rows) {
+                    super();
+                    this.rows = rows;
+                  }
+                  querySelectorAll(selector) {
+                    return selector === ".saved-create-speaker-row" ? this.rows : [];
+                  }
+                }
+
+                const { createLibraryCreateController } = await import("./static/js/library/create.js");
+                const titleInput = new HTMLInputElement("Dialog");
+                const textInput = new HTMLTextAreaElement("Harry: Hallo.\\nSara: Hallo.\\nRon: Abend.");
+                const promptInput = new HTMLTextAreaElement("Prompt");
+                const conversationToggle = new HTMLInputElement();
+                conversationToggle.checked = true;
+                const voiceSelect = new HTMLSelectElement("alloy");
+                const conversationSpeakerList = new SpeakerList([
+                  new SpeakerRow("Harry", "echo"),
+                  new SpeakerRow("Sara", "nova"),
+                  new SpeakerRow("Ron", "onyx"),
+                ]);
+                const state = {
+                  creatingText: false,
+                  createReplaceSlug: "",
+                  serverStatus: { api_key_present: true },
+                  createTags: [],
+                  savedLibrary: { query: "", tag: "", selectedSlug: "" },
+                  createPreview: {
+                    loading: false,
+                    lines: [],
+                    lineCount: 0,
+                    undoStack: [],
+                    message: "",
+                    stale: false,
+                    requestId: 0,
+                  },
+                };
+                const payloads = [];
+                const controller = createLibraryCreateController({
+                  state,
+                  refs: {
+                    titleInput,
+                    textInput,
+                    promptInput,
+                    conversationToggle,
+                    voiceSelect,
+                    conversationSpeakerList,
+                  },
+                  api: {
+                    async createLibraryFromText(payload) {
+                      payloads.push(payload);
+                      return { slug: "dialog", title: "Dialog", lines: [] };
+                    },
+                  },
+                  root: {},
+                  viewport: {},
+                  callbacks: {
+                    loadItemIntoPractice() {},
+                    normalizeSavedPreviewItem: (item) => item,
+                    refreshLibrary: async () => {},
+                    renderSavedLibraryList() {},
+                    renderSuggestedTagPicker() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    setActiveTab() {},
+                    setCreateTags(tags) {
+                      state.createTags = tags;
+                    },
+                    setSavedPreviewItem() {},
+                    setSetupView() {},
+                    setSourceStatus(value) {
+                      state.sourceStatus = value;
+                    },
+                    syncSetupViewButtons() {},
+                    syncTagAddButtonState() {},
+                    tagEditorValues: (tags) => tags,
+                  },
+                });
+
+                await controller.createFromText();
+                console.log(JSON.stringify(payloads[0]));
+            """
+        )
+
+        self.assertTrue(result["conversation_enabled"])
+        self.assertEqual(result["voice"], "alloy")
+        self.assertEqual(result["secondary_voice"], "nova")
+        self.assertEqual(result["conversation_speakers"], [
+            {"name": "Harry", "voice": "echo"},
+            {"name": "Sara", "voice": "nova"},
+            {"name": "Ron", "voice": "onyx"},
+        ])
 
     def test_unavailable_speech_audio_button_can_trigger_generation_flow(self):
         result = self.run_node_script(

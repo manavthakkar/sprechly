@@ -40,6 +40,8 @@ export function queryDomRefs(root = document) {
     conversationDetails: queryOne(root, "#conversationDetails"),
     secondaryVoiceField: queryOne(root, "#secondaryVoiceField"),
     secondaryVoiceSelect: queryOne(root, "#secondaryVoiceSelect"),
+    conversationSpeakerList: queryOne(root, "#conversationSpeakerList"),
+    addConversationSpeakerButton: queryOne(root, "#addConversationSpeakerButton"),
     conversationHelpText: queryOne(root, "#conversationHelpText"),
     tagsList: queryOne(root, "#tagsList"),
     tagSuggestionSelect: queryOne(root, "#tagSuggestionSelect"),

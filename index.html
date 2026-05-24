@@ -340,35 +340,76 @@
                   <label class="saved-create-conversation-choice" for="conversationToggle">
                     <input id="conversationToggle" type="checkbox" />
                     <span class="saved-create-conversation-copy">
-                      <strong>Use two alternating voices</strong>
-                      <span>Turn on dialogue mode for texts with two speakers.</span>
+                      <strong>Use speaker voices</strong>
+                      <span>Turn on dialogue mode for texts with multiple speakers.</span>
                     </span>
                   </label>
 
                   <div id="conversationDetails" class="saved-create-conversation-details" hidden>
                     <p id="conversationHelpText" class="saved-create-conversation-help">
                       Use speaker-prefixed turns like <code>Anna: Guten Morgen</code> or speaker headers like
-                      <code>Anna:</code>. Conversation mode expects exactly two speakers.
+                      <code>Anna:</code>. Speaker names must start with a capital letter. Lines without a speaker use
+                      the main voice above.
                     </p>
 
-                    <label id="secondaryVoiceField" class="saved-create-conversation-voice">
-                      <span class="field-label">Second Voice</span>
-                      <select id="secondaryVoiceSelect">
-                        <option value="alloy">Alloy</option>
-                        <option value="ash" selected>Ash</option>
-                        <option value="ballad">Ballad</option>
-                        <option value="coral">Coral</option>
-                        <option value="echo">Echo</option>
-                        <option value="fable">Fable</option>
-                        <option value="nova">Nova</option>
-                        <option value="onyx">Onyx</option>
-                        <option value="sage">Sage</option>
-                        <option value="shimmer">Shimmer</option>
-                        <option value="verse">Verse</option>
-                        <option value="marin">Marin</option>
-                        <option value="cedar">Cedar</option>
-                      </select>
-                    </label>
+                    <div id="secondaryVoiceField" class="saved-create-conversation-voice">
+                      <div class="saved-create-speakers-header">
+                        <span class="field-label">Speaker Voices</span>
+                        <button id="addConversationSpeakerButton" class="saved-create-speaker-add-button" type="button"
+                          aria-label="Add speaker voice" title="Add speaker voice">+</button>
+                      </div>
+
+                      <div id="conversationSpeakerList" class="saved-create-speaker-list">
+                        <div class="saved-create-speaker-row" data-speaker-index="0">
+                          <label>
+                            <span class="field-label">Name</span>
+                            <input class="conversation-speaker-name-input" type="text" placeholder="Anna" />
+                          </label>
+                          <label>
+                            <span class="field-label">Voice</span>
+                            <select class="conversation-speaker-voice-select">
+                              <option value="alloy">Alloy</option>
+                              <option value="ash" selected>Ash</option>
+                              <option value="ballad">Ballad</option>
+                              <option value="coral">Coral</option>
+                              <option value="echo">Echo</option>
+                              <option value="fable">Fable</option>
+                              <option value="nova">Nova</option>
+                              <option value="onyx">Onyx</option>
+                              <option value="sage">Sage</option>
+                              <option value="shimmer">Shimmer</option>
+                              <option value="verse">Verse</option>
+                              <option value="marin">Marin</option>
+                              <option value="cedar">Cedar</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div class="saved-create-speaker-row" data-speaker-index="1">
+                          <label>
+                            <span class="field-label">Name</span>
+                            <input class="conversation-speaker-name-input" type="text" placeholder="Ben" />
+                          </label>
+                          <label>
+                            <span class="field-label">Voice</span>
+                            <select id="secondaryVoiceSelect" class="conversation-speaker-voice-select">
+                              <option value="alloy">Alloy</option>
+                              <option value="ash">Ash</option>
+                              <option value="ballad">Ballad</option>
+                              <option value="coral">Coral</option>
+                              <option value="echo" selected>Echo</option>
+                              <option value="fable">Fable</option>
+                              <option value="nova">Nova</option>
+                              <option value="onyx">Onyx</option>
+                              <option value="sage">Sage</option>
+                              <option value="shimmer">Shimmer</option>
+                              <option value="verse">Verse</option>
+                              <option value="marin">Marin</option>
+                              <option value="cedar">Cedar</option>
+                            </select>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </section>
 
@@ -478,15 +519,16 @@
                   <label class="saved-create-conversation-choice" for="speechConversationToggle">
                     <input id="speechConversationToggle" type="checkbox" />
                     <span class="saved-create-conversation-copy">
-                      <strong>Render as a two-person conversation</strong>
-                      <span>Turn on dialogue mode for speech scripts with two speakers.</span>
+                      <strong>Render as a conversation</strong>
+                      <span>Turn on dialogue mode for speech scripts with multiple speakers.</span>
                     </span>
                   </label>
 
                   <div id="speechConversationDetails" class="saved-create-conversation-details" hidden>
                     <p id="speechConversationHelpText" class="saved-create-conversation-help">
                       Use speaker-prefixed turns like <code>Anna: Guten Morgen</code> or speaker headers like
-                      <code>Anna:</code>. Conversation mode expects exactly two speakers.
+                      <code>Anna:</code>. Speaker names must start with a capital letter. Lines without a speaker are
+                      kept as narration.
                     </p>
                   </div>
                 </section>
