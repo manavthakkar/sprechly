@@ -959,15 +959,26 @@
   margin-inline: 0;
 }
 
-.saved-preview-play-button.transport-button-primary {
+.saved-preview-play-button.transport-button-primary,
+.saved-preview-speech-button {
   width: 104px;
   height: 54px;
 }
 
+.saved-preview-play-button svg {
+  width: 32px;
+  height: 32px;
+}
+
 .saved-preview-speech-button {
-  min-width: 112px;
-  padding-inline: 18px;
   border-radius: 999px;
+  color: var(--accent-dark);
+}
+
+.saved-preview-speech-button svg {
+  width: 28px;
+  height: 28px;
+  fill: currentColor;
 }
 
 .saved-create-block {
@@ -997,7 +1008,8 @@
     grid-column: 2 / 4;
   }
 
-  .saved-preview-play-button.transport-button-primary {
+  .saved-preview-play-button.transport-button-primary,
+  .saved-preview-speech-button {
     width: 96px;
     height: 48px;
   }
@@ -1054,14 +1066,16 @@
     justify-content: center;
   }
 
-  .saved-preview-play-button.transport-button-primary {
+  .saved-preview-play-button.transport-button-primary,
+  .saved-preview-speech-button {
     width: 92px;
     height: 48px;
   }
 }
 
 @media (max-width: 480px) {
-  .saved-preview-play-button.transport-button-primary {
+  .saved-preview-play-button.transport-button-primary,
+  .saved-preview-speech-button {
     width: 92px;
   }
 }

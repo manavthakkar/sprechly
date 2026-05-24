@@ -1165,7 +1165,7 @@ export function createSavedLibraryController({
     loadSavedButton.disabled = previewDisabled || !activeItemHasAudio;
     loadSavedButton.title = activeItem && !activeItemHasAudio
       ? "No audio available for this text"
-      : "Open in practice";
+      : "Open in repeat mode";
     loadSavedButton.setAttribute("aria-label", loadSavedButton.title);
     if (openSavedSpeechButton instanceof HTMLButtonElement) {
       openSavedSpeechButton.disabled = previewDisabled;
