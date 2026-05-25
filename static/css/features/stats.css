@@ -265,19 +265,19 @@
 }
 
 .stats-bar-fill-level-1 {
-  background: linear-gradient(180deg, var(--stats-heat-0), var(--stats-heat-1));
+  background: var(--stats-heat-1);
 }
 
 .stats-bar-fill-level-2 {
-  background: linear-gradient(180deg, var(--stats-heat-1), var(--stats-heat-2));
+  background: var(--stats-heat-2);
 }
 
 .stats-bar-fill-level-3 {
-  background: linear-gradient(180deg, var(--stats-heat-2), var(--stats-heat-3));
+  background: var(--stats-heat-3);
 }
 
 .stats-bar-fill-level-4 {
-  background: linear-gradient(180deg, var(--stats-heat-3), var(--stats-heat-4));
+  background: var(--stats-heat-4);
 }
 
 .stats-bar-future {
