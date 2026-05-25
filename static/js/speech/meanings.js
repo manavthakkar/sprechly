@@ -1681,19 +1681,11 @@ export function createSpeechMeaningsController({
 
     speechPlayPauseButton.after(createSpeechMeaningTransportDivider());
     if (isHTMLElement(endSpeechButton) && speechControlActions.contains(endSpeechButton)) {
-      if (navigation.total) {
-        endSpeechButton.after(askButton, createSpeechMeaningTransportDivider(), previousButton, nextButton);
-        return;
-      }
-      endSpeechButton.after(askButton);
+      endSpeechButton.after(askButton, createSpeechMeaningTransportDivider(), previousButton, nextButton);
       return;
     }
 
-    if (navigation.total) {
-      speechControlActions.append(askButton, createSpeechMeaningTransportDivider(), previousButton, nextButton);
-      return;
-    }
-    speechControlActions.append(askButton);
+    speechControlActions.append(askButton, createSpeechMeaningTransportDivider(), previousButton, nextButton);
   }
 
   function applySpeechMeaningTextareaInput(textarea, { renderHeader = false } = {}) {
