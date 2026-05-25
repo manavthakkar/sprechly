@@ -222,6 +222,12 @@
   background: transparent;
 }
 
+.toggle-card-info-icon {
+  display: block;
+  width: 17px;
+  height: 17px;
+}
+
 .control-panel.session-ended .toggle-card {
   display: none;
 }
