@@ -581,6 +581,10 @@
     0 22px 54px rgba(3, 8, 18, 0.12);
 }
 
+:root[data-theme="light"] .vocab-deck-panel.is-review-active .vocab-review-card {
+  box-shadow: none;
+}
+
 .vocab-review-card-content {
   display: flex;
   flex: 1 1 auto;
@@ -765,6 +769,10 @@
   background: color-mix(in srgb, var(--button-bg) 86%, transparent);
   color: var(--text);
   box-shadow: var(--tab-active-shadow);
+}
+
+:root[data-theme="light"] .vocab-deck-panel.is-review-active .vocab-review-reveal-button {
+  box-shadow: none;
 }
 
 #vocabRevealButton[hidden],

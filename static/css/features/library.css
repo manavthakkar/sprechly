@@ -706,7 +706,7 @@
 
 .saved-library-head {
   display: block;
-  padding-right: 52px;
+  padding-right: 44px;
 }
 
 .saved-library-head-side {
@@ -793,12 +793,15 @@
 }
 
 .saved-library-favorite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  width: 42px;
-  height: 42px;
-  padding: 0;
+  width: 34px;
+  height: 34px;
+  padding: 0 0 2px;
   border-radius: 999px;
-  font-size: 1.3rem;
+  font-size: 1.1rem;
   line-height: 1;
 }
 
