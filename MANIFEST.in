@@ -1,0 +1,5 @@
+include README.md
+include LICENSE
+include index.html
+recursive-include static *.css *.js
+recursive-include assets/voice-previews *.mp3

@@ -1,7 +1,8 @@
 import json
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler
-from urllib.parse import parse_qs, urlparse
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
 
 from sprechly.routes import grammar_routes, library_routes, stats_routes, system_routes, vocab_routes
 
@@ -26,11 +27,70 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         return get_handler_runtime()
 
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, directory=str(self.app.ROOT), **kwargs)
+        super().__init__(*args, directory=str(self.app.ASSET_ROOT), **kwargs)
+
+    def static_library_audio_route(self, route):
+        return route.startswith("/library/") and "/audio/" in route
 
     def static_library_audio_request(self):
         route = urlparse(self.path).path
-        return route.startswith("/library/") and "/audio/" in route
+        return self.static_library_audio_route(route)
+
+    def unsafe_static_library_audio_segment(self, segment):
+        return (
+            not segment
+            or segment in {".", ".."}
+            or "/" in segment
+            or "\\" in segment
+            or ":" in segment
+        )
+
+    def static_library_audio_segments(self, route):
+        parsed_path = unquote(urlparse(route).path or "")
+        segments = [segment for segment in parsed_path.split("/") if segment]
+        if len(segments) != 4 or segments[0] != "library" or segments[2] != "audio":
+            return None
+
+        slug, filename = segments[1], segments[3]
+        if self.unsafe_static_library_audio_segment(slug) or self.unsafe_static_library_audio_segment(filename):
+            return None
+        return slug, filename
+
+    def static_library_audio_path(self, route):
+        segments = self.static_library_audio_segments(route)
+        if segments is None:
+            return None
+
+        slug, _filename = segments
+        audio_path = self.app.audio_storage_path_from_url(route)
+        if audio_path is None:
+            return None
+
+        expected_audio_dir = Path(self.app.LIBRARY_DIR) / slug / "audio"
+        try:
+            resolved_library_dir = Path(self.app.LIBRARY_DIR).resolve(strict=True)
+            resolved_audio_path = Path(audio_path).resolve(strict=True)
+            resolved_audio_dir = expected_audio_dir.resolve(strict=True)
+        except (OSError, RuntimeError):
+            return None
+
+        try:
+            resolved_audio_dir.relative_to(resolved_library_dir)
+            resolved_audio_path.relative_to(resolved_library_dir)
+        except ValueError:
+            return None
+
+        if not resolved_audio_path.is_file() or resolved_audio_path.parent != resolved_audio_dir:
+            return None
+        return resolved_audio_path
+
+    def translate_path(self, path):
+        route = urlparse(path).path
+        if self.static_library_audio_route(route):
+            audio_path = self.static_library_audio_path(route)
+            if audio_path is not None:
+                return str(audio_path)
+        return super().translate_path(path)
 
     def end_headers(self):
         if self.static_library_audio_request():

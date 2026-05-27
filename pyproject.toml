@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sprechly"
+version = "0.1.0"
+description = "A local German speaking-practice web app."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [
+    { name = "Manav Thakkar" }
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Web Environment",
+    "Intended Audience :: Education",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Education",
+]
+dependencies = []
+
+[project.scripts]
+sprechly = "server:main"
+
+[project.urls]
+Homepage = "https://github.com/manavthakkar/sprechly"
+Issues = "https://github.com/manavthakkar/sprechly/issues"
+
+[tool.setuptools]
+py-modules = ["server"]
+
+[tool.setuptools.packages.find]
+include = ["sprechly*"]
+
+[tool.setuptools.data-files]
+"share/sprechly-assets" = ["index.html"]
+"share/sprechly-assets/static/css" = ["static/css/*.css"]
+"share/sprechly-assets/static/css/components" = ["static/css/components/*.css"]
+"share/sprechly-assets/static/css/features" = ["static/css/features/*.css"]
+"share/sprechly-assets/static/js" = ["static/js/*.js"]
+"share/sprechly-assets/static/js/audio" = ["static/js/audio/*.js"]
+"share/sprechly-assets/static/js/library" = ["static/js/library/*.js"]
+"share/sprechly-assets/static/js/practice" = ["static/js/practice/*.js"]
+"share/sprechly-assets/static/js/speech" = ["static/js/speech/*.js"]
+"share/sprechly-assets/static/js/stats" = ["static/js/stats/*.js"]
+"share/sprechly-assets/static/js/vocab" = ["static/js/vocab/*.js"]
+"share/sprechly-assets/assets/voice-previews" = ["assets/voice-previews/*.mp3"]

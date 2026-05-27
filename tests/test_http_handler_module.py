@@ -1,8 +1,12 @@
 import io
+import tempfile
 import unittest
 from http import HTTPStatus
+from pathlib import Path
+from unittest import mock
 
 import server
+from sprechly import library as library_service
 from sprechly import http_handler
 
 
@@ -157,6 +161,54 @@ class HttpHandlerModuleTests(unittest.TestCase):
         handler.end_headers()
 
         self.assertNotIn(("Cache-Control", "no-store, max-age=0"), sent_headers)
+
+    def test_library_audio_static_paths_use_library_storage(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_root = Path(tmpdir)
+            audio_path = tmp_root / "library" / "demo" / "audio" / "001.mp3"
+            audio_path.parent.mkdir(parents=True)
+            audio_path.write_bytes(b"audio")
+
+            class FakeRuntime:
+                ASSET_ROOT = tmp_root / "assets"
+                LIBRARY_DIR = tmp_root / "library"
+
+                def audio_storage_path_from_url(self, audio_url):
+                    self.audio_url = audio_url
+                    return library_service.audio_storage_path_from_url(audio_url, library_dir=self.LIBRARY_DIR)
+
+            runtime = FakeRuntime()
+            handler = http_handler.SprechlyHandler.__new__(http_handler.SprechlyHandler)
+
+            with mock.patch.object(http_handler, "_RUNTIME", runtime):
+                translated = handler.translate_path("/library/demo/audio/001.mp3?v=2026-05-19")
+
+            self.assertEqual(translated, str(audio_path.resolve()))
+            self.assertEqual(runtime.audio_url, "/library/demo/audio/001.mp3")
+
+    def test_library_audio_static_paths_reject_directories_and_escapes(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_root = Path(tmpdir)
+            audio_dir = tmp_root / "library" / "demo" / "audio"
+            audio_dir.mkdir(parents=True)
+            escaped_file = tmp_root / "library" / "demo" / "001.mp3"
+            escaped_file.write_bytes(b"not audio")
+
+            class FakeRuntime:
+                ASSET_ROOT = tmp_root / "assets"
+                LIBRARY_DIR = tmp_root / "library"
+
+                def audio_storage_path_from_url(self, audio_url):
+                    return library_service.audio_storage_path_from_url(audio_url, library_dir=self.LIBRARY_DIR)
+
+            handler = http_handler.SprechlyHandler.__new__(http_handler.SprechlyHandler)
+
+            with mock.patch.object(http_handler, "_RUNTIME", FakeRuntime()):
+                self.assertIsNone(handler.static_library_audio_path("/library/demo/audio/.."))
+                self.assertIsNone(handler.static_library_audio_path("/library/de%5Cmo/audio/001.mp3"))
+                self.assertIsNone(handler.static_library_audio_path("/library/demo/audio/..%5C001.mp3"))
+                self.assertIsNone(handler.static_library_audio_path("/library/D%3Afoo/audio/001.mp3"))
+                self.assertIsNone(handler.static_library_audio_path("/library/demo/audio/D%3A001.mp3"))
 
     def test_read_json_body_reports_valid_payload_or_parse_error(self):
         handler, _calls = fake_handler()

@@ -1,9 +1,5 @@
 # Sprechly
 
-<p align="center">
-  <img src="docs/media/sprechly_logo_full_transparent.gif" alt="Sprechly Logo">
-</p>
-
 Sprechly is a German speaking-practice app. You paste German text, turn it into line-by-line practice with audio and English translations, record yourself while shadowing, save useful words, and track how much speaking you are doing over time.
 
 ## What You Can Do
@@ -26,7 +22,7 @@ You need:
   - generate audio
   - use word help
 
-## Start the App
+## Start the App From a Checkout
 
 ```bash
 cd sprechly
@@ -44,6 +40,40 @@ If you want to run it on another port:
 
 ```bash
 PORT=8011 python3 server.py
+```
+
+## Install From Source
+
+From the repository root:
+
+```bash
+python3 -m pip install .
+sprechly
+```
+
+If you already use `uv`, you can install the checkout as a tool:
+
+```bash
+uv tool install .
+```
+
+You can also choose a port when using the installed command:
+
+```bash
+sprechly --port 8011
+```
+
+Sprechly binds to `127.0.0.1` by default. To bind to another interface, pass
+`--host` explicitly:
+
+```bash
+sprechly --host 0.0.0.0 --port 8011
+```
+
+After Sprechly is published on PyPI, the install command will become:
+
+```bash
+python3 -m pip install sprechly
 ```
 
 ## Development
@@ -186,7 +216,16 @@ You can see:
 
 ## Where Your Data Goes
 
-Sprechly stores your data locally inside the project folder.
+When running from a source checkout with `python3 server.py`, Sprechly keeps the
+existing local project-folder data layout. When running as an installed app,
+Sprechly stores user data in the normal per-user application data location for
+your operating system.
+
+You can choose the data directory explicitly:
+
+```bash
+SPRECHLY_DATA_DIR=/path/to/sprechly-data sprechly
+```
 
 That includes:
 

@@ -1,11 +1,130 @@
+import os
+import site
+import sys
+import sysconfig
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-CACHE_DIR = ROOT / ".cache"
-VOICE_PREVIEW_DIR = ROOT / "assets" / "voice-previews"
-LIBRARY_DIR = ROOT / "library"
-APP_DATA_DIR = ROOT / ".data"
+INSTALLED_ASSET_DIR_NAME = "sprechly-assets"
+
+
+def source_assets_available(source_root=ROOT):
+    return (
+        (source_root / "index.html").is_file()
+        and (source_root / "static" / "js" / "main.js").is_file()
+        and (source_root / "static" / "css" / "main.css").is_file()
+        and (source_root / "assets" / "voice-previews").is_dir()
+    )
+
+
+def path_is_relative_to(path, parent):
+    try:
+        Path(path).expanduser().resolve().relative_to(Path(parent).expanduser().resolve())
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return True
+
+
+def installed_asset_root_candidates(data_root=None, user_base=None, prefix=None, source_root=ROOT):
+    candidates = []
+    resolved_data_root = data_root if data_root is not None else sysconfig.get_path("data")
+    resolved_prefix = prefix if prefix is not None else sys.prefix
+    resolved_user_base = user_base if user_base is not None else site.getuserbase()
+
+    roots = [resolved_data_root, resolved_prefix, resolved_user_base]
+    source_under_prefix = (
+        bool(resolved_prefix) and source_root and path_is_relative_to(source_root, resolved_prefix)
+    )
+    source_under_user_base = (
+        bool(resolved_user_base) and source_root and path_is_relative_to(source_root, resolved_user_base)
+    )
+    if source_under_user_base and not source_under_prefix:
+        roots = [resolved_user_base, resolved_data_root, resolved_prefix]
+
+    for root in roots:
+        if not root:
+            continue
+        candidate = Path(root).expanduser() / "share" / INSTALLED_ASSET_DIR_NAME
+        if candidate not in candidates:
+            candidates.append(candidate)
+
+    return candidates
+
+
+def resolve_asset_root(environ=None, source_root=ROOT, data_root=None, user_base=None, prefix=None):
+    environ = os.environ if environ is None else environ
+    configured = (environ.get("SPRECHLY_ASSET_DIR") or "").strip()
+    if configured:
+        return Path(configured).expanduser()
+    if source_assets_available(source_root):
+        return source_root
+
+    candidates = installed_asset_root_candidates(
+        data_root=data_root,
+        user_base=user_base,
+        prefix=prefix,
+        source_root=source_root,
+    )
+    for candidate in candidates:
+        if source_assets_available(candidate):
+            return candidate
+    return candidates[0]
+
+
+def resolve_user_data_dir(environ=None, home=None, platform=None, os_name=None):
+    environ = os.environ if environ is None else environ
+    home = Path.home() if home is None else Path(home)
+    platform = sys.platform if platform is None else platform
+    os_name = os.name if os_name is None else os_name
+
+    configured = (environ.get("SPRECHLY_DATA_DIR") or "").strip()
+    if configured:
+        return Path(configured).expanduser()
+
+    if platform == "darwin":
+        return home / "Library" / "Application Support" / "Sprechly"
+    if os_name == "nt":
+        base = Path((environ.get("LOCALAPPDATA") or "").strip() or home / "AppData" / "Local")
+        return base / "Sprechly"
+
+    xdg_data_home = (environ.get("XDG_DATA_HOME") or "").strip()
+    if xdg_data_home:
+        return Path(xdg_data_home).expanduser() / "sprechly"
+    return home / ".local" / "share" / "sprechly"
+
+
+def source_data_layout_enabled(environ=None, source_root=ROOT):
+    environ = os.environ if environ is None else environ
+    return not (environ.get("SPRECHLY_DATA_DIR") or "").strip() and source_assets_available(source_root)
+
+
+def resolve_data_paths(environ=None, source_root=ROOT):
+    environ = os.environ if environ is None else environ
+    if source_data_layout_enabled(environ=environ, source_root=source_root):
+        return {
+            "data_dir": source_root,
+            "cache_dir": source_root / ".cache",
+            "library_dir": source_root / "library",
+            "app_data_dir": source_root / ".data",
+        }
+
+    data_dir = resolve_user_data_dir(environ=environ)
+    return {
+        "data_dir": data_dir,
+        "cache_dir": data_dir / "cache",
+        "library_dir": data_dir / "library",
+        "app_data_dir": data_dir,
+    }
+
+
+ASSET_ROOT = resolve_asset_root()
+_DATA_PATHS = resolve_data_paths()
+DATA_DIR = _DATA_PATHS["data_dir"]
+CACHE_DIR = _DATA_PATHS["cache_dir"]
+VOICE_PREVIEW_DIR = ASSET_ROOT / "assets" / "voice-previews"
+LIBRARY_DIR = _DATA_PATHS["library_dir"]
+APP_DATA_DIR = _DATA_PATHS["app_data_dir"]
 STATS_PATH = APP_DATA_DIR / "stats.json"
 VOCAB_DECK_DIR = APP_DATA_DIR / "vocab_deck"
 VOCAB_DECK_CARDS_DIR = VOCAB_DECK_DIR / "cards"

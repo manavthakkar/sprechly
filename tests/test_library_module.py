@@ -35,6 +35,11 @@ class LibraryModuleTests(unittest.TestCase):
             root / "demo" / "audio" / "001.mp3",
         )
         self.assertIsNone(library.audio_storage_path_from_url("/assets/voice-previews/alloy.mp3", library_dir=root))
+        self.assertIsNone(library.audio_storage_path_from_url("/library/demo/audio/..", library_dir=root))
+        self.assertIsNone(library.audio_storage_path_from_url("/library/de%5Cmo/audio/001.mp3", library_dir=root))
+        self.assertIsNone(library.audio_storage_path_from_url("/library/demo/audio/..%5C001.mp3", library_dir=root))
+        self.assertIsNone(library.audio_storage_path_from_url("/library/D%3Afoo/audio/001.mp3", library_dir=root))
+        self.assertIsNone(library.audio_storage_path_from_url("/library/demo/audio/D%3A001.mp3", library_dir=root))
 
     def test_server_library_dir_patch_point_still_controls_wrappers(self):
         with tempfile.TemporaryDirectory() as tmpdir:

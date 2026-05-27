@@ -69,7 +69,18 @@ def audio_storage_path_from_url(audio_url, library_dir=LIBRARY_DIR):
     if len(segments) == 4 and segments[0] == "library" and segments[2] == "audio":
         slug = clean_text(segments[1])
         filename = segments[3]
-        if not slug or slug in {".", ".."} or not filename:
+        if (
+            not slug
+            or slug in {".", ".."}
+            or "/" in slug
+            or "\\" in slug
+            or ":" in slug
+            or not filename
+            or filename in {".", ".."}
+            or "/" in filename
+            or "\\" in filename
+            or ":" in filename
+        ):
             return None
         return saved_item_audio_path(slug, filename, library_dir=library_dir)
 

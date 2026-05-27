@@ -1,3 +1,4 @@
+import argparse
 import json
 import os
 import shutil
@@ -16,7 +17,9 @@ from sprechly import tts as tts_service
 from sprechly import vocab as vocab_service
 from sprechly.http_handler import SprechlyHandler, configure_handler_runtime
 from sprechly.config import (
+    ASSET_ROOT,
     CACHE_DIR,
+    DATA_DIR,
     DEFAULT_VOICE_INSTRUCTIONS,
     DEFAULT_VOICE_NAME,
     GERMAN_NOUNS_COMMIT_SHA,
@@ -1781,10 +1784,21 @@ def update_saved_item_speech_meaning(
 configure_handler_runtime(sys.modules[__name__])
 
 
-def main():
-    port = int(os.environ.get("PORT", "8000"))
-    server = ThreadingHTTPServer(("127.0.0.1", port), SprechlyHandler)
-    print(f"Serving Sprechly on http://127.0.0.1:{port}")
+def parse_server_args(argv=None, environ=None):
+    environ = os.environ if environ is None else environ
+    parser = argparse.ArgumentParser(description="Run the Sprechly local web app.")
+    parser.add_argument("--host", default=environ.get("SPRECHLY_HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=int(environ.get("PORT", "8000")))
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_server_args(argv)
+
+    server = ThreadingHTTPServer((args.host, args.port), SprechlyHandler)
+    print(f"Serving Sprechly on http://{args.host}:{args.port}")
+    print(f"Asset directory: {ASSET_ROOT}")
+    print(f"Data directory: {DATA_DIR}")
     print(f"Voice preview directory: {VOICE_PREVIEW_DIR}")
     print(f"Library directory: {LIBRARY_DIR}")
     server.serve_forever()
