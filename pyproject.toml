@@ -21,7 +21,10 @@ classifiers = [
     "Programming Language :: Python :: 3 :: Only",
     "Topic :: Education",
 ]
-dependencies = []
+dependencies = [
+    "youtube-transcript-api",
+    "yt-dlp",
+]
 
 [project.scripts]
 sprechly = "server:main"

@@ -25,6 +25,14 @@ def handle_text_create_progress_request(handler, query):
     handler.respond_json(HTTPStatus.OK, handler.app.text_create_progress(operation_id))
 
 
+def handle_youtube_import_status_request(handler, query):
+    operation_id = ""
+    values = query.get("operation_id") or query.get("progress_id") or []
+    if values:
+        operation_id = str(values[0] or "")
+    handler.respond_json(HTTPStatus.OK, handler.app.youtube_import_status(operation_id))
+
+
 def handle_library_preview_lines_request(handler):
     payload, parse_error = handler.read_json_body()
     if parse_error:
@@ -122,6 +130,29 @@ def handle_speech_text_create_request(handler):
         return
 
     handler.respond_json(HTTPStatus.OK, item)
+
+
+def handle_youtube_import_request(handler):
+    app = handler.app
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+
+    try:
+        status = app.start_youtube_import_job(
+            title=str(payload.get("title") or ""),
+            youtube_url=str(payload.get("youtube_url") or payload.get("url") or ""),
+            tags=_merge_tags_from_payload(app, payload),
+        )
+    except ValueError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+        return
+
+    handler.respond_json(HTTPStatus.ACCEPTED, status)
 
 
 def handle_library_load_request(handler):

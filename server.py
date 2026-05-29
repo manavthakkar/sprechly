@@ -4,10 +4,11 @@ import os
 import shutil
 import sys
 import tempfile
+import uuid
 from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from threading import Lock
+from threading import Lock, Thread
 from urllib.request import urlopen
 
 from sprechly import library as library_service
@@ -15,6 +16,7 @@ from sprechly import noun_dictionary as noun_dictionary_service
 from sprechly import openai_client as openai_service
 from sprechly import tts as tts_service
 from sprechly import vocab as vocab_service
+from sprechly import youtube_import as youtube_import_service
 from sprechly.http_handler import SprechlyHandler, configure_handler_runtime
 from sprechly.config import (
     ASSET_ROOT,
@@ -85,6 +87,9 @@ GRAMMAR_DICTIONARY_PROGRESS = {
 TEXT_CREATE_PROGRESS_LOCK = Lock()
 TEXT_CREATE_PROGRESS = {}
 TEXT_CREATE_PROGRESS_MAX_ENTRIES = 40
+YOUTUBE_IMPORT_JOBS_LOCK = Lock()
+YOUTUBE_IMPORT_JOBS = {}
+YOUTUBE_IMPORT_JOBS_MAX_ENTRIES = 40
 DEFAULT_STREAK_GOAL_MINUTES = 10
 MIN_STREAK_GOAL_MINUTES = 5
 MAX_STREAK_GOAL_MINUTES = 120
@@ -180,6 +185,139 @@ def update_text_create_progress(operation_id, **payload):
         prune_text_create_progress_entries()
 
     return text_create_progress(progress_id)
+
+
+def normalize_youtube_import_operation_id(value):
+    return normalize_text_create_progress_id(value)
+
+
+def youtube_import_status(operation_id):
+    progress_id = normalize_youtube_import_operation_id(operation_id)
+    if not progress_id:
+        return {
+            "operation_id": "",
+            "active": False,
+            "phase": "",
+            "current": 0,
+            "total": 0,
+            "updated_at": "",
+        }
+
+    with YOUTUBE_IMPORT_JOBS_LOCK:
+        progress = dict(YOUTUBE_IMPORT_JOBS.get(progress_id) or {})
+
+    if not progress:
+        return {
+            "operation_id": progress_id,
+            "active": False,
+            "phase": "",
+            "current": 0,
+            "total": 0,
+            "updated_at": "",
+        }
+    progress["operation_id"] = progress_id
+    return progress
+
+
+def prune_youtube_import_jobs():
+    if len(YOUTUBE_IMPORT_JOBS) <= YOUTUBE_IMPORT_JOBS_MAX_ENTRIES:
+        return
+
+    inactive_ids = [
+        operation_id
+        for operation_id, progress in YOUTUBE_IMPORT_JOBS.items()
+        if not coerce_bool_default(progress.get("active"), False)
+    ]
+    inactive_ids.sort(key=lambda operation_id: YOUTUBE_IMPORT_JOBS[operation_id].get("updated_at", ""))
+    for operation_id in inactive_ids[: max(0, len(YOUTUBE_IMPORT_JOBS) - YOUTUBE_IMPORT_JOBS_MAX_ENTRIES)]:
+        YOUTUBE_IMPORT_JOBS.pop(operation_id, None)
+
+
+def update_youtube_import_status(operation_id, **payload):
+    progress_id = normalize_youtube_import_operation_id(operation_id)
+    if not progress_id:
+        return youtube_import_status("")
+
+    with YOUTUBE_IMPORT_JOBS_LOCK:
+        previous = dict(YOUTUBE_IMPORT_JOBS.get(progress_id) or {})
+        normalized = {
+            "active": coerce_bool_default(payload.get("active"), previous.get("active", True)),
+            "phase": clean_text(payload.get("phase", previous.get("phase", ""))),
+            "current": coerce_non_negative_int_default(
+                payload.get("current", previous.get("current", 0)),
+                0,
+            ),
+            "total": coerce_non_negative_int_default(
+                payload.get("total", previous.get("total", 0)),
+                0,
+            ),
+            "updated_at": utc_now_iso(),
+        }
+        if "error" in payload:
+            normalized["error"] = clean_text(payload.get("error"))
+        elif "error" in previous:
+            normalized["error"] = previous.get("error", "")
+        if "item" in payload and isinstance(payload.get("item"), dict):
+            normalized["item"] = payload["item"]
+        elif isinstance(previous.get("item"), dict):
+            normalized["item"] = previous["item"]
+
+        YOUTUBE_IMPORT_JOBS[progress_id] = normalized
+        prune_youtube_import_jobs()
+
+    return youtube_import_status(progress_id)
+
+
+def start_youtube_import_job(title, youtube_url, tags=None):
+    operation_id = f"yt-{uuid.uuid4().hex}"
+    update_youtube_import_status(
+        operation_id,
+        active=True,
+        phase="queued",
+        current=0,
+        total=6,
+    )
+
+    def update_progress(progress):
+        if isinstance(progress, dict):
+            update_youtube_import_status(operation_id, **progress)
+
+    def run_import():
+        try:
+            item = create_youtube_library_item(
+                title=title,
+                youtube_url=youtube_url,
+                tags=tags,
+                progress_callback=update_progress,
+            )
+        except (ValueError, youtube_import_service.YouTubeImportError, RuntimeError) as exc:
+            update_youtube_import_status(
+                operation_id,
+                active=False,
+                phase="error",
+                error=str(exc) or "YouTube import failed.",
+            )
+            return
+        except Exception:
+            update_youtube_import_status(
+                operation_id,
+                active=False,
+                phase="error",
+                error="YouTube import failed unexpectedly.",
+            )
+            return
+
+        update_youtube_import_status(
+            operation_id,
+            active=False,
+            phase="complete",
+            current=6,
+            total=6,
+            item=item,
+        )
+
+    Thread(target=run_import, daemon=True).start()
+    return youtube_import_status(operation_id)
 
 
 def preview_lines_from_text(text, line_texts=None):
@@ -763,6 +901,7 @@ def save_vocab_card(
     word,
     surface_word,
     context,
+    context_hidden=False,
     source_title="",
     meaning_markdown="",
 ):
@@ -771,6 +910,7 @@ def save_vocab_card(
             word,
             surface_word,
             context,
+            context_hidden=context_hidden,
             source_title=source_title,
             meaning_markdown=meaning_markdown,
             cards_dir=VOCAB_DECK_CARDS_DIR,
@@ -1500,6 +1640,113 @@ def create_speech_text_item(title, text, tags=None, source=None, conversation_en
     )
 
 
+def create_youtube_library_item(title, youtube_url, tags=None, progress_callback=None):
+    requested_title = clean_text(title)
+    if not requested_title:
+        raise ValueError("Add a title first.")
+    requested_url = clean_text(youtube_url)
+    if not requested_url:
+        raise ValueError("Enter a YouTube URL.")
+
+    if progress_callback:
+        progress_callback({
+            "active": True,
+            "phase": "validating_url",
+            "current": 1,
+            "total": 6,
+        })
+    video_id = youtube_import_service.extract_youtube_video_id(requested_url)
+    canonical_url = youtube_import_service.youtube_url_for_video_id(video_id)
+    resolved_title, slug = allocate_saved_item_identity(requested_title)
+
+    if progress_callback:
+        progress_callback({
+            "active": True,
+            "phase": "fetching_transcript",
+            "current": 2,
+            "total": 6,
+        })
+    transcript = youtube_import_service.fetch_german_transcript(video_id)
+
+    with tempfile.TemporaryDirectory(prefix=f"sprechly-youtube-{slug}-", dir=str(CACHE_DIR)) as staging_dir:
+        staging_path = Path(staging_dir)
+        if progress_callback:
+            progress_callback({
+                "active": True,
+                "phase": "downloading_audio",
+                "current": 3,
+                "total": 6,
+            })
+        staged_audio_path = youtube_import_service.download_youtube_audio(
+            canonical_url,
+            staging_path / "audio",
+            filename_base="source",
+        )
+
+        if progress_callback:
+            progress_callback({
+                "active": True,
+                "phase": "processing_timing",
+                "current": 4,
+                "total": 6,
+            })
+        transcript_payload = youtube_import_service.build_transcript_payload(transcript["snippets"])
+
+        if progress_callback:
+            progress_callback({
+                "active": True,
+                "phase": "creating_library_item",
+                "current": 5,
+                "total": 6,
+            })
+
+        audio_filename = saved_item_audio_filename(1)
+        line = {
+            "id": 1,
+            "german": transcript_payload["text"],
+            "english": "",
+            "audio_url": saved_item_audio_url(slug, audio_filename),
+            "voice": DEFAULT_VOICE_NAME,
+            "staged_audio_path": str(staged_audio_path),
+            "audio_filename": audio_filename,
+            "audio_start": transcript_payload["audio_start"],
+            "audio_end": transcript_payload["audio_end"],
+            "audio_duration": transcript_payload["audio_duration"],
+            "word_timings": transcript_payload["word_timings"],
+        }
+        now = utc_now_iso()
+        item = {
+            "slug": slug,
+            "title": resolved_title,
+            "source_type": "speech",
+            "source_kind": "youtube",
+            "source": requested_url,
+            "youtube_url": canonical_url,
+            "youtube_video_id": video_id,
+            "transcript_language_code": transcript.get("language_code") or "de",
+            "transcript_kind": "translated"
+            if transcript.get("is_translated")
+            else ("generated" if transcript.get("is_generated") else "manual"),
+            "tags": normalize_library_tags(tags),
+            "favorite": False,
+            "voice": DEFAULT_VOICE_NAME,
+            "secondary_voice": "",
+            "conversation_enabled": False,
+            "speaker_voices": [],
+            "prompt": DEFAULT_VOICE_INSTRUCTIONS,
+            "created_at": now,
+            "updated_at": now,
+            "last_practiced_at": "",
+            "practice_count": 0,
+            "practice_seconds": 0,
+            "line_count": 1,
+            "word_count": library_service.saved_item_word_count([line]),
+            "content": transcript_payload["text"],
+            "lines": [line],
+        }
+        return write_saved_item(item)
+
+
 def load_saved_item(slug):
     candidate = clean_text(slug)
     if not candidate:
@@ -1554,6 +1801,11 @@ def list_saved_items():
                 "updated_at": payload.get("updated_at") or payload.get("created_at") or "",
                 "source_type": payload.get("source_type") or "manual",
                 "source": clean_text(payload.get("source")),
+                "source_kind": clean_text(payload.get("source_kind")),
+                "youtube_video_id": clean_text(payload.get("youtube_video_id")),
+                "youtube_url": clean_text(payload.get("youtube_url")),
+                "transcript_language_code": clean_text(payload.get("transcript_language_code")),
+                "transcript_kind": clean_text(payload.get("transcript_kind")),
                 "tags": canonicalize_library_tags(payload.get("tags"), catalog=catalog),
                 "has_audio": coerce_bool_default(payload.get("has_audio"), False),
                 "voice": payload.get("voice") or "",

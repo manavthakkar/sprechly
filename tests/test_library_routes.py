@@ -38,6 +38,10 @@ class FakeLibraryApp:
         self.calls.append(("text_create_progress", {"operation_id": operation_id}))
         return {"operation_id": operation_id, "active": False, "current": 6, "total": 21}
 
+    def youtube_import_status(self, operation_id):
+        self.calls.append(("youtube_import_status", {"operation_id": operation_id}))
+        return {"operation_id": operation_id, "active": False, "phase": "complete"}
+
     def update_text_create_progress(self, operation_id, **kwargs):
         self.calls.append(("update_text_create_progress", {"operation_id": operation_id, **kwargs}))
         return {"operation_id": operation_id, **kwargs}
@@ -46,6 +50,11 @@ class FakeLibraryApp:
         self.calls.append(("create_speech_text_item", kwargs))
         self._maybe_raise("create_speech_text_item")
         return {"speech_item": kwargs}
+
+    def start_youtube_import_job(self, **kwargs):
+        self.calls.append(("start_youtube_import_job", kwargs))
+        self._maybe_raise("start_youtube_import_job")
+        return {"operation_id": "yt-1", "active": True, "phase": "queued"}
 
     def load_saved_item(self, slug):
         self.calls.append(("load_saved_item", {"slug": slug}))
@@ -308,6 +317,55 @@ class LibraryRoutesTests(unittest.TestCase):
                 )
             ],
         )
+
+    def test_youtube_import_routes_forward_payload_tags_and_status(self):
+        body = {
+            "title": "YT",
+            "youtube_url": "https://youtu.be/nGFZAe2az9Q",
+            "tags": ["tag"],
+        }
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(app, body)
+
+        library_routes.handle_youtube_import_request(handler)
+
+        self.assertEqual(
+            app.calls,
+            [
+                (
+                    "merge_library_tags",
+                    {
+                        "tags": ["tag"],
+                        "topics": None,
+                        "format_label": None,
+                        "format_key": None,
+                        "legacy_type": None,
+                    },
+                ),
+                (
+                    "start_youtube_import_job",
+                    {
+                        "title": "YT",
+                        "youtube_url": "https://youtu.be/nGFZAe2az9Q",
+                        "tags": {
+                            "merged_tags": {
+                                "tags": ["tag"],
+                                "topics": None,
+                                "format_label": None,
+                                "format_key": None,
+                                "legacy_type": None,
+                            }
+                        },
+                    },
+                ),
+            ],
+        )
+        self.assertEqual(handler.responses, [(HTTPStatus.ACCEPTED, {"operation_id": "yt-1", "active": True, "phase": "queued"})])
+
+        handler = FakeLibraryHandler(app)
+        library_routes.handle_youtube_import_status_request(handler, {"operation_id": ["yt-1"]})
+        self.assertEqual(app.calls[-1], ("youtube_import_status", {"operation_id": "yt-1"}))
+        self.assertEqual(handler.responses, [(HTTPStatus.OK, {"operation_id": "yt-1", "active": False, "phase": "complete"})])
 
     def test_create_routes_report_parse_value_and_runtime_errors(self):
         handler = FakeLibraryHandler(parse_error={"error": "Invalid JSON body."})

@@ -9,6 +9,10 @@ export const SPEECH_HIGHLIGHT_UI_TO_INTERNAL_SPEED_FACTOR = 0.8;
 export const SPEECH_COMMA_PAUSE_MULTIPLIER = 1.45;
 export const SPEECH_CLAUSE_PAUSE_MULTIPLIER = 1.65;
 export const SPEECH_SENTENCE_PAUSE_MULTIPLIER = 2.2;
+export const SPEECH_SOURCE_TIMING_MIN_STEP_FALLBACK_SECONDS = 0.16;
+export const SPEECH_SOURCE_TIMING_MIN_STEP_FACTOR = 0.6;
+export const SPEECH_SOURCE_TIMING_MIN_STEP_MIN_SECONDS = 0.08;
+export const SPEECH_SOURCE_TIMING_MIN_STEP_MAX_SECONDS = 0.26;
 
 const SPEECH_COMMA_PAUSE_RE = /[,،，、]/u;
 const SPEECH_CLAUSE_PAUSE_RE = /[;:\-–—―]/u;
@@ -120,6 +124,160 @@ export function clampSpeechSpeed(value) {
   return Math.max(SPEECH_SPEED_MIN, Math.min(SPEECH_SPEED_MAX, steppedValue));
 }
 
+export function mediaUrlsReferToSameSource(currentUrl, expectedUrl, baseUrl = "") {
+  const current = String(currentUrl || "").trim();
+  const expected = String(expectedUrl || "").trim();
+  if (!current || !expected) {
+    return false;
+  }
+  const normalize = (value) => {
+    try {
+      return new URL(value, baseUrl || undefined).href;
+    } catch (_error) {
+      return value;
+    }
+  };
+  return normalize(current) === normalize(expected);
+}
+
+function speechSourceTimingMinStepSeconds(timingCount, {
+  audioStart = 0,
+  audioEnd = 0,
+  audioDuration = 0,
+} = {}) {
+  const explicitDuration = Math.max(0, Number(audioDuration) || 0);
+  const start = Math.max(0, Number(audioStart) || 0);
+  const end = Math.max(0, Number(audioEnd) || 0);
+  const duration = explicitDuration || Math.max(0, end - start);
+  if (duration > 0 && timingCount > 0) {
+    return Math.max(
+      SPEECH_SOURCE_TIMING_MIN_STEP_MIN_SECONDS,
+      Math.min(
+        SPEECH_SOURCE_TIMING_MIN_STEP_MAX_SECONDS,
+        (duration / timingCount) * SPEECH_SOURCE_TIMING_MIN_STEP_FACTOR,
+      ),
+    );
+  }
+  return SPEECH_SOURCE_TIMING_MIN_STEP_FALLBACK_SECONDS;
+}
+
+function redistributeOverlappingSpeechSourceTimingChunks(timings, minStep) {
+  if (!Array.isArray(timings) || timings.length < 2) {
+    return timings;
+  }
+
+  const chunks = [];
+  let currentChunk = [];
+  for (const timing of timings) {
+    const previousTiming = currentChunk.length ? currentChunk[currentChunk.length - 1] : null;
+    if (previousTiming && timing.start < previousTiming.start) {
+      chunks.push(currentChunk);
+      currentChunk = [];
+    }
+    currentChunk.push(timing);
+  }
+  if (currentChunk.length) {
+    chunks.push(currentChunk);
+  }
+  if (chunks.length < 2) {
+    return timings;
+  }
+
+  const redistributed = [];
+  chunks.forEach((chunk, chunkIndex) => {
+    const chunkStart = chunk[0].start;
+    const rawChunkEnd = chunk.reduce(
+      (maxEnd, timing) => Math.max(maxEnd, timing.start, timing.end),
+      chunkStart,
+    );
+    const nextChunkStart = chunkIndex + 1 < chunks.length ? chunks[chunkIndex + 1][0].start : null;
+    const chunkEnd = Number.isFinite(nextChunkStart)
+      && nextChunkStart > chunkStart
+      && nextChunkStart < rawChunkEnd
+      ? nextChunkStart
+      : rawChunkEnd;
+    const duration = Math.max(0, chunkEnd - chunkStart);
+    const perWord = duration > 0
+      ? duration / chunk.length
+      : minStep;
+
+    chunk.forEach((timing, offset) => {
+      const start = chunkStart + (perWord * offset);
+      const end = chunkStart + (perWord * (offset + 1));
+      redistributed.push({
+        ...timing,
+        start,
+        end: Math.max(start, end),
+      });
+    });
+  });
+
+  return redistributed;
+}
+
+export function normalizeSpeechSourceWordTimingsForPlayback(wordTimings, {
+  startWordIndex = 0,
+  wordCount = 0,
+  audioStart = 0,
+  audioEnd = 0,
+  audioDuration = 0,
+} = {}) {
+  const normalizedStartWordIndex = Math.max(0, Number(startWordIndex) || 0);
+  const normalizedWordCount = Math.max(0, Number(wordCount) || 0);
+  if (!Array.isArray(wordTimings) || !normalizedWordCount) {
+    return [];
+  }
+
+  const timings = wordTimings
+    .map((timing, fallbackIndex) => {
+      const rawWordIndex = Math.max(0, Number(timing?.word_index ?? fallbackIndex) || 0);
+      const globalWordIndex = rawWordIndex >= normalizedStartWordIndex
+        && rawWordIndex < normalizedStartWordIndex + normalizedWordCount
+        ? rawWordIndex
+        : normalizedStartWordIndex + rawWordIndex;
+      const start = Math.max(0, Number(timing?.start) || 0);
+      const end = Math.max(start, Number(timing?.end) || start);
+      return {
+        wordIndex: globalWordIndex,
+        start,
+        end,
+      };
+    })
+    .filter((timing) => (
+      timing.wordIndex >= normalizedStartWordIndex
+      && timing.wordIndex < normalizedStartWordIndex + normalizedWordCount
+    ))
+    .sort((left, right) => left.wordIndex - right.wordIndex);
+
+  const minStep = speechSourceTimingMinStepSeconds(timings.length, {
+    audioStart,
+    audioEnd,
+    audioDuration,
+  });
+  const playbackTimings = redistributeOverlappingSpeechSourceTimingChunks(timings, minStep);
+  const starts = [];
+  for (const timing of playbackTimings) {
+    const previousStart = starts.length ? starts[starts.length - 1] : null;
+    starts.push(previousStart === null
+      ? timing.start
+      : Math.max(timing.start, previousStart + minStep));
+  }
+
+  return playbackTimings.map((timing, index) => {
+    const start = starts[index];
+    const nextStart = index + 1 < starts.length ? starts[index + 1] : null;
+    const rawEnd = Math.max(start, timing.end);
+    const end = nextStart === null
+      ? Math.max(rawEnd, start + minStep)
+      : Math.min(rawEnd, nextStart);
+    return {
+      wordIndex: timing.wordIndex,
+      start,
+      end: Math.max(start, end),
+    };
+  });
+}
+
 export function createSpeechPlaybackController({
   state,
   refs = {},
@@ -139,6 +297,7 @@ export function createSpeechPlaybackController({
     speechSpeedValue,
   } = refs;
   const {
+    clearActiveVocabHelp = () => {},
     clearAudioListeners = () => {},
     clearSpeechRecordingDraft = () => {},
     currentLine = () => null,
@@ -260,7 +419,21 @@ export function createSpeechPlaybackController({
       german: line.german || "",
       audio_url: line.audio_url || "",
       audio_cache_key: line.audio_cache_key || "",
+      audio_start: line.audio_start,
+      audio_end: line.audio_end,
+      audio_duration: line.audio_duration,
+      word_timings: Array.isArray(line.word_timings) ? line.word_timings : [],
     }];
+  }
+
+  function normalizedSourceLineWordTimings(sourceLine, startWordIndex, wordCount) {
+    return normalizeSpeechSourceWordTimingsForPlayback(sourceLine?.word_timings, {
+      startWordIndex,
+      wordCount,
+      audioStart: sourceLine?.audio_start,
+      audioEnd: sourceLine?.audio_end,
+      audioDuration: sourceLine?.audio_duration,
+    });
   }
 
   function speechSourceAudioRangesForCurrent() {
@@ -298,6 +471,10 @@ export function createSpeechPlaybackController({
         startWordIndex: wordOffset,
         endWordIndex: wordOffset + wordCount,
         wordCount,
+        audioStart: Math.max(0, Number(sourceLine?.audio_start) || 0),
+        audioEnd: Math.max(0, Number(sourceLine?.audio_end) || 0),
+        audioDuration: Math.max(0, Number(sourceLine?.audio_duration) || 0),
+        wordTimings: normalizedSourceLineWordTimings(sourceLine, wordOffset, wordCount),
       });
       wordOffset += wordCount;
     }
@@ -312,6 +489,22 @@ export function createSpeechPlaybackController({
 
   function speechSourceAudioEnabled() {
     return Boolean(state.speech.audioEnabled && speechSourceAudioAvailable());
+  }
+
+  function audioSourceMatches(audio, expectedUrl) {
+    if (!audio || !String(expectedUrl || "").trim()) {
+      return false;
+    }
+    const candidates = [
+      typeof audio.getAttribute === "function" ? audio.getAttribute("src") : "",
+      audio.currentSrc,
+      audio.src,
+    ];
+    return candidates.some((candidate) => mediaUrlsReferToSameSource(
+      candidate,
+      expectedUrl,
+      windowRef.location?.href || "",
+    ));
   }
 
   function speechSourceAudioRangeForWord(wordIndex, ranges = speechSourceAudioRangesForCurrent()) {
@@ -513,9 +706,48 @@ export function createSpeechPlaybackController({
     const ranges = speechSourceAudioRangesForCurrent();
     const range = ranges[state.speech.audioSourceIndex]
       || speechSourceAudioRangeForWord(state.speech.wordIndex, ranges);
+    if (!range) {
+      return null;
+    }
+
+    if (Array.isArray(range.wordTimings) && range.wordTimings.length) {
+      const currentTime = Math.max(0, Number(state.audio.currentTime) || 0);
+      let activeTiming = range.wordTimings[0];
+      let activeIndex = 0;
+      for (let index = 0; index < range.wordTimings.length; index += 1) {
+        const timing = range.wordTimings[index];
+        if (currentTime < timing.start) {
+          break;
+        }
+        activeTiming = timing;
+        activeIndex = index;
+        if (currentTime >= timing.start && currentTime < timing.end) {
+          break;
+        }
+      }
+      const nextTiming = range.wordTimings[Math.min(activeIndex + 1, range.wordTimings.length - 1)] || activeTiming;
+      const span = Math.max(0.001, (nextTiming.start || activeTiming.end || activeTiming.start) - activeTiming.start);
+      const progress = nextTiming === activeTiming
+        ? 0
+        : Math.max(0, Math.min(1, (currentTime - activeTiming.start) / span));
+      const wordIndex = Math.max(
+        range.startWordIndex,
+        Math.min(range.endWordIndex - 1, activeTiming.wordIndex),
+      );
+      const nextWordIndex = Math.max(
+        range.startWordIndex,
+        Math.min(range.endWordIndex - 1, nextTiming.wordIndex),
+      );
+      return {
+        wordIndex,
+        nextWordIndex: Math.max(0, Math.min(totalWords - 1, nextWordIndex)),
+        progress,
+      };
+    }
+
     const duration = state.audio.duration;
 
-    if (!range || !Number.isFinite(duration) || duration <= 0) {
+    if (!Number.isFinite(duration) || duration <= 0) {
       return null;
     }
 
@@ -1080,6 +1312,20 @@ export function createSpeechPlaybackController({
       return;
     }
 
+    if (Array.isArray(range.wordTimings) && range.wordTimings.length) {
+      const timing = range.wordTimings.find((item) => item.wordIndex === resumeWordIndex)
+        || range.wordTimings.find((item) => item.wordIndex > resumeWordIndex)
+        || range.wordTimings[range.wordTimings.length - 1];
+      if (timing) {
+        try {
+          state.audio.currentTime = Math.max(0, Number(timing.start) || 0);
+        } catch (_error) {
+          // Some browsers reject seeks before media is fully ready.
+        }
+      }
+      return;
+    }
+
     const duration = state.audio.duration;
     if (!Number.isFinite(duration) || duration <= 0) {
       return;
@@ -1100,6 +1346,27 @@ export function createSpeechPlaybackController({
 
   function syncSpeechSourceAudioHighlight(range) {
     if (!state.audio || !range) {
+      return;
+    }
+
+    if (Array.isArray(range.wordTimings) && range.wordTimings.length) {
+      const previousWordIndex = state.speech.wordIndex;
+      const sourceAudioScroll = speechSourceAudioScrollProgress(speechWordCountForCurrent());
+      if (!sourceAudioScroll) {
+        return;
+      }
+      state.speech.wordIndex = sourceAudioScroll.wordIndex;
+      applySpeechWordHighlight();
+
+      if (state.speech.wordIndex !== previousWordIndex) {
+        ensureSpeechContinuousScroll();
+        setSpeechPracticePhase();
+        updateProgress();
+      }
+
+      if (shouldPauseSpeechForSavedMeaning()) {
+        pauseSpeechForSavedMeaningReview();
+      }
       return;
     }
 
@@ -1147,10 +1414,43 @@ export function createSpeechPlaybackController({
     state.speechTickDurationMs = 0;
 
     let initialSeekApplied = false;
+    const resumeWordInRange = Number.isInteger(resumeWordIndex)
+      && resumeWordIndex >= range.startWordIndex
+      && resumeWordIndex < range.endWordIndex;
+    const resumeWordTiming = resumeWordInRange && Array.isArray(range.wordTimings)
+      ? range.wordTimings.find((item) => item.wordIndex === resumeWordIndex)
+      : null;
+    let resumeSeekGuardUntil = resumeWordInRange ? currentTimestamp() + 1800 : 0;
     const speechAudioIsCurrent = () => requestId === state.speech.audioRequestId
       && currentSessionIsSpeech()
       && state.speech.playing
       && speechSourceAudioEnabled();
+    const applyResumeWordHighlight = () => {
+      if (!resumeWordInRange) {
+        return;
+      }
+      state.speech.wordIndex = resumeWordIndex;
+      applySpeechWordHighlight();
+    };
+    const preserveResumeSeekHighlight = () => {
+      if (!resumeWordInRange || !resumeSeekGuardUntil || currentTimestamp() > resumeSeekGuardUntil) {
+        resumeSeekGuardUntil = 0;
+        return false;
+      }
+      if (!resumeWordTiming) {
+        applyResumeWordHighlight();
+        return true;
+      }
+      const currentTime = Math.max(0, Number(audio.currentTime) || 0);
+      const targetTime = Math.max(0, Number(resumeWordTiming.start) || 0);
+      if (currentTime >= Math.max(0, targetTime - 0.25)) {
+        resumeSeekGuardUntil = 0;
+        return false;
+      }
+      applySpeechSourceAudioMetadataSeek(range, resumeWordIndex);
+      applyResumeWordHighlight();
+      return true;
+    };
     const applyInitialSeek = () => {
       if (initialSeekApplied || !speechAudioIsCurrent()) {
         return;
@@ -1160,6 +1460,7 @@ export function createSpeechPlaybackController({
       }
       initialSeekApplied = true;
       applySpeechSourceAudioMetadataSeek(range, resumeWordIndex);
+      applyResumeWordHighlight();
     };
     const cleanup = () => {
       audio.removeEventListener("ended", onEnded);
@@ -1217,15 +1518,29 @@ export function createSpeechPlaybackController({
     audio.addEventListener("loadedmetadata", onLoadedMetadata);
     audio.addEventListener("durationchange", onLoadedMetadata);
     state.audioCleanup = cleanup;
-    audio.src = range.audioUrl;
-    audio.load();
+    const sourceChanged = !audioSourceMatches(audio, range.audioUrl);
+    if (sourceChanged) {
+      audio.src = range.audioUrl;
+      audio.load();
+    }
     syncSpeechSourceAudioPlaybackRate();
-    const initialProgress = Number.isInteger(resumeWordIndex)
+    if (
+      Array.isArray(range.wordTimings)
+      && range.wordTimings.length
+      && Number.isInteger(resumeWordIndex)
       && resumeWordIndex >= range.startWordIndex
       && resumeWordIndex < range.endWordIndex
-      ? Math.max(0, Math.min(1, (resumeWordIndex - range.startWordIndex) / range.wordCount))
-      : 0;
-    applySpeechSourceAudioHighlight(range, initialProgress);
+    ) {
+      state.speech.wordIndex = resumeWordIndex;
+      applySpeechWordHighlight();
+    } else {
+      const initialProgress = Number.isInteger(resumeWordIndex)
+        && resumeWordIndex >= range.startWordIndex
+        && resumeWordIndex < range.endWordIndex
+        ? Math.max(0, Math.min(1, (resumeWordIndex - range.startWordIndex) / range.wordCount))
+        : 0;
+      applySpeechSourceAudioHighlight(range, initialProgress);
+    }
     if (preserveScroll) {
       ensureSpeechContinuousScroll();
     } else {
@@ -1239,6 +1554,9 @@ export function createSpeechPlaybackController({
         return;
       }
       applyInitialSeek();
+      if (preserveResumeSeekHighlight()) {
+        return;
+      }
       syncSpeechSourceAudioHighlight(range);
     }, 60);
 
@@ -1270,12 +1588,41 @@ export function createSpeechPlaybackController({
     }
 
     const requestId = ++state.speech.audioRequestId;
+    const pendingResumeWordIndex = Number.isInteger(state.speech.pendingResumeWordIndex)
+      ? state.speech.pendingResumeWordIndex
+      : null;
+    state.speech.pendingResumeWordIndex = null;
     const resumeWordIndex = Math.max(
       0,
-      Math.min(totalWords - 1, state.speech.wordIndex),
+      Math.min(totalWords - 1, pendingResumeWordIndex ?? state.speech.wordIndex),
     );
     const rangeIndex = Math.max(0, speechSourceAudioRangeIndexForWord(resumeWordIndex, ranges));
     await playSpeechSourceAudioRange(rangeIndex, requestId, { resumeWordIndex });
+  }
+
+  function seekSpeechSourceAudioToWord(wordIndex) {
+    if (!Number.isInteger(wordIndex) || wordIndex < 0) {
+      return false;
+    }
+    state.speech.pendingResumeWordIndex = wordIndex;
+    const ranges = speechSourceAudioRangesForCurrent();
+    const rangeIndex = speechSourceAudioRangeIndexForWord(wordIndex, ranges);
+    const range = ranges[rangeIndex];
+    if (!state.audio || !range || !speechSourceAudioEnabled()) {
+      return false;
+    }
+    if (!audioSourceMatches(state.audio, range.audioUrl)) {
+      return false;
+    }
+    applySpeechSourceAudioMetadataSeek(range, wordIndex);
+    state.speech.wordIndex = Math.max(
+      range.startWordIndex,
+      Math.min(range.endWordIndex - 1, wordIndex),
+    );
+    applySpeechWordHighlight();
+    ensureSpeechContinuousScroll();
+    updateProgress();
+    return true;
   }
 
   function setSpeechPracticePhase() {
@@ -1315,6 +1662,7 @@ export function createSpeechPlaybackController({
     setBrandLogoSpeaking(false);
     state.speech.finalizingTake = false;
     state.speech.wordIndex = -1;
+    state.speech.pendingResumeWordIndex = null;
     state.speech.meaningPauseSkipWordIndex = null;
     syncSpeechPlayPauseButtonState();
     if (resetSpeed) {
@@ -1325,9 +1673,9 @@ export function createSpeechPlaybackController({
     syncSpeechMeaningPauseToggle();
   }
 
-  function stopSpeechPlaybackUi({ markComplete = false, focusBehavior = "auto" } = {}) {
+  function stopSpeechPlaybackUi({ markComplete = false, focusBehavior = "auto", resetAudio = true } = {}) {
     clearSpeechHighlightTimer();
-    stopSpeechSourceAudioPlayback();
+    stopSpeechSourceAudioPlayback({ resetAudio });
     cancelSpeechScrollAnimation();
     flushSpeechStatsTime();
     state.speechTickStartedAt = 0;
@@ -1351,7 +1699,7 @@ export function createSpeechPlaybackController({
     renderPracticeSidebar();
   }
 
-  async function pauseSpeechWordPlayback({ persistRecording = true } = {}) {
+  async function pauseSpeechWordPlayback({ persistRecording = true, resetAudio = true } = {}) {
     if (!currentSessionIsSpeech()) {
       return;
     }
@@ -1360,7 +1708,7 @@ export function createSpeechPlaybackController({
       return;
     }
 
-    stopSpeechPlaybackUi();
+    stopSpeechPlaybackUi({ resetAudio });
     const persisted = speechDraftUsesVideo() && persistRecording
       ? await pauseSpeechVideoTurnRecording()
       : await stopSpeechTurnRecording({ persist: persistRecording });
@@ -1476,6 +1824,7 @@ export function createSpeechPlaybackController({
       clearWordHighlightClasses();
     }
 
+    clearActiveVocabHelp();
     await startSpeechTurnRecording({ restartTake: restartingTake });
     state.speech.playing = true;
     setBrandLogoSpeaking(true);
@@ -1701,6 +2050,7 @@ export function createSpeechPlaybackController({
     setSpeechPunctuationPausesEnabled,
     setSpeechSpeed,
     setSpeechPracticePhase,
+    seekSpeechSourceAudioToWord,
     speechSourceAudioAvailable,
     speechAutoscrollEnabled,
     speechHighlightIntervalMs: speechHighlightIntervalMsForCurrent,

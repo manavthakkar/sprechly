@@ -388,6 +388,11 @@ export function createSavedLibraryController({
       updated_at: updatedAt,
       source_type: String(item?.source_type || "").trim() || "manual",
       source: normalizeSourceText(item?.source),
+      source_kind: String(item?.source_kind || "").trim(),
+      youtube_video_id: String(item?.youtube_video_id || "").trim(),
+      youtube_url: normalizeSourceText(item?.youtube_url),
+      transcript_language_code: String(item?.transcript_language_code || "").trim(),
+      transcript_kind: String(item?.transcript_kind || "").trim(),
       tags: catalog ? canonicalizeLibraryTags(rawTags, { catalog }) : rawTags,
       has_audio: hasAudio,
       favorite: Boolean(item?.favorite),
@@ -446,6 +451,11 @@ export function createSavedLibraryController({
       return Boolean(item?.has_audio);
     }
     return savedItemAudioUrls(item).length > 0;
+  }
+
+  function savedItemIsYouTubeSource(item) {
+    return String(item?.source_kind || "").trim().toLowerCase() === "youtube"
+      || Boolean(String(item?.youtube_video_id || "").trim());
   }
 
   function displayVoiceName(voice) {
@@ -516,6 +526,14 @@ export function createSavedLibraryController({
   }
 
   function savedItemAudioMode(item) {
+    if (savedItemIsYouTubeSource(item)) {
+      return {
+        className: "youtube-audio",
+        label: "YouTube source audio",
+        title: "YouTube source audio",
+      };
+    }
+
     if (!savedItemHasAudio(item)) {
       return {
         className: "no-audio",
@@ -557,6 +575,11 @@ export function createSavedLibraryController({
     "no-audio": `
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M6 5.5h12M6 9.5h12M6 13.5h9M6 17.5h7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
+      </svg>
+    `,
+    "youtube-audio": `
+      <svg viewBox="0 -3 20 20" aria-hidden="true">
+        <path fill="currentColor" fill-rule="evenodd" d="M7.988432 9.58588V3.97425c1.992206.93743 3.53517 1.84295 5.360031 2.81928-1.505112.83471-3.367825 1.77115-5.360031 2.79235M19.090998 1.18289C18.747343.73013 18.161634.37809 17.538073.26141 15.705243-.08664 4.270974-.08763 2.439141.26141c-.500044.09374-.945302.32012-1.327806.67216C-.50036 2.42947.004664 10.45151.393145 11.75096c.16336.56246.374534.96835.640494 1.23462.342659.35203.811824.59437 1.350716.70307 1.509096.31215 9.283682.48667 15.121843.04687.537896-.09374 1.014033-.34405 1.389597-.71105 1.490137-1.48992 1.388535-9.96273.195203-11.84158"></path>
       </svg>
     `,
   };
@@ -1162,10 +1185,16 @@ export function createSavedLibraryController({
       savedPreviewActions.hidden = editing;
     }
     const activeItemHasAudio = activeItem ? savedItemHasAudio(activeItem) : false;
+    const activeItemIsYouTube = activeItem ? savedItemIsYouTubeSource(activeItem) : false;
     loadSavedButton.disabled = previewDisabled || !activeItemHasAudio;
-    loadSavedButton.title = activeItem && !activeItemHasAudio
+    if (activeItemIsYouTube) {
+      loadSavedButton.disabled = true;
+    }
+    loadSavedButton.title = activeItemIsYouTube
+      ? "YouTube imports are available in speech mode only"
+      : (activeItem && !activeItemHasAudio
       ? "No audio available for this text"
-      : "Open in repeat mode";
+      : "Open in repeat mode");
     loadSavedButton.setAttribute("aria-label", loadSavedButton.title);
     if (openSavedSpeechButton instanceof HTMLButtonElement) {
       openSavedSpeechButton.disabled = previewDisabled;

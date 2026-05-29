@@ -389,7 +389,13 @@ export function createSpeechMeaningHelpers({
         continue;
       }
 
-      const context = contextForSegment(segment);
+      const range = previousRange
+        && segment.start >= previousRange.start
+        && segment.end <= previousRange.end
+        ? previousRange
+        : sentenceContextRangeForSegment(german, segment);
+      previousRange = range;
+      const context = range.context;
       const normalizedContext = normalizedSpeechMeaningContext(context);
       const surface = normalizeSpeechMeaningSurface(segment.text);
       const occurrenceKey = speechMeaningRenderLookupKey(normalizedContext, surface);
@@ -397,6 +403,7 @@ export function createSpeechMeaningHelpers({
       occurrenceCounts.set(occurrenceKey, occurrenceIndex + 1);
       wordMetaByIndex.set(segment.wordIndex, {
         context,
+        range,
         normalizedContext,
         surface,
         occurrenceKey,
@@ -420,6 +427,9 @@ export function createSpeechMeaningHelpers({
     };
 
     return {
+      contextRangeForSegment(segment) {
+        return wordMetaByIndex.get(segment.wordIndex)?.range || contextForSegment(segment);
+      },
       contextForSegment(segment) {
         return wordMetaByIndex.get(segment.wordIndex)?.context || contextForSegment(segment);
       },
@@ -2262,6 +2272,7 @@ export function createSpeechMeaningsController({
     state.vocab.surfaceWord = "";
     state.vocab.tokenIndex = "";
     state.vocab.context = "";
+    state.vocab.contextHidden = false;
     state.vocab.savingCard = false;
     clearVocabSaveState();
     state.vocab.meaning = emptyVocabMeaningState();
@@ -2281,7 +2292,7 @@ export function createSpeechMeaningsController({
     renderContextPanel();
   }
 
-  async function activateVocabWord(surfaceWord, tokenIndex, word, context) {
+  async function activateVocabWord(surfaceWord, tokenIndex, word, context, { contextHidden = false } = {}) {
     if (
       state.vocab.mode === "vocab"
       && state.vocab.word === word
@@ -2299,6 +2310,7 @@ export function createSpeechMeaningsController({
     state.vocab.surfaceWord = surfaceWord;
     state.vocab.tokenIndex = tokenIndex;
     state.vocab.context = context;
+    state.vocab.contextHidden = Boolean(contextHidden);
     state.vocab.savingCard = false;
     clearVocabSaveState();
     state.vocab.meaning = emptyVocabMeaningState();
@@ -2311,7 +2323,7 @@ export function createSpeechMeaningsController({
     }
   }
 
-  function activateSpeechMeaningWord(surfaceWord, tokenIndex, word, context) {
+  function activateSpeechMeaningWord(surfaceWord, tokenIndex, word, context, { contextHidden = false } = {}) {
     if (
       state.vocab.mode === "vocab"
       && state.vocab.word === word
@@ -2330,6 +2342,7 @@ export function createSpeechMeaningsController({
     state.vocab.surfaceWord = surfaceWord;
     state.vocab.tokenIndex = tokenIndex;
     state.vocab.context = context;
+    state.vocab.contextHidden = Boolean(contextHidden);
     state.vocab.savingCard = false;
     clearVocabSaveState();
     state.vocab.meaning = emptyVocabMeaningState();

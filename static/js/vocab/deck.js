@@ -47,6 +47,7 @@ export function createVocabDeckHelpers({
       const meaningMarkdown = normalizePracticeLineNote(item.meaning_markdown);
       const surfaceWord = String(item.surface_word || "").trim();
       const savedAt = String(item.saved_at || "").trim();
+      const contextHidden = Boolean(item.context_hidden);
       if (!context) {
         continue;
       }
@@ -61,6 +62,7 @@ export function createVocabDeckHelpers({
         source_title: sourceTitle,
         meaning_markdown: meaningMarkdown,
         surface_word: surfaceWord,
+        context_hidden: contextHidden,
         saved_at: savedAt,
       });
     }
@@ -428,7 +430,7 @@ export function createVocabDeckRenderer({
 
     container.append(prompt);
 
-    const contexts = card.contexts.slice();
+    const contexts = card.contexts.filter((context) => !context.context_hidden);
     const promotedMeaningContext = firstVocabMarkdownMeaningContext(contexts) || contexts[0] || null;
     const promotedMeaningMarkdown = reviewMeaningMarkdown(promotedMeaningContext?.meaning_markdown);
     const promotedSourceTitle = promotedMeaningContext
@@ -660,7 +662,8 @@ export function createVocabDeckRenderer({
       }
 
       if (!review.revealed) {
-        const promptContext = firstVocabMarkdownMeaningContext(card.contexts) || card.contexts[0];
+        const visibleContexts = card.contexts.filter((context) => !context.context_hidden);
+        const promptContext = firstVocabMarkdownMeaningContext(visibleContexts) || visibleContexts[0];
         const promptSentenceText = String(promptContext?.context || "").trim();
         if (promptSentenceText) {
           const promptSentence = root.createElement("p");
@@ -678,7 +681,7 @@ export function createVocabDeckRenderer({
         prompt.classList.add("is-revealed");
         cardContent.append(prompt);
 
-        const contexts = card.contexts.slice(0, 2);
+        const contexts = card.contexts.filter((context) => !context.context_hidden).slice(0, 2);
         const promotedMeaningContext = firstVocabMarkdownMeaningContext(contexts);
         const promotedMeaningMarkdown = reviewMeaningMarkdown(promotedMeaningContext?.meaning_markdown);
         const promotedSourceTitle = promotedMeaningContext

@@ -124,6 +124,11 @@ export function createLibraryTagsController({
     speechAddSuggestedTagButton,
     speechTagsInput,
     speechAddTagButton,
+    youtubeTagsList,
+    youtubeTagSuggestionSelect,
+    youtubeAddSuggestedTagButton,
+    youtubeTagsInput,
+    youtubeAddTagButton,
     savedPreviewTagsList,
     savedPreviewTagSuggestionSelect,
     savedPreviewAddSuggestedTagButton,
@@ -133,6 +138,7 @@ export function createLibraryTagsController({
 
   const {
     syncSpeechComposer,
+    syncYouTubeComposer,
   } = callbacks;
 
   function buildLibraryTagCatalog(items = state.savedLibrary.items) {
@@ -223,6 +229,20 @@ export function createLibraryTagsController({
       };
     }
 
+    if (kind === "youtube") {
+      return {
+        tags: state.youtubeTags,
+        setTags: setYouTubeTags,
+        list: youtubeTagsList,
+        select: youtubeTagSuggestionSelect,
+        addSuggestedButton: youtubeAddSuggestedTagButton,
+        input: youtubeTagsInput,
+        addButton: youtubeAddTagButton,
+        removeAction: "remove-youtube-tag",
+        disabled: state.youtubeImport.loading,
+      };
+    }
+
     if (kind === "saved-preview") {
       return {
         tags: state.savedPreviewEdit.tags,
@@ -270,6 +290,14 @@ export function createLibraryTagsController({
     renderTagEditor("speech");
     if (typeof syncSpeechComposer === "function") {
       syncSpeechComposer();
+    }
+  }
+
+  function setYouTubeTags(tags) {
+    state.youtubeTags = canonicalizeLibraryTags(tags);
+    renderTagEditor("youtube");
+    if (typeof syncYouTubeComposer === "function") {
+      syncYouTubeComposer();
     }
   }
 
@@ -350,6 +378,7 @@ export function createLibraryTagsController({
     setSavedPreviewEditTags,
     setSelectOptions,
     setSpeechTags,
+    setYouTubeTags,
     syncSelectAddButtonState,
     syncTagAddButtonState,
     tagEditorValues,

@@ -63,14 +63,18 @@ def handle_vocab_save_request(handler):
         handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
         return
 
+    save_kwargs = {
+        "word": str(payload.get("word") or ""),
+        "surface_word": str(payload.get("surface_word") or ""),
+        "context": str(payload.get("context") or ""),
+        "source_title": str(payload.get("source_title") or ""),
+        "meaning_markdown": str(payload.get("meaning_markdown") or ""),
+    }
+    if "context_hidden" in payload:
+        save_kwargs["context_hidden"] = payload.get("context_hidden")
+
     try:
-        item = handler.app.save_vocab_card(
-            word=str(payload.get("word") or ""),
-            surface_word=str(payload.get("surface_word") or ""),
-            context=str(payload.get("context") or ""),
-            source_title=str(payload.get("source_title") or ""),
-            meaning_markdown=str(payload.get("meaning_markdown") or ""),
-        )
+        item = handler.app.save_vocab_card(**save_kwargs)
     except RuntimeError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return

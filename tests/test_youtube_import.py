@@ -1,0 +1,165 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import server
+from sprechly import youtube_import
+
+
+class FakeTranscript:
+    def __init__(
+        self,
+        language_code,
+        snippets=None,
+        *,
+        is_generated=False,
+        translation_languages=None,
+        translated=None,
+    ):
+        self.language_code = language_code
+        self.language = language_code
+        self.is_generated = is_generated
+        self.translation_languages = translation_languages or []
+        self.snippets = snippets or []
+        self.translated = translated
+
+    def translate(self, language_code):
+        if self.translated is None:
+            raise RuntimeError("translation unavailable")
+        return self.translated
+
+    def fetch(self):
+        return self.snippets
+
+
+class YouTubeImportTests(unittest.TestCase):
+    def test_extracts_video_id_from_common_urls(self):
+        cases = {
+            "https://www.youtube.com/watch?v=nGFZAe2az9Q": "nGFZAe2az9Q",
+            "https://youtu.be/nGFZAe2az9Q?t=4": "nGFZAe2az9Q",
+            "https://www.youtube.com/embed/nGFZAe2az9Q": "nGFZAe2az9Q",
+            "https://www.youtube.com/shorts/nGFZAe2az9Q": "nGFZAe2az9Q",
+            "music.youtube.com/watch?v=nGFZAe2az9Q": "nGFZAe2az9Q",
+        }
+        for url, expected in cases.items():
+            with self.subTest(url=url):
+                self.assertEqual(youtube_import.extract_youtube_video_id(url), expected)
+
+    def test_invalid_youtube_url_raises_clear_error(self):
+        with self.assertRaisesRegex(ValueError, "Could not find a YouTube video ID"):
+            youtube_import.extract_youtube_video_id("https://example.com/watch?v=nGFZAe2az9Q")
+
+    def test_selects_manual_german_before_generated_and_de_variant(self):
+        manual_variant = FakeTranscript("de-DE")
+        generated_de = FakeTranscript("de", is_generated=True)
+
+        selected, translated = youtube_import.select_german_transcript([generated_de, manual_variant])
+
+        self.assertIs(selected, manual_variant)
+        self.assertFalse(translated)
+
+    def test_uses_german_translation_fallback_when_available(self):
+        translated_de = FakeTranscript("de")
+        english = FakeTranscript(
+            "en",
+            translation_languages=[{"language_code": "de"}],
+            translated=translated_de,
+        )
+
+        selected, translated = youtube_import.select_german_transcript([english])
+
+        self.assertIs(selected, translated_de)
+        self.assertTrue(translated)
+
+    def test_fails_when_no_german_transcript_or_translation_available(self):
+        with self.assertRaisesRegex(youtube_import.YouTubeTranscriptImportError, "German transcript"):
+            youtube_import.select_german_transcript([FakeTranscript("en")])
+
+    def test_transcript_text_and_interpolated_word_timings(self):
+        snippets = [
+            {"text": "Hallo schöne Welt", "start": 10.0, "duration": 6.0},
+            {"text": "Noch ein Satz.", "start": 20.0, "duration": 3.0},
+        ]
+
+        payload = youtube_import.build_transcript_payload(snippets)
+
+        self.assertEqual(payload["text"], "Hallo schöne Welt Noch ein Satz.")
+        self.assertEqual([item["word"] for item in payload["word_timings"][:3]], ["Hallo", "schöne", "Welt"])
+        self.assertEqual(
+            [(item["start"], item["end"]) for item in payload["word_timings"][:3]],
+            [(10.0, 12.0), (12.0, 14.0), (14.0, 16.0)],
+        )
+
+    def test_overlapping_transcript_timings_are_spaced_for_playback(self):
+        snippets = [
+            {"text": "Deutsch lernen war gestern Deutsch", "start": 0.2, "duration": 5.2},
+            {"text": "erleben ist heute es ist Zeit", "start": 2.3, "duration": 5.2},
+        ]
+
+        timings = youtube_import.build_transcript_payload(snippets)["word_timings"]
+        starts = [item["start"] for item in timings]
+        deltas = [round(next_start - start, 3) for start, next_start in zip(starts, starts[1:])]
+
+        self.assertEqual([item["word"] for item in timings[:6]], [
+            "Deutsch",
+            "lernen",
+            "war",
+            "gestern",
+            "Deutsch",
+            "erleben",
+        ])
+        self.assertTrue(all(delta >= 0.26 for delta in deltas))
+        self.assertGreater(timings[5]["start"], timings[4]["start"])
+        self.assertLess(timings[4]["start"], 2.0)
+
+    def test_create_youtube_library_item_saves_source_audio_provenance_timing_and_tags(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            cache_dir = Path(tmpdir) / "cache"
+            library_dir.mkdir(parents=True)
+            cache_dir.mkdir(parents=True)
+
+            def fake_fetch(_video_id):
+                return {
+                    "snippets": [
+                        {"text": "Hallo schöne Welt", "start": 4.0, "duration": 6.0},
+                    ],
+                    "language_code": "de",
+                    "is_generated": False,
+                    "is_translated": False,
+                }
+
+            def fake_download(_url, output_dir, filename_base="source"):
+                path = Path(output_dir) / f"{filename_base}.mp3"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"audio")
+                return path
+
+            with (
+                mock.patch.object(server, "LIBRARY_DIR", library_dir),
+                mock.patch.object(server, "CACHE_DIR", cache_dir),
+                mock.patch.object(server.youtube_import_service, "fetch_german_transcript", side_effect=fake_fetch),
+                mock.patch.object(server.youtube_import_service, "download_youtube_audio", side_effect=fake_download),
+            ):
+                item = server.create_youtube_library_item(
+                    "YouTube Demo",
+                    "https://www.youtube.com/watch?v=nGFZAe2az9Q",
+                    tags=["Existing", "Neu"],
+                )
+
+            saved = json.loads((library_dir / item["slug"] / "item.json").read_text(encoding="utf-8"))
+            self.assertEqual(item["source_type"], "speech")
+            self.assertEqual(item["source_kind"], "youtube")
+            self.assertEqual(item["youtube_video_id"], "nGFZAe2az9Q")
+            self.assertEqual(item["tags"], ["Existing", "Neu"])
+            self.assertEqual(item["lines"][0]["english"], "")
+            self.assertEqual(item["lines"][0]["audio_url"], f"/library/{item['slug']}/audio/001.mp3")
+            self.assertEqual(item["lines"][0]["word_timings"][1]["start"], 6.0)
+            self.assertTrue((library_dir / item["slug"] / "audio" / "001.mp3").is_file())
+            self.assertEqual(saved["source_kind"], "youtube")
+
+
+if __name__ == "__main__":
+    unittest.main()

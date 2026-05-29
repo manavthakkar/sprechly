@@ -75,6 +75,14 @@ export function createLibrarySpeechText(payload) {
   return fetchJson("/api/library/speech-text", payload, "POST");
 }
 
+export function startLibraryYoutubeImport(payload) {
+  return fetchJson("/api/library/youtube-import", payload, "POST");
+}
+
+export function getLibraryYoutubeImportStatus(operationId) {
+  return fetchJson(withQuery("/api/library/youtube-import/status", { operation_id: operationId }));
+}
+
 export function loadLibraryItem(slug) {
   return fetchJson("/api/library/load", { slug }, "POST");
 }

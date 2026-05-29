@@ -30,6 +30,206 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         return json.loads(completed.stdout)
 
+    def test_youtube_creation_option_and_form_are_present(self):
+        index = (ROOT / "index.html").read_text(encoding="utf-8")
+
+        self.assertLess(index.index("chooseAudioTextButton"), index.index("chooseSpeechTextButton"))
+        self.assertLess(index.index("chooseSpeechTextButton"), index.index("chooseYoutubeButton"))
+        self.assertIn('id="youtubeTitleInput"', index)
+        self.assertIn('id="youtubeUrlInput"', index)
+        self.assertIn('id="youtubeTagsList"', index)
+        self.assertIn('id="youtubeImportProgress"', index)
+
+    def test_youtube_create_controller_sends_tags_and_opens_speech_mode_on_complete(self):
+        result = self.run_node_script(
+            """
+                class ClassList {
+                  toggle() {}
+                }
+                globalThis.HTMLElement = class HTMLElement {
+                  constructor() {
+                    this.value = "";
+                    this.textContent = "";
+                    this.hidden = false;
+                    this.attributes = {};
+                    this.dataset = {};
+                    this.style = {};
+                    this.listeners = {};
+                    this.classList = new ClassList();
+                  }
+                  addEventListener(name, listener) {
+                    this.listeners[name] = listener;
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                };
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {};
+                globalThis.HTMLSelectElement = class HTMLSelectElement extends HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {
+                  async click() {
+                    return this.listeners.click?.({ target: this });
+                  }
+                };
+
+                const { createLibraryYoutubeCreateController } = await import("./static/js/library/youtube-create.js");
+                const youtubeTitleInput = new HTMLInputElement();
+                youtubeTitleInput.value = "YouTube Demo";
+                const youtubeUrlInput = new HTMLInputElement();
+                youtubeUrlInput.value = "https://youtu.be/nGFZAe2az9Q";
+                const startYoutubeImportButton = new HTMLButtonElement();
+                startYoutubeImportButton.textContent = "Start Import";
+                const youtubeTagsInput = new HTMLInputElement();
+                youtubeTagsInput.value = "Neu";
+                const youtubeImportStatus = new HTMLElement();
+                const youtubeImportProgress = new HTMLElement();
+                const youtubeImportProgressFill = new HTMLElement();
+                const youtubeImportProgressLabel = new HTMLElement();
+
+                const calls = [];
+                const state = {
+                  youtubeImport: {
+                    loading: false,
+                    status: "",
+                    error: false,
+                    operationId: "",
+                    requestId: 0,
+                    phase: "",
+                    current: 0,
+                    total: 0,
+                  },
+                  youtubeTags: ["Existing"],
+                  savedLibrary: { query: "old", tag: "old", selectedSlug: "" },
+                };
+
+                const item = {
+                  slug: "yt-demo",
+                  title: "YouTube Demo",
+                  source_type: "speech",
+                  source_kind: "youtube",
+                  lines: [{ id: 1, german: "Hallo Welt.", audio_url: "/library/yt-demo/audio/001.mp3" }],
+                };
+                const controller = createLibraryYoutubeCreateController({
+                  state,
+                  refs: {
+                    youtubeTitleInput,
+                    youtubeUrlInput,
+                    youtubeTagsInput,
+                    startYoutubeImportButton,
+                    youtubeImportStatus,
+                    youtubeImportProgress,
+                    youtubeImportProgressFill,
+                    youtubeImportProgressLabel,
+                  },
+                  api: {
+                    async startLibraryYoutubeImport(payload) {
+                      calls.push(["start", payload]);
+                      return { operation_id: "yt-1", active: true, phase: "queued", current: 0, total: 6 };
+                    },
+                    async getLibraryYoutubeImportStatus(operationId) {
+                      calls.push(["status", operationId]);
+                      return { operation_id: operationId, active: false, phase: "complete", current: 6, total: 6, item };
+                    },
+                  },
+                  callbacks: {
+                    tagEditorValues(tags, input) {
+                      return [...tags, input.value];
+                    },
+                    async refreshLibrary() {
+                      calls.push(["refresh"]);
+                    },
+                    renderSavedLibraryList() {
+                      calls.push(["render-list"]);
+                    },
+                    setSavedPreviewItem(savedItem) {
+                      calls.push(["preview", savedItem.slug]);
+                    },
+                    loadItemIntoPractice(savedItem, options) {
+                      calls.push(["practice", savedItem.slug, options.sessionType]);
+                    },
+                    setSetupView(view) {
+                      calls.push(["view", view]);
+                    },
+                    setActiveTab(tab) {
+                      calls.push(["tab", tab]);
+                    },
+                    setYouTubeTags(tags) {
+                      state.youtubeTags = tags;
+                    },
+                    renderTagEditor() {},
+                    resetSpeechPlaybackState() {},
+                    syncSetupViewButtons() {},
+                    syncTagAddButtonState() {},
+                    syncSelectAddButtonState() {},
+                  },
+                  viewport: {
+                    setTimeout() {},
+                    clearTimeout() {},
+                  },
+                });
+
+                controller.bindEvents();
+                await startYoutubeImportButton.click();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                await new Promise((resolve) => setTimeout(resolve, 0));
+
+                console.log(JSON.stringify({
+                  calls,
+                  selectedSlug: state.savedLibrary.selectedSlug,
+                  status: state.youtubeImport.status,
+                }));
+            """
+        )
+
+        self.assertEqual(result["calls"][0], [
+            "start",
+            {
+                "title": "YouTube Demo",
+                "youtube_url": "https://youtu.be/nGFZAe2az9Q",
+                "tags": ["Existing", "Neu"],
+            },
+        ])
+        self.assertIn(["practice", "yt-demo", "speech"], result["calls"])
+        self.assertEqual(result["selectedSlug"], "yt-demo")
+
+    def test_media_url_comparison_treats_loaded_absolute_audio_as_same_source(self):
+        result = self.run_node_script(
+            """
+                const { mediaUrlsReferToSameSource } = await import("./static/js/speech/playback.js");
+                console.log(JSON.stringify({
+                  sameAbsolute: mediaUrlsReferToSameSource(
+                    "http://127.0.0.1:8025/library/yt/audio/001.mp3?v=1",
+                    "/library/yt/audio/001.mp3?v=1",
+                    "http://127.0.0.1:8025/"
+                  ),
+                  differentVersion: mediaUrlsReferToSameSource(
+                    "http://127.0.0.1:8025/library/yt/audio/001.mp3?v=1",
+                    "/library/yt/audio/001.mp3?v=2",
+                    "http://127.0.0.1:8025/"
+                  ),
+                }));
+            """
+        )
+
+        self.assertTrue(result["sameAbsolute"])
+        self.assertFalse(result["differentVersion"])
+
+    def test_sentence_word_click_preserves_hidden_context_flag(self):
+        source = (ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
+        click_handler_start = source.index('sentenceCard.addEventListener("click"')
+        click_handler_end = source.index('translationCard.addEventListener("click"', click_handler_start)
+        click_handler = source[click_handler_start:click_handler_end]
+
+        self.assertIn('const contextHidden = wordElement.dataset.contextHidden === "true";', click_handler)
+        self.assertIn(
+            "activateSpeechMeaningWord(surfaceWord, tokenIndex, normalizedWord, context, { contextHidden });",
+            click_handler,
+        )
+        self.assertIn(
+            "activateVocabWord(surfaceWord, tokenIndex, normalizedWord, context, { contextHidden });",
+            click_handler,
+        )
+
     def test_merging_preview_lines_preserves_pasted_text_formatting(self):
         result = self.run_node_script(
             """
@@ -861,6 +1061,113 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 "unavailableClicks": 1,
             },
         )
+
+    def test_starting_speech_playback_closes_active_meaning_panel(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {
+                  querySelectorAll() {
+                    return [];
+                  }
+                }
+                class HTMLButtonElement extends HTMLElement {}
+                globalThis.HTMLElement = HTMLElement;
+                globalThis.HTMLButtonElement = HTMLButtonElement;
+
+                const { createSpeechPlaybackController } = await import("./static/js/speech/playback.js");
+                const state = {
+                  speech: {
+                    audioEnabled: false,
+                    pauseOnMeaningEnabled: false,
+                    punctuationPausesEnabled: true,
+                    speed: 1,
+                    wordIndex: 4,
+                    audioSourceIndex: -1,
+                    audioRequestId: 0,
+                    playing: false,
+                  },
+                  sessionRecordingMode: false,
+                  compareSourceAudioPlaying: false,
+                  speechTickStartedAt: 0,
+                  speechTickDurationMs: 0,
+                  highlightTimer: null,
+                };
+                const calls = [];
+                const controller = createSpeechPlaybackController({
+                  state,
+                  refs: { sentenceCard: new HTMLElement() },
+                  windowRef: {
+                    HTMLElement,
+                    HTMLButtonElement,
+                    performance: { now: () => 1000 },
+                    setTimeout() {
+                      calls.push("timer");
+                      return 1;
+                    },
+                    clearTimeout() {},
+                    clearInterval() {},
+                  },
+                  callbacks: {
+                    clearActiveVocabHelp() {
+                      calls.push("clear-meaning");
+                    },
+                    currentLine: () => ({ id: 1, german: "Hallo Welt heute." }),
+                    currentSessionIsSpeech: () => true,
+                    startSpeechStatsTimer() {
+                      calls.push("stats");
+                    },
+                    startSpeechTurnRecording: async () => {
+                      calls.push("recording");
+                    },
+                    setSessionStatus(status) {
+                      calls.push(`status:${status}`);
+                    },
+                  },
+                });
+
+                await controller.startSpeechWordPlayback();
+                console.log(JSON.stringify({
+                  calls,
+                  playing: state.speech.playing,
+                }));
+            """
+        )
+
+        self.assertIn("clear-meaning", result["calls"])
+        self.assertLess(result["calls"].index("clear-meaning"), result["calls"].index("recording"))
+        self.assertTrue(result["playing"])
+
+    def test_source_audio_word_timing_normalization_spaces_overlaps(self):
+        result = self.run_node_script(
+            """
+                const { normalizeSpeechSourceWordTimingsForPlayback } = await import("./static/js/speech/playback.js");
+                const timings = normalizeSpeechSourceWordTimingsForPlayback([
+                  { word_index: 0, start: 0.2, end: 1.2 },
+                  { word_index: 1, start: 1.2, end: 2.2 },
+                  { word_index: 2, start: 2.2, end: 3.2 },
+                  { word_index: 3, start: 1.5, end: 2.5 },
+                  { word_index: 4, start: 1.7, end: 2.7 },
+                ], {
+                  wordCount: 5,
+                  audioStart: 0.2,
+                  audioEnd: 4.2,
+                });
+                const deltas = timings.slice(1).map((timing, index) => (
+                  Number((timing.start - timings[index].start).toFixed(3))
+                ));
+                console.log(JSON.stringify({
+                  wordIndexes: timings.map((timing) => timing.wordIndex),
+                  starts: timings.map((timing) => Number(timing.start.toFixed(3))),
+                  deltas,
+                  cappedEnd: Number(timings[2].end.toFixed(3)),
+                }));
+            """
+        )
+
+        self.assertEqual(result["wordIndexes"], [0, 1, 2, 3, 4])
+        self.assertEqual(result["starts"], [0.2, 0.633, 1.067, 1.5, 2.1])
+        self.assertTrue(all(delta >= 0.26 for delta in result["deltas"]))
+        self.assertEqual(result["cappedEnd"], result["starts"][3])
 
     def test_resetting_create_composer_clears_stale_replace_slug(self):
         result = self.run_node_script(

@@ -14,6 +14,7 @@ import {
   normalizeSpeechScriptText,
   speechScriptFromSavedItem,
 } from "./library/speech-create.js";
+import { createLibraryYoutubeCreateController } from "./library/youtube-create.js";
 import { createSavedLibraryController } from "./library/saved.js";
 import { createLibraryTagsController } from "./library/tags.js";
 import { renderMarkdownPreview } from "./markdown.js";
@@ -128,6 +129,7 @@ const {
   showSpeechModeButton,
   showLibraryButton,
   showLibraryFromSpeechButton,
+  showLibraryFromYoutubeButton,
   speechTitleInput,
   speechSourceInput,
   speechConversationToggle,
@@ -141,6 +143,18 @@ const {
   speechTextInput,
   startSpeechButton,
   speechStatus,
+  youtubeTitleInput,
+  youtubeUrlInput,
+  youtubeTagsList,
+  youtubeTagSuggestionSelect,
+  youtubeAddSuggestedTagButton,
+  youtubeTagsInput,
+  youtubeAddTagButton,
+  startYoutubeImportButton,
+  youtubeImportProgress,
+  youtubeImportProgressFill,
+  youtubeImportProgressLabel,
+  youtubeImportStatus,
   savedSearchInput,
   savedTagPicker,
   savedTagPickerButton,
@@ -151,6 +165,7 @@ const {
   savedLibraryBrowserView,
   savedLibraryCreateView,
   savedLibrarySpeechView,
+  savedLibraryYoutubeView,
   savedCreateLayout,
   savedSpeechLayout,
   savedBrowserLayout,
@@ -179,6 +194,7 @@ const {
   createChoiceDialog,
   chooseAudioTextButton,
   chooseSpeechTextButton,
+  chooseYoutubeButton,
   cancelCreateChoiceButton,
   deleteSavedDialog,
   deleteSavedDialogTitle,
@@ -531,6 +547,11 @@ function practiceItemHasAudio(item) {
     return Boolean(item?.has_audio);
   }
   return false;
+}
+
+function practiceItemIsYouTubeSource(item) {
+  return String(item?.source_kind || "").trim().toLowerCase() === "youtube"
+    || Boolean(String(item?.youtube_video_id || "").trim());
 }
 
 function currentPracticeSourceItem() {
@@ -1030,6 +1051,7 @@ const speechPlaybackController = createSpeechPlaybackController({
     speechMeaningPauseToggleButton,
   },
   callbacks: {
+    clearActiveVocabHelp,
     clearSpeechRecordingDraft,
     clearAudioListeners,
     currentLine,
@@ -1383,6 +1405,7 @@ const {
 } = navigationController;
 
 let librarySpeechCreateController = null;
+let libraryYoutubeCreateController = null;
 
 function syncSpeechComposer() {
   if (librarySpeechCreateController) {
@@ -1390,8 +1413,15 @@ function syncSpeechComposer() {
   }
 }
 
+function syncYouTubeComposer() {
+  if (libraryYoutubeCreateController) {
+    libraryYoutubeCreateController.syncYouTubeComposer();
+  }
+}
+
 const libraryTagCallbacks = {
   syncSpeechComposer,
+  syncYouTubeComposer,
 };
 
 const libraryTagsController = createLibraryTagsController({
@@ -1407,6 +1437,11 @@ const libraryTagsController = createLibraryTagsController({
     speechAddSuggestedTagButton,
     speechTagsInput,
     speechAddTagButton,
+    youtubeTagsList,
+    youtubeTagSuggestionSelect,
+    youtubeAddSuggestedTagButton,
+    youtubeTagsInput,
+    youtubeAddTagButton,
     savedPreviewTagsList,
     savedPreviewTagSuggestionSelect,
     savedPreviewAddSuggestedTagButton,
@@ -1430,6 +1465,7 @@ const {
   setCreateTags,
   setSelectOptions,
   setSpeechTags,
+  setYouTubeTags,
   syncSelectAddButtonState,
   syncTagAddButtonState,
   tagEditorValues,
@@ -1624,6 +1660,45 @@ librarySpeechCreateController = createLibrarySpeechCreateController({
   },
 });
 
+libraryYoutubeCreateController = createLibraryYoutubeCreateController({
+  state,
+  refs: {
+    youtubeTitleInput,
+    youtubeUrlInput,
+    youtubeTagsList,
+    youtubeTagSuggestionSelect,
+    youtubeAddSuggestedTagButton,
+    youtubeTagsInput,
+    youtubeAddTagButton,
+    startYoutubeImportButton,
+    youtubeImportProgress,
+    youtubeImportProgressFill,
+    youtubeImportProgressLabel,
+    youtubeImportStatus,
+  },
+  api: getSprechlyApi(),
+  callbacks: {
+    addSuggestedTagToEditor,
+    addTagToEditor,
+    loadItemIntoPractice,
+    normalizeSavedPreviewItem,
+    normalizeUiText,
+    refreshLibrary,
+    removeTagFromEditor,
+    renderSavedLibraryList,
+    renderTagEditor,
+    resetSpeechPlaybackState,
+    setActiveTab,
+    setSavedPreviewItem,
+    setSetupView,
+    setYouTubeTags,
+    syncSelectAddButtonState,
+    syncSetupViewButtons,
+    syncTagAddButtonState,
+    tagEditorValues,
+  },
+});
+
 function sessionUsesCompletedLayout() {
   return state.sessionStatus === "ended" || state.completedSessionRevision;
 }
@@ -1792,11 +1867,12 @@ function savedPanelBlockEndInsetPx() {
 function syncSetupViewButtons() {
   const previewEditLocked = state.setupView === "library"
     && (state.savedPreviewEdit.editing || state.savedPreviewEdit.saving);
+  const youtubeLoading = Boolean(state.youtubeImport.loading);
   if (showCreateTextButton instanceof HTMLButtonElement) {
-    showCreateTextButton.disabled = state.creatingText || previewEditLocked || state.speech.loading;
+    showCreateTextButton.disabled = state.creatingText || previewEditLocked || state.speech.loading || youtubeLoading;
   }
   if (showSpeechModeButton instanceof HTMLButtonElement) {
-    showSpeechModeButton.disabled = previewEditLocked || state.speech.loading;
+    showSpeechModeButton.disabled = previewEditLocked || state.speech.loading || youtubeLoading;
   }
 
   if (showLibraryButton instanceof HTMLButtonElement) {
@@ -1805,14 +1881,18 @@ function syncSetupViewButtons() {
   if (showLibraryFromSpeechButton instanceof HTMLButtonElement) {
     showLibraryFromSpeechButton.disabled = state.speech.loading;
   }
+  if (showLibraryFromYoutubeButton instanceof HTMLButtonElement) {
+    showLibraryFromYoutubeButton.disabled = youtubeLoading;
+  }
 }
 
 function renderSetupView() {
   const createViewVisible = state.setupView === "create";
   const speechViewVisible = state.setupView === "speech";
+  const youtubeViewVisible = state.setupView === "youtube";
 
   if (savedLibraryBrowserView instanceof HTMLElement) {
-    savedLibraryBrowserView.hidden = createViewVisible || speechViewVisible;
+    savedLibraryBrowserView.hidden = createViewVisible || speechViewVisible || youtubeViewVisible;
   }
 
   if (savedLibraryCreateView instanceof HTMLElement) {
@@ -1821,8 +1901,12 @@ function renderSetupView() {
   if (savedLibrarySpeechView instanceof HTMLElement) {
     savedLibrarySpeechView.hidden = !speechViewVisible;
   }
+  if (savedLibraryYoutubeView instanceof HTMLElement) {
+    savedLibraryYoutubeView.hidden = !youtubeViewVisible;
+  }
 
   syncSpeechComposer();
+  syncYouTubeComposer();
   syncSetupViewButtons();
   scheduleSavedLibraryLayoutUpdate();
 }
@@ -1830,7 +1914,7 @@ function renderSetupView() {
 function setSetupView(nextView, { focus = false } = {}) {
   const normalizedView = nextView === "create"
     ? "create"
-    : (nextView === "speech" ? "speech" : "library");
+    : (nextView === "speech" ? "speech" : (nextView === "youtube" ? "youtube" : "library"));
   const viewChanged = state.setupView !== normalizedView;
   state.setupView = normalizedView;
 
@@ -1852,6 +1936,11 @@ function setSetupView(nextView, { focus = false } = {}) {
 
     if (normalizedView === "speech") {
       speechTitleInput?.focus();
+      return;
+    }
+
+    if (normalizedView === "youtube") {
+      youtubeTitleInput?.focus();
       return;
     }
 
@@ -2173,7 +2262,13 @@ function closeCreateChoiceDialog({ restoreFocus = true } = {}) {
 }
 
 function openCreateChoiceDialog() {
-  if (state.creatingText || state.speech.loading || state.savedPreviewEdit.editing || state.savedPreviewEdit.saving) {
+  if (
+    state.creatingText
+    || state.speech.loading
+    || state.youtubeImport.loading
+    || state.savedPreviewEdit.editing
+    || state.savedPreviewEdit.saving
+  ) {
     return;
   }
 
@@ -2203,6 +2298,8 @@ function chooseCreateType(setupView) {
   closeCreateChoiceDialog({ restoreFocus: false });
   if (setupView === "create") {
     libraryCreateController.resetCreateTextComposer();
+  } else if (setupView === "youtube") {
+    libraryYoutubeCreateController.resetYouTubeImportComposer();
   }
   setSetupView(setupView, { focus: true });
 }
@@ -2853,12 +2950,12 @@ function setSpeechPracticePhase() {
   speechPlaybackController.setSpeechPracticePhase();
 }
 
-function stopSpeechPlaybackUi({ markComplete = false, focusBehavior = "auto" } = {}) {
-  speechPlaybackController.stopSpeechPlaybackUi({ markComplete, focusBehavior });
+function stopSpeechPlaybackUi({ markComplete = false, focusBehavior = "auto", resetAudio = true } = {}) {
+  speechPlaybackController.stopSpeechPlaybackUi({ markComplete, focusBehavior, resetAudio });
 }
 
-async function pauseSpeechWordPlayback({ persistRecording = true } = {}) {
-  await speechPlaybackController.pauseSpeechWordPlayback({ persistRecording });
+async function pauseSpeechWordPlayback({ persistRecording = true, resetAudio = true } = {}) {
+  await speechPlaybackController.pauseSpeechWordPlayback({ persistRecording, resetAudio });
 }
 
 function pauseSpeechPlaybackForBackground() {
@@ -2895,6 +2992,10 @@ function syncSpeechPunctuationToggle() {
 
 function syncSpeechMeaningPauseToggle() {
   speechPlaybackController.syncSpeechMeaningPauseToggle();
+}
+
+function seekSpeechSourceAudioToWord(wordIndex) {
+  return speechPlaybackController.seekSpeechSourceAudioToWord(wordIndex);
 }
 
 function syncSpeechRecordingToggle() {
@@ -2967,6 +3068,36 @@ function normalizeSpeechSourceLine(line) {
   const audioCacheKey = String(line?.audio_cache_key || "").trim();
   if (audioCacheKey) {
     sourceLine.audio_cache_key = audioCacheKey;
+  }
+  const audioFilename = String(line?.audio_filename || "").trim();
+  if (audioFilename) {
+    sourceLine.audio_filename = audioFilename;
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(line || {}, "audio_start")
+    || Object.prototype.hasOwnProperty.call(line || {}, "audio_end")
+    || Object.prototype.hasOwnProperty.call(line || {}, "audio_duration")
+  ) {
+    const audioStart = Math.max(0, Number(line?.audio_start) || 0);
+    const audioEnd = Math.max(audioStart, Number(line?.audio_end) || audioStart);
+    sourceLine.audio_start = audioStart;
+    sourceLine.audio_end = audioEnd;
+    sourceLine.audio_duration = Math.max(0, Number(line?.audio_duration) || (audioEnd - audioStart));
+  }
+  if (Array.isArray(line?.word_timings)) {
+    sourceLine.word_timings = line.word_timings
+      .map((timing, fallbackIndex) => {
+        const wordIndex = Math.max(0, Number(timing?.word_index ?? fallbackIndex) || 0);
+        const start = Math.max(0, Number(timing?.start) || 0);
+        const end = Math.max(start, Number(timing?.end) || start);
+        return {
+          word_index: wordIndex,
+          start,
+          end,
+          ...(String(timing?.word || "").trim() ? { word: String(timing.word).trim() } : {}),
+        };
+      })
+      .sort((left, right) => left.word_index - right.word_index);
   }
   const speakerSlot = Number(line?.speaker_slot);
   if (Number.isInteger(speakerSlot) && speakerSlot >= 0) {
@@ -3133,6 +3264,10 @@ function tokenizePracticeGerman(text) {
 
 function sentenceContextRangeForSegment(text, segment) {
   const value = String(text || "");
+  if (currentSessionIsSpeech() && practiceItemIsYouTubeSource(currentPracticeSourceItem())) {
+    return youtubeTranscriptContextRangeForSegment(value, segment);
+  }
+
   if (!value || !segment || !Number.isInteger(segment.start) || !Number.isInteger(segment.end)) {
     return {
       start: 0,
@@ -3173,6 +3308,81 @@ function sentenceContextRangeForSegment(text, segment) {
   };
 }
 
+function sentenceEndIndexBetween(text, start, end) {
+  const sliceStart = Math.max(0, start);
+  const sliceEnd = Math.max(sliceStart, end);
+  const slice = text.slice(sliceStart, sliceEnd);
+  const match = slice.match(/[.!?]/u);
+  return match ? sliceStart + (match.index || 0) : -1;
+}
+
+function youtubeTranscriptContextRangeForSegment(text, segment, wordWindow = 30) {
+  const value = String(text || "");
+  if (!value || !segment || !Number.isInteger(segment.wordIndex)) {
+    return {
+      start: 0,
+      end: value.length,
+      context: value.trim(),
+      hidden_context: true,
+    };
+  }
+
+  const wordSegments = tokenizePracticeGerman(value).segments
+    .filter((item) => item.kind === "word" && Number.isInteger(item.wordIndex));
+  const selectedIndex = wordSegments.findIndex((item) => item.wordIndex === segment.wordIndex);
+  if (selectedIndex < 0) {
+    return {
+      start: 0,
+      end: value.length,
+      context: value.trim(),
+      hidden_context: true,
+    };
+  }
+
+  let startWordIndex = selectedIndex;
+  let start = wordSegments[selectedIndex].start;
+  let leftBoundaryFound = false;
+  const leftLimit = Math.max(0, selectedIndex - wordWindow);
+  for (let index = selectedIndex - 1; index >= leftLimit; index -= 1) {
+    const boundaryIndex = sentenceEndIndexBetween(value, wordSegments[index].end, wordSegments[index + 1].start);
+    if (boundaryIndex >= 0) {
+      start = boundaryIndex + 1;
+      leftBoundaryFound = true;
+      break;
+    }
+    startWordIndex = index;
+    start = wordSegments[index].start;
+  }
+
+  let endWordIndex = selectedIndex;
+  let end = wordSegments[selectedIndex].end;
+  let rightBoundaryFound = false;
+  const rightLimit = Math.min(wordSegments.length - 1, selectedIndex + wordWindow);
+  for (let index = selectedIndex; index <= rightLimit; index += 1) {
+    endWordIndex = index;
+    end = wordSegments[index].end;
+    if (index >= wordSegments.length - 1) {
+      break;
+    }
+    const boundaryIndex = sentenceEndIndexBetween(value, wordSegments[index].end, wordSegments[index + 1].start);
+    if (boundaryIndex >= 0) {
+      end = boundaryIndex + 1;
+      rightBoundaryFound = true;
+      break;
+    }
+  }
+
+  const context = value.slice(start, end).trim();
+  return {
+    start,
+    end,
+    context,
+    start_word_index: wordSegments[startWordIndex].wordIndex,
+    end_word_index: wordSegments[endWordIndex].wordIndex + 1,
+    hidden_context: !(leftBoundaryFound || rightBoundaryFound),
+  };
+}
+
 function sentenceContextForSegment(text, segment) {
   return sentenceContextRangeForSegment(text, segment).context;
 }
@@ -3201,6 +3411,36 @@ function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
   const audioCacheKey = String(line.audio_cache_key || "").trim();
   if (audioCacheKey) {
     normalizedLine.audio_cache_key = audioCacheKey;
+  }
+  const audioFilename = String(line.audio_filename || "").trim();
+  if (audioFilename) {
+    normalizedLine.audio_filename = audioFilename;
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(line, "audio_start")
+    || Object.prototype.hasOwnProperty.call(line, "audio_end")
+    || Object.prototype.hasOwnProperty.call(line, "audio_duration")
+  ) {
+    const audioStart = Math.max(0, Number(line.audio_start) || 0);
+    const audioEnd = Math.max(audioStart, Number(line.audio_end) || audioStart);
+    normalizedLine.audio_start = audioStart;
+    normalizedLine.audio_end = audioEnd;
+    normalizedLine.audio_duration = Math.max(0, Number(line.audio_duration) || (audioEnd - audioStart));
+  }
+  if (Array.isArray(line.word_timings)) {
+    normalizedLine.word_timings = line.word_timings
+      .map((timing, fallbackIndex) => {
+        const wordIndex = Math.max(0, Number(timing?.word_index ?? fallbackIndex) || 0);
+        const start = Math.max(0, Number(timing?.start) || 0);
+        const end = Math.max(start, Number(timing?.end) || start);
+        return {
+          word_index: wordIndex,
+          start,
+          end,
+          ...(String(timing?.word || "").trim() ? { word: String(timing.word).trim() } : {}),
+        };
+      })
+      .sort((left, right) => left.word_index - right.word_index);
   }
 
   const speakerSlot = Number(line.speaker_slot);
@@ -3519,18 +3759,22 @@ function renderPracticeSidebar() {
   if (switchPracticeModeButton instanceof HTMLButtonElement) {
     const sourceItem = currentPracticeSourceItem();
     const sourceHasAudio = practiceItemHasAudio(sourceItem);
+    const sourceIsYouTube = practiceItemIsYouTubeSource(sourceItem);
     const recordingBlocked = practiceModeSwitchBlockedByRecording();
     const finalizingBlocked = speechTakeFinalizing();
-    const hidden = notesMode || meaningMode || !sourceItem;
+    const hidden = notesMode || meaningMode || !sourceItem || sourceIsYouTube;
     const disabled = !sourceItem
       || !currentLine()
       || state.notes.saving
       || finalizingBlocked
+      || (speechSession && sourceIsYouTube)
       || (speechSession && !sourceHasAudio);
     const title = finalizingBlocked
       ? "Finishing speech recording"
       : (speechSession
-        ? (sourceHasAudio ? "Open in audio practice" : "No audio available for this text")
+        ? (sourceIsYouTube
+          ? "YouTube imports are available in speech mode only"
+          : (sourceHasAudio ? "Open in audio practice" : "No audio available for this text"))
         : "Open in speech mode");
     const actionTitle = recordingBlocked && !disabled
       ? `${title}. Current recording will be lost.`
@@ -4141,6 +4385,7 @@ async function saveCurrentVocabCard() {
       word: saveWord,
       surface_word: surfaceWord,
       context: state.vocab.context,
+      context_hidden: Boolean(state.vocab.contextHidden),
       source_title: state.currentItem?.title || "",
       meaning_markdown: meaningMarkdown,
     });
@@ -4538,8 +4783,12 @@ function createPracticeGermanFragment(
       span.className = "sentence-word";
       span.dataset.surfaceWord = segment.text;
       span.dataset.tokenIndex = String(segment.wordIndex);
-      const contextSentence = speechMeaningLookup.contextForSegment(segment);
+      const contextRange = speechMeaningLookup.contextRangeForSegment(segment);
+      const contextSentence = contextRange.context || speechMeaningLookup.contextForSegment(segment);
       span.dataset.contextSentence = contextSentence;
+      if (contextRange.hidden_context) {
+        span.dataset.contextHidden = "true";
+      }
       if (speechMeaningLookup.hasMeaningForSegment(segment)) {
         span.classList.add("has-meaning");
       }
@@ -4858,6 +5107,7 @@ function currentVocabSaveCandidate() {
     ) || state.vocab.word,
     surfaceWord: state.vocab.surfaceWord || state.vocab.word,
     context: state.vocab.context,
+    contextHidden: Boolean(state.vocab.contextHidden),
     sourceTitle: state.currentItem?.title || "",
   };
 }
@@ -5455,12 +5705,12 @@ function clearActiveVocabHelp() {
   speechMeaningsController.clearActiveVocabHelp();
 }
 
-async function activateVocabWord(surfaceWord, tokenIndex, word, context) {
-  return speechMeaningsController.activateVocabWord(surfaceWord, tokenIndex, word, context);
+async function activateVocabWord(surfaceWord, tokenIndex, word, context, options) {
+  return speechMeaningsController.activateVocabWord(surfaceWord, tokenIndex, word, context, options);
 }
 
-function activateSpeechMeaningWord(surfaceWord, tokenIndex, word, context) {
-  return speechMeaningsController.activateSpeechMeaningWord(surfaceWord, tokenIndex, word, context);
+function activateSpeechMeaningWord(surfaceWord, tokenIndex, word, context, options) {
+  return speechMeaningsController.activateSpeechMeaningWord(surfaceWord, tokenIndex, word, context, options);
 }
 
 function activateSpeechMeaningWordElement(wordElement) {
@@ -5469,6 +5719,7 @@ function activateSpeechMeaningWordElement(wordElement) {
   }
 
   const context = wordElement.dataset.contextSentence || currentContextSentence();
+  const contextHidden = wordElement.dataset.contextHidden === "true";
   const surfaceWord = wordElement.dataset.surfaceWord || wordElement.textContent || "";
   const tokenIndex = wordElement.dataset.tokenIndex || "";
   const normalizedWord = normalizeVocabWord(surfaceWord);
@@ -5476,12 +5727,12 @@ function activateSpeechMeaningWordElement(wordElement) {
     return;
   }
 
-  activateSpeechMeaningWord(surfaceWord, tokenIndex, normalizedWord, context);
+  activateSpeechMeaningWord(surfaceWord, tokenIndex, normalizedWord, context, { contextHidden });
 }
 
 async function pausePlaybackForVocabLookup() {
   if (currentSessionIsSpeech() && state.speech.playing) {
-    await pauseSpeechWordPlayback();
+    await pauseSpeechWordPlayback({ resetAudio: false });
     return;
   }
 
@@ -6833,7 +7084,7 @@ async function switchCurrentPracticeMode() {
   }
 
   if (switchingFromSpeech) {
-    if (!practiceItemHasAudio(sourceItem)) {
+    if (!practiceItemHasAudio(sourceItem) || practiceItemIsYouTubeSource(sourceItem)) {
       return;
     }
     const rememberedLineState = rememberedAudioPracticeLineStateForItem(sourceItem);
@@ -7289,6 +7540,12 @@ if (chooseSpeechTextButton instanceof HTMLButtonElement) {
   });
 }
 
+if (chooseYoutubeButton instanceof HTMLButtonElement) {
+  chooseYoutubeButton.addEventListener("click", () => {
+    chooseCreateType("youtube");
+  });
+}
+
 if (cancelCreateChoiceButton instanceof HTMLButtonElement) {
   cancelCreateChoiceButton.addEventListener("click", () => {
     closeCreateChoiceDialog();
@@ -7302,6 +7559,11 @@ if (showLibraryButton instanceof HTMLButtonElement) {
 }
 if (showLibraryFromSpeechButton instanceof HTMLButtonElement) {
   showLibraryFromSpeechButton.addEventListener("click", () => {
+    setSetupView("library", { focus: true });
+  });
+}
+if (showLibraryFromYoutubeButton instanceof HTMLButtonElement) {
+  showLibraryFromYoutubeButton.addEventListener("click", () => {
     setSetupView("library", { focus: true });
   });
 }
@@ -7340,6 +7602,7 @@ if (confirmGenerateAudioButton instanceof HTMLButtonElement) {
 
 libraryCreateController.bindEvents();
 librarySpeechCreateController.bindEvents();
+libraryYoutubeCreateController.bindEvents();
 savedLibraryController.bindEvents();
 statsDashboardController.bindEvents();
 practiceGrammarController.bindEvents();
@@ -7533,6 +7796,7 @@ sentenceCard.addEventListener("click", async (event) => {
   }
 
   const context = wordElement.dataset.contextSentence || currentContextSentence();
+  const contextHidden = wordElement.dataset.contextHidden === "true";
   const surfaceWord = wordElement.dataset.surfaceWord || wordElement.textContent || "";
   const tokenIndex = wordElement.dataset.tokenIndex || "";
   const normalizedWord = normalizeVocabWord(surfaceWord);
@@ -7545,17 +7809,19 @@ sentenceCard.addEventListener("click", async (event) => {
     const clickedWordIndex = Number.parseInt(tokenIndex, 10);
     if (Number.isInteger(clickedWordIndex) && clickedWordIndex >= 0) {
       state.speech.wordIndex = clickedWordIndex;
+      state.speech.pendingResumeWordIndex = clickedWordIndex;
       state.speechTickStartedAt = 0;
       clearWordHighlightClasses();
+      seekSpeechSourceAudioToWord(clickedWordIndex);
       syncSpeechPlayPauseButtonState();
       setSpeechPracticePhase();
       updateProgress();
     }
-    activateSpeechMeaningWord(surfaceWord, tokenIndex, normalizedWord, context);
+    activateSpeechMeaningWord(surfaceWord, tokenIndex, normalizedWord, context, { contextHidden });
     return;
   }
 
-  await activateVocabWord(surfaceWord, tokenIndex, normalizedWord, context);
+  await activateVocabWord(surfaceWord, tokenIndex, normalizedWord, context, { contextHidden });
 });
 
 translationCard.addEventListener("click", (event) => {

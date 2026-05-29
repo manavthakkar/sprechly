@@ -156,6 +156,13 @@ def coerce_non_negative_int_default(value, default=0):
         return default
 
 
+def coerce_non_negative_float_default(value, default=0.0):
+    try:
+        return max(0.0, float(value))
+    except (TypeError, ValueError):
+        return default
+
+
 def coerce_bool_default(value, default=False):
     if isinstance(value, bool):
         return value
@@ -324,6 +331,21 @@ def normalize_saved_item(
         "content": content,
         "lines": normalized_lines,
     }
+    source_kind = clean_text(raw.get("source_kind"))
+    if source_kind:
+        normalized_item["source_kind"] = source_kind
+    youtube_video_id = clean_text(raw.get("youtube_video_id"))
+    if youtube_video_id:
+        normalized_item["youtube_video_id"] = youtube_video_id
+    youtube_url = clean_text(raw.get("youtube_url"))
+    if youtube_url:
+        normalized_item["youtube_url"] = youtube_url
+    transcript_language_code = clean_text(raw.get("transcript_language_code"))
+    if transcript_language_code:
+        normalized_item["transcript_language_code"] = transcript_language_code
+    transcript_kind = clean_text(raw.get("transcript_kind"))
+    if transcript_kind:
+        normalized_item["transcript_kind"] = transcript_kind
     if speaker_voices:
         normalized_item["speaker_voices"] = speaker_voices
     return normalized_item
@@ -445,6 +467,36 @@ def normalize_line_speech_meanings(
     return meanings
 
 
+def normalize_line_word_timings(items):
+    if not isinstance(items, list):
+        return []
+
+    timings = []
+    seen = set()
+    for fallback_index, item in enumerate(items):
+        if not isinstance(item, dict):
+            continue
+        word_index = coerce_non_negative_int_default(item.get("word_index"), fallback_index)
+        if word_index in seen:
+            continue
+        start = coerce_non_negative_float_default(item.get("start"), 0.0)
+        end = coerce_non_negative_float_default(item.get("end"), start)
+        if end < start:
+            end = start
+        timing = {
+            "word_index": word_index,
+            "start": round(start, 3),
+            "end": round(end, 3),
+        }
+        word = clean_text(item.get("word"))
+        if word:
+            timing["word"] = word
+        timings.append(timing)
+        seen.add(word_index)
+    timings.sort(key=lambda item: item["word_index"])
+    return timings
+
+
 def normalize_saved_item_lines(
     lines,
     default_voice=None,
@@ -476,6 +528,23 @@ def normalize_saved_item_lines(
         staged_audio_path = str(line.get("staged_audio_path") or "").strip()
         if staged_audio_path:
             normalized_line["staged_audio_path"] = staged_audio_path
+        audio_filename = clean_text(line.get("audio_filename"))
+        if audio_filename:
+            normalized_line["audio_filename"] = audio_filename
+        if any(key in line for key in ("audio_start", "audio_end", "audio_duration")):
+            audio_start = coerce_non_negative_float_default(line.get("audio_start"), 0.0)
+            audio_end = coerce_non_negative_float_default(line.get("audio_end"), audio_start)
+            if audio_end < audio_start:
+                audio_end = audio_start
+            normalized_line["audio_start"] = round(audio_start, 3)
+            normalized_line["audio_end"] = round(audio_end, 3)
+            normalized_line["audio_duration"] = round(
+                coerce_non_negative_float_default(line.get("audio_duration"), audio_end - audio_start),
+                3,
+            )
+        word_timings = normalize_line_word_timings(line.get("word_timings"))
+        if word_timings:
+            normalized_line["word_timings"] = word_timings
         note_markdown = clean_multiline_text(line.get("note_markdown"))
         if note_markdown:
             normalized_line["note_markdown"] = note_markdown

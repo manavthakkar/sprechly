@@ -774,6 +774,10 @@
   height: 17px;
 }
 
+.saved-library-media-badge.youtube-audio {
+  color: #c4302b;
+}
+
 .saved-library-chips {
   display: flex;
   flex-wrap: wrap;

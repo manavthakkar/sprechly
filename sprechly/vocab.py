@@ -115,6 +115,7 @@ def normalize_vocab_context_items(items, allow_empty=False, now_iso_fn=None):
         source_title = clean_text(item.get("source_title"))
         meaning_markdown = clean_multiline_text(item.get("meaning_markdown"))
         surface_word = clean_text(item.get("surface_word"))
+        context_hidden = bool(item.get("context_hidden"))
         saved_at = _clean_response_copy(item.get("saved_at")) or now_iso()
         if not context:
             continue
@@ -129,6 +130,7 @@ def normalize_vocab_context_items(items, allow_empty=False, now_iso_fn=None):
                 "source_title": source_title,
                 "meaning_markdown": meaning_markdown,
                 "surface_word": surface_word,
+                "context_hidden": context_hidden,
                 "saved_at": saved_at,
             }
         )
@@ -262,6 +264,7 @@ def merge_vocab_context_item(existing_context, incoming_context, now_iso_fn=None
             incoming.get("meaning_markdown") or existing.get("meaning_markdown")
         ),
         "surface_word": clean_text(incoming.get("surface_word") or existing.get("surface_word")),
+        "context_hidden": bool(incoming.get("context_hidden") or existing.get("context_hidden")),
         "saved_at": latest_saved_at,
     }
 
@@ -537,6 +540,7 @@ def serialize_vocab_card(card, utc_now_fn=None):
                 "source_title": context.get("source_title", ""),
                 "meaning_markdown": context.get("meaning_markdown", ""),
                 "surface_word": context.get("surface_word", ""),
+                "context_hidden": bool(context.get("context_hidden")),
                 "saved_at": context.get("saved_at", ""),
             }
             for context in normalized["contexts"]
@@ -656,6 +660,7 @@ def save_vocab_card(
     word,
     surface_word,
     context,
+    context_hidden=False,
     source_title="",
     meaning_markdown="",
     cards_dir=VOCAB_DECK_CARDS_DIR,
@@ -678,6 +683,7 @@ def save_vocab_card(
         "source_title": normalized_source_title,
         "meaning_markdown": normalized_meaning_markdown,
         "surface_word": normalized_surface_word,
+        "context_hidden": bool(context_hidden),
         "saved_at": (now_iso_fn or utc_now_iso)(),
     }
 
