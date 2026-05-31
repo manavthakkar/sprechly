@@ -1243,17 +1243,19 @@ export function createSavedLibraryController({
     }
 
     const source = normalizeSourceText(activeItem.source);
-    const sourceHref = sourceLinkHref(source);
+    const youtubeUrl = normalizeSourceText(activeItem.youtube_url);
+    const sourceLabel = source || youtubeUrl;
+    const sourceHref = sourceLinkHref(source) || sourceLinkHref(youtubeUrl);
     savedPreviewTitle.textContent = activeItem.title || "Untitled text";
     savedPreviewText.textContent = previewContentForItem(activeItem);
     if (savedPreviewSourceButtonWrap instanceof HTMLElement) {
-      savedPreviewSourceButtonWrap.hidden = !source;
-      savedPreviewSourceButtonWrap.title = source;
+      savedPreviewSourceButtonWrap.hidden = !sourceLabel;
+      savedPreviewSourceButtonWrap.title = sourceLabel;
     }
     if (savedPreviewSourceButton instanceof HTMLButtonElement) {
       savedPreviewSourceButton.disabled = previewDisabled || !sourceHref;
       savedPreviewSourceButton.dataset.href = sourceHref;
-      savedPreviewSourceButton.title = source;
+      savedPreviewSourceButton.title = sourceLabel;
       savedPreviewSourceButton.setAttribute("aria-label", sourceHref ? "Open source link" : "Source information");
     }
     if (editing) {

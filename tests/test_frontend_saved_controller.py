@@ -1,0 +1,156 @@
+import json
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class FrontendSavedControllerTests(unittest.TestCase):
+    def run_node_script(self, script):
+        if shutil.which("node") is None:
+            self.skipTest("Node is required to exercise the frontend saved controller")
+
+        with TemporaryDirectory() as temp_dir:
+            temp_root = Path(temp_dir)
+            shutil.copytree(ROOT / "static" / "js", temp_root / "static" / "js")
+            (temp_root / "package.json").write_text('{"type":"module"}', encoding="utf-8")
+
+            completed = subprocess.run(
+                ["node", "--input-type=module", "-e", script],
+                cwd=temp_root,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        return json.loads(completed.stdout)
+
+    def test_saved_youtube_preview_uses_canonical_youtube_url_fallback(self):
+        result = self.run_node_script(
+            """
+                class ClassList {
+                  toggle() {}
+                }
+                globalThis.HTMLElement = class HTMLElement {
+                  constructor() {
+                    this.textContent = "";
+                    this.hidden = false;
+                    this.disabled = false;
+                    this.title = "";
+                    this.attributes = {};
+                    this.dataset = {};
+                    this.classList = new ClassList();
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                };
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {};
+                globalThis.HTMLSelectElement = class HTMLSelectElement extends HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+
+                const { createSavedLibraryController } = await import("./static/js/library/saved.js");
+                const savedPreviewSourceButtonWrap = new HTMLElement();
+                const savedPreviewSourceButton = new HTMLButtonElement();
+                const controller = createSavedLibraryController({
+                  state: {
+                    savedLibrary: {
+                      disabled: false,
+                      items: [],
+                      selectedSlug: "yt-demo",
+                      query: "",
+                      tag: "",
+                      sort: "",
+                    },
+                    savedPreview: {
+                      item: {
+                        slug: "yt-demo",
+                        title: "YouTube Demo",
+                        source: "music.youtube.com/watch?v=nGFZAe2az9Q",
+                        source_kind: "youtube",
+                        youtube_url: "https://www.youtube.com/watch?v=nGFZAe2az9Q",
+                        lines: [{ id: 1, german: "Hallo Welt.", audio_url: "/library/yt-demo/audio/001.mp3" }],
+                      },
+                      loading: false,
+                      message: "",
+                    },
+                    savedPreviewEdit: {
+                      editing: false,
+                      saving: false,
+                      title: "",
+                      initialTitle: "",
+                      source: "",
+                      initialSource: "",
+                      tags: [],
+                      initialTags: [],
+                    },
+                    deleteDialog: { pending: false },
+                  },
+                  refs: {
+                    savedPreviewStatus: new HTMLElement(),
+                    savedPreviewSection: new HTMLElement(),
+                    savedPreviewEditSection: new HTMLElement(),
+                    savedPreviewSourceButtonWrap,
+                    savedPreviewSourceButton,
+                    savedPreviewTitle: new HTMLElement(),
+                    savedPreviewText: new HTMLElement(),
+                    savedPreviewActions: new HTMLElement(),
+                    loadSavedButton: new HTMLButtonElement(),
+                    openSavedSpeechButton: new HTMLButtonElement(),
+                    deleteSavedButton: new HTMLButtonElement(),
+                    editSavedButton: new HTMLButtonElement(),
+                  },
+                  callbacks: {
+                    buildLibraryTagCatalog() { return []; },
+                    canonicalizeLibraryTags(tags) { return Array.isArray(tags) ? tags : []; },
+                    libraryTagKey(tag) { return String(tag || "").trim().toLowerCase(); },
+                    normalizeLibraryTags(tags) { return Array.isArray(tags) ? tags : []; },
+                    normalizePracticeLines(lines) { return Array.isArray(lines) ? lines : []; },
+                    normalizeSourceText(source) { return String(source || "").trim(); },
+                    normalizeUiText(text) { return String(text || "").trim(); },
+                    renderTagEditor() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    sourceLinkHref(source) {
+                      const candidate = String(source || "").trim();
+                      if (!candidate) {
+                        return "";
+                      }
+                      try {
+                        const parsed = new URL(candidate);
+                        return ["http:", "https:"].includes(parsed.protocol) ? parsed.href : "";
+                      } catch (_error) {
+                        return "";
+                      }
+                    },
+                    syncSetupViewButtons() {},
+                  },
+                  root: { createElement() { return new HTMLElement(); } },
+                  viewport: {},
+                });
+
+                controller.renderSavedPreview();
+
+                console.log(JSON.stringify({
+                  hidden: savedPreviewSourceButtonWrap.hidden,
+                  href: savedPreviewSourceButton.dataset.href,
+                  disabled: savedPreviewSourceButton.disabled,
+                  title: savedPreviewSourceButton.title,
+                  ariaLabel: savedPreviewSourceButton.attributes["aria-label"],
+                }));
+            """
+        )
+
+        self.assertFalse(result["hidden"])
+        self.assertFalse(result["disabled"])
+        self.assertEqual(result["href"], "https://www.youtube.com/watch?v=nGFZAe2az9Q")
+        self.assertEqual(result["title"], "music.youtube.com/watch?v=nGFZAe2az9Q")
+        self.assertEqual(result["ariaLabel"], "Open source link")
+
+
+if __name__ == "__main__":
+    unittest.main()

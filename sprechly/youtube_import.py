@@ -7,7 +7,7 @@ from sprechly.text_processing import clean_text
 
 
 YOUTUBE_VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,32}$")
-TRANSCRIPT_WORD_RE = re.compile(r"[^\W_]+(?:[’'][^\W_]+)?", re.UNICODE)
+TRANSCRIPT_WORD_RE = re.compile(r"\d+(?:[.,:/-]\d+)*|[^\W\d_]+(?:[-’'][^\W\d_]+)*", re.UNICODE)
 WORD_TIMING_MIN_STEP_FALLBACK_SECONDS = 0.16
 WORD_TIMING_MIN_STEP_FACTOR = 0.6
 WORD_TIMING_MIN_STEP_MIN_SECONDS = 0.08
@@ -378,18 +378,11 @@ def download_youtube_audio(url, output_dir, filename_base="source", ydl_factory=
 
     outtmpl = str(output_path / f"{filename_base}.%(ext)s")
     ydl_opts = {
-        "format": "bestaudio/best",
+        "format": "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio[ext=webm]/bestaudio/best",
         "outtmpl": outtmpl,
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
-        "postprocessors": [
-            {
-                "key": "FFmpegExtractAudio",
-                "preferredcodec": "mp3",
-                "preferredquality": "192",
-            }
-        ],
     }
 
     try:

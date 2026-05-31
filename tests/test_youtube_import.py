@@ -92,6 +92,21 @@ class YouTubeImportTests(unittest.TestCase):
             [(10.0, 12.0), (12.0, 14.0), (14.0, 16.0)],
         )
 
+    def test_transcript_words_match_frontend_word_token_boundaries(self):
+        self.assertEqual(
+            youtube_import.transcript_words("E-Mail kostet 3,5 Euro um 10:30."),
+            ["E-Mail", "kostet", "3,5", "Euro", "um", "10:30"],
+        )
+
+        payload = youtube_import.build_transcript_payload([
+            {"text": "E-Mail kostet 3,5 Euro", "start": 1.0, "duration": 4.0},
+        ])
+
+        self.assertEqual(
+            [item["word"] for item in payload["word_timings"]],
+            ["E-Mail", "kostet", "3,5", "Euro"],
+        )
+
     def test_overlapping_transcript_timings_are_spaced_for_playback(self):
         snippets = [
             {"text": "Deutsch lernen war gestern Deutsch", "start": 0.2, "duration": 5.2},
@@ -159,6 +174,111 @@ class YouTubeImportTests(unittest.TestCase):
             self.assertEqual(item["lines"][0]["word_timings"][1]["start"], 6.0)
             self.assertTrue((library_dir / item["slug"] / "audio" / "001.mp3").is_file())
             self.assertEqual(saved["source_kind"], "youtube")
+
+    def test_create_youtube_library_item_saves_canonical_clickable_source(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            cache_dir = Path(tmpdir) / "cache"
+            library_dir.mkdir(parents=True)
+            cache_dir.mkdir(parents=True)
+
+            def fake_fetch(_video_id):
+                return {
+                    "snippets": [
+                        {"text": "Hallo Welt", "start": 0.0, "duration": 2.0},
+                    ],
+                    "language_code": "de",
+                    "is_generated": False,
+                    "is_translated": False,
+                }
+
+            def fake_download(_url, output_dir, filename_base="source"):
+                path = Path(output_dir) / f"{filename_base}.mp3"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"audio")
+                return path
+
+            with (
+                mock.patch.object(server, "LIBRARY_DIR", library_dir),
+                mock.patch.object(server, "CACHE_DIR", cache_dir),
+                mock.patch.object(server.youtube_import_service, "fetch_german_transcript", side_effect=fake_fetch),
+                mock.patch.object(server.youtube_import_service, "download_youtube_audio", side_effect=fake_download),
+            ):
+                item = server.create_youtube_library_item(
+                    "Music Demo",
+                    "music.youtube.com/watch?v=nGFZAe2az9Q",
+                )
+
+            saved = json.loads((library_dir / item["slug"] / "item.json").read_text(encoding="utf-8"))
+            self.assertEqual(item["source"], "https://www.youtube.com/watch?v=nGFZAe2az9Q")
+            self.assertEqual(item["youtube_url"], "https://www.youtube.com/watch?v=nGFZAe2az9Q")
+            self.assertEqual(saved["source"], "https://www.youtube.com/watch?v=nGFZAe2az9Q")
+
+    def test_create_youtube_library_item_preserves_native_audio_extension(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            cache_dir = Path(tmpdir) / "cache"
+            library_dir.mkdir(parents=True)
+            cache_dir.mkdir(parents=True)
+
+            def fake_fetch(_video_id):
+                return {
+                    "snippets": [
+                        {"text": "Hallo Welt", "start": 0.0, "duration": 2.0},
+                    ],
+                    "language_code": "de",
+                    "is_generated": False,
+                    "is_translated": False,
+                }
+
+            def fake_download(_url, output_dir, filename_base="source"):
+                path = Path(output_dir) / f"{filename_base}.m4a"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"audio")
+                return path
+
+            with (
+                mock.patch.object(server, "LIBRARY_DIR", library_dir),
+                mock.patch.object(server, "CACHE_DIR", cache_dir),
+                mock.patch.object(server.youtube_import_service, "fetch_german_transcript", side_effect=fake_fetch),
+                mock.patch.object(server.youtube_import_service, "download_youtube_audio", side_effect=fake_download),
+            ):
+                item = server.create_youtube_library_item(
+                    "Native Audio Demo",
+                    "https://www.youtube.com/watch?v=nGFZAe2az9Q",
+                )
+
+            self.assertEqual(item["lines"][0]["audio_filename"], "001.m4a")
+            self.assertEqual(item["lines"][0]["audio_url"], f"/library/{item['slug']}/audio/001.m4a")
+            self.assertTrue((library_dir / item["slug"] / "audio" / "001.m4a").is_file())
+            self.assertFalse((library_dir / item["slug"] / "audio" / "001.mp3").exists())
+
+    def test_download_youtube_audio_uses_native_audio_without_ffmpeg_postprocessing(self):
+        captured_options = {}
+
+        class FakeYoutubeDL:
+            def __init__(self, options):
+                captured_options.update(options)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, _exc_type, _exc, _traceback):
+                return False
+
+            def download(self, _urls):
+                Path(captured_options["outtmpl"].replace("%(ext)s", "m4a")).write_bytes(b"audio")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = youtube_import.download_youtube_audio(
+                "https://www.youtube.com/watch?v=nGFZAe2az9Q",
+                tmpdir,
+                ydl_factory=FakeYoutubeDL,
+            )
+
+        self.assertEqual(path.name, "source.m4a")
+        self.assertIn("bestaudio[ext=m4a]", captured_options["format"])
+        self.assertNotIn("postprocessors", captured_options)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock, Thread
+from urllib.parse import urlparse
 from urllib.request import urlopen
 
 from sprechly import library as library_service
@@ -439,6 +440,44 @@ def saved_item_audio_filename(index):
     return library_service.saved_item_audio_filename(index, speech_format=SPEECH_FORMAT)
 
 
+def saved_item_audio_filename_with_extension(index, extension):
+    suffix = clean_text(extension).lower()
+    if suffix and not suffix.startswith("."):
+        suffix = f".{suffix}"
+    if suffix and len(suffix) <= 8 and suffix[1:].isalnum():
+        return f"{index:03d}{suffix}"
+    return saved_item_audio_filename(index)
+
+
+def saved_item_audio_filename_is_safe(filename):
+    candidate = clean_text(filename)
+    if (
+        not candidate
+        or candidate in {".", ".."}
+        or "/" in candidate
+        or "\\" in candidate
+        or ":" in candidate
+        or Path(candidate).name != candidate
+    ):
+        return False
+    suffix = Path(candidate).suffix
+    if not suffix or len(suffix) > 8 or not suffix[1:].isalnum():
+        return False
+    return all(char.isalnum() or char in "._-" for char in candidate)
+
+
+def saved_item_audio_filename_for_line(index, line, staged_audio_path=""):
+    requested_filename = clean_text(line.get("audio_filename") if isinstance(line, dict) else "")
+    if saved_item_audio_filename_is_safe(requested_filename):
+        return requested_filename
+    audio_url = clean_text(line.get("audio_url") if isinstance(line, dict) else "")
+    audio_url_suffix = Path(urlparse(audio_url).path).suffix if audio_url else ""
+    return saved_item_audio_filename_with_extension(
+        index,
+        Path(staged_audio_path).suffix or audio_url_suffix,
+    )
+
+
 def saved_item_audio_path(slug, filename):
     return library_service.saved_item_audio_path(slug, filename, library_dir=LIBRARY_DIR)
 
@@ -582,7 +621,7 @@ def localize_saved_item_lines(slug, lines, default_voice=None, instructions=None
 
         localized = dict(line)
         staged_audio_path = str(localized.pop("staged_audio_path", "") or "").strip()
-        filename = saved_item_audio_filename(index)
+        filename = saved_item_audio_filename_for_line(index, localized, staged_audio_path=staged_audio_path)
         target_path = saved_item_audio_path(slug, filename)
         source_path = Path(staged_audio_path) if staged_audio_path else audio_storage_path_from_url(localized.get("audio_url"))
         selected_voice = normalize_voice_name(localized.get("voice") or default_voice)
@@ -1700,7 +1739,7 @@ def create_youtube_library_item(title, youtube_url, tags=None, progress_callback
                 "total": 6,
             })
 
-        audio_filename = saved_item_audio_filename(1)
+        audio_filename = saved_item_audio_filename_with_extension(1, staged_audio_path.suffix)
         line = {
             "id": 1,
             "german": transcript_payload["text"],
@@ -1720,7 +1759,7 @@ def create_youtube_library_item(title, youtube_url, tags=None, progress_callback
             "title": resolved_title,
             "source_type": "speech",
             "source_kind": "youtube",
-            "source": requested_url,
+            "source": canonical_url,
             "youtube_url": canonical_url,
             "youtube_video_id": video_id,
             "transcript_language_code": transcript.get("language_code") or "de",
