@@ -579,12 +579,18 @@
 
 .create-choice-actions {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
 .create-choice-actions button {
   min-height: 48px;
+}
+
+.create-choice-actions #chooseYoutubeButton {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: min(100%, 200px);
 }
 
 @media (max-width: 720px) {
@@ -697,5 +703,9 @@
 
   .create-choice-actions {
     grid-template-columns: 1fr;
+  }
+
+  .create-choice-actions #chooseYoutubeButton {
+    width: 100%;
   }
 }

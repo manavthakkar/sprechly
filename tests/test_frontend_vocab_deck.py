@@ -161,6 +161,12 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   constructor() {
                     this.values = new Set();
                   }
+                  add(name) {
+                    this.values.add(name);
+                  }
+                  remove(name) {
+                    this.values.delete(name);
+                  }
                   toggle(name, active) {
                     if (active) {
                       this.values.add(name);
@@ -291,6 +297,150 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertEqual(result["progressCount"], "4 / 4")
         self.assertEqual(result["progressPercent"], "100% Complete")
         self.assertTrue(result["completeClass"])
+
+    def test_revealed_review_preserves_hidden_context_meaning_without_sentence(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+
+                class ClassList {
+                  constructor() {
+                    this.values = new Set();
+                  }
+                  add(name) {
+                    this.values.add(name);
+                  }
+                  remove(name) {
+                    this.values.delete(name);
+                  }
+                  toggle(name, active) {
+                    if (active) {
+                      this.values.add(name);
+                    } else {
+                      this.values.delete(name);
+                    }
+                  }
+                }
+
+                class FakeText {
+                  constructor(text) {
+                    this.textContent = String(text || "");
+                  }
+                }
+
+                class FakeElement extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.children = [];
+                    this.classList = new ClassList();
+                    this.dataset = {};
+                    this.style = {};
+                    this.hidden = false;
+                    this.disabled = false;
+                    this.className = "";
+                    this._textContent = "";
+                    this._innerHTML = "";
+                  }
+                  set innerHTML(value) {
+                    this._innerHTML = String(value || "");
+                    this.children = [];
+                    this._textContent = "";
+                  }
+                  get innerHTML() {
+                    return this._innerHTML;
+                  }
+                  set textContent(value) {
+                    this._textContent = String(value || "");
+                    this.children = [];
+                  }
+                  get textContent() {
+                    return [
+                      this._textContent,
+                      ...this.children.map((child) => child.textContent || ""),
+                    ].join("");
+                  }
+                  append(...nodes) {
+                    this.children.push(...nodes);
+                  }
+                  replaceChildren(...nodes) {
+                    this.children = [...nodes];
+                    this._textContent = "";
+                  }
+                }
+
+                const {
+                  createVocabDeckHelpers,
+                  createVocabDeckRenderer,
+                } = await import("./static/js/vocab/deck.js");
+
+                const element = () => new FakeElement();
+                globalThis.document = {
+                  createElement: element,
+                  createTextNode: (text) => new FakeText(text),
+                  createDocumentFragment: element,
+                };
+                const root = globalThis.document;
+                const card = {
+                  key: "mail",
+                  word: "E-Mail",
+                  surface_word: "E-Mail",
+                  contexts: [{
+                    context: "This transcript sentence should stay hidden.",
+                    source_title: "Imported YouTube clip",
+                    meaning_markdown: "## Meaning\\nA saved hidden answer.",
+                    context_hidden: true,
+                  }],
+                  srs: { status: "new", due_at: "2026-01-01T00:00:00+00:00" },
+                };
+                const cardContent = element();
+                const renderer = createVocabDeckRenderer({
+                  state: {
+                    vocabDeck: {
+                      summary: { total: 1, due: 1, new: 1, learning: 0, review: 0 },
+                      review: {
+                        active: true,
+                        loading: false,
+                        error: "",
+                        cards: [card],
+                        currentIndex: 0,
+                        revealed: true,
+                        completedCount: 0,
+                        sessionTotal: 1,
+                      },
+                    },
+                  },
+                  helpers: createVocabDeckHelpers({ root }),
+                  root,
+                  refs: {
+                    vocabReviewHeading: element(),
+                    vocabReviewMeta: element(),
+                    vocabReviewProgress: element(),
+                    vocabReviewProgressCount: element(),
+                    vocabReviewProgressFill: element(),
+                    vocabReviewProgressPercent: element(),
+                    vocabReviewCard: element(),
+                    vocabReviewCardContent: cardContent,
+                    vocabRevealButton: element(),
+                    vocabRatingButtons: element(),
+                    vocabRatingButtonList: [element()],
+                    vocabEndReviewButton: element(),
+                    vocabStartReviewButton: element(),
+                  },
+                });
+
+                renderer.renderReviewCard();
+
+                console.log(JSON.stringify({
+                  text: cardContent.textContent,
+                }));
+            """
+        )
+
+        self.assertIn("A saved hidden answer.", result["text"])
+        self.assertIn("Imported YouTube clip", result["text"])
+        self.assertNotIn("This transcript sentence should stay hidden.", result["text"])
+        self.assertNotIn("Sentence", result["text"])
 
 
 if __name__ == "__main__":

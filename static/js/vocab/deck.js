@@ -165,6 +165,19 @@ export function createVocabDeckHelpers({
     return contexts.find((item) => normalizePracticeLineNote(item?.meaning_markdown)) || null;
   }
 
+  function visibleVocabContexts(contexts) {
+    return Array.isArray(contexts)
+      ? contexts.filter((context) => !context.context_hidden)
+      : [];
+  }
+
+  function vocabContextSentenceText(context) {
+    if (!context || context.context_hidden) {
+      return "";
+    }
+    return String(context.context || "").trim();
+  }
+
   function formatVocabMeaningPreview(card) {
     return markdownPreviewText(firstVocabMarkdownMeaning(card?.contexts));
   }
@@ -191,6 +204,8 @@ export function createVocabDeckHelpers({
     markdownPreviewText,
     firstVocabMarkdownMeaning,
     firstVocabMarkdownMeaningContext,
+    visibleVocabContexts,
+    vocabContextSentenceText,
     formatVocabMeaningPreview,
     createVocabReviewSection,
   };
@@ -220,6 +235,12 @@ export function createVocabDeckRenderer({
     formatVocabDueLabel,
     formatVocabContextMeta,
     firstVocabMarkdownMeaningContext,
+    visibleVocabContexts = (contexts) => (Array.isArray(contexts)
+      ? contexts.filter((context) => !context.context_hidden)
+      : []),
+    vocabContextSentenceText = (context) => (
+      !context || context.context_hidden ? "" : String(context.context || "").trim()
+    ),
     createVocabReviewSection,
   } = deckHelpers;
   const {
@@ -430,8 +451,8 @@ export function createVocabDeckRenderer({
 
     container.append(prompt);
 
-    const contexts = card.contexts.filter((context) => !context.context_hidden);
-    const promotedMeaningContext = firstVocabMarkdownMeaningContext(contexts) || contexts[0] || null;
+    const contexts = visibleVocabContexts(card.contexts);
+    const promotedMeaningContext = firstVocabMarkdownMeaningContext(card.contexts) || contexts[0] || null;
     const promotedMeaningMarkdown = reviewMeaningMarkdown(promotedMeaningContext?.meaning_markdown);
     const promotedSourceTitle = promotedMeaningContext
       ? formatVocabContextMeta(promotedMeaningContext)
@@ -440,14 +461,15 @@ export function createVocabDeckRenderer({
       ? contexts.filter((context) => context !== promotedMeaningContext)
       : contexts;
 
-    if (promotedMeaningContext) {
+    const promotedSentenceText = vocabContextSentenceText(promotedMeaningContext);
+    if (promotedSentenceText) {
       const sentenceSection = createVocabReviewSection("Sentence");
       const sentenceBlock = root.createElement("div");
       sentenceBlock.className = "vocab-review-context";
 
       const sentence = root.createElement("p");
       sentence.className = "vocab-review-context-text";
-      sentence.textContent = promotedMeaningContext.context;
+      sentence.textContent = promotedSentenceText;
       sentenceBlock.append(sentence);
 
       sentenceSection.append(sentenceBlock);
@@ -662,7 +684,7 @@ export function createVocabDeckRenderer({
       }
 
       if (!review.revealed) {
-        const visibleContexts = card.contexts.filter((context) => !context.context_hidden);
+        const visibleContexts = visibleVocabContexts(card.contexts);
         const promptContext = firstVocabMarkdownMeaningContext(visibleContexts) || visibleContexts[0];
         const promptSentenceText = String(promptContext?.context || "").trim();
         if (promptSentenceText) {
@@ -681,8 +703,8 @@ export function createVocabDeckRenderer({
         prompt.classList.add("is-revealed");
         cardContent.append(prompt);
 
-        const contexts = card.contexts.filter((context) => !context.context_hidden).slice(0, 2);
-        const promotedMeaningContext = firstVocabMarkdownMeaningContext(contexts);
+        const contexts = visibleVocabContexts(card.contexts).slice(0, 2);
+        const promotedMeaningContext = firstVocabMarkdownMeaningContext(card.contexts);
         const promotedMeaningMarkdown = reviewMeaningMarkdown(promotedMeaningContext?.meaning_markdown);
         const promotedSourceTitle = promotedMeaningContext
           ? formatVocabContextMeta(promotedMeaningContext)
@@ -691,14 +713,15 @@ export function createVocabDeckRenderer({
           ? contexts.filter((context) => context !== promotedMeaningContext)
           : contexts;
 
-        if (promotedMeaningContext) {
+        const promotedSentenceText = vocabContextSentenceText(promotedMeaningContext);
+        if (promotedSentenceText) {
           const sentenceSection = createVocabReviewSection("Sentence");
           const sentenceBlock = root.createElement("div");
           sentenceBlock.className = "vocab-review-context";
 
           const sentence = root.createElement("p");
           sentence.className = "vocab-review-context-text";
-          sentence.textContent = promotedMeaningContext.context;
+          sentence.textContent = promotedSentenceText;
           sentenceBlock.append(sentence);
 
           sentenceSection.append(sentenceBlock);

@@ -187,11 +187,41 @@
   min-height: 0;
 }
 
+#savedLibraryCreateView .saved-create-layout {
+  grid-template-rows: auto minmax(0, 1fr) auto minmax(88px, auto) auto;
+}
+
 .saved-speech-layout {
   display: grid;
   grid-template-rows: auto auto minmax(220px, 1fr) auto auto;
   gap: 18px;
   min-height: 0;
+}
+
+#savedLibrarySpeechView .saved-speech-layout {
+  grid-template-rows: auto auto minmax(220px, 1fr) minmax(88px, auto) auto;
+}
+
+#savedLibraryYoutubeView .saved-speech-layout {
+  grid-template-rows: auto auto minmax(160px, 1fr) auto auto;
+}
+
+.saved-create-grid > label,
+.saved-create-text-field {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.saved-create-grid > label > .field-label,
+.saved-create-text-field > .field-label {
+  margin-bottom: 0;
+}
+
+#savedLibraryCreateView .input-actions,
+#savedLibrarySpeechView .input-actions,
+#savedLibraryYoutubeView .input-actions {
+  align-self: center;
 }
 
 .saved-create-header {

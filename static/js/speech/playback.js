@@ -14,6 +14,7 @@ export const SPEECH_SOURCE_TIMING_MIN_STEP_FACTOR = 0.6;
 export const SPEECH_SOURCE_TIMING_MIN_STEP_MIN_SECONDS = 0.08;
 export const SPEECH_SOURCE_TIMING_MIN_STEP_MAX_SECONDS = 0.26;
 
+const SPEECH_SOURCE_AUDIO_END_EPSILON_SECONDS = 0.03;
 const SPEECH_COMMA_PAUSE_RE = /[,،，、]/u;
 const SPEECH_CLAUSE_PAUSE_RE = /[;:\-–—―]/u;
 const SPEECH_SENTENCE_PAUSE_RE = /[.!?。！？…]/u;
@@ -276,6 +277,38 @@ export function normalizeSpeechSourceWordTimingsForPlayback(wordTimings, {
       end: Math.max(start, end),
     };
   });
+}
+
+export function speechSourceAudioTranscriptEndTime(range) {
+  const audioEnd = Math.max(0, Number(range?.audioEnd) || 0);
+  if (audioEnd > 0) {
+    return audioEnd;
+  }
+
+  if (!Array.isArray(range?.wordTimings) || !range.wordTimings.length) {
+    return 0;
+  }
+
+  return range.wordTimings.reduce((maxEnd, timing) => Math.max(
+    maxEnd,
+    Math.max(0, Number(timing?.start) || 0),
+    Math.max(0, Number(timing?.end) || 0),
+  ), 0);
+}
+
+export function speechSourceAudioReachedTranscriptEnd(
+  range,
+  currentTime,
+  epsilonSeconds = SPEECH_SOURCE_AUDIO_END_EPSILON_SECONDS,
+) {
+  const endTime = speechSourceAudioTranscriptEndTime(range);
+  if (endTime <= 0) {
+    return false;
+  }
+
+  const normalizedCurrentTime = Math.max(0, Number(currentTime) || 0);
+  const epsilon = Math.max(0, Number(epsilonSeconds) || 0);
+  return normalizedCurrentTime + epsilon >= endTime;
 }
 
 export function createSpeechPlaybackController({
@@ -1421,6 +1454,7 @@ export function createSpeechPlaybackController({
       ? range.wordTimings.find((item) => item.wordIndex === resumeWordIndex)
       : null;
     let resumeSeekGuardUntil = resumeWordInRange ? currentTimestamp() + 1800 : 0;
+    let rangeCompletionHandled = false;
     const speechAudioIsCurrent = () => requestId === state.speech.audioRequestId
       && currentSessionIsSpeech()
       && state.speech.playing
@@ -1472,14 +1506,20 @@ export function createSpeechPlaybackController({
         state.audioCleanup = null;
       }
     };
-    const onLoadedMetadata = () => {
-      applyInitialSeek();
-      syncSpeechSourceAudioHighlight(range);
-    };
-    const onEnded = () => {
+    const completeRangePlayback = () => {
+      if (rangeCompletionHandled) {
+        return;
+      }
+      rangeCompletionHandled = true;
       cleanup();
       if (!speechAudioIsCurrent()) {
         return;
+      }
+
+      try {
+        audio.pause();
+      } catch (_error) {
+        // Some media implementations can reject pause during source swaps.
       }
 
       applySpeechSourceAudioHighlight(range, 1);
@@ -1502,9 +1542,19 @@ export function createSpeechPlaybackController({
       scheduleSpeechSourceAudioScrollTransition(nextRange.startWordIndex);
       setSpeechPracticePhase();
       updateProgress();
-      void playSpeechSourceAudioRange(rangeIndex + 1, requestId, { preserveScroll: true }).catch((error) => {
+      void playSpeechSourceAudioRange(rangeIndex + 1, requestId, {
+        preserveScroll: true,
+        resumeWordIndex: nextRange.startWordIndex,
+      }).catch((error) => {
         handleSpeechSourceAudioPlaybackError(error);
       });
+    };
+    const onLoadedMetadata = () => {
+      applyInitialSeek();
+      syncSpeechSourceAudioHighlight(range);
+    };
+    const onEnded = () => {
+      completeRangePlayback();
     };
     const onError = () => {
       cleanup();
@@ -1558,6 +1608,9 @@ export function createSpeechPlaybackController({
         return;
       }
       syncSpeechSourceAudioHighlight(range);
+      if (speechSourceAudioReachedTranscriptEnd(range, audio.currentTime)) {
+        completeRangePlayback();
+      }
     }, 60);
 
     try {
@@ -1604,17 +1657,19 @@ export function createSpeechPlaybackController({
     if (!Number.isInteger(wordIndex) || wordIndex < 0) {
       return false;
     }
-    state.speech.pendingResumeWordIndex = wordIndex;
     const ranges = speechSourceAudioRangesForCurrent();
     const rangeIndex = speechSourceAudioRangeIndexForWord(wordIndex, ranges);
     const range = ranges[rangeIndex];
     if (!state.audio || !range || !speechSourceAudioEnabled()) {
+      state.speech.pendingResumeWordIndex = wordIndex;
       return false;
     }
     if (!audioSourceMatches(state.audio, range.audioUrl)) {
+      state.speech.pendingResumeWordIndex = wordIndex;
       return false;
     }
     applySpeechSourceAudioMetadataSeek(range, wordIndex);
+    state.speech.pendingResumeWordIndex = null;
     state.speech.wordIndex = Math.max(
       range.startWordIndex,
       Math.min(range.endWordIndex - 1, wordIndex),

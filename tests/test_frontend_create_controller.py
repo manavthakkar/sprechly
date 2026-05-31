@@ -32,6 +32,9 @@ class FrontendCreateControllerTests(unittest.TestCase):
 
     def test_youtube_creation_option_and_form_are_present(self):
         index = (ROOT / "index.html").read_text(encoding="utf-8")
+        forms_css = (ROOT / "static" / "css" / "components" / "forms.css").read_text(encoding="utf-8")
+        library_css = (ROOT / "static" / "css" / "features" / "library.css").read_text(encoding="utf-8")
+        dialogs_css = (ROOT / "static" / "css" / "components" / "dialogs.css").read_text(encoding="utf-8")
 
         self.assertLess(index.index("chooseAudioTextButton"), index.index("chooseSpeechTextButton"))
         self.assertLess(index.index("chooseSpeechTextButton"), index.index("chooseYoutubeButton"))
@@ -39,6 +42,21 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertIn('id="youtubeUrlInput"', index)
         self.assertIn('id="youtubeTagsList"', index)
         self.assertIn('id="youtubeImportProgress"', index)
+        self.assertIn('input[type="url"]', forms_css)
+        self.assertIn("#savedLibraryYoutubeView .saved-speech-layout", library_css)
+        self.assertIn("#savedLibraryCreateView .saved-create-layout", library_css)
+        self.assertIn("#savedLibrarySpeechView .saved-speech-layout", library_css)
+        self.assertIn("grid-template-rows: auto minmax(0, 1fr) auto minmax(88px, auto) auto;", library_css)
+        self.assertIn("grid-template-rows: auto auto minmax(220px, 1fr) minmax(88px, auto) auto;", library_css)
+        self.assertIn("grid-template-rows: auto auto minmax(160px, 1fr) auto auto;", library_css)
+        self.assertIn(".saved-create-grid > label", library_css)
+        self.assertIn(".saved-create-text-field", library_css)
+        self.assertIn("#savedLibraryCreateView .input-actions", library_css)
+        self.assertIn("#savedLibrarySpeechView .input-actions", library_css)
+        self.assertIn("#savedLibraryYoutubeView .input-actions", library_css)
+        self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr));", dialogs_css)
+        self.assertIn(".create-choice-actions #chooseYoutubeButton", dialogs_css)
+        self.assertIn("justify-self: center;", dialogs_css)
 
     def test_youtube_create_controller_sends_tags_and_opens_speech_mode_on_complete(self):
         result = self.run_node_script(
@@ -1168,6 +1186,153 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["starts"], [0.2, 0.633, 1.067, 1.5, 2.1])
         self.assertTrue(all(delta >= 0.26 for delta in result["deltas"]))
         self.assertEqual(result["cappedEnd"], result["starts"][3])
+
+    def test_source_audio_live_seek_clears_stale_pending_resume_word(self):
+        result = self.run_node_script(
+            """
+                class ClassList {
+                  toggle() {}
+                  remove() {}
+                }
+                class HTMLElement {
+                  constructor() {
+                    this.classList = new ClassList();
+                  }
+                }
+                class HTMLButtonElement extends HTMLElement {}
+                globalThis.HTMLElement = HTMLElement;
+                globalThis.HTMLButtonElement = HTMLButtonElement;
+
+                const { createSpeechPlaybackController } = await import("./static/js/speech/playback.js");
+                const words = Array.from({ length: 4 }, () => new HTMLElement());
+                const sentenceCard = new HTMLElement();
+                sentenceCard.querySelectorAll = (selector) => (
+                  selector === ".sentence-word" ? words : []
+                );
+
+                const state = {
+                  audio: {
+                    currentTime: 0,
+                    currentSrc: "/media/source.mp3",
+                    src: "/media/source.mp3",
+                    getAttribute(name) {
+                      return name === "src" ? this.src : "";
+                    },
+                  },
+                  speech: {
+                    audioEnabled: true,
+                    autoscrollEnabled: false,
+                    wordIndex: 0,
+                    pendingResumeWordIndex: 1,
+                    audioSourceIndex: -1,
+                    audioRequestId: 0,
+                    speed: 1,
+                  },
+                };
+                const line = {
+                  id: 1,
+                  german: "eins zwei drei vier",
+                  audio_url: "/media/source.mp3",
+                  audio_start: 0,
+                  audio_end: 4,
+                  audio_duration: 4,
+                  word_timings: [
+                    { word_index: 0, start: 0, end: 1 },
+                    { word_index: 1, start: 1, end: 2 },
+                    { word_index: 2, start: 2, end: 3 },
+                    { word_index: 3, start: 3, end: 4 },
+                  ],
+                };
+
+                const controller = createSpeechPlaybackController({
+                  state,
+                  refs: { sentenceCard },
+                  windowRef: {
+                    HTMLElement,
+                    HTMLButtonElement,
+                    location: { href: "http://127.0.0.1/" },
+                  },
+                  callbacks: {
+                    currentLine: () => line,
+                    currentSessionIsSpeech: () => true,
+                    tokenizePracticeGerman(text) {
+                      return {
+                        segments: String(text || "").split(/\\s+/u)
+                          .filter(Boolean)
+                          .map((word, index) => ({
+                            text: word,
+                            kind: "word",
+                            wordIndex: index,
+                          })),
+                      };
+                    },
+                  },
+                });
+
+                const applied = controller.seekSpeechSourceAudioToWord(2);
+                const currentTimeAfterAppliedSeek = state.audio.currentTime;
+                const wordIndexAfterAppliedSeek = state.speech.wordIndex;
+                const pendingAfterAppliedSeek = state.speech.pendingResumeWordIndex;
+
+                state.audio.src = "/media/other.mp3";
+                state.audio.currentSrc = "/media/other.mp3";
+                const mismatched = controller.seekSpeechSourceAudioToWord(3);
+
+                console.log(JSON.stringify({
+                  applied,
+                  currentTimeAfterAppliedSeek,
+                  wordIndexAfterAppliedSeek,
+                  pendingAfterAppliedSeek,
+                  mismatched,
+                  pendingAfterMismatch: state.speech.pendingResumeWordIndex,
+                }));
+            """
+        )
+
+        self.assertTrue(result["applied"])
+        self.assertEqual(result["currentTimeAfterAppliedSeek"], 2)
+        self.assertEqual(result["wordIndexAfterAppliedSeek"], 2)
+        self.assertIsNone(result["pendingAfterAppliedSeek"])
+        self.assertFalse(result["mismatched"])
+        self.assertEqual(result["pendingAfterMismatch"], 3)
+
+    def test_source_audio_transcript_end_prefers_audio_end_then_last_timing(self):
+        result = self.run_node_script(
+            """
+                const {
+                  speechSourceAudioReachedTranscriptEnd,
+                  speechSourceAudioTranscriptEndTime,
+                } = await import("./static/js/speech/playback.js");
+
+                const withAudioEnd = {
+                  audioEnd: 12.5,
+                  wordTimings: [
+                    { wordIndex: 0, start: 4.0, end: 5.0 },
+                    { wordIndex: 1, start: 5.0, end: 6.0 },
+                  ],
+                };
+                const withTimingEnd = {
+                  wordTimings: [
+                    { wordIndex: 0, start: 2.0, end: 3.0 },
+                    { wordIndex: 1, start: 3.0, end: 4.25 },
+                  ],
+                };
+
+                console.log(JSON.stringify({
+                  audioEnd: speechSourceAudioTranscriptEndTime(withAudioEnd),
+                  timingEnd: speechSourceAudioTranscriptEndTime(withTimingEnd),
+                  beforeEnd: speechSourceAudioReachedTranscriptEnd(withAudioEnd, 12.0),
+                  atEnd: speechSourceAudioReachedTranscriptEnd(withAudioEnd, 12.5),
+                  fallbackAtEnd: speechSourceAudioReachedTranscriptEnd(withTimingEnd, 4.25),
+                }));
+            """
+        )
+
+        self.assertEqual(result["audioEnd"], 12.5)
+        self.assertEqual(result["timingEnd"], 4.25)
+        self.assertFalse(result["beforeEnd"])
+        self.assertTrue(result["atEnd"])
+        self.assertTrue(result["fallbackAtEnd"])
 
     def test_resetting_create_composer_clears_stale_replace_slug(self):
         result = self.run_node_script(
