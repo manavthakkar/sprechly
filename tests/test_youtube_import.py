@@ -51,6 +51,40 @@ class YouTubeImportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Could not find a YouTube video ID"):
             youtube_import.extract_youtube_video_id("https://example.com/watch?v=nGFZAe2az9Q")
 
+    def test_missing_transcript_dependency_mentions_active_environment(self):
+        original_import = __import__
+
+        def blocked_import(name, *args, **kwargs):
+            if name == "youtube_transcript_api":
+                raise ImportError("missing")
+            return original_import(name, *args, **kwargs)
+
+        with mock.patch("builtins.__import__", side_effect=blocked_import):
+            with self.assertRaisesRegex(
+                youtube_import.YouTubeTranscriptImportError,
+                "Python environment.*uv run python server.py.*virtual environment.*pip install -e",
+            ):
+                youtube_import.list_transcripts("nGFZAe2az9Q")
+
+    def test_missing_audio_dependency_mentions_active_environment(self):
+        original_import = __import__
+
+        def blocked_import(name, *args, **kwargs):
+            if name == "yt_dlp":
+                raise ImportError("missing")
+            return original_import(name, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with mock.patch("builtins.__import__", side_effect=blocked_import):
+                with self.assertRaisesRegex(
+                    youtube_import.YouTubeAudioImportError,
+                    "Python environment.*uv run python server.py.*virtual environment.*pip install -e",
+                ):
+                    youtube_import.download_youtube_audio(
+                        "https://www.youtube.com/watch?v=nGFZAe2az9Q",
+                        tmpdir,
+                    )
+
     def test_selects_manual_german_before_generated_and_de_variant(self):
         manual_variant = FakeTranscript("de-DE")
         generated_de = FakeTranscript("de", is_generated=True)

@@ -17,6 +17,8 @@ Sprechly is a German speaking-practice app. You paste German text, turn it into 
 You need:
 
 - Python 3
+- a dependency environment from `uv`, a virtual environment, or an installed
+  Sprechly package, so the app can find its Python dependencies
 - an `OPENAI_API_KEY` if you want to:
   - generate new practice texts
   - generate audio
@@ -24,11 +26,32 @@ You need:
 
 ## Start the App From a Checkout
 
+If you use `uv`, this is the shortest path:
+
 ```bash
 cd sprechly
+uv sync
+export OPENAI_API_KEY=your_key_here
+uv run python server.py
+```
+
+`uv sync` installs the exact dependency versions recorded in `uv.lock`.
+
+Without `uv`, create and activate a virtual environment first:
+
+```bash
+cd sprechly
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -e .
 export OPENAI_API_KEY=your_key_here
 python3 server.py
 ```
+
+The `From YouTube` creator uses the Python packages installed by `uv sync` or
+`pip install -e .`, including `youtube-transcript-api` and `yt-dlp`. If you
+start Sprechly from a source checkout, run it with `uv run python server.py` or
+activate the same virtual environment before running `python3 server.py`.
 
 Then open:
 

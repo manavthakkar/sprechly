@@ -12,6 +12,12 @@ WORD_TIMING_MIN_STEP_FALLBACK_SECONDS = 0.16
 WORD_TIMING_MIN_STEP_FACTOR = 0.6
 WORD_TIMING_MIN_STEP_MIN_SECONDS = 0.08
 WORD_TIMING_MIN_STEP_MAX_SECONDS = 0.26
+YOUTUBE_DEPENDENCY_HINT = (
+    "From a source checkout, run: uv sync; uv run python server.py. "
+    "Without uv, activate the virtual environment where Sprechly is installed, "
+    "or install the checkout with: python3 -m venv .venv; "
+    "source .venv/bin/activate; python3 -m pip install -e ."
+)
 
 
 class YouTubeImportError(RuntimeError):
@@ -133,7 +139,7 @@ def _load_transcript_api(api_factory=None):
         from youtube_transcript_api import YouTubeTranscriptApi
     except ImportError as exc:
         raise YouTubeTranscriptImportError(
-            "YouTube transcript support is not installed. Install the project dependencies and try again."
+            f"YouTube transcript support is not installed in this Python environment. {YOUTUBE_DEPENDENCY_HINT}"
         ) from exc
     return YouTubeTranscriptApi()
 
@@ -372,7 +378,7 @@ def download_youtube_audio(url, output_dir, filename_base="source", ydl_factory=
             import yt_dlp
         except ImportError as exc:
             raise YouTubeAudioImportError(
-                "YouTube audio support is not installed. Install the project dependencies and try again."
+                f"YouTube audio support is not installed in this Python environment. {YOUTUBE_DEPENDENCY_HINT}"
             ) from exc
         ydl_factory = yt_dlp.YoutubeDL
 
