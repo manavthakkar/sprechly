@@ -146,6 +146,84 @@ class VocabMeaningMarkdownTests(unittest.TestCase):
         self.assertEqual(card["surface_word"], "gesagt")
         self.assertEqual(card["contexts"][0]["surface_word"], "gesagt")
 
+    def test_save_vocab_card_preserves_legacy_positional_source_and_meaning_order(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cards_dir = Path(tmpdir) / "cards"
+            cards_dir.mkdir(parents=True, exist_ok=True)
+
+            payload = vocab.save_vocab_card(
+                "Haus",
+                "Haus",
+                "Das Haus ist alt.",
+                "Lesson 3",
+                "## Meaning\nThe house in this sentence.",
+                cards_dir=cards_dir,
+            )
+
+        context = payload["card"]["contexts"][0]
+        self.assertEqual(context["source_title"], "Lesson 3")
+        self.assertEqual(context["meaning_markdown"], "## Meaning\nThe house in this sentence.")
+        self.assertFalse(context["context_hidden"])
+
+    def test_server_save_vocab_card_preserves_legacy_positional_source_and_meaning_order(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cards_dir = Path(tmpdir) / "cards"
+            cards_dir.mkdir(parents=True, exist_ok=True)
+
+            with mock.patch.object(server, "VOCAB_DECK_CARDS_DIR", cards_dir):
+                payload = server.save_vocab_card(
+                    "laufen",
+                    "läuft",
+                    "Er läuft schnell.",
+                    "Lesson 4",
+                    "## Meaning\nHe is running.",
+                )
+
+        context = payload["card"]["contexts"][0]
+        self.assertEqual(context["source_title"], "Lesson 4")
+        self.assertEqual(context["meaning_markdown"], "## Meaning\nHe is running.")
+        self.assertFalse(context["context_hidden"])
+
+    def test_save_vocab_card_preserves_positional_context_hidden_order(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cards_dir = Path(tmpdir) / "cards"
+            cards_dir.mkdir(parents=True, exist_ok=True)
+
+            payload = vocab.save_vocab_card(
+                "Haus",
+                "Haus",
+                "Das Haus ist alt.",
+                True,
+                "Lesson 5",
+                "## Meaning\nThe house in this sentence.",
+                cards_dir=cards_dir,
+            )
+
+        context = payload["card"]["contexts"][0]
+        self.assertEqual(context["source_title"], "Lesson 5")
+        self.assertEqual(context["meaning_markdown"], "## Meaning\nThe house in this sentence.")
+        self.assertTrue(context["context_hidden"])
+
+    def test_server_save_vocab_card_preserves_positional_context_hidden_order(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cards_dir = Path(tmpdir) / "cards"
+            cards_dir.mkdir(parents=True, exist_ok=True)
+
+            with mock.patch.object(server, "VOCAB_DECK_CARDS_DIR", cards_dir):
+                payload = server.save_vocab_card(
+                    "laufen",
+                    "läuft",
+                    "Er läuft schnell.",
+                    True,
+                    "Lesson 6",
+                    "## Meaning\nHe is running.",
+                )
+
+        context = payload["card"]["contexts"][0]
+        self.assertEqual(context["source_title"], "Lesson 6")
+        self.assertEqual(context["meaning_markdown"], "## Meaning\nHe is running.")
+        self.assertTrue(context["context_hidden"])
+
     def test_save_vocab_card_without_dictionary_form_updates_existing_surface_context(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cards_dir = Path(tmpdir) / "cards"

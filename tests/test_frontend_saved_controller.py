@@ -30,7 +30,128 @@ class FrontendSavedControllerTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         return json.loads(completed.stdout)
 
-    def test_saved_youtube_preview_uses_canonical_youtube_url_fallback(self):
+    def test_saved_youtube_preview_uses_canonical_youtube_url_when_source_empty(self):
+        result = self.run_node_script(
+            """
+                class ClassList {
+                  toggle() {}
+                }
+                globalThis.HTMLElement = class HTMLElement {
+                  constructor() {
+                    this.textContent = "";
+                    this.hidden = false;
+                    this.disabled = false;
+                    this.title = "";
+                    this.attributes = {};
+                    this.dataset = {};
+                    this.classList = new ClassList();
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                };
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {};
+                globalThis.HTMLSelectElement = class HTMLSelectElement extends HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+
+                const { createSavedLibraryController } = await import("./static/js/library/saved.js");
+                const savedPreviewSourceButtonWrap = new HTMLElement();
+                const savedPreviewSourceButton = new HTMLButtonElement();
+                const controller = createSavedLibraryController({
+                  state: {
+                    savedLibrary: {
+                      disabled: false,
+                      items: [],
+                      selectedSlug: "yt-demo",
+                      query: "",
+                      tag: "",
+                      sort: "",
+                    },
+                    savedPreview: {
+                      item: {
+                        slug: "yt-demo",
+                        title: "YouTube Demo",
+                        source: "",
+                        source_kind: "youtube",
+                        youtube_url: "https://www.youtube.com/watch?v=nGFZAe2az9Q",
+                        lines: [{ id: 1, german: "Hallo Welt.", audio_url: "/library/yt-demo/audio/001.mp3" }],
+                      },
+                      loading: false,
+                      message: "",
+                    },
+                    savedPreviewEdit: {
+                      editing: false,
+                      saving: false,
+                      title: "",
+                      initialTitle: "",
+                      source: "",
+                      initialSource: "",
+                      tags: [],
+                      initialTags: [],
+                    },
+                    deleteDialog: { pending: false },
+                  },
+                  refs: {
+                    savedPreviewStatus: new HTMLElement(),
+                    savedPreviewSection: new HTMLElement(),
+                    savedPreviewEditSection: new HTMLElement(),
+                    savedPreviewSourceButtonWrap,
+                    savedPreviewSourceButton,
+                    savedPreviewTitle: new HTMLElement(),
+                    savedPreviewText: new HTMLElement(),
+                    savedPreviewActions: new HTMLElement(),
+                    loadSavedButton: new HTMLButtonElement(),
+                    openSavedSpeechButton: new HTMLButtonElement(),
+                    deleteSavedButton: new HTMLButtonElement(),
+                    editSavedButton: new HTMLButtonElement(),
+                  },
+                  callbacks: {
+                    buildLibraryTagCatalog() { return []; },
+                    canonicalizeLibraryTags(tags) { return Array.isArray(tags) ? tags : []; },
+                    libraryTagKey(tag) { return String(tag || "").trim().toLowerCase(); },
+                    normalizeLibraryTags(tags) { return Array.isArray(tags) ? tags : []; },
+                    normalizePracticeLines(lines) { return Array.isArray(lines) ? lines : []; },
+                    normalizeSourceText(source) { return String(source || "").trim(); },
+                    normalizeUiText(text) { return String(text || "").trim(); },
+                    renderTagEditor() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    sourceLinkHref(source) {
+                      const candidate = String(source || "").trim();
+                      if (!candidate) {
+                        return "";
+                      }
+                      try {
+                        const parsed = new URL(candidate);
+                        return ["http:", "https:"].includes(parsed.protocol) ? parsed.href : "";
+                      } catch (_error) {
+                        return "";
+                      }
+                    },
+                    syncSetupViewButtons() {},
+                  },
+                  root: { createElement() { return new HTMLElement(); } },
+                  viewport: {},
+                });
+
+                controller.renderSavedPreview();
+
+                console.log(JSON.stringify({
+                  hidden: savedPreviewSourceButtonWrap.hidden,
+                  href: savedPreviewSourceButton.dataset.href,
+                  disabled: savedPreviewSourceButton.disabled,
+                  title: savedPreviewSourceButton.title,
+                  ariaLabel: savedPreviewSourceButton.attributes["aria-label"],
+                }));
+            """
+        )
+
+        self.assertFalse(result["hidden"])
+        self.assertFalse(result["disabled"])
+        self.assertEqual(result["href"], "https://www.youtube.com/watch?v=nGFZAe2az9Q")
+        self.assertEqual(result["title"], "https://www.youtube.com/watch?v=nGFZAe2az9Q")
+        self.assertEqual(result["ariaLabel"], "Open source link")
+
+    def test_saved_youtube_preview_uses_canonical_url_for_legacy_source_url_without_scheme(self):
         result = self.run_node_script(
             """
                 class ClassList {
@@ -150,6 +271,127 @@ class FrontendSavedControllerTests(unittest.TestCase):
         self.assertEqual(result["href"], "https://www.youtube.com/watch?v=nGFZAe2az9Q")
         self.assertEqual(result["title"], "music.youtube.com/watch?v=nGFZAe2az9Q")
         self.assertEqual(result["ariaLabel"], "Open source link")
+
+    def test_saved_youtube_preview_does_not_open_youtube_for_custom_source_text(self):
+        result = self.run_node_script(
+            """
+                class ClassList {
+                  toggle() {}
+                }
+                globalThis.HTMLElement = class HTMLElement {
+                  constructor() {
+                    this.textContent = "";
+                    this.hidden = false;
+                    this.disabled = false;
+                    this.title = "";
+                    this.attributes = {};
+                    this.dataset = {};
+                    this.classList = new ClassList();
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                };
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {};
+                globalThis.HTMLSelectElement = class HTMLSelectElement extends HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+
+                const { createSavedLibraryController } = await import("./static/js/library/saved.js");
+                const savedPreviewSourceButtonWrap = new HTMLElement();
+                const savedPreviewSourceButton = new HTMLButtonElement();
+                const controller = createSavedLibraryController({
+                  state: {
+                    savedLibrary: {
+                      disabled: false,
+                      items: [],
+                      selectedSlug: "yt-demo",
+                      query: "",
+                      tag: "",
+                      sort: "",
+                    },
+                    savedPreview: {
+                      item: {
+                        slug: "yt-demo",
+                        title: "YouTube Demo",
+                        source: "Interview notes from class",
+                        source_kind: "youtube",
+                        youtube_url: "https://www.youtube.com/watch?v=nGFZAe2az9Q",
+                        lines: [{ id: 1, german: "Hallo Welt.", audio_url: "/library/yt-demo/audio/001.mp3" }],
+                      },
+                      loading: false,
+                      message: "",
+                    },
+                    savedPreviewEdit: {
+                      editing: false,
+                      saving: false,
+                      title: "",
+                      initialTitle: "",
+                      source: "",
+                      initialSource: "",
+                      tags: [],
+                      initialTags: [],
+                    },
+                    deleteDialog: { pending: false },
+                  },
+                  refs: {
+                    savedPreviewStatus: new HTMLElement(),
+                    savedPreviewSection: new HTMLElement(),
+                    savedPreviewEditSection: new HTMLElement(),
+                    savedPreviewSourceButtonWrap,
+                    savedPreviewSourceButton,
+                    savedPreviewTitle: new HTMLElement(),
+                    savedPreviewText: new HTMLElement(),
+                    savedPreviewActions: new HTMLElement(),
+                    loadSavedButton: new HTMLButtonElement(),
+                    openSavedSpeechButton: new HTMLButtonElement(),
+                    deleteSavedButton: new HTMLButtonElement(),
+                    editSavedButton: new HTMLButtonElement(),
+                  },
+                  callbacks: {
+                    buildLibraryTagCatalog() { return []; },
+                    canonicalizeLibraryTags(tags) { return Array.isArray(tags) ? tags : []; },
+                    libraryTagKey(tag) { return String(tag || "").trim().toLowerCase(); },
+                    normalizeLibraryTags(tags) { return Array.isArray(tags) ? tags : []; },
+                    normalizePracticeLines(lines) { return Array.isArray(lines) ? lines : []; },
+                    normalizeSourceText(source) { return String(source || "").trim(); },
+                    normalizeUiText(text) { return String(text || "").trim(); },
+                    renderTagEditor() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    sourceLinkHref(source) {
+                      const candidate = String(source || "").trim();
+                      if (!candidate) {
+                        return "";
+                      }
+                      try {
+                        const parsed = new URL(candidate);
+                        return ["http:", "https:"].includes(parsed.protocol) ? parsed.href : "";
+                      } catch (_error) {
+                        return "";
+                      }
+                    },
+                    syncSetupViewButtons() {},
+                  },
+                  root: { createElement() { return new HTMLElement(); } },
+                  viewport: {},
+                });
+
+                controller.renderSavedPreview();
+
+                console.log(JSON.stringify({
+                  hidden: savedPreviewSourceButtonWrap.hidden,
+                  href: savedPreviewSourceButton.dataset.href,
+                  disabled: savedPreviewSourceButton.disabled,
+                  title: savedPreviewSourceButton.title,
+                  ariaLabel: savedPreviewSourceButton.attributes["aria-label"],
+                }));
+            """
+        )
+
+        self.assertFalse(result["hidden"])
+        self.assertTrue(result["disabled"])
+        self.assertEqual(result["href"], "")
+        self.assertEqual(result["title"], "Interview notes from class")
+        self.assertEqual(result["ariaLabel"], "Source information")
 
 
 if __name__ == "__main__":

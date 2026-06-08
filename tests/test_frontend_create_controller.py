@@ -1187,6 +1187,328 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertTrue(all(delta >= 0.26 for delta in result["deltas"]))
         self.assertEqual(result["cappedEnd"], result["starts"][3])
 
+    def test_source_audio_word_timing_normalization_offsets_line_relative_indexes(self):
+        result = self.run_node_script(
+            """
+                const { normalizeSpeechSourceWordTimingsForPlayback } = await import("./static/js/speech/playback.js");
+                const timings = normalizeSpeechSourceWordTimingsForPlayback([
+                  { word_index: 0, start: 0.0, end: 0.2 },
+                  { word_index: 1, start: 0.2, end: 0.4 },
+                  { word_index: 2, start: 0.4, end: 0.6 },
+                  { word_index: 3, start: 0.6, end: 0.8 },
+                  { word_index: 4, start: 0.8, end: 1.0 },
+                  { word_index: 5, start: 1.0, end: 1.2 },
+                  { word_index: 6, start: 1.2, end: 1.4 },
+                ], {
+                  startWordIndex: 5,
+                  wordCount: 10,
+                  audioStart: 0.0,
+                  audioEnd: 2.0,
+                });
+
+                console.log(JSON.stringify({
+                  wordIndexes: timings.map((timing) => timing.wordIndex),
+                }));
+            """
+        )
+
+        self.assertEqual(result["wordIndexes"], [5, 6, 7, 8, 9, 10, 11])
+
+    def test_source_audio_ranges_are_cached_for_unchanged_line(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {}
+                class HTMLButtonElement extends HTMLElement {}
+                globalThis.HTMLElement = HTMLElement;
+                globalThis.HTMLButtonElement = HTMLButtonElement;
+
+                const { createSpeechPlaybackController } = await import("./static/js/speech/playback.js");
+                const line = {
+                  id: 1,
+                  german: "eins zwei drei vier",
+                  audio_url: "/media/source.mp3",
+                  audio_start: 0,
+                  audio_end: 4,
+                  audio_duration: 4,
+                  word_timings: [
+                    { word_index: 0, start: 0, end: 1 },
+                    { word_index: 1, start: 1, end: 2 },
+                    { word_index: 2, start: 2, end: 3 },
+                    { word_index: 3, start: 3, end: 4 },
+                  ],
+                };
+                let tokenizeCalls = 0;
+                const controller = createSpeechPlaybackController({
+                  state: { speech: {} },
+                  refs: {},
+                  windowRef: { HTMLElement, HTMLButtonElement },
+                  callbacks: {
+                    currentLine: () => line,
+                    currentSessionIsSpeech: () => true,
+                    tokenizePracticeGerman(text) {
+                      tokenizeCalls += 1;
+                      return {
+                        segments: String(text || "").split(/\\s+/u)
+                          .filter(Boolean)
+                          .map((word, index) => ({
+                            text: word,
+                            kind: "word",
+                            wordIndex: index,
+                          })),
+                      };
+                    },
+                  },
+                });
+
+                const firstAvailable = controller.speechSourceAudioAvailable();
+                const callsAfterFirst = tokenizeCalls;
+                const secondAvailable = controller.speechSourceAudioAvailable();
+
+                console.log(JSON.stringify({
+                  firstAvailable,
+                  secondAvailable,
+                  callsAfterFirst,
+                  callsAfterSecond: tokenizeCalls,
+                }));
+            """
+        )
+
+        self.assertTrue(result["firstAvailable"])
+        self.assertTrue(result["secondAvailable"])
+        self.assertEqual(result["callsAfterFirst"], 2)
+        self.assertEqual(result["callsAfterSecond"], 2)
+
+    def test_source_audio_playback_reloads_matching_source_after_media_error(self):
+        result = self.run_node_script(
+            """
+                class ClassList {
+                  toggle() {}
+                  remove() {}
+                }
+                class HTMLElement {
+                  constructor() {
+                    this.classList = new ClassList();
+                  }
+                  querySelectorAll() {
+                    return [];
+                  }
+                }
+                class HTMLButtonElement extends HTMLElement {}
+                globalThis.HTMLElement = HTMLElement;
+                globalThis.HTMLButtonElement = HTMLButtonElement;
+
+                const { createSpeechPlaybackController } = await import("./static/js/speech/playback.js");
+                const listeners = new Map();
+                let loadCalls = 0;
+                let playCalls = 0;
+                const state = {
+                  audio: {
+                    currentTime: 0,
+                    currentSrc: "http://127.0.0.1/media/source.mp3",
+                    src: "http://127.0.0.1/media/source.mp3",
+                    error: { code: 4 },
+                    addEventListener(name, handler) {
+                      listeners.set(name, handler);
+                    },
+                    removeEventListener(name, handler) {
+                      if (listeners.get(name) === handler) {
+                        listeners.delete(name);
+                      }
+                    },
+                    getAttribute(name) {
+                      return name === "src" ? this.src : "";
+                    },
+                    load() {
+                      loadCalls += 1;
+                      this.error = null;
+                    },
+                    pause() {},
+                    play() {
+                      playCalls += 1;
+                      return Promise.resolve();
+                    },
+                  },
+                  speech: {
+                    audioEnabled: true,
+                    autoscrollEnabled: false,
+                    pauseOnMeaningEnabled: false,
+                    punctuationPausesEnabled: true,
+                    speed: 1,
+                    wordIndex: -1,
+                    audioSourceIndex: -1,
+                    audioRequestId: 0,
+                    playing: false,
+                  },
+                };
+                const line = {
+                  id: 1,
+                  german: "eins zwei",
+                  audio_url: "/media/source.mp3",
+                  audio_start: 0,
+                  audio_end: 2,
+                  audio_duration: 2,
+                  word_timings: [
+                    { word_index: 0, start: 0, end: 1 },
+                    { word_index: 1, start: 1, end: 2 },
+                  ],
+                };
+                const controller = createSpeechPlaybackController({
+                  state,
+                  refs: { sentenceCard: new HTMLElement() },
+                  windowRef: {
+                    HTMLElement,
+                    HTMLButtonElement,
+                    location: { href: "http://127.0.0.1/" },
+                    performance: { now: () => 1000 },
+                    setInterval() { return 1; },
+                    clearInterval() {},
+                    setTimeout() { return 1; },
+                    clearTimeout() {},
+                  },
+                  callbacks: {
+                    currentLine: () => line,
+                    currentSessionIsSpeech: () => true,
+                    startSpeechStatsTimer() {},
+                    startSpeechTurnRecording: async () => {},
+                    setSessionStatus() {},
+                    tokenizePracticeGerman(text) {
+                      return {
+                        segments: String(text || "").split(/\\s+/u)
+                          .filter(Boolean)
+                          .map((word, index) => ({
+                            text: word,
+                            kind: "word",
+                            wordIndex: index,
+                          })),
+                      };
+                    },
+                  },
+                });
+
+                await controller.startSpeechWordPlayback();
+
+                console.log(JSON.stringify({
+                  loadCalls,
+                  playCalls,
+                  errorCleared: state.audio.error === null,
+                }));
+            """
+        )
+
+        self.assertEqual(result["loadCalls"], 1)
+        self.assertEqual(result["playCalls"], 1)
+        self.assertTrue(result["errorCleared"])
+
+    def test_source_audio_restart_ignores_stale_pending_resume_word(self):
+        result = self.run_node_script(
+            """
+                class ClassList {
+                  toggle() {}
+                  remove() {}
+                }
+                class HTMLElement {
+                  constructor() {
+                    this.classList = new ClassList();
+                  }
+                  querySelectorAll() {
+                    return [];
+                  }
+                }
+                class HTMLButtonElement extends HTMLElement {}
+                globalThis.HTMLElement = HTMLElement;
+                globalThis.HTMLButtonElement = HTMLButtonElement;
+
+                const { createSpeechPlaybackController } = await import("./static/js/speech/playback.js");
+                const state = {
+                  audio: {
+                    currentTime: 0,
+                    currentSrc: "http://127.0.0.1/media/source.mp3",
+                    src: "http://127.0.0.1/media/source.mp3",
+                    addEventListener() {},
+                    removeEventListener() {},
+                    getAttribute(name) {
+                      return name === "src" ? this.src : "";
+                    },
+                    load() {},
+                    pause() {},
+                    play() {
+                      return Promise.resolve();
+                    },
+                  },
+                  speech: {
+                    audioEnabled: true,
+                    autoscrollEnabled: false,
+                    pauseOnMeaningEnabled: false,
+                    punctuationPausesEnabled: true,
+                    speed: 1,
+                    wordIndex: 0,
+                    pendingResumeWordIndex: 3,
+                    audioSourceIndex: -1,
+                    audioRequestId: 0,
+                    playing: false,
+                  },
+                };
+                const line = {
+                  id: 1,
+                  german: "eins zwei drei vier",
+                  audio_url: "/media/source.mp3",
+                  audio_start: 0,
+                  audio_end: 4,
+                  audio_duration: 4,
+                  word_timings: [
+                    { word_index: 0, start: 0, end: 1 },
+                    { word_index: 1, start: 1, end: 2 },
+                    { word_index: 2, start: 2, end: 3 },
+                    { word_index: 3, start: 3, end: 4 },
+                  ],
+                };
+                const controller = createSpeechPlaybackController({
+                  state,
+                  refs: { sentenceCard: new HTMLElement() },
+                  windowRef: {
+                    HTMLElement,
+                    HTMLButtonElement,
+                    location: { href: "http://127.0.0.1/" },
+                    performance: { now: () => 1000 },
+                    setInterval() { return 1; },
+                    clearInterval() {},
+                    setTimeout() { return 1; },
+                    clearTimeout() {},
+                  },
+                  callbacks: {
+                    currentLine: () => line,
+                    currentSessionIsSpeech: () => true,
+                    startSpeechStatsTimer() {},
+                    startSpeechTurnRecording: async () => {},
+                    setSessionStatus() {},
+                    tokenizePracticeGerman(text) {
+                      return {
+                        segments: String(text || "").split(/\\s+/u)
+                          .filter(Boolean)
+                          .map((word, index) => ({
+                            text: word,
+                            kind: "word",
+                            wordIndex: index,
+                          })),
+                      };
+                    },
+                  },
+                });
+
+                await controller.startSpeechWordPlayback({ restart: true });
+
+                console.log(JSON.stringify({
+                  wordIndex: state.speech.wordIndex,
+                  currentTime: state.audio.currentTime,
+                  pendingResumeWordIndex: state.speech.pendingResumeWordIndex,
+                }));
+            """
+        )
+
+        self.assertEqual(result["wordIndex"], 0)
+        self.assertEqual(result["currentTime"], 0)
+        self.assertIsNone(result["pendingResumeWordIndex"])
+
     def test_source_audio_live_seek_clears_stale_pending_resume_word(self):
         result = self.run_node_script(
             """

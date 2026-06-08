@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from threading import Barrier, Thread
 from unittest import mock
 
 import server
@@ -208,6 +209,63 @@ class YouTubeImportTests(unittest.TestCase):
             self.assertEqual(item["lines"][0]["word_timings"][1]["start"], 6.0)
             self.assertTrue((library_dir / item["slug"] / "audio" / "001.mp3").is_file())
             self.assertEqual(saved["source_kind"], "youtube")
+
+    def test_concurrent_youtube_imports_with_same_title_reserve_distinct_slugs(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            cache_dir = Path(tmpdir) / "cache"
+            library_dir.mkdir(parents=True)
+            cache_dir.mkdir(parents=True)
+            barrier = Barrier(2)
+            results = []
+            errors = []
+
+            def fake_fetch(_video_id):
+                barrier.wait(timeout=5)
+                return {
+                    "snippets": [
+                        {"text": "Hallo Welt", "start": 0.0, "duration": 2.0},
+                    ],
+                    "language_code": "de",
+                    "is_generated": False,
+                    "is_translated": False,
+                }
+
+            def fake_download(_url, output_dir, filename_base="source"):
+                path = Path(output_dir) / f"{filename_base}.mp3"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"audio")
+                return path
+
+            def import_item():
+                try:
+                    results.append(server.create_youtube_library_item(
+                        "Same Title",
+                        "https://www.youtube.com/watch?v=nGFZAe2az9Q",
+                    ))
+                except Exception as exc:
+                    errors.append(exc)
+
+            with (
+                mock.patch.object(server, "LIBRARY_DIR", library_dir),
+                mock.patch.object(server, "CACHE_DIR", cache_dir),
+                mock.patch.object(server.youtube_import_service, "fetch_german_transcript", side_effect=fake_fetch),
+                mock.patch.object(server.youtube_import_service, "download_youtube_audio", side_effect=fake_download),
+            ):
+                threads = [Thread(target=import_item), Thread(target=import_item)]
+                for thread in threads:
+                    thread.start()
+                for thread in threads:
+                    thread.join(timeout=10)
+
+            self.assertFalse(errors)
+            self.assertEqual(len(results), 2)
+            slugs = sorted(item["slug"] for item in results)
+            self.assertEqual(slugs, ["same-title", "same-title-1"])
+            for slug in slugs:
+                self.assertTrue((library_dir / slug / "item.json").is_file())
+                self.assertTrue((library_dir / slug / "audio" / "001.mp3").is_file())
+                self.assertFalse((library_dir / slug / ".import-reservation").exists())
 
     def test_create_youtube_library_item_saves_canonical_clickable_source(self):
         with tempfile.TemporaryDirectory() as tmpdir:

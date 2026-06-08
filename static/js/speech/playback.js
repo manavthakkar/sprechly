@@ -232,10 +232,7 @@ export function normalizeSpeechSourceWordTimingsForPlayback(wordTimings, {
   const timings = wordTimings
     .map((timing, fallbackIndex) => {
       const rawWordIndex = Math.max(0, Number(timing?.word_index ?? fallbackIndex) || 0);
-      const globalWordIndex = rawWordIndex >= normalizedStartWordIndex
-        && rawWordIndex < normalizedStartWordIndex + normalizedWordCount
-        ? rawWordIndex
-        : normalizedStartWordIndex + rawWordIndex;
+      const globalWordIndex = normalizedStartWordIndex + rawWordIndex;
       const start = Math.max(0, Number(timing?.start) || 0);
       const end = Math.max(start, Number(timing?.end) || start);
       return {
@@ -369,6 +366,7 @@ export function createSpeechPlaybackController({
   const HTMLElementClass = windowRef.HTMLElement || globalThis.HTMLElement;
   const HTMLButtonElementClass = windowRef.HTMLButtonElement || globalThis.HTMLButtonElement;
   const SVGElementClass = windowRef.SVGElement || globalThis.SVGElement;
+  let speechSourceAudioRangesCache = null;
 
   function isHTMLElement(value) {
     return typeof HTMLElementClass === "function" && value instanceof HTMLElementClass;
@@ -437,8 +435,7 @@ export function createSpeechPlaybackController({
     return speechPlaybackComplete(state.speech.wordIndex, totalWords);
   }
 
-  function sourceAudioLineItemsForCurrent() {
-    const line = currentLine();
+  function sourceAudioLineItemsForCurrent(line = currentLine()) {
     if (!line) {
       return [];
     }
@@ -447,16 +444,57 @@ export function createSpeechPlaybackController({
       return line.speech_source_lines;
     }
 
-    return [{
-      id: line.id || 1,
-      german: line.german || "",
-      audio_url: line.audio_url || "",
-      audio_cache_key: line.audio_cache_key || "",
-      audio_start: line.audio_start,
-      audio_end: line.audio_end,
-      audio_duration: line.audio_duration,
-      word_timings: Array.isArray(line.word_timings) ? line.word_timings : [],
-    }];
+    return [line];
+  }
+
+  function speechSourceAudioTimingSignature(timings) {
+    if (!Array.isArray(timings) || !timings.length) {
+      return [null, 0];
+    }
+    const first = timings[0];
+    const last = timings[timings.length - 1];
+    return [
+      timings,
+      timings.length,
+      first,
+      Number(first?.word_index) || 0,
+      Number(first?.start) || 0,
+      Number(first?.end) || 0,
+      last,
+      Number(last?.word_index) || 0,
+      Number(last?.start) || 0,
+      Number(last?.end) || 0,
+    ];
+  }
+
+  function speechSourceAudioRangesSignature(line, sourceLines) {
+    const signature = [
+      line,
+      String(line?.german || ""),
+      sourceLines.length,
+    ];
+
+    sourceLines.forEach((sourceLine) => {
+      signature.push(
+        sourceLine,
+        String(sourceLine?.german || ""),
+        String(sourceLine?.audio_url || ""),
+        String(sourceLine?.audio_cache_key || ""),
+        Math.max(0, Number(sourceLine?.audio_start) || 0),
+        Math.max(0, Number(sourceLine?.audio_end) || 0),
+        Math.max(0, Number(sourceLine?.audio_duration) || 0),
+        ...speechSourceAudioTimingSignature(sourceLine?.word_timings),
+      );
+    });
+
+    return signature;
+  }
+
+  function speechSourceAudioRangesCacheMatches(signature) {
+    const cachedSignature = speechSourceAudioRangesCache?.signature;
+    return Array.isArray(cachedSignature)
+      && cachedSignature.length === signature.length
+      && cachedSignature.every((item, index) => item === signature[index]);
   }
 
   function normalizedSourceLineWordTimings(sourceLine, startWordIndex, wordCount) {
@@ -474,13 +512,20 @@ export function createSpeechPlaybackController({
       return [];
     }
 
-    const totalWords = speechWordCountForCurrent();
-    if (!totalWords) {
+    const line = currentLine();
+    const sourceLines = sourceAudioLineItemsForCurrent(line);
+    if (!sourceLines.length) {
       return [];
     }
 
-    const sourceLines = sourceAudioLineItemsForCurrent();
-    if (!sourceLines.length) {
+    const signature = speechSourceAudioRangesSignature(line, sourceLines);
+    if (speechSourceAudioRangesCacheMatches(signature)) {
+      return speechSourceAudioRangesCache.ranges;
+    }
+
+    const totalWords = speechWordCountForCurrent(line);
+    if (!totalWords) {
+      speechSourceAudioRangesCache = { signature, ranges: [] };
       return [];
     }
 
@@ -512,7 +557,9 @@ export function createSpeechPlaybackController({
       wordOffset += wordCount;
     }
 
-    return wordOffset === totalWords ? ranges : [];
+    const resolvedRanges = wordOffset === totalWords ? ranges : [];
+    speechSourceAudioRangesCache = { signature, ranges: resolvedRanges };
+    return resolvedRanges;
   }
 
   function speechSourceAudioAvailable() {
@@ -1572,6 +1619,8 @@ export function createSpeechPlaybackController({
     if (sourceChanged) {
       audio.src = range.audioUrl;
       audio.load();
+    } else if (audio.error) {
+      audio.load();
     }
     syncSpeechSourceAudioPlaybackRate();
     if (
@@ -1641,7 +1690,7 @@ export function createSpeechPlaybackController({
     }
 
     const requestId = ++state.speech.audioRequestId;
-    const pendingResumeWordIndex = Number.isInteger(state.speech.pendingResumeWordIndex)
+    const pendingResumeWordIndex = !restart && Number.isInteger(state.speech.pendingResumeWordIndex)
       ? state.speech.pendingResumeWordIndex
       : null;
     state.speech.pendingResumeWordIndex = null;

@@ -77,6 +77,7 @@ from sprechly.text_processing import (
 
 ensure_data_directories()
 STATS_LOCK = Lock()
+LIBRARY_LOCK = Lock()
 VOCAB_DECK_LOCK = Lock()
 GRAMMAR_DICTIONARY_LOCK = Lock()
 GRAMMAR_DICTIONARY_PROGRESS_LOCK = Lock()
@@ -505,6 +506,56 @@ def allocate_saved_item_identity(title):
         if candidate_title.casefold() not in existing_titles and not saved_item_exists(candidate_slug):
             return candidate_title, candidate_slug
         suffix += 1
+
+
+def reserve_saved_item_identity(title):
+    base_title = clean_text(title) or "Practice"
+    with LIBRARY_LOCK:
+        existing_titles = {
+            clean_text(item.get("title")).casefold()
+            for item in load_saved_library_entries()
+            if clean_text(item.get("title"))
+        }
+
+        suffix = 0
+        while True:
+            candidate_title = base_title if suffix == 0 else f"{base_title} - {suffix}"
+            candidate_slug = slugify_title(candidate_title)
+            if candidate_title.casefold() in existing_titles:
+                suffix += 1
+                continue
+
+            candidate_dir = saved_item_dir(candidate_slug)
+            try:
+                candidate_dir.mkdir(parents=True, exist_ok=False)
+            except FileExistsError:
+                suffix += 1
+                continue
+
+            try:
+                (candidate_dir / ".import-reservation").write_text(utc_now_iso(), encoding="utf-8")
+            except Exception:
+                shutil.rmtree(candidate_dir, ignore_errors=True)
+                raise
+            return candidate_title, candidate_slug
+
+
+def clear_saved_item_reservation(slug):
+    marker = saved_item_dir(slug) / ".import-reservation"
+    with LIBRARY_LOCK:
+        try:
+            marker.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def discard_saved_item_reservation(slug):
+    item_dir = saved_item_dir(slug)
+    marker = item_dir / ".import-reservation"
+    with LIBRARY_LOCK:
+        if not marker.exists() or saved_item_path(slug).exists():
+            return
+        shutil.rmtree(item_dir, ignore_errors=True)
 
 
 def validated_saved_delete_slug(slug):
@@ -940,10 +991,33 @@ def save_vocab_card(
     word,
     surface_word,
     context,
-    context_hidden=False,
+    *args,
     source_title="",
     meaning_markdown="",
+    context_hidden=False,
 ):
+    positional_values = args
+    if positional_values and isinstance(positional_values[0], bool):
+        if context_hidden is not False:
+            raise TypeError("save_vocab_card() got multiple values for argument 'context_hidden'")
+        context_hidden = positional_values[0]
+        positional_values = positional_values[1:]
+
+    fields = [
+        ("source_title", source_title, ""),
+        ("meaning_markdown", meaning_markdown, ""),
+    ]
+    if len(positional_values) > len(fields):
+        raise TypeError("save_vocab_card() received too many positional arguments")
+    for index, value in enumerate(positional_values):
+        name, current_value, default_value = fields[index]
+        if current_value != default_value:
+            raise TypeError(f"save_vocab_card() got multiple values for argument '{name}'")
+        if name == "source_title":
+            source_title = value
+        elif name == "meaning_markdown":
+            meaning_markdown = value
+
     with VOCAB_DECK_LOCK:
         return vocab_service.save_vocab_card(
             word,
@@ -1693,97 +1767,105 @@ def create_youtube_library_item(title, youtube_url, tags=None, progress_callback
             "phase": "validating_url",
             "current": 1,
             "total": 6,
-        })
+    })
     video_id = youtube_import_service.extract_youtube_video_id(requested_url)
     canonical_url = youtube_import_service.youtube_url_for_video_id(video_id)
-    resolved_title, slug = allocate_saved_item_identity(requested_title)
+    resolved_title, slug = reserve_saved_item_identity(requested_title)
+    item_saved = False
 
-    if progress_callback:
-        progress_callback({
-            "active": True,
-            "phase": "fetching_transcript",
-            "current": 2,
-            "total": 6,
-        })
-    transcript = youtube_import_service.fetch_german_transcript(video_id)
-
-    with tempfile.TemporaryDirectory(prefix=f"sprechly-youtube-{slug}-", dir=str(CACHE_DIR)) as staging_dir:
-        staging_path = Path(staging_dir)
+    try:
         if progress_callback:
             progress_callback({
                 "active": True,
-                "phase": "downloading_audio",
-                "current": 3,
+                "phase": "fetching_transcript",
+                "current": 2,
                 "total": 6,
             })
-        staged_audio_path = youtube_import_service.download_youtube_audio(
-            canonical_url,
-            staging_path / "audio",
-            filename_base="source",
-        )
+        transcript = youtube_import_service.fetch_german_transcript(video_id)
 
-        if progress_callback:
-            progress_callback({
-                "active": True,
-                "phase": "processing_timing",
-                "current": 4,
-                "total": 6,
-            })
-        transcript_payload = youtube_import_service.build_transcript_payload(transcript["snippets"])
+        with tempfile.TemporaryDirectory(prefix=f"sprechly-youtube-{slug}-", dir=str(CACHE_DIR)) as staging_dir:
+            staging_path = Path(staging_dir)
+            if progress_callback:
+                progress_callback({
+                    "active": True,
+                    "phase": "downloading_audio",
+                    "current": 3,
+                    "total": 6,
+                })
+            staged_audio_path = youtube_import_service.download_youtube_audio(
+                canonical_url,
+                staging_path / "audio",
+                filename_base="source",
+            )
 
-        if progress_callback:
-            progress_callback({
-                "active": True,
-                "phase": "creating_library_item",
-                "current": 5,
-                "total": 6,
-            })
+            if progress_callback:
+                progress_callback({
+                    "active": True,
+                    "phase": "processing_timing",
+                    "current": 4,
+                    "total": 6,
+                })
+            transcript_payload = youtube_import_service.build_transcript_payload(transcript["snippets"])
 
-        audio_filename = saved_item_audio_filename_with_extension(1, staged_audio_path.suffix)
-        line = {
-            "id": 1,
-            "german": transcript_payload["text"],
-            "english": "",
-            "audio_url": saved_item_audio_url(slug, audio_filename),
-            "voice": DEFAULT_VOICE_NAME,
-            "staged_audio_path": str(staged_audio_path),
-            "audio_filename": audio_filename,
-            "audio_start": transcript_payload["audio_start"],
-            "audio_end": transcript_payload["audio_end"],
-            "audio_duration": transcript_payload["audio_duration"],
-            "word_timings": transcript_payload["word_timings"],
-        }
-        now = utc_now_iso()
-        item = {
-            "slug": slug,
-            "title": resolved_title,
-            "source_type": "speech",
-            "source_kind": "youtube",
-            "source": canonical_url,
-            "youtube_url": canonical_url,
-            "youtube_video_id": video_id,
-            "transcript_language_code": transcript.get("language_code") or "de",
-            "transcript_kind": "translated"
-            if transcript.get("is_translated")
-            else ("generated" if transcript.get("is_generated") else "manual"),
-            "tags": normalize_library_tags(tags),
-            "favorite": False,
-            "voice": DEFAULT_VOICE_NAME,
-            "secondary_voice": "",
-            "conversation_enabled": False,
-            "speaker_voices": [],
-            "prompt": DEFAULT_VOICE_INSTRUCTIONS,
-            "created_at": now,
-            "updated_at": now,
-            "last_practiced_at": "",
-            "practice_count": 0,
-            "practice_seconds": 0,
-            "line_count": 1,
-            "word_count": library_service.saved_item_word_count([line]),
-            "content": transcript_payload["text"],
-            "lines": [line],
-        }
-        return write_saved_item(item)
+            if progress_callback:
+                progress_callback({
+                    "active": True,
+                    "phase": "creating_library_item",
+                    "current": 5,
+                    "total": 6,
+                })
+
+            audio_filename = saved_item_audio_filename_with_extension(1, staged_audio_path.suffix)
+            line = {
+                "id": 1,
+                "german": transcript_payload["text"],
+                "english": "",
+                "audio_url": saved_item_audio_url(slug, audio_filename),
+                "voice": DEFAULT_VOICE_NAME,
+                "staged_audio_path": str(staged_audio_path),
+                "audio_filename": audio_filename,
+                "audio_start": transcript_payload["audio_start"],
+                "audio_end": transcript_payload["audio_end"],
+                "audio_duration": transcript_payload["audio_duration"],
+                "word_timings": transcript_payload["word_timings"],
+            }
+            now = utc_now_iso()
+            item = {
+                "slug": slug,
+                "title": resolved_title,
+                "source_type": "speech",
+                "source_kind": "youtube",
+                "source": canonical_url,
+                "youtube_url": canonical_url,
+                "youtube_video_id": video_id,
+                "transcript_language_code": transcript.get("language_code") or "de",
+                "transcript_kind": "translated"
+                if transcript.get("is_translated")
+                else ("generated" if transcript.get("is_generated") else "manual"),
+                "tags": normalize_library_tags(tags),
+                "favorite": False,
+                "voice": DEFAULT_VOICE_NAME,
+                "secondary_voice": "",
+                "conversation_enabled": False,
+                "speaker_voices": [],
+                "prompt": DEFAULT_VOICE_INSTRUCTIONS,
+                "created_at": now,
+                "updated_at": now,
+                "last_practiced_at": "",
+                "practice_count": 0,
+                "practice_seconds": 0,
+                "line_count": 1,
+                "word_count": library_service.saved_item_word_count([line]),
+                "content": transcript_payload["text"],
+                "lines": [line],
+            }
+            saved = write_saved_item(item)
+            item_saved = True
+            clear_saved_item_reservation(slug)
+            return saved
+    finally:
+        if not item_saved:
+            discard_saved_item_reservation(slug)
 
 
 def load_saved_item(slug):

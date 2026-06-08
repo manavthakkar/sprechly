@@ -660,13 +660,45 @@ def save_vocab_card(
     word,
     surface_word,
     context,
-    context_hidden=False,
+    *args,
     source_title="",
     meaning_markdown="",
     cards_dir=VOCAB_DECK_CARDS_DIR,
     now_iso_fn=None,
     utc_now_fn=None,
+    context_hidden=False,
 ):
+    positional_values = args
+    if positional_values and isinstance(positional_values[0], bool):
+        if context_hidden is not False:
+            raise TypeError("save_vocab_card() got multiple values for argument 'context_hidden'")
+        context_hidden = positional_values[0]
+        positional_values = positional_values[1:]
+
+    fields = [
+        ("source_title", source_title, ""),
+        ("meaning_markdown", meaning_markdown, ""),
+        ("cards_dir", cards_dir, VOCAB_DECK_CARDS_DIR),
+        ("now_iso_fn", now_iso_fn, None),
+        ("utc_now_fn", utc_now_fn, None),
+    ]
+    if len(positional_values) > len(fields):
+        raise TypeError("save_vocab_card() received too many positional arguments")
+    for index, value in enumerate(positional_values):
+        name, current_value, default_value = fields[index]
+        if current_value != default_value:
+            raise TypeError(f"save_vocab_card() got multiple values for argument '{name}'")
+        if name == "source_title":
+            source_title = value
+        elif name == "meaning_markdown":
+            meaning_markdown = value
+        elif name == "cards_dir":
+            cards_dir = value
+        elif name == "now_iso_fn":
+            now_iso_fn = value
+        elif name == "utc_now_fn":
+            utc_now_fn = value
+
     selected_word = clean_text(word)
     normalized_surface_word = clean_text(surface_word) or selected_word
     normalized_context = clean_text(context)

@@ -458,6 +458,13 @@ export function createSavedLibraryController({
       || Boolean(String(item?.youtube_video_id || "").trim());
   }
 
+  function sourceLooksLikeYouTubeUrl(source) {
+    const value = normalizeSourceText(source).replace(/^\/\//u, "").toLowerCase();
+    return /^(?:(?:www|m|music)\.)?youtube\.com(?:[/?#:]|$)/u.test(value)
+      || /^youtu\.be(?:[/?#:]|$)/u.test(value)
+      || /^(?:www\.)?youtube-nocookie\.com(?:[/?#:]|$)/u.test(value);
+  }
+
   function displayVoiceName(voice) {
     const value = String(voice || "").trim();
     return value ? value.charAt(0).toUpperCase() + value.slice(1) : "";
@@ -1245,7 +1252,11 @@ export function createSavedLibraryController({
     const source = normalizeSourceText(activeItem.source);
     const youtubeUrl = normalizeSourceText(activeItem.youtube_url);
     const sourceLabel = source || youtubeUrl;
-    const sourceHref = sourceLinkHref(source) || sourceLinkHref(youtubeUrl);
+    const sourceUrlHref = sourceLinkHref(source);
+    const youtubeUrlHref = sourceLinkHref(youtubeUrl);
+    const useYouTubeFallback = !source
+      || (savedItemIsYouTubeSource(activeItem) && !sourceUrlHref && sourceLooksLikeYouTubeUrl(source));
+    const sourceHref = sourceUrlHref || (useYouTubeFallback ? youtubeUrlHref : "");
     savedPreviewTitle.textContent = activeItem.title || "Untitled text";
     savedPreviewText.textContent = previewContentForItem(activeItem);
     if (savedPreviewSourceButtonWrap instanceof HTMLElement) {
