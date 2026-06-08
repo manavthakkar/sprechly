@@ -92,6 +92,9 @@ TEXT_CREATE_PROGRESS_MAX_ENTRIES = 40
 YOUTUBE_IMPORT_JOBS_LOCK = Lock()
 YOUTUBE_IMPORT_JOBS = {}
 YOUTUBE_IMPORT_JOBS_MAX_ENTRIES = 40
+SAVED_ITEM_RESERVATION_FILENAME = ".import-reservation"
+SAVED_ITEM_RESERVATION_TTL_SECONDS = 6 * 60 * 60
+LIBRARY_RESERVATION_SESSION_ID = f"{os.getpid()}:{uuid.uuid4().hex}"
 DEFAULT_STREAK_GOAL_MINUTES = 10
 MIN_STREAK_GOAL_MINUTES = 5
 MAX_STREAK_GOAL_MINUTES = 120
@@ -487,7 +490,72 @@ def saved_item_audio_url(slug, filename):
     return library_service.saved_item_audio_url(slug, filename)
 
 
+def saved_item_reservation_marker(slug):
+    return saved_item_dir(slug) / SAVED_ITEM_RESERVATION_FILENAME
+
+
+def parse_saved_item_reservation_created_at(value):
+    timestamp = clean_text(value)
+    if not timestamp:
+        return None
+    if timestamp.endswith("Z"):
+        timestamp = f"{timestamp[:-1]}+00:00"
+    try:
+        created_at = datetime.fromisoformat(timestamp)
+    except ValueError:
+        return None
+    if created_at.tzinfo is None:
+        return created_at.replace(tzinfo=timezone.utc)
+    return created_at.astimezone(timezone.utc)
+
+
+def saved_item_reservation_is_stale(slug):
+    marker = saved_item_reservation_marker(slug)
+    if not marker.exists() or saved_item_path(slug).exists():
+        return False
+    try:
+        payload = json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return True
+    if not isinstance(payload, dict):
+        return True
+    if clean_text(payload.get("session_id")) == LIBRARY_RESERVATION_SESSION_ID:
+        return False
+    created_at = parse_saved_item_reservation_created_at(payload.get("created_at"))
+    if created_at is None:
+        return True
+    return utc_now() - created_at > timedelta(seconds=SAVED_ITEM_RESERVATION_TTL_SECONDS)
+
+
+def saved_item_reservation_directory_is_removable(slug):
+    try:
+        names = {path.name for path in saved_item_dir(slug).iterdir()}
+    except OSError:
+        return False
+    return names == {SAVED_ITEM_RESERVATION_FILENAME}
+
+
+def discard_stale_saved_item_reservation_unlocked(slug):
+    marker = saved_item_reservation_marker(slug)
+    if not marker.exists() or saved_item_path(slug).exists():
+        return False
+    if not saved_item_reservation_is_stale(slug):
+        return False
+    if not marker.exists() or saved_item_path(slug).exists():
+        return False
+    if not saved_item_reservation_directory_is_removable(slug):
+        return False
+    shutil.rmtree(saved_item_dir(slug), ignore_errors=True)
+    return not saved_item_dir(slug).exists()
+
+
+def discard_stale_saved_item_reservation(slug):
+    with LIBRARY_LOCK:
+        return discard_stale_saved_item_reservation_unlocked(slug)
+
+
 def saved_item_exists(slug):
+    discard_stale_saved_item_reservation(slug)
     return library_service.saved_item_exists(slug, library_dir=LIBRARY_DIR)
 
 
@@ -529,11 +597,24 @@ def reserve_saved_item_identity(title):
             try:
                 candidate_dir.mkdir(parents=True, exist_ok=False)
             except FileExistsError:
+                if discard_stale_saved_item_reservation_unlocked(candidate_slug):
+                    continue
                 suffix += 1
                 continue
 
             try:
-                (candidate_dir / ".import-reservation").write_text(utc_now_iso(), encoding="utf-8")
+                saved_item_reservation_marker(candidate_slug).write_text(
+                    json.dumps(
+                        {
+                            "pid": os.getpid(),
+                            "session_id": LIBRARY_RESERVATION_SESSION_ID,
+                            "created_at": utc_now_iso(),
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                    ),
+                    encoding="utf-8",
+                )
             except Exception:
                 shutil.rmtree(candidate_dir, ignore_errors=True)
                 raise
@@ -541,7 +622,7 @@ def reserve_saved_item_identity(title):
 
 
 def clear_saved_item_reservation(slug):
-    marker = saved_item_dir(slug) / ".import-reservation"
+    marker = saved_item_reservation_marker(slug)
     with LIBRARY_LOCK:
         try:
             marker.unlink()
@@ -551,7 +632,7 @@ def clear_saved_item_reservation(slug):
 
 def discard_saved_item_reservation(slug):
     item_dir = saved_item_dir(slug)
-    marker = item_dir / ".import-reservation"
+    marker = saved_item_reservation_marker(slug)
     with LIBRARY_LOCK:
         if not marker.exists() or saved_item_path(slug).exists():
             return

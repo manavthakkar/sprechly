@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from datetime import timedelta
 from pathlib import Path
 from threading import Barrier, Thread
 from unittest import mock
@@ -266,6 +267,119 @@ class YouTubeImportTests(unittest.TestCase):
                 self.assertTrue((library_dir / slug / "item.json").is_file())
                 self.assertTrue((library_dir / slug / "audio" / "001.mp3").is_file())
                 self.assertFalse((library_dir / slug / ".import-reservation").exists())
+
+    def test_youtube_import_reuses_slug_after_stale_reservation(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            cache_dir = Path(tmpdir) / "cache"
+            stale_dir = library_dir / "stale-title"
+            stale_dir.mkdir(parents=True)
+            cache_dir.mkdir(parents=True)
+            (stale_dir / ".import-reservation").write_text("2026-06-01T00:00:00+00:00", encoding="utf-8")
+
+            def fake_fetch(_video_id):
+                return {
+                    "snippets": [
+                        {"text": "Hallo Welt", "start": 0.0, "duration": 2.0},
+                    ],
+                    "language_code": "de",
+                    "is_generated": False,
+                    "is_translated": False,
+                }
+
+            def fake_download(_url, output_dir, filename_base="source"):
+                path = Path(output_dir) / f"{filename_base}.mp3"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"audio")
+                return path
+
+            with (
+                mock.patch.object(server, "LIBRARY_DIR", library_dir),
+                mock.patch.object(server, "CACHE_DIR", cache_dir),
+                mock.patch.object(server.youtube_import_service, "fetch_german_transcript", side_effect=fake_fetch),
+                mock.patch.object(server.youtube_import_service, "download_youtube_audio", side_effect=fake_download),
+            ):
+                item = server.create_youtube_library_item(
+                    "Stale Title",
+                    "https://www.youtube.com/watch?v=nGFZAe2az9Q",
+                )
+
+            self.assertEqual(item["slug"], "stale-title")
+            self.assertTrue((library_dir / "stale-title" / "item.json").is_file())
+            self.assertFalse((library_dir / "stale-title" / ".import-reservation").exists())
+
+    def test_youtube_import_reuses_slug_after_expired_reservation_marker(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            cache_dir = Path(tmpdir) / "cache"
+            stale_dir = library_dir / "expired-title"
+            stale_dir.mkdir(parents=True)
+            cache_dir.mkdir(parents=True)
+            expired_at = server.utc_now() - timedelta(seconds=server.SAVED_ITEM_RESERVATION_TTL_SECONDS + 60)
+            (stale_dir / ".import-reservation").write_text(
+                json.dumps({
+                    "pid": 123456,
+                    "session_id": "previous-session",
+                    "created_at": expired_at.isoformat(),
+                }),
+                encoding="utf-8",
+            )
+
+            def fake_fetch(_video_id):
+                return {
+                    "snippets": [
+                        {"text": "Hallo Welt", "start": 0.0, "duration": 2.0},
+                    ],
+                    "language_code": "de",
+                    "is_generated": False,
+                    "is_translated": False,
+                }
+
+            def fake_download(_url, output_dir, filename_base="source"):
+                path = Path(output_dir) / f"{filename_base}.mp3"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"audio")
+                return path
+
+            with (
+                mock.patch.object(server, "LIBRARY_DIR", library_dir),
+                mock.patch.object(server, "CACHE_DIR", cache_dir),
+                mock.patch.object(server.youtube_import_service, "fetch_german_transcript", side_effect=fake_fetch),
+                mock.patch.object(server.youtube_import_service, "download_youtube_audio", side_effect=fake_download),
+            ):
+                item = server.create_youtube_library_item(
+                    "Expired Title",
+                    "https://www.youtube.com/watch?v=nGFZAe2az9Q",
+                )
+
+            self.assertEqual(item["slug"], "expired-title")
+            self.assertTrue((library_dir / "expired-title" / "item.json").is_file())
+            self.assertFalse((library_dir / "expired-title" / ".import-reservation").exists())
+
+    def test_stale_reservation_cleanup_keeps_partial_item_directory(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            partial_dir = library_dir / "partial-title"
+            audio_path = partial_dir / "audio" / "001.mp3"
+            audio_path.parent.mkdir(parents=True)
+            audio_path.write_bytes(b"audio")
+            expired_at = server.utc_now() - timedelta(seconds=server.SAVED_ITEM_RESERVATION_TTL_SECONDS + 60)
+            marker = partial_dir / ".import-reservation"
+            marker.write_text(
+                json.dumps({
+                    "pid": 123456,
+                    "session_id": "previous-session",
+                    "created_at": expired_at.isoformat(),
+                }),
+                encoding="utf-8",
+            )
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                removed = server.discard_stale_saved_item_reservation("partial-title")
+
+            self.assertFalse(removed)
+            self.assertTrue(marker.exists())
+            self.assertTrue(audio_path.is_file())
 
     def test_create_youtube_library_item_saves_canonical_clickable_source(self):
         with tempfile.TemporaryDirectory() as tmpdir:
