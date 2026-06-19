@@ -211,6 +211,27 @@ def handle_library_line_note_request(handler):
     handler.respond_json(HTTPStatus.OK, item)
 
 
+def handle_library_transcript_word_request(handler):
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+
+    try:
+        item = handler.app.update_saved_item_transcript_word(
+            slug=str(payload.get("slug") or ""),
+            line_id=payload.get("line_id"),
+            word_index=payload.get("word_index"),
+            replacement=str(payload.get("replacement") or ""),
+            expected_word=str(payload.get("expected_word") or ""),
+        )
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+
+    handler.respond_json(HTTPStatus.OK, item)
+
+
 def handle_library_speech_meaning_request(handler):
     payload, parse_error = handler.read_json_body()
     if parse_error:

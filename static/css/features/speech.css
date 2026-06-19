@@ -69,6 +69,18 @@
   display: none;
 }
 
+.speech-transcript-correction-input {
+  width: 100%;
+  margin: 0;
+  font: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.speech-transcript-correction-status {
+  margin: 8px 0 0;
+}
+
 .audio-meaning-sidebar .speech-meaning-context {
   padding-right: 112px;
 }

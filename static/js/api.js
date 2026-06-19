@@ -95,6 +95,10 @@ export function updateLibraryLineNote(payload) {
   return fetchJson("/api/library/line-note", payload, "POST");
 }
 
+export function updateLibraryTranscriptWord(payload) {
+  return fetchJson("/api/library/transcript-word", payload, "POST");
+}
+
 export function getGrammarStatus() {
   return fetchJson("/api/grammar/status");
 }

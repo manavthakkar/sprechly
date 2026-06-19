@@ -170,6 +170,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/library/line-note":
             self.handle_library_line_note_request()
             return
+        if self.path == "/api/library/transcript-word":
+            self.handle_library_transcript_word_request()
+            return
         if self.path == "/api/library/speech-meaning":
             self.handle_library_speech_meaning_request()
             return
@@ -260,6 +263,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_library_line_note_request(self):
         library_routes.handle_library_line_note_request(self)
+
+    def handle_library_transcript_word_request(self):
+        library_routes.handle_library_transcript_word_request(self)
 
     def handle_library_speech_meaning_request(self):
         library_routes.handle_library_speech_meaning_request(self)

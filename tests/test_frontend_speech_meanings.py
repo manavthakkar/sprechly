@@ -271,6 +271,663 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
         )
         self.assertEqual(result["navDisabled"], [True, True])
 
+    def test_youtube_speech_meaning_panel_saves_word_correction(self):
+        result = self.run_node_script(
+            """
+                class ClassList {
+                  constructor(element) {
+                    this.element = element;
+                  }
+                  names() {
+                    return String(this.element.className || "").split(/\\s+/u).filter(Boolean);
+                  }
+                  contains(className) {
+                    return this.names().includes(className);
+                  }
+                  add(className) {
+                    if (!this.contains(className)) {
+                      this.element.className = [...this.names(), className].join(" ");
+                    }
+                  }
+                  toggle(className, force) {
+                    const shouldAdd = force === undefined ? !this.contains(className) : Boolean(force);
+                    if (shouldAdd) {
+                      this.add(className);
+                    }
+                    return shouldAdd;
+                  }
+                }
+
+                class HTMLElement {
+                  constructor(tagName = "div") {
+                    this.tagName = tagName.toUpperCase();
+                    this.children = [];
+                    this.parentNode = null;
+                    this.dataset = {};
+                    this.attributes = {};
+                    this.className = "";
+                    this.disabled = false;
+                    this.hidden = false;
+                    this.innerHTML = "";
+                    this.textContent = "";
+                    this.title = "";
+                    this.value = "";
+                    this.listeners = {};
+                    this.classList = new ClassList(this);
+                  }
+                  append(...nodes) {
+                    for (const node of nodes.filter(Boolean)) {
+                      node.parentNode = this;
+                      this.children.push(node);
+                    }
+                  }
+                  remove() {
+                    const siblings = this.parentNode?.children;
+                    if (!siblings) {
+                      return;
+                    }
+                    const index = siblings.indexOf(this);
+                    if (index >= 0) {
+                      siblings.splice(index, 1);
+                    }
+                    this.parentNode = null;
+                  }
+                  contains(node) {
+                    if (node === this) {
+                      return true;
+                    }
+                    return this.children.some((child) => child.contains(node));
+                  }
+                  matches(selector) {
+                    const classAttribute = selector.match(/^\\.([\\w-]+)(?:\\[data-([\\w-]+)="([^"]*)"\\])?$/u);
+                    if (classAttribute) {
+                      const [, className, dataName, dataValue] = classAttribute;
+                      if (!this.classList.contains(className)) {
+                        return false;
+                      }
+                      if (!dataName) {
+                        return true;
+                      }
+                      const key = dataName.replace(/-([a-z])/gu, (_match, letter) => letter.toUpperCase());
+                      return String(this.dataset[key] || "") === dataValue;
+                    }
+                    const dataAttribute = selector.match(/^\\[data-([\\w-]+)='([^']*)'\\]$/u);
+                    if (dataAttribute) {
+                      const [, dataName, dataValue] = dataAttribute;
+                      const key = dataName.replace(/-([a-z])/gu, (_match, letter) => letter.toUpperCase());
+                      return String(this.dataset[key] || "") === dataValue;
+                    }
+                    if (selector.startsWith(".")) {
+                      return this.classList.contains(selector.slice(1));
+                    }
+                    return this.tagName.toLowerCase() === selector.toLowerCase();
+                  }
+                  querySelectorAll(selector) {
+                    const matches = [];
+                    const visit = (node) => {
+                      if (node.matches(selector)) {
+                        matches.push(node);
+                      }
+                      for (const child of node.children || []) {
+                        visit(child);
+                      }
+                    };
+                    for (const child of this.children) {
+                      visit(child);
+                    }
+                    return matches;
+                  }
+                  querySelector(selector) {
+                    return this.querySelectorAll(selector)[0] || null;
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                  addEventListener(name, listener) {
+                    this.listeners[name] = listener;
+                  }
+                  focus() {}
+                  select() {}
+                }
+                class HTMLButtonElement extends HTMLElement {
+                  constructor() {
+                    super("button");
+                  }
+                }
+                class HTMLTextAreaElement extends HTMLElement {
+                  constructor() {
+                    super("textarea");
+                  }
+                }
+                class HTMLInputElement extends HTMLElement {
+                  constructor() {
+                    super("input");
+                  }
+                }
+
+                const documentRef = {
+                  createElement(tagName) {
+                    if (tagName === "button") {
+                      return new HTMLButtonElement();
+                    }
+                    if (tagName === "textarea") {
+                      return new HTMLTextAreaElement();
+                    }
+                    if (tagName === "input") {
+                      return new HTMLInputElement();
+                    }
+                    return new HTMLElement(tagName);
+                  },
+                };
+                const timeouts = [];
+                const windowRef = {
+                  document: documentRef,
+                  HTMLElement,
+                  HTMLButtonElement,
+                  HTMLTextAreaElement,
+                  requestAnimationFrame(callback) {
+                    callback();
+                  },
+                  setTimeout(callback, _delay) {
+                    timeouts.push(callback);
+                    return timeouts.length;
+                  },
+                  clearTimeout(_timerId) {},
+                };
+
+                const { createSpeechMeaningHelpers, createSpeechMeaningsController } = await import("./static/js/speech/meanings.js");
+                const sentenceCard = new HTMLElement("div");
+                const word = new HTMLElement("span");
+                word.className = "sentence-word";
+                word.dataset.tokenIndex = "4";
+                word.dataset.surfaceWord = "berlin";
+                word.dataset.contextSentence = "Ich liebe berlin.";
+                word.textContent = "berlin";
+                sentenceCard.append(word);
+
+                const speechControlPanel = new HTMLElement("div");
+                const apiCalls = [];
+                const applied = [];
+                const state = {
+                  vocab: {
+                    mode: "vocab",
+                    word: "berlin",
+                    surfaceWord: "berlin",
+                    tokenIndex: "4",
+                    context: "Ich liebe berlin.",
+                    contextHidden: false,
+                    savingCard: false,
+                    saveState: "",
+                    transcriptCorrection: {
+                      editing: false,
+                      saving: false,
+                      value: "",
+                      status: "",
+                      error: false,
+                    },
+                    meaning: {
+                      asking: false,
+                      saving: false,
+                      viewMode: "edit",
+                      draftMarkdown: "",
+                      status: "",
+                      error: false,
+                    },
+                  },
+                };
+
+                const controller = createSpeechMeaningsController({
+                  state,
+                  helpers: createSpeechMeaningHelpers({
+                    tokenizePracticeGerman(text) {
+                      const segments = [];
+                      let wordIndex = 0;
+                      for (const match of String(text || "").matchAll(/[\\p{L}\\p{N}]+/gu)) {
+                        segments.push({
+                          kind: "word",
+                          text: match[0],
+                          start: match.index,
+                          end: match.index + match[0].length,
+                          wordIndex,
+                        });
+                        wordIndex += 1;
+                      }
+                      return { segments };
+                    },
+                  }),
+                  refs: {
+                    sentenceCard,
+                    speechControlPanel,
+                  },
+                  callbacks: {
+                    applyUpdatedSavedItem(item, options) {
+                      applied.push({ item, options });
+                    },
+                    clearVocabSaveState() {},
+                    currentLine() {
+                      return {
+                        id: 1,
+                        german: "Erste Zeile. Ich liebe berlin.",
+                        speech_source_lines: [
+                          { id: 1, german: "Erste Zeile." },
+                          { id: 2, german: "Ich liebe berlin." },
+                        ],
+                      };
+                    },
+                    currentPracticeSourceItem() {
+                      return {
+                        slug: "yt-demo",
+                        source: "https://www.youtube.com/watch?v=nGFZAe2az9Q",
+                      };
+                    },
+                    currentSessionIsSpeech: () => true,
+                    emptyVocabMeaningState() {
+                      return {
+                        asking: false,
+                        saving: false,
+                        viewMode: "edit",
+                        draftMarkdown: "",
+                        status: "",
+                        error: false,
+                      };
+                    },
+                    getApi() {
+                      return {
+                        async updateLibraryTranscriptWord(payload) {
+                          apiCalls.push(payload);
+                          return {
+                            slug: "yt-demo",
+                            title: "YouTube Demo",
+                            source_kind: "youtube",
+                            youtube_video_id: "nGFZAe2az9Q",
+                            lines: [{ id: 2, german: "Ich liebe Berlin." }],
+                          };
+                        },
+                      };
+                    },
+                    normalizePracticeLineNote(value) {
+                      return String(value || "").trim();
+                    },
+                    normalizeVocabWord(value) {
+                      return String(value || "").trim().toLowerCase();
+                    },
+                    practiceItemIsYouTubeSource(item) {
+                      return String(item?.source || "").includes("youtube.com/watch");
+                    },
+                    renderContextPanel() {
+                      controller.renderSpeechMeaningPanel();
+                    },
+                    renderMarkdownPreview(container, markdown) {
+                      container.textContent = markdown;
+                    },
+                    saveVocabBookmarkIcon() {
+                      return "bookmark";
+                    },
+                    syncSelectedSentenceWord() {},
+                  },
+                  windowRef,
+                });
+
+                controller.renderSpeechMeaningPanel();
+                const correctionButton = speechControlPanel.querySelector("[data-action='correct-transcript-word']");
+                const actionOrder = speechControlPanel
+                  .querySelectorAll(".speech-meaning-card-action-button")
+                  .map((button) => button.dataset.action || "");
+                correctionButton.listeners.click();
+                const input = speechControlPanel.querySelector("input");
+                input.value = "Berlin";
+                input.listeners.input();
+                const saveButton = speechControlPanel.querySelector("[data-action='correct-transcript-word']");
+                saveButton.listeners.click();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                const statusBeforeTimer = state.vocab.transcriptCorrection.status;
+                const editingBeforeTimer = state.vocab.transcriptCorrection.editing;
+                timeouts.forEach((callback) => callback());
+
+                console.log(JSON.stringify({
+                  correctionButtonVisible: Boolean(correctionButton),
+                  actionOrder,
+                  inputClassName: input.className,
+                  apiCalls,
+                  appliedCount: applied.length,
+                  rerenderPractice: applied[0]?.options?.rerenderPractice,
+                  statusBeforeTimer,
+                  editingBeforeTimer,
+                  statusAfterTimer: state.vocab.transcriptCorrection.status,
+                }));
+            """
+        )
+
+        self.assertTrue(result["correctionButtonVisible"])
+        self.assertEqual(
+            result["actionOrder"][:2],
+            ["correct-transcript-word", "copy-speech-meaning-prompt"],
+        )
+        self.assertIn("speech-transcript-correction-input", result["inputClassName"])
+        self.assertEqual(
+            result["apiCalls"],
+            [
+                {
+                    "slug": "yt-demo",
+                    "line_id": 2,
+                    "word_index": 2,
+                    "replacement": "Berlin",
+                    "expected_word": "berlin",
+                }
+            ],
+        )
+        self.assertEqual(result["appliedCount"], 1)
+        self.assertTrue(result["rerenderPractice"])
+        self.assertEqual(result["statusBeforeTimer"], "Corrected word.")
+        self.assertFalse(result["editingBeforeTimer"])
+        self.assertEqual(result["statusAfterTimer"], "")
+
+    def test_youtube_speech_meaning_panel_ignores_unchanged_word_correction(self):
+        result = self.run_node_script(
+            """
+                class ClassList {
+                  constructor(element) {
+                    this.element = element;
+                  }
+                  names() {
+                    return String(this.element.className || "").split(/\\s+/u).filter(Boolean);
+                  }
+                  contains(className) {
+                    return this.names().includes(className);
+                  }
+                  add(className) {
+                    if (!this.contains(className)) {
+                      this.element.className = [...this.names(), className].join(" ");
+                    }
+                  }
+                  toggle(className, force) {
+                    const shouldAdd = force === undefined ? !this.contains(className) : Boolean(force);
+                    if (shouldAdd) {
+                      this.add(className);
+                    }
+                    return shouldAdd;
+                  }
+                }
+
+                class HTMLElement {
+                  constructor(tagName = "div") {
+                    this.tagName = tagName.toUpperCase();
+                    this.children = [];
+                    this.parentNode = null;
+                    this.dataset = {};
+                    this.attributes = {};
+                    this.className = "";
+                    this.disabled = false;
+                    this.hidden = false;
+                    this.innerHTML = "";
+                    this.textContent = "";
+                    this.title = "";
+                    this.value = "";
+                    this.listeners = {};
+                    this.classList = new ClassList(this);
+                  }
+                  append(...nodes) {
+                    for (const node of nodes.filter(Boolean)) {
+                      node.parentNode = this;
+                      this.children.push(node);
+                    }
+                  }
+                  remove() {
+                    const siblings = this.parentNode?.children;
+                    if (!siblings) {
+                      return;
+                    }
+                    const index = siblings.indexOf(this);
+                    if (index >= 0) {
+                      siblings.splice(index, 1);
+                    }
+                    this.parentNode = null;
+                  }
+                  contains(node) {
+                    if (node === this) {
+                      return true;
+                    }
+                    return this.children.some((child) => child.contains(node));
+                  }
+                  matches(selector) {
+                    const classAttribute = selector.match(/^\\.([\\w-]+)(?:\\[data-([\\w-]+)="([^"]*)"\\])?$/u);
+                    if (classAttribute) {
+                      const [, className, dataName, dataValue] = classAttribute;
+                      if (!this.classList.contains(className)) {
+                        return false;
+                      }
+                      if (!dataName) {
+                        return true;
+                      }
+                      const key = dataName.replace(/-([a-z])/gu, (_match, letter) => letter.toUpperCase());
+                      return String(this.dataset[key] || "") === dataValue;
+                    }
+                    const dataAttribute = selector.match(/^\\[data-([\\w-]+)='([^']*)'\\]$/u);
+                    if (dataAttribute) {
+                      const [, dataName, dataValue] = dataAttribute;
+                      const key = dataName.replace(/-([a-z])/gu, (_match, letter) => letter.toUpperCase());
+                      return String(this.dataset[key] || "") === dataValue;
+                    }
+                    if (selector.startsWith(".")) {
+                      return this.classList.contains(selector.slice(1));
+                    }
+                    return this.tagName.toLowerCase() === selector.toLowerCase();
+                  }
+                  querySelectorAll(selector) {
+                    const matches = [];
+                    const visit = (node) => {
+                      if (node.matches(selector)) {
+                        matches.push(node);
+                      }
+                      for (const child of node.children || []) {
+                        visit(child);
+                      }
+                    };
+                    for (const child of this.children) {
+                      visit(child);
+                    }
+                    return matches;
+                  }
+                  querySelector(selector) {
+                    return this.querySelectorAll(selector)[0] || null;
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                  addEventListener(name, listener) {
+                    this.listeners[name] = listener;
+                  }
+                  focus() {}
+                  select() {}
+                }
+                class HTMLButtonElement extends HTMLElement {
+                  constructor() {
+                    super("button");
+                  }
+                }
+                class HTMLTextAreaElement extends HTMLElement {
+                  constructor() {
+                    super("textarea");
+                  }
+                }
+                class HTMLInputElement extends HTMLElement {
+                  constructor() {
+                    super("input");
+                  }
+                }
+
+                const documentRef = {
+                  createElement(tagName) {
+                    if (tagName === "button") {
+                      return new HTMLButtonElement();
+                    }
+                    if (tagName === "textarea") {
+                      return new HTMLTextAreaElement();
+                    }
+                    if (tagName === "input") {
+                      return new HTMLInputElement();
+                    }
+                    return new HTMLElement(tagName);
+                  },
+                };
+                const windowRef = {
+                  document: documentRef,
+                  HTMLElement,
+                  HTMLButtonElement,
+                  HTMLTextAreaElement,
+                  requestAnimationFrame(callback) {
+                    callback();
+                  },
+                  setTimeout() {
+                    throw new Error("No status timer expected for unchanged correction");
+                  },
+                  clearTimeout() {},
+                };
+
+                const { createSpeechMeaningHelpers, createSpeechMeaningsController } = await import("./static/js/speech/meanings.js");
+                const sentenceCard = new HTMLElement("div");
+                const word = new HTMLElement("span");
+                word.className = "sentence-word";
+                word.dataset.tokenIndex = "1";
+                word.dataset.surfaceWord = "Walt";
+                word.dataset.contextSentence = "Hallo Walt.";
+                word.textContent = "Walt";
+                sentenceCard.append(word);
+
+                const speechControlPanel = new HTMLElement("div");
+                const apiCalls = [];
+                const state = {
+                  vocab: {
+                    mode: "vocab",
+                    word: "walt",
+                    surfaceWord: "Walt",
+                    tokenIndex: "1",
+                    context: "Hallo Walt.",
+                    contextHidden: false,
+                    savingCard: false,
+                    saveState: "",
+                    transcriptCorrection: {
+                      editing: false,
+                      saving: false,
+                      value: "",
+                      status: "",
+                      error: false,
+                    },
+                    meaning: {
+                      asking: false,
+                      saving: false,
+                      viewMode: "edit",
+                      draftMarkdown: "",
+                      status: "",
+                      error: false,
+                    },
+                  },
+                };
+
+                const controller = createSpeechMeaningsController({
+                  state,
+                  helpers: createSpeechMeaningHelpers({
+                    tokenizePracticeGerman(text) {
+                      const segments = [];
+                      let wordIndex = 0;
+                      for (const match of String(text || "").matchAll(/[\\p{L}\\p{N}]+/gu)) {
+                        segments.push({
+                          kind: "word",
+                          text: match[0],
+                          start: match.index,
+                          end: match.index + match[0].length,
+                          wordIndex,
+                        });
+                        wordIndex += 1;
+                      }
+                      return { segments };
+                    },
+                  }),
+                  refs: {
+                    sentenceCard,
+                    speechControlPanel,
+                  },
+                  callbacks: {
+                    applyUpdatedSavedItem() {},
+                    clearVocabSaveState() {},
+                    currentLine() {
+                      return {
+                        id: 1,
+                        german: "Hallo Walt.",
+                        speech_source_lines: [
+                          { id: 1, german: "Hallo Walt." },
+                        ],
+                      };
+                    },
+                    currentPracticeSourceItem() {
+                      return {
+                        slug: "yt-demo",
+                        source: "https://www.youtube.com/watch?v=nGFZAe2az9Q",
+                      };
+                    },
+                    currentSessionIsSpeech: () => true,
+                    emptyVocabMeaningState() {
+                      return {
+                        asking: false,
+                        saving: false,
+                        viewMode: "edit",
+                        draftMarkdown: "",
+                        status: "",
+                        error: false,
+                      };
+                    },
+                    getApi() {
+                      return {
+                        async updateLibraryTranscriptWord(payload) {
+                          apiCalls.push(payload);
+                          return {};
+                        },
+                      };
+                    },
+                    normalizePracticeLineNote(value) {
+                      return String(value || "").trim();
+                    },
+                    normalizeVocabWord(value) {
+                      return String(value || "").trim().toLowerCase();
+                    },
+                    practiceItemIsYouTubeSource(item) {
+                      return String(item?.source || "").includes("youtube.com/watch");
+                    },
+                    renderContextPanel() {
+                      controller.renderSpeechMeaningPanel();
+                    },
+                    renderMarkdownPreview(container, markdown) {
+                      container.textContent = markdown;
+                    },
+                    saveVocabBookmarkIcon() {
+                      return "bookmark";
+                    },
+                    syncSelectedSentenceWord() {},
+                  },
+                  windowRef,
+                });
+
+                controller.renderSpeechMeaningPanel();
+                const correctionButton = speechControlPanel.querySelector("[data-action='correct-transcript-word']");
+                correctionButton.listeners.click();
+                const input = speechControlPanel.querySelector("input");
+                input.value = "Walt";
+                input.listeners.input();
+                const saveButton = speechControlPanel.querySelector("[data-action='correct-transcript-word']");
+                saveButton.listeners.click();
+
+                console.log(JSON.stringify({
+                  apiCallCount: apiCalls.length,
+                  editing: state.vocab.transcriptCorrection.editing,
+                  status: state.vocab.transcriptCorrection.status,
+                }));
+            """
+        )
+
+        self.assertEqual(result["apiCallCount"], 0)
+        self.assertFalse(result["editing"])
+        self.assertEqual(result["status"], "")
+
 
 if __name__ == "__main__":
     unittest.main()

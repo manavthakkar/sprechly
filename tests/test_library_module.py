@@ -81,6 +81,445 @@ class LibraryModuleTests(unittest.TestCase):
                 self.assertEqual(preserved["title"], "Neuer Titel")
                 self.assertEqual(preserved["source"], "second")
 
+    def test_server_transcript_word_update_preserves_youtube_timing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                item = server.write_saved_item({
+                    "slug": "yt-demo",
+                    "title": "YouTube Demo",
+                    "source_type": "speech",
+                    "source_kind": "youtube",
+                    "youtube_video_id": "nGFZAe2az9Q",
+                    "content": "Hallo schöne Walt.",
+                    "lines": [
+                        {
+                            "id": 1,
+                            "german": "Hallo schöne Walt.",
+                            "english": "",
+                            "audio_url": "/library/yt-demo/audio/001.mp3",
+                            "audio_start": 4.0,
+                            "audio_end": 10.0,
+                            "audio_duration": 6.0,
+                            "word_timings": [
+                                {"word_index": 0, "word": "Hallo", "start": 4.0, "end": 5.0},
+                                {"word_index": 1, "word": "schöne", "start": 5.0, "end": 6.0},
+                                {"word_index": 2, "word": "Walt", "start": 6.0, "end": 7.0},
+                            ],
+                            "speech_meanings": [
+                                {
+                                    "key": "old-word",
+                                    "token_index": "2",
+                                    "occurrence_index": "0",
+                                    "word": "Walt",
+                                    "surface_word": "Walt",
+                                    "context": "Hallo schöne Walt.",
+                                    "lemma": "Walt",
+                                    "meaning_markdown": "Old meaning.",
+                                },
+                                {
+                                    "key": server.speech_meaning_storage_key(
+                                        1,
+                                        "1",
+                                        "schöne",
+                                        "Hallo schöne Walt.",
+                                    ),
+                                    "token_index": "1",
+                                    "occurrence_index": "0",
+                                    "word": "schöne",
+                                    "surface_word": "schöne",
+                                    "context": "Hallo schöne Walt.",
+                                    "lemma": "schön",
+                                    "meaning_markdown": "Other meaning.",
+                                },
+                            ],
+                        }
+                    ],
+                })
+
+                updated = server.update_saved_item_transcript_word(
+                    item["slug"],
+                    line_id=1,
+                    word_index=2,
+                    replacement="Welt",
+                    expected_word="Walt",
+                )
+
+            line = updated["lines"][0]
+            self.assertEqual(line["german"], "Hallo schöne Welt.")
+            self.assertEqual(updated["content"], "Hallo schöne Welt.")
+            self.assertEqual(updated["word_count"], 3)
+            self.assertEqual(line["audio_url"], "/library/yt-demo/audio/001.mp3")
+            self.assertEqual(line["audio_start"], 4.0)
+            self.assertEqual(line["audio_end"], 10.0)
+            self.assertEqual(line["audio_duration"], 6.0)
+            self.assertEqual(line["word_timings"][2]["word"], "Welt")
+            self.assertEqual(line["word_timings"][2]["start"], 6.0)
+            self.assertEqual(len(line["speech_meanings"]), 1)
+            self.assertEqual(line["speech_meanings"][0]["context"], "Hallo schöne Welt.")
+            self.assertEqual(
+                line["speech_meanings"][0]["key"],
+                server.speech_meaning_storage_key(1, "1", "schöne", "Hallo schöne Welt."),
+            )
+
+    def test_server_transcript_word_update_removes_first_word_meaning(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                item = server.write_saved_item({
+                    "slug": "yt-first-word-demo",
+                    "title": "YouTube First Word Demo",
+                    "source_type": "speech",
+                    "source_kind": "youtube",
+                    "youtube_video_id": "nGFZAe2az9Q",
+                    "lines": [
+                        {
+                            "id": 1,
+                            "german": "Walt bleibt.",
+                            "english": "",
+                            "speech_meanings": [
+                                {
+                                    "key": server.speech_meaning_storage_key(1, "0", "Walt", "Walt bleibt."),
+                                    "token_index": "0",
+                                    "occurrence_index": "0",
+                                    "word": "Walt",
+                                    "surface_word": "Walt",
+                                    "context": "Walt bleibt.",
+                                    "lemma": "Walt",
+                                    "meaning_markdown": "Old meaning.",
+                                },
+                                {
+                                    "key": server.speech_meaning_storage_key(1, "1", "bleibt", "Walt bleibt."),
+                                    "token_index": "1",
+                                    "occurrence_index": "0",
+                                    "word": "bleibt",
+                                    "surface_word": "bleibt",
+                                    "context": "Walt bleibt.",
+                                    "lemma": "bleiben",
+                                    "meaning_markdown": "Other meaning.",
+                                },
+                            ],
+                        }
+                    ],
+                })
+
+                updated = server.update_saved_item_transcript_word(
+                    item["slug"],
+                    line_id=1,
+                    word_index=0,
+                    replacement="Welt",
+                    expected_word="Walt",
+                )
+
+            line = updated["lines"][0]
+            self.assertEqual(line["german"], "Welt bleibt.")
+            self.assertEqual(len(line["speech_meanings"]), 1)
+            self.assertEqual(line["speech_meanings"][0]["word"], "bleibt")
+            self.assertEqual(line["speech_meanings"][0]["context"], "Welt bleibt.")
+
+    def test_server_transcript_word_update_removes_global_token_meaning(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                item = server.write_saved_item({
+                    "slug": "yt-multiline-token-demo",
+                    "title": "YouTube Multiline Token Demo",
+                    "source_type": "speech",
+                    "source_kind": "youtube",
+                    "youtube_video_id": "nGFZAe2az9Q",
+                    "content": "Erste Zeile.\nHallo Walt.",
+                    "lines": [
+                        {
+                            "id": 1,
+                            "german": "Erste Zeile.",
+                            "english": "",
+                        },
+                        {
+                            "id": 2,
+                            "german": "Hallo Walt.",
+                            "english": "",
+                            "speech_meanings": [
+                                {
+                                    "key": server.speech_meaning_storage_key(2, "3", "Walt", "Hallo Walt."),
+                                    "token_index": "3",
+                                    "occurrence_index": "0",
+                                    "word": "Walt",
+                                    "surface_word": "Walt",
+                                    "context": "Hallo Walt.",
+                                    "lemma": "Walt",
+                                    "meaning_markdown": "Old meaning.",
+                                },
+                                {
+                                    "key": server.speech_meaning_storage_key(2, "2", "Hallo", "Hallo Walt."),
+                                    "token_index": "2",
+                                    "occurrence_index": "0",
+                                    "word": "Hallo",
+                                    "surface_word": "Hallo",
+                                    "context": "Hallo Walt.",
+                                    "lemma": "Hallo",
+                                    "meaning_markdown": "Other meaning.",
+                                },
+                            ],
+                        },
+                    ],
+                })
+
+                updated = server.update_saved_item_transcript_word(
+                    item["slug"],
+                    line_id=2,
+                    word_index=1,
+                    replacement="Welt",
+                    expected_word="Walt",
+                )
+
+            line = updated["lines"][1]
+            self.assertEqual(line["german"], "Hallo Welt.")
+            self.assertEqual(len(line["speech_meanings"]), 1)
+            self.assertEqual(line["speech_meanings"][0]["word"], "Hallo")
+            self.assertEqual(line["speech_meanings"][0]["token_index"], "2")
+            self.assertEqual(line["speech_meanings"][0]["context"], "Hallo Welt.")
+
+    def test_server_transcript_word_update_uses_token_position_for_repeated_contexts(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                later_item = server.write_saved_item({
+                    "slug": "yt-repeated-later-demo",
+                    "title": "YouTube Repeated Later Demo",
+                    "source_type": "speech",
+                    "source_kind": "youtube",
+                    "youtube_video_id": "nGFZAe2az9Q",
+                    "lines": [
+                        {
+                            "id": 1,
+                            "german": "Hallo Walt. Hallo Walt.",
+                            "english": "",
+                            "speech_meanings": [
+                                {
+                                    "key": server.speech_meaning_storage_key(1, "0", "Hallo", "Hallo Walt."),
+                                    "token_index": "0",
+                                    "occurrence_index": "0",
+                                    "word": "Hallo",
+                                    "surface_word": "Hallo",
+                                    "context": "Hallo Walt.",
+                                    "lemma": "Hallo",
+                                    "meaning_markdown": "First hello.",
+                                },
+                                {
+                                    "key": server.speech_meaning_storage_key(1, "2", "Hallo", "Hallo Walt."),
+                                    "token_index": "2",
+                                    "occurrence_index": "1",
+                                    "word": "Hallo",
+                                    "surface_word": "Hallo",
+                                    "context": "Hallo Walt.",
+                                    "lemma": "Hallo",
+                                    "meaning_markdown": "Second hello.",
+                                },
+                                {
+                                    "key": server.speech_meaning_storage_key(1, "3", "Walt", "Hallo Walt."),
+                                    "token_index": "3",
+                                    "occurrence_index": "1",
+                                    "word": "Walt",
+                                    "surface_word": "Walt",
+                                    "context": "Hallo Walt.",
+                                    "lemma": "Walt",
+                                    "meaning_markdown": "Old word.",
+                                },
+                            ],
+                        }
+                    ],
+                })
+                first_item = server.write_saved_item({
+                    "slug": "yt-repeated-first-demo",
+                    "title": "YouTube Repeated First Demo",
+                    "source_type": "speech",
+                    "source_kind": "youtube",
+                    "youtube_video_id": "nGFZAe2az9Q",
+                    "lines": [
+                        {
+                            "id": 1,
+                            "german": "Hallo Walt. Hallo Walt.",
+                            "english": "",
+                            "speech_meanings": [
+                                {
+                                    "key": server.speech_meaning_storage_key(1, "0", "Hallo", "Hallo Walt."),
+                                    "token_index": "0",
+                                    "occurrence_index": "0",
+                                    "word": "Hallo",
+                                    "surface_word": "Hallo",
+                                    "context": "Hallo Walt.",
+                                    "lemma": "Hallo",
+                                    "meaning_markdown": "First hello.",
+                                },
+                                {
+                                    "key": server.speech_meaning_storage_key(1, "2", "Hallo", "Hallo Walt."),
+                                    "token_index": "2",
+                                    "occurrence_index": "1",
+                                    "word": "Hallo",
+                                    "surface_word": "Hallo",
+                                    "context": "Hallo Walt.",
+                                    "lemma": "Hallo",
+                                    "meaning_markdown": "Second hello.",
+                                },
+                                {
+                                    "key": server.speech_meaning_storage_key(1, "1", "Walt", "Hallo Walt."),
+                                    "token_index": "1",
+                                    "occurrence_index": "0",
+                                    "word": "Walt",
+                                    "surface_word": "Walt",
+                                    "context": "Hallo Walt.",
+                                    "lemma": "Walt",
+                                    "meaning_markdown": "Old word.",
+                                },
+                            ],
+                        }
+                    ],
+                })
+
+                later_updated = server.update_saved_item_transcript_word(
+                    later_item["slug"],
+                    line_id=1,
+                    word_index=3,
+                    replacement="Welt",
+                    expected_word="Walt",
+                )
+                first_updated = server.update_saved_item_transcript_word(
+                    first_item["slug"],
+                    line_id=1,
+                    word_index=1,
+                    replacement="Welt",
+                    expected_word="Walt",
+                )
+
+            later_meanings = {
+                meaning["token_index"]: meaning
+                for meaning in later_updated["lines"][0]["speech_meanings"]
+            }
+            self.assertEqual(later_updated["lines"][0]["german"], "Hallo Walt. Hallo Welt.")
+            self.assertEqual(set(later_meanings), {"0", "2"})
+            self.assertEqual(later_meanings["0"]["context"], "Hallo Walt.")
+            self.assertEqual(later_meanings["2"]["context"], "Hallo Welt.")
+            self.assertEqual(
+                later_meanings["2"]["key"],
+                server.speech_meaning_storage_key(1, "2", "Hallo", "Hallo Welt."),
+            )
+
+            first_meanings = {
+                meaning["token_index"]: meaning
+                for meaning in first_updated["lines"][0]["speech_meanings"]
+            }
+            self.assertEqual(first_updated["lines"][0]["german"], "Hallo Welt. Hallo Walt.")
+            self.assertEqual(set(first_meanings), {"0", "2"})
+            self.assertEqual(first_meanings["0"]["context"], "Hallo Welt.")
+            self.assertEqual(first_meanings["2"]["context"], "Hallo Walt.")
+            self.assertEqual(
+                first_meanings["0"]["key"],
+                server.speech_meaning_storage_key(1, "0", "Hallo", "Hallo Welt."),
+            )
+
+    def test_server_transcript_word_update_rejects_unsafe_edits(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                youtube_item = server.write_saved_item({
+                    "slug": "yt-demo",
+                    "title": "YouTube Demo",
+                    "source_type": "speech",
+                    "source_kind": "youtube",
+                    "youtube_video_id": "nGFZAe2az9Q",
+                    "lines": [{"id": 1, "german": "Hallo Walt.", "english": ""}],
+                })
+                manual_item = server.write_saved_item({
+                    "slug": "manual-demo",
+                    "title": "Manual Demo",
+                    "source_type": "speech",
+                    "lines": [{"id": 1, "german": "Hallo Walt.", "english": ""}],
+                })
+                source_only_item = server.write_saved_item({
+                    "slug": "source-only-youtube-demo",
+                    "title": "Source Only YouTube Demo",
+                    "source_type": "speech",
+                    "source": "https://www.youtube.com/watch?v=nGFZAe2az9Q",
+                    "lines": [{"id": 1, "german": "Hallo Walt.", "english": ""}],
+                })
+
+                with self.assertRaisesRegex(RuntimeError, "exactly one word"):
+                    server.update_saved_item_transcript_word(
+                        youtube_item["slug"],
+                        line_id=1,
+                        word_index=1,
+                        replacement="schöne Welt",
+                    )
+
+                with self.assertRaisesRegex(RuntimeError, "changed"):
+                    server.update_saved_item_transcript_word(
+                        youtube_item["slug"],
+                        line_id=1,
+                        word_index=1,
+                        replacement="Welt",
+                        expected_word="Falsch",
+                    )
+
+                with self.assertRaisesRegex(RuntimeError, "Only YouTube transcripts"):
+                    server.update_saved_item_transcript_word(
+                        manual_item["slug"],
+                        line_id=1,
+                        word_index=1,
+                        replacement="Welt",
+                    )
+
+                updated = server.update_saved_item_transcript_word(
+                    source_only_item["slug"],
+                    line_id=1,
+                    word_index=1,
+                    replacement="Welt",
+                    expected_word="Walt",
+                )
+                self.assertEqual(updated["lines"][0]["german"], "Hallo Welt.")
+
+    def test_server_transcript_word_update_uses_youtube_token_boundaries(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                item = server.write_saved_item({
+                    "slug": "yt-token-demo",
+                    "title": "YouTube Token Demo",
+                    "source_type": "speech",
+                    "source_kind": "youtube",
+                    "youtube_video_id": "nGFZAe2az9Q",
+                    "lines": [
+                        {
+                            "id": 1,
+                            "german": "E-Mail kostet 10:30.",
+                            "english": "",
+                            "word_timings": [
+                                {"word_index": 0, "word": "E-Mail", "start": 1.0, "end": 2.0},
+                                {"word_index": 1, "word": "kostet", "start": 2.0, "end": 3.0},
+                                {"word_index": 2, "word": "10:30", "start": 3.0, "end": 4.0},
+                            ],
+                        }
+                    ],
+                })
+
+                updated = server.update_saved_item_transcript_word(
+                    item["slug"],
+                    line_id=1,
+                    word_index=1,
+                    replacement="dauert",
+                    expected_word="kostet",
+                )
+
+            line = updated["lines"][0]
+            self.assertEqual(line["german"], "E-Mail dauert 10:30.")
+            self.assertEqual(line["word_timings"][0]["word"], "E-Mail")
+            self.assertEqual(line["word_timings"][1]["word"], "dauert")
+
     def test_normalizes_and_deduplicates_tags(self):
         self.assertEqual(
             library.normalize_library_tags(" News, Grammar\nnews "),

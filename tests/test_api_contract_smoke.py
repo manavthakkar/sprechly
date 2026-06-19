@@ -216,6 +216,43 @@ class ApiContractSmokeTests(unittest.TestCase):
         )
         self.assertEqual(meaning["lines"][0]["speech_meanings"][0]["key"], "rauchtest-1")
 
+        youtube_item = server.write_saved_item({
+            "slug": "api-contract-youtube-smoke",
+            "title": "API Contract YouTube Smoke",
+            "source_type": "speech",
+            "source_kind": "youtube",
+            "youtube_video_id": "nGFZAe2az9Q",
+            "content": "Hallo Walt.",
+            "lines": [
+                {
+                    "id": 1,
+                    "german": "Hallo Walt.",
+                    "english": "",
+                    "audio_url": "/library/api-contract-youtube-smoke/audio/001.mp3",
+                    "audio_start": 0,
+                    "audio_end": 2,
+                    "audio_duration": 2,
+                    "word_timings": [
+                        {"word_index": 0, "word": "Hallo", "start": 0, "end": 1},
+                        {"word_index": 1, "word": "Walt", "start": 1, "end": 2},
+                    ],
+                }
+            ],
+        })
+        corrected = self.request_json(
+            "POST",
+            "/api/library/transcript-word",
+            {
+                "slug": youtube_item["slug"],
+                "line_id": 1,
+                "word_index": 1,
+                "replacement": "Welt",
+                "expected_word": "Walt",
+            },
+        )
+        self.assertEqual(corrected["lines"][0]["german"], "Hallo Welt.")
+        self.assertEqual(corrected["lines"][0]["word_timings"][1]["word"], "Welt")
+
         grammar_lookup = self.request_json(
             "POST",
             "/api/grammar/lookup",

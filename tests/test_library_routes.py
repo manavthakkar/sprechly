@@ -71,6 +71,11 @@ class FakeLibraryApp:
         self._maybe_raise("update_saved_item_line_note")
         return {"line_note": kwargs}
 
+    def update_saved_item_transcript_word(self, **kwargs):
+        self.calls.append(("update_saved_item_transcript_word", kwargs))
+        self._maybe_raise("update_saved_item_transcript_word")
+        return {"transcript_word": kwargs}
+
     def update_saved_item_speech_meaning(self, **kwargs):
         self.calls.append(("update_saved_item_speech_meaning", kwargs))
         self._maybe_raise("update_saved_item_speech_meaning")
@@ -525,6 +530,47 @@ class LibraryRoutesTests(unittest.TestCase):
         self.assertEqual(
             handler.responses,
             [(HTTPStatus.BAD_REQUEST, {"error": "update_saved_item_line_note failed"})],
+        )
+
+    def test_transcript_word_route_forwards_payload_and_errors(self):
+        body = {
+            "slug": "yt-demo",
+            "line_id": "1",
+            "word_index": 2,
+            "replacement": "Welt",
+            "expected_word": "Walt",
+        }
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(app, body)
+
+        library_routes.handle_library_transcript_word_request(handler)
+
+        self.assertEqual(
+            app.calls,
+            [
+                (
+                    "update_saved_item_transcript_word",
+                    {
+                        "slug": "yt-demo",
+                        "line_id": "1",
+                        "word_index": 2,
+                        "replacement": "Welt",
+                        "expected_word": "Walt",
+                    },
+                )
+            ],
+        )
+        self.assertEqual(handler.responses, [(HTTPStatus.OK, {"transcript_word": app.calls[0][1]})])
+
+        handler = FakeLibraryHandler(parse_error={"error": "Invalid JSON body."})
+        library_routes.handle_library_transcript_word_request(handler)
+        self.assertEqual(handler.responses, [(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON body."})])
+
+        handler = FakeLibraryHandler(FakeLibraryApp(error_method="update_saved_item_transcript_word"), body)
+        library_routes.handle_library_transcript_word_request(handler)
+        self.assertEqual(
+            handler.responses,
+            [(HTTPStatus.BAD_REQUEST, {"error": "update_saved_item_transcript_word failed"})],
         )
 
     def test_speech_meaning_route_forwards_payload(self):

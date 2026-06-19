@@ -209,8 +209,12 @@ def fetch_german_transcript(video_id, api_factory=None):
     }
 
 
+def transcript_word_matches(text):
+    return list(TRANSCRIPT_WORD_RE.finditer(str(text or "")))
+
+
 def transcript_words(text):
-    return [match.group(0) for match in TRANSCRIPT_WORD_RE.finditer(clean_text(text))]
+    return [match.group(0) for match in transcript_word_matches(clean_text(text))]
 
 
 def paragraph_text_from_transcript(snippets, max_words=95):

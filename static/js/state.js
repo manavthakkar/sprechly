@@ -348,6 +348,13 @@ export function createAppState(domRefs = {}) {
       meaningRequests: new Map(),
       meaningDrafts: new Map(),
       savingCard: false,
+      transcriptCorrection: {
+        editing: false,
+        saving: false,
+        value: "",
+        status: "",
+        error: false,
+      },
       saveState: "",
       saveMessage: "",
       saveStateLookupId: 0,

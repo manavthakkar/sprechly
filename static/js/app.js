@@ -442,6 +442,7 @@ const speechMeaningsController = createSpeechMeaningsController({
     clearVocabSaveState,
     clearWordHighlightClasses,
     currentLine,
+    currentPracticeSourceItem,
     currentSessionIsSpeech,
     emptyVocabMeaningState,
     getApi: getSprechlyApi,
@@ -453,6 +454,7 @@ const speechMeaningsController = createSpeechMeaningsController({
     renderContextPanel,
     renderMarkdownPreview,
     renderPracticeSidebar,
+    practiceItemIsYouTubeSource,
     saveCurrentVocabCard,
     saveVocabBookmarkIcon,
     setSentenceCardFromLine,
@@ -550,9 +552,25 @@ function practiceItemHasAudio(item) {
   return false;
 }
 
+function textLooksLikeYouTubeUrl(value) {
+  let candidate = String(value || "").trim().toLowerCase();
+  if (candidate.startsWith("https://")) {
+    candidate = candidate.slice("https://".length);
+  } else if (candidate.startsWith("http://")) {
+    candidate = candidate.slice("http://".length);
+  } else if (candidate.startsWith("//")) {
+    candidate = candidate.slice(2);
+  }
+  return /^(?:(?:www|m|music)\.)?youtube\.com(?:[/?#:]|$)/u.test(candidate)
+    || /^youtu\.be(?:[/?#:]|$)/u.test(candidate)
+    || /^(?:www\.)?youtube-nocookie\.com(?:[/?#:]|$)/u.test(candidate);
+}
+
 function practiceItemIsYouTubeSource(item) {
   return String(item?.source_kind || "").trim().toLowerCase() === "youtube"
-    || Boolean(String(item?.youtube_video_id || "").trim());
+    || Boolean(String(item?.youtube_video_id || "").trim())
+    || textLooksLikeYouTubeUrl(item?.youtube_url)
+    || textLooksLikeYouTubeUrl(item?.source);
 }
 
 function currentPracticeSourceItem() {

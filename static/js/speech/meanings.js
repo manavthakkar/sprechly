@@ -490,6 +490,7 @@ export function createSpeechMeaningHelpers({
     speechMeaningRenderLookupKey,
     speechMeaningRequestKey,
     speechMeaningSourceLineIdForLineContext,
+    tokenizePracticeGerman,
   };
 }
 
@@ -526,6 +527,7 @@ export function createSpeechMeaningsController({
     clearVocabSaveState = noop,
     clearWordHighlightClasses = noop,
     currentLine = () => null,
+    currentPracticeSourceItem = () => null,
     currentSessionIsSpeech = () => false,
     emptyVocabMeaningState = () => ({}),
     getApi = () => {
@@ -539,6 +541,7 @@ export function createSpeechMeaningsController({
     renderContextPanel = noop,
     renderMarkdownPreview = defaultRenderMarkdownPreview,
     renderPracticeSidebar = noop,
+    practiceItemIsYouTubeSource = () => false,
     saveCurrentVocabCard = async () => {},
     saveVocabBookmarkIcon = () => "",
     setSentenceCardFromLine = noop,
@@ -560,6 +563,7 @@ export function createSpeechMeaningsController({
   const HTMLTextAreaElementClass = windowRef.HTMLTextAreaElement || globalThis.HTMLTextAreaElement;
   const timerByKey = new Map();
   let transientStatusTimer = null;
+  let transcriptCorrectionStatusTimer = null;
 
   function isHTMLElement(value) {
     return typeof HTMLElementClass === "function" && value instanceof HTMLElementClass;
@@ -581,6 +585,107 @@ export function createSpeechMeaningsController({
 
   function speechMeaningActive() {
     return currentSessionIsSpeech() && vocabMeaningActive();
+  }
+
+  function transcriptCorrectionState() {
+    if (!state.vocab.transcriptCorrection || typeof state.vocab.transcriptCorrection !== "object") {
+      state.vocab.transcriptCorrection = {
+        editing: false,
+        saving: false,
+        value: "",
+        status: "",
+        error: false,
+      };
+    }
+    return state.vocab.transcriptCorrection;
+  }
+
+  function resetTranscriptCorrectionState({ preserveStatus = false } = {}) {
+    const previousStatus = preserveStatus ? transcriptCorrectionState().status : "";
+    const previousError = preserveStatus ? transcriptCorrectionState().error : false;
+    state.vocab.transcriptCorrection = {
+      editing: false,
+      saving: false,
+      value: "",
+      status: previousStatus,
+      error: previousError,
+    };
+  }
+
+  function clearTranscriptCorrectionStatusTimer() {
+    if (!transcriptCorrectionStatusTimer) {
+      return;
+    }
+
+    windowRef.clearTimeout(transcriptCorrectionStatusTimer);
+    transcriptCorrectionStatusTimer = null;
+  }
+
+  function scheduleTranscriptCorrectionStatusClear(status) {
+    clearTranscriptCorrectionStatusTimer();
+    transcriptCorrectionStatusTimer = windowRef.setTimeout(() => {
+      transcriptCorrectionStatusTimer = null;
+      const correction = transcriptCorrectionState();
+      if (correction.status !== status || correction.error || correction.editing || correction.saving) {
+        return;
+      }
+      correction.status = "";
+      renderContextPanel();
+    }, 3000);
+  }
+
+  function currentTranscriptCorrectionWordIndex() {
+    const wordIndex = Number.parseInt(state.vocab.tokenIndex, 10);
+    return Number.isInteger(wordIndex) && wordIndex >= 0 ? wordIndex : -1;
+  }
+
+  function speechTranscriptWordCount(text) {
+    const tokenized = helpers.tokenizePracticeGerman?.(text) || { segments: [] };
+    return (tokenized.segments || []).filter((segment) => segment?.kind === "word").length;
+  }
+
+  function currentTranscriptCorrectionTarget() {
+    const globalWordIndex = currentTranscriptCorrectionWordIndex();
+    if (globalWordIndex < 0) {
+      return null;
+    }
+
+    const activeLine = currentLine();
+    const sourceLines = Array.isArray(activeLine?.speech_source_lines)
+      ? activeLine.speech_source_lines
+      : [];
+    if (sourceLines.length) {
+      let wordOffset = 0;
+      for (const sourceLine of sourceLines) {
+        const wordCount = speechTranscriptWordCount(sourceLine?.german || "");
+        const sourceLineId = Math.max(0, Number(sourceLine?.id) || 0);
+        if (globalWordIndex >= wordOffset && globalWordIndex < wordOffset + wordCount) {
+          return sourceLineId > 0
+            ? { lineId: sourceLineId, wordIndex: globalWordIndex - wordOffset, globalWordIndex }
+            : null;
+        }
+        wordOffset += wordCount;
+      }
+    }
+
+    const lineId = speechMeaningSourceLineIdForContext(state.vocab.context);
+    return lineId > 0 ? { lineId, wordIndex: globalWordIndex, globalWordIndex } : null;
+  }
+
+  function transcriptWordCorrectionAvailable() {
+    const sourceItem = currentPracticeSourceItem();
+    const target = currentTranscriptCorrectionTarget();
+    return speechMeaningActive()
+      && practiceItemIsYouTubeSource(sourceItem)
+      && Boolean(String(sourceItem?.slug || "").trim())
+      && Boolean(target);
+  }
+
+  function selectedSentenceWordElementByTokenIndex(wordIndex) {
+    if (!isHTMLElement(sentenceCard) || wordIndex < 0) {
+      return null;
+    }
+    return sentenceCard.querySelector(`.sentence-word[data-token-index="${wordIndex}"]`);
   }
 
   function createVocabSection(title) {
@@ -1581,6 +1686,162 @@ export function createSpeechMeaningsController({
     `;
   }
 
+  function editWordIcon() {
+    return `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4.5 19.5 8.7 18.6 18.9 8.4a1.5 1.5 0 0 0 0-2.1l-1.2-1.2a1.5 1.5 0 0 0-2.1 0L5.4 15.3 4.5 19.5Z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
+        <path d="M13.8 6.9 17.1 10.2" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
+      </svg>
+    `;
+  }
+
+  function checkIcon() {
+    return `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m5 12.5 4.2 4.2L19 6.8" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+      </svg>
+    `;
+  }
+
+  function openTranscriptCorrectionEditor() {
+    if (!transcriptWordCorrectionAvailable()) {
+      return;
+    }
+    const correction = transcriptCorrectionState();
+    correction.editing = true;
+    correction.saving = false;
+    correction.value = state.vocab.surfaceWord || state.vocab.word;
+    correction.status = "";
+    correction.error = false;
+    clearTranscriptCorrectionStatusTimer();
+    renderContextPanel();
+  }
+
+  function closeTranscriptCorrectionEditor() {
+    clearTranscriptCorrectionStatusTimer();
+    resetTranscriptCorrectionState();
+    renderContextPanel();
+  }
+
+  async function saveTranscriptWordCorrection() {
+    if (!transcriptWordCorrectionAvailable()) {
+      return;
+    }
+
+    const correction = transcriptCorrectionState();
+    if (correction.saving) {
+      return;
+    }
+
+    const replacement = String(correction.value || "").trim();
+    if (!replacement) {
+      clearTranscriptCorrectionStatusTimer();
+      correction.status = "Replacement word is required.";
+      correction.error = true;
+      renderContextPanel();
+      return;
+    }
+
+    const expectedWord = String(state.vocab.surfaceWord || state.vocab.word || "").trim();
+    if (replacement === expectedWord) {
+      clearTranscriptCorrectionStatusTimer();
+      resetTranscriptCorrectionState();
+      renderContextPanel();
+      return;
+    }
+
+    const sourceItem = currentPracticeSourceItem();
+    const slug = String(sourceItem?.slug || "").trim();
+    const target = currentTranscriptCorrectionTarget();
+    if (!target) {
+      return;
+    }
+    const { lineId, wordIndex, globalWordIndex } = target;
+
+    clearTranscriptCorrectionStatusTimer();
+    correction.saving = true;
+    correction.status = "";
+    correction.error = false;
+    renderContextPanel();
+
+    let updatedItem;
+    try {
+      updatedItem = await getApi().updateLibraryTranscriptWord({
+        slug,
+        line_id: lineId,
+        word_index: wordIndex,
+        replacement,
+        expected_word: expectedWord,
+      });
+    } catch (error) {
+      clearTranscriptCorrectionStatusTimer();
+      correction.saving = false;
+      correction.status = error?.message || "Could not correct transcript word.";
+      correction.error = true;
+      renderContextPanel();
+      return;
+    }
+
+    applyUpdatedSavedItem(updatedItem, { rerenderPractice: true });
+
+    const correctedWordElement = selectedSentenceWordElementByTokenIndex(globalWordIndex);
+    const correctedSurface = String(
+      correctedWordElement?.dataset?.surfaceWord
+      || correctedWordElement?.textContent
+      || replacement,
+    ).trim();
+    const correctedWord = normalizeVocabWord(correctedSurface) || normalizeVocabWord(replacement);
+    if (correctedWord) {
+      state.vocab.word = correctedWord;
+      state.vocab.surfaceWord = correctedSurface || replacement;
+    }
+    if (isHTMLElement(correctedWordElement)) {
+      state.vocab.context = correctedWordElement.dataset.contextSentence || state.vocab.context;
+      state.vocab.contextHidden = correctedWordElement.dataset.contextHidden === "true";
+    }
+    state.vocab.meaning = emptyVocabMeaningState();
+    clearVocabSaveState();
+    resetTranscriptCorrectionState({ preserveStatus: true });
+    state.vocab.transcriptCorrection.status = "Corrected word.";
+    state.vocab.transcriptCorrection.error = false;
+    syncSelectedSentenceWord();
+    renderContextPanel();
+    scheduleTranscriptCorrectionStatusClear("Corrected word.");
+  }
+
+  function createTranscriptCorrectionButton() {
+    if (!transcriptWordCorrectionAvailable()) {
+      return null;
+    }
+
+    const correction = transcriptCorrectionState();
+    const button = createElement("button");
+    button.type = "button";
+    button.className = "transport-button speech-meaning-icon-button speech-meaning-card-action-button";
+    button.dataset.action = "correct-transcript-word";
+    button.disabled = correction.saving
+      || state.vocab.meaning.asking
+      || state.vocab.meaning.saving
+      || state.vocab.savingCard;
+    const editing = Boolean(correction.editing);
+    const label = editing ? "Save transcript correction" : "Correct transcript word";
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    if (correction.saving) {
+      button.innerHTML = `<span class="vocab-loading-spinner" aria-hidden="true"></span>`;
+    } else {
+      button.innerHTML = editing ? checkIcon() : editWordIcon();
+    }
+    button.addEventListener("click", () => {
+      if (editing) {
+        void saveTranscriptWordCorrection();
+        return;
+      }
+      openTranscriptCorrectionEditor();
+    });
+    return button;
+  }
+
   function createSpeechMeaningNavigationButton({ direction, target, transport = false }) {
     const button = createElement("button");
     button.type = "button";
@@ -1611,9 +1872,44 @@ export function createSpeechMeaningsController({
     wordLabel.className = "field-label vocab-ask-context-label";
     wordLabel.textContent = "Word";
 
-    const wordValue = createElement("p");
-    wordValue.className = "vocab-ask-word";
-    wordValue.textContent = selectedWord;
+    const correction = transcriptCorrectionState();
+    let wordValue;
+    if (transcriptWordCorrectionAvailable() && correction.editing) {
+      wordValue = createElement("input");
+      wordValue.type = "text";
+      wordValue.className = "vocab-ask-word speech-transcript-correction-input";
+      wordValue.value = correction.value;
+      wordValue.disabled = correction.saving;
+      wordValue.autocomplete = "off";
+      wordValue.spellcheck = false;
+      wordValue.setAttribute("aria-label", "Corrected transcript word");
+      wordValue.addEventListener("input", () => {
+        correction.value = wordValue.value;
+        correction.status = "";
+        correction.error = false;
+      });
+      wordValue.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          void saveTranscriptWordCorrection();
+          return;
+        }
+        if (event.key === "Escape") {
+          event.preventDefault();
+          closeTranscriptCorrectionEditor();
+        }
+      });
+      windowRef.requestAnimationFrame?.(() => {
+        if (!correction.saving) {
+          wordValue.focus();
+          wordValue.select();
+        }
+      });
+    } else {
+      wordValue = createElement("p");
+      wordValue.className = "vocab-ask-word";
+      wordValue.textContent = selectedWord;
+    }
 
     const sentenceToggle = createElement("button");
     sentenceToggle.type = "button";
@@ -1642,8 +1938,21 @@ export function createSpeechMeaningsController({
     sentenceValue.className = "vocab-ask-sentence";
     sentenceValue.textContent = state.vocab.context;
 
+    const correctionStatus = correction.status ? createElement("p") : null;
+    if (correctionStatus) {
+      correctionStatus.className = "notes-status speech-transcript-correction-status";
+      if (correction.error) {
+        correctionStatus.classList.add("is-error");
+      }
+      correctionStatus.textContent = correction.status;
+    }
+
     sentenceGroup.append(sentenceLabel, sentenceValue);
-    contextCard.append(actions, wordLabel, wordValue, sentenceToggle, sentenceGroup);
+    contextCard.append(actions, wordLabel, wordValue);
+    if (correctionStatus) {
+      contextCard.append(correctionStatus);
+    }
+    contextCard.append(sentenceToggle, sentenceGroup);
     return contextCard;
   }
 
@@ -1780,7 +2089,12 @@ export function createSpeechMeaningsController({
 
     const cardActions = createElement("div");
     cardActions.className = "speech-meaning-card-actions";
-    cardActions.append(copyButton, saveButton);
+    const correctionButton = createTranscriptCorrectionButton();
+    if (correctionButton) {
+      cardActions.append(correctionButton);
+    }
+    cardActions.append(copyButton);
+    cardActions.append(saveButton);
 
     const contextCard = createSpeechMeaningContextCard({
       selectedWord,
@@ -2275,6 +2589,7 @@ export function createSpeechMeaningsController({
     state.vocab.contextHidden = false;
     state.vocab.savingCard = false;
     clearVocabSaveState();
+    resetTranscriptCorrectionState();
     state.vocab.meaning = emptyVocabMeaningState();
     syncSelectedSentenceWord();
   }
@@ -2313,6 +2628,7 @@ export function createSpeechMeaningsController({
     state.vocab.contextHidden = Boolean(contextHidden);
     state.vocab.savingCard = false;
     clearVocabSaveState();
+    resetTranscriptCorrectionState();
     state.vocab.meaning = emptyVocabMeaningState();
     syncSelectedSentenceWord();
     const restoredDraft = restoreSpeechMeaningDraftForActiveWord();
@@ -2345,6 +2661,7 @@ export function createSpeechMeaningsController({
     state.vocab.contextHidden = Boolean(contextHidden);
     state.vocab.savingCard = false;
     clearVocabSaveState();
+    resetTranscriptCorrectionState();
     state.vocab.meaning = emptyVocabMeaningState();
     syncSelectedSentenceWord();
     const { restoredPersisted, restoredDraft } = restoreSpeechMeaningForSpeechActivation();
