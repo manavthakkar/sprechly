@@ -336,12 +336,20 @@ h1 {
   color: var(--accent-dark);
 }
 
+.app-header-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
 .theme-switcher {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
+  margin-left: 0;
   padding: 6px;
   border: 1px solid var(--theme-switch-border);
   border-radius: 999px;
@@ -394,6 +402,50 @@ h1 {
 .theme-option:focus-visible {
   outline: 2px solid var(--tab-focus);
   outline-offset: 2px;
+}
+
+.app-fullscreen-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border-color: var(--theme-switch-border);
+  background: var(--theme-switch-bg);
+  color: var(--theme-switch-text);
+  line-height: 0;
+  box-shadow: var(--theme-switch-shadow);
+}
+
+.app-fullscreen-button:hover:not(:disabled) {
+  background: var(--tab-hover-bg);
+}
+
+.app-fullscreen-button:focus-visible {
+  outline: 2px solid var(--tab-focus);
+  outline-offset: 2px;
+}
+
+.app-fullscreen-icon {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.app-fullscreen-button .app-fullscreen-icon-exit,
+.app-fullscreen-button[data-fullscreen-active="true"] .app-fullscreen-icon-enter {
+  display: none;
+}
+
+.app-fullscreen-button[data-fullscreen-active="true"] .app-fullscreen-icon-exit {
+  display: block;
 }
 
 .hidden {
@@ -454,9 +506,16 @@ h1 {
     border-bottom: 1px solid var(--brand-divider);
   }
 
-  .theme-switcher {
+  .app-header-actions {
     width: 100%;
     margin-left: 0;
+    align-items: stretch;
+    justify-content: stretch;
+  }
+
+  .theme-switcher {
+    flex: 1 1 auto;
+    width: auto;
     justify-content: space-between;
   }
 
@@ -464,6 +523,14 @@ h1 {
     flex: 1 1 0;
     min-width: 0;
     width: auto;
+  }
+
+  .app-fullscreen-button {
+    flex: 0 0 48px;
+    width: 48px;
+    min-width: 48px;
+    height: auto;
+    min-height: 54px;
   }
 
   .panel {

@@ -77,6 +77,7 @@ const {
   dailyGoalProgressPath,
   appBrandButton,
   appBrandLogo,
+  appFullscreenButton,
   appInfoDialog,
   appInfoDialogCloseButton,
   appInfoStreakGoalDecreaseButton,
@@ -1722,6 +1723,81 @@ function applyTheme(theme, { persist = true } = {}) {
   }
 
   scheduleAppLayoutUpdate();
+}
+
+function currentFullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+
+function fullscreenEnabled() {
+  const canRequestFullscreen = Boolean(
+    document.documentElement.requestFullscreen
+      || document.documentElement.webkitRequestFullscreen,
+  );
+  const fullscreenAllowed = document.fullscreenEnabled !== false
+    && document.webkitFullscreenEnabled !== false;
+  return Boolean(
+    canRequestFullscreen
+      && fullscreenAllowed,
+  );
+}
+
+function syncAppFullscreenUi() {
+  if (!(appFullscreenButton instanceof HTMLButtonElement)) {
+    return;
+  }
+
+  const active = Boolean(currentFullscreenElement());
+  const enabled = fullscreenEnabled();
+  const label = !enabled && !active
+    ? "Full screen unavailable"
+    : active ? "Remove full screen" : "Enter full screen";
+  appFullscreenButton.dataset.fullscreenActive = active ? "true" : "false";
+  appFullscreenButton.setAttribute("aria-label", label);
+  appFullscreenButton.setAttribute("aria-pressed", active ? "true" : "false");
+  appFullscreenButton.title = label;
+  appFullscreenButton.disabled = !enabled && !active;
+}
+
+async function requestAppFullscreen() {
+  const fullscreenTarget = document.documentElement;
+  if (fullscreenTarget.requestFullscreen) {
+    await fullscreenTarget.requestFullscreen();
+    return;
+  }
+  if (fullscreenTarget.webkitRequestFullscreen) {
+    fullscreenTarget.webkitRequestFullscreen();
+  }
+}
+
+async function exitAppFullscreen() {
+  if (document.exitFullscreen) {
+    await document.exitFullscreen();
+    return;
+  }
+  if (document.webkitExitFullscreen) {
+    document.webkitExitFullscreen();
+  }
+}
+
+async function toggleAppFullscreen() {
+  if (!fullscreenEnabled() && !currentFullscreenElement()) {
+    syncAppFullscreenUi();
+    return;
+  }
+
+  try {
+    if (currentFullscreenElement()) {
+      await exitAppFullscreen();
+    } else {
+      await requestAppFullscreen();
+    }
+  } catch (_error) {
+    // Some browsers reject requests outside a trusted user gesture or in restricted embeds.
+  } finally {
+    syncAppFullscreenUi();
+    scheduleAppLayoutUpdate();
+  }
 }
 
 function scheduleAppLayoutUpdate() {
@@ -7482,6 +7558,12 @@ if (appBrandButton instanceof HTMLButtonElement) {
   });
 }
 
+if (appFullscreenButton instanceof HTMLButtonElement) {
+  appFullscreenButton.addEventListener("click", () => {
+    void toggleAppFullscreen();
+  });
+}
+
 if (appInfoDialogCloseButton instanceof HTMLButtonElement) {
   appInfoDialogCloseButton.addEventListener("click", () => {
     closeAppInfoDialog();
@@ -7991,6 +8073,7 @@ window.addEventListener("beforeunload", () => {
 
 async function init() {
   applyTheme(storedThemePreference() || DEFAULT_THEME, { persist: false });
+  syncAppFullscreenUi();
   initializeAppBrandLogo();
   initializeDailyGoalHeaderProgress();
   setBrandLogoSpeaking(false);
@@ -8053,6 +8136,17 @@ async function init() {
 window.addEventListener("pageshow", () => {
   syncConversationCreateState();
   renderCreatePreview();
+  syncAppFullscreenUi();
+});
+
+document.addEventListener("fullscreenchange", () => {
+  syncAppFullscreenUi();
+  scheduleAppLayoutUpdate();
+});
+
+document.addEventListener("webkitfullscreenchange", () => {
+  syncAppFullscreenUi();
+  scheduleAppLayoutUpdate();
 });
 
 createAppShellResizeController({
