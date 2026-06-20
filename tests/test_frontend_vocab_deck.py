@@ -298,6 +298,32 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertEqual(result["progressPercent"], "100% Complete")
         self.assertTrue(result["completeClass"])
 
+    def test_vocab_review_notification_state_uses_threshold_and_preference(self):
+        result = self.run_node_script(
+            """
+                const {
+                  vocabReviewNotificationState,
+                } = await import("./static/js/vocab/deck.js");
+
+                console.log(JSON.stringify({
+                  belowThreshold: vocabReviewNotificationState({ due: 9 }, true),
+                  atThreshold: vocabReviewNotificationState({ due: 10 }, true),
+                  aboveThreshold: vocabReviewNotificationState({ due: 12 }, true),
+                  disabled: vocabReviewNotificationState({ due: 12 }, false),
+                }));
+            """
+        )
+
+        self.assertFalse(result["belowThreshold"]["show"])
+        self.assertEqual(result["belowThreshold"]["badgeText"], "")
+        self.assertTrue(result["atThreshold"]["show"])
+        self.assertEqual(result["atThreshold"]["badgeText"], "10")
+        self.assertEqual(result["atThreshold"]["ariaLabel"], "Vocab, 10 words due for review")
+        self.assertTrue(result["aboveThreshold"]["show"])
+        self.assertEqual(result["aboveThreshold"]["badgeText"], "12")
+        self.assertFalse(result["disabled"]["show"])
+        self.assertEqual(result["disabled"]["badgeText"], "")
+
     def test_revealed_review_preserves_hidden_context_meaning_without_sentence(self):
         result = self.run_node_script(
             """

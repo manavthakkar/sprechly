@@ -5,6 +5,25 @@ export const VOCAB_BUCKET_LABELS = {
   learning: "Learning",
   review: "Review",
 };
+export const VOCAB_REVIEW_NOTIFICATION_THRESHOLD = 10;
+
+export function vocabReviewNotificationState(
+  summary,
+  enabled = true,
+  threshold = VOCAB_REVIEW_NOTIFICATION_THRESHOLD,
+) {
+  const due = Math.max(0, Number(summary?.due) || 0);
+  const show = Boolean(enabled) && due >= Math.max(1, Number(threshold) || VOCAB_REVIEW_NOTIFICATION_THRESHOLD);
+  const wordsLabel = due === 1 ? "word" : "words";
+
+  return {
+    due,
+    show,
+    badgeText: show ? String(due) : "",
+    ariaLabel: show ? `Vocab, ${due} ${wordsLabel} due for review` : "Vocab",
+    title: show ? `${due} ${wordsLabel} due for review` : "",
+  };
+}
 
 function defaultNormalizePracticeLineNote(value) {
   return String(value || "").trim();
@@ -224,6 +243,7 @@ export function createVocabDeckRenderer({
   vocabBackendUnavailableMessage = () => "",
   normalizePracticeLineNote = defaultNormalizePracticeLineNote,
   renderMarkdownPreview = defaultRenderMarkdownPreview,
+  onRender = () => {},
   root = document,
 } = {}) {
   const deckHelpers = helpers || createVocabDeckHelpers({
@@ -935,6 +955,7 @@ export function createVocabDeckRenderer({
     for (const button of vocabFilterButtons) {
       button.disabled = backendBlocked || reviewActive;
     }
+    onRender();
   }
 
   return {
@@ -961,6 +982,7 @@ export function createVocabDeckController({
   onCardDeleted = () => {},
   normalizePracticeLineNote = defaultNormalizePracticeLineNote,
   renderMarkdownPreview = defaultRenderMarkdownPreview,
+  onRender = () => {},
   root = document,
   windowRef = window,
 } = {}) {
@@ -976,6 +998,7 @@ export function createVocabDeckController({
     vocabBackendUnavailableMessage,
     normalizePracticeLineNote,
     renderMarkdownPreview,
+    onRender,
     root,
   });
   const {

@@ -3,6 +3,7 @@ export const GRAMMAR_HINTS_MAIN_STORAGE_KEY = "sprechly-grammar-hints-main";
 export const GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY = "sprechly-grammar-hints-transcript";
 export const SPEECH_SCROLL_SENSITIVITY_STORAGE_KEY = "sprechly-speech-scroll-sensitivity";
 export const DAILY_GOAL_PROGRESS_STORAGE_KEY = "sprechly-daily-goal-progress";
+export const VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY = "sprechly-vocab-review-notifications";
 export const DEFAULT_THEME = "light";
 export const AVAILABLE_THEMES = new Set(["dark", "light"]);
 

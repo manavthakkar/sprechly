@@ -40,6 +40,7 @@ import {
   storedBooleanPreference,
   storedNumberPreference,
   storedThemePreference,
+  VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY,
 } from "./preferences.js";
 import {
   applyScaledWheelScroll,
@@ -66,6 +67,7 @@ import {
   createVocabDeckController,
   createVocabDeckHelpers,
   createVocabDeckRenderer,
+  vocabReviewNotificationState,
 } from "./vocab/deck.js";
 
 const sprechlyDomRefs = queryDomRefs(document);
@@ -85,12 +87,14 @@ const {
   appInfoStreakGoalIncreaseButton,
   appInfoStreakGoalStatus,
   appInfoDailyGoalProgressToggle,
+  appInfoVocabReviewNotificationsToggle,
   appInfoScrollSensitivityInput,
   appInfoScrollSensitivityValue,
   appShell,
   setupTabButton,
   practiceTabButton,
   vocabTabButton,
+  vocabTabReviewCount,
   statsTabButton,
   setupTabPanel,
   practiceTabPanel,
@@ -379,6 +383,7 @@ const {
 
 const state = createAppState(sprechlyDomRefs);
 state.dailyGoalProgressEnabled = storedBooleanPreference(DAILY_GOAL_PROGRESS_STORAGE_KEY, true);
+state.vocabReviewNotificationsEnabled = storedBooleanPreference(VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY, true);
 state.speech.scrollSensitivity = storedNumberPreference(
   SPEECH_SCROLL_SENSITIVITY_STORAGE_KEY,
   SPEECH_SCROLL_SENSITIVITY_DEFAULT,
@@ -2216,6 +2221,44 @@ function setDailyGoalProgressEnabled(enabled, { persist = true } = {}) {
   }
 }
 
+function renderVocabTabReviewCount() {
+  if (!(vocabTabButton instanceof HTMLButtonElement) || !(vocabTabReviewCount instanceof HTMLElement)) {
+    return;
+  }
+
+  const notification = vocabReviewNotificationState(
+    state.vocabDeck.summary,
+    state.vocabReviewNotificationsEnabled !== false,
+  );
+  vocabTabReviewCount.hidden = !notification.show;
+  vocabTabReviewCount.textContent = notification.badgeText;
+  vocabTabButton.setAttribute("aria-label", notification.ariaLabel);
+  if (notification.title) {
+    vocabTabButton.title = notification.title;
+  } else {
+    vocabTabButton.removeAttribute("title");
+  }
+}
+
+function renderAppInfoVocabReviewNotificationsControl() {
+  if (!(appInfoVocabReviewNotificationsToggle instanceof HTMLButtonElement)) {
+    return;
+  }
+
+  const enabled = state.vocabReviewNotificationsEnabled !== false;
+  appInfoVocabReviewNotificationsToggle.textContent = enabled ? "On" : "Off";
+  appInfoVocabReviewNotificationsToggle.setAttribute("aria-pressed", enabled ? "true" : "false");
+}
+
+function setVocabReviewNotificationsEnabled(enabled, { persist = true } = {}) {
+  state.vocabReviewNotificationsEnabled = Boolean(enabled);
+  if (persist) {
+    persistBooleanPreference(VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY, state.vocabReviewNotificationsEnabled);
+  }
+  renderAppInfoVocabReviewNotificationsControl();
+  renderVocabTabReviewCount();
+}
+
 function renderAppInfoScrollSensitivityControl() {
   const sensitivity = normalizeSpeechScrollSensitivity(state.speech.scrollSensitivity);
   state.speech.scrollSensitivity = sensitivity;
@@ -2312,6 +2355,7 @@ function openAppInfoDialog() {
   setAppInfoStreakGoalStatus("");
   renderAppInfoStreakGoalControls();
   renderAppInfoDailyGoalProgressControl();
+  renderAppInfoVocabReviewNotificationsControl();
   renderAppInfoScrollSensitivityControl();
 
   if (!supportsAppInfoDialogElement()) {
@@ -4355,6 +4399,7 @@ const vocabDeckRenderer = createVocabDeckRenderer({
   vocabBackendUnavailableMessage,
   normalizePracticeLineNote,
   renderMarkdownPreview,
+  onRender: renderVocabTabReviewCount,
   root: document,
 });
 
@@ -5312,6 +5357,7 @@ function upsertSavedVocabDeckCard(card, summary = null) {
 
   if (summary) {
     state.vocabDeck.summary = normalizeVocabSummary(summary);
+    renderVocabTabReviewCount();
   }
 
   const existingIndex = state.vocabDeck.cards.findIndex((existing) => (
@@ -7606,6 +7652,12 @@ if (appInfoDailyGoalProgressToggle instanceof HTMLButtonElement) {
   });
 }
 
+if (appInfoVocabReviewNotificationsToggle instanceof HTMLButtonElement) {
+  appInfoVocabReviewNotificationsToggle.addEventListener("click", () => {
+    setVocabReviewNotificationsEnabled(!state.vocabReviewNotificationsEnabled);
+  });
+}
+
 if (appInfoScrollSensitivityInput instanceof HTMLInputElement) {
   appInfoScrollSensitivityInput.addEventListener("input", () => {
     setSpeechScrollSensitivity(appInfoScrollSensitivityInput.value);
@@ -8123,6 +8175,7 @@ async function init() {
   renderClearNoteDialog();
   renderAppInfoStreakGoalControls();
   renderAppInfoDailyGoalProgressControl();
+  renderAppInfoVocabReviewNotificationsControl();
   renderAppInfoScrollSensitivityControl();
   await loadServerStatus();
   if (state.serverStatus?.api_key_present) {
@@ -8142,6 +8195,7 @@ async function init() {
   await refreshStatsSummary({ silent: true });
   renderAppInfoStreakGoalControls();
   renderAppInfoDailyGoalProgressControl();
+  renderAppInfoVocabReviewNotificationsControl();
   renderAppInfoScrollSensitivityControl();
   syncCreateButtonState();
   scheduleSavedLibraryLayoutUpdate();
