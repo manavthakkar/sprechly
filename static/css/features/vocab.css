@@ -840,6 +840,8 @@
   color: var(--text);
   font-weight: 750;
   line-height: 1.1;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 .vocab-rating-copy {

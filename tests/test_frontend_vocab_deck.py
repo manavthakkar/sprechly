@@ -324,6 +324,64 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertFalse(result["disabled"]["show"])
         self.assertEqual(result["disabled"]["badgeText"], "")
 
+    def test_vocab_review_rating_titles_include_srs_delay(self):
+        result = self.run_node_script(
+            """
+                const {
+                  vocabReviewRatingTitle,
+                } = await import("./static/js/vocab/deck.js");
+
+                const newCard = {
+                  srs: {
+                    status: "new",
+                    interval_days: 0,
+                    ease: 2.5,
+                    step_index: 0,
+                  },
+                };
+                const graduatingLearningCard = {
+                  srs: {
+                    status: "learning",
+                    interval_days: 0,
+                    ease: 2.5,
+                    step_index: 1,
+                  },
+                };
+                const reviewCard = {
+                  srs: {
+                    status: "review",
+                    interval_days: 2,
+                    ease: 2,
+                    step_index: 0,
+                  },
+                };
+
+                console.log(JSON.stringify({
+                  newAgain: vocabReviewRatingTitle(newCard, "again"),
+                  newHard: vocabReviewRatingTitle(newCard, "hard"),
+                  newGood: vocabReviewRatingTitle(newCard, "good"),
+                  newEasy: vocabReviewRatingTitle(newCard, "easy"),
+                  learningGood: vocabReviewRatingTitle(graduatingLearningCard, "good"),
+                  reviewAgain: vocabReviewRatingTitle(reviewCard, "again"),
+                  reviewHard: vocabReviewRatingTitle(reviewCard, "hard"),
+                  reviewGood: vocabReviewRatingTitle(reviewCard, "good"),
+                  reviewEasy: vocabReviewRatingTitle(reviewCard, "easy"),
+                  empty: vocabReviewRatingTitle(null, "good"),
+                }));
+            """
+        )
+
+        self.assertEqual(result["newAgain"], "I don't know (<1m)")
+        self.assertEqual(result["newHard"], "Hard (<10m)")
+        self.assertEqual(result["newGood"], "Good (<10m)")
+        self.assertEqual(result["newEasy"], "Easy (4d)")
+        self.assertEqual(result["learningGood"], "Good (1d)")
+        self.assertEqual(result["reviewAgain"], "I don't know (<1m)")
+        self.assertEqual(result["reviewHard"], "Hard (2.4d)")
+        self.assertEqual(result["reviewGood"], "Good (4d)")
+        self.assertEqual(result["reviewEasy"], "Easy (5.4d)")
+        self.assertEqual(result["empty"], "Good")
+
     def test_revealed_review_preserves_hidden_context_meaning_without_sentence(self):
         result = self.run_node_script(
             """
@@ -393,6 +451,15 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     this.children = [...nodes];
                     this._textContent = "";
                   }
+                  querySelector(selector) {
+                    if (selector !== ".vocab-rating-title") {
+                      return null;
+                    }
+                    return this.children.find((child) => (
+                      child instanceof FakeElement
+                      && String(child.className || "").split(/\\s+/).includes("vocab-rating-title")
+                    )) || null;
+                  }
                 }
 
                 const {
@@ -421,6 +488,11 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   srs: { status: "new", due_at: "2026-01-01T00:00:00+00:00" },
                 };
                 const cardContent = element();
+                const ratingButton = element();
+                ratingButton.dataset.vocabRating = "good";
+                const ratingTitle = element();
+                ratingTitle.className = "vocab-rating-title";
+                ratingButton.append(ratingTitle);
                 const renderer = createVocabDeckRenderer({
                   state: {
                     vocabDeck: {
@@ -450,7 +522,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     vocabReviewCardContent: cardContent,
                     vocabRevealButton: element(),
                     vocabRatingButtons: element(),
-                    vocabRatingButtonList: [element()],
+                    vocabRatingButtonList: [ratingButton],
                     vocabEndReviewButton: element(),
                     vocabStartReviewButton: element(),
                   },
@@ -460,12 +532,14 @@ class FrontendVocabDeckTests(unittest.TestCase):
 
                 console.log(JSON.stringify({
                   heading: heading.textContent,
+                  ratingTitle: ratingTitle.textContent,
                   text: cardContent.textContent,
                 }));
             """
         )
 
         self.assertEqual(result["heading"], "gehen")
+        self.assertEqual(result["ratingTitle"], "Good (<10m)")
         self.assertIn("Seen as ginge", result["text"])
         self.assertNotIn("gehen", result["text"])
         self.assertIn("A saved hidden answer.", result["text"])

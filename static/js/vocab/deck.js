@@ -6,6 +6,13 @@ export const VOCAB_BUCKET_LABELS = {
   review: "Review",
 };
 export const VOCAB_REVIEW_NOTIFICATION_THRESHOLD = 10;
+const VOCAB_REVIEW_LEARNING_STEP_MINUTES = [1, 10];
+const VOCAB_REVIEW_RATING_TITLES = {
+  again: "I don't know",
+  hard: "Hard",
+  good: "Good",
+  easy: "Easy",
+};
 
 export function vocabReviewNotificationState(
   summary,
@@ -23,6 +30,69 @@ export function vocabReviewNotificationState(
     ariaLabel: show ? `Vocab, ${due} ${wordsLabel} due for review` : "Vocab",
     title: show ? `${due} ${wordsLabel} due for review` : "",
   };
+}
+
+function formatVocabReviewDayDelay(days) {
+  const value = Math.max(1, Number(days) || 1);
+  const rounded = value < 10
+    ? Math.round(value * 10) / 10
+    : Math.round(value);
+  return `${String(rounded).replace(/\.0$/, "")}d`;
+}
+
+function vocabReviewMinuteDelay(minutes) {
+  return `<${Math.max(1, Math.round(Number(minutes) || 1))}m`;
+}
+
+export function vocabReviewDelayLabel(card, rating) {
+  const normalizedRating = String(rating || "").trim().toLowerCase();
+  if (!card || !Object.prototype.hasOwnProperty.call(VOCAB_REVIEW_RATING_TITLES, normalizedRating)) {
+    return "";
+  }
+
+  const srs = card?.srs && typeof card.srs === "object" ? card.srs : {};
+  const rawStatus = String(srs.status || "").trim().toLowerCase();
+  const previousStatus = ["new", "learning", "review", "relearning"].includes(rawStatus)
+    ? rawStatus
+    : "new";
+  const baseInterval = Math.max(1, Number(srs.interval_days) || 1);
+  const ease = Math.min(3, Math.max(1.3, Number(srs.ease) || 2.5));
+  const stepIndex = Math.max(0, Math.trunc(Number(srs.step_index) || 0));
+
+  if (["new", "learning", "relearning"].includes(previousStatus)) {
+    if (normalizedRating === "again") {
+      return vocabReviewMinuteDelay(VOCAB_REVIEW_LEARNING_STEP_MINUTES[0]);
+    }
+    if (normalizedRating === "hard") {
+      const nextStepIndex = Math.min(stepIndex + 1, VOCAB_REVIEW_LEARNING_STEP_MINUTES.length - 1);
+      return vocabReviewMinuteDelay(VOCAB_REVIEW_LEARNING_STEP_MINUTES[nextStepIndex]);
+    }
+    if (normalizedRating === "good") {
+      if (stepIndex >= VOCAB_REVIEW_LEARNING_STEP_MINUTES.length - 1) {
+        return "1d";
+      }
+      return vocabReviewMinuteDelay(VOCAB_REVIEW_LEARNING_STEP_MINUTES[stepIndex + 1]);
+    }
+    return "4d";
+  }
+
+  if (normalizedRating === "again") {
+    return vocabReviewMinuteDelay(VOCAB_REVIEW_LEARNING_STEP_MINUTES[0]);
+  }
+  if (normalizedRating === "hard") {
+    return formatVocabReviewDayDelay(baseInterval * 1.2);
+  }
+  if (normalizedRating === "good") {
+    return formatVocabReviewDayDelay(baseInterval * ease);
+  }
+  return formatVocabReviewDayDelay(baseInterval * ease * 1.35);
+}
+
+export function vocabReviewRatingTitle(card, rating) {
+  const normalizedRating = String(rating || "").trim().toLowerCase();
+  const title = VOCAB_REVIEW_RATING_TITLES[normalizedRating] || "";
+  const delay = vocabReviewDelayLabel(card, normalizedRating);
+  return delay ? `${title} (${delay})` : title;
 }
 
 function defaultNormalizePracticeLineNote(value) {
@@ -615,6 +685,20 @@ export function createVocabDeckRenderer({
     }
   }
 
+  function syncRatingButtonLabels(card) {
+    for (const button of vocabRatingButtonList) {
+      const rating = String(button?.dataset?.vocabRating || "").trim();
+      const title = vocabReviewRatingTitle(card, rating);
+      if (!title) {
+        continue;
+      }
+      const titleElement = button.querySelector?.(".vocab-rating-title");
+      if (titleElement instanceof HTMLElement) {
+        titleElement.textContent = title;
+      }
+    }
+  }
+
   function renderReviewCard() {
     const review = state.vocabDeck.review;
     const card = currentReviewCard();
@@ -644,6 +728,7 @@ export function createVocabDeckRenderer({
     }
     vocabReviewMeta.hidden = false;
     renderReviewProgress(review, card);
+    syncRatingButtonLabels(card);
 
     if (backendBlocked) {
       vocabReviewMeta.textContent = "Server restart required.";
