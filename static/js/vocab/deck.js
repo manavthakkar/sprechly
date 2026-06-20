@@ -315,6 +315,19 @@ export function createVocabDeckRenderer({
     return state.vocabDeck.review.cards[state.vocabDeck.review.currentIndex] || null;
   }
 
+  function reviewCardDisplayWord(card) {
+    return String(card?.word || card?.surface_word || "").trim();
+  }
+
+  function reviewCardSurfaceCueText(card) {
+    const word = String(card?.word || "").trim();
+    const surfaceWord = String(card?.surface_word || "").trim();
+    if (!word || !surfaceWord || surfaceWord.toLocaleLowerCase() === word.toLocaleLowerCase()) {
+      return "";
+    }
+    return `Seen as ${surfaceWord}`;
+  }
+
   function endReviewSession({ cancelPending = false } = {}) {
     if (cancelPending) {
       state.vocabDeck.review.requestId += 1;
@@ -624,7 +637,10 @@ export function createVocabDeckRenderer({
       Boolean(card) && !review.loading && !review.error && review.revealed,
     );
     if (vocabReviewHeading instanceof HTMLElement) {
-      vocabReviewHeading.textContent = sessionComplete ? "Review complete" : "Review in progress";
+      const revealedWord = review.revealed && card ? reviewCardDisplayWord(card) : "";
+      vocabReviewHeading.textContent = sessionComplete
+        ? "Review complete"
+        : (revealedWord || "Review in progress");
     }
     vocabReviewMeta.hidden = false;
     renderReviewProgress(review, card);
@@ -693,13 +709,14 @@ export function createVocabDeckRenderer({
 
       const word = root.createElement("strong");
       word.className = "vocab-review-word";
-      word.textContent = card.word || card.surface_word;
+      word.textContent = reviewCardDisplayWord(card);
 
       prompt.append(word);
-      if (card.surface_word && card.word && card.surface_word.toLocaleLowerCase() !== card.word.toLocaleLowerCase()) {
+      const surfaceCueText = reviewCardSurfaceCueText(card);
+      if (surfaceCueText) {
         const surface = root.createElement("p");
         surface.className = "vocab-review-due";
-        surface.textContent = `Seen as ${card.surface_word}`;
+        surface.textContent = surfaceCueText;
         prompt.append(surface);
       }
 
@@ -720,8 +737,12 @@ export function createVocabDeckRenderer({
         prompt.append(hint);
         cardContent.append(prompt);
       } else {
-        prompt.classList.add("is-revealed");
-        cardContent.append(prompt);
+        if (surfaceCueText) {
+          const surface = root.createElement("p");
+          surface.className = "vocab-review-due vocab-review-surface-cue";
+          surface.textContent = surfaceCueText;
+          cardContent.append(surface);
+        }
 
         const contexts = visibleVocabContexts(card.contexts).slice(0, 2);
         const promotedMeaningContext = firstVocabMarkdownMeaningContext(card.contexts);

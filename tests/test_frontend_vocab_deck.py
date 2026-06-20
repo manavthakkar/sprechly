@@ -407,10 +407,11 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   createDocumentFragment: element,
                 };
                 const root = globalThis.document;
+                const heading = element();
                 const card = {
-                  key: "mail",
-                  word: "E-Mail",
-                  surface_word: "E-Mail",
+                  key: "gehen",
+                  word: "gehen",
+                  surface_word: "ginge",
                   contexts: [{
                     context: "This transcript sentence should stay hidden.",
                     source_title: "Imported YouTube clip",
@@ -439,7 +440,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   helpers: createVocabDeckHelpers({ root }),
                   root,
                   refs: {
-                    vocabReviewHeading: element(),
+                    vocabReviewHeading: heading,
                     vocabReviewMeta: element(),
                     vocabReviewProgress: element(),
                     vocabReviewProgressCount: element(),
@@ -458,11 +459,15 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 renderer.renderReviewCard();
 
                 console.log(JSON.stringify({
+                  heading: heading.textContent,
                   text: cardContent.textContent,
                 }));
             """
         )
 
+        self.assertEqual(result["heading"], "gehen")
+        self.assertIn("Seen as ginge", result["text"])
+        self.assertNotIn("gehen", result["text"])
         self.assertIn("A saved hidden answer.", result["text"])
         self.assertIn("Imported YouTube clip", result["text"])
         self.assertNotIn("This transcript sentence should stay hidden.", result["text"])

@@ -702,6 +702,22 @@
   border-top: 1px solid var(--border);
 }
 
+.vocab-review-card-content > .vocab-review-section:first-child,
+.vocab-review-card-content > .vocab-review-surface-cue + .vocab-review-section {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.vocab-review-surface-cue {
+  align-self: center;
+  width: min(760px, 100%);
+  margin: -2px 0 0;
+  color: color-mix(in srgb, var(--muted) 72%, transparent);
+  font-size: 0.86rem;
+  font-weight: 650;
+  text-align: left;
+}
+
 .vocab-deck-panel.is-review-active .vocab-review-section {
   align-self: center;
   width: min(760px, 100%);
