@@ -332,6 +332,7 @@ export function createSpeechPlaybackController({
     clearSpeechRecordingDraft = () => {},
     currentLine = () => null,
     currentPracticeRecordingLabel = () => "recording",
+    currentPracticeTitle = () => "",
     currentSessionIsSpeech = () => false,
     endSpeechPractice = async () => {},
     finalizeSpeechTake = async () => false,
@@ -1752,7 +1753,8 @@ export function createSpeechPlaybackController({
       return;
     }
 
-    setPhase("Speech mode", "Press play to follow your script word by word.");
+    const title = String(currentPracticeTitle() || "").trim();
+    setPhase(title || "Speech mode", title ? "" : "Press play to follow your script word by word.");
   }
 
   function resetSpeechPlaybackState({ resetSpeed = false } = {}) {

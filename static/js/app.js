@@ -582,6 +582,10 @@ function currentPracticeSourceItem() {
   return state.practiceSourceItem || state.currentItem;
 }
 
+function currentPracticeTitle() {
+  return String(currentPracticeSourceItem()?.title || state.currentItem?.title || "").trim();
+}
+
 function practiceModeSwitchBlockedByRecording() {
   return Boolean(state.mediaRecorder)
     || Boolean(state.currentRecordingChunks.length)
@@ -1080,6 +1084,7 @@ const speechPlaybackController = createSpeechPlaybackController({
     clearAudioListeners,
     currentLine,
     currentPracticeRecordingLabel,
+    currentPracticeTitle,
     currentSessionIsSpeech,
     endSpeechPractice,
     finalizeSpeechTake,
@@ -6877,7 +6882,7 @@ async function startTurnRecording(lineIndex, {
   }
 }
 
-async function setRecordingEnabled(enabled) {
+async function setRecordingEnabled(enabled, { suppressStatus = false } = {}) {
   if (enabled) {
     if (!window.MediaRecorder) {
       setRecordingStatus("Recording unavailable in this browser.");
@@ -6889,7 +6894,9 @@ async function setRecordingEnabled(enabled) {
       await ensureMicStream();
       state.recordingEnabled = true;
       updateSliderLabels();
-      setRecordingStatus("Recording enabled.");
+      if (!suppressStatus) {
+        setRecordingStatus("Recording enabled.");
+      }
       return true;
     } catch (error) {
       state.recordingEnabled = false;
@@ -6903,7 +6910,11 @@ async function setRecordingEnabled(enabled) {
   state.recordingEnabled = false;
   await stopTurnRecording({ persist: false });
   releaseMicStream();
-  setRecordingStatus("Recording off.");
+  if (!suppressStatus) {
+    setRecordingStatus("Recording off.");
+  } else {
+    setRecordingStatus("");
+  }
   updateSliderLabels();
   return true;
 }
@@ -7149,7 +7160,8 @@ function loadItemIntoPractice(
     if (currentSessionIsSpeech()) {
       setSpeechPracticePhase();
     } else {
-      setPhase("Ready", "Press play when you are ready.");
+      const title = currentPracticeTitle();
+      setPhase(title || "Ready", title ? "" : "Press play when you are ready.");
     }
     setSessionStatus("ready");
   } else {
@@ -7235,7 +7247,7 @@ async function switchCurrentPracticeMode() {
       initialLineId: rememberedLineState?.lineId || 0,
       initialIndex: rememberedLineState?.index || 0,
     });
-    await setRecordingEnabled(speechRecordingModeBeforeSwitch !== "off");
+    await setRecordingEnabled(speechRecordingModeBeforeSwitch !== "off", { suppressStatus: true });
   } else {
     rememberAudioPracticeLineState(sourceItem);
     loadItemIntoPractice(sourceItem, {

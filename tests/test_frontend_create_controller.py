@@ -1155,6 +1155,35 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertLess(result["calls"].index("clear-meaning"), result["calls"].index("recording"))
         self.assertTrue(result["playing"])
 
+    def test_speech_ready_phase_uses_current_text_title(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {}
+                class HTMLButtonElement extends HTMLElement {}
+                globalThis.HTMLElement = HTMLElement;
+                globalThis.HTMLButtonElement = HTMLButtonElement;
+
+                const { createSpeechPlaybackController } = await import("./static/js/speech/playback.js");
+                const phases = [];
+                const controller = createSpeechPlaybackController({
+                  state: { speech: { wordIndex: -1 } },
+                  windowRef: { HTMLElement, HTMLButtonElement },
+                  callbacks: {
+                    currentLine: () => ({ id: 1, german: "Hallo Welt." }),
+                    currentPracticeTitle: () => "Rede zur Pruefung",
+                    setPhase(text, detail = "") {
+                      phases.push({ text, detail });
+                    },
+                  },
+                });
+
+                controller.setSpeechPracticePhase();
+                console.log(JSON.stringify(phases[0]));
+            """
+        )
+
+        self.assertEqual(result, {"text": "Rede zur Pruefung", "detail": ""})
+
     def test_source_audio_word_timing_normalization_spaces_overlaps(self):
         result = self.run_node_script(
             """
