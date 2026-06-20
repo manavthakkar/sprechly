@@ -708,6 +708,11 @@
   border-top: 0;
 }
 
+.vocab-review-section-attached {
+  padding-top: 0;
+  border-top: 0;
+}
+
 .vocab-review-surface-cue {
   align-self: center;
   width: min(760px, 100%);
@@ -748,6 +753,13 @@
   color: var(--text);
   font-size: clamp(1.05rem, 1.2vw, 1.2rem);
   line-height: 1.55;
+}
+
+.vocab-review-context-source {
+  color: color-mix(in srgb, var(--muted) 76%, transparent);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.35;
 }
 
 .vocab-review-markdown {

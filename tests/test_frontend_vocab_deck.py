@@ -548,6 +548,145 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertNotIn("This transcript sentence should stay hidden.", result["text"])
         self.assertNotIn("Sentence", result["text"])
 
+    def test_card_dialog_renders_sources_as_inline_context_metadata(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+
+                class FakeElement extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.children = [];
+                    this.className = "";
+                    this._textContent = "";
+                    this._innerHTML = "";
+                  }
+                  set innerHTML(value) {
+                    this._innerHTML = String(value || "");
+                    this.children = [];
+                    this._textContent = "";
+                  }
+                  get innerHTML() {
+                    return this._innerHTML;
+                  }
+                  set textContent(value) {
+                    this._textContent = String(value || "");
+                    this.children = [];
+                  }
+                  get textContent() {
+                    return [
+                      this._textContent,
+                      ...this.children.map((child) => child.textContent || ""),
+                    ].join("");
+                  }
+                  append(...nodes) {
+                    this.children.push(...nodes);
+                  }
+                }
+
+                const {
+                  createVocabDeckHelpers,
+                  createVocabDeckRenderer,
+                } = await import("./static/js/vocab/deck.js");
+
+                const element = () => new FakeElement();
+                const root = { createElement: element };
+                const card = {
+                  key: "aufladen",
+                  word: "aufladen",
+                  surface_word: "aufladen",
+                  contexts: [
+                    {
+                      context: "You should top up your ticket online before the trip.",
+                      source_title: "tagesschau in Einfacher Sprache 19:00 Uhr, 15.04.2026",
+                      meaning_markdown: "## Meaning\\nTo top up or recharge something.",
+                      context_hidden: false,
+                    },
+                    {
+                      context: "Remember to top up the card at the machine.",
+                      source_title: "tagesschau in Einfacher Sprache 19:00 Uhr, 15.04.2026",
+                      meaning_markdown: "## Meaning\\nTo add credit to a card or ticket.",
+                      context_hidden: false,
+                    },
+                  ],
+                  srs: { status: "new", due_at: "2026-01-01T00:00:00+00:00" },
+                };
+                const content = element();
+                const renderer = createVocabDeckRenderer({
+                  state: {
+                    vocabDeck: {
+                      cards: [card],
+                      review: { cards: [] },
+                      detailDialog: { key: "aufladen" },
+                    },
+                  },
+                  helpers: createVocabDeckHelpers({ root }),
+                  root,
+                  refs: {
+                    vocabCardDialogContent: content,
+                  },
+                });
+
+                renderer.renderVocabCardDialog();
+
+                function walk(node) {
+                  return [
+                    node,
+                    ...node.children.flatMap((child) => walk(child)),
+                  ];
+                }
+
+                const nodes = walk(content);
+                const sourceMeta = nodes
+                  .filter((node) => String(node.className || "").split(/\\s+/).includes("vocab-review-context-source"))
+                  .map((node) => node.textContent);
+                const sourceLabels = nodes
+                  .filter((node) => String(node.className || "").split(/\\s+/).includes("field-label"))
+                  .filter((node) => node.textContent === "Source")
+                  .length;
+                const meaningLabels = nodes
+                  .filter((node) => String(node.className || "").split(/\\s+/).includes("field-label"))
+                  .filter((node) => node.textContent === "Meaning")
+                  .length;
+                const contextLabels = nodes
+                  .filter((node) => String(node.className || "").split(/\\s+/).includes("field-label"))
+                  .filter((node) => node.textContent === "Contexts")
+                  .length;
+                const sentenceLabels = nodes
+                  .filter((node) => String(node.className || "").split(/\\s+/).includes("field-label"))
+                  .filter((node) => node.textContent === "Sentence")
+                  .length;
+                const attachedSections = nodes
+                  .filter((node) => String(node.className || "").split(/\\s+/).includes("vocab-review-section-attached"))
+                  .length;
+
+                console.log(JSON.stringify({
+                  text: content.textContent,
+                  sourceMeta,
+                  sourceLabels,
+                  meaningLabels,
+                  contextLabels,
+                  sentenceLabels,
+                  attachedSections,
+                }));
+            """
+        )
+
+        self.assertEqual(result["sourceLabels"], 0)
+        self.assertEqual(result["meaningLabels"], 0)
+        self.assertEqual(result["contextLabels"], 0)
+        self.assertEqual(result["sentenceLabels"], 2)
+        self.assertEqual(result["attachedSections"], 1)
+        self.assertEqual(
+            result["sourceMeta"],
+            [
+                "Source: tagesschau in Einfacher Sprache 19:00 Uhr, 15.04.2026",
+                "Source: tagesschau in Einfacher Sprache 19:00 Uhr, 15.04.2026",
+            ],
+        )
+        self.assertIn("To top up or recharge something.", result["text"])
+        self.assertIn("To add credit to a card or ticket.", result["text"])
+
 
 if __name__ == "__main__":
     unittest.main()
