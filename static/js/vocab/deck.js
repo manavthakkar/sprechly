@@ -5,7 +5,6 @@ export const VOCAB_BUCKET_LABELS = {
   learning: "Learning",
   review: "Review",
 };
-export const VOCAB_REVIEW_NOTIFICATION_THRESHOLD = 10;
 const VOCAB_REVIEW_LEARNING_STEP_MINUTES = [1, 10];
 const VOCAB_REVIEW_RATING_TITLES = {
   again: "I don't know",
@@ -17,10 +16,9 @@ const VOCAB_REVIEW_RATING_TITLES = {
 export function vocabReviewNotificationState(
   summary,
   enabled = true,
-  threshold = VOCAB_REVIEW_NOTIFICATION_THRESHOLD,
 ) {
   const due = Math.max(0, Number(summary?.due) || 0);
-  const show = Boolean(enabled) && due >= Math.max(1, Number(threshold) || VOCAB_REVIEW_NOTIFICATION_THRESHOLD);
+  const show = Boolean(enabled) && due > 0;
   const wordsLabel = due === 1 ? "word" : "words";
 
   return {

@@ -146,6 +146,25 @@ class VocabMeaningMarkdownTests(unittest.TestCase):
         self.assertEqual(card["surface_word"], "gesagt")
         self.assertEqual(card["contexts"][0]["surface_word"], "gesagt")
 
+    def test_save_vocab_card_keeps_noun_article_from_dictionary_form(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cards_dir = Path(tmpdir) / "cards"
+            cards_dir.mkdir(parents=True, exist_ok=True)
+
+            payload = vocab.save_vocab_card(
+                word="zimmer",
+                surface_word="Zimmer",
+                context="Das Zimmer ist hell.",
+                source_title="Demo",
+                meaning_markdown="**Dictionary form:** das Zimmer\n\n## Meaning\nThe room in this sentence.",
+                cards_dir=cards_dir,
+            )
+
+        card = payload["card"]
+        self.assertEqual(card["word"], "das Zimmer")
+        self.assertEqual(card["key"], "das Zimmer")
+        self.assertEqual(card["surface_word"], "Zimmer")
+
     def test_save_vocab_card_preserves_legacy_positional_source_and_meaning_order(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cards_dir = Path(tmpdir) / "cards"

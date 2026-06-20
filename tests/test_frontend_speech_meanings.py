@@ -57,6 +57,25 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
         self.assertLess(prompt.index("## Word details"), prompt.index("## Synonyms"))
         self.assertLess(prompt.index("## Synonyms"), prompt.index("## Useful notes"))
 
+    def test_speech_meaning_prompt_asks_for_noun_article_in_dictionary_form(self):
+        result = self.run_node_script(
+            """
+                const { buildSpeechMeaningPrompt } = await import("./static/js/speech/meanings.js");
+                const prompt = buildSpeechMeaningPrompt({
+                  word: "zimmer",
+                  surfaceWord: "Zimmer",
+                  context: "Das Zimmer ist hell.",
+                });
+
+                console.log(JSON.stringify({ prompt }));
+            """
+        )
+        prompt = result["prompt"]
+
+        self.assertIn('write "das Zimmer"', prompt)
+        self.assertIn("Include an article in the Dictionary form line only for nouns", prompt)
+        self.assertNotIn("Do not include the article in the Dictionary form line", prompt)
+
     def test_distributes_legacy_saved_meanings_to_matching_audio_lines(self):
         result = self.run_node_script(
             """

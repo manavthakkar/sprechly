@@ -298,7 +298,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertEqual(result["progressPercent"], "100% Complete")
         self.assertTrue(result["completeClass"])
 
-    def test_vocab_review_notification_state_uses_threshold_and_preference(self):
+    def test_vocab_review_notification_state_uses_due_count_and_preference(self):
         result = self.run_node_script(
             """
                 const {
@@ -306,21 +306,22 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 } = await import("./static/js/vocab/deck.js");
 
                 console.log(JSON.stringify({
-                  belowThreshold: vocabReviewNotificationState({ due: 9 }, true),
-                  atThreshold: vocabReviewNotificationState({ due: 10 }, true),
-                  aboveThreshold: vocabReviewNotificationState({ due: 12 }, true),
+                  noneDue: vocabReviewNotificationState({ due: 0 }, true),
+                  oneDue: vocabReviewNotificationState({ due: 1 }, true),
+                  multipleDue: vocabReviewNotificationState({ due: 2 }, true),
                   disabled: vocabReviewNotificationState({ due: 12 }, false),
                 }));
             """
         )
 
-        self.assertFalse(result["belowThreshold"]["show"])
-        self.assertEqual(result["belowThreshold"]["badgeText"], "")
-        self.assertTrue(result["atThreshold"]["show"])
-        self.assertEqual(result["atThreshold"]["badgeText"], "10")
-        self.assertEqual(result["atThreshold"]["ariaLabel"], "Vocab, 10 words due for review")
-        self.assertTrue(result["aboveThreshold"]["show"])
-        self.assertEqual(result["aboveThreshold"]["badgeText"], "12")
+        self.assertFalse(result["noneDue"]["show"])
+        self.assertEqual(result["noneDue"]["badgeText"], "")
+        self.assertTrue(result["oneDue"]["show"])
+        self.assertEqual(result["oneDue"]["badgeText"], "1")
+        self.assertEqual(result["oneDue"]["ariaLabel"], "Vocab, 1 word due for review")
+        self.assertTrue(result["multipleDue"]["show"])
+        self.assertEqual(result["multipleDue"]["badgeText"], "2")
+        self.assertEqual(result["multipleDue"]["ariaLabel"], "Vocab, 2 words due for review")
         self.assertFalse(result["disabled"]["show"])
         self.assertEqual(result["disabled"]["badgeText"], "")
 
