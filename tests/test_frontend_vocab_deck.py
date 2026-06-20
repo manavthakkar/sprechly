@@ -373,7 +373,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
         )
 
         self.assertEqual(result["newAgain"], "I don't know (<1m)")
-        self.assertEqual(result["newHard"], "Hard (<10m)")
+        self.assertEqual(result["newHard"], "Hard (<5m)")
         self.assertEqual(result["newGood"], "Good (<10m)")
         self.assertEqual(result["newEasy"], "Easy (4d)")
         self.assertEqual(result["learningGood"], "Good (1d)")

@@ -3,7 +3,7 @@ import io
 import json
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -95,6 +95,32 @@ class VocabModuleTests(unittest.TestCase):
 
             with self.assertRaisesRegex(RuntimeError, "Choose a vocabulary card to delete."):
                 vocab.delete_vocab_card("  ", cards_dir=cards_dir)
+
+    def test_new_card_hard_and_good_reviews_use_distinct_learning_delays(self):
+        now = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+        card = vocab.default_vocab_card(
+            "bringen",
+            "bringen",
+            card_id="cccccccc",
+            now_iso_fn=lambda: now.isoformat(),
+        )
+
+        hard = vocab.schedule_reviewed_vocab_card(
+            card,
+            "hard",
+            now_iso_fn=lambda: now.isoformat(),
+            utc_now_fn=lambda: now,
+        )
+        good = vocab.schedule_reviewed_vocab_card(
+            card,
+            "good",
+            now_iso_fn=lambda: now.isoformat(),
+            utc_now_fn=lambda: now,
+        )
+
+        self.assertEqual(hard["srs"]["due_at"], (now + timedelta(minutes=5)).isoformat())
+        self.assertEqual(good["srs"]["due_at"], (now + timedelta(minutes=10)).isoformat())
+        self.assertNotEqual(hard["srs"]["due_at"], good["srs"]["due_at"])
 
 
 class VocabMeaningMarkdownTests(unittest.TestCase):

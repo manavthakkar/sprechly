@@ -18,6 +18,7 @@ VOCAB_REVIEW_RATINGS = {"again", "hard", "good", "easy"}
 VOCAB_BROWSE_BUCKETS = {"all", "due", "new", "learning", "review"}
 VOCAB_SRS_STATES = {"new", "learning", "review", "relearning"}
 VOCAB_LEARNING_STEP_MINUTES = [1, 10]
+VOCAB_HARD_LEARNING_MINUTES = 5
 VOCAB_MARKDOWN_LEMMA_RE = re.compile(
     r"^\s*(?:[-*]\s*)?(?:\*\*)?\s*(?:dictionary form|lemma|base form|infinitive)"
     r"\s*(?:\*\*)?\s*[:：]\s*(.+?)\s*$",
@@ -781,8 +782,8 @@ def schedule_reviewed_vocab_card(card, rating, now_iso_fn=None, utc_now_fn=None)
             next_due = now + timedelta(minutes=VOCAB_LEARNING_STEP_MINUTES[0])
         elif normalized_rating == "hard":
             next_status = learning_status
-            next_step_index = min(step_index + 1, len(VOCAB_LEARNING_STEP_MINUTES) - 1)
-            next_due = now + timedelta(minutes=VOCAB_LEARNING_STEP_MINUTES[next_step_index])
+            next_step_index = min(step_index, len(VOCAB_LEARNING_STEP_MINUTES) - 1)
+            next_due = now + timedelta(minutes=VOCAB_HARD_LEARNING_MINUTES)
         elif normalized_rating == "good":
             if step_index >= len(VOCAB_LEARNING_STEP_MINUTES) - 1:
                 next_status = "review"

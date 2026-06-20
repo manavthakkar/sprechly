@@ -6,6 +6,7 @@ export const VOCAB_BUCKET_LABELS = {
   review: "Review",
 };
 const VOCAB_REVIEW_LEARNING_STEP_MINUTES = [1, 10];
+const VOCAB_REVIEW_HARD_LEARNING_MINUTES = 5;
 const VOCAB_REVIEW_RATING_TITLES = {
   again: "I don't know",
   hard: "Hard",
@@ -62,8 +63,7 @@ export function vocabReviewDelayLabel(card, rating) {
       return vocabReviewMinuteDelay(VOCAB_REVIEW_LEARNING_STEP_MINUTES[0]);
     }
     if (normalizedRating === "hard") {
-      const nextStepIndex = Math.min(stepIndex + 1, VOCAB_REVIEW_LEARNING_STEP_MINUTES.length - 1);
-      return vocabReviewMinuteDelay(VOCAB_REVIEW_LEARNING_STEP_MINUTES[nextStepIndex]);
+      return vocabReviewMinuteDelay(VOCAB_REVIEW_HARD_LEARNING_MINUTES);
     }
     if (normalizedRating === "good") {
       if (stepIndex >= VOCAB_REVIEW_LEARNING_STEP_MINUTES.length - 1) {
