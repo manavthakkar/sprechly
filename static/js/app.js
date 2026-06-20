@@ -4486,6 +4486,15 @@ async function saveCurrentVocabCard() {
     return;
   }
 
+  if (!speechMeaningReadyForFlashcard()) {
+    state.vocab.saveState = "error";
+    state.vocab.saveMessage = "Save the meaning before creating a flashcard.";
+    state.vocab.meaning.status = state.vocab.saveMessage;
+    state.vocab.meaning.error = true;
+    renderContextPanel();
+    return;
+  }
+
   if (currentSessionIsSpeech() && state.vocab.meaning.saving) {
     return;
   }
@@ -5715,6 +5724,10 @@ function speechMeaningDraftDirty() {
 
 function speechMeaningHasSavableChange() {
   return speechMeaningsController.speechMeaningHasSavableChange();
+}
+
+function speechMeaningReadyForFlashcard() {
+  return speechMeaningsController.speechMeaningReadyForFlashcard();
 }
 
 function currentSpeechMeaningPersistPayload() {

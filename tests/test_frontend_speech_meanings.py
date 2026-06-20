@@ -76,6 +76,73 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
         self.assertIn("Include an article in the Dictionary form line only for nouns", prompt)
         self.assertNotIn("Do not include the article in the Dictionary form line", prompt)
 
+    def test_flashcard_requires_saved_matching_meaning(self):
+        result = self.run_node_script(
+            """
+                const { createSpeechMeaningHelpers, createSpeechMeaningsController } = await import("./static/js/speech/meanings.js");
+                const meaningMarkdown = "**Dictionary form:** das Haus\\n\\n## Meaning\\nHouse.";
+                const line = {
+                  id: 3,
+                  german: "Das Haus ist alt.",
+                  speech_meanings: [],
+                };
+                const state = {
+                  currentItem: {},
+                  savedLibrary: { items: [] },
+                  savedPreview: { item: null },
+                  vocab: {
+                    mode: "vocab",
+                    word: "haus",
+                    surfaceWord: "Haus",
+                    tokenIndex: "1",
+                    context: "Das Haus ist alt.",
+                    savingCard: false,
+                    saveState: "",
+                    meaning: {
+                      asking: false,
+                      saving: false,
+                      viewMode: "edit",
+                      draftMarkdown: meaningMarkdown,
+                      status: "",
+                      error: false,
+                    },
+                  },
+                };
+                const helpers = createSpeechMeaningHelpers();
+                const controller = createSpeechMeaningsController({
+                  state,
+                  helpers,
+                  callbacks: {
+                    currentLine() {
+                      return line;
+                    },
+                  },
+                  windowRef: {},
+                });
+
+                const unsaved = controller.speechMeaningReadyForFlashcard();
+                line.speech_meanings = [
+                  {
+                    key: JSON.stringify([3, "1", "Haus", "Das Haus ist alt."]),
+                    token_index: "1",
+                    word: "haus",
+                    surface_word: "Haus",
+                    context: "Das Haus ist alt.",
+                    meaning_markdown: meaningMarkdown,
+                  },
+                ];
+                const saved = controller.speechMeaningReadyForFlashcard();
+                state.vocab.meaning.draftMarkdown = `${meaningMarkdown}\\n\\nExtra note.`;
+                const dirty = controller.speechMeaningReadyForFlashcard();
+
+                console.log(JSON.stringify({ unsaved, saved, dirty }));
+            """
+        )
+
+        self.assertFalse(result["unsaved"])
+        self.assertTrue(result["saved"])
+        self.assertFalse(result["dirty"])
+
     def test_distributes_legacy_saved_meanings_to_matching_audio_lines(self):
         result = self.run_node_script(
             """
