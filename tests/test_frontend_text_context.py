@@ -1,0 +1,196 @@
+import json
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class FrontendTextContextTests(unittest.TestCase):
+    def run_node_script(self, script):
+        if shutil.which("node") is None:
+            self.skipTest("Node is required to exercise frontend text context helpers")
+
+        with TemporaryDirectory() as temp_dir:
+            temp_root = Path(temp_dir)
+            shutil.copytree(ROOT / "static" / "js", temp_root / "static" / "js")
+            (temp_root / "package.json").write_text('{"type":"module"}', encoding="utf-8")
+
+            completed = subprocess.run(
+                ["node", "--input-type=module", "-e", script],
+                cwd=temp_root,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        return json.loads(completed.stdout)
+
+    def test_sentence_context_keeps_compact_zb_abbreviation_inside_sentence(self):
+        result = self.run_node_script(
+            """
+                const {
+                  sentenceContextRangeForSegment,
+                  tokenizePracticeGerman,
+                } = await import("./static/js/practice/text-context.js");
+
+                const text = "Ich z.B verbinde mit Französisch Kindheitserinnerung und Familie und natürlich löst dann Französisch bei mir ein anderes Gefühl aus, als Englisch.";
+                const segment = tokenizePracticeGerman(text).segments
+                  .find((item) => item.kind === "word" && item.text === "löst");
+                const range = sentenceContextRangeForSegment(text, segment);
+
+                console.log(JSON.stringify({
+                  context: range.context,
+                }));
+            """
+        )
+
+        self.assertEqual(
+            result["context"],
+            "Ich z.B verbinde mit Französisch Kindheitserinnerung und Familie und natürlich löst dann Französisch bei mir ein anderes Gefühl aus, als Englisch.",
+        )
+
+    def test_sentence_context_keeps_three_dot_ellipsis_inside_sentence(self):
+        result = self.run_node_script(
+            """
+                const {
+                  sentenceContextRangeForSegment,
+                  tokenizePracticeGerman,
+                } = await import("./static/js/practice/text-context.js");
+
+                const text = "Durch Migrationsgeschichten, Umzüge in andere Länder, Bildung, ... ist es ganz normal geworden viele Sprachen oder mehrere Sprachen zu sprechen.";
+                const segment = tokenizePracticeGerman(text).segments
+                  .find((item) => item.kind === "word" && item.text === "Migrationsgeschichten");
+                const range = sentenceContextRangeForSegment(text, segment);
+
+                console.log(JSON.stringify({
+                  context: range.context,
+                }));
+            """
+        )
+
+        self.assertEqual(
+            result["context"],
+            "Durch Migrationsgeschichten, Umzüge in andere Länder, Bildung, ... ist es ganz normal geworden viele Sprachen oder mehrere Sprachen zu sprechen.",
+        )
+
+    def test_sentence_context_keeps_unicode_ellipsis_before_lowercase_continuation(self):
+        result = self.run_node_script(
+            """
+                const {
+                  sentenceContextRangeForSegment,
+                  tokenizePracticeGerman,
+                } = await import("./static/js/practice/text-context.js");
+
+                const text = "Durch Bildung … ist es normal.";
+                const segment = tokenizePracticeGerman(text).segments
+                  .find((item) => item.kind === "word" && item.text === "Bildung");
+                const range = sentenceContextRangeForSegment(text, segment);
+
+                console.log(JSON.stringify({
+                  context: range.context,
+                }));
+            """
+        )
+
+        self.assertEqual(result["context"], "Durch Bildung … ist es normal.")
+
+    def test_sentence_context_does_not_consume_quote_from_next_line(self):
+        result = self.run_node_script(
+            """
+                const {
+                  sentenceContextRangeForSegment,
+                  tokenizePracticeGerman,
+                } = await import("./static/js/practice/text-context.js");
+
+                const text = "Hallo\\n'Welt'";
+                const segment = tokenizePracticeGerman(text).segments
+                  .find((item) => item.kind === "word" && item.text === "Hallo");
+                const range = sentenceContextRangeForSegment(text, segment);
+
+                console.log(JSON.stringify({
+                  context: range.context,
+                }));
+            """
+        )
+
+        self.assertEqual(result["context"], "Hallo")
+
+    def test_sentence_context_keeps_closing_quote_after_punctuation_boundary(self):
+        result = self.run_node_script(
+            """
+                const {
+                  sentenceContextRangeForSegment,
+                  tokenizePracticeGerman,
+                } = await import("./static/js/practice/text-context.js");
+
+                const text = "'Hallo.' Welt";
+                const segment = tokenizePracticeGerman(text).segments
+                  .find((item) => item.kind === "word" && item.text === "Hallo");
+                const range = sentenceContextRangeForSegment(text, segment);
+
+                console.log(JSON.stringify({
+                  context: range.context,
+                }));
+            """
+        )
+
+        self.assertEqual(result["context"], "'Hallo.'")
+
+    def test_youtube_sentence_context_keeps_zb_abbreviation_inside_sentence(self):
+        result = self.run_node_script(
+            """
+                const {
+                  tokenizePracticeGerman,
+                  youtubeTranscriptContextRangeForSegment,
+                } = await import("./static/js/practice/text-context.js");
+
+                const sentence = "Ich z.B. verbinde mit Französisch Kindheitserinnerung und Familie und natürlich löst dann Französisch bei mir ein anderes Gefühl aus, als Englisch.";
+                const text = `Vorher endet hier. ${sentence} Danach geht es weiter.`;
+                const segment = tokenizePracticeGerman(text).segments
+                  .find((item) => item.kind === "word" && item.text === "löst");
+                const range = youtubeTranscriptContextRangeForSegment(text, segment);
+
+                console.log(JSON.stringify({
+                  context: range.context,
+                  hidden: range.hidden_context,
+                }));
+            """
+        )
+
+        self.assertEqual(
+            result,
+            {
+                "context": "Ich z.B. verbinde mit Französisch Kindheitserinnerung und Familie und natürlich löst dann Französisch bei mir ein anderes Gefühl aus, als Englisch.",
+                "hidden": False,
+            },
+        )
+
+    def test_sentence_context_still_splits_after_sentence_final_abbreviation(self):
+        result = self.run_node_script(
+            """
+                const {
+                  sentenceContextRangeForSegment,
+                  tokenizePracticeGerman,
+                } = await import("./static/js/practice/text-context.js");
+
+                const text = "Wir kaufen Brot usw. Danach gehen wir.";
+                const segment = tokenizePracticeGerman(text).segments
+                  .find((item) => item.kind === "word" && item.text === "Danach");
+                const range = sentenceContextRangeForSegment(text, segment);
+
+                console.log(JSON.stringify({
+                  context: range.context,
+                }));
+            """
+        )
+
+        self.assertEqual(result["context"], "Danach gehen wir.")
+
+
+if __name__ == "__main__":
+    unittest.main()

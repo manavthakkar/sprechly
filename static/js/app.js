@@ -27,6 +27,11 @@ import {
 } from "./practice/notes.js";
 import { createPracticePlaybackController } from "./practice/playback.js";
 import {
+  sentenceContextRangeForSegment as defaultSentenceContextRangeForSegment,
+  tokenizePracticeGerman,
+  youtubeTranscriptContextRangeForSegment,
+} from "./practice/text-context.js";
+import {
   DEFAULT_THEME,
   DAILY_GOAL_PROGRESS_STORAGE_KEY,
   GRAMMAR_HINTS_MAIN_STORAGE_KEY,
@@ -403,9 +408,6 @@ const STREAK_GOAL_MINUTES_MIN = 5;
 const STREAK_GOAL_MINUTES_MAX = 120;
 const STREAK_GOAL_MINUTES_STEP = 5;
 const DEFAULT_STREAK_GOAL_MINUTES = 10;
-const PRACTICE_TEXT_SEGMENT_RE = /\s+|\d+(?:[.,:/-]\d+)*|[\p{L}]+(?:[-’'][\p{L}]+)*|[^\s]/gu;
-const SENTENCE_END_RE = /[.!?。！？…]/u;
-const SENTENCE_CLOSER_RE = /["'”’»)\]]/u;
 const SPEECH_CONVERSATION_TURN_BACKGROUNDS = [
   "color-mix(in srgb, var(--accent) 12%, transparent)",
   "color-mix(in srgb, var(--grammar-neuter) 13%, transparent)",
@@ -3360,170 +3362,13 @@ function speechPracticeItemFromSavedItem(item) {
   };
 }
 
-function tokenizePracticeGerman(text) {
-  const value = String(text || "");
-  const segments = [];
-  const tokens = [];
-  let wordIndex = 0;
-
-  for (const match of value.matchAll(PRACTICE_TEXT_SEGMENT_RE)) {
-    const part = match[0];
-    if (!part) {
-      continue;
-    }
-    const start = Number.isInteger(match.index) ? match.index : 0;
-    const end = start + part.length;
-
-    if (/^\s+$/u.test(part)) {
-      segments.push({
-        text: part,
-        kind: "whitespace",
-        tokenIndex: -1,
-        wordIndex: null,
-        start,
-        end,
-      });
-      continue;
-    }
-
-    const isWord = /[\p{L}\d]/u.test(part);
-    const tokenIndex = tokens.length;
-    tokens.push(part);
-    segments.push({
-      text: part,
-      kind: isWord ? "word" : "punctuation",
-      tokenIndex,
-      wordIndex: isWord ? wordIndex : null,
-      start,
-      end,
-    });
-    if (isWord) {
-      wordIndex += 1;
-    }
-  }
-
-  return { segments, tokens };
-}
-
 function sentenceContextRangeForSegment(text, segment) {
   const value = String(text || "");
   if (currentSessionIsSpeech() && practiceItemIsYouTubeSource(currentPracticeSourceItem())) {
     return youtubeTranscriptContextRangeForSegment(value, segment);
   }
 
-  if (!value || !segment || !Number.isInteger(segment.start) || !Number.isInteger(segment.end)) {
-    return {
-      start: 0,
-      end: value.length,
-      context: value.trim(),
-    };
-  }
-
-  let start = 0;
-  for (let index = Math.max(0, segment.start - 1); index >= 0; index -= 1) {
-    const char = value[index];
-    if (char === "\n" || SENTENCE_END_RE.test(char)) {
-      start = index + 1;
-      break;
-    }
-  }
-
-  let end = value.length;
-  for (let index = Math.min(value.length, segment.end); index < value.length; index += 1) {
-    const char = value[index];
-    if (char === "\n") {
-      end = index;
-      break;
-    }
-    if (SENTENCE_END_RE.test(char)) {
-      end = index + 1;
-      while (end < value.length && SENTENCE_CLOSER_RE.test(value[end])) {
-        end += 1;
-      }
-      break;
-    }
-  }
-
-  return {
-    start,
-    end,
-    context: value.slice(start, end).trim() || value.trim(),
-  };
-}
-
-function sentenceEndIndexBetween(text, start, end) {
-  const sliceStart = Math.max(0, start);
-  const sliceEnd = Math.max(sliceStart, end);
-  const slice = text.slice(sliceStart, sliceEnd);
-  const match = slice.match(/[.!?]/u);
-  return match ? sliceStart + (match.index || 0) : -1;
-}
-
-function youtubeTranscriptContextRangeForSegment(text, segment, wordWindow = 30) {
-  const value = String(text || "");
-  if (!value || !segment || !Number.isInteger(segment.wordIndex)) {
-    return {
-      start: 0,
-      end: value.length,
-      context: value.trim(),
-      hidden_context: true,
-    };
-  }
-
-  const wordSegments = tokenizePracticeGerman(value).segments
-    .filter((item) => item.kind === "word" && Number.isInteger(item.wordIndex));
-  const selectedIndex = wordSegments.findIndex((item) => item.wordIndex === segment.wordIndex);
-  if (selectedIndex < 0) {
-    return {
-      start: 0,
-      end: value.length,
-      context: value.trim(),
-      hidden_context: true,
-    };
-  }
-
-  let startWordIndex = selectedIndex;
-  let start = wordSegments[selectedIndex].start;
-  let leftBoundaryFound = false;
-  const leftLimit = Math.max(0, selectedIndex - wordWindow);
-  for (let index = selectedIndex - 1; index >= leftLimit; index -= 1) {
-    const boundaryIndex = sentenceEndIndexBetween(value, wordSegments[index].end, wordSegments[index + 1].start);
-    if (boundaryIndex >= 0) {
-      start = boundaryIndex + 1;
-      leftBoundaryFound = true;
-      break;
-    }
-    startWordIndex = index;
-    start = wordSegments[index].start;
-  }
-
-  let endWordIndex = selectedIndex;
-  let end = wordSegments[selectedIndex].end;
-  let rightBoundaryFound = false;
-  const rightLimit = Math.min(wordSegments.length - 1, selectedIndex + wordWindow);
-  for (let index = selectedIndex; index <= rightLimit; index += 1) {
-    endWordIndex = index;
-    end = wordSegments[index].end;
-    if (index >= wordSegments.length - 1) {
-      break;
-    }
-    const boundaryIndex = sentenceEndIndexBetween(value, wordSegments[index].end, wordSegments[index + 1].start);
-    if (boundaryIndex >= 0) {
-      end = boundaryIndex + 1;
-      rightBoundaryFound = true;
-      break;
-    }
-  }
-
-  const context = value.slice(start, end).trim();
-  return {
-    start,
-    end,
-    context,
-    start_word_index: wordSegments[startWordIndex].wordIndex,
-    end_word_index: wordSegments[endWordIndex].wordIndex + 1,
-    hidden_context: !(leftBoundaryFound || rightBoundaryFound),
-  };
+  return defaultSentenceContextRangeForSegment(value, segment);
 }
 
 function sentenceContextForSegment(text, segment) {
