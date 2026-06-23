@@ -3,6 +3,9 @@ const EMPTY_CREATE_PREVIEW_CONVERSATION_SUMMARY = "Paste dialogue with speaker-p
 const CREATE_PREVIEW_QUEUED_MESSAGE = "Updating preview...";
 const CREATE_PREVIEW_DEBOUNCE_MS = 280;
 const CREATE_AUDIO_PROGRESS_POLL_MS = 500;
+const CREATE_PROVIDER_OPENAI = "openai";
+const CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE = "thorsten_libretranslate";
+const FALLBACK_THORSTEN_VOICE_OPTIONS = ["thorsten-low", "thorsten-medium", "thorsten-high"];
 const MIN_CONVERSATION_SPEAKER_ROWS = 2;
 const CONVERSATION_SPEAKER_ROW_SELECTOR = ".saved-create-speaker-row";
 const CONVERSATION_SPEAKER_NAME_SELECTOR = ".conversation-speaker-name-input";
@@ -99,7 +102,11 @@ export function createLibraryCreateController({
 } = {}) {
   const {
     titleInput,
+    createProviderLabel,
+    createProviderDescription,
+    createVoiceField,
     voiceSelect,
+    createConversationPanel,
     conversationToggle,
     conversationDetails,
     secondaryVoiceField,
@@ -113,6 +120,7 @@ export function createLibraryCreateController({
     tagsInput,
     addTagButton,
     sourceInput,
+    createPromptField,
     promptInput,
     textInput,
     createPreviewPanel,
@@ -152,16 +160,121 @@ export function createLibraryCreateController({
   let eventsBound = false;
   let createPreviewDebounceTimer = null;
   let createAudioProgressTimer = 0;
+  let openAiVoiceOptionsSnapshot = null;
 
   const previewLinesButtonLabel = previewLinesButton?.textContent.trim() || "Preview lines";
   const generateButtonLabel = saveTextButton?.textContent.trim() || "Generate";
+
+  function normalizeCreateProvider(provider) {
+    return String(provider || "").trim() === CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE
+      ? CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE
+      : CREATE_PROVIDER_OPENAI;
+  }
+
+  function createUsesLocalProvider() {
+    return normalizeCreateProvider(state.createProvider) === CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE;
+  }
+
+  function voiceOptionLabel(voice) {
+    const value = String(voice || "").trim();
+    if (!value) {
+      return "";
+    }
+    return value
+      .split("-")
+      .map((part) => part ? `${part.charAt(0).toUpperCase()}${part.slice(1)}` : "")
+      .filter(Boolean)
+      .join(" ");
+  }
+
+  function voiceOptionsFromSelect(select) {
+    if (!(select instanceof HTMLSelectElement)) {
+      return [];
+    }
+    return Array.from(select.options)
+      .map((option) => String(option.value || "").trim())
+      .filter(Boolean);
+  }
+
+  function openAiVoiceOptions() {
+    if (Array.isArray(openAiVoiceOptionsSnapshot) && openAiVoiceOptionsSnapshot.length) {
+      return openAiVoiceOptionsSnapshot;
+    }
+    const serverOptions = Array.isArray(state.serverStatus?.voice_options)
+      ? state.serverStatus.voice_options.map((voice) => String(voice || "").trim()).filter(Boolean)
+      : [];
+    const selectOptions = voiceOptionsFromSelect(voiceSelect)
+      .filter((voice) => !voice.startsWith("thorsten-") && voice !== "thorsten");
+    openAiVoiceOptionsSnapshot = serverOptions.length ? serverOptions : selectOptions;
+    return openAiVoiceOptionsSnapshot;
+  }
+
+  function thorstenVoiceOptions() {
+    const serverOptions = Array.isArray(state.serverStatus?.thorsten_voice_options)
+      ? state.serverStatus.thorsten_voice_options.map((voice) => String(voice || "").trim()).filter(Boolean)
+      : [];
+    return serverOptions.length ? serverOptions : FALLBACK_THORSTEN_VOICE_OPTIONS;
+  }
+
+  function replaceVoiceOptions(voices, selectedVoice = "") {
+    if (!(voiceSelect instanceof HTMLSelectElement)) {
+      return;
+    }
+    const voiceOptions = Array.isArray(voices)
+      ? voices.map((voice) => String(voice || "").trim()).filter(Boolean)
+      : [];
+    const currentSelection = String(voiceSelect.value || "").trim();
+    const preferredSelection = String(selectedVoice || "").trim();
+    const resolvedSelection = voiceOptions.includes(currentSelection)
+      ? currentSelection
+      : (voiceOptions.includes(preferredSelection) ? preferredSelection : (voiceOptions[0] || ""));
+    if (typeof voiceSelect.replaceChildren === "function" && root?.createElement) {
+      const optionNodes = voiceOptions.map((voice) => {
+        const option = root.createElement("option");
+        option.value = voice;
+        option.textContent = voiceOptionLabel(voice);
+        option.selected = voice === resolvedSelection;
+        return option;
+      });
+      voiceSelect.replaceChildren(...optionNodes);
+    } else if ("innerHTML" in voiceSelect && root?.createElement) {
+      voiceSelect.innerHTML = "";
+      for (const voice of voiceOptions) {
+        const option = root.createElement("option");
+        option.value = voice;
+        option.textContent = voiceOptionLabel(voice);
+        option.selected = voice === resolvedSelection;
+        voiceSelect.append?.(option);
+      }
+    }
+    if (resolvedSelection) {
+      voiceSelect.value = resolvedSelection;
+    }
+  }
+
+  function syncCreateProviderVoiceOptions() {
+    if (!(voiceSelect instanceof HTMLSelectElement)) {
+      return;
+    }
+    if (!openAiVoiceOptionsSnapshot && !createUsesLocalProvider()) {
+      openAiVoiceOptionsSnapshot = openAiVoiceOptions();
+    }
+    if (createUsesLocalProvider()) {
+      replaceVoiceOptions(
+        thorstenVoiceOptions(),
+        state.defaultThorstenVoice || state.serverStatus?.default_thorsten_voice || "thorsten-medium",
+      );
+      return;
+    }
+    replaceVoiceOptions(openAiVoiceOptions(), state.defaultVoice || state.serverStatus?.default_voice || "");
+  }
 
   function createPreviewHasLines() {
     return Array.isArray(state.createPreview.lines) && state.createPreview.lines.length > 0;
   }
 
   function conversationModeEnabled() {
-    return conversationToggle instanceof HTMLInputElement && conversationToggle.checked;
+    return !createUsesLocalProvider() && conversationToggle instanceof HTMLInputElement && conversationToggle.checked;
   }
 
   function createPreviewEmptySummaryText() {
@@ -232,7 +345,9 @@ export function createLibraryCreateController({
     if (phase === "saving") {
       return label === "Preparing" ? "Saving generated audio..." : `Saving generated audio... ${label}`;
     }
-    return "Saving text, translating it, and generating audio...";
+    return createUsesLocalProvider()
+      ? "Saving text, translating with LibreTranslate, and generating Thorsten audio..."
+      : "Saving text, translating it, and generating audio...";
   }
 
   function renderCreateAudioProgress() {
@@ -876,7 +991,45 @@ export function createLibraryCreateController({
     );
   }
 
+  function syncCreateProviderUi() {
+    const localProvider = createUsesLocalProvider();
+    if (createProviderLabel instanceof HTMLElement) {
+      createProviderLabel.textContent = localProvider ? "Thorsten + LibreTranslate" : "New Text";
+    }
+    if (createProviderDescription instanceof HTMLElement) {
+      createProviderDescription.textContent = localProvider
+        ? "Create practice audio with Thorsten voice and LibreTranslate."
+        : "Create a practice text and add it to your library.";
+    }
+    if (createVoiceField instanceof HTMLElement) {
+      createVoiceField.hidden = false;
+    }
+    if (voiceSelect instanceof HTMLSelectElement) {
+      voiceSelect.disabled = false;
+    }
+    if (createPromptField instanceof HTMLElement) {
+      createPromptField.hidden = localProvider;
+    }
+    if (createConversationPanel instanceof HTMLElement) {
+      createConversationPanel.hidden = localProvider;
+    }
+    if (localProvider && conversationToggle instanceof HTMLInputElement) {
+      conversationToggle.checked = false;
+    }
+    syncCreateProviderVoiceOptions();
+  }
+
+  function setCreateProvider(provider) {
+    state.createProvider = normalizeCreateProvider(provider);
+    syncCreateProviderUi();
+    syncConversationCreateState();
+    renderCreatePreview();
+    syncCreateButtonState();
+  }
+
   function syncCreateButtonState() {
+    syncCreateProviderUi();
+    const requiresOpenAi = !createUsesLocalProvider();
     if (previewLinesButton instanceof HTMLButtonElement) {
       previewLinesButton.disabled = state.creatingText
         || state.createPreview.loading
@@ -885,7 +1038,7 @@ export function createLibraryCreateController({
     }
     if (saveTextButton instanceof HTMLButtonElement) {
       saveTextButton.disabled = state.creatingText
-        || !state.serverStatus?.api_key_present
+        || (requiresOpenAi && !state.serverStatus?.api_key_present)
         || !createFormIsComplete();
     }
     renderSuggestedTagPicker(
@@ -900,9 +1053,13 @@ export function createLibraryCreateController({
 
   function syncConversationCreateState() {
     const enabled = conversationModeEnabled();
+    const localProvider = createUsesLocalProvider();
 
     if (conversationDetails instanceof HTMLElement) {
       conversationDetails.hidden = !enabled;
+    }
+    if (createConversationPanel instanceof HTMLElement) {
+      createConversationPanel.hidden = localProvider;
     }
     if (secondaryVoiceField instanceof HTMLElement) {
       secondaryVoiceField.hidden = !enabled;
@@ -912,6 +1069,12 @@ export function createLibraryCreateController({
     }
     if (addConversationSpeakerButton instanceof HTMLButtonElement) {
       addConversationSpeakerButton.disabled = !enabled;
+    }
+    if (conversationToggle instanceof HTMLInputElement) {
+      conversationToggle.disabled = localProvider;
+      if (localProvider) {
+        conversationToggle.checked = false;
+      }
     }
     syncConversationSpeakerRows();
     if (!conversationSpeakerRows().length && secondaryVoiceSelect instanceof HTMLSelectElement) {
@@ -927,7 +1090,8 @@ export function createLibraryCreateController({
     }
   }
 
-  function resetCreateTextComposer() {
+  function resetCreateTextComposer({ provider = CREATE_PROVIDER_OPENAI } = {}) {
+    state.createProvider = normalizeCreateProvider(provider);
     state.createReplaceSlug = "";
     resetCreateAudioProgress({ invalidate: true });
     if (titleInput instanceof HTMLInputElement) {
@@ -971,6 +1135,7 @@ export function createLibraryCreateController({
     resetConversationSpeakerRows();
 
     syncConversationCreateState();
+    syncCreateProviderUi();
     setSourceStatus("");
     syncCreateButtonState();
   }
@@ -990,6 +1155,7 @@ export function createLibraryCreateController({
   }
 
   function prefillCreateFromSavedSpeechItem(item) {
+    state.createProvider = CREATE_PROVIDER_OPENAI;
     const slug = String(item?.slug || "").trim();
     state.createReplaceSlug = slug;
     if (titleInput instanceof HTMLInputElement) {
@@ -1014,6 +1180,7 @@ export function createLibraryCreateController({
     }
     setCreateTags(Array.isArray(item?.tags) ? item.tags : []);
     resetCreatePreview({ render: true, syncButtons: false });
+    syncCreateProviderUi();
     syncConversationCreateState();
     setSourceStatus("Review settings, preview lines, then generate audio for this saved text.");
     syncCreateButtonState();
@@ -1155,7 +1322,8 @@ export function createLibraryCreateController({
   async function createFromText() {
     const title = String(titleInput?.value || "").trim();
     const text = String(textInput?.value || "").trim();
-    const conversationEnabled = conversationModeEnabled();
+    const localProvider = createUsesLocalProvider();
+    const conversationEnabled = !localProvider && conversationModeEnabled();
     const shouldUsePreviewLines = shouldReuseCreatePreviewLines();
     if (!title) {
       setSourceStatus("Add a title first.");
@@ -1165,7 +1333,7 @@ export function createLibraryCreateController({
       setSourceStatus("Paste German text first.");
       return;
     }
-    if (!state.serverStatus?.api_key_present) {
+    if (!localProvider && !state.serverStatus?.api_key_present) {
       setSourceStatus("OPENAI_API_KEY is required to create new practice.");
       return;
     }
@@ -1173,7 +1341,9 @@ export function createLibraryCreateController({
     state.creatingText = true;
     syncCreateButtonState();
     setGenerateButtonLoading(true);
-    setSourceStatus("Saving text, translating it, and generating audio...");
+    setSourceStatus(localProvider
+      ? "Saving text, translating with LibreTranslate, and generating Thorsten audio..."
+      : "Saving text, translating it, and generating audio...");
     const progressTotal = shouldUsePreviewLines
       ? Math.max(0, Number(state.createPreview.lineCount) || state.createPreview.lines.length)
       : 0;
@@ -1185,10 +1355,13 @@ export function createLibraryCreateController({
       const payload = {
         title,
         text,
+        provider: localProvider ? CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE : CREATE_PROVIDER_OPENAI,
         voice: voiceSelect?.value || "",
-        prompt: String(promptInput?.value || "").trim(),
         progress_id: progressOperation.operationId,
       };
+      if (!localProvider) {
+        payload.prompt = String(promptInput?.value || "").trim();
+      }
       if (state.createReplaceSlug) {
         payload.replace_slug = state.createReplaceSlug;
       }
@@ -1369,6 +1542,7 @@ export function createLibraryCreateController({
     renderCreatePreview,
     resetCreatePreview,
     resetCreateTextComposer,
+    setCreateProvider,
     syncConversationCreateState,
     syncCreateButtonState,
     undoCreatePreviewMerge,

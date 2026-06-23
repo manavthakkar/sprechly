@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+import argparse
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+from urllib.error import URLError
+from urllib.request import urlopen, urlretrieve
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PROVIDER_DIR = ROOT / ".data" / "local-providers"
+PIPER_MODEL_URLS = {
+    "low": {
+        "model": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/low/de_DE-thorsten-low.onnx",
+        "config": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/low/de_DE-thorsten-low.onnx.json",
+    },
+    "medium": {
+        "model": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx",
+        "config": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx.json",
+    },
+    "high": {
+        "model": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/high/de_DE-thorsten-high.onnx",
+        "config": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/high/de_DE-thorsten-high.onnx.json",
+    },
+}
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Run Sprechly with local LibreTranslate and Thorsten Piper TTS.",
+    )
+    parser.add_argument("--host", default="127.0.0.1", help="Sprechly host. Default: 127.0.0.1")
+    parser.add_argument("--port", type=int, default=8025, help="Sprechly port. Default: 8025")
+    parser.add_argument(
+        "--libretranslate-port",
+        type=int,
+        default=5035,
+        help="LibreTranslate port. Default: 5035",
+    )
+    parser.add_argument(
+        "--quality",
+        choices=sorted(PIPER_MODEL_URLS),
+        default="medium",
+        help="Thorsten Piper voice quality to install and expose. Default: medium",
+    )
+    parser.add_argument(
+        "--provider-dir",
+        type=Path,
+        default=PROVIDER_DIR,
+        help="Directory for downloaded provider files. Default: .data/local-providers",
+    )
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=None,
+        help="Optional Sprechly data directory. Defaults to normal Sprechly behavior.",
+    )
+    return parser.parse_args()
+
+
+def require_uv():
+    uv = shutil.which("uv")
+    if not uv:
+        raise RuntimeError("uv is required. Install uv or put it on PATH before running this helper.")
+    return uv
+
+
+def download_if_missing(url, path):
+    if path.is_file() and path.stat().st_size > 0:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    print(f"Downloading {path.name}...")
+    urlretrieve(url, path)
+
+
+def ensure_piper_wrapper(provider_dir, uv):
+    bin_dir = provider_dir / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    wrapper = bin_dir / "piper"
+    cache_dir = provider_dir / "uv-cache"
+    tool_dir = provider_dir / "uv-tools"
+    wrapper.write_text(
+        "#!/bin/sh\n"
+        f"export UV_CACHE_DIR={cache_dir}\n"
+        f"export UV_TOOL_DIR={tool_dir}\n"
+        f"exec {uv} tool run --from piper-tts piper \"$@\"\n",
+        encoding="utf-8",
+    )
+    wrapper.chmod(0o755)
+    subprocess.run(
+        [
+            uv,
+            "tool",
+            "run",
+            "--from",
+            "piper-tts",
+            "piper",
+            "--help",
+        ],
+        env={**os.environ, "UV_CACHE_DIR": str(cache_dir), "UV_TOOL_DIR": str(tool_dir)},
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+    return wrapper
+
+
+def wait_for_libretranslate(port, timeout_seconds=180):
+    deadline = time.monotonic() + timeout_seconds
+    url = f"http://127.0.0.1:{port}/languages"
+    while time.monotonic() < deadline:
+        try:
+            with urlopen(url, timeout=2) as response:
+                if response.status == 200:
+                    return
+        except URLError:
+            time.sleep(1)
+    raise RuntimeError(f"LibreTranslate did not become ready at {url}.")
+
+
+def terminate_process(process, timeout_seconds=10):
+    if process.poll() is None:
+        process.terminate()
+    try:
+        process.wait(timeout=timeout_seconds)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        try:
+            process.wait(timeout=timeout_seconds)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def start_libretranslate(provider_dir, uv, port):
+    cache_dir = provider_dir / "uv-cache"
+    tool_dir = provider_dir / "uv-tools"
+    env = {
+        **os.environ,
+        "UV_CACHE_DIR": str(cache_dir),
+        "UV_TOOL_DIR": str(tool_dir),
+    }
+    process = subprocess.Popen(
+        [
+            uv,
+            "tool",
+            "run",
+            "--from",
+            "libretranslate",
+            "libretranslate",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--load-only",
+            "de,en",
+            "--update-models",
+            "--disable-web-ui",
+        ],
+        cwd=str(ROOT),
+        env=env,
+    )
+    try:
+        wait_for_libretranslate(port)
+    except Exception:
+        terminate_process(process)
+        raise
+    return process
+
+
+def run_server(args, piper_bin, model_path, libretranslate_process):
+    voice = f"thorsten-{args.quality}"
+    env = {
+        **os.environ,
+        "SPRECHLY_LIBRETRANSLATE_URL": f"http://127.0.0.1:{args.libretranslate_port}",
+        "SPRECHLY_THORSTEN_PIPER_BIN": str(piper_bin),
+        "SPRECHLY_THORSTEN_PIPER_MODEL": str(model_path),
+        f"SPRECHLY_THORSTEN_PIPER_MODEL_{args.quality.upper()}": str(model_path),
+        "SPRECHLY_THORSTEN_VOICE": voice,
+        "SPRECHLY_THORSTEN_VOICE_OPTIONS": voice,
+    }
+    if args.data_dir is not None:
+        env["SPRECHLY_DATA_DIR"] = str(args.data_dir.expanduser())
+
+    server = subprocess.Popen(
+        [
+            sys.executable,
+            "server.py",
+            "--host",
+            args.host,
+            "--port",
+            str(args.port),
+        ],
+        cwd=str(ROOT),
+        env=env,
+    )
+
+    def stop_children(_signum=None, _frame=None):
+        for process in (server, libretranslate_process):
+            if process.poll() is None:
+                process.terminate()
+
+    signal.signal(signal.SIGINT, stop_children)
+    signal.signal(signal.SIGTERM, stop_children)
+    print(f"Sprechly: http://{args.host}:{args.port}")
+    print(f"LibreTranslate: http://127.0.0.1:{args.libretranslate_port}")
+    try:
+        return server.wait()
+    finally:
+        stop_children()
+        for process in (server, libretranslate_process):
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+
+
+def main():
+    args = parse_args()
+    uv = require_uv()
+    provider_dir = args.provider_dir.expanduser().resolve()
+    model_paths = PIPER_MODEL_URLS[args.quality]
+    model_path = provider_dir / "thorsten" / f"de_DE-thorsten-{args.quality}.onnx"
+    config_path = provider_dir / "thorsten" / f"de_DE-thorsten-{args.quality}.onnx.json"
+
+    download_if_missing(model_paths["model"], model_path)
+    download_if_missing(model_paths["config"], config_path)
+    piper_bin = ensure_piper_wrapper(provider_dir, uv)
+    libretranslate_process = start_libretranslate(provider_dir, uv, args.libretranslate_port)
+    raise SystemExit(run_server(args, piper_bin, model_path, libretranslate_process))
+
+
+if __name__ == "__main__":
+    main()

@@ -109,7 +109,11 @@ const {
   practicePanel,
   practiceLayout,
   practiceReadingColumn,
+  createProviderLabel,
+  createProviderDescription,
+  createVoiceField,
   voiceSelect,
+  createConversationPanel,
   conversationToggle,
   conversationDetails,
   secondaryVoiceField,
@@ -123,6 +127,7 @@ const {
   tagsInput,
   addTagButton,
   sourceInput,
+  createPromptField,
   promptInput,
   textInput,
   createPreviewPanel,
@@ -203,6 +208,7 @@ const {
   deleteSavedButton,
   createChoiceDialog,
   chooseAudioTextButton,
+  chooseThorstenLibreButton,
   chooseSpeechTextButton,
   chooseYoutubeButton,
   cancelCreateChoiceButton,
@@ -1590,7 +1596,11 @@ const libraryCreateController = createLibraryCreateController({
   state,
   refs: {
     titleInput,
+    createProviderLabel,
+    createProviderDescription,
+    createVoiceField,
     voiceSelect,
+    createConversationPanel,
     conversationToggle,
     conversationDetails,
     secondaryVoiceField,
@@ -1604,6 +1614,7 @@ const libraryCreateController = createLibraryCreateController({
     tagsInput,
     addTagButton,
     sourceInput,
+    createPromptField,
     promptInput,
     textInput,
     createPreviewPanel,
@@ -2439,10 +2450,12 @@ function openCreateChoiceDialog() {
   focusCreateChoiceDialogPrimaryAction();
 }
 
-function chooseCreateType(setupView) {
+function chooseCreateType(setupView, options = {}) {
   closeCreateChoiceDialog({ restoreFocus: false });
   if (setupView === "create") {
-    libraryCreateController.resetCreateTextComposer();
+    libraryCreateController.resetCreateTextComposer({
+      provider: options.provider || "openai",
+    });
   } else if (setupView === "youtube") {
     libraryYoutubeCreateController.resetYouTubeImportComposer();
   }
@@ -7423,11 +7436,19 @@ async function loadServerStatus() {
       populateVoiceOptions(secondaryVoiceSelect, payload.voice_options, nextSecondaryVoice);
     }
     state.defaultVoice = voiceSelect.value || state.defaultVoice;
+    if (Array.isArray(payload.thorsten_voice_options) && payload.thorsten_voice_options.length) {
+      state.defaultThorstenVoice = payload.thorsten_voice_options.includes(payload.default_thorsten_voice)
+        ? payload.default_thorsten_voice
+        : payload.thorsten_voice_options[0];
+    }
     state.defaultSecondaryVoice = firstAlternativeVoice(
       state.defaultVoice,
       secondaryVoiceSelect?.value || state.defaultSecondaryVoice,
       secondaryVoiceSelect,
     );
+    if (state.createProvider === "thorsten_libretranslate") {
+      libraryCreateController.setCreateProvider(state.createProvider);
+    }
     syncConversationCreateState();
     if (payload.warning) {
       setSourceStatus(payload.warning);
@@ -7553,6 +7574,12 @@ if (showSpeechModeButton instanceof HTMLButtonElement) {
 if (chooseAudioTextButton instanceof HTMLButtonElement) {
   chooseAudioTextButton.addEventListener("click", () => {
     chooseCreateType("create");
+  });
+}
+
+if (chooseThorstenLibreButton instanceof HTMLButtonElement) {
+  chooseThorstenLibreButton.addEventListener("click", () => {
+    chooseCreateType("create", { provider: "thorsten_libretranslate" });
   });
 }
 

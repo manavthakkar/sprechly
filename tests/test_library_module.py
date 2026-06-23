@@ -841,6 +841,25 @@ class LibraryModuleTests(unittest.TestCase):
         self.assertEqual(normalized[0]["voice"], "server:echo")
         self.assertEqual(normalized[0]["speech_meanings"], [{"key": "server-meaning"}])
 
+    def test_server_preserves_saved_thorsten_voices_outside_active_options(self):
+        with mock.patch.object(server, "THORSTEN_VOICE_OPTIONS", ["thorsten-medium"]):
+            item = server.normalize_saved_item(
+                {
+                    "title": "Thorsten Saved",
+                    "voice": "thorsten-high",
+                    "lines": [
+                        {
+                            "german": "Hallo.",
+                            "english": "Hello.",
+                            "voice": "thorsten-high",
+                        }
+                    ],
+                }
+            )
+
+        self.assertEqual(item["voice"], "thorsten-high")
+        self.assertEqual(item["lines"][0]["voice"], "thorsten-high")
+
     def test_server_keeps_speech_meaning_wrapper_dependencies(self):
         with (
             mock.patch.object(server, "normalize_vocab_lemma", return_value=""),

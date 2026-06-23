@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 from urllib.request import urlopen
 
 from sprechly import library as library_service
+from sprechly import local_providers as local_provider_service
 from sprechly import noun_dictionary as noun_dictionary_service
 from sprechly import openai_client as openai_service
 from sprechly import tts as tts_service
@@ -23,8 +24,10 @@ from sprechly.config import (
     ASSET_ROOT,
     CACHE_DIR,
     DATA_DIR,
+    DEFAULT_THORSTEN_VOICE_OPTIONS,
     DEFAULT_VOICE_INSTRUCTIONS,
     DEFAULT_VOICE_NAME,
+    DEFAULT_THORSTEN_VOICE_NAME,
     GERMAN_NOUNS_COMMIT_SHA,
     GERMAN_NOUNS_CSV_PATH,
     GERMAN_NOUNS_CSV_URL,
@@ -34,6 +37,9 @@ from sprechly.config import (
     GERMAN_NOUNS_METADATA_PATH,
     GERMAN_NOUNS_UPSTREAM_URL,
     LIBRARY_DIR,
+    LIBRETRANSLATE_API_KEY,
+    LIBRETRANSLATE_API_URL,
+    LIBRETRANSLATE_TIMEOUT_SECONDS,
     RESPONSES_API_TIMEOUT_SECONDS,
     RESPONSES_API_URL,
     ROOT,
@@ -42,6 +48,16 @@ from sprechly.config import (
     STATS_PATH,
     SUPPORTED_VOICE_OPTIONS,
     TEXT_MODEL,
+    THORSTEN_AUDIO_FORMAT,
+    THORSTEN_PIPER_BIN,
+    THORSTEN_PIPER_CONFIG,
+    THORSTEN_PIPER_MODEL,
+    THORSTEN_PIPER_MODEL_HIGH,
+    THORSTEN_PIPER_MODEL_LOW,
+    THORSTEN_PIPER_MODEL_MEDIUM,
+    THORSTEN_TTS_TIMEOUT_SECONDS,
+    THORSTEN_TTS_URL,
+    THORSTEN_VOICE_OPTIONS,
     TRANSLATION_BATCH_SIZE,
     TRANSLATION_MAX_ATTEMPTS,
     VOCAB_DECK_CARDS_DIR,
@@ -710,7 +726,7 @@ def normalize_saved_item_lines(lines, default_voice=None, preserve_german_format
         lines,
         default_voice=default_voice,
         preserve_german_format=preserve_german_format,
-        normalize_voice_name_fn=normalize_voice_name,
+        normalize_voice_name_fn=normalize_saved_voice_name,
         normalize_line_speech_meanings_fn=normalize_line_speech_meanings,
     )
 
@@ -731,7 +747,7 @@ def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
         slug_hint=slug_hint,
         tag_catalog=tag_catalog,
         now_iso_fn=utc_now_iso,
-        normalize_voice_name_fn=normalize_voice_name,
+        normalize_voice_name_fn=normalize_saved_voice_name,
         normalize_secondary_voice_name_fn=normalize_secondary_voice_name,
         resolve_voice_instructions_fn=resolve_voice_instructions,
         normalize_line_speech_meanings_fn=normalize_line_speech_meanings,
@@ -756,7 +772,7 @@ def localize_saved_item_lines(slug, lines, default_voice=None, instructions=None
         filename = saved_item_audio_filename_for_line(index, localized, staged_audio_path=staged_audio_path)
         target_path = saved_item_audio_path(slug, filename)
         source_path = Path(staged_audio_path) if staged_audio_path else audio_storage_path_from_url(localized.get("audio_url"))
-        selected_voice = normalize_voice_name(localized.get("voice") or default_voice)
+        selected_voice = normalize_saved_voice_name(localized.get("voice") or default_voice)
         localized["voice"] = selected_voice
 
         if source_path is not None and source_path.exists():
@@ -1159,6 +1175,62 @@ def request_tts_audio(text, voice=None, instructions=None):
     )
 
 
+TEXT_CREATE_PROVIDER_OPENAI = "openai"
+TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE = "thorsten_libretranslate"
+THORSTEN_VOICE_NAME = local_provider_service.THORSTEN_VOICE_NAME
+THORSTEN_PIPER_MODELS = {
+    "thorsten-low": THORSTEN_PIPER_MODEL_LOW,
+    "thorsten-medium": THORSTEN_PIPER_MODEL_MEDIUM,
+    "thorsten-high": THORSTEN_PIPER_MODEL_HIGH,
+}
+
+
+def normalize_text_create_provider(provider):
+    candidate = clean_text(provider).lower().replace("-", "_")
+    if candidate in {
+        TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE,
+        "thorsten",
+        "thorsten_libre",
+        "thorsten_libretranslate",
+        "local",
+    }:
+        return TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE
+    return TEXT_CREATE_PROVIDER_OPENAI
+
+
+def normalize_saved_voice_name(voice):
+    candidate = clean_text(voice).lower()
+    if candidate == THORSTEN_VOICE_NAME:
+        return normalize_thorsten_voice_name(candidate)
+    if candidate in DEFAULT_THORSTEN_VOICE_OPTIONS:
+        return candidate
+    if candidate in THORSTEN_VOICE_OPTIONS:
+        return normalize_thorsten_voice_name(candidate)
+    return normalize_voice_name(voice)
+
+
+def normalize_thorsten_voice_name(voice):
+    return local_provider_service.normalize_thorsten_voice_name(
+        voice,
+        voice_options=THORSTEN_VOICE_OPTIONS,
+        default_voice=DEFAULT_THORSTEN_VOICE_NAME,
+    )
+
+
+def request_thorsten_audio(text, voice=None, instructions=None):
+    return local_provider_service.request_thorsten_audio(
+        text,
+        voice=voice,
+        tts_url=THORSTEN_TTS_URL,
+        piper_model=THORSTEN_PIPER_MODEL,
+        piper_models=THORSTEN_PIPER_MODELS,
+        piper_bin=THORSTEN_PIPER_BIN,
+        piper_config=THORSTEN_PIPER_CONFIG,
+        timeout_seconds=THORSTEN_TTS_TIMEOUT_SECONDS,
+        urlopen_fn=urlopen,
+    )
+
+
 def normalize_voice_name(voice):
     return tts_service.normalize_voice_name(
         voice,
@@ -1283,12 +1355,36 @@ def translate_sentences(sentences):
     return translated
 
 
+def translate_sentences_with_libretranslate(sentences):
+    translated = []
+    for sentence in sentences or []:
+        translated.extend(
+            local_provider_service.translate_sentences_with_libretranslate(
+                [sentence],
+                api_url=LIBRETRANSLATE_API_URL,
+                api_key=LIBRETRANSLATE_API_KEY,
+                timeout_seconds=LIBRETRANSLATE_TIMEOUT_SECONDS,
+                urlopen_fn=urlopen,
+            )
+        )
+    return translated
+
+
+def translate_sentences_for_provider(sentences, provider=TEXT_CREATE_PROVIDER_OPENAI):
+    if normalize_text_create_provider(provider) == TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE:
+        return translate_sentences_with_libretranslate(sentences)
+    return translate_sentences(sentences)
+
+
 def build_lines_with_staged_audio(
     line_blueprints,
     slug,
     staging_audio_dir,
     instructions=None,
     progress_callback=None,
+    audio_request_fn=None,
+    audio_extension=None,
+    voice_normalize_fn=None,
 ):
     lines = []
     staging_audio_dir.mkdir(parents=True, exist_ok=True)
@@ -1303,10 +1399,16 @@ def build_lines_with_staged_audio(
 
         german = clean_text(blueprint.get("german"))
         english = normalize_translation_text(blueprint.get("english"))
-        selected_voice = normalize_voice_name(blueprint.get("voice"))
-        filename = saved_item_audio_filename(index)
+        normalize_line_voice = voice_normalize_fn or normalize_voice_name
+        selected_voice = normalize_line_voice(blueprint.get("voice"))
+        filename = (
+            saved_item_audio_filename_with_extension(index, audio_extension)
+            if audio_extension
+            else saved_item_audio_filename(index)
+        )
         staged_audio_path = staging_audio_dir / filename
-        staged_audio_path.write_bytes(request_tts_audio(german, voice=selected_voice, instructions=instructions))
+        request_audio = audio_request_fn or request_tts_audio
+        staged_audio_path.write_bytes(request_audio(german, voice=selected_voice, instructions=instructions))
         line = {
             "id": index,
             "german": german,
@@ -1508,6 +1610,7 @@ def save_practice_item(
     tags=None,
     content=None,
     source=None,
+    normalize_voice_name_fn=None,
 ):
     slug = slugify_title(title)
     now = utc_now_iso()
@@ -1515,6 +1618,7 @@ def save_practice_item(
     preserved_content = clean_multiline_text(content)
     if not preserved_content:
         preserved_content = "\n".join(line["german"] for line in lines)
+    normalize_item_voice = normalize_voice_name_fn or normalize_voice_name
     item = {
         "slug": slug,
         "title": clean_text(title),
@@ -1522,7 +1626,7 @@ def save_practice_item(
         "source": clean_text(source),
         "tags": normalize_library_tags(tags),
         "favorite": False,
-        "voice": normalize_voice_name(voice),
+        "voice": normalize_item_voice(voice),
         "secondary_voice": normalize_secondary_voice_name(secondary_voice, voice)
         if coerce_bool_default(conversation_enabled, False) else "",
         "conversation_enabled": coerce_bool_default(conversation_enabled, False),
@@ -1649,12 +1753,14 @@ def save_replacement_practice_item(
     tags=None,
     content=None,
     source=None,
+    normalize_voice_name_fn=None,
 ):
     now = utc_now_iso()
     resolved_instructions = resolve_voice_instructions(instructions)
     preserved_content = clean_multiline_text(content)
     if not preserved_content:
         preserved_content = "\n".join(line["german"] for line in lines)
+    normalize_item_voice = normalize_voice_name_fn or normalize_voice_name
 
     item = {
         "slug": existing["slug"],
@@ -1663,7 +1769,7 @@ def save_replacement_practice_item(
         "source": clean_text(source) if source is not None else clean_text(existing.get("source")),
         "tags": normalize_library_tags(tags) if tags is not None else normalize_library_tags(existing.get("tags")),
         "favorite": coerce_bool_default(existing.get("favorite"), False),
-        "voice": normalize_voice_name(voice),
+        "voice": normalize_item_voice(voice),
         "secondary_voice": normalize_secondary_voice_name(secondary_voice, voice)
         if coerce_bool_default(conversation_enabled, False) else "",
         "conversation_enabled": coerce_bool_default(conversation_enabled, False),
@@ -1695,18 +1801,24 @@ def create_item_from_text(
     line_texts=None,
     replace_slug="",
     progress_callback=None,
+    provider=TEXT_CREATE_PROVIDER_OPENAI,
 ):
-    selected_voice = normalize_voice_name(voice)
+    text_provider = normalize_text_create_provider(provider)
+    local_provider = text_provider == TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE
+    selected_voice = normalize_thorsten_voice_name(voice) if local_provider else normalize_voice_name(voice)
     replacement_target = replacement_audio_generation_target(replace_slug)
     resolved_input = build_line_blueprints_from_text(
         text,
         selected_voice,
         secondary_voice=secondary_voice,
-        conversation_enabled=conversation_enabled,
+        conversation_enabled=False if local_provider else conversation_enabled,
         line_texts=line_texts,
-        conversation_speakers=conversation_speakers,
+        conversation_speakers=None if local_provider else conversation_speakers,
     )
     line_blueprints = resolved_input["line_blueprints"]
+    if local_provider:
+        for blueprint in line_blueprints:
+            blueprint["voice"] = selected_voice
     german_sentences = [line["german"] for line in line_blueprints]
     if progress_callback:
         progress_callback({
@@ -1715,7 +1827,7 @@ def create_item_from_text(
             "current": 0,
             "total": len(line_blueprints),
         })
-    english_sentences = translate_sentences(german_sentences)
+    english_sentences = translate_sentences_for_provider(german_sentences, provider=text_provider)
     for blueprint, english in zip(line_blueprints, english_sentences):
         blueprint["english"] = english
 
@@ -1735,6 +1847,12 @@ def create_item_from_text(
                 "total": len(line_blueprints),
             })
         build_lines_kwargs = {"instructions": resolved_instructions}
+        if local_provider:
+            build_lines_kwargs.update({
+                "audio_request_fn": request_thorsten_audio,
+                "audio_extension": THORSTEN_AUDIO_FORMAT,
+                "voice_normalize_fn": normalize_saved_voice_name,
+            })
         if progress_callback:
             build_lines_kwargs["progress_callback"] = progress_callback
         lines = build_lines_with_staged_audio(
@@ -1769,6 +1887,7 @@ def create_item_from_text(
                 tags=tags,
                 content=resolved_input["content"],
                 source=source,
+                normalize_voice_name_fn=normalize_saved_voice_name if local_provider else normalize_voice_name,
             )
         return save_practice_item(
             resolved_title,
@@ -1782,6 +1901,7 @@ def create_item_from_text(
             tags=tags,
             content=resolved_input["content"],
             source=source,
+            normalize_voice_name_fn=normalize_saved_voice_name if local_provider else normalize_voice_name,
         )
 
 

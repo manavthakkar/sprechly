@@ -235,6 +235,7 @@ class LibraryRoutesTests(unittest.TestCase):
                         "source": "book",
                         "line_texts": ["Text"],
                         "replace_slug": "",
+                        "provider": "",
                         "tags": {
                             "merged_tags": {
                                 "tags": ["tag"],
@@ -265,6 +266,7 @@ class LibraryRoutesTests(unittest.TestCase):
                             "source": "book",
                             "line_texts": ["Text"],
                             "replace_slug": "",
+                            "provider": "",
                             "tags": {
                                 "merged_tags": {
                                     "tags": ["tag"],
@@ -288,6 +290,18 @@ class LibraryRoutesTests(unittest.TestCase):
 
         self.assertEqual(app.calls[-1][0], "create_item_from_text")
         self.assertEqual(app.calls[-1][1]["replace_slug"], "rede")
+
+    def test_text_create_route_forwards_provider(self):
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(
+            app,
+            {"title": "Titel", "text": "Text", "provider": "thorsten_libretranslate"},
+        )
+
+        library_routes.handle_text_create_request(handler)
+
+        self.assertEqual(app.calls[-1][0], "create_item_from_text")
+        self.assertEqual(app.calls[-1][1]["provider"], "thorsten_libretranslate")
 
     def test_text_create_route_updates_progress_when_progress_id_is_present(self):
         app = FakeLibraryApp()

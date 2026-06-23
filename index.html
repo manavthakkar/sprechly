@@ -343,8 +343,8 @@
           <section id="savedLibraryCreateView" class="saved-setup-view saved-create-view" hidden>
             <div class="saved-create-header">
               <div class="saved-create-intro">
-                <p class="field-label">New Text</p>
-                <p>Create a practice text and add it to your library.</p>
+                <p id="createProviderLabel" class="field-label">New Text</p>
+                <p id="createProviderDescription">Create a practice text and add it to your library.</p>
               </div>
 
               <button id="showLibraryButton" type="button">Back to Library</button>
@@ -357,7 +357,7 @@
                   <input id="titleInput" type="text" placeholder="Morning routine in Berlin" />
                 </label>
 
-                <label>
+                <label id="createVoiceField">
                   <span class="field-label">Voice</span>
                   <select id="voiceSelect">
                     <option value="alloy" selected>Alloy</option>
@@ -376,7 +376,8 @@
                   </select>
                 </label>
 
-                <section class="full-width saved-create-conversation-panel" aria-labelledby="conversationLabel">
+                <section id="createConversationPanel" class="full-width saved-create-conversation-panel"
+                  aria-labelledby="conversationLabel">
                   <div class="saved-create-conversation-header">
                     <span id="conversationLabel" class="field-label">Conversation</span>
                   </div>
@@ -481,7 +482,7 @@
                   <input id="sourceInput" type="text" placeholder="https://example.com or book / lesson name" />
                 </label>
 
-                <label class="full-width">
+                <label id="createPromptField" class="full-width">
                   <span class="field-label">Prompt</span>
                   <textarea id="promptInput"
                     class="prompt-input">Speak in clear, standard German with natural pronunciation. Use a slightly slower pace than normal conversation. Articulate each word distinctly so learners can repeat the sentence while shadowing. Maintain natural rhythm and intonation.</textarea>
@@ -1462,6 +1463,7 @@
 
       <div class="create-choice-actions">
         <button id="chooseAudioTextButton" class="primary" type="button">Audio + Text</button>
+        <button id="chooseThorstenLibreButton" type="button">Thorsten + LibreTranslate</button>
         <button id="chooseSpeechTextButton" type="button">Text for Speech mode</button>
         <button id="chooseYoutubeButton" type="button">From YouTube</button>
       </div>

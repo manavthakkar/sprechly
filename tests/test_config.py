@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+import importlib
 from pathlib import Path
 from unittest import mock
 
@@ -164,6 +165,21 @@ class ConfigExtractionTests(unittest.TestCase):
         self.assertEqual(env_args.port, 8011)
         self.assertEqual(cli_args.host, "127.0.0.2")
         self.assertEqual(cli_args.port, 8022)
+
+    def test_thorsten_voice_options_can_be_configured(self):
+        with mock.patch.dict(
+            "os.environ",
+            {
+                "SPRECHLY_THORSTEN_VOICE_OPTIONS": "thorsten-medium,invalid",
+                "SPRECHLY_THORSTEN_VOICE": "thorsten-high",
+            },
+        ):
+            reloaded = importlib.reload(config)
+        try:
+            self.assertEqual(reloaded.THORSTEN_VOICE_OPTIONS, ["thorsten-medium"])
+            self.assertEqual(reloaded.DEFAULT_THORSTEN_VOICE_NAME, "thorsten-medium")
+        finally:
+            importlib.reload(config)
 
 
 if __name__ == "__main__":

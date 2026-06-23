@@ -29,6 +29,20 @@ class TranslationTests(unittest.TestCase):
         )
         call_mock.assert_called_once()
 
+    @mock.patch.object(
+        server.local_provider_service,
+        "translate_sentences_with_libretranslate",
+        side_effect=[["Hello."], ["Goodbye."]],
+    )
+    def test_libretranslate_wrapper_translates_one_sentence_per_request(self, translate_mock):
+        self.assertEqual(
+            server.translate_sentences_with_libretranslate(["Hallo.", "Tschuss."]),
+            ["Hello.", "Goodbye."],
+        )
+        self.assertEqual(translate_mock.call_count, 2)
+        self.assertEqual(translate_mock.call_args_list[0].args[0], ["Hallo."])
+        self.assertEqual(translate_mock.call_args_list[1].args[0], ["Tschuss."])
+
 
 class TextCreationTests(unittest.TestCase):
     def test_build_line_blueprints_maps_multiple_speakers_and_narration_voice(self):
@@ -181,6 +195,42 @@ class TextCreationTests(unittest.TestCase):
         translate_mock.assert_called_once()
         allocate_mock.assert_called_once()
         save_item_mock.assert_called_once()
+
+    def test_create_item_from_text_uses_thorsten_and_libretranslate_provider(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            library_dir = root / "library"
+            cache_dir = root / "cache"
+            cache_dir.mkdir()
+
+            with (
+                mock.patch.object(server, "LIBRARY_DIR", library_dir),
+                mock.patch.object(server, "CACHE_DIR", cache_dir),
+                mock.patch.object(
+                    server,
+                    "translate_sentences_with_libretranslate",
+                    return_value=["Hello."],
+                ) as translate_mock,
+                mock.patch.object(server, "request_thorsten_audio", return_value=b"fake wav") as tts_mock,
+            ):
+                item = server.create_item_from_text(
+                    title="Thorsten Demo",
+                    text="Hallo.",
+                    voice="alloy",
+                    line_texts=["Hallo."],
+                    conversation_enabled=True,
+                    provider="thorsten_libretranslate",
+                )
+
+                self.assertEqual(item["voice"], "thorsten-medium")
+                self.assertFalse(item["conversation_enabled"])
+                self.assertEqual(item["lines"][0]["voice"], "thorsten-medium")
+                self.assertEqual(item["lines"][0]["english"], "Hello.")
+                self.assertEqual(item["lines"][0]["audio_url"], "/library/thorsten-demo/audio/001.wav")
+                self.assertTrue((library_dir / "thorsten-demo" / "audio" / "001.wav").exists())
+                translate_mock.assert_called_once_with(["Hallo."])
+                tts_mock.assert_called_once()
+                self.assertEqual(tts_mock.call_args.kwargs["voice"], "thorsten-medium")
 
     @mock.patch.object(server, "save_practice_item", return_value={"slug": "demo"})
     @mock.patch.object(server, "allocate_saved_item_identity", return_value=("Demo", "demo"))

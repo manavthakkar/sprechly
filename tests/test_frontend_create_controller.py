@@ -36,8 +36,13 @@ class FrontendCreateControllerTests(unittest.TestCase):
         library_css = (ROOT / "static" / "css" / "features" / "library.css").read_text(encoding="utf-8")
         dialogs_css = (ROOT / "static" / "css" / "components" / "dialogs.css").read_text(encoding="utf-8")
 
-        self.assertLess(index.index("chooseAudioTextButton"), index.index("chooseSpeechTextButton"))
+        self.assertLess(index.index("chooseAudioTextButton"), index.index("chooseThorstenLibreButton"))
+        self.assertLess(index.index("chooseThorstenLibreButton"), index.index("chooseSpeechTextButton"))
         self.assertLess(index.index("chooseSpeechTextButton"), index.index("chooseYoutubeButton"))
+        self.assertIn("Thorsten + LibreTranslate", index)
+        self.assertIn('id="createProviderLabel"', index)
+        self.assertIn('id="createVoiceField"', index)
+        self.assertIn('id="createPromptField"', index)
         self.assertIn('id="youtubeTitleInput"', index)
         self.assertIn('id="youtubeUrlInput"', index)
         self.assertIn('id="youtubeTagsList"', index)
@@ -55,8 +60,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertIn("#savedLibrarySpeechView .input-actions", library_css)
         self.assertIn("#savedLibraryYoutubeView .input-actions", library_css)
         self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr));", dialogs_css)
-        self.assertIn(".create-choice-actions #chooseYoutubeButton", dialogs_css)
-        self.assertIn("justify-self: center;", dialogs_css)
+        self.assertNotIn(".create-choice-actions #chooseYoutubeButton", dialogs_css)
 
     def test_youtube_create_controller_sends_tags_and_opens_speech_mode_on_complete(self):
         result = self.run_node_script(
@@ -1002,6 +1006,259 @@ class FrontendCreateControllerTests(unittest.TestCase):
             {"name": "Sara", "voice": "nova"},
             {"name": "Ron", "voice": "onyx"},
         ])
+
+    def test_openai_create_mode_preserves_selected_voice_when_syncing_options(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {
+                  constructor() {
+                    this.hidden = false;
+                    this.textContent = "";
+                    this.disabled = false;
+                  }
+                };
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {
+                  constructor(value = "") {
+                    super();
+                    this.value = value;
+                    this.checked = false;
+                  }
+                };
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLInputElement {};
+                globalThis.HTMLSelectElement = class HTMLSelectElement extends HTMLInputElement {
+                  constructor(value = "") {
+                    super(value);
+                    this.options = [
+                      { value: "alloy" },
+                      { value: "ash" },
+                      { value: "nova" },
+                    ];
+                    this.selectedIndex = this.options.findIndex((option) => option.value === value);
+                  }
+                  replaceChildren(...nodes) {
+                    this.options = nodes;
+                    const selected = nodes.find((option) => option.selected) || nodes[0];
+                    this.value = selected ? selected.value : "";
+                    this.selectedIndex = selected ? nodes.indexOf(selected) : -1;
+                  }
+                };
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+                globalThis.HTMLOListElement = class HTMLOListElement extends HTMLElement {};
+
+                const { createLibraryCreateController } = await import("./static/js/library/create.js");
+                const titleInput = new HTMLInputElement("OpenAI Voice");
+                const textInput = new HTMLTextAreaElement("Hallo.");
+                const promptInput = new HTMLTextAreaElement("Prompt");
+                const voiceSelect = new HTMLSelectElement("ash");
+                const state = {
+                  creatingText: false,
+                  createReplaceSlug: "",
+                  serverStatus: {
+                    api_key_present: true,
+                    voice_options: ["alloy", "ash", "nova"],
+                    default_voice: "alloy",
+                  },
+                  defaultVoice: "alloy",
+                  defaultSecondaryVoice: "nova",
+                  defaultVoicePrompt: "Prompt",
+                  createTags: [],
+                  savedLibrary: { query: "", tag: "", selectedSlug: "" },
+                  createPreview: {
+                    loading: false,
+                    lines: [],
+                    lineCount: 0,
+                    undoStack: [],
+                    message: "",
+                    stale: false,
+                    requestId: 0,
+                  },
+                };
+                const payloads = [];
+                const controller = createLibraryCreateController({
+                  state,
+                  refs: {
+                    titleInput,
+                    textInput,
+                    promptInput,
+                    voiceSelect,
+                  },
+                  api: {
+                    async createLibraryFromText(payload) {
+                      payloads.push(payload);
+                      return { slug: "openai-voice", title: "OpenAI Voice", lines: [] };
+                    },
+                  },
+                  root: {
+                    createElement(tagName) {
+                      return tagName === "option"
+                        ? { value: "", textContent: "", selected: false }
+                        : new HTMLElement();
+                    },
+                  },
+                  viewport: {},
+                  callbacks: {
+                    loadItemIntoPractice() {},
+                    normalizeSavedPreviewItem: (item) => item,
+                    refreshLibrary: async () => {},
+                    renderSavedLibraryList() {},
+                    renderSuggestedTagPicker() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    setActiveTab() {},
+                    setCreateTags(tags) {
+                      state.createTags = tags;
+                    },
+                    setSavedPreviewItem() {},
+                    setSetupView() {},
+                    setSourceStatus(value) {
+                      state.sourceStatus = value;
+                    },
+                    syncSetupViewButtons() {},
+                    syncTagAddButtonState() {},
+                    tagEditorValues: (tags) => tags,
+                  },
+                });
+
+                await controller.createFromText();
+                console.log(JSON.stringify({ voice: payloads[0].voice }));
+            """
+        )
+
+        self.assertEqual(result["voice"], "ash")
+
+    def test_thorsten_libretranslate_create_mode_sends_local_provider_payload(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {
+                  constructor() {
+                    this.hidden = false;
+                    this.textContent = "";
+                    this.disabled = false;
+                  }
+                };
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {
+                  constructor(value = "") {
+                    super();
+                    this.value = value;
+                    this.checked = false;
+                  }
+                };
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLInputElement {};
+                globalThis.HTMLSelectElement = class HTMLSelectElement extends HTMLInputElement {
+                  constructor(value = "") {
+                    super(value);
+                    this.options = [{ value: "alloy" }, { value: "ash" }];
+                    this.selectedIndex = 0;
+                  }
+                };
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+                globalThis.HTMLOListElement = class HTMLOListElement extends HTMLElement {};
+
+                const { createLibraryCreateController } = await import("./static/js/library/create.js");
+                const titleInput = new HTMLInputElement();
+                const textInput = new HTMLTextAreaElement();
+                const promptInput = new HTMLTextAreaElement("Prompt");
+                const voiceSelect = new HTMLSelectElement("alloy");
+                const conversationToggle = new HTMLInputElement();
+                conversationToggle.checked = true;
+                const createVoiceField = new HTMLElement();
+                const createPromptField = new HTMLElement();
+                const createConversationPanel = new HTMLElement();
+                const createProviderLabel = new HTMLElement();
+                const createProviderDescription = new HTMLElement();
+                const state = {
+                  creatingText: false,
+                  createReplaceSlug: "",
+                  serverStatus: {
+                    api_key_present: false,
+                    thorsten_voice_options: ["thorsten-low", "thorsten-medium", "thorsten-high"],
+                    default_thorsten_voice: "thorsten-medium",
+                  },
+                  defaultVoice: "alloy",
+                  defaultSecondaryVoice: "ash",
+                  defaultVoicePrompt: "Prompt",
+                  createTags: [],
+                  savedLibrary: { query: "", tag: "", selectedSlug: "" },
+                  createPreview: {
+                    loading: false,
+                    lines: [],
+                    lineCount: 0,
+                    undoStack: [],
+                    message: "",
+                    stale: false,
+                    requestId: 0,
+                  },
+                };
+                const payloads = [];
+                const controller = createLibraryCreateController({
+                  state,
+                  refs: {
+                    titleInput,
+                    textInput,
+                    promptInput,
+                    voiceSelect,
+                    conversationToggle,
+                    createVoiceField,
+                    createPromptField,
+                    createConversationPanel,
+                    createProviderLabel,
+                    createProviderDescription,
+                  },
+                  api: {
+                    async createLibraryFromText(payload) {
+                      payloads.push(payload);
+                      return { slug: "lokal", title: "Lokal", lines: [] };
+                    },
+                  },
+                  root: {},
+                  viewport: {},
+                  callbacks: {
+                    loadItemIntoPractice() {},
+                    normalizeSavedPreviewItem: (item) => item,
+                    refreshLibrary: async () => {},
+                    renderSavedLibraryList() {},
+                    renderSuggestedTagPicker() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    setActiveTab() {},
+                    setCreateTags(tags) {
+                      state.createTags = tags;
+                    },
+                    setSavedPreviewItem() {},
+                    setSetupView() {},
+                    setSourceStatus(value) {
+                      state.sourceStatus = value;
+                    },
+                    syncSetupViewButtons() {},
+                    syncTagAddButtonState() {},
+                    tagEditorValues: (tags) => tags,
+                  },
+                });
+
+                controller.resetCreateTextComposer({ provider: "thorsten_libretranslate" });
+                voiceSelect.value = "thorsten-high";
+                const modeUi = {
+                  label: createProviderLabel.textContent,
+                  voiceHidden: createVoiceField.hidden,
+                  promptHidden: createPromptField.hidden,
+                  conversationHidden: createConversationPanel.hidden,
+                  conversationDisabled: conversationToggle.disabled,
+                };
+                titleInput.value = "Lokal";
+                textInput.value = "Hallo.";
+                await controller.createFromText();
+                console.log(JSON.stringify({ modeUi, payload: payloads[0], status: state.sourceStatus }));
+            """
+        )
+
+        self.assertEqual(result["modeUi"]["label"], "Thorsten + LibreTranslate")
+        self.assertFalse(result["modeUi"]["voiceHidden"])
+        self.assertTrue(result["modeUi"]["promptHidden"])
+        self.assertTrue(result["modeUi"]["conversationHidden"])
+        self.assertTrue(result["modeUi"]["conversationDisabled"])
+        self.assertEqual(result["payload"]["provider"], "thorsten_libretranslate")
+        self.assertEqual(result["payload"]["voice"], "thorsten-high")
+        self.assertNotIn("prompt", result["payload"])
+        self.assertNotIn("conversation_enabled", result["payload"])
+        self.assertNotEqual(result["status"], "OPENAI_API_KEY is required to create new practice.")
 
     def test_unavailable_speech_audio_button_can_trigger_generation_flow(self):
         result = self.run_node_script(

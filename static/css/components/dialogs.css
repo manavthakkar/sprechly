@@ -589,12 +589,6 @@
   min-height: 48px;
 }
 
-.create-choice-actions #chooseYoutubeButton {
-  grid-column: 1 / -1;
-  justify-self: center;
-  width: min(100%, 200px);
-}
-
 @media (max-width: 720px) {
   .app-dialog {
     width: min(calc(100vw - 20px), 460px);
@@ -708,7 +702,4 @@
     grid-template-columns: 1fr;
   }
 
-  .create-choice-actions #chooseYoutubeButton {
-    width: 100%;
-  }
 }

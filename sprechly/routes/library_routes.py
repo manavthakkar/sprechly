@@ -85,6 +85,7 @@ def handle_text_create_request(handler):
         "line_texts": payload.get("line_texts"),
         "tags": _merge_tags_from_payload(app, payload),
         "replace_slug": str(payload.get("replace_slug") or ""),
+        "provider": str(payload.get("provider") or ""),
     }
     if progress_id:
         create_kwargs["progress_callback"] = update_progress
