@@ -68,22 +68,28 @@ PORT=8011 python3 server.py
 ### Local Thorsten + LibreTranslate Mode
 
 The `Thorsten + LibreTranslate` library creator uses local providers instead of
-OpenAI for translation and speech. The helper below downloads the selected
-Thorsten Piper model into `.data/local-providers`, starts LibreTranslate with
-German and English models, and launches Sprechly with the required environment:
+OpenAI for translation and speech. Start Sprechly normally with `uv` so the app
+can install optional local tools when you ask it to:
+
+```bash
+uv run python server.py
+```
+
+Then open `Library`, press `New`, choose `Thorsten + LibreTranslate`, select
+`Thorsten Low`, `Thorsten Medium`, or `Thorsten High`, and use the setup button
+shown in the form to download any missing local models. The selected Thorsten
+voice model, the German-to-English translation model, and the local tool cache
+are stored under `.data/local-providers` in a source checkout.
+
+The first run can take a while because it installs the optional provider tools
+through `uv` and downloads the local language and voice models.
+
+The explicit helper is still available if you want a one-command local-provider
+launcher:
 
 ```bash
 python3 scripts/run_local_thorsten.py --port 8025 --quality medium
 ```
-
-Then open:
-
-```text
-http://127.0.0.1:8025
-```
-
-The first run can take a while because it installs the optional provider tools
-through `uv` and downloads the local language and voice models.
 
 ## Install From Source
 
@@ -167,6 +173,7 @@ You can:
 - create a local-provider audio practice text by adding:
   - a title
   - a Thorsten voice
+  - a local model download when the selected voice or translation model is not installed yet
   - a German text
   - optional tags
   - an optional source

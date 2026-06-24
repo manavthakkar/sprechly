@@ -3,6 +3,7 @@ const EMPTY_CREATE_PREVIEW_CONVERSATION_SUMMARY = "Paste dialogue with speaker-p
 const CREATE_PREVIEW_QUEUED_MESSAGE = "Updating preview...";
 const CREATE_PREVIEW_DEBOUNCE_MS = 280;
 const CREATE_AUDIO_PROGRESS_POLL_MS = 500;
+const LOCAL_PROVIDER_STATUS_POLL_MS = 1000;
 const CREATE_PROVIDER_OPENAI = "openai";
 const CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE = "thorsten_libretranslate";
 const FALLBACK_THORSTEN_VOICE_OPTIONS = ["thorsten-low", "thorsten-medium", "thorsten-high"];
@@ -101,11 +102,19 @@ export function createLibraryCreateController({
   viewport = window,
 } = {}) {
   const {
+    savedLibraryCreateView,
     titleInput,
     createProviderLabel,
     createProviderDescription,
     createVoiceField,
     voiceSelect,
+    localProviderSetupPanel,
+    localProviderSetupTitle,
+    localProviderSetupStatus,
+    downloadThorstenVoiceButton,
+    localProviderSetupProgress,
+    localProviderSetupProgressFill,
+    localProviderSetupProgressLabel,
     createConversationPanel,
     conversationToggle,
     conversationDetails,
@@ -160,6 +169,7 @@ export function createLibraryCreateController({
   let eventsBound = false;
   let createPreviewDebounceTimer = null;
   let createAudioProgressTimer = 0;
+  let localProviderStatusTimer = 0;
   let openAiVoiceOptionsSnapshot = null;
 
   const previewLinesButtonLabel = previewLinesButton?.textContent.trim() || "Preview lines";
@@ -210,10 +220,136 @@ export function createLibraryCreateController({
   }
 
   function thorstenVoiceOptions() {
+    const localStatusOptions = Array.isArray(state.localProvider?.status?.voice_options)
+      ? state.localProvider.status.voice_options.map((voice) => String(voice || "").trim()).filter(Boolean)
+      : [];
+    if (localStatusOptions.length) {
+      return localStatusOptions;
+    }
     const serverOptions = Array.isArray(state.serverStatus?.thorsten_voice_options)
       ? state.serverStatus.thorsten_voice_options.map((voice) => String(voice || "").trim()).filter(Boolean)
       : [];
     return serverOptions.length ? serverOptions : FALLBACK_THORSTEN_VOICE_OPTIONS;
+  }
+
+  function localProviderState() {
+    if (!state.localProvider || typeof state.localProvider !== "object") {
+      state.localProvider = {
+        status: null,
+        loading: false,
+        installing: false,
+        installVoice: "",
+        requestId: 0,
+        statusRequestId: 0,
+        error: false,
+      };
+    }
+    return state.localProvider;
+  }
+
+  function thorstenVoiceStatus(voice = voiceSelect?.value) {
+    const selectedVoice = String(voice || "").trim();
+    const voices = Array.isArray(state.localProvider?.status?.voices)
+      ? state.localProvider.status.voices
+      : [];
+    return voices.find((entry) => String(entry?.voice || "").trim() === selectedVoice) || null;
+  }
+
+  function selectedThorstenVoiceReady() {
+    if (!createUsesLocalProvider()) {
+      return true;
+    }
+    return Boolean(thorstenVoiceStatus()?.ready);
+  }
+
+  function selectedThorstenVoiceInstalled() {
+    if (!createUsesLocalProvider()) {
+      return true;
+    }
+    return Boolean(thorstenVoiceStatus()?.installed);
+  }
+
+  function localProviderTranslationStatus() {
+    return state.localProvider?.status?.translation || null;
+  }
+
+  function localProviderTranslationLabel() {
+    return localProviderTranslationStatus()?.label || "German to English translation";
+  }
+
+  function selectedTranslationReady() {
+    if (!createUsesLocalProvider()) {
+      return true;
+    }
+    const translation = localProviderTranslationStatus();
+    if (!translation) {
+      return Boolean(state.localProvider?.status?.libretranslate_ready);
+    }
+    return Boolean(translation.ready);
+  }
+
+  function selectedTranslationInstalled() {
+    if (!createUsesLocalProvider()) {
+      return true;
+    }
+    const translation = localProviderTranslationStatus();
+    if (!translation) {
+      return Boolean(state.localProvider?.status?.libretranslate_ready);
+    }
+    return Boolean(translation.installed);
+  }
+
+  function selectedLocalProviderReady() {
+    if (!createUsesLocalProvider()) {
+      return true;
+    }
+    return selectedThorstenVoiceReady() && selectedTranslationReady();
+  }
+
+  function selectedLocalProviderInstalled() {
+    if (!createUsesLocalProvider()) {
+      return true;
+    }
+    return selectedThorstenVoiceInstalled() && selectedTranslationInstalled();
+  }
+
+  function localProviderVoiceLabel(voice = voiceSelect?.value) {
+    return voiceOptionLabel(voice) || "Thorsten";
+  }
+
+  function stopLocalProviderStatusPolling() {
+    if (!localProviderStatusTimer) {
+      return;
+    }
+    viewport.clearTimeout?.(localProviderStatusTimer);
+    localProviderStatusTimer = 0;
+  }
+
+  function scheduleLocalProviderStatusPolling(requestId) {
+    stopLocalProviderStatusPolling();
+    if (!api?.getLocalProviderStatus) {
+      return;
+    }
+    localProviderStatusTimer = viewport.setTimeout(async () => {
+      localProviderStatusTimer = 0;
+      const providerState = localProviderState();
+      if (requestId !== providerState.requestId || !providerState.installing) {
+        return;
+      }
+      try {
+        const status = await api.getLocalProviderStatus();
+        if (requestId === providerState.requestId) {
+          applyLocalProviderStatus(status);
+        }
+      } catch (_error) {
+        // Keep the install request in charge of surfacing the final error.
+      } finally {
+        const latestState = localProviderState();
+        if (requestId === latestState.requestId && latestState.installing) {
+          scheduleLocalProviderStatusPolling(requestId);
+        }
+      }
+    }, LOCAL_PROVIDER_STATUS_POLL_MS);
   }
 
   function replaceVoiceOptions(voices, selectedVoice = "") {
@@ -385,6 +521,267 @@ export function createLibraryCreateController({
 
     if (createAudioProgressFill instanceof HTMLElement) {
       createAudioProgressFill.style.width = visible && percent !== null ? `${percent}%` : "";
+    }
+  }
+
+  function localProviderOperation() {
+    return state.localProvider?.status?.operation || {};
+  }
+
+  function localProviderSetupStatusText() {
+    const providerState = localProviderState();
+    const voiceLabel = localProviderVoiceLabel();
+    const voiceStatus = thorstenVoiceStatus();
+    const operation = localProviderOperation();
+    const phase = String(operation.phase || "");
+
+    if (providerState.installing || operation.active) {
+      if (phase === "downloading_model") {
+        return `Downloading ${voiceLabel} model...`;
+      }
+      if (phase === "downloading_config") {
+        return `Downloading ${voiceLabel} config...`;
+      }
+      if (phase === "downloading_translation_model") {
+        return `Downloading ${localProviderTranslationLabel()} model...`;
+      }
+      if (phase === "starting_libretranslate") {
+        return "Starting LibreTranslate...";
+      }
+      return "Setting up local models...";
+    }
+    if (providerState.error && operation.error) {
+      return operation.error;
+    }
+    if (!voiceStatus) {
+      return "Checking local provider setup...";
+    }
+    const modelPath = String(voiceStatus.model_path || "").trim();
+    const pathSuffix = modelPath ? ` Saved at ${modelPath}` : "";
+    if (!voiceStatus.installed) {
+      return `${voiceLabel} is not downloaded.${pathSuffix}`;
+    }
+    if (!voiceStatus.piper_available) {
+      return "Piper is not installed yet.";
+    }
+    const translation = localProviderTranslationStatus();
+    if (translation && !translation.ready) {
+      if (translation.managed === false) {
+        return "LibreTranslate is not reachable.";
+      }
+      const translationPath = String(translation.package_dir || "").trim();
+      const translationPathSuffix = translationPath ? ` Saved at ${translationPath}` : "";
+      return `${localProviderTranslationLabel()} model is not downloaded.${translationPathSuffix}`;
+    }
+    if (!translation && !state.localProvider?.status?.libretranslate_ready) {
+      return "LibreTranslate is not reachable.";
+    }
+    return `${voiceLabel} and ${localProviderTranslationLabel()} are ready.${pathSuffix}`;
+  }
+
+  function localProviderSetupButtonLabel() {
+    const providerState = localProviderState();
+    const voiceLabel = localProviderVoiceLabel();
+    const translation = localProviderTranslationStatus();
+    const translationLabel = localProviderTranslationLabel();
+    const voiceInstalled = selectedThorstenVoiceInstalled();
+    const translationInstalled = selectedTranslationInstalled();
+    if (providerState.error || localProviderOperation().phase === "error") {
+      return "Retry local setup";
+    }
+    if (voiceInstalled && translation?.managed === false && !selectedTranslationReady()) {
+      return "Check LibreTranslate";
+    }
+    if (!voiceInstalled && !translationInstalled) {
+      return "Download local models";
+    }
+    if (!voiceInstalled) {
+      return `Download ${voiceLabel}`;
+    }
+    if (!translationInstalled) {
+      return `Download ${translationLabel}`;
+    }
+    return "Start Local Provider";
+  }
+
+  function renderLocalProviderProgress() {
+    const providerState = localProviderState();
+    const operation = localProviderOperation();
+    const visible = createUsesLocalProvider() && (providerState.installing || Boolean(operation.active));
+    const rawPercent = operation.percent;
+    const percent = rawPercent !== null && rawPercent !== undefined && Number.isFinite(Number(rawPercent))
+      ? Math.max(0, Math.min(100, Number(rawPercent)))
+      : null;
+
+    if (localProviderSetupProgress instanceof HTMLElement) {
+      localProviderSetupProgress.hidden = !visible;
+      localProviderSetupProgress.setAttribute("aria-hidden", visible ? "false" : "true");
+      localProviderSetupProgress.classList?.toggle("is-indeterminate", visible && percent === null);
+      if (visible) {
+        localProviderSetupProgress.setAttribute("role", "progressbar");
+        if (percent !== null) {
+          localProviderSetupProgress.setAttribute("aria-valuemin", "0");
+          localProviderSetupProgress.setAttribute("aria-valuemax", "100");
+          localProviderSetupProgress.setAttribute("aria-valuenow", String(Math.round(percent)));
+        } else {
+          localProviderSetupProgress.removeAttribute?.("aria-valuenow");
+        }
+      } else {
+        localProviderSetupProgress.removeAttribute?.("role");
+        localProviderSetupProgress.removeAttribute?.("aria-valuenow");
+      }
+    }
+    if (localProviderSetupProgressFill instanceof HTMLElement) {
+      localProviderSetupProgressFill.style.width = visible && percent !== null ? `${percent}%` : "";
+    }
+    if (localProviderSetupProgressLabel instanceof HTMLElement) {
+      localProviderSetupProgressLabel.textContent = visible
+        ? (percent !== null ? `${Math.round(percent)}%` : "Working")
+        : "";
+    }
+  }
+
+  function renderLocalProviderSetup() {
+    const localProvider = createUsesLocalProvider();
+    const providerState = localProviderState();
+    const selectedVoice = String(voiceSelect?.value || state.defaultThorstenVoice || "thorsten-medium").trim();
+    const voiceLabel = localProviderVoiceLabel(selectedVoice);
+    const busy = providerState.loading || providerState.installing || Boolean(localProviderOperation().active);
+    const installed = selectedLocalProviderInstalled();
+    const ready = selectedLocalProviderReady();
+    const visible = localProvider && (!ready || busy || providerState.error);
+
+    if (localProviderSetupPanel instanceof HTMLElement) {
+      localProviderSetupPanel.hidden = !visible;
+    }
+    if (localProviderSetupTitle instanceof HTMLElement) {
+      localProviderSetupTitle.textContent = `${voiceLabel} setup`;
+    }
+    if (localProviderSetupStatus instanceof HTMLElement) {
+      localProviderSetupStatus.textContent = localProvider ? localProviderSetupStatusText() : "";
+    }
+    if (downloadThorstenVoiceButton instanceof HTMLButtonElement) {
+      downloadThorstenVoiceButton.hidden = !visible || (ready && !providerState.error);
+      downloadThorstenVoiceButton.disabled = busy;
+      downloadThorstenVoiceButton.classList?.toggle("button-loading", busy);
+      downloadThorstenVoiceButton.setAttribute("aria-busy", busy ? "true" : "false");
+      downloadThorstenVoiceButton.textContent = busy
+        ? "Setting up..."
+        : (installed && !providerState.error ? "Start Local Provider" : localProviderSetupButtonLabel());
+    }
+    renderLocalProviderProgress();
+  }
+
+  function applyLocalProviderStatus(status) {
+    const providerState = localProviderState();
+    providerState.status = status && typeof status === "object" ? status : null;
+    providerState.error = false;
+    if (Array.isArray(status?.voice_options) && status.voice_options.length) {
+      state.defaultThorstenVoice = status.voice_options.includes(status.default_voice)
+        ? status.default_voice
+        : status.voice_options[0];
+      if (createUsesLocalProvider()) {
+        syncCreateProviderVoiceOptions();
+      }
+    }
+    renderLocalProviderSetup();
+    syncCreateButtonState();
+  }
+
+  async function refreshLocalProviderStatus() {
+    const providerState = localProviderState();
+    if (!api?.getLocalProviderStatus || providerState.loading) {
+      renderLocalProviderSetup();
+      return null;
+    }
+    const requestId = (providerState.statusRequestId || 0) + 1;
+    providerState.statusRequestId = requestId;
+    providerState.loading = true;
+    renderLocalProviderSetup();
+    try {
+      const status = await api.getLocalProviderStatus();
+      if (requestId !== providerState.statusRequestId) {
+        return null;
+      }
+      applyLocalProviderStatus(status);
+      return status;
+    } catch (error) {
+      if (requestId !== providerState.statusRequestId) {
+        return null;
+      }
+      providerState.error = true;
+      providerState.status = {
+        ...(providerState.status || {}),
+        operation: { active: false, phase: "error", error: error?.message || "Could not load local provider status." },
+      };
+      renderLocalProviderSetup();
+      syncCreateButtonState();
+      return null;
+    } finally {
+      if (requestId === providerState.statusRequestId) {
+        providerState.loading = false;
+        renderLocalProviderSetup();
+        syncCreateButtonState();
+      }
+    }
+  }
+
+  async function installSelectedLocalProviderVoice() {
+    const providerState = localProviderState();
+    if (!api?.installLocalProviderVoice) {
+      providerState.error = true;
+      providerState.status = {
+        ...(providerState.status || {}),
+        operation: { active: false, phase: "error", error: "Local provider setup is unavailable. Refresh the app and try again." },
+      };
+      renderLocalProviderSetup();
+      setSourceStatus("Local provider setup is unavailable. Refresh the app and try again.");
+      return;
+    }
+    if (providerState.installing) {
+      setSourceStatus("Local provider setup is already running.");
+      return;
+    }
+    const selectedVoice = String(voiceSelect?.value || state.defaultThorstenVoice || "thorsten-medium").trim();
+    const selectedVoiceLabel = localProviderVoiceLabel(selectedVoice);
+    const requestId = providerState.requestId + 1;
+    providerState.requestId = requestId;
+    providerState.installing = true;
+    providerState.installVoice = selectedVoice;
+    const force = Boolean(providerState.error || localProviderOperation().phase === "error");
+    providerState.error = false;
+    providerState.status = {
+      ...(providerState.status || {}),
+      operation: { active: true, phase: "starting", voice: selectedVoice, percent: null },
+    };
+    renderLocalProviderSetup();
+    syncCreateButtonState();
+    setSourceStatus(`Setting up ${selectedVoiceLabel} and local translation. This can take a while on the first run.`);
+    scheduleLocalProviderStatusPolling(requestId);
+    try {
+      const status = await api.installLocalProviderVoice(selectedVoice, { force });
+      if (requestId !== providerState.requestId) {
+        return;
+      }
+      applyLocalProviderStatus(status);
+      setSourceStatus(`${selectedVoiceLabel} and local translation are ready.`);
+    } catch (error) {
+      if (requestId !== providerState.requestId) {
+        return;
+      }
+      providerState.error = true;
+      providerState.status = {
+        ...(providerState.status || {}),
+        operation: { active: false, phase: "error", voice: selectedVoice, error: error?.message || "Could not set up local provider." },
+      };
+      setSourceStatus(error?.message || "Could not set up local provider.");
+    } finally {
+      if (requestId === providerState.requestId || providerState.installing) {
+        stopLocalProviderStatusPolling();
+        providerState.installing = false;
+        renderLocalProviderSetup();
+        syncCreateButtonState();
+      }
     }
   }
 
@@ -993,6 +1390,12 @@ export function createLibraryCreateController({
 
   function syncCreateProviderUi() {
     const localProvider = createUsesLocalProvider();
+    if (savedLibraryCreateView instanceof HTMLElement) {
+      savedLibraryCreateView.dataset.createProvider = localProvider
+        ? CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE
+        : CREATE_PROVIDER_OPENAI;
+      savedLibraryCreateView.classList.toggle("is-thorsten-create-mode", localProvider);
+    }
     if (createProviderLabel instanceof HTMLElement) {
       createProviderLabel.textContent = localProvider ? "Thorsten + LibreTranslate" : "New Text";
     }
@@ -1017,6 +1420,7 @@ export function createLibraryCreateController({
       conversationToggle.checked = false;
     }
     syncCreateProviderVoiceOptions();
+    renderLocalProviderSetup();
   }
 
   function setCreateProvider(provider) {
@@ -1025,11 +1429,16 @@ export function createLibraryCreateController({
     syncConversationCreateState();
     renderCreatePreview();
     syncCreateButtonState();
+    if (createUsesLocalProvider()) {
+      void refreshLocalProviderStatus();
+    }
   }
 
   function syncCreateButtonState() {
     syncCreateProviderUi();
     const requiresOpenAi = !createUsesLocalProvider();
+    const localProviderBusy = !requiresOpenAi
+      && (localProviderState().installing || Boolean(localProviderOperation().active));
     if (previewLinesButton instanceof HTMLButtonElement) {
       previewLinesButton.disabled = state.creatingText
         || state.createPreview.loading
@@ -1039,6 +1448,8 @@ export function createLibraryCreateController({
     if (saveTextButton instanceof HTMLButtonElement) {
       saveTextButton.disabled = state.creatingText
         || (requiresOpenAi && !state.serverStatus?.api_key_present)
+        || localProviderBusy
+        || (!requiresOpenAi && !selectedLocalProviderReady())
         || !createFormIsComplete();
     }
     renderSuggestedTagPicker(
@@ -1138,6 +1549,9 @@ export function createLibraryCreateController({
     syncCreateProviderUi();
     setSourceStatus("");
     syncCreateButtonState();
+    if (createUsesLocalProvider()) {
+      void refreshLocalProviderStatus();
+    }
   }
 
   function savedItemTextForCreatePrefill(item) {
@@ -1337,6 +1751,11 @@ export function createLibraryCreateController({
       setSourceStatus("OPENAI_API_KEY is required to create new practice.");
       return;
     }
+    if (localProvider && !selectedLocalProviderReady()) {
+      renderLocalProviderSetup();
+      setSourceStatus(localProviderSetupStatusText());
+      return;
+    }
 
     state.creatingText = true;
     syncCreateButtonState();
@@ -1426,8 +1845,36 @@ export function createLibraryCreateController({
     if (saveTextButton instanceof HTMLButtonElement) {
       saveTextButton.addEventListener("click", createFromText);
     }
+    if (downloadThorstenVoiceButton instanceof HTMLButtonElement) {
+      downloadThorstenVoiceButton.addEventListener("click", (event) => {
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        void installSelectedLocalProviderVoice();
+      });
+    }
+    if (localProviderSetupPanel instanceof HTMLElement) {
+      localProviderSetupPanel.addEventListener("click", (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) {
+          return;
+        }
+        const button = target.closest("#downloadThorstenVoiceButton");
+        if (!(button instanceof HTMLButtonElement) || button.disabled) {
+          return;
+        }
+        event.preventDefault?.();
+        void installSelectedLocalProviderVoice();
+      });
+    }
     if (titleInput instanceof HTMLInputElement) {
       titleInput.addEventListener("input", syncCreateButtonState);
+    }
+    if (voiceSelect instanceof HTMLSelectElement) {
+      voiceSelect.addEventListener("change", () => {
+        renderLocalProviderSetup();
+        syncConversationCreateState();
+        syncCreateButtonState();
+      });
     }
     if (textInput instanceof HTMLTextAreaElement) {
       textInput.addEventListener("input", () => {

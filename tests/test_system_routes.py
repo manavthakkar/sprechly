@@ -14,6 +14,7 @@ class FakeApp:
     STATS_PATH = Path("/tmp/stats.json")
     SUPPORTED_VOICE_OPTIONS = ["alloy", "echo"]
     DEFAULT_VOICE_NAME = "alloy"
+    DEFAULT_THORSTEN_VOICE_OPTIONS = ["thorsten-low", "thorsten-medium", "thorsten-high"]
     THORSTEN_VOICE_OPTIONS = ["thorsten-medium", "thorsten-high"]
     DEFAULT_THORSTEN_VOICE_NAME = "thorsten-medium"
     DEFAULT_VOICE_INSTRUCTIONS = "Speak clearly."
@@ -29,6 +30,17 @@ class FakeApp:
         if self.preview_error:
             raise RuntimeError(self.preview_error)
         return {"alloy": "/assets/voice-previews/alloy.mp3"}
+
+    def local_provider_status(self):
+        return {"ready": True, "voice_options": self.DEFAULT_THORSTEN_VOICE_OPTIONS}
+
+    def install_local_provider_voice(self, voice, force=False):
+        self.install_force = force
+        if voice == "bad":
+            raise RuntimeError("install failed")
+        if voice == "download-error":
+            raise OSError("download failed")
+        return {"ready": True, "selected": voice}
 
 
 class FakeHandler:
@@ -59,7 +71,7 @@ class SystemRoutesTests(unittest.TestCase):
         self.assertEqual(payload["saved_count"], 2)
         self.assertEqual(payload["voice_options"], ["alloy", "echo"])
         self.assertEqual(payload["default_voice"], "alloy")
-        self.assertEqual(payload["thorsten_voice_options"], ["thorsten-medium", "thorsten-high"])
+        self.assertEqual(payload["thorsten_voice_options"], ["thorsten-low", "thorsten-medium", "thorsten-high"])
         self.assertEqual(payload["default_thorsten_voice"], "thorsten-medium")
         self.assertEqual(payload["default_voice_prompt"], "Speak clearly.")
         self.assertIn("warning", payload)
@@ -98,6 +110,39 @@ class SystemRoutesTests(unittest.TestCase):
         system_routes.handle_voice_previews_request(handler)
 
         self.assertEqual(handler.responses, [(HTTPStatus.BAD_GATEWAY, {"error": "preview failed"})])
+
+    def test_local_provider_status_response_uses_runtime_app(self):
+        handler = FakeHandler()
+
+        system_routes.handle_local_provider_status_request(handler)
+
+        self.assertEqual(
+            handler.responses,
+            [(HTTPStatus.OK, {"ready": True, "voice_options": ["thorsten-low", "thorsten-medium", "thorsten-high"]})],
+        )
+
+    def test_local_provider_install_response_returns_status_or_gateway_error(self):
+        handler = FakeHandler()
+        handler.read_json_body = lambda: ({"voice": "thorsten-high", "force": True}, None)
+
+        system_routes.handle_local_provider_install_request(handler)
+
+        self.assertEqual(handler.responses, [(HTTPStatus.OK, {"ready": True, "selected": "thorsten-high"})])
+        self.assertTrue(handler.app.install_force)
+
+        error_handler = FakeHandler()
+        error_handler.read_json_body = lambda: ({"voice": "bad"}, None)
+
+        system_routes.handle_local_provider_install_request(error_handler)
+
+        self.assertEqual(error_handler.responses, [(HTTPStatus.BAD_GATEWAY, {"error": "install failed"})])
+
+        download_error_handler = FakeHandler()
+        download_error_handler.read_json_body = lambda: ({"voice": "download-error"}, None)
+
+        system_routes.handle_local_provider_install_request(download_error_handler)
+
+        self.assertEqual(download_error_handler.responses, [(HTTPStatus.BAD_GATEWAY, {"error": "download failed"})])
 
 
 if __name__ == "__main__":

@@ -181,6 +181,52 @@ class ConfigExtractionTests(unittest.TestCase):
         finally:
             importlib.reload(config)
 
+    def test_thorsten_provider_defaults_to_app_data_paths(self):
+        with mock.patch.dict("os.environ", {}, clear=True):
+            reloaded = importlib.reload(config)
+        try:
+            self.assertEqual(reloaded.THORSTEN_PIPER_BIN, str(reloaded.LOCAL_PROVIDERS_DIR / "bin" / "piper"))
+            self.assertEqual(
+                reloaded.THORSTEN_PIPER_MODEL_MEDIUM,
+                str(reloaded.THORSTEN_MODELS_DIR / "de_DE-thorsten-medium.onnx"),
+            )
+            self.assertEqual(reloaded.THORSTEN_PIPER_MODEL, reloaded.THORSTEN_PIPER_MODEL_MEDIUM)
+            self.assertEqual(reloaded.LIBRETRANSLATE_MODELS_DIR, reloaded.LOCAL_PROVIDERS_DIR / "libretranslate" / "packages")
+            self.assertTrue(reloaded.LIBRETRANSLATE_MANAGED)
+        finally:
+            importlib.reload(config)
+
+    def test_generic_thorsten_piper_model_overrides_quality_defaults(self):
+        with mock.patch.dict(
+            "os.environ",
+            {"SPRECHLY_THORSTEN_PIPER_MODEL": "/models/thorsten.onnx"},
+            clear=True,
+        ):
+            reloaded = importlib.reload(config)
+        try:
+            self.assertEqual(reloaded.THORSTEN_PIPER_MODEL, "/models/thorsten.onnx")
+            self.assertEqual(reloaded.THORSTEN_PIPER_MODEL_LOW, "/models/thorsten.onnx")
+            self.assertEqual(reloaded.THORSTEN_PIPER_MODEL_MEDIUM, "/models/thorsten.onnx")
+            self.assertEqual(reloaded.THORSTEN_PIPER_MODEL_HIGH, "/models/thorsten.onnx")
+        finally:
+            importlib.reload(config)
+
+    def test_per_quality_thorsten_piper_model_overrides_generic_model(self):
+        with mock.patch.dict(
+            "os.environ",
+            {
+                "SPRECHLY_THORSTEN_PIPER_MODEL": "/models/thorsten.onnx",
+                "SPRECHLY_THORSTEN_PIPER_MODEL_HIGH": "/models/thorsten-high.onnx",
+            },
+            clear=True,
+        ):
+            reloaded = importlib.reload(config)
+        try:
+            self.assertEqual(reloaded.THORSTEN_PIPER_MODEL_MEDIUM, "/models/thorsten.onnx")
+            self.assertEqual(reloaded.THORSTEN_PIPER_MODEL_HIGH, "/models/thorsten-high.onnx")
+        finally:
+            importlib.reload(config)
+
 
 if __name__ == "__main__":
     unittest.main()

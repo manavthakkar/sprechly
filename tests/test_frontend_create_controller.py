@@ -50,6 +50,8 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertIn('input[type="url"]', forms_css)
         self.assertIn("#savedLibraryYoutubeView .saved-speech-layout", library_css)
         self.assertIn("#savedLibraryCreateView .saved-create-layout", library_css)
+        self.assertIn('#savedLibraryCreateView[data-create-provider="thorsten_libretranslate"] #createConversationPanel', library_css)
+        self.assertIn('#savedLibraryCreateView[data-create-provider="thorsten_libretranslate"] #createPromptField', library_css)
         self.assertIn("#savedLibrarySpeechView .saved-speech-layout", library_css)
         self.assertIn("grid-template-rows: auto minmax(0, 1fr) auto minmax(88px, auto) auto;", library_css)
         self.assertIn("grid-template-rows: auto auto minmax(220px, 1fr) minmax(88px, auto) auto;", library_css)
@@ -599,7 +601,10 @@ class FrontendCreateControllerTests(unittest.TestCase):
                     },
                   },
                   root: {},
-                  viewport: {},
+                  viewport: {
+                    setTimeout() { return 0; },
+                    clearTimeout() {},
+                  },
                   callbacks: {
                     loadItemIntoPractice() {},
                     normalizeSavedPreviewItem: (item) => item,
@@ -970,7 +975,10 @@ class FrontendCreateControllerTests(unittest.TestCase):
                     },
                   },
                   root: {},
-                  viewport: {},
+                  viewport: {
+                    setTimeout() { return 0; },
+                    clearTimeout() {},
+                  },
                   callbacks: {
                     loadItemIntoPractice() {},
                     normalizeSavedPreviewItem: (item) => item,
@@ -1176,6 +1184,24 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   defaultVoice: "alloy",
                   defaultSecondaryVoice: "ash",
                   defaultVoicePrompt: "Prompt",
+                  localProvider: {
+                    status: {
+                      libretranslate_ready: true,
+                      voice_options: ["thorsten-low", "thorsten-medium", "thorsten-high"],
+                      default_voice: "thorsten-medium",
+                      voices: [
+                        { voice: "thorsten-low", installed: true, piper_available: true, ready: true },
+                        { voice: "thorsten-medium", installed: true, piper_available: true, ready: true },
+                        { voice: "thorsten-high", installed: true, piper_available: true, ready: true },
+                      ],
+                      translation: { label: "German to English translation", installed: true, ready: true, managed: true },
+                      operation: { active: false },
+                    },
+                    loading: false,
+                    installing: false,
+                    requestId: 0,
+                    error: false,
+                  },
                   createTags: [],
                   savedLibrary: { query: "", tag: "", selectedSlug: "" },
                   createPreview: {
@@ -1259,6 +1285,735 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertNotIn("prompt", result["payload"])
         self.assertNotIn("conversation_enabled", result["payload"])
         self.assertNotEqual(result["status"], "OPENAI_API_KEY is required to create new practice.")
+
+    def test_thorsten_create_mode_downloads_selected_local_voice(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {
+                  constructor() {
+                    this.hidden = false;
+                    this.textContent = "";
+                    this.disabled = false;
+                    this.attributes = {};
+                    this.dataset = {};
+                    this.style = {};
+                    this.classList = { toggle() {} };
+                    this.listeners = {};
+                  }
+                  addEventListener(name, listener) {
+                    this.listeners[name] = listener;
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                  removeAttribute(name) {
+                    delete this.attributes[name];
+                  }
+                }
+                globalThis.HTMLElement = HTMLElement;
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {
+                  constructor(value = "") {
+                    super();
+                    this.value = value;
+                    this.checked = false;
+                  }
+                };
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLInputElement {};
+                globalThis.HTMLSelectElement = class HTMLSelectElement extends HTMLInputElement {
+                  constructor(value = "") {
+                    super(value);
+                    this.options = [
+                      { value: "thorsten-medium" },
+                      { value: "thorsten-high" },
+                    ];
+                    this.selectedIndex = 0;
+                  }
+                };
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {
+                  async click() {
+                    return this.listeners.click?.({ target: this });
+                  }
+                };
+                globalThis.HTMLOListElement = class HTMLOListElement extends HTMLElement {};
+
+                const { createLibraryCreateController } = await import("./static/js/library/create.js");
+                const titleInput = new HTMLInputElement("Lokal");
+                const textInput = new HTMLTextAreaElement("Hallo.");
+                const promptInput = new HTMLTextAreaElement("Prompt");
+                const voiceSelect = new HTMLSelectElement("thorsten-high");
+                const savedLibraryCreateView = new HTMLElement();
+                const saveTextButton = new HTMLButtonElement();
+                const downloadThorstenVoiceButton = new HTMLButtonElement();
+                const localProviderSetupPanel = new HTMLElement();
+                const localProviderSetupTitle = new HTMLElement();
+                const localProviderSetupStatus = new HTMLElement();
+                const localProviderSetupProgress = new HTMLElement();
+                const localProviderSetupProgressFill = new HTMLElement();
+                const localProviderSetupProgressLabel = new HTMLElement();
+                const state = {
+                  creatingText: false,
+                  createReplaceSlug: "",
+                  serverStatus: {
+                    api_key_present: false,
+                    thorsten_voice_options: ["thorsten-medium", "thorsten-high"],
+                    default_thorsten_voice: "thorsten-medium",
+                  },
+                  defaultVoice: "alloy",
+                  defaultSecondaryVoice: "ash",
+                  defaultVoicePrompt: "Prompt",
+                  localProvider: {
+                    status: {
+                      libretranslate_ready: true,
+                      voice_options: ["thorsten-medium", "thorsten-high"],
+                      default_voice: "thorsten-medium",
+                      voices: [
+                        { voice: "thorsten-medium", installed: true, piper_available: true, ready: true },
+                        { voice: "thorsten-high", installed: false, piper_available: true, ready: false },
+                      ],
+                      translation: { label: "German to English translation", installed: true, ready: true, managed: true },
+                      operation: { active: false },
+                    },
+                    loading: false,
+                    installing: false,
+                    requestId: 0,
+                    error: false,
+                  },
+                  createTags: [],
+                  savedLibrary: { query: "", tag: "", selectedSlug: "" },
+                  createPreview: {
+                    loading: false,
+                    lines: [],
+                    lineCount: 0,
+                    undoStack: [],
+                    message: "",
+                    stale: false,
+                    requestId: 0,
+                  },
+                };
+                const installs = [];
+                let resolveInstall;
+                const installPromise = new Promise((resolve) => {
+                  resolveInstall = resolve;
+                });
+                const installedStatus = {
+                  libretranslate_ready: true,
+                  voice_options: ["thorsten-medium", "thorsten-high"],
+                  default_voice: "thorsten-medium",
+                  voices: [
+                    { voice: "thorsten-medium", installed: true, piper_available: true, ready: true },
+                    { voice: "thorsten-high", installed: true, piper_available: true, ready: true },
+                  ],
+                  translation: { label: "German to English translation", installed: true, ready: true, managed: true },
+                  operation: { active: false },
+                };
+                let statusRefreshes = 0;
+                const api = {
+                  async installLocalProviderVoice(voice) {
+                    installs.push(voice);
+                    return installPromise;
+                  },
+                };
+                const controller = createLibraryCreateController({
+                  state,
+                  refs: {
+                    savedLibraryCreateView,
+                    titleInput,
+                    textInput,
+                    promptInput,
+                    voiceSelect,
+                    saveTextButton,
+                    downloadThorstenVoiceButton,
+                    localProviderSetupPanel,
+                    localProviderSetupTitle,
+                    localProviderSetupStatus,
+                    localProviderSetupProgress,
+                    localProviderSetupProgressFill,
+                    localProviderSetupProgressLabel,
+                  },
+                  api,
+                  root: {},
+                  viewport: {
+                    setTimeout() { return 0; },
+                    clearTimeout() {},
+                  },
+                  callbacks: {
+                    loadItemIntoPractice() {},
+                    normalizeSavedPreviewItem: (item) => item,
+                    refreshLibrary: async () => {},
+                    renderSavedLibraryList() {},
+                    renderSuggestedTagPicker() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    setActiveTab() {},
+                    setCreateTags(tags) {
+                      state.createTags = tags;
+                    },
+                    setSavedPreviewItem() {},
+                    setSetupView() {},
+                    setSourceStatus(value) {
+                      state.sourceStatus = value;
+                    },
+                    syncSetupViewButtons() {},
+                    syncTagAddButtonState() {},
+                    tagEditorValues: (tags) => tags,
+                  },
+                });
+
+                controller.bindEvents();
+                controller.setCreateProvider("thorsten_libretranslate");
+                voiceSelect.value = "thorsten-high";
+                controller.syncCreateButtonState();
+                const before = {
+                  generateDisabled: saveTextButton.disabled,
+                  setupHidden: localProviderSetupPanel.hidden,
+                  downloadHidden: downloadThorstenVoiceButton.hidden,
+                  downloadText: downloadThorstenVoiceButton.textContent,
+                };
+                api.getLocalProviderStatus = async () => {
+                  statusRefreshes += 1;
+                  return installedStatus;
+                };
+                downloadThorstenVoiceButton.click();
+                controller.setCreateProvider("thorsten_libretranslate");
+                await Promise.resolve();
+                const during = {
+                  generateDisabled: saveTextButton.disabled,
+                  downloadDisabled: downloadThorstenVoiceButton.disabled,
+                  downloadText: downloadThorstenVoiceButton.textContent,
+                  progressHidden: localProviderSetupProgress.hidden,
+                  progressLabel: localProviderSetupProgressLabel.textContent,
+                  status: state.sourceStatus,
+                };
+                resolveInstall(installedStatus);
+                await Promise.resolve();
+                await Promise.resolve();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                const after = {
+                  installs,
+                  statusRefreshes,
+                  generateDisabled: saveTextButton.disabled,
+                  downloadHidden: downloadThorstenVoiceButton.hidden,
+                  downloadDisabled: downloadThorstenVoiceButton.disabled,
+                  progressHidden: localProviderSetupProgress.hidden,
+                  status: localProviderSetupStatus.textContent,
+                };
+                console.log(JSON.stringify({ before, during, after }));
+            """
+        )
+
+        self.assertTrue(result["before"]["generateDisabled"])
+        self.assertFalse(result["before"]["setupHidden"])
+        self.assertFalse(result["before"]["downloadHidden"])
+        self.assertEqual(result["before"]["downloadText"], "Download Thorsten High")
+        self.assertTrue(result["during"]["generateDisabled"])
+        self.assertTrue(result["during"]["downloadDisabled"])
+        self.assertEqual(result["during"]["downloadText"], "Setting up...")
+        self.assertFalse(result["during"]["progressHidden"])
+        self.assertEqual(result["during"]["progressLabel"], "Working")
+        self.assertIn("Setting up Thorsten High and local translation", result["during"]["status"])
+        self.assertEqual(result["after"]["installs"], ["thorsten-high"])
+        self.assertGreaterEqual(result["after"]["statusRefreshes"], 1)
+        self.assertFalse(result["after"]["generateDisabled"])
+        self.assertTrue(result["after"]["downloadHidden"])
+        self.assertFalse(result["after"]["downloadDisabled"])
+        self.assertTrue(result["after"]["progressHidden"])
+
+    def test_thorsten_create_mode_prompts_for_missing_translation_model(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {
+                  constructor() {
+                    this.hidden = false;
+                    this.textContent = "";
+                    this.disabled = false;
+                    this.attributes = {};
+                    this.dataset = {};
+                    this.style = {};
+                    this.classList = { toggle() {} };
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                  removeAttribute(name) {
+                    delete this.attributes[name];
+                  }
+                }
+                globalThis.HTMLElement = HTMLElement;
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {
+                  constructor(value = "") {
+                    super();
+                    this.value = value;
+                    this.checked = false;
+                  }
+                };
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLInputElement {};
+                globalThis.HTMLSelectElement = class HTMLSelectElement extends HTMLInputElement {
+                  constructor(value = "") {
+                    super(value);
+                    this.options = [{ value: "thorsten-high" }];
+                  }
+                };
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+                globalThis.HTMLOListElement = class HTMLOListElement extends HTMLElement {};
+
+                const { createLibraryCreateController } = await import("./static/js/library/create.js");
+                const titleInput = new HTMLInputElement("Lokal");
+                const textInput = new HTMLTextAreaElement("Hallo.");
+                const promptInput = new HTMLTextAreaElement("Prompt");
+                const voiceSelect = new HTMLSelectElement("thorsten-high");
+                const saveTextButton = new HTMLButtonElement();
+                const downloadThorstenVoiceButton = new HTMLButtonElement();
+                const localProviderSetupPanel = new HTMLElement();
+                const localProviderSetupStatus = new HTMLElement();
+                const localProviderSetupProgress = new HTMLElement();
+                const localProviderSetupProgressFill = new HTMLElement();
+                const localProviderSetupProgressLabel = new HTMLElement();
+                const state = {
+                  creatingText: false,
+                  createReplaceSlug: "",
+                  serverStatus: {
+                    api_key_present: false,
+                    thorsten_voice_options: ["thorsten-high"],
+                    default_thorsten_voice: "thorsten-high",
+                  },
+                  defaultVoice: "alloy",
+                  defaultSecondaryVoice: "ash",
+                  defaultVoicePrompt: "Prompt",
+                  localProvider: {
+                    status: {
+                      libretranslate_ready: false,
+                      voice_options: ["thorsten-high"],
+                      default_voice: "thorsten-high",
+                      voices: [
+                        { voice: "thorsten-high", installed: true, piper_available: true, ready: true },
+                      ],
+                      translation: {
+                        label: "German to English translation",
+                        package_dir: "/tmp/translation",
+                        installed: false,
+                        ready: false,
+                        managed: true,
+                      },
+                      operation: { active: false },
+                    },
+                    loading: false,
+                    installing: false,
+                    requestId: 0,
+                    error: false,
+                  },
+                  createTags: [],
+                  savedLibrary: { query: "", tag: "", selectedSlug: "" },
+                  createPreview: {
+                    loading: false,
+                    lines: [],
+                    lineCount: 0,
+                    undoStack: [],
+                    message: "",
+                    stale: false,
+                    requestId: 0,
+                  },
+                };
+                const controller = createLibraryCreateController({
+                  state,
+                  refs: {
+                    titleInput,
+                    textInput,
+                    promptInput,
+                    voiceSelect,
+                    saveTextButton,
+                    downloadThorstenVoiceButton,
+                    localProviderSetupPanel,
+                    localProviderSetupStatus,
+                    localProviderSetupProgress,
+                    localProviderSetupProgressFill,
+                    localProviderSetupProgressLabel,
+                  },
+                  api: {},
+                  root: {},
+                  viewport: {},
+                  callbacks: {
+                    loadItemIntoPractice() {},
+                    normalizeSavedPreviewItem: (item) => item,
+                    refreshLibrary: async () => {},
+                    renderSavedLibraryList() {},
+                    renderSuggestedTagPicker() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    setActiveTab() {},
+                    setCreateTags(tags) {
+                      state.createTags = tags;
+                    },
+                    setSavedPreviewItem() {},
+                    setSetupView() {},
+                    setSourceStatus(value) {
+                      state.sourceStatus = value;
+                    },
+                    syncSetupViewButtons() {},
+                    syncTagAddButtonState() {},
+                    tagEditorValues: (tags) => tags,
+                  },
+                });
+
+                controller.setCreateProvider("thorsten_libretranslate");
+                controller.syncCreateButtonState();
+                console.log(JSON.stringify({
+                  setupHidden: localProviderSetupPanel.hidden,
+                  downloadHidden: downloadThorstenVoiceButton.hidden,
+                  downloadText: downloadThorstenVoiceButton.textContent,
+                  generateDisabled: saveTextButton.disabled,
+                  status: localProviderSetupStatus.textContent,
+                }));
+            """
+        )
+
+        self.assertFalse(result["setupHidden"])
+        self.assertFalse(result["downloadHidden"])
+        self.assertEqual(result["downloadText"], "Download German to English translation")
+        self.assertTrue(result["generateDisabled"])
+        self.assertIn("translation model is not downloaded", result["status"])
+
+    def test_thorsten_create_mode_retries_failed_local_setup_with_force(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {
+                  constructor() {
+                    this.hidden = false;
+                    this.textContent = "";
+                    this.disabled = false;
+                    this.attributes = {};
+                    this.dataset = {};
+                    this.style = {};
+                    this.listeners = {};
+                    this.classList = { toggle() {} };
+                  }
+                  addEventListener(name, listener) {
+                    this.listeners[name] = listener;
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                  removeAttribute(name) {
+                    delete this.attributes[name];
+                  }
+                }
+                globalThis.HTMLElement = HTMLElement;
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {
+                  constructor(value = "") {
+                    super();
+                    this.value = value;
+                    this.checked = false;
+                  }
+                };
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLInputElement {};
+                globalThis.HTMLSelectElement = class HTMLSelectElement extends HTMLInputElement {
+                  constructor(value = "") {
+                    super(value);
+                    this.options = [{ value: "thorsten-high" }];
+                  }
+                };
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {
+                  async click() {
+                    return this.listeners.click?.({
+                      target: this,
+                      preventDefault() {},
+                      stopPropagation() {},
+                    });
+                  }
+                };
+                globalThis.HTMLOListElement = class HTMLOListElement extends HTMLElement {};
+
+                const { createLibraryCreateController } = await import("./static/js/library/create.js");
+                const titleInput = new HTMLInputElement("Lokal");
+                const textInput = new HTMLTextAreaElement("Hallo.");
+                const promptInput = new HTMLTextAreaElement("Prompt");
+                const voiceSelect = new HTMLSelectElement("thorsten-high");
+                const saveTextButton = new HTMLButtonElement();
+                const downloadThorstenVoiceButton = new HTMLButtonElement();
+                const localProviderSetupPanel = new HTMLElement();
+                const localProviderSetupStatus = new HTMLElement();
+                const localProviderSetupProgress = new HTMLElement();
+                const localProviderSetupProgressFill = new HTMLElement();
+                const localProviderSetupProgressLabel = new HTMLElement();
+                const readyStatus = {
+                  libretranslate_ready: false,
+                  voice_options: ["thorsten-high"],
+                  default_voice: "thorsten-high",
+                  voices: [
+                    { voice: "thorsten-high", installed: true, piper_available: true, ready: true },
+                  ],
+                  translation: {
+                    label: "German to English translation",
+                    installed: true,
+                    ready: true,
+                    managed: true,
+                  },
+                  operation: { active: false },
+                };
+                const state = {
+                  creatingText: false,
+                  createReplaceSlug: "",
+                  serverStatus: {
+                    api_key_present: false,
+                    thorsten_voice_options: ["thorsten-high"],
+                    default_thorsten_voice: "thorsten-high",
+                  },
+                  defaultVoice: "alloy",
+                  defaultSecondaryVoice: "ash",
+                  defaultVoicePrompt: "Prompt",
+                  localProvider: {
+                    status: {
+                      ...readyStatus,
+                      operation: { active: false, phase: "error", error: "download failed" },
+                    },
+                    loading: false,
+                    installing: false,
+                    requestId: 0,
+                    error: true,
+                  },
+                  createTags: [],
+                  savedLibrary: { query: "", tag: "", selectedSlug: "" },
+                  createPreview: {
+                    loading: false,
+                    lines: [],
+                    lineCount: 0,
+                    undoStack: [],
+                    message: "",
+                    stale: false,
+                    requestId: 0,
+                  },
+                };
+                const installs = [];
+                const controller = createLibraryCreateController({
+                  state,
+                  refs: {
+                    titleInput,
+                    textInput,
+                    promptInput,
+                    voiceSelect,
+                    saveTextButton,
+                    downloadThorstenVoiceButton,
+                    localProviderSetupPanel,
+                    localProviderSetupStatus,
+                    localProviderSetupProgress,
+                    localProviderSetupProgressFill,
+                    localProviderSetupProgressLabel,
+                  },
+                  api: {
+                    async installLocalProviderVoice(voice, options) {
+                      installs.push({ voice, options });
+                      return readyStatus;
+                    },
+                  },
+                  root: {},
+                  viewport: {},
+                  callbacks: {
+                    loadItemIntoPractice() {},
+                    normalizeSavedPreviewItem: (item) => item,
+                    refreshLibrary: async () => {},
+                    renderSavedLibraryList() {},
+                    renderSuggestedTagPicker() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    setActiveTab() {},
+                    setCreateTags(tags) {
+                      state.createTags = tags;
+                    },
+                    setSavedPreviewItem() {},
+                    setSetupView() {},
+                    setSourceStatus(value) {
+                      state.sourceStatus = value;
+                    },
+                    syncSetupViewButtons() {},
+                    syncTagAddButtonState() {},
+                    tagEditorValues: (tags) => tags,
+                  },
+                });
+
+                controller.bindEvents();
+                controller.setCreateProvider("thorsten_libretranslate");
+                controller.syncCreateButtonState();
+                const before = {
+                  setupHidden: localProviderSetupPanel.hidden,
+                  downloadHidden: downloadThorstenVoiceButton.hidden,
+                  downloadText: downloadThorstenVoiceButton.textContent,
+                  status: localProviderSetupStatus.textContent,
+                };
+                await downloadThorstenVoiceButton.click();
+                await Promise.resolve();
+                console.log(JSON.stringify({ before, installs }));
+            """
+        )
+
+        self.assertFalse(result["before"]["setupHidden"])
+        self.assertFalse(result["before"]["downloadHidden"])
+        self.assertEqual(result["before"]["downloadText"], "Retry local setup")
+        self.assertEqual(result["before"]["status"], "download failed")
+        self.assertEqual(
+            result["installs"],
+            [{"voice": "thorsten-high", "options": {"force": True}}],
+        )
+
+    def test_thorsten_create_mode_hides_setup_panel_when_selected_model_is_ready(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {
+                  constructor() {
+                    this.hidden = false;
+                    this.textContent = "";
+                    this.disabled = false;
+                    this.dataset = {};
+                    this.attributes = {};
+                    this.style = {};
+                    this.classList = { toggle() {} };
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                  removeAttribute(name) {
+                    delete this.attributes[name];
+                  }
+                }
+                globalThis.HTMLElement = HTMLElement;
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {
+                  constructor(value = "") {
+                    super();
+                    this.value = value;
+                    this.checked = false;
+                  }
+                };
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLInputElement {};
+                globalThis.HTMLSelectElement = class HTMLSelectElement extends HTMLInputElement {
+                  constructor(value = "") {
+                    super(value);
+                    this.options = [
+                      { value: "thorsten-medium" },
+                      { value: "thorsten-high" },
+                    ];
+                  }
+                };
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+                globalThis.HTMLOListElement = class HTMLOListElement extends HTMLElement {};
+
+                const { createLibraryCreateController } = await import("./static/js/library/create.js");
+                const titleInput = new HTMLInputElement("Lokal");
+                const textInput = new HTMLTextAreaElement("Hallo.");
+                const promptInput = new HTMLTextAreaElement("Prompt");
+                const voiceSelect = new HTMLSelectElement("thorsten-high");
+                const savedLibraryCreateView = new HTMLElement();
+                const saveTextButton = new HTMLButtonElement();
+                const downloadThorstenVoiceButton = new HTMLButtonElement();
+                const localProviderSetupPanel = new HTMLElement();
+                const localProviderSetupStatus = new HTMLElement();
+                const localProviderSetupProgress = new HTMLElement();
+                const localProviderSetupProgressFill = new HTMLElement();
+                const localProviderSetupProgressLabel = new HTMLElement();
+                const createPromptField = new HTMLElement();
+                const createConversationPanel = new HTMLElement();
+                const conversationToggle = new HTMLInputElement();
+                conversationToggle.checked = true;
+                const state = {
+                  creatingText: false,
+                  createReplaceSlug: "",
+                  serverStatus: {
+                    api_key_present: false,
+                    thorsten_voice_options: ["thorsten-medium", "thorsten-high"],
+                    default_thorsten_voice: "thorsten-medium",
+                  },
+                  defaultVoice: "alloy",
+                  defaultSecondaryVoice: "ash",
+                  defaultVoicePrompt: "Prompt",
+                  localProvider: {
+                    status: {
+                      libretranslate_ready: false,
+                      voice_options: ["thorsten-medium", "thorsten-high"],
+                      default_voice: "thorsten-medium",
+                      voices: [
+                        { voice: "thorsten-medium", installed: true, piper_available: true, ready: true },
+                        { voice: "thorsten-high", installed: true, piper_available: true, ready: true },
+                      ],
+                      translation: { label: "German to English translation", installed: true, ready: true, managed: true },
+                      operation: { active: false },
+                    },
+                    loading: false,
+                    installing: false,
+                    requestId: 0,
+                    error: false,
+                  },
+                  createTags: [],
+                  savedLibrary: { query: "", tag: "", selectedSlug: "" },
+                  createPreview: {
+                    loading: false,
+                    lines: [],
+                    lineCount: 0,
+                    undoStack: [],
+                    message: "",
+                    stale: false,
+                    requestId: 0,
+                  },
+                };
+                const controller = createLibraryCreateController({
+                  state,
+                  refs: {
+                    savedLibraryCreateView,
+                    titleInput,
+                    textInput,
+                    promptInput,
+                    voiceSelect,
+                    saveTextButton,
+                    downloadThorstenVoiceButton,
+                    localProviderSetupPanel,
+                    localProviderSetupStatus,
+                    localProviderSetupProgress,
+                    localProviderSetupProgressFill,
+                    localProviderSetupProgressLabel,
+                    createPromptField,
+                    createConversationPanel,
+                    conversationToggle,
+                  },
+                  api: {},
+                  root: {},
+                  viewport: {},
+                  callbacks: {
+                    loadItemIntoPractice() {},
+                    normalizeSavedPreviewItem: (item) => item,
+                    refreshLibrary: async () => {},
+                    renderSavedLibraryList() {},
+                    renderSuggestedTagPicker() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    setActiveTab() {},
+                    setCreateTags(tags) {
+                      state.createTags = tags;
+                    },
+                    setSavedPreviewItem() {},
+                    setSetupView() {},
+                    setSourceStatus(value) {
+                      state.sourceStatus = value;
+                    },
+                    syncSetupViewButtons() {},
+                    syncTagAddButtonState() {},
+                    tagEditorValues: (tags) => tags,
+                  },
+                });
+
+                controller.setCreateProvider("thorsten_libretranslate");
+                voiceSelect.value = "thorsten-high";
+                controller.syncCreateButtonState();
+                console.log(JSON.stringify({
+                  setupHidden: localProviderSetupPanel.hidden,
+                  downloadHidden: downloadThorstenVoiceButton.hidden,
+                  generateDisabled: saveTextButton.disabled,
+                  promptHidden: createPromptField.hidden,
+                  conversationHidden: createConversationPanel.hidden,
+                  conversationDisabled: conversationToggle.disabled,
+                  providerMarker: savedLibraryCreateView.dataset.createProvider,
+                }));
+            """
+        )
+
+        self.assertTrue(result["setupHidden"])
+        self.assertTrue(result["downloadHidden"])
+        self.assertFalse(result["generateDisabled"])
+        self.assertTrue(result["promptHidden"])
+        self.assertTrue(result["conversationHidden"])
+        self.assertTrue(result["conversationDisabled"])
+        self.assertEqual(result["providerMarker"], "thorsten_libretranslate")
 
     def test_unavailable_speech_audio_button_can_trigger_generation_flow(self):
         result = self.run_node_script(

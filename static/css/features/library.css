@@ -191,6 +191,13 @@
   grid-template-rows: auto minmax(0, 1fr) auto minmax(88px, auto) auto;
 }
 
+#savedLibraryCreateView[data-create-provider="thorsten_libretranslate"] #createConversationPanel,
+#savedLibraryCreateView[data-create-provider="thorsten_libretranslate"] #createPromptField,
+#savedLibraryCreateView.is-thorsten-create-mode #createConversationPanel,
+#savedLibraryCreateView.is-thorsten-create-mode #createPromptField {
+  display: none !important;
+}
+
 .saved-speech-layout {
   display: grid;
   grid-template-rows: auto auto minmax(220px, 1fr) auto auto;
@@ -287,6 +294,40 @@
   border-radius: 20px;
   background: var(--surface-strong);
   gap: 12px;
+}
+
+.saved-create-local-provider-panel {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-strong);
+}
+
+.saved-create-local-provider-panel[hidden] {
+  display: none;
+}
+
+.saved-create-local-provider-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.saved-create-local-provider-header p {
+  margin: 0;
+}
+
+.saved-create-local-provider-status {
+  color: var(--muted);
+  font-size: 0.94rem;
+  line-height: 1.45;
+}
+
+.saved-create-local-provider-header button {
+  flex-shrink: 0;
 }
 
 .saved-create-conversation-header {

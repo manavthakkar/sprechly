@@ -160,6 +160,8 @@ def thorsten_audio_from_http(
     voice=None,
     tts_url=THORSTEN_TTS_URL,
     timeout_seconds=THORSTEN_TTS_TIMEOUT_SECONDS,
+    voice_options=THORSTEN_VOICE_OPTIONS,
+    default_voice=DEFAULT_THORSTEN_VOICE_NAME,
     urlopen_fn=None,
 ):
     endpoint = clean_text(tts_url)
@@ -169,7 +171,11 @@ def thorsten_audio_from_http(
         endpoint,
         data=json.dumps({
             "text": clean_text(text),
-            "voice": normalize_thorsten_voice_name(voice),
+            "voice": normalize_thorsten_voice_name(
+                voice,
+                voice_options=voice_options,
+                default_voice=default_voice,
+            ),
         }).encode("utf-8"),
         headers={
             "Accept": "audio/wav, audio/mpeg, application/json",
@@ -204,9 +210,15 @@ def thorsten_audio_from_piper(
     piper_bin=THORSTEN_PIPER_BIN,
     piper_config=THORSTEN_PIPER_CONFIG,
     timeout_seconds=THORSTEN_TTS_TIMEOUT_SECONDS,
+    voice_options=THORSTEN_VOICE_OPTIONS,
+    default_voice=DEFAULT_THORSTEN_VOICE_NAME,
     run_fn=None,
 ):
-    selected_voice = normalize_thorsten_voice_name(voice)
+    selected_voice = normalize_thorsten_voice_name(
+        voice,
+        voice_options=voice_options,
+        default_voice=default_voice,
+    )
     models_by_voice = {
         **THORSTEN_PIPER_MODEL_BY_VOICE,
         **(piper_models if isinstance(piper_models, dict) else {}),
@@ -257,6 +269,8 @@ def request_thorsten_audio(
     piper_bin=THORSTEN_PIPER_BIN,
     piper_config=THORSTEN_PIPER_CONFIG,
     timeout_seconds=THORSTEN_TTS_TIMEOUT_SECONDS,
+    voice_options=THORSTEN_VOICE_OPTIONS,
+    default_voice=DEFAULT_THORSTEN_VOICE_NAME,
     urlopen_fn=None,
     run_fn=None,
 ):
@@ -269,6 +283,8 @@ def request_thorsten_audio(
         voice=voice,
         tts_url=tts_url,
         timeout_seconds=timeout_seconds,
+        voice_options=voice_options,
+        default_voice=default_voice,
         urlopen_fn=urlopen_fn,
     )
     if audio is not None:
@@ -282,6 +298,8 @@ def request_thorsten_audio(
         piper_bin=piper_bin,
         piper_config=piper_config,
         timeout_seconds=timeout_seconds,
+        voice_options=voice_options,
+        default_voice=default_voice,
         run_fn=run_fn,
     )
     if audio is not None:

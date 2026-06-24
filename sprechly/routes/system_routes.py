@@ -15,7 +15,7 @@ def handle_status_request(handler):
         "saved_count": len(app.list_saved_items()),
         "voice_options": app.SUPPORTED_VOICE_OPTIONS,
         "default_voice": app.DEFAULT_VOICE_NAME,
-        "thorsten_voice_options": app.THORSTEN_VOICE_OPTIONS,
+        "thorsten_voice_options": app.DEFAULT_THORSTEN_VOICE_OPTIONS,
         "default_thorsten_voice": app.DEFAULT_THORSTEN_VOICE_NAME,
         "default_voice_prompt": app.DEFAULT_VOICE_INSTRUCTIONS,
     }
@@ -38,3 +38,28 @@ def handle_voice_previews_request(handler):
             "preview_urls": preview_urls,
         },
     )
+
+
+def handle_local_provider_status_request(handler):
+    handler.respond_json(HTTPStatus.OK, handler.app.local_provider_status())
+
+
+def handle_local_provider_install_request(handler):
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+
+    try:
+        status = handler.app.install_local_provider_voice(
+            str(payload.get("voice") or ""),
+            force=bool(payload.get("force")),
+        )
+    except ValueError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+    except Exception as exc:
+        handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+        return
+
+    handler.respond_json(HTTPStatus.OK, status)

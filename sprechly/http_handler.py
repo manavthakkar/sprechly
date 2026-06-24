@@ -113,6 +113,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if route == "/api/voice-previews":
             self.handle_voice_previews_request()
             return
+        if route == "/api/local-provider/status":
+            self.handle_local_provider_status_request()
+            return
         if route == "/api/grammar/status":
             self.handle_grammar_status_request()
             return
@@ -185,6 +188,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/grammar/lookup":
             self.handle_grammar_lookup_request()
             return
+        if self.path == "/api/local-provider/install":
+            self.handle_local_provider_install_request()
+            return
         if self.path == "/api/library/delete":
             self.handle_library_delete_request()
             return
@@ -242,6 +248,12 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_voice_previews_request(self):
         system_routes.handle_voice_previews_request(self)
+
+    def handle_local_provider_status_request(self):
+        system_routes.handle_local_provider_status_request(self)
+
+    def handle_local_provider_install_request(self):
+        system_routes.handle_local_provider_install_request(self)
 
     def handle_library_preview_lines_request(self):
         library_routes.handle_library_preview_lines_request(self)

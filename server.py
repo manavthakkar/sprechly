@@ -1,9 +1,12 @@
 import argparse
+import atexit
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
@@ -37,9 +40,15 @@ from sprechly.config import (
     GERMAN_NOUNS_METADATA_PATH,
     GERMAN_NOUNS_UPSTREAM_URL,
     LIBRARY_DIR,
+    LIBRETRANSLATE_MANAGED,
     LIBRETRANSLATE_API_KEY,
     LIBRETRANSLATE_API_URL,
+    LIBRETRANSLATE_CACHE_DIR,
+    LIBRETRANSLATE_CONFIG_DIR,
+    LIBRETRANSLATE_DATA_DIR,
+    LIBRETRANSLATE_MODELS_DIR,
     LIBRETRANSLATE_TIMEOUT_SECONDS,
+    LOCAL_PROVIDERS_DIR,
     RESPONSES_API_TIMEOUT_SECONDS,
     RESPONSES_API_URL,
     ROOT,
@@ -1183,6 +1192,518 @@ THORSTEN_PIPER_MODELS = {
     "thorsten-medium": THORSTEN_PIPER_MODEL_MEDIUM,
     "thorsten-high": THORSTEN_PIPER_MODEL_HIGH,
 }
+THORSTEN_PIPER_DOWNLOADS = {
+    "thorsten-low": {
+        "model": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/low/de_DE-thorsten-low.onnx",
+        "config": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/low/de_DE-thorsten-low.onnx.json",
+    },
+    "thorsten-medium": {
+        "model": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx",
+        "config": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx.json",
+    },
+    "thorsten-high": {
+        "model": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/high/de_DE-thorsten-high.onnx",
+        "config": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/high/de_DE-thorsten-high.onnx.json",
+    },
+}
+LIBRETRANSLATE_SOURCE_LANGUAGE = "de"
+LIBRETRANSLATE_TARGET_LANGUAGE = "en"
+LIBRETRANSLATE_TRANSLATION_LABEL = "German to English translation"
+ARGOS_INSTALL_TRANSLATION_SCRIPT = r"""
+import sys
+from argostranslate import package
+
+source_language = sys.argv[1]
+target_language = sys.argv[2]
+
+for installed_package in package.get_installed_packages():
+    if installed_package.from_code == source_language and installed_package.to_code == target_language:
+        print(f"{source_language}->{target_language} already installed")
+        raise SystemExit(0)
+
+package.update_package_index()
+for available_package in package.get_available_packages():
+    if available_package.from_code == source_language and available_package.to_code == target_language:
+        available_package.install()
+        print(f"{source_language}->{target_language} installed")
+        raise SystemExit(0)
+
+raise SystemExit(f"No Argos Translate package found for {source_language}->{target_language}")
+"""
+LOCAL_PROVIDER_PROGRESS_LOCK = Lock()
+LOCAL_PROVIDER_INSTALL_LOCK = Lock()
+LOCAL_PROVIDER_PROGRESS = {
+    "active": False,
+    "phase": "",
+    "voice": "",
+    "current": 0,
+    "total": 0,
+    "percent": None,
+    "error": "",
+}
+LOCAL_LIBRETRANSLATE_PROCESS = None
+
+
+def local_provider_progress():
+    with LOCAL_PROVIDER_PROGRESS_LOCK:
+        return dict(LOCAL_PROVIDER_PROGRESS)
+
+
+def update_local_provider_progress(**payload):
+    with LOCAL_PROVIDER_PROGRESS_LOCK:
+        LOCAL_PROVIDER_PROGRESS.update(payload)
+        if "error" not in payload and payload.get("phase") != "error":
+            LOCAL_PROVIDER_PROGRESS["error"] = ""
+
+
+def thorsten_model_config_path(model_path):
+    path = Path(model_path)
+    return Path(f"{path}.json")
+
+
+def piper_config_path_for_model(model_path):
+    configured_config = clean_text(THORSTEN_PIPER_CONFIG)
+    if configured_config:
+        return Path(configured_config)
+    return thorsten_model_config_path(model_path)
+
+
+def thorsten_model_status(voice):
+    selected_voice = normalize_thorsten_voice_name_for_setup(voice)
+    model_path = Path(THORSTEN_PIPER_MODELS.get(selected_voice) or THORSTEN_PIPER_MODEL)
+    config_path = piper_config_path_for_model(model_path)
+    model_installed = model_path.is_file() and model_path.stat().st_size > 0
+    config_installed = config_path.is_file() and config_path.stat().st_size > 0
+    piper_path = Path(THORSTEN_PIPER_BIN)
+    configured_piper_available = piper_path.is_file() and os.access(piper_path, os.X_OK)
+    piper_available = bool(THORSTEN_TTS_URL) or configured_piper_available or bool(shutil.which(THORSTEN_PIPER_BIN))
+    return {
+        "voice": selected_voice,
+        "model_path": str(model_path),
+        "config_path": str(config_path),
+        "installed": bool(THORSTEN_TTS_URL) or (model_installed and config_installed),
+        "model_installed": model_installed,
+        "config_installed": config_installed,
+        "piper_available": piper_available,
+        "ready": bool(THORSTEN_TTS_URL) or (model_installed and config_installed and piper_available),
+        "size_bytes": model_path.stat().st_size if model_installed else 0,
+    }
+
+
+def directory_size_bytes(path):
+    root = Path(path)
+    if not root.exists():
+        return 0
+    total = 0
+    for child in root.rglob("*"):
+        try:
+            if child.is_file():
+                total += child.stat().st_size
+        except OSError:
+            continue
+    return total
+
+
+def argos_metadata_matches_translation(metadata, source_language, target_language):
+    if not isinstance(metadata, dict):
+        return False
+    from_codes = {clean_text(metadata.get("from_code")).lower()}
+    to_codes = {clean_text(metadata.get("to_code")).lower()}
+    from_codes.update(clean_text(code).lower() for code in metadata.get("from_codes", []) if clean_text(code))
+    to_codes.update(clean_text(code).lower() for code in metadata.get("to_codes", []) if clean_text(code))
+    return source_language in from_codes and target_language in to_codes
+
+
+def installed_argos_translation_package(source_language=LIBRETRANSLATE_SOURCE_LANGUAGE, target_language=LIBRETRANSLATE_TARGET_LANGUAGE):
+    package_dir = Path(LIBRETRANSLATE_MODELS_DIR)
+    if not package_dir.is_dir():
+        return None
+    for metadata_path in sorted(package_dir.rglob("metadata.json")):
+        try:
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if argos_metadata_matches_translation(metadata, source_language, target_language):
+            return {
+                "path": str(metadata_path.parent),
+                "version": clean_text(metadata.get("package_version")),
+                "from_code": clean_text(metadata.get("from_code")) or source_language,
+                "to_code": clean_text(metadata.get("to_code")) or target_language,
+            }
+    return None
+
+
+def libretranslate_base_url():
+    parsed = urlparse(LIBRETRANSLATE_API_URL)
+    path = parsed.path or ""
+    base_path = path[:-len("/translate")] if path.endswith("/translate") else path
+    return parsed._replace(path=base_path or "", params="", query="", fragment="").geturl().rstrip("/")
+
+
+def libretranslate_languages_url():
+    return f"{libretranslate_base_url()}/languages"
+
+
+def local_provider_libretranslate_ready(timeout_seconds=0.75):
+    try:
+        with urlopen(libretranslate_languages_url(), timeout=timeout_seconds) as response:
+            return getattr(response, "status", 200) == 200
+    except Exception:
+        return False
+
+
+def libretranslate_translation_status():
+    libretranslate_ready = local_provider_libretranslate_ready()
+    if not LIBRETRANSLATE_MANAGED:
+        return {
+            "source": LIBRETRANSLATE_SOURCE_LANGUAGE,
+            "target": LIBRETRANSLATE_TARGET_LANGUAGE,
+            "label": LIBRETRANSLATE_TRANSLATION_LABEL,
+            "managed": False,
+            "package_dir": "",
+            "installed": libretranslate_ready,
+            "ready": libretranslate_ready,
+            "libretranslate_ready": libretranslate_ready,
+            "download_required": False,
+            "size_bytes": 0,
+        }
+
+    installed_package = installed_argos_translation_package()
+    installed = installed_package is not None
+    return {
+        "source": LIBRETRANSLATE_SOURCE_LANGUAGE,
+        "target": LIBRETRANSLATE_TARGET_LANGUAGE,
+        "label": LIBRETRANSLATE_TRANSLATION_LABEL,
+        "managed": True,
+        "package_dir": str(LIBRETRANSLATE_MODELS_DIR),
+        "installed": installed,
+        "ready": installed,
+        "libretranslate_ready": libretranslate_ready,
+        "download_required": not installed,
+        "package": installed_package,
+        "size_bytes": directory_size_bytes(installed_package["path"]) if installed_package else 0,
+    }
+
+
+def local_provider_status():
+    voices = [thorsten_model_status(voice) for voice in DEFAULT_THORSTEN_VOICE_OPTIONS]
+    translation = libretranslate_translation_status()
+    status = {
+        "provider_dir": str(LOCAL_PROVIDERS_DIR),
+        "voice_options": list(DEFAULT_THORSTEN_VOICE_OPTIONS),
+        "default_voice": DEFAULT_THORSTEN_VOICE_NAME,
+        "voices": voices,
+        "selected_voice": DEFAULT_THORSTEN_VOICE_NAME,
+        "piper_bin": THORSTEN_PIPER_BIN,
+        "tts_url": THORSTEN_TTS_URL,
+        "libretranslate_url": libretranslate_base_url(),
+        "libretranslate_managed": LIBRETRANSLATE_MANAGED,
+        "translation": translation,
+        "libretranslate_ready": translation["libretranslate_ready"],
+        "operation": local_provider_progress(),
+    }
+    status["ready"] = any(voice["ready"] for voice in voices) and translation["ready"]
+    return status
+
+
+def normalize_thorsten_voice_name_for_setup(voice):
+    candidate = clean_text(voice).lower()
+    if candidate == THORSTEN_VOICE_NAME:
+        return DEFAULT_THORSTEN_VOICE_NAME
+    if candidate in DEFAULT_THORSTEN_VOICE_OPTIONS:
+        return candidate
+    return DEFAULT_THORSTEN_VOICE_NAME
+
+
+def require_uv_binary():
+    uv = shutil.which("uv")
+    if not uv:
+        raise RuntimeError("uv is required to install local Thorsten and LibreTranslate providers.")
+    return uv
+
+
+def local_provider_tool_env():
+    uv_cache_dir = LOCAL_PROVIDERS_DIR / "uv-cache"
+    uv_tool_dir = LOCAL_PROVIDERS_DIR / "uv-tools"
+    uv_cache_dir.mkdir(parents=True, exist_ok=True)
+    uv_tool_dir.mkdir(parents=True, exist_ok=True)
+    LIBRETRANSLATE_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    LIBRETRANSLATE_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    LIBRETRANSLATE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    LIBRETRANSLATE_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    return {
+        **os.environ,
+        "UV_CACHE_DIR": str(uv_cache_dir),
+        "UV_TOOL_DIR": str(uv_tool_dir),
+        "ARGOS_PACKAGES_DIR": str(LIBRETRANSLATE_MODELS_DIR),
+        "XDG_DATA_HOME": str(LIBRETRANSLATE_DATA_DIR),
+        "XDG_CACHE_HOME": str(LIBRETRANSLATE_CACHE_DIR),
+        "XDG_CONFIG_HOME": str(LIBRETRANSLATE_CONFIG_DIR),
+    }
+
+
+def ensure_piper_wrapper():
+    piper_path = Path(THORSTEN_PIPER_BIN)
+    if piper_path.is_file() and os.access(piper_path, os.X_OK):
+        return str(piper_path)
+    if shutil.which(THORSTEN_PIPER_BIN):
+        return THORSTEN_PIPER_BIN
+    if not piper_path.is_absolute() and piper_path.parent == Path("."):
+        raise RuntimeError(f"Thorsten Piper binary was not found: {THORSTEN_PIPER_BIN}")
+
+    uv = require_uv_binary()
+    bin_dir = piper_path.parent
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    tool_env = local_provider_tool_env()
+    piper_path.write_text(
+        "#!/bin/sh\n"
+        f"export UV_CACHE_DIR={tool_env['UV_CACHE_DIR']}\n"
+        f"export UV_TOOL_DIR={tool_env['UV_TOOL_DIR']}\n"
+        f"exec {uv} tool run --from piper-tts piper \"$@\"\n",
+        encoding="utf-8",
+    )
+    piper_path.chmod(0o755)
+    subprocess.run(
+        [
+            uv,
+            "tool",
+            "run",
+            "--from",
+            "piper-tts",
+            "piper",
+            "--help",
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        env=tool_env,
+        check=True,
+    )
+    return str(piper_path)
+
+
+def download_provider_file(url, target_path, phase, voice, force=False):
+    target = Path(target_path)
+    if not force and target.is_file() and target.stat().st_size > 0:
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    update_local_provider_progress(
+        active=True,
+        phase=phase,
+        voice=voice,
+        current=0,
+        total=0,
+        percent=None,
+    )
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile("wb", delete=False, dir=str(target.parent), prefix=f"{target.name}.", suffix=".download") as temp_file:
+            temp_path = Path(temp_file.name)
+            with urlopen(url, timeout=180) as response:
+                total = int(response.headers.get("Content-Length", "0") or 0)
+                downloaded = 0
+                while True:
+                    chunk = response.read(1024 * 256)
+                    if not chunk:
+                        break
+                    temp_file.write(chunk)
+                    downloaded += len(chunk)
+                    update_local_provider_progress(
+                        active=True,
+                        phase=phase,
+                        voice=voice,
+                        current=downloaded,
+                        total=total,
+                        percent=round((downloaded / total) * 100) if total else None,
+                    )
+        temp_path.replace(target)
+    except Exception:
+        if temp_path is not None:
+            try:
+                temp_path.unlink()
+            except FileNotFoundError:
+                pass
+        raise
+
+
+def wait_for_local_libretranslate(timeout_seconds=180):
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        if local_provider_libretranslate_ready(timeout_seconds=2):
+            return
+        time.sleep(1)
+    raise RuntimeError(f"LibreTranslate did not become ready at {libretranslate_base_url()}.")
+
+
+def install_libretranslate_translation_package():
+    if not LIBRETRANSLATE_MANAGED:
+        return libretranslate_translation_status()
+    status = libretranslate_translation_status()
+    if status["installed"]:
+        return status
+
+    uv = require_uv_binary()
+    update_local_provider_progress(
+        active=True,
+        phase="downloading_translation_model",
+        current=0,
+        total=0,
+        percent=None,
+    )
+    completed = subprocess.run(
+        [
+            uv,
+            "run",
+            "--with",
+            "libretranslate",
+            "python",
+            "-c",
+            ARGOS_INSTALL_TRANSLATION_SCRIPT,
+            LIBRETRANSLATE_SOURCE_LANGUAGE,
+            LIBRETRANSLATE_TARGET_LANGUAGE,
+        ],
+        cwd=str(ROOT),
+        env=local_provider_tool_env(),
+        text=True,
+        capture_output=True,
+        timeout=900,
+        check=False,
+    )
+    if completed.returncode != 0:
+        detail = clean_text(completed.stderr) or clean_text(completed.stdout)
+        raise RuntimeError(detail or f"Could not download {LIBRETRANSLATE_TRANSLATION_LABEL} model.")
+
+    status = libretranslate_translation_status()
+    if not status["installed"]:
+        raise RuntimeError(f"{LIBRETRANSLATE_TRANSLATION_LABEL} model did not install correctly.")
+    return status
+
+
+def terminate_local_libretranslate_process(timeout_seconds=10):
+    global LOCAL_LIBRETRANSLATE_PROCESS
+    process = LOCAL_LIBRETRANSLATE_PROCESS
+    if process is None:
+        return
+    if process.poll() is None:
+        process.terminate()
+    try:
+        process.wait(timeout=timeout_seconds)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        try:
+            process.wait(timeout=timeout_seconds)
+        except subprocess.TimeoutExpired:
+            pass
+    LOCAL_LIBRETRANSLATE_PROCESS = None
+
+
+def ensure_libretranslate_running():
+    global LOCAL_LIBRETRANSLATE_PROCESS
+    if local_provider_libretranslate_ready(timeout_seconds=0.75):
+        return
+    if not LIBRETRANSLATE_MANAGED:
+        raise RuntimeError(f"LibreTranslate is not reachable at {libretranslate_base_url()}.")
+    if not libretranslate_translation_status()["installed"]:
+        raise RuntimeError(f"Download the {LIBRETRANSLATE_TRANSLATION_LABEL} model before generating local practice.")
+
+    if LOCAL_LIBRETRANSLATE_PROCESS is not None and LOCAL_LIBRETRANSLATE_PROCESS.poll() is None:
+        wait_for_local_libretranslate()
+        return
+
+    parsed = urlparse(LIBRETRANSLATE_API_URL)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or 5000
+    uv = require_uv_binary()
+    update_local_provider_progress(
+        active=True,
+        phase="starting_libretranslate",
+        current=0,
+        total=0,
+        percent=None,
+    )
+    process = subprocess.Popen(
+        [
+            uv,
+            "tool",
+            "run",
+            "--from",
+            "libretranslate",
+            "libretranslate",
+            "--host",
+            host,
+            "--port",
+            str(port),
+            "--load-only",
+            "de,en",
+            "--disable-web-ui",
+        ],
+        cwd=str(ROOT),
+        env=local_provider_tool_env(),
+    )
+    LOCAL_LIBRETRANSLATE_PROCESS = process
+    try:
+        wait_for_local_libretranslate()
+    except Exception:
+        terminate_local_libretranslate_process()
+        raise
+
+
+atexit.register(terminate_local_libretranslate_process)
+
+
+def install_local_provider_voice(voice, force=False):
+    selected_voice = normalize_thorsten_voice_name_for_setup(voice)
+    with LOCAL_PROVIDER_INSTALL_LOCK:
+        try:
+            update_local_provider_progress(
+                active=True,
+                phase="starting",
+                voice=selected_voice,
+                current=0,
+                total=0,
+                percent=None,
+                error="",
+            )
+            if not THORSTEN_TTS_URL:
+                ensure_piper_wrapper()
+                downloads = THORSTEN_PIPER_DOWNLOADS[selected_voice]
+                model_path = Path(THORSTEN_PIPER_MODELS[selected_voice])
+                config_path = piper_config_path_for_model(model_path)
+                download_provider_file(downloads["model"], model_path, "downloading_model", selected_voice, force=force)
+                download_provider_file(downloads["config"], config_path, "downloading_config", selected_voice, force=force)
+            install_libretranslate_translation_package()
+            ensure_libretranslate_running()
+            update_local_provider_progress(
+                active=False,
+                phase="complete",
+                voice=selected_voice,
+                current=1,
+                total=1,
+                percent=100,
+                error="",
+            )
+            return local_provider_status()
+        except Exception as exc:
+            update_local_provider_progress(
+                active=False,
+                phase="error",
+                voice=selected_voice,
+                error=str(exc),
+            )
+            raise
+
+
+def ensure_local_provider_ready(voice):
+    selected_voice = normalize_thorsten_voice_name_for_setup(voice)
+    status = thorsten_model_status(selected_voice)
+    if not status["ready"]:
+        label = selected_voice.replace("thorsten-", "Thorsten ").title()
+        raise ValueError(f"Download {label} before generating local audio.")
+    translation_status = libretranslate_translation_status()
+    if not translation_status["ready"]:
+        if translation_status["managed"]:
+            raise ValueError(f"Download the {LIBRETRANSLATE_TRANSLATION_LABEL} model before generating local practice.")
+        raise ValueError(f"LibreTranslate is not reachable at {libretranslate_base_url()}.")
+    ensure_libretranslate_running()
 
 
 def normalize_text_create_provider(provider):
@@ -1212,7 +1733,7 @@ def normalize_saved_voice_name(voice):
 def normalize_thorsten_voice_name(voice):
     return local_provider_service.normalize_thorsten_voice_name(
         voice,
-        voice_options=THORSTEN_VOICE_OPTIONS,
+        voice_options=DEFAULT_THORSTEN_VOICE_OPTIONS,
         default_voice=DEFAULT_THORSTEN_VOICE_NAME,
     )
 
@@ -1227,6 +1748,8 @@ def request_thorsten_audio(text, voice=None, instructions=None):
         piper_bin=THORSTEN_PIPER_BIN,
         piper_config=THORSTEN_PIPER_CONFIG,
         timeout_seconds=THORSTEN_TTS_TIMEOUT_SECONDS,
+        voice_options=DEFAULT_THORSTEN_VOICE_OPTIONS,
+        default_voice=DEFAULT_THORSTEN_VOICE_NAME,
         urlopen_fn=urlopen,
     )
 
@@ -1806,6 +2329,8 @@ def create_item_from_text(
     text_provider = normalize_text_create_provider(provider)
     local_provider = text_provider == TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE
     selected_voice = normalize_thorsten_voice_name(voice) if local_provider else normalize_voice_name(voice)
+    if local_provider:
+        ensure_local_provider_ready(selected_voice)
     replacement_target = replacement_audio_generation_target(replace_slug)
     resolved_input = build_line_blueprints_from_text(
         text,

@@ -376,6 +376,26 @@
                   </select>
                 </label>
 
+                <section id="localProviderSetupPanel" class="full-width saved-create-local-provider-panel" hidden
+                  aria-live="polite">
+                  <div class="saved-create-local-provider-header">
+                    <div>
+                      <p id="localProviderSetupTitle" class="field-label">Local voice setup</p>
+                      <p id="localProviderSetupStatus" class="saved-create-local-provider-status"></p>
+                    </div>
+                    <button id="downloadThorstenVoiceButton" type="button">Download local models</button>
+                  </div>
+                  <div id="localProviderSetupProgress" class="create-audio-progress" hidden aria-hidden="true">
+                    <div class="create-audio-progress-meta">
+                      <span>Local setup</span>
+                      <span id="localProviderSetupProgressLabel" class="create-audio-progress-label"></span>
+                    </div>
+                    <div class="create-audio-progress-track" aria-hidden="true">
+                      <span id="localProviderSetupProgressFill" class="create-audio-progress-fill"></span>
+                    </div>
+                  </div>
+                </section>
+
                 <section id="createConversationPanel" class="full-width saved-create-conversation-panel"
                   aria-labelledby="conversationLabel">
                   <div class="saved-create-conversation-header">

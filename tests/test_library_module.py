@@ -860,6 +860,10 @@ class LibraryModuleTests(unittest.TestCase):
         self.assertEqual(item["voice"], "thorsten-high")
         self.assertEqual(item["lines"][0]["voice"], "thorsten-high")
 
+    def test_server_generation_keeps_builtin_thorsten_voice_outside_active_options(self):
+        with mock.patch.object(server, "THORSTEN_VOICE_OPTIONS", ["thorsten-medium"]):
+            self.assertEqual(server.normalize_thorsten_voice_name("thorsten-high"), "thorsten-high")
+
     def test_server_keeps_speech_meaning_wrapper_dependencies(self):
         with (
             mock.patch.object(server, "normalize_vocab_lemma", return_value=""),

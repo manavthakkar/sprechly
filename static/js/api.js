@@ -43,6 +43,14 @@ export function getVoicePreviews() {
   return fetchJson("/api/voice-previews");
 }
 
+export function getLocalProviderStatus() {
+  return fetchJson("/api/local-provider/status");
+}
+
+export function installLocalProviderVoice(voice, { force = false } = {}) {
+  return fetchJson("/api/local-provider/install", { voice, force }, "POST");
+}
+
 export function getStatsSummary({ year, month, today } = {}) {
   return fetchJson(withQuery("/api/stats/summary", { year, month, today }));
 }

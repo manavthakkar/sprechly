@@ -184,6 +184,14 @@ export function createAppState(domRefs = {}) {
     creatingText: false,
     createProvider: "openai",
     defaultThorstenVoice: "thorsten-medium",
+    localProvider: {
+      status: null,
+      loading: false,
+      installing: false,
+      installVoice: "",
+      requestId: 0,
+      error: false,
+    },
     createReplaceSlug: "",
     createPreview: {
       loading: false,

@@ -211,6 +211,7 @@ class TextCreationTests(unittest.TestCase):
                     "translate_sentences_with_libretranslate",
                     return_value=["Hello."],
                 ) as translate_mock,
+                mock.patch.object(server, "ensure_local_provider_ready") as ready_mock,
                 mock.patch.object(server, "request_thorsten_audio", return_value=b"fake wav") as tts_mock,
             ):
                 item = server.create_item_from_text(
@@ -228,6 +229,7 @@ class TextCreationTests(unittest.TestCase):
                 self.assertEqual(item["lines"][0]["english"], "Hello.")
                 self.assertEqual(item["lines"][0]["audio_url"], "/library/thorsten-demo/audio/001.wav")
                 self.assertTrue((library_dir / "thorsten-demo" / "audio" / "001.wav").exists())
+                ready_mock.assert_called_once_with("thorsten-medium")
                 translate_mock.assert_called_once_with(["Hallo."])
                 tts_mock.assert_called_once()
                 self.assertEqual(tts_mock.call_args.kwargs["voice"], "thorsten-medium")
