@@ -42,6 +42,7 @@ export function queryDomRefs(root = document) {
     createProviderLabel: queryOne(root, "#createProviderLabel"),
     createProviderDescription: queryOne(root, "#createProviderDescription"),
     createVoiceField: queryOne(root, "#createVoiceField"),
+    createVoiceLabel: queryOne(root, "#createVoiceLabel"),
     voiceSelect: queryOne(root, "#voiceSelect"),
     localProviderSetupPanel: queryOne(root, "#localProviderSetupPanel"),
     localProviderSetupTitle: queryOne(root, "#localProviderSetupTitle"),

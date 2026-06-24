@@ -16,7 +16,7 @@ class FakeApp:
     DEFAULT_VOICE_NAME = "alloy"
     DEFAULT_THORSTEN_VOICE_OPTIONS = ["thorsten-low", "thorsten-medium", "thorsten-high"]
     THORSTEN_VOICE_OPTIONS = ["thorsten-medium", "thorsten-high"]
-    DEFAULT_THORSTEN_VOICE_NAME = "thorsten-medium"
+    DEFAULT_THORSTEN_VOICE_NAME = "thorsten-high"
     DEFAULT_VOICE_INSTRUCTIONS = "Speak clearly."
     VOICE_PREVIEW_TEMPLATE = "Hallo, Ich bin {voice_name}"
 
@@ -72,7 +72,7 @@ class SystemRoutesTests(unittest.TestCase):
         self.assertEqual(payload["voice_options"], ["alloy", "echo"])
         self.assertEqual(payload["default_voice"], "alloy")
         self.assertEqual(payload["thorsten_voice_options"], ["thorsten-low", "thorsten-medium", "thorsten-high"])
-        self.assertEqual(payload["default_thorsten_voice"], "thorsten-medium")
+        self.assertEqual(payload["default_thorsten_voice"], "thorsten-high")
         self.assertEqual(payload["default_voice_prompt"], "Speak clearly.")
         self.assertIn("warning", payload)
 

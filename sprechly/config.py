@@ -210,8 +210,8 @@ THORSTEN_VOICE_OPTIONS = [
 if not THORSTEN_VOICE_OPTIONS:
     THORSTEN_VOICE_OPTIONS = list(DEFAULT_THORSTEN_VOICE_OPTIONS)
 DEFAULT_THORSTEN_VOICE_NAME = (
-    os.environ.get("SPRECHLY_THORSTEN_VOICE", "thorsten-medium").strip().lower()
-    or "thorsten-medium"
+    os.environ.get("SPRECHLY_THORSTEN_VOICE", "thorsten-high").strip().lower()
+    or "thorsten-high"
 )
 if DEFAULT_THORSTEN_VOICE_NAME not in THORSTEN_VOICE_OPTIONS:
     DEFAULT_THORSTEN_VOICE_NAME = THORSTEN_VOICE_OPTIONS[0]

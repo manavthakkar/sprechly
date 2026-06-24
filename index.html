@@ -343,8 +343,8 @@
           <section id="savedLibraryCreateView" class="saved-setup-view saved-create-view" hidden>
             <div class="saved-create-header">
               <div class="saved-create-intro">
-                <p id="createProviderLabel" class="field-label">New Text</p>
-                <p id="createProviderDescription">Create a practice text and add it to your library.</p>
+                <p id="createProviderLabel" class="field-label">OpenAI TTS</p>
+                <p id="createProviderDescription">Create audio and english translations using OpenAI models (requires OPENAI_API_KEY to be set).</p>
               </div>
 
               <button id="showLibraryButton" type="button">Back to Library</button>
@@ -358,7 +358,7 @@
                 </label>
 
                 <label id="createVoiceField">
-                  <span class="field-label">Voice</span>
+                  <span id="createVoiceLabel" class="field-label">Voice</span>
                   <select id="voiceSelect">
                     <option value="alloy" selected>Alloy</option>
                     <option value="ash">Ash</option>
@@ -380,10 +380,10 @@
                   aria-live="polite">
                   <div class="saved-create-local-provider-header">
                     <div>
-                      <p id="localProviderSetupTitle" class="field-label">Local voice setup</p>
+                      <p id="localProviderSetupTitle" class="saved-create-local-provider-title">Local voice setup</p>
                       <p id="localProviderSetupStatus" class="saved-create-local-provider-status"></p>
                     </div>
-                    <button id="downloadThorstenVoiceButton" type="button">Download local models</button>
+                    <button id="downloadThorstenVoiceButton" type="button">Download Thorsten High</button>
                   </div>
                   <div id="localProviderSetupProgress" class="create-audio-progress" hidden aria-hidden="true">
                     <div class="create-audio-progress-meta">
@@ -1482,8 +1482,8 @@
       </p>
 
       <div class="create-choice-actions">
-        <button id="chooseAudioTextButton" class="primary" type="button">Audio + Text</button>
-        <button id="chooseThorstenLibreButton" type="button">Thorsten + LibreTranslate</button>
+        <button id="chooseAudioTextButton" type="button">OpenAI TTS</button>
+        <button id="chooseThorstenLibreButton" class="primary" type="button">Local TTS</button>
         <button id="chooseSpeechTextButton" type="button">Text for Speech mode</button>
         <button id="chooseYoutubeButton" type="button">From YouTube</button>
       </div>

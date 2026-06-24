@@ -183,7 +183,7 @@ export function createAppState(domRefs = {}) {
     voicePreviewRequestId: 0,
     creatingText: false,
     createProvider: "openai",
-    defaultThorstenVoice: "thorsten-medium",
+    defaultThorstenVoice: "thorsten-high",
     localProvider: {
       status: null,
       loading: false,

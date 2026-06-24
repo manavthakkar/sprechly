@@ -112,6 +112,7 @@ const {
   createProviderLabel,
   createProviderDescription,
   createVoiceField,
+  createVoiceLabel,
   voiceSelect,
   localProviderSetupPanel,
   localProviderSetupTitle,
@@ -1607,6 +1608,7 @@ const libraryCreateController = createLibraryCreateController({
     createProviderLabel,
     createProviderDescription,
     createVoiceField,
+    createVoiceLabel,
     voiceSelect,
     localProviderSetupPanel,
     localProviderSetupTitle,
@@ -2083,10 +2085,10 @@ function setSetupView(nextView, { focus = false } = {}) {
 function focusCreateChoiceDialogPrimaryAction() {
   window.requestAnimationFrame(() => {
     if (
-      chooseAudioTextButton instanceof HTMLButtonElement
-      && !chooseAudioTextButton.disabled
+      chooseThorstenLibreButton instanceof HTMLButtonElement
+      && !chooseThorstenLibreButton.disabled
     ) {
-      chooseAudioTextButton.focus();
+      chooseThorstenLibreButton.focus();
     }
   });
 }
@@ -2450,7 +2452,7 @@ function openCreateChoiceDialog() {
 
   if (!supportsCreateChoiceDialogElement()) {
     const speechOnly = window.confirm(
-      "Create a text-only speech script? Press Cancel for Audio + Text.",
+      "Create a text-only speech script? Press Cancel for OpenAI TTS.",
     );
     chooseCreateType(speechOnly ? "speech" : "create");
     return;

@@ -65,9 +65,9 @@ If you want to run it on another port:
 PORT=8011 python3 server.py
 ```
 
-### Local Thorsten + LibreTranslate Mode
+### Local TTS Mode
 
-The `Thorsten + LibreTranslate` library creator uses local providers instead of
+The `Local TTS` library creator uses local providers instead of
 OpenAI for translation and speech. Start Sprechly normally with `uv` so the app
 can install optional local tools when you ask it to:
 
@@ -75,7 +75,7 @@ can install optional local tools when you ask it to:
 uv run python server.py
 ```
 
-Then open `Library`, press `New`, choose `Thorsten + LibreTranslate`, select
+Then open `Library`, press `New`, choose `Local TTS`, select
 `Thorsten Low`, `Thorsten Medium`, or `Thorsten High`, and use the setup button
 shown in the form to download any missing local models. The selected Thorsten
 voice model, the German-to-English translation model, and the local tool cache
@@ -162,7 +162,7 @@ Go to `Library`.
 
 You can:
 
-- press `New` and choose `Audio + Text`, `Thorsten + LibreTranslate`,
+- press `New` and choose `OpenAI TTS`, `Local TTS`,
   `Text for Speech mode`, or `From YouTube`
 - create a new audio practice text by adding:
   - a title

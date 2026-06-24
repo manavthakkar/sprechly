@@ -192,6 +192,7 @@ class ConfigExtractionTests(unittest.TestCase):
             )
             self.assertEqual(reloaded.THORSTEN_PIPER_MODEL, reloaded.THORSTEN_PIPER_MODEL_MEDIUM)
             self.assertEqual(reloaded.LIBRETRANSLATE_MODELS_DIR, reloaded.LOCAL_PROVIDERS_DIR / "libretranslate" / "packages")
+            self.assertEqual(reloaded.DEFAULT_THORSTEN_VOICE_NAME, "thorsten-high")
             self.assertTrue(reloaded.LIBRETRANSLATE_MANAGED)
         finally:
             importlib.reload(config)

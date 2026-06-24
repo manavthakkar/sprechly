@@ -223,16 +223,16 @@ class TextCreationTests(unittest.TestCase):
                     provider="thorsten_libretranslate",
                 )
 
-                self.assertEqual(item["voice"], "thorsten-medium")
+                self.assertEqual(item["voice"], "thorsten-high")
                 self.assertFalse(item["conversation_enabled"])
-                self.assertEqual(item["lines"][0]["voice"], "thorsten-medium")
+                self.assertEqual(item["lines"][0]["voice"], "thorsten-high")
                 self.assertEqual(item["lines"][0]["english"], "Hello.")
                 self.assertEqual(item["lines"][0]["audio_url"], "/library/thorsten-demo/audio/001.wav")
                 self.assertTrue((library_dir / "thorsten-demo" / "audio" / "001.wav").exists())
-                ready_mock.assert_called_once_with("thorsten-medium")
+                ready_mock.assert_called_once_with("thorsten-high")
                 translate_mock.assert_called_once_with(["Hallo."])
                 tts_mock.assert_called_once()
-                self.assertEqual(tts_mock.call_args.kwargs["voice"], "thorsten-medium")
+                self.assertEqual(tts_mock.call_args.kwargs["voice"], "thorsten-high")
 
     @mock.patch.object(server, "save_practice_item", return_value={"slug": "demo"})
     @mock.patch.object(server, "allocate_saved_item_identity", return_value=("Demo", "demo"))

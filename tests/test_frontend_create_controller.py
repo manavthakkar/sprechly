@@ -39,10 +39,15 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertLess(index.index("chooseAudioTextButton"), index.index("chooseThorstenLibreButton"))
         self.assertLess(index.index("chooseThorstenLibreButton"), index.index("chooseSpeechTextButton"))
         self.assertLess(index.index("chooseSpeechTextButton"), index.index("chooseYoutubeButton"))
-        self.assertIn("Thorsten + LibreTranslate", index)
+        self.assertIn("OpenAI TTS", index)
+        self.assertIn("Local TTS", index)
+        self.assertNotIn('id="chooseAudioTextButton" class="primary"', index)
+        self.assertIn('id="chooseThorstenLibreButton" class="primary"', index)
         self.assertIn('id="createProviderLabel"', index)
         self.assertIn('id="createVoiceField"', index)
+        self.assertIn('id="createVoiceLabel"', index)
         self.assertIn('id="createPromptField"', index)
+        self.assertIn('id="downloadThorstenVoiceButton" type="button">Download Thorsten High</button>', index)
         self.assertIn('id="youtubeTitleInput"', index)
         self.assertIn('id="youtubeUrlInput"', index)
         self.assertIn('id="youtubeTagsList"', index)
@@ -52,6 +57,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertIn("#savedLibraryCreateView .saved-create-layout", library_css)
         self.assertIn('#savedLibraryCreateView[data-create-provider="thorsten_libretranslate"] #createConversationPanel', library_css)
         self.assertIn('#savedLibraryCreateView[data-create-provider="thorsten_libretranslate"] #createPromptField', library_css)
+        self.assertIn(".saved-create-local-provider-title.is-warning", library_css)
         self.assertIn("#savedLibrarySpeechView .saved-speech-layout", library_css)
         self.assertIn("grid-template-rows: auto minmax(0, 1fr) auto minmax(88px, auto) auto;", library_css)
         self.assertIn("grid-template-rows: auto auto minmax(220px, 1fr) minmax(88px, auto) auto;", library_css)
@@ -1023,6 +1029,10 @@ class FrontendCreateControllerTests(unittest.TestCase):
                     this.hidden = false;
                     this.textContent = "";
                     this.disabled = false;
+                    this.attributes = {};
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
                   }
                 };
                 globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {
@@ -1141,6 +1151,10 @@ class FrontendCreateControllerTests(unittest.TestCase):
                     this.hidden = false;
                     this.textContent = "";
                     this.disabled = false;
+                    this.attributes = {};
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
                   }
                 };
                 globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {
@@ -1169,6 +1183,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const conversationToggle = new HTMLInputElement();
                 conversationToggle.checked = true;
                 const createVoiceField = new HTMLElement();
+                const createVoiceLabel = new HTMLElement();
                 const createPromptField = new HTMLElement();
                 const createConversationPanel = new HTMLElement();
                 const createProviderLabel = new HTMLElement();
@@ -1224,6 +1239,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                     voiceSelect,
                     conversationToggle,
                     createVoiceField,
+                    createVoiceLabel,
                     createPromptField,
                     createConversationPanel,
                     createProviderLabel,
@@ -1259,10 +1275,18 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   },
                 });
 
+                controller.resetCreateTextComposer({ provider: "openai" });
+                const openAiUi = {
+                  label: createProviderLabel.textContent,
+                  description: createProviderDescription.textContent,
+                  voiceLabel: createVoiceLabel.textContent,
+                };
                 controller.resetCreateTextComposer({ provider: "thorsten_libretranslate" });
                 voiceSelect.value = "thorsten-high";
                 const modeUi = {
                   label: createProviderLabel.textContent,
+                  description: createProviderDescription.textContent,
+                  voiceLabel: createVoiceLabel.textContent,
                   voiceHidden: createVoiceField.hidden,
                   promptHidden: createPromptField.hidden,
                   conversationHidden: createConversationPanel.hidden,
@@ -1271,11 +1295,22 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 titleInput.value = "Lokal";
                 textInput.value = "Hallo.";
                 await controller.createFromText();
-                console.log(JSON.stringify({ modeUi, payload: payloads[0], status: state.sourceStatus }));
+                console.log(JSON.stringify({ openAiUi, modeUi, payload: payloads[0], status: state.sourceStatus }));
             """
         )
 
-        self.assertEqual(result["modeUi"]["label"], "Thorsten + LibreTranslate")
+        self.assertEqual(result["openAiUi"]["label"], "OpenAI TTS")
+        self.assertEqual(result["openAiUi"]["voiceLabel"], "Voice")
+        self.assertEqual(
+            result["openAiUi"]["description"],
+            "Create audio and english translations using OpenAI models (requires OPENAI_API_KEY to be set).",
+        )
+        self.assertEqual(result["modeUi"]["label"], "Local TTS")
+        self.assertEqual(result["modeUi"]["voiceLabel"], "Model")
+        self.assertEqual(
+            result["modeUi"]["description"],
+            "Create audio and english translations of german text locally.",
+        )
         self.assertFalse(result["modeUi"]["voiceHidden"])
         self.assertTrue(result["modeUi"]["promptHidden"])
         self.assertTrue(result["modeUi"]["conversationHidden"])
@@ -1368,9 +1403,21 @@ class FrontendCreateControllerTests(unittest.TestCase):
                       default_voice: "thorsten-medium",
                       voices: [
                         { voice: "thorsten-medium", installed: true, piper_available: true, ready: true },
-                        { voice: "thorsten-high", installed: false, piper_available: true, ready: false },
+                        {
+                          voice: "thorsten-high",
+                          installed: false,
+                          piper_available: true,
+                          ready: false,
+                          model_path: "/tmp/de_DE-thorsten-high.onnx",
+                        },
                       ],
-                      translation: { label: "German to English translation", installed: true, ready: true, managed: true },
+                      translation: {
+                        label: "German to English translation",
+                        package_dir: "/tmp/translation",
+                        installed: false,
+                        ready: false,
+                        managed: true,
+                      },
                       operation: { active: false },
                     },
                     loading: false,
@@ -1465,6 +1512,8 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const before = {
                   generateDisabled: saveTextButton.disabled,
                   setupHidden: localProviderSetupPanel.hidden,
+                  setupTitle: localProviderSetupTitle.textContent,
+                  setupStatus: localProviderSetupStatus.textContent,
                   downloadHidden: downloadThorstenVoiceButton.hidden,
                   downloadText: downloadThorstenVoiceButton.textContent,
                 };
@@ -1502,6 +1551,10 @@ class FrontendCreateControllerTests(unittest.TestCase):
 
         self.assertTrue(result["before"]["generateDisabled"])
         self.assertFalse(result["before"]["setupHidden"])
+        self.assertEqual(result["before"]["setupTitle"], "⚠ Thorsten High model is not downloaded")
+        self.assertEqual(result["before"]["setupStatus"], "First time download and setup can take a few minutes")
+        self.assertNotIn("/tmp/de_DE-thorsten-high.onnx", result["before"]["setupTitle"])
+        self.assertNotIn("/tmp/translation", result["before"]["setupStatus"])
         self.assertFalse(result["before"]["downloadHidden"])
         self.assertEqual(result["before"]["downloadText"], "Download Thorsten High")
         self.assertTrue(result["during"]["generateDisabled"])
@@ -1563,6 +1616,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const saveTextButton = new HTMLButtonElement();
                 const downloadThorstenVoiceButton = new HTMLButtonElement();
                 const localProviderSetupPanel = new HTMLElement();
+                const localProviderSetupTitle = new HTMLElement();
                 const localProviderSetupStatus = new HTMLElement();
                 const localProviderSetupProgress = new HTMLElement();
                 const localProviderSetupProgressFill = new HTMLElement();
@@ -1622,6 +1676,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                     saveTextButton,
                     downloadThorstenVoiceButton,
                     localProviderSetupPanel,
+                    localProviderSetupTitle,
                     localProviderSetupStatus,
                     localProviderSetupProgress,
                     localProviderSetupProgressFill,
@@ -1659,6 +1714,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   downloadHidden: downloadThorstenVoiceButton.hidden,
                   downloadText: downloadThorstenVoiceButton.textContent,
                   generateDisabled: saveTextButton.disabled,
+                  title: localProviderSetupTitle.textContent,
                   status: localProviderSetupStatus.textContent,
                 }));
             """
@@ -1668,7 +1724,8 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertFalse(result["downloadHidden"])
         self.assertEqual(result["downloadText"], "Download German to English translation")
         self.assertTrue(result["generateDisabled"])
-        self.assertIn("translation model is not downloaded", result["status"])
+        self.assertEqual(result["title"], "⚠ German to English translation model is not downloaded")
+        self.assertEqual(result["status"], "")
 
     def test_thorsten_create_mode_retries_failed_local_setup_with_force(self):
         result = self.run_node_script(
@@ -1728,6 +1785,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const saveTextButton = new HTMLButtonElement();
                 const downloadThorstenVoiceButton = new HTMLButtonElement();
                 const localProviderSetupPanel = new HTMLElement();
+                const localProviderSetupTitle = new HTMLElement();
                 const localProviderSetupStatus = new HTMLElement();
                 const localProviderSetupProgress = new HTMLElement();
                 const localProviderSetupProgressFill = new HTMLElement();
@@ -1791,6 +1849,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                     saveTextButton,
                     downloadThorstenVoiceButton,
                     localProviderSetupPanel,
+                    localProviderSetupTitle,
                     localProviderSetupStatus,
                     localProviderSetupProgress,
                     localProviderSetupProgressFill,
@@ -1833,6 +1892,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   setupHidden: localProviderSetupPanel.hidden,
                   downloadHidden: downloadThorstenVoiceButton.hidden,
                   downloadText: downloadThorstenVoiceButton.textContent,
+                  title: localProviderSetupTitle.textContent,
                   status: localProviderSetupStatus.textContent,
                 };
                 await downloadThorstenVoiceButton.click();
@@ -1844,7 +1904,8 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertFalse(result["before"]["setupHidden"])
         self.assertFalse(result["before"]["downloadHidden"])
         self.assertEqual(result["before"]["downloadText"], "Retry local setup")
-        self.assertEqual(result["before"]["status"], "download failed")
+        self.assertEqual(result["before"]["title"], "download failed")
+        self.assertEqual(result["before"]["status"], "")
         self.assertEqual(
             result["installs"],
             [{"voice": "thorsten-high", "options": {"force": True}}],

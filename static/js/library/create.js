@@ -87,7 +87,7 @@ export function firstAlternativeVoice(primaryVoice, preferredVoice = "", options
   return options.find((voice) => voice !== primaryVoice) || options[0];
 }
 
-function noop() {}
+function noop() { }
 
 function defaultNormalizeSourceText(source) {
   return String(source || "").trim();
@@ -107,6 +107,7 @@ export function createLibraryCreateController({
     createProviderLabel,
     createProviderDescription,
     createVoiceField,
+    createVoiceLabel,
     voiceSelect,
     localProviderSetupPanel,
     localProviderSetupTitle,
@@ -150,7 +151,7 @@ export function createLibraryCreateController({
     loadItemIntoPractice = noop,
     normalizeSavedPreviewItem = (item) => item,
     normalizeSourceText = defaultNormalizeSourceText,
-    refreshLibrary = async () => {},
+    refreshLibrary = async () => { },
     removeTagFromEditor = noop,
     renderSavedLibraryList = noop,
     renderSuggestedTagPicker = noop,
@@ -398,7 +399,7 @@ export function createLibraryCreateController({
     if (createUsesLocalProvider()) {
       replaceVoiceOptions(
         thorstenVoiceOptions(),
-        state.defaultThorstenVoice || state.serverStatus?.default_thorsten_voice || "thorsten-medium",
+        state.defaultThorstenVoice || state.serverStatus?.default_thorsten_voice || "thorsten-high",
       );
       return;
     }
@@ -556,10 +557,8 @@ export function createLibraryCreateController({
     if (!voiceStatus) {
       return "Checking local provider setup...";
     }
-    const modelPath = String(voiceStatus.model_path || "").trim();
-    const pathSuffix = modelPath ? ` Saved at ${modelPath}` : "";
     if (!voiceStatus.installed) {
-      return `${voiceLabel} is not downloaded.${pathSuffix}`;
+      return `${voiceLabel} model is not downloaded`;
     }
     if (!voiceStatus.piper_available) {
       return "Piper is not installed yet.";
@@ -569,14 +568,32 @@ export function createLibraryCreateController({
       if (translation.managed === false) {
         return "LibreTranslate is not reachable.";
       }
-      const translationPath = String(translation.package_dir || "").trim();
-      const translationPathSuffix = translationPath ? ` Saved at ${translationPath}` : "";
-      return `${localProviderTranslationLabel()} model is not downloaded.${translationPathSuffix}`;
+      return `${localProviderTranslationLabel()} model is not downloaded`;
     }
     if (!translation && !state.localProvider?.status?.libretranslate_ready) {
       return "LibreTranslate is not reachable.";
     }
-    return `${voiceLabel} and ${localProviderTranslationLabel()} are ready.${pathSuffix}`;
+    return `${voiceLabel} and ${localProviderTranslationLabel()} are ready.`;
+  }
+
+  function localProviderSetupIsWarning() {
+    const providerState = localProviderState();
+    const operation = localProviderOperation();
+    if (providerState.installing || operation.active || providerState.error) {
+      return false;
+    }
+    const voiceStatus = thorstenVoiceStatus();
+    const translation = localProviderTranslationStatus();
+    return Boolean(
+      voiceStatus && !voiceStatus.installed
+      || translation && translation.managed !== false && !translation.ready,
+    );
+  }
+
+  function localProviderSetupCopy() {
+    return !selectedThorstenVoiceInstalled() && !selectedTranslationInstalled()
+      ? "First time download and setup can take a few minutes"
+      : "";
   }
 
   function localProviderSetupButtonLabel() {
@@ -591,9 +608,6 @@ export function createLibraryCreateController({
     }
     if (voiceInstalled && translation?.managed === false && !selectedTranslationReady()) {
       return "Check LibreTranslate";
-    }
-    if (!voiceInstalled && !translationInstalled) {
-      return "Download local models";
     }
     if (!voiceInstalled) {
       return `Download ${voiceLabel}`;
@@ -644,8 +658,6 @@ export function createLibraryCreateController({
   function renderLocalProviderSetup() {
     const localProvider = createUsesLocalProvider();
     const providerState = localProviderState();
-    const selectedVoice = String(voiceSelect?.value || state.defaultThorstenVoice || "thorsten-medium").trim();
-    const voiceLabel = localProviderVoiceLabel(selectedVoice);
     const busy = providerState.loading || providerState.installing || Boolean(localProviderOperation().active);
     const installed = selectedLocalProviderInstalled();
     const ready = selectedLocalProviderReady();
@@ -654,11 +666,14 @@ export function createLibraryCreateController({
     if (localProviderSetupPanel instanceof HTMLElement) {
       localProviderSetupPanel.hidden = !visible;
     }
+    const setupIsWarning = localProvider && localProviderSetupIsWarning();
+    const setupText = localProvider ? localProviderSetupStatusText() : "";
     if (localProviderSetupTitle instanceof HTMLElement) {
-      localProviderSetupTitle.textContent = `${voiceLabel} setup`;
+      localProviderSetupTitle.textContent = setupIsWarning && setupText ? `⚠ ${setupText}` : setupText;
+      localProviderSetupTitle.classList?.toggle("is-warning", setupIsWarning);
     }
     if (localProviderSetupStatus instanceof HTMLElement) {
-      localProviderSetupStatus.textContent = localProvider ? localProviderSetupStatusText() : "";
+      localProviderSetupStatus.textContent = localProvider ? localProviderSetupCopy() : "";
     }
     if (downloadThorstenVoiceButton instanceof HTMLButtonElement) {
       downloadThorstenVoiceButton.hidden = !visible || (ready && !providerState.error);
@@ -742,7 +757,7 @@ export function createLibraryCreateController({
       setSourceStatus("Local provider setup is already running.");
       return;
     }
-    const selectedVoice = String(voiceSelect?.value || state.defaultThorstenVoice || "thorsten-medium").trim();
+    const selectedVoice = String(voiceSelect?.value || state.defaultThorstenVoice || "thorsten-high").trim();
     const selectedVoiceLabel = localProviderVoiceLabel(selectedVoice);
     const requestId = providerState.requestId + 1;
     providerState.requestId = requestId;
@@ -1397,12 +1412,15 @@ export function createLibraryCreateController({
       savedLibraryCreateView.classList.toggle("is-thorsten-create-mode", localProvider);
     }
     if (createProviderLabel instanceof HTMLElement) {
-      createProviderLabel.textContent = localProvider ? "Thorsten + LibreTranslate" : "New Text";
+      createProviderLabel.textContent = localProvider ? "Local TTS" : "OpenAI TTS";
     }
     if (createProviderDescription instanceof HTMLElement) {
       createProviderDescription.textContent = localProvider
-        ? "Create practice audio with Thorsten voice and LibreTranslate."
-        : "Create a practice text and add it to your library.";
+        ? "Create audio and english translations of german text locally."
+        : "Create audio and english translations using OpenAI models (requires OPENAI_API_KEY to be set).";
+    }
+    if (createVoiceLabel instanceof HTMLElement) {
+      createVoiceLabel.textContent = localProvider ? "Model" : "Voice";
     }
     if (createVoiceField instanceof HTMLElement) {
       createVoiceField.hidden = false;

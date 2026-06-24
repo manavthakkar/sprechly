@@ -320,6 +320,16 @@
   margin: 0;
 }
 
+.saved-create-local-provider-title {
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.saved-create-local-provider-title.is-warning {
+  color: var(--error);
+}
+
 .saved-create-local-provider-status {
   color: var(--muted);
   font-size: 0.94rem;
