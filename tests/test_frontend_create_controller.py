@@ -35,12 +35,21 @@ class FrontendCreateControllerTests(unittest.TestCase):
         forms_css = (ROOT / "static" / "css" / "components" / "forms.css").read_text(encoding="utf-8")
         library_css = (ROOT / "static" / "css" / "features" / "library.css").read_text(encoding="utf-8")
         dialogs_css = (ROOT / "static" / "css" / "components" / "dialogs.css").read_text(encoding="utf-8")
+        app_js = (ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
 
         self.assertLess(index.index("chooseAudioTextButton"), index.index("chooseThorstenLibreButton"))
         self.assertLess(index.index("chooseThorstenLibreButton"), index.index("chooseSpeechTextButton"))
         self.assertLess(index.index("chooseSpeechTextButton"), index.index("chooseYoutubeButton"))
         self.assertIn("OpenAI TTS", index)
         self.assertIn("Local TTS", index)
+        self.assertLess(index.index("generateAudioLocalProvider"), index.index("generateAudioOpenAiProvider"))
+        self.assertIn('id="generateAudioLocalProvider" type="radio" name="generateAudioProvider" value="thorsten_libretranslate" checked', index)
+        self.assertIn('id="generateAudioOpenAiProvider" type="radio" name="generateAudioProvider" value="openai"', index)
+        self.assertIn('id="generateAudioOpenAiProvider"', index)
+        self.assertIn('id="generateAudioLocalProvider"', index)
+        self.assertIn('name="generateAudioProvider"', index)
+        self.assertIn("generateAudioOpenAiProvider.checked = false;", app_js)
+        self.assertIn("generateAudioLocalProvider.checked = true;", app_js)
         self.assertNotIn('id="chooseAudioTextButton" class="primary"', index)
         self.assertIn('id="chooseThorstenLibreButton" class="primary"', index)
         self.assertIn('id="createProviderLabel"', index)
@@ -58,6 +67,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertIn('#savedLibraryCreateView[data-create-provider="thorsten_libretranslate"] #createConversationPanel', library_css)
         self.assertIn('#savedLibraryCreateView[data-create-provider="thorsten_libretranslate"] #createPromptField', library_css)
         self.assertIn(".saved-create-local-provider-title.is-warning", library_css)
+        self.assertIn(".generate-audio-provider-options", dialogs_css)
         self.assertIn("#savedLibrarySpeechView .saved-speech-layout", library_css)
         self.assertIn("grid-template-rows: auto minmax(0, 1fr) auto minmax(88px, auto) auto;", library_css)
         self.assertIn("grid-template-rows: auto auto minmax(220px, 1fr) minmax(88px, auto) auto;", library_css)
@@ -430,6 +440,16 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   apiKeyPresent: true,
                   currentSessionIsSpeech: true,
                 });
+                const localOnlyTarget = speechAudioGenerationTargetFromItem(speechItem, {
+                  apiKeyPresent: false,
+                  localProviderAvailable: true,
+                  currentSessionIsSpeech: true,
+                });
+                const noProviderTarget = speechAudioGenerationTargetFromItem(speechItem, {
+                  apiKeyPresent: false,
+                  localProviderAvailable: false,
+                  currentSessionIsSpeech: true,
+                });
                 const recordingBlockedTarget = speechAudioGenerationTargetFromItem(speechItem, {
                   apiKeyPresent: true,
                   currentSessionIsSpeech: true,
@@ -442,6 +462,8 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   manualConversation,
                   speechConversation,
                   eligibleSlug: eligibleTarget?.slug || "",
+                  localOnlySlug: localOnlyTarget?.slug || "",
+                  noProviderSlug: noProviderTarget?.slug || "",
                   recordingBlockedSlug: recordingBlockedTarget?.slug || "",
                 }));
             """
@@ -458,6 +480,8 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["manualConversation"], "Hallo.\nGuten Morgen.")
         self.assertEqual(result["speechConversation"], "Hallo.\nGuten Morgen.")
         self.assertEqual(result["eligibleSlug"], "rede")
+        self.assertEqual(result["localOnlySlug"], "rede")
+        self.assertEqual(result["noProviderSlug"], "")
         self.assertEqual(result["recordingBlockedSlug"], "rede")
 
     def test_speech_text_creation_returns_setup_view_to_library(self):
@@ -696,6 +720,238 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["payload"]["secondary_voice"], "ash")
         self.assertEqual(result["payload"]["tags"], ["Speech"])
         self.assertEqual(result["replaceSlugAfterSave"], "")
+
+    def test_prefilling_audio_creation_from_speech_item_can_use_local_provider(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {
+                  constructor() {
+                    this.hidden = false;
+                    this.textContent = "";
+                    this.dataset = {};
+                    this.style = {};
+                    this.classList = { toggle() {} };
+                  }
+                  setAttribute() {}
+                  removeAttribute() {}
+                };
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.disabled = false;
+                    this.textContent = "Generate";
+                  }
+                };
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.value = "";
+                    this.checked = false;
+                    this.disabled = false;
+                  }
+                };
+                globalThis.HTMLSelectElement = class HTMLSelectElement extends HTMLInputElement {
+                  constructor(value = "") {
+                    super();
+                    this.value = value;
+                    this.options = [];
+                  }
+                  replaceChildren(...nodes) {
+                    this.options = nodes;
+                    const selected = nodes.find((option) => option.selected) || nodes[0];
+                    this.value = selected?.value || "";
+                  }
+                };
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLInputElement {};
+                globalThis.HTMLOListElement = class HTMLOListElement extends HTMLElement {};
+
+                const { createLibraryCreateController } = await import("./static/js/library/create.js");
+                const titleInput = new HTMLInputElement();
+                const sourceInput = new HTMLInputElement();
+                const tagsInput = new HTMLInputElement();
+                const textInput = new HTMLTextAreaElement();
+                const promptInput = new HTMLTextAreaElement();
+                promptInput.value = "Prompt";
+                const conversationToggle = new HTMLInputElement();
+                conversationToggle.checked = true;
+                const voiceSelect = new HTMLSelectElement("alloy");
+                voiceSelect.options = [{ value: "alloy" }, { value: "echo" }];
+                const createProviderLabel = new HTMLElement();
+                const createProviderDescription = new HTMLElement();
+                const createVoiceLabel = new HTMLElement();
+                const createPromptField = new HTMLElement();
+                const createConversationPanel = new HTMLElement();
+                const saveTextButton = new HTMLButtonElement();
+                const state = {
+                  creatingText: false,
+                  createReplaceSlug: "",
+                  serverStatus: {
+                    api_key_present: true,
+                    thorsten_voice_options: ["thorsten-low", "thorsten-high"],
+                    default_thorsten_voice: "thorsten-high",
+                  },
+                  defaultVoice: "alloy",
+                  defaultSecondaryVoice: "echo",
+                  defaultThorstenVoice: "thorsten-high",
+                  defaultVoicePrompt: "Prompt",
+                  localProvider: {
+                    status: {
+                      libretranslate_ready: true,
+                      voice_options: ["thorsten-low", "thorsten-high"],
+                      default_voice: "thorsten-high",
+                      voices: [
+                        { voice: "thorsten-low", installed: true, ready: true },
+                        { voice: "thorsten-high", installed: true, ready: true },
+                      ],
+                      translation: { label: "German to English translation", installed: true, ready: true, managed: true },
+                      operation: { active: false },
+                    },
+                    loading: false,
+                    installing: false,
+                    requestId: 0,
+                    error: false,
+                  },
+                  createTags: [],
+                  savedLibrary: { query: "", tag: "", selectedSlug: "" },
+                  createPreview: {
+                    loading: false,
+                    lines: [],
+                    lineCount: 0,
+                    undoStack: [],
+                    message: "",
+                    stale: false,
+                    requestId: 0,
+                  },
+                };
+                const payloads = [];
+                let localStatusCalls = 0;
+                const controller = createLibraryCreateController({
+                  state,
+                  refs: {
+                    titleInput,
+                    sourceInput,
+                    tagsInput,
+                    textInput,
+                    promptInput,
+                    conversationToggle,
+                    voiceSelect,
+                    saveTextButton,
+                    createProviderLabel,
+                    createProviderDescription,
+                    createVoiceLabel,
+                    createPromptField,
+                    createConversationPanel,
+                  },
+                  api: {
+                    async createLibraryFromText(payload) {
+                      payloads.push(payload);
+                      return { slug: "rede", title: "Rede", lines: [] };
+                    },
+                    async getLocalProviderStatus() {
+                      localStatusCalls += 1;
+                      return state.localProvider.status;
+                    },
+                  },
+                  root: {
+                    createElement(tagName) {
+                      return { tagName, value: "", textContent: "", selected: false };
+                    },
+                  },
+                  viewport: {
+                    setTimeout() { return 0; },
+                    clearTimeout() {},
+                  },
+                  callbacks: {
+                    loadItemIntoPractice() {},
+                    normalizeSavedPreviewItem: (item) => item,
+                    refreshLibrary: async () => {},
+                    renderSavedLibraryList() {},
+                    renderSuggestedTagPicker() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    setActiveTab() {},
+                    setCreateTags(tags) {
+                      state.createTags = tags;
+                    },
+                    setSavedPreviewItem() {},
+                    setSetupView() {},
+                    setSourceStatus(value) {
+                      state.sourceStatus = value;
+                    },
+                    syncSetupViewButtons() {},
+                    syncTagAddButtonState() {},
+                    tagEditorValues: (tags) => tags,
+                  },
+                });
+
+                controller.prefillCreateFromSavedSpeechItem(
+                  {
+                    slug: "rede",
+                    title: "Rede",
+                    source: "notes",
+                    tags: ["Speech"],
+                    conversation_enabled: true,
+                    content: "Anna: Hallo.\\nBen: Guten Morgen.",
+                    lines: [
+                      { german: "Hallo." },
+                      { german: "Guten Morgen." },
+                    ],
+                  },
+                  { provider: "thorsten_libretranslate" },
+                );
+                await Promise.resolve();
+                const prefill = {
+                  provider: state.createProvider,
+                  label: createProviderLabel.textContent,
+                  voiceLabel: createVoiceLabel.textContent,
+                  promptHidden: createPromptField.hidden,
+                  conversationHidden: createConversationPanel.hidden,
+                  conversationChecked: conversationToggle.checked,
+                  conversationDisabled: conversationToggle.disabled,
+                  voice: voiceSelect.value,
+                  replaceSlug: state.createReplaceSlug,
+                  text: textInput.value,
+                  localStatusCalls,
+                };
+
+                controller.prefillCreateFromSavedSpeechItem(
+                  {
+                    slug: "alte-rede",
+                    title: "Alte Rede",
+                    conversation_enabled: true,
+                    content: "Anna: Hallo.\\nBen: Guten Morgen.",
+                  },
+                  { provider: "thorsten_libretranslate" },
+                );
+                const fallbackText = textInput.value;
+
+                await controller.createFromText();
+
+                console.log(JSON.stringify({
+                  prefill,
+                  fallbackText,
+                  payload: payloads[0],
+                }));
+            """
+        )
+
+        self.assertEqual(result["prefill"]["provider"], "thorsten_libretranslate")
+        self.assertEqual(result["prefill"]["label"], "Local TTS")
+        self.assertEqual(result["prefill"]["voiceLabel"], "Model")
+        self.assertTrue(result["prefill"]["promptHidden"])
+        self.assertTrue(result["prefill"]["conversationHidden"])
+        self.assertFalse(result["prefill"]["conversationChecked"])
+        self.assertTrue(result["prefill"]["conversationDisabled"])
+        self.assertEqual(result["prefill"]["voice"], "thorsten-high")
+        self.assertEqual(result["prefill"]["replaceSlug"], "rede")
+        self.assertEqual(result["prefill"]["text"], "Hallo.\nGuten Morgen.")
+        self.assertGreaterEqual(result["prefill"]["localStatusCalls"], 1)
+        self.assertEqual(result["fallbackText"], "Hallo.\nGuten Morgen.")
+        self.assertEqual(result["payload"]["replace_slug"], "alte-rede")
+        self.assertEqual(result["payload"]["provider"], "thorsten_libretranslate")
+        self.assertEqual(result["payload"]["voice"], "thorsten-high")
+        self.assertEqual(result["payload"]["text"], "Hallo.\nGuten Morgen.")
+        self.assertNotIn("prompt", result["payload"])
+        self.assertNotIn("conversation_enabled", result["payload"])
 
     def test_prefilling_audio_creation_from_speech_item_populates_all_speaker_rows(self):
         result = self.run_node_script(

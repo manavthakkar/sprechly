@@ -27,6 +27,7 @@ export function speechScriptFromSavedItem(item) {
 
 export function speechAudioGenerationTargetFromItem(item, {
   apiKeyPresent = false,
+  localProviderAvailable = false,
   creatingText = false,
   currentSessionIsSpeech = false,
   hasAudio = false,
@@ -36,7 +37,7 @@ export function speechAudioGenerationTargetFromItem(item, {
     !currentSessionIsSpeech
     || creatingText
     || speechTakeFinalizing
-    || !apiKeyPresent
+    || !(apiKeyPresent || localProviderAvailable)
   ) {
     return null;
   }

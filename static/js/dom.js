@@ -253,6 +253,8 @@ export function queryDomRefs(root = document) {
     cancelPracticeModeSwitchButton: queryOne(root, "#cancelPracticeModeSwitchButton"),
     confirmPracticeModeSwitchButton: queryOne(root, "#confirmPracticeModeSwitchButton"),
     generateAudioDialog: queryOne(root, "#generateAudioDialog"),
+    generateAudioOpenAiProvider: queryOne(root, "#generateAudioOpenAiProvider"),
+    generateAudioLocalProvider: queryOne(root, "#generateAudioLocalProvider"),
     cancelGenerateAudioButton: queryOne(root, "#cancelGenerateAudioButton"),
     confirmGenerateAudioButton: queryOne(root, "#confirmGenerateAudioButton"),
     sessionRecordingPanel: queryOne(root, "#sessionRecordingPanel"),

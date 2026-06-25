@@ -1596,6 +1596,16 @@
       <p id="generateAudioDialogText" class="app-dialog-copy">
         Currently audio for this text is not available. Proceed to generate audio for this text?
       </p>
+      <fieldset class="generate-audio-provider-options" aria-label="Audio provider">
+        <label>
+          <input id="generateAudioLocalProvider" type="radio" name="generateAudioProvider" value="thorsten_libretranslate" checked />
+          <span>Local TTS</span>
+        </label>
+        <label>
+          <input id="generateAudioOpenAiProvider" type="radio" name="generateAudioProvider" value="openai" />
+          <span>OpenAI TTS</span>
+        </label>
+      </fieldset>
       <p id="generateAudioWarningText" class="app-dialog-copy app-dialog-warning" hidden>
         ⚠️ Any unsaved recording will be lost.
       </p>

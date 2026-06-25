@@ -1572,11 +1572,7 @@ export function createLibraryCreateController({
     }
   }
 
-  function savedItemTextForCreatePrefill(item) {
-    const content = normalizeCreateComposerText(item?.content || "").trim();
-    if (content) {
-      return content;
-    }
+  function savedItemLineTextForCreatePrefill(item) {
     if (!Array.isArray(item?.lines)) {
       return "";
     }
@@ -1586,8 +1582,34 @@ export function createLibraryCreateController({
       .join("\n");
   }
 
-  function prefillCreateFromSavedSpeechItem(item) {
-    state.createProvider = CREATE_PROVIDER_OPENAI;
+  function savedConversationContentWithoutSpeakerLabels(item) {
+    return normalizeCreateComposerText(item?.content || "")
+      .split("\n")
+      .map((line) => {
+        const trimmed = line.trim();
+        const match = trimmed.match(/^[^:\n]{1,80}:\s*(.*)$/u);
+        return match ? match[1].trim() : trimmed;
+      })
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  function savedItemTextForCreatePrefill(item, { provider = CREATE_PROVIDER_OPENAI } = {}) {
+    const lineText = savedItemLineTextForCreatePrefill(item);
+    if (
+      normalizeCreateProvider(provider) === CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE
+      && item?.conversation_enabled
+    ) {
+      return lineText || savedConversationContentWithoutSpeakerLabels(item);
+    }
+
+    const content = normalizeCreateComposerText(item?.content || "").trim();
+    return content || lineText;
+  }
+
+  function prefillCreateFromSavedSpeechItem(item, { provider = CREATE_PROVIDER_OPENAI } = {}) {
+    const resolvedProvider = normalizeCreateProvider(provider);
+    state.createProvider = resolvedProvider;
     const slug = String(item?.slug || "").trim();
     state.createReplaceSlug = slug;
     if (titleInput instanceof HTMLInputElement) {
@@ -1597,7 +1619,7 @@ export function createLibraryCreateController({
       sourceInput.value = normalizeSourceText(item?.source);
     }
     if (textInput instanceof HTMLTextAreaElement) {
-      textInput.value = savedItemTextForCreatePrefill(item);
+      textInput.value = savedItemTextForCreatePrefill(item, { provider: resolvedProvider });
     }
     if (tagsInput instanceof HTMLInputElement) {
       tagsInput.value = "";
@@ -1616,6 +1638,9 @@ export function createLibraryCreateController({
     syncConversationCreateState();
     setSourceStatus("Review settings, preview lines, then generate audio for this saved text.");
     syncCreateButtonState();
+    if (createUsesLocalProvider()) {
+      void refreshLocalProviderStatus();
+    }
   }
 
   function applyCreatePreviewMerge(index) {

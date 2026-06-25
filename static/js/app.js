@@ -242,6 +242,8 @@ const {
   cancelPracticeModeSwitchButton,
   confirmPracticeModeSwitchButton,
   generateAudioDialog,
+  generateAudioOpenAiProvider,
+  generateAudioLocalProvider,
   cancelGenerateAudioButton,
   confirmGenerateAudioButton,
   rateInput,
@@ -762,6 +764,8 @@ function supportsGenerateAudioDialogElement() {
 
 const GENERATE_AUDIO_DIALOG_TEXT = "Currently audio for this text is not available. Proceed to generate audio for this text?";
 const GENERATE_AUDIO_RECORDING_LOSS_TEXT = "⚠️ Any unsaved recording will be lost.";
+const GENERATE_AUDIO_PROVIDER_LOCAL = "thorsten_libretranslate";
+const GENERATE_AUDIO_PROVIDER_OPENAI = "openai";
 
 function vocabBackendUnavailableMessage() {
   if (state.serverStatus?.unreachable) {
@@ -2566,6 +2570,8 @@ function speechAudioGenerationTarget() {
   const item = currentPracticeSourceItem();
   return speechAudioGenerationTargetFromItem(item, {
     apiKeyPresent: Boolean(state.serverStatus?.api_key_present),
+    localProviderAvailable: Array.isArray(state.serverStatus?.thorsten_voice_options)
+      && state.serverStatus.thorsten_voice_options.length > 0,
     creatingText: state.creatingText,
     currentSessionIsSpeech: currentSessionIsSpeech(),
     hasAudio: practiceItemHasAudio(item),
@@ -2613,7 +2619,26 @@ function closeGenerateAudioDialog({ restoreFocus = true } = {}) {
   });
 }
 
-async function proceedGenerateAudioForSpeechText() {
+function generateAudioProviderValue() {
+  if (
+    generateAudioLocalProvider instanceof HTMLInputElement
+    && generateAudioLocalProvider.checked
+  ) {
+    return GENERATE_AUDIO_PROVIDER_LOCAL;
+  }
+  return GENERATE_AUDIO_PROVIDER_OPENAI;
+}
+
+function resetGenerateAudioProviderChoice() {
+  if (generateAudioOpenAiProvider instanceof HTMLInputElement) {
+    generateAudioOpenAiProvider.checked = false;
+  }
+  if (generateAudioLocalProvider instanceof HTMLInputElement) {
+    generateAudioLocalProvider.checked = true;
+  }
+}
+
+async function proceedGenerateAudioForSpeechText(provider = GENERATE_AUDIO_PROVIDER_OPENAI) {
   const item = speechAudioGenerationTarget();
   closeGenerateAudioDialog({ restoreFocus: false });
   if (!item) {
@@ -2621,7 +2646,7 @@ async function proceedGenerateAudioForSpeechText() {
   }
 
   await activateTab("setup", { focus: false });
-  libraryCreateController.prefillCreateFromSavedSpeechItem(item);
+  libraryCreateController.prefillCreateFromSavedSpeechItem(item, { provider });
   setSetupView("create", { focus: true });
 }
 
@@ -2638,11 +2663,15 @@ async function openGenerateAudioDialog() {
         : GENERATE_AUDIO_DIALOG_TEXT,
     );
     if (confirmed) {
-      await proceedGenerateAudioForSpeechText();
+      const useLocalProvider = window.confirm("Use Local TTS? Press Cancel for OpenAI TTS.");
+      await proceedGenerateAudioForSpeechText(
+        useLocalProvider ? GENERATE_AUDIO_PROVIDER_LOCAL : GENERATE_AUDIO_PROVIDER_OPENAI,
+      );
     }
     return;
   }
 
+  resetGenerateAudioProviderChoice();
   state.generateAudioDialog.open = true;
   state.generateAudioDialog.returnFocus = speechAudioToggleButton instanceof HTMLButtonElement
     ? speechAudioToggleButton
@@ -7675,7 +7704,7 @@ if (cancelGenerateAudioButton instanceof HTMLButtonElement) {
 }
 if (confirmGenerateAudioButton instanceof HTMLButtonElement) {
   confirmGenerateAudioButton.addEventListener("click", async () => {
-    await proceedGenerateAudioForSpeechText();
+    await proceedGenerateAudioForSpeechText(generateAudioProviderValue());
   });
 }
 

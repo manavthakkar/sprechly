@@ -62,6 +62,38 @@
   justify-content: flex-end;
 }
 
+.generate-audio-provider-options {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 2px 0;
+  padding: 0;
+  border: 0;
+}
+
+.generate-audio-provider-options label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.generate-audio-provider-options input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.generate-audio-provider-options input:checked + span {
+  color: var(--accent-bright);
+}
+
 .app-info-dialog {
   width: min(calc(100vw - 48px), 680px);
   max-width: 680px;
