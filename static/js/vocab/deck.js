@@ -513,6 +513,53 @@ export function createVocabDeckRenderer({
     return svg;
   }
 
+  function vocabCardWordFontSize(value) {
+    const text = String(value || "").trim();
+    if (!text) {
+      return "";
+    }
+
+    function visualLengthFor(source) {
+      let length = 0;
+      for (const character of Array.from(String(source || ""))) {
+        if (/\s/u.test(character)) {
+          length += 0.45;
+        } else if (/[ilI.,;:'|!]/u.test(character)) {
+          length += 0.45;
+        } else if (/[fjt]/u.test(character)) {
+          length += 0.65;
+        } else if (/[mwMW]/u.test(character)) {
+          length += 1.25;
+        } else if (/[A-ZÄÖÜ]/u.test(character)) {
+          length += 1.08;
+        } else {
+          length += 1;
+        }
+      }
+      return length;
+    }
+
+    const totalVisualLength = visualLengthFor(text);
+    const longestSegmentLength = Math.max(
+      ...text.split(/[\s-]+/u).filter(Boolean).map(visualLengthFor),
+      0,
+    );
+
+    if (totalVisualLength <= 24 && longestSegmentLength <= 13) {
+      return "";
+    }
+
+    let size = 1.18;
+    if (longestSegmentLength > 13) {
+      size = Math.min(size, 1.18 - ((longestSegmentLength - 13) * 0.045));
+    }
+    if (totalVisualLength > 28) {
+      size = Math.min(size, 1.18 - ((totalVisualLength - 28) * 0.025));
+    }
+
+    return `${String(Math.round(Math.max(0.82, size) * 100) / 100)}rem`;
+  }
+
   function reviewProgressSnapshot(review, card) {
     const completedCount = Math.max(0, Number(review.completedCount) || 0);
     const loadedTotal = Array.isArray(review.cards) ? review.cards.length : 0;
@@ -992,11 +1039,19 @@ export function createVocabDeckRenderer({
       detailButton.className = "vocab-card-detail-button";
       detailButton.type = "button";
       detailButton.dataset.vocabCardKey = card.key;
-      detailButton.setAttribute("aria-label", `Open ${card.word || card.surface_word || "vocabulary card"}`);
+      const displayWord = card.word || card.surface_word || "";
+      detailButton.setAttribute("aria-label", `Open ${displayWord || "vocabulary card"}`);
 
       const title = root.createElement("strong");
       title.className = "vocab-card-word";
-      title.textContent = card.word || card.surface_word;
+      title.textContent = displayWord;
+      if (displayWord) {
+        title.title = displayWord;
+      }
+      const fittedFontSize = vocabCardWordFontSize(displayWord);
+      if (fittedFontSize) {
+        title.style.fontSize = fittedFontSize;
+      }
       detailButton.append(title);
 
       const dueLabel = formatVocabDueLabel(card.srs.due_at);

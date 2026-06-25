@@ -1014,6 +1014,7 @@
   position: relative;
   align-self: start;
   min-width: 0;
+  height: 116px;
   min-height: 116px;
   padding: 0;
   overflow: hidden;
@@ -1046,8 +1047,9 @@
   align-items: flex-start;
   gap: 14px;
   width: 100%;
+  height: 100%;
   min-width: 0;
-  min-height: 116px;
+  min-height: 0;
   padding: 14px 48px 14px 14px;
   border: 0;
   border-radius: inherit;
@@ -1166,12 +1168,12 @@
   display: -webkit-box;
   width: 100%;
   font-size: 1.18rem;
-  color: var(--accent-dark);
+  line-height: 1.15;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  color: var(--accent-dark);
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  line-height: 1.18;
+  -webkit-line-clamp: 2;
 }
 
 .vocab-card-subtitle,

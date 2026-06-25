@@ -325,6 +325,139 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertFalse(result["disabled"]["show"])
         self.assertEqual(result["disabled"]["badgeText"], "")
 
+    def test_card_list_fits_long_words_without_scaling_short_words(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+
+                class ClassList {
+                  constructor(owner) {
+                    this.owner = owner;
+                    this.values = new Set();
+                  }
+                  add(name) {
+                    this.values.add(name);
+                    this.owner.className = Array.from(this.values).join(" ");
+                  }
+                }
+
+                class FakeElement extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.attributes = {};
+                    this.children = [];
+                    this.className = "";
+                    this.classList = new ClassList(this);
+                    this.dataset = {};
+                    this.disabled = false;
+                    this.hidden = false;
+                    this.style = {};
+                    this.title = "";
+                    this.type = "";
+                    this._innerHTML = "";
+                    this._textContent = "";
+                  }
+                  set innerHTML(value) {
+                    this._innerHTML = String(value || "");
+                    this.children = [];
+                    this._textContent = "";
+                  }
+                  get innerHTML() {
+                    return this._innerHTML;
+                  }
+                  set textContent(value) {
+                    this._textContent = String(value || "");
+                    this.children = [];
+                  }
+                  get textContent() {
+                    return [
+                      this._textContent,
+                      ...this.children.map((child) => child.textContent || ""),
+                    ].join("");
+                  }
+                  append(...nodes) {
+                    this.children.push(...nodes);
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                }
+
+                const {
+                  createVocabDeckHelpers,
+                  createVocabDeckRenderer,
+                } = await import("./static/js/vocab/deck.js");
+
+                const element = () => new FakeElement();
+                const root = {
+                  createElement: element,
+                  createElementNS: element,
+                };
+                const cardList = element();
+                const browseMeta = element();
+                const dueAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+                const renderer = createVocabDeckRenderer({
+                  state: {
+                    vocabDeck: {
+                      summary: { total: 2, due: 1, new: 0, learning: 1, review: 1 },
+                      cards: [
+                        {
+                          key: "migrationsgeschichte",
+                          word: "die Migrationsgeschichte",
+                          surface_word: "die Migrationsgeschichte",
+                          is_due: true,
+                          srs: { due_at: dueAt },
+                        },
+                        {
+                          key: "haus",
+                          word: "Haus",
+                          surface_word: "Haus",
+                          is_due: false,
+                          srs: { due_at: "" },
+                        },
+                      ],
+                      bucket: "all",
+                      loading: false,
+                      error: "",
+                      review: { active: false, cards: [] },
+                      deleteDialog: {},
+                    },
+                  },
+                  helpers: createVocabDeckHelpers({ root }),
+                  root,
+                  refs: {
+                    vocabBrowseMeta: browseMeta,
+                    vocabCardList: cardList,
+                  },
+                });
+
+                renderer.renderCardList();
+
+                const longTitle = cardList.children[0].children[0].children[0];
+                const shortTitle = cardList.children[1].children[0].children[0];
+
+                console.log(JSON.stringify({
+                  longFontSize: longTitle.style.fontSize || "",
+                  longText: longTitle.textContent,
+                  longTitle: longTitle.title,
+                  shortFontSize: shortTitle.style.fontSize || "",
+                  cardCount: cardList.children.length,
+                  meta: browseMeta.textContent,
+                }));
+            """
+        )
+
+        self.assertEqual(result["cardCount"], 2)
+        self.assertEqual(result["longText"], "die Migrationsgeschichte")
+        self.assertEqual(result["longTitle"], "die Migrationsgeschichte")
+        self.assertTrue(result["longFontSize"].endswith("rem"))
+        long_font_size = float(result["longFontSize"].removesuffix("rem"))
+        self.assertGreaterEqual(long_font_size, 0.82)
+        self.assertLess(long_font_size, 1.18)
+        self.assertEqual(result["shortFontSize"], "")
+        self.assertIn("2 all cards shown", result["meta"])
+
     def test_vocab_review_rating_titles_include_srs_delay(self):
         result = self.run_node_script(
             """
