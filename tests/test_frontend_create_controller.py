@@ -260,6 +260,26 @@ class FrontendCreateControllerTests(unittest.TestCase):
             click_handler,
         )
 
+    def test_loading_saved_audio_does_not_reset_speech_speed(self):
+        source = (ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
+        loader_start = source.index("function loadItemIntoPractice(")
+        loader_end = source.index("function discardSessionRecordingAndResetPractice", loader_start)
+        loader = source[loader_start:loader_end]
+
+        self.assertIn("setPracticePlaybackSpeed(defaultPlaybackSpeed);", loader)
+        self.assertIn(
+            "if (speechSession) {\n"
+            "    state.speech.speed = defaultPlaybackSpeed;\n"
+            "    setAudioMuted(false);\n"
+            "  }",
+            loader,
+        )
+        self.assertNotIn(
+            "setPracticePlaybackSpeed(defaultPlaybackSpeed);\n"
+            "  state.speech.speed = defaultPlaybackSpeed;",
+            loader,
+        )
+
     def test_merging_preview_lines_preserves_pasted_text_formatting(self):
         result = self.run_node_script(
             """

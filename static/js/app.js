@@ -16,6 +16,10 @@ import {
 } from "./library/speech-create.js";
 import { createLibraryYoutubeCreateController } from "./library/youtube-create.js";
 import { createSavedLibraryController } from "./library/saved.js";
+import {
+  playbackSpeedDefaultForSavedItem,
+  STANDARD_DEFAULT_PLAYBACK_SPEED,
+} from "./library/audio-provider.js";
 import { createLibraryTagsController } from "./library/tags.js";
 import { renderMarkdownPreview } from "./markdown.js";
 import { createNavigationController } from "./navigation.js";
@@ -6062,6 +6066,12 @@ function adjustPracticeStepperInput(input, direction) {
   updateSliderLabels();
 }
 
+function setPracticePlaybackSpeed(value) {
+  const nextValue = clampInputValue(rateInput, Number(value) || STANDARD_DEFAULT_PLAYBACK_SPEED);
+  const precision = decimalPlaces(rateInput.step || "0.1");
+  rateInput.value = nextValue.toFixed(precision);
+}
+
 function updateSliderLabels() {
   rateValue.textContent = `${Number(rateInput.value).toFixed(1)}x`;
   pauseValue.textContent = `+${Math.max(0, Number(pauseInput.value) || 0).toFixed(0)}s`;
@@ -7031,7 +7041,10 @@ function loadItemIntoPractice(
   state.currentItem = practiceItem;
   state.practiceSourceItem = sourceItem;
   state.currentIndex = nextIndex;
+  const defaultPlaybackSpeed = playbackSpeedDefaultForSavedItem(sourceItem);
+  setPracticePlaybackSpeed(defaultPlaybackSpeed);
   if (speechSession) {
+    state.speech.speed = defaultPlaybackSpeed;
     setAudioMuted(false);
   }
   state.speech.audioEnabled = speechSession && speechSourceAudioAvailable();

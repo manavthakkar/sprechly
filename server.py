@@ -2133,6 +2133,7 @@ def save_practice_item(
     tags=None,
     content=None,
     source=None,
+    audio_provider=None,
     normalize_voice_name_fn=None,
 ):
     slug = slugify_title(title)
@@ -2165,6 +2166,9 @@ def save_practice_item(
         "content": preserved_content,
         "lines": lines,
     }
+    resolved_audio_provider = clean_text(audio_provider)
+    if resolved_audio_provider:
+        item["audio_provider"] = resolved_audio_provider
 
     path = saved_item_path(slug)
     if path.exists():
@@ -2276,6 +2280,7 @@ def save_replacement_practice_item(
     tags=None,
     content=None,
     source=None,
+    audio_provider=None,
     normalize_voice_name_fn=None,
 ):
     now = utc_now_iso()
@@ -2308,6 +2313,9 @@ def save_replacement_practice_item(
         "content": preserved_content,
         "lines": lines,
     }
+    resolved_audio_provider = clean_text(audio_provider)
+    if resolved_audio_provider:
+        item["audio_provider"] = resolved_audio_provider
     return write_saved_item(item)
 
 
@@ -2412,6 +2420,7 @@ def create_item_from_text(
                 tags=tags,
                 content=resolved_input["content"],
                 source=source,
+                audio_provider=text_provider if local_provider else "",
                 normalize_voice_name_fn=normalize_saved_voice_name if local_provider else normalize_voice_name,
             )
         return save_practice_item(
@@ -2426,6 +2435,7 @@ def create_item_from_text(
             tags=tags,
             content=resolved_input["content"],
             source=source,
+            audio_provider=text_provider if local_provider else "",
             normalize_voice_name_fn=normalize_saved_voice_name if local_provider else normalize_voice_name,
         )
 
@@ -2657,6 +2667,7 @@ def list_saved_items():
                 "has_audio": coerce_bool_default(payload.get("has_audio"), False),
                 "voice": payload.get("voice") or "",
                 "secondary_voice": payload.get("secondary_voice") or "",
+                "audio_provider": clean_text(payload.get("audio_provider")),
                 "conversation_enabled": saved_item_has_conversation_audio(payload, audio_voices=audio_voices),
                 "audio_voices": audio_voices,
                 "favorite": coerce_bool_default(payload.get("favorite"), False),

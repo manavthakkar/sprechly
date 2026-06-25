@@ -224,6 +224,7 @@ class TextCreationTests(unittest.TestCase):
                 )
 
                 self.assertEqual(item["voice"], "thorsten-high")
+                self.assertEqual(item["audio_provider"], "thorsten_libretranslate")
                 self.assertFalse(item["conversation_enabled"])
                 self.assertEqual(item["lines"][0]["voice"], "thorsten-high")
                 self.assertEqual(item["lines"][0]["english"], "Hello.")

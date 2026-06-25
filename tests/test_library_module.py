@@ -778,6 +778,7 @@ class LibraryModuleTests(unittest.TestCase):
             {
                 "title": " Dialog title ",
                 "source_type": " speech ",
+                "audio_provider": " thorsten_libretranslate ",
                 "voice": "echo",
                 "secondary_voice": "nova",
                 "conversation_enabled": "yes",
@@ -803,6 +804,7 @@ class LibraryModuleTests(unittest.TestCase):
 
         self.assertEqual(item["slug"], "dialog-title")
         self.assertEqual(item["tags"], ["Saved", "Practice", "Conversation"])
+        self.assertEqual(item["audio_provider"], "thorsten_libretranslate")
         self.assertEqual(item["voice"], "voice:echo")
         self.assertEqual(item["secondary_voice"], "secondary:nova:voice:echo")
         self.assertEqual(item["practice_seconds"], 0)

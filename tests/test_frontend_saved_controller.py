@@ -30,6 +30,61 @@ class FrontendSavedControllerTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         return json.loads(completed.stdout)
 
+    def test_saved_item_normalization_preserves_audio_provider(self):
+        result = self.run_node_script(
+            """
+                const { createSavedLibraryController } = await import("./static/js/library/saved.js");
+                const controller = createSavedLibraryController({
+                  state: {},
+                  callbacks: {
+                    buildLibraryTagCatalog() { return []; },
+                    canonicalizeLibraryTags(tags) { return Array.isArray(tags) ? tags : []; },
+                    legacyLibraryTagFromItem() { return ""; },
+                    normalizeLibraryTags(tags) { return Array.isArray(tags) ? tags : []; },
+                    normalizePracticeLines(lines) { return Array.isArray(lines) ? lines : []; },
+                    normalizeSourceText(source) { return String(source || "").trim(); },
+                  },
+                  root: {},
+                  viewport: {},
+                });
+
+                const item = controller.normalizeSavedLibraryItem({
+                  slug: "local-demo",
+                  title: "Local Demo",
+                  audio_provider: " thorsten_libretranslate ",
+                  lines: [],
+                });
+
+                console.log(JSON.stringify({
+                  audioProvider: item.audio_provider,
+                }));
+            """
+        )
+
+        self.assertEqual(result["audioProvider"], "thorsten_libretranslate")
+
+    def test_local_tts_saved_item_defaults_to_slower_playback(self):
+        result = self.run_node_script(
+            """
+                const {
+                  playbackSpeedDefaultForSavedItem,
+                  savedItemUsesLocalTts,
+                } = await import("./static/js/library/audio-provider.js");
+
+                console.log(JSON.stringify({
+                  local: playbackSpeedDefaultForSavedItem({ audio_provider: "thorsten_libretranslate" }),
+                  openai: playbackSpeedDefaultForSavedItem({ audio_provider: "" }),
+                  legacy: playbackSpeedDefaultForSavedItem({}),
+                  localMatch: savedItemUsesLocalTts({ audio_provider: "thorsten_libretranslate" }),
+                }));
+            """
+        )
+
+        self.assertEqual(result["local"], 0.8)
+        self.assertEqual(result["openai"], 1)
+        self.assertEqual(result["legacy"], 1)
+        self.assertTrue(result["localMatch"])
+
     def test_saved_youtube_preview_uses_canonical_youtube_url_when_source_empty(self):
         result = self.run_node_script(
             """

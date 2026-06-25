@@ -331,6 +331,9 @@ def normalize_saved_item(
         "content": content,
         "lines": normalized_lines,
     }
+    audio_provider = clean_text(raw.get("audio_provider"))
+    if audio_provider:
+        normalized_item["audio_provider"] = audio_provider
     source_kind = clean_text(raw.get("source_kind"))
     if source_kind:
         normalized_item["source_kind"] = source_kind

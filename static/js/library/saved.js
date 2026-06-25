@@ -402,6 +402,7 @@ export function createSavedLibraryController({
       practice_seconds: Math.max(0, Math.round(Number(item?.practice_seconds) || 0)),
       voice: String(item?.voice || "").trim(),
       secondary_voice: String(item?.secondary_voice || "").trim(),
+      audio_provider: String(item?.audio_provider || "").trim(),
       audio_voices: Array.isArray(item?.audio_voices)
         ? item.audio_voices.map((voice) => String(voice || "").trim()).filter(Boolean)
         : [],
