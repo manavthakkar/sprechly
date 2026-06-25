@@ -30,14 +30,62 @@ class TranslationTests(unittest.TestCase):
         call_mock.assert_called_once()
 
     @mock.patch.object(
+        server,
+        "call_responses_json",
+        side_effect=[
+            {
+                "translations": [
+                    {"id": 1, "english": "One."},
+                    {"id": 2, "english": "Two."},
+                ]
+            },
+            {
+                "translations": [
+                    {"id": 3, "english": "Three."},
+                ]
+            },
+        ],
+    )
+    def test_translate_sentences_reports_batch_progress(self, call_mock):
+        updates = []
+
+        with mock.patch.object(server, "TRANSLATION_BATCH_SIZE", 2):
+            result = server.translate_sentences(
+                ["Eins.", "Zwei.", "Drei."],
+                progress_callback=updates.append,
+            )
+
+        self.assertEqual(result, ["One.", "Two.", "Three."])
+        self.assertEqual(
+            updates,
+            [
+                {"active": True, "phase": "translating", "current": 2, "total": 3},
+                {"active": True, "phase": "translating", "current": 3, "total": 3},
+            ],
+        )
+        self.assertEqual(call_mock.call_count, 2)
+
+    @mock.patch.object(
         server.local_provider_service,
         "translate_sentences_with_libretranslate",
         side_effect=[["Hello."], ["Goodbye."]],
     )
     def test_libretranslate_wrapper_translates_one_sentence_per_request(self, translate_mock):
+        updates = []
+
         self.assertEqual(
-            server.translate_sentences_with_libretranslate(["Hallo.", "Tschuss."]),
+            server.translate_sentences_with_libretranslate(
+                ["Hallo.", "Tschuss."],
+                progress_callback=updates.append,
+            ),
             ["Hello.", "Goodbye."],
+        )
+        self.assertEqual(
+            updates,
+            [
+                {"active": True, "phase": "translating", "current": 1, "total": 2},
+                {"active": True, "phase": "translating", "current": 2, "total": 2},
+            ],
         )
         self.assertEqual(translate_mock.call_count, 2)
         self.assertEqual(translate_mock.call_args_list[0].args[0], ["Hallo."])
@@ -156,7 +204,7 @@ class TextCreationTests(unittest.TestCase):
 
     @mock.patch.object(server, "save_practice_item", return_value={"slug": "demo"})
     @mock.patch.object(server, "allocate_saved_item_identity", return_value=("Demo", "demo"))
-    @mock.patch.object(server, "translate_sentences", return_value=["Hello.", "Bye."])
+    @mock.patch.object(server, "translate_sentences")
     @mock.patch.object(
         server,
         "build_lines_with_staged_audio",
@@ -175,6 +223,23 @@ class TextCreationTests(unittest.TestCase):
         updates = []
         progress_callback = updates.append
 
+        def fake_translate(sentences, progress_callback=None):
+            progress_callback({
+                "active": True,
+                "phase": "translating",
+                "current": 1,
+                "total": 2,
+            })
+            progress_callback({
+                "active": True,
+                "phase": "translating",
+                "current": 2,
+                "total": 2,
+            })
+            return ["Hello.", "Bye."]
+
+        translate_mock.side_effect = fake_translate
+
         server.create_item_from_text(
             title="Demo",
             text="Hallo. Tschuss.",
@@ -187,12 +252,14 @@ class TextCreationTests(unittest.TestCase):
             updates[:2],
             [
                 {"active": True, "phase": "translating", "current": 0, "total": 2},
-                {"active": True, "phase": "generating_audio", "current": 0, "total": 2},
+                {"active": True, "phase": "translating", "current": 1, "total": 2},
             ],
         )
+        self.assertEqual(updates[2], {"active": True, "phase": "translating", "current": 2, "total": 2})
+        self.assertEqual(updates[3], {"active": True, "phase": "generating_audio", "current": 0, "total": 2})
         self.assertEqual(updates[-1], {"active": True, "phase": "saving", "current": 2, "total": 2})
         self.assertIs(build_lines_mock.call_args.kwargs["progress_callback"], progress_callback)
-        translate_mock.assert_called_once()
+        self.assertIs(translate_mock.call_args.kwargs["progress_callback"], progress_callback)
         allocate_mock.assert_called_once()
         save_item_mock.assert_called_once()
 

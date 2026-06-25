@@ -1789,7 +1789,17 @@ def build_voice_preview_urls():
     )
 
 
-def translate_sentences(sentences):
+def notify_text_create_translation_progress(progress_callback, current, total):
+    if progress_callback:
+        progress_callback({
+            "active": True,
+            "phase": "translating",
+            "current": current,
+            "total": total,
+        })
+
+
+def translate_sentences(sentences, progress_callback=None):
     if not sentences:
         return []
 
@@ -1872,14 +1882,17 @@ def translate_sentences(sentences):
         return recovered
 
     translated = []
+    total = len(sentences)
     for index in range(0, len(sentences), TRANSLATION_BATCH_SIZE):
         batch = sentences[index:index + TRANSLATION_BATCH_SIZE]
         translated.extend(translate_batch(batch, index + 1))
+        notify_text_create_translation_progress(progress_callback, len(translated), total)
     return translated
 
 
-def translate_sentences_with_libretranslate(sentences):
+def translate_sentences_with_libretranslate(sentences, progress_callback=None):
     translated = []
+    total = len(sentences or [])
     for sentence in sentences or []:
         translated.extend(
             local_provider_service.translate_sentences_with_libretranslate(
@@ -1890,13 +1903,17 @@ def translate_sentences_with_libretranslate(sentences):
                 urlopen_fn=urlopen,
             )
         )
+        notify_text_create_translation_progress(progress_callback, min(len(translated), total), total)
     return translated
 
 
-def translate_sentences_for_provider(sentences, provider=TEXT_CREATE_PROVIDER_OPENAI):
+def translate_sentences_for_provider(sentences, provider=TEXT_CREATE_PROVIDER_OPENAI, progress_callback=None):
+    translate_kwargs = {}
+    if progress_callback:
+        translate_kwargs["progress_callback"] = progress_callback
     if normalize_text_create_provider(provider) == TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE:
-        return translate_sentences_with_libretranslate(sentences)
-    return translate_sentences(sentences)
+        return translate_sentences_with_libretranslate(sentences, **translate_kwargs)
+    return translate_sentences(sentences, **translate_kwargs)
 
 
 def build_lines_with_staged_audio(
@@ -2360,7 +2377,14 @@ def create_item_from_text(
             "current": 0,
             "total": len(line_blueprints),
         })
-    english_sentences = translate_sentences_for_provider(german_sentences, provider=text_provider)
+    translate_kwargs = {}
+    if progress_callback:
+        translate_kwargs["progress_callback"] = progress_callback
+    english_sentences = translate_sentences_for_provider(
+        german_sentences,
+        provider=text_provider,
+        **translate_kwargs,
+    )
     for blueprint, english in zip(line_blueprints, english_sentences):
         blueprint["english"] = english
 
