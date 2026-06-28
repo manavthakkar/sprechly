@@ -1,5 +1,6 @@
 import importlib.util
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -43,7 +44,86 @@ class FakeProcess:
         return self.returncode
 
 
+class InterruptingResponse:
+    def __init__(self):
+        self.reads = 0
+        self.headers = {}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return False
+
+    def read(self, _size=-1):
+        self.reads += 1
+        if self.reads == 1:
+            return b"partial"
+        raise OSError("download interrupted")
+
+
+class TruncatedResponse:
+    headers = {"Content-Length": "12"}
+
+    def __init__(self):
+        self.reads = 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return False
+
+    def read(self, _size=-1):
+        self.reads += 1
+        if self.reads == 1:
+            return b"partial"
+        return b""
+
+
 class LocalThorstenRunnerTests(unittest.TestCase):
+    def test_download_if_missing_replaces_target_only_after_complete_download(self):
+        runner = load_runner_module()
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            target = Path(tmpdir) / "voice.onnx"
+
+            with mock.patch.object(runner, "urlopen", return_value=InterruptingResponse()):
+                with self.assertRaisesRegex(OSError, "download interrupted"):
+                    runner.download_if_missing("https://example.test/voice.onnx", target)
+
+            self.assertFalse(target.exists())
+            self.assertEqual(list(target.parent.glob("voice.onnx.*.download")), [])
+
+    def test_download_if_missing_rejects_cleanly_truncated_download(self):
+        runner = load_runner_module()
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            target = Path(tmpdir) / "voice.onnx"
+
+            with mock.patch.object(runner, "urlopen", return_value=TruncatedResponse()):
+                with self.assertRaises(runner.ContentTooShortError):
+                    runner.download_if_missing("https://example.test/voice.onnx", target)
+
+            self.assertFalse(target.exists())
+            self.assertEqual(list(target.parent.glob("voice.onnx.*.download")), [])
+
+    def test_ensure_piper_wrapper_quotes_paths_with_spaces(self):
+        runner = load_runner_module()
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            provider_dir = Path(tmpdir) / "provider dir"
+            uv = str(provider_dir / "uv bin" / "uv")
+
+            with mock.patch.object(runner.subprocess, "run"):
+                wrapper = runner.ensure_piper_wrapper(provider_dir, uv)
+
+            content = wrapper.read_text(encoding="utf-8")
+
+        self.assertIn(f"export UV_CACHE_DIR='{provider_dir / 'uv-cache'}'", content)
+        self.assertIn(f"export UV_TOOL_DIR='{provider_dir / 'uv-tools'}'", content)
+        self.assertIn(f"exec '{uv}' tool run --from piper-tts piper \"$@\"", content)
+
     def test_start_libretranslate_terminates_process_when_readiness_fails(self):
         runner = load_runner_module()
         process = FakeProcess()

@@ -3,6 +3,7 @@ import atexit
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -1458,9 +1459,9 @@ def ensure_piper_wrapper():
     tool_env = local_provider_tool_env()
     piper_path.write_text(
         "#!/bin/sh\n"
-        f"export UV_CACHE_DIR={tool_env['UV_CACHE_DIR']}\n"
-        f"export UV_TOOL_DIR={tool_env['UV_TOOL_DIR']}\n"
-        f"exec {uv} tool run --from piper-tts piper \"$@\"\n",
+        f"export UV_CACHE_DIR={shlex.quote(tool_env['UV_CACHE_DIR'])}\n"
+        f"export UV_TOOL_DIR={shlex.quote(tool_env['UV_TOOL_DIR'])}\n"
+        f"exec {shlex.quote(uv)} tool run --from piper-tts piper \"$@\"\n",
         encoding="utf-8",
     )
     piper_path.chmod(0o755)

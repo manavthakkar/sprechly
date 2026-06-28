@@ -93,6 +93,30 @@ class LocalProviderRuntimeTests(unittest.TestCase):
         translation_mock.assert_called_once()
         libre_mock.assert_called_once()
 
+    def test_ensure_piper_wrapper_quotes_paths_with_spaces(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir) / "provider dir"
+            piper = root / "bin" / "piper"
+            uv = str(root / "uv bin" / "uv")
+            tool_env = {
+                "UV_CACHE_DIR": str(root / "uv cache"),
+                "UV_TOOL_DIR": str(root / "uv tools"),
+            }
+
+            with (
+                mock.patch.object(server, "THORSTEN_PIPER_BIN", str(piper)),
+                mock.patch.object(server, "require_uv_binary", return_value=uv),
+                mock.patch.object(server, "local_provider_tool_env", return_value=tool_env),
+                mock.patch.object(server.shutil, "which", return_value=None),
+                mock.patch.object(server.subprocess, "run"),
+            ):
+                result = server.ensure_piper_wrapper()
+
+            content = Path(result).read_text(encoding="utf-8")
+        self.assertIn(f"export UV_CACHE_DIR='{tool_env['UV_CACHE_DIR']}'", content)
+        self.assertIn(f"export UV_TOOL_DIR='{tool_env['UV_TOOL_DIR']}'", content)
+        self.assertIn(f"exec '{uv}' tool run --from piper-tts piper \"$@\"", content)
+
     def test_thorsten_status_respects_configured_piper_config_path(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)

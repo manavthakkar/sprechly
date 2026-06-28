@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 import argparse
 import os
+import shlex
 import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
-from urllib.error import URLError
-from urllib.request import urlopen, urlretrieve
+from urllib.error import ContentTooShortError, URLError
+from urllib.request import urlopen
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -74,7 +76,36 @@ def download_if_missing(url, path):
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     print(f"Downloading {path.name}...")
-    urlretrieve(url, path)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile("wb", delete=False, dir=str(path.parent), prefix=f"{path.name}.", suffix=".download") as temp_file:
+            temp_path = Path(temp_file.name)
+            with urlopen(url, timeout=180) as response:
+                expected_header = response.headers.get("Content-Length")
+                try:
+                    expected_size = int(expected_header) if expected_header else None
+                except ValueError:
+                    expected_size = None
+                downloaded = 0
+                while True:
+                    chunk = response.read(1024 * 256)
+                    if not chunk:
+                        break
+                    temp_file.write(chunk)
+                    downloaded += len(chunk)
+                if expected_size is not None and downloaded < expected_size:
+                    raise ContentTooShortError(
+                        f"retrieval incomplete: got only {downloaded} out of {expected_size} bytes",
+                        temp_path,
+                    )
+        temp_path.replace(path)
+    except Exception:
+        if temp_path is not None:
+            try:
+                temp_path.unlink()
+            except FileNotFoundError:
+                pass
+        raise
 
 
 def ensure_piper_wrapper(provider_dir, uv):
@@ -85,9 +116,9 @@ def ensure_piper_wrapper(provider_dir, uv):
     tool_dir = provider_dir / "uv-tools"
     wrapper.write_text(
         "#!/bin/sh\n"
-        f"export UV_CACHE_DIR={cache_dir}\n"
-        f"export UV_TOOL_DIR={tool_dir}\n"
-        f"exec {uv} tool run --from piper-tts piper \"$@\"\n",
+        f"export UV_CACHE_DIR={shlex.quote(str(cache_dir))}\n"
+        f"export UV_TOOL_DIR={shlex.quote(str(tool_dir))}\n"
+        f"exec {shlex.quote(uv)} tool run --from piper-tts piper \"$@\"\n",
         encoding="utf-8",
     )
     wrapper.chmod(0o755)
