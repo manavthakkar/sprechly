@@ -363,6 +363,7 @@ export function createAppState(domRefs = {}) {
         editing: false,
         saving: false,
         value: "",
+        initialValue: "",
         status: "",
         error: false,
       },

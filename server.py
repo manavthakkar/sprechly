@@ -2,6 +2,7 @@ import argparse
 import atexit
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -2857,13 +2858,169 @@ def transcript_word_spans(text):
 
 
 def normalize_transcript_word_replacement(value):
-    replacement = clean_text(value)
-    if not replacement:
-        raise RuntimeError("Replacement word is required.")
-    matches = transcript_word_spans(replacement)
-    if len(matches) != 1 or matches[0].start() != 0 or matches[0].end() != len(replacement):
-        raise RuntimeError("Replacement must be exactly one word.")
-    return replacement
+    return clean_text(value)
+
+
+def transcript_text_after_word_replacement(text, word_start, word_end, replacement):
+    original = str(text or "")
+    normalized_replacement = clean_text(replacement)
+    prefix = original[:word_start]
+    suffix = original[word_end:]
+    if normalized_replacement and re.search(r"[,.;:!?…]\s*$", normalized_replacement):
+        suffix = re.sub(r"^\s*[,.;:!?…]+", "", suffix, count=1)
+    elif not normalized_replacement and not clean_text(prefix):
+        suffix = re.sub(r"^\s*[,.;:!?…]+\s*", "", suffix, count=1)
+
+    updated = clean_text(f"{prefix}{normalized_replacement}{suffix}")
+    return re.sub(r"\s+([,.;:!?…])", r"\1", updated)
+
+
+def transcript_word_key(value):
+    return clean_text(value).lower()
+
+
+def transcript_replacement_word_values(value):
+    return [span.group(0) for span in transcript_word_spans(value)]
+
+
+def transcript_adjacent_punctuation_end(text, word_end, next_word_start=None):
+    original = str(text or "")
+    boundary_end = (
+        min(len(original), max(word_end, next_word_start))
+        if next_word_start is not None
+        else len(original)
+    )
+    between = original[word_end:boundary_end]
+    match = re.match(r"\s*[,.;:!?…]+", between)
+    if not match:
+        return word_end
+    return word_end + match.end()
+
+
+def transcript_replacement_range(text, spans, word_index, replacement_words):
+    match = spans[word_index]
+    range_end_index = word_index
+    range_end = match.end()
+    if len(replacement_words) <= 1:
+        replacement_word = replacement_words[0] if replacement_words else ""
+        if transcript_word_key(replacement_word) == transcript_word_key(match.group(0)):
+            next_word_start = spans[word_index + 1].start() if word_index + 1 < len(spans) else None
+            range_end = transcript_adjacent_punctuation_end(text, range_end, next_word_start=next_word_start)
+        return {
+            "start": match.start(),
+            "end": range_end,
+            "start_word_index": word_index,
+            "end_word_index": range_end_index,
+            "word_count": 1,
+        }
+
+    if transcript_word_key(replacement_words[0]) != transcript_word_key(match.group(0)):
+        return {
+            "start": match.start(),
+            "end": range_end,
+            "start_word_index": word_index,
+            "end_word_index": range_end_index,
+            "word_count": 1,
+        }
+
+    candidate_end_index = word_index
+    for offset, replacement_word in enumerate(replacement_words[1:], start=1):
+        next_index = word_index + offset
+        if next_index >= len(spans):
+            return {
+                "start": match.start(),
+                "end": range_end,
+                "start_word_index": word_index,
+                "end_word_index": range_end_index,
+                "word_count": 1,
+            }
+        if transcript_word_key(spans[next_index].group(0)) != transcript_word_key(replacement_word):
+            return {
+                "start": match.start(),
+                "end": range_end,
+                "start_word_index": word_index,
+                "end_word_index": range_end_index,
+                "word_count": 1,
+            }
+        candidate_end_index = next_index
+
+    range_end_index = candidate_end_index
+    range_end = spans[range_end_index].end()
+    return {
+        "start": match.start(),
+        "end": range_end,
+        "start_word_index": word_index,
+        "end_word_index": range_end_index,
+        "word_count": range_end_index - word_index + 1,
+    }
+
+
+def shift_transcript_token_index(value, line_word_offset, old_line_word_count, delta):
+    token_index = coerce_optional_transcript_index(value)
+    if token_index is None or not delta:
+        return clean_text(value)
+
+    if line_word_offset <= token_index < line_word_offset + old_line_word_count:
+        return str(max(0, token_index + delta))
+    if 0 <= token_index < old_line_word_count:
+        return str(max(0, token_index + delta))
+    return clean_text(value)
+
+
+def shift_later_global_transcript_meanings(item, target_line, old_word_offset, delta):
+    if not delta:
+        return
+
+    target_line_id = coerce_non_negative_int_default(target_line.get("id"), 0)
+    found_target = False
+    line_word_offset = old_word_offset
+    for line in item.get("lines") or []:
+        if not isinstance(line, dict):
+            continue
+        if not found_target:
+            if line is target_line or coerce_non_negative_int_default(line.get("id"), 0) == target_line_id:
+                found_target = True
+            continue
+
+        line_word_count = len(transcript_word_spans(line.get("german")))
+        if line_word_count <= 0:
+            continue
+
+        shifted_meanings = []
+        line_id = coerce_non_negative_int_default(line.get("id"), 0)
+        spans = transcript_word_spans(line.get("german"))
+        for meaning in normalize_line_speech_meanings(line.get("speech_meanings")):
+            next_meaning = dict(meaning)
+            token_index = coerce_optional_transcript_index(next_meaning.get("token_index"))
+            token_index_is_clear_global = False
+            if token_index is not None and line_word_offset <= token_index < line_word_offset + line_word_count:
+                local_index = token_index - line_word_offset
+                if token_index >= line_word_count:
+                    token_index_is_clear_global = True
+                elif 0 <= local_index < len(spans):
+                    surface = transcript_word_key(next_meaning.get("surface_word") or next_meaning.get("word"))
+                    local_surface_matches = transcript_word_key(spans[token_index].group(0)) == surface
+                    global_surface_matches = transcript_word_key(spans[local_index].group(0)) == surface
+                    token_index_is_clear_global = global_surface_matches and not local_surface_matches
+            if (
+                token_index is not None
+                and token_index_is_clear_global
+            ):
+                next_meaning["token_index"] = str(max(0, token_index + delta))
+                if speech_meaning_key_tracks_context(next_meaning.get("key")):
+                    next_meaning["key"] = speech_meaning_storage_key(
+                        line_id,
+                        next_meaning.get("token_index"),
+                        next_meaning.get("surface_word") or next_meaning.get("word"),
+                        next_meaning.get("context"),
+                    )
+            shifted_meanings.append(next_meaning)
+
+        if shifted_meanings:
+            line["speech_meanings"] = shifted_meanings
+        else:
+            line.pop("speech_meanings", None)
+        line_word_offset += line_word_count
 
 
 def speech_meaning_key_tracks_context(key):
@@ -2918,13 +3075,13 @@ def transcript_line_word_offset(item, target_line):
 
 def transcript_local_word_index_from_occurrence(meaning, spans, context_ranges):
     occurrence_index = coerce_optional_transcript_index(meaning.get("occurrence_index"))
-    surface = clean_text(meaning.get("surface_word") or meaning.get("word")).casefold()
+    surface = transcript_word_key(meaning.get("surface_word") or meaning.get("word"))
     if occurrence_index is None or not surface or not context_ranges:
         return None
 
     occurrence_count = 0
     for index, span in enumerate(spans):
-        if clean_text(span.group(0)).casefold() != surface:
+        if transcript_word_key(span.group(0)) != surface:
             continue
         if not any(start <= span.start() and span.end() <= end for start, end in context_ranges):
             continue
@@ -2992,8 +3149,11 @@ def transcript_context_after_word_replacement(
 
     relative_start = word_start - context_start
     relative_end = word_end - context_start
-    return clean_text(
-        f"{normalized_context[:relative_start]}{replacement}{normalized_context[relative_end:]}"
+    return transcript_text_after_word_replacement(
+        normalized_context,
+        relative_start,
+        relative_end,
+        replacement,
     )
 
 
@@ -3047,20 +3207,40 @@ def update_saved_item_transcript_word(slug, line_id, word_index, replacement, ex
         raise RuntimeError("Transcript word changed. Reload the text and try again.")
 
     line_word_offset = transcript_line_word_offset(item, target_line)
-    word_start = match.start()
-    word_end = match.end()
-    target_line["german"] = f"{german[:word_start]}{normalized_replacement}{german[word_end:]}"
+    replacement_words = transcript_replacement_word_values(normalized_replacement)
+    replacement_range = transcript_replacement_range(german, spans, resolved_word_index, replacement_words)
+    word_start = replacement_range["start"]
+    word_end = replacement_range["end"]
+    replaced_word_count = replacement_range["word_count"]
+    replacement_end_word_index = replacement_range["end_word_index"]
+    replacement_word_count = len(replacement_words)
+    word_index_delta = replacement_word_count - replaced_word_count
+    target_line["german"] = transcript_text_after_word_replacement(
+        german,
+        word_start,
+        word_end,
+        normalized_replacement,
+    )
 
     word_timings = []
     for timing in target_line.get("word_timings") or []:
         if not isinstance(timing, dict):
             continue
         next_timing = dict(timing)
-        if coerce_non_negative_int_default(next_timing.get("word_index"), 0) == resolved_word_index:
-            next_timing["word"] = normalized_replacement
+        timing_word_index = coerce_non_negative_int_default(next_timing.get("word_index"), 0)
+        if resolved_word_index <= timing_word_index <= replacement_end_word_index:
+            replacement_offset = timing_word_index - resolved_word_index
+            if replacement_offset >= replacement_word_count:
+                continue
+            next_timing["word_index"] = resolved_word_index + replacement_offset
+            next_timing["word"] = replacement_words[replacement_offset]
+        elif timing_word_index > replacement_end_word_index:
+            next_timing["word_index"] = timing_word_index + word_index_delta
         word_timings.append(next_timing)
     if word_timings:
         target_line["word_timings"] = word_timings
+    else:
+        target_line.pop("word_timings", None)
 
     meanings = []
     for meaning in normalize_line_speech_meanings(target_line.get("speech_meanings")):
@@ -3072,9 +3252,25 @@ def update_saved_item_transcript_word(slug, line_id, word_index, replacement, ex
             context_ranges,
             line_word_offset,
         )
-        if meaning_word_index == resolved_word_index:
-            continue
+        if (
+            meaning_word_index is not None
+            and resolved_word_index <= meaning_word_index <= replacement_end_word_index
+        ):
+            replacement_offset = meaning_word_index - resolved_word_index
+            replacement_word = replacement_words[replacement_offset] if replacement_offset < replacement_word_count else ""
+            old_word = spans[meaning_word_index].group(0)
+            if transcript_word_key(replacement_word) != transcript_word_key(old_word):
+                continue
 
+        old_token_index = clean_text(next_meaning.get("token_index"))
+        if meaning_word_index is not None and meaning_word_index > replacement_end_word_index:
+            next_meaning["token_index"] = shift_transcript_token_index(
+                next_meaning.get("token_index"),
+                line_word_offset,
+                len(spans),
+                word_index_delta,
+            )
+        token_index_changed = clean_text(next_meaning.get("token_index")) != old_token_index
         meaning_span = spans[meaning_word_index] if meaning_word_index is not None else None
         next_context = transcript_context_after_word_replacement(
             next_meaning.get("context"),
@@ -3085,20 +3281,31 @@ def update_saved_item_transcript_word(slug, line_id, word_index, replacement, ex
             meaning_word_start=meaning_span.start() if meaning_span else None,
             meaning_word_end=meaning_span.end() if meaning_span else None,
         )
-        if next_context and next_context != clean_text(next_meaning.get("context")):
+        context_changed = next_context and next_context != clean_text(next_meaning.get("context"))
+        if context_changed:
             next_meaning["context"] = next_context
-            if speech_meaning_key_tracks_context(next_meaning.get("key")):
-                next_meaning["key"] = speech_meaning_storage_key(
-                    resolved_line_id,
-                    next_meaning.get("token_index"),
-                    next_meaning.get("surface_word") or next_meaning.get("word"),
-                    next_context,
-                )
+        if (
+            (token_index_changed or context_changed)
+            and speech_meaning_key_tracks_context(next_meaning.get("key"))
+        ):
+            next_meaning["key"] = speech_meaning_storage_key(
+                resolved_line_id,
+                next_meaning.get("token_index"),
+                next_meaning.get("surface_word") or next_meaning.get("word"),
+                next_meaning.get("context"),
+            )
         meanings.append(next_meaning)
     if meanings:
         target_line["speech_meanings"] = meanings
     else:
         target_line.pop("speech_meanings", None)
+
+    shift_later_global_transcript_meanings(
+        item,
+        target_line,
+        line_word_offset + len(spans),
+        word_index_delta,
+    )
 
     item["content"] = library_service.saved_item_content_fallback(
         item.get("lines"),

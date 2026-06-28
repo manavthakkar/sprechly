@@ -607,6 +607,69 @@ export function createSpeechPlaybackController({
     return range ? ranges.indexOf(range) : -1;
   }
 
+  function interpolatedSpeechSourceWordIndex(
+    range,
+    activeTiming,
+    nextTiming,
+    progress,
+    { includeNext = false } = {},
+  ) {
+    const startWordIndex = Math.max(
+      range.startWordIndex,
+      Math.min(range.endWordIndex - 1, activeTiming.wordIndex),
+    );
+    const nextWordIndex = Math.max(
+      range.startWordIndex,
+      Math.min(range.endWordIndex - 1, nextTiming.wordIndex),
+    );
+    const wordSpan = nextWordIndex - startWordIndex;
+    if (wordSpan <= 0 || (!includeNext && wordSpan <= 1)) {
+      return startWordIndex;
+    }
+
+    const boundedProgress = Math.max(0, Math.min(includeNext ? 1 : 0.999, Number(progress) || 0));
+    const maxOffset = includeNext ? wordSpan : wordSpan - 1;
+    const stepCount = includeNext ? wordSpan + 1 : wordSpan;
+    const offset = Math.max(0, Math.min(maxOffset, Math.floor(boundedProgress * stepCount)));
+    return startWordIndex + offset;
+  }
+
+  function speechSourceAudioSeekTimeForWord(range, wordIndex) {
+    if (!Array.isArray(range?.wordTimings) || !range.wordTimings.length) {
+      return null;
+    }
+
+    const boundedWordIndex = Math.max(
+      range.startWordIndex,
+      Math.min(range.endWordIndex - 1, wordIndex),
+    );
+    const exactTiming = range.wordTimings.find((item) => item.wordIndex === boundedWordIndex);
+    if (exactTiming) {
+      return Math.max(0, Number(exactTiming.start) || 0);
+    }
+
+    const previousTiming = [...range.wordTimings]
+      .reverse()
+      .find((item) => item.wordIndex < boundedWordIndex);
+    const nextTiming = range.wordTimings.find((item) => item.wordIndex > boundedWordIndex);
+    if (previousTiming && nextTiming && nextTiming.wordIndex > previousTiming.wordIndex) {
+      const wordProgress = (boundedWordIndex - previousTiming.wordIndex)
+        / (nextTiming.wordIndex - previousTiming.wordIndex);
+      const previousStart = Math.max(0, Number(previousTiming.start) || 0);
+      const nextStart = Math.max(previousStart, Number(nextTiming.start) || previousStart);
+      return previousStart + ((nextStart - previousStart) * Math.max(0, Math.min(1, wordProgress)));
+    }
+    if (previousTiming && previousTiming.wordIndex < boundedWordIndex) {
+      const wordSpan = Math.max(1, range.endWordIndex - previousTiming.wordIndex);
+      const wordProgress = (boundedWordIndex - previousTiming.wordIndex) / wordSpan;
+      const previousStart = Math.max(0, Number(previousTiming.start) || 0);
+      const previousEnd = Math.max(previousStart, Number(previousTiming.end) || previousStart);
+      return previousStart + ((previousEnd - previousStart) * Math.max(0, Math.min(1, wordProgress)));
+    }
+    const fallbackTiming = nextTiming || previousTiming;
+    return fallbackTiming ? Math.max(0, Number(fallbackTiming.start) || 0) : null;
+  }
+
   function speechWordElements() {
     if (!isHTMLElement(sentenceCard)) {
       return [];
@@ -807,18 +870,30 @@ export function createSpeechPlaybackController({
         }
       }
       const nextTiming = range.wordTimings[Math.min(activeIndex + 1, range.wordTimings.length - 1)] || activeTiming;
-      const span = Math.max(0.001, (nextTiming.start || activeTiming.end || activeTiming.start) - activeTiming.start);
-      const progress = nextTiming === activeTiming
+      const trailingGap = nextTiming === activeTiming && activeTiming.wordIndex < range.endWordIndex - 1;
+      const nextTimingStart = trailingGap
+        ? Math.max(activeTiming.start, activeTiming.end || activeTiming.start)
+        : nextTiming.start;
+      const span = Math.max(0.001, (nextTimingStart || activeTiming.end || activeTiming.start) - activeTiming.start);
+      const progress = nextTiming === activeTiming && !trailingGap
         ? 0
         : Math.max(0, Math.min(1, (currentTime - activeTiming.start) / span));
-      const wordIndex = Math.max(
-        range.startWordIndex,
-        Math.min(range.endWordIndex - 1, activeTiming.wordIndex),
+      const interpolationNextTiming = trailingGap
+        ? { ...activeTiming, wordIndex: range.endWordIndex - 1 }
+        : nextTiming;
+      const wordIndex = interpolatedSpeechSourceWordIndex(
+        range,
+        activeTiming,
+        interpolationNextTiming,
+        progress,
+        { includeNext: trailingGap },
       );
-      const nextWordIndex = Math.max(
-        range.startWordIndex,
-        Math.min(range.endWordIndex - 1, nextTiming.wordIndex),
-      );
+      const nextWordIndex = trailingGap
+        ? range.endWordIndex - 1
+        : Math.max(
+          range.startWordIndex,
+          Math.min(range.endWordIndex - 1, nextTiming.wordIndex),
+        );
       return {
         wordIndex,
         nextWordIndex: Math.max(0, Math.min(totalWords - 1, nextWordIndex)),
@@ -1394,12 +1469,10 @@ export function createSpeechPlaybackController({
     }
 
     if (Array.isArray(range.wordTimings) && range.wordTimings.length) {
-      const timing = range.wordTimings.find((item) => item.wordIndex === resumeWordIndex)
-        || range.wordTimings.find((item) => item.wordIndex > resumeWordIndex)
-        || range.wordTimings[range.wordTimings.length - 1];
-      if (timing) {
+      const seekTime = speechSourceAudioSeekTimeForWord(range, resumeWordIndex);
+      if (seekTime !== null) {
         try {
-          state.audio.currentTime = Math.max(0, Number(timing.start) || 0);
+          state.audio.currentTime = seekTime;
         } catch (_error) {
           // Some browsers reject seeks before media is fully ready.
         }

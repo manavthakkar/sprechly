@@ -2592,6 +2592,205 @@ class FrontendCreateControllerTests(unittest.TestCase):
 
         self.assertEqual(result["wordIndexes"], [5, 6, 7, 8, 9, 10, 11])
 
+    def test_source_audio_seek_interpolates_inserted_words_between_timing_anchors(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {}
+                class HTMLButtonElement extends HTMLElement {}
+                globalThis.HTMLElement = HTMLElement;
+                globalThis.HTMLButtonElement = HTMLButtonElement;
+
+                const { createSpeechPlaybackController } = await import("./static/js/speech/playback.js");
+                const line = {
+                  id: 1,
+                  german: "eins zwei drei",
+                  audio_url: "/media/source.mp3",
+                  audio_start: 0,
+                  audio_end: 3,
+                  audio_duration: 3,
+                  word_timings: [
+                    { word_index: 0, word: "eins", start: 0, end: 1 },
+                    { word_index: 2, word: "drei", start: 2, end: 3 },
+                  ],
+                };
+                const audio = {
+                  currentTime: 0,
+                  src: "/media/source.mp3",
+                  currentSrc: "/media/source.mp3",
+                  getAttribute(name) {
+                    return name === "src" ? "/media/source.mp3" : "";
+                  },
+                };
+                const state = {
+                  audio,
+                  speech: {
+                    audioEnabled: true,
+                    wordIndex: 0,
+                  },
+                };
+                const controller = createSpeechPlaybackController({
+                  state,
+                  refs: {},
+                  windowRef: {
+                    HTMLElement,
+                    HTMLButtonElement,
+                    location: { href: "http://localhost/" },
+                  },
+                  callbacks: {
+                    currentLine: () => line,
+                    currentSessionIsSpeech: () => true,
+                    tokenizePracticeGerman(text) {
+                      return {
+                        segments: String(text || "").split(/\\s+/u)
+                          .filter(Boolean)
+                          .map((word, index) => ({
+                            text: word,
+                            kind: "word",
+                            wordIndex: index,
+                          })),
+                      };
+                    },
+                  },
+                });
+
+                const sought = controller.seekSpeechSourceAudioToWord(1);
+
+                const trailingLine = {
+                  id: 2,
+                  german: "eins zwei",
+                  audio_url: "/media/trailing.mp3",
+                  audio_start: 0,
+                  audio_end: 2,
+                  audio_duration: 2,
+                  word_timings: [
+                    { word_index: 0, word: "eins", start: 0, end: 2 },
+                  ],
+                };
+                const trailingAudio = {
+                  currentTime: 0,
+                  src: "/media/trailing.mp3",
+                  currentSrc: "/media/trailing.mp3",
+                  getAttribute(name) {
+                    return name === "src" ? "/media/trailing.mp3" : "";
+                  },
+                };
+                const trailingState = {
+                  audio: trailingAudio,
+                  speech: {
+                    audioEnabled: true,
+                    wordIndex: 0,
+                  },
+                };
+                const trailingController = createSpeechPlaybackController({
+                  state: trailingState,
+                  refs: {},
+                  windowRef: {
+                    HTMLElement,
+                    HTMLButtonElement,
+                    location: { href: "http://localhost/" },
+                  },
+                  callbacks: {
+                    currentLine: () => trailingLine,
+                    currentSessionIsSpeech: () => true,
+                    tokenizePracticeGerman(text) {
+                      return {
+                        segments: String(text || "").split(/\\s+/u)
+                          .filter(Boolean)
+                          .map((word, index) => ({
+                            text: word,
+                            kind: "word",
+                            wordIndex: index,
+                          })),
+                      };
+                    },
+                  },
+                });
+                const trailingSought = trailingController.seekSpeechSourceAudioToWord(1);
+
+                const intervals = [];
+                const playbackAudio = {
+                  currentTime: 0,
+                  duration: 2,
+                  src: "/media/trailing.mp3",
+                  currentSrc: "/media/trailing.mp3",
+                  defaultPlaybackRate: 1,
+                  playbackRate: 1,
+                  error: null,
+                  addEventListener(_name, _callback, _options) {},
+                  removeEventListener(_name, _callback) {},
+                  getAttribute(name) {
+                    return name === "src" ? "/media/trailing.mp3" : "";
+                  },
+                  load() {},
+                  pause() {},
+                  async play() {},
+                };
+                const playbackState = {
+                  audio: playbackAudio,
+                  speech: {
+                    audioEnabled: true,
+                    audioRequestId: 0,
+                    wordIndex: -1,
+                    playing: false,
+                    speed: 1,
+                  },
+                  highlightTimer: null,
+                };
+                const playbackController = createSpeechPlaybackController({
+                  state: playbackState,
+                  refs: {},
+                  windowRef: {
+                    HTMLElement,
+                    HTMLButtonElement,
+                    location: { href: "http://localhost/" },
+                    performance: { now: () => 0 },
+                    setInterval(callback, _delay) {
+                      intervals.push(callback);
+                      return intervals.length;
+                    },
+                    clearInterval(_timerId) {},
+                    clearTimeout(_timerId) {},
+                  },
+                  callbacks: {
+                    currentLine: () => trailingLine,
+                    currentSessionIsSpeech: () => true,
+                    tokenizePracticeGerman(text) {
+                      return {
+                        segments: String(text || "").split(/\\s+/u)
+                          .filter(Boolean)
+                          .map((word, index) => ({
+                            text: word,
+                            kind: "word",
+                            wordIndex: index,
+                          })),
+                      };
+                    },
+                  },
+                });
+                await playbackController.startSpeechWordPlayback({ restart: true });
+                playbackAudio.currentTime = 1.6;
+                intervals[0]();
+
+                console.log(JSON.stringify({
+                  sought,
+                  currentTime: audio.currentTime,
+                  wordIndex: state.speech.wordIndex,
+                  trailingSought,
+                  trailingCurrentTime: trailingAudio.currentTime,
+                  trailingWordIndex: trailingState.speech.wordIndex,
+                  playbackWordIndex: playbackState.speech.wordIndex,
+                }));
+            """
+        )
+
+        self.assertTrue(result["sought"])
+        self.assertEqual(result["currentTime"], 1)
+        self.assertEqual(result["wordIndex"], 1)
+        self.assertTrue(result["trailingSought"])
+        self.assertEqual(result["trailingCurrentTime"], 1)
+        self.assertEqual(result["trailingWordIndex"], 1)
+        self.assertEqual(result["playbackWordIndex"], 1)
+
     def test_source_audio_ranges_are_cached_for_unchanged_line(self):
         result = self.run_node_script(
             """

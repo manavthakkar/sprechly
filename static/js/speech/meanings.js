@@ -594,6 +594,7 @@ export function createSpeechMeaningsController({
         editing: false,
         saving: false,
         value: "",
+        initialValue: "",
         status: "",
         error: false,
       };
@@ -608,6 +609,7 @@ export function createSpeechMeaningsController({
       editing: false,
       saving: false,
       value: "",
+      initialValue: "",
       status: previousStatus,
       error: previousError,
     };
@@ -662,7 +664,12 @@ export function createSpeechMeaningsController({
         const sourceLineId = Math.max(0, Number(sourceLine?.id) || 0);
         if (globalWordIndex >= wordOffset && globalWordIndex < wordOffset + wordCount) {
           return sourceLineId > 0
-            ? { lineId: sourceLineId, wordIndex: globalWordIndex - wordOffset, globalWordIndex }
+            ? {
+              lineId: sourceLineId,
+              wordIndex: globalWordIndex - wordOffset,
+              globalWordIndex,
+              german: String(sourceLine?.german || ""),
+            }
             : null;
         }
         wordOffset += wordCount;
@@ -670,7 +677,55 @@ export function createSpeechMeaningsController({
     }
 
     const lineId = speechMeaningSourceLineIdForContext(state.vocab.context);
-    return lineId > 0 ? { lineId, wordIndex: globalWordIndex, globalWordIndex } : null;
+    return lineId > 0
+      ? { lineId, wordIndex: globalWordIndex, globalWordIndex, german: String(activeLine?.german || "") }
+      : null;
+  }
+
+  function transcriptCorrectionEditableValue(target = currentTranscriptCorrectionTarget()) {
+    const fallback = state.vocab.surfaceWord || state.vocab.word;
+    const text = String(target?.german || "");
+    if (!target || !text) {
+      return fallback;
+    }
+
+    const tokenized = helpers.tokenizePracticeGerman?.(text) || { segments: [] };
+    const segments = tokenized.segments || [];
+    const wordSegmentIndex = segments.findIndex((segment) => (
+      segment?.kind === "word"
+      && Number.isInteger(segment.wordIndex)
+      && segment.wordIndex === target.wordIndex
+    ));
+    if (wordSegmentIndex < 0) {
+      return fallback;
+    }
+
+    const wordSegment = segments[wordSegmentIndex];
+    let end = Number.isInteger(wordSegment.end) ? wordSegment.end : 0;
+    let index = wordSegmentIndex + 1;
+    let foundPunctuation = false;
+    while (index < segments.length) {
+      const segment = segments[index];
+      const segmentText = String(segment?.text || "");
+      if (segment?.kind === "whitespace") {
+        if (foundPunctuation) {
+          break;
+        }
+        index += 1;
+        continue;
+      }
+      if (segment?.kind === "punctuation" && /^[,.;:!?…]+$/u.test(segmentText.trim())) {
+        end = Number.isInteger(segment.end) ? segment.end : end;
+        foundPunctuation = true;
+        index += 1;
+        continue;
+      }
+      break;
+    }
+
+    const start = Number.isInteger(wordSegment.start) ? wordSegment.start : 0;
+    const value = text.slice(start, Math.max(start, end)).trim();
+    return value || fallback;
   }
 
   function transcriptWordCorrectionAvailable() {
@@ -1735,9 +1790,11 @@ export function createSpeechMeaningsController({
       return;
     }
     const correction = transcriptCorrectionState();
+    const initialValue = transcriptCorrectionEditableValue();
     correction.editing = true;
     correction.saving = false;
-    correction.value = state.vocab.surfaceWord || state.vocab.word;
+    correction.value = initialValue;
+    correction.initialValue = initialValue;
     correction.status = "";
     correction.error = false;
     clearTranscriptCorrectionStatusTimer();
@@ -1761,16 +1818,8 @@ export function createSpeechMeaningsController({
     }
 
     const replacement = String(correction.value || "").trim();
-    if (!replacement) {
-      clearTranscriptCorrectionStatusTimer();
-      correction.status = "Replacement word is required.";
-      correction.error = true;
-      renderContextPanel();
-      return;
-    }
-
     const expectedWord = String(state.vocab.surfaceWord || state.vocab.word || "").trim();
-    if (replacement === expectedWord) {
+    if (replacement === String(correction.initialValue || "").trim()) {
       clearTranscriptCorrectionStatusTimer();
       resetTranscriptCorrectionState();
       renderContextPanel();
@@ -1821,6 +1870,12 @@ export function createSpeechMeaningsController({
     if (correctedWord) {
       state.vocab.word = correctedWord;
       state.vocab.surfaceWord = correctedSurface || replacement;
+    } else if (!isHTMLElement(correctedWordElement) && !replacement) {
+      state.vocab.word = "";
+      state.vocab.surfaceWord = "";
+      state.vocab.tokenIndex = "";
+      state.vocab.context = "";
+      state.vocab.contextHidden = false;
     }
     if (isHTMLElement(correctedWordElement)) {
       state.vocab.context = correctedWordElement.dataset.contextSentence || state.vocab.context;
@@ -1829,11 +1884,11 @@ export function createSpeechMeaningsController({
     state.vocab.meaning = emptyVocabMeaningState();
     clearVocabSaveState();
     resetTranscriptCorrectionState({ preserveStatus: true });
-    state.vocab.transcriptCorrection.status = "Corrected word.";
+    state.vocab.transcriptCorrection.status = "Corrected transcript.";
     state.vocab.transcriptCorrection.error = false;
     syncSelectedSentenceWord();
     renderContextPanel();
-    scheduleTranscriptCorrectionStatusClear("Corrected word.");
+    scheduleTranscriptCorrectionStatusClear("Corrected transcript.");
   }
 
   function createTranscriptCorrectionButton() {
@@ -1897,7 +1952,7 @@ export function createSpeechMeaningsController({
 
     const wordLabel = createElement("p");
     wordLabel.className = "field-label vocab-ask-context-label";
-    wordLabel.textContent = "Word";
+    wordLabel.textContent = "Selected word";
 
     const correction = transcriptCorrectionState();
     let wordValue;
@@ -1909,7 +1964,7 @@ export function createSpeechMeaningsController({
       wordValue.disabled = correction.saving;
       wordValue.autocomplete = "off";
       wordValue.spellcheck = false;
-      wordValue.setAttribute("aria-label", "Corrected transcript word");
+      wordValue.setAttribute("aria-label", "Corrected transcript text");
       wordValue.addEventListener("input", () => {
         correction.value = wordValue.value;
         correction.status = "";
