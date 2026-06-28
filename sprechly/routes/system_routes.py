@@ -15,7 +15,7 @@ def handle_status_request(handler):
         "saved_count": len(app.list_saved_items()),
         "voice_options": app.SUPPORTED_VOICE_OPTIONS,
         "default_voice": app.DEFAULT_VOICE_NAME,
-        "thorsten_voice_options": app.DEFAULT_THORSTEN_VOICE_OPTIONS,
+        "thorsten_voice_options": app.THORSTEN_VOICE_OPTIONS,
         "default_thorsten_voice": app.DEFAULT_THORSTEN_VOICE_NAME,
         "default_voice_prompt": app.DEFAULT_VOICE_INSTRUCTIONS,
     }

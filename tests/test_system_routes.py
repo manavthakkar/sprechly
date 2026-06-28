@@ -32,7 +32,7 @@ class FakeApp:
         return {"alloy": "/assets/voice-previews/alloy.mp3"}
 
     def local_provider_status(self):
-        return {"ready": True, "voice_options": self.DEFAULT_THORSTEN_VOICE_OPTIONS}
+        return {"ready": True, "voice_options": self.THORSTEN_VOICE_OPTIONS}
 
     def install_local_provider_voice(self, voice, force=False):
         self.install_force = force
@@ -71,7 +71,7 @@ class SystemRoutesTests(unittest.TestCase):
         self.assertEqual(payload["saved_count"], 2)
         self.assertEqual(payload["voice_options"], ["alloy", "echo"])
         self.assertEqual(payload["default_voice"], "alloy")
-        self.assertEqual(payload["thorsten_voice_options"], ["thorsten-low", "thorsten-medium", "thorsten-high"])
+        self.assertEqual(payload["thorsten_voice_options"], ["thorsten-medium", "thorsten-high"])
         self.assertEqual(payload["default_thorsten_voice"], "thorsten-high")
         self.assertEqual(payload["default_voice_prompt"], "Speak clearly.")
         self.assertIn("warning", payload)
@@ -118,7 +118,7 @@ class SystemRoutesTests(unittest.TestCase):
 
         self.assertEqual(
             handler.responses,
-            [(HTTPStatus.OK, {"ready": True, "voice_options": ["thorsten-low", "thorsten-medium", "thorsten-high"]})],
+            [(HTTPStatus.OK, {"ready": True, "voice_options": ["thorsten-medium", "thorsten-high"]})],
         )
 
     def test_local_provider_install_response_returns_status_or_gateway_error(self):

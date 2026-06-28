@@ -7,6 +7,25 @@ from unittest import mock
 import server
 
 
+class TruncatedResponse:
+    headers = {"Content-Length": "12"}
+
+    def __init__(self):
+        self.reads = 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return False
+
+    def read(self, _size=-1):
+        self.reads += 1
+        if self.reads == 1:
+            return b"partial"
+        return b""
+
+
 class LocalProviderRuntimeTests(unittest.TestCase):
     def test_local_provider_status_reports_installed_voice_ready(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -40,6 +59,42 @@ class LocalProviderRuntimeTests(unittest.TestCase):
         self.assertTrue(voices["thorsten-medium"]["ready"])
         self.assertFalse(voices["thorsten-high"]["ready"])
         self.assertTrue(status["ready"])
+
+    def test_local_provider_status_honors_configured_voice_options(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            piper = root / "bin" / "piper"
+            piper.parent.mkdir()
+            piper.write_text("#!/bin/sh\n", encoding="utf-8")
+            piper.chmod(0o755)
+            medium_model = root / "thorsten" / "thorsten-medium.onnx"
+            medium_model.parent.mkdir()
+            medium_model.write_bytes(b"model")
+            Path(f"{medium_model}.json").write_bytes(b"config")
+            models = {
+                "thorsten-low": str(root / "thorsten" / "thorsten-low.onnx"),
+                "thorsten-medium": str(medium_model),
+                "thorsten-high": str(root / "thorsten" / "thorsten-high.onnx"),
+            }
+
+            with (
+                mock.patch.object(server, "THORSTEN_VOICE_OPTIONS", ["thorsten-medium"]),
+                mock.patch.object(server, "DEFAULT_THORSTEN_VOICE_NAME", "thorsten-medium"),
+                mock.patch.object(server, "THORSTEN_PIPER_MODELS", models),
+                mock.patch.object(server, "THORSTEN_PIPER_BIN", str(piper)),
+                mock.patch.object(server, "THORSTEN_TTS_URL", ""),
+                mock.patch.object(server, "THORSTEN_PIPER_CONFIG", ""),
+                mock.patch.object(server, "libretranslate_translation_status", return_value={
+                    "ready": True,
+                    "libretranslate_ready": False,
+                }),
+            ):
+                status = server.local_provider_status()
+                normalized = server.normalize_thorsten_voice_name("thorsten-high")
+
+        self.assertEqual(status["voice_options"], ["thorsten-medium"])
+        self.assertEqual([voice["voice"] for voice in status["voices"]], ["thorsten-medium"])
+        self.assertEqual(normalized, "thorsten-medium")
 
     def test_local_provider_status_requires_executable_piper(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -92,6 +147,22 @@ class LocalProviderRuntimeTests(unittest.TestCase):
         self.assertTrue(download_mock.call_args_list[1].kwargs["force"])
         translation_mock.assert_called_once()
         libre_mock.assert_called_once()
+
+    def test_download_provider_file_rejects_cleanly_truncated_download(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            target = Path(tmpdir) / "voice.onnx"
+
+            with mock.patch.object(server, "urlopen", return_value=TruncatedResponse()):
+                with self.assertRaises(server.ContentTooShortError):
+                    server.download_provider_file(
+                        "https://example.test/voice.onnx",
+                        target,
+                        "downloading_model",
+                        "thorsten-medium",
+                    )
+
+            self.assertFalse(target.exists())
+            self.assertEqual(list(target.parent.glob("voice.onnx.*.download")), [])
 
     def test_ensure_piper_wrapper_quotes_paths_with_spaces(self):
         with tempfile.TemporaryDirectory() as tmpdir:

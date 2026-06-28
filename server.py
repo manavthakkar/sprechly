@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock, Thread
+from urllib.error import ContentTooShortError
 from urllib.parse import urlparse
 from urllib.request import urlopen
 
@@ -1388,11 +1389,11 @@ def libretranslate_translation_status():
 
 
 def local_provider_status():
-    voices = [thorsten_model_status(voice) for voice in DEFAULT_THORSTEN_VOICE_OPTIONS]
+    voices = [thorsten_model_status(voice) for voice in THORSTEN_VOICE_OPTIONS]
     translation = libretranslate_translation_status()
     status = {
         "provider_dir": str(LOCAL_PROVIDERS_DIR),
-        "voice_options": list(DEFAULT_THORSTEN_VOICE_OPTIONS),
+        "voice_options": list(THORSTEN_VOICE_OPTIONS),
         "default_voice": DEFAULT_THORSTEN_VOICE_NAME,
         "voices": voices,
         "selected_voice": DEFAULT_THORSTEN_VOICE_NAME,
@@ -1412,7 +1413,7 @@ def normalize_thorsten_voice_name_for_setup(voice):
     candidate = clean_text(voice).lower()
     if candidate == THORSTEN_VOICE_NAME:
         return DEFAULT_THORSTEN_VOICE_NAME
-    if candidate in DEFAULT_THORSTEN_VOICE_OPTIONS:
+    if candidate in THORSTEN_VOICE_OPTIONS:
         return candidate
     return DEFAULT_THORSTEN_VOICE_NAME
 
@@ -1501,7 +1502,11 @@ def download_provider_file(url, target_path, phase, voice, force=False):
         with tempfile.NamedTemporaryFile("wb", delete=False, dir=str(target.parent), prefix=f"{target.name}.", suffix=".download") as temp_file:
             temp_path = Path(temp_file.name)
             with urlopen(url, timeout=180) as response:
-                total = int(response.headers.get("Content-Length", "0") or 0)
+                total_header = response.headers.get("Content-Length")
+                try:
+                    total = int(total_header) if total_header else 0
+                except ValueError:
+                    total = 0
                 downloaded = 0
                 while True:
                     chunk = response.read(1024 * 256)
@@ -1516,6 +1521,11 @@ def download_provider_file(url, target_path, phase, voice, force=False):
                         current=downloaded,
                         total=total,
                         percent=round((downloaded / total) * 100) if total else None,
+                    )
+                if total and downloaded < total:
+                    raise ContentTooShortError(
+                        f"retrieval incomplete: got only {downloaded} out of {total} bytes",
+                        temp_path,
                     )
         temp_path.replace(target)
     except Exception:
@@ -1725,9 +1735,9 @@ def normalize_saved_voice_name(voice):
     candidate = clean_text(voice).lower()
     if candidate == THORSTEN_VOICE_NAME:
         return normalize_thorsten_voice_name(candidate)
-    if candidate in DEFAULT_THORSTEN_VOICE_OPTIONS:
-        return candidate
     if candidate in THORSTEN_VOICE_OPTIONS:
+        return normalize_thorsten_voice_name(candidate)
+    if candidate in DEFAULT_THORSTEN_VOICE_OPTIONS:
         return normalize_thorsten_voice_name(candidate)
     return normalize_voice_name(voice)
 
@@ -1735,7 +1745,7 @@ def normalize_saved_voice_name(voice):
 def normalize_thorsten_voice_name(voice):
     return local_provider_service.normalize_thorsten_voice_name(
         voice,
-        voice_options=DEFAULT_THORSTEN_VOICE_OPTIONS,
+        voice_options=THORSTEN_VOICE_OPTIONS,
         default_voice=DEFAULT_THORSTEN_VOICE_NAME,
     )
 
@@ -1750,7 +1760,7 @@ def request_thorsten_audio(text, voice=None, instructions=None):
         piper_bin=THORSTEN_PIPER_BIN,
         piper_config=THORSTEN_PIPER_CONFIG,
         timeout_seconds=THORSTEN_TTS_TIMEOUT_SECONDS,
-        voice_options=DEFAULT_THORSTEN_VOICE_OPTIONS,
+        voice_options=THORSTEN_VOICE_OPTIONS,
         default_voice=DEFAULT_THORSTEN_VOICE_NAME,
         urlopen_fn=urlopen,
     )

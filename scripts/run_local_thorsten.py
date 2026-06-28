@@ -71,6 +71,33 @@ def require_uv():
     return uv
 
 
+def provider_tool_env(provider_dir):
+    uv_cache_dir = provider_dir / "uv-cache"
+    uv_tool_dir = provider_dir / "uv-tools"
+    libretranslate_dir = provider_dir / "libretranslate"
+    libretranslate_models_dir = libretranslate_dir / "packages"
+    libretranslate_cache_dir = libretranslate_dir / "cache"
+    libretranslate_config_dir = libretranslate_dir / "config"
+    for path in (
+        uv_cache_dir,
+        uv_tool_dir,
+        libretranslate_dir,
+        libretranslate_models_dir,
+        libretranslate_cache_dir,
+        libretranslate_config_dir,
+    ):
+        path.mkdir(parents=True, exist_ok=True)
+    return {
+        **os.environ,
+        "UV_CACHE_DIR": str(uv_cache_dir),
+        "UV_TOOL_DIR": str(uv_tool_dir),
+        "ARGOS_PACKAGES_DIR": str(libretranslate_models_dir),
+        "XDG_DATA_HOME": str(libretranslate_dir),
+        "XDG_CACHE_HOME": str(libretranslate_cache_dir),
+        "XDG_CONFIG_HOME": str(libretranslate_config_dir),
+    }
+
+
 def download_if_missing(url, path):
     if path.is_file() and path.stat().st_size > 0:
         return
@@ -132,7 +159,7 @@ def ensure_piper_wrapper(provider_dir, uv):
             "piper",
             "--help",
         ],
-        env={**os.environ, "UV_CACHE_DIR": str(cache_dir), "UV_TOOL_DIR": str(tool_dir)},
+        env=provider_tool_env(provider_dir),
         check=True,
         stdout=subprocess.DEVNULL,
     )
@@ -166,13 +193,7 @@ def terminate_process(process, timeout_seconds=10):
 
 
 def start_libretranslate(provider_dir, uv, port):
-    cache_dir = provider_dir / "uv-cache"
-    tool_dir = provider_dir / "uv-tools"
-    env = {
-        **os.environ,
-        "UV_CACHE_DIR": str(cache_dir),
-        "UV_TOOL_DIR": str(tool_dir),
-    }
+    env = provider_tool_env(provider_dir)
     process = subprocess.Popen(
         [
             uv,

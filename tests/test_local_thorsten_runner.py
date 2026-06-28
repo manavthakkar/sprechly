@@ -138,6 +138,27 @@ class LocalThorstenRunnerTests(unittest.TestCase):
         self.assertEqual(process.terminated, 1)
         self.assertEqual(process.killed, 0)
 
+    def test_start_libretranslate_keeps_models_under_provider_dir(self):
+        runner = load_runner_module()
+        process = FakeProcess()
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            provider_dir = Path(tmpdir) / "provider dir"
+            with (
+                mock.patch.object(runner.subprocess, "Popen", return_value=process) as popen_mock,
+                mock.patch.object(runner, "wait_for_libretranslate"),
+            ):
+                runner.start_libretranslate(provider_dir, "uv", 5035)
+
+            env = popen_mock.call_args.kwargs["env"]
+
+        self.assertEqual(env["UV_CACHE_DIR"], str(provider_dir / "uv-cache"))
+        self.assertEqual(env["UV_TOOL_DIR"], str(provider_dir / "uv-tools"))
+        self.assertEqual(env["ARGOS_PACKAGES_DIR"], str(provider_dir / "libretranslate" / "packages"))
+        self.assertEqual(env["XDG_DATA_HOME"], str(provider_dir / "libretranslate"))
+        self.assertEqual(env["XDG_CACHE_HOME"], str(provider_dir / "libretranslate" / "cache"))
+        self.assertEqual(env["XDG_CONFIG_HOME"], str(provider_dir / "libretranslate" / "config"))
+
     def test_terminate_process_kills_when_process_does_not_exit(self):
         runner = load_runner_module()
         process = FakeProcess(wait_error=subprocess.TimeoutExpired("libretranslate", 1))
