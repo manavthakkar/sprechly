@@ -78,6 +78,7 @@ import {
   createVocabDeckRenderer,
   vocabReviewNotificationState,
 } from "./vocab/deck.js";
+import { normalizeVocabLemma } from "./vocab/normalization.js";
 
 const sprechlyDomRefs = queryDomRefs(document);
 
@@ -5131,19 +5132,6 @@ function normalizeVocabWord(token) {
   }
 
   return normalized;
-}
-
-function normalizeVocabLemma(value) {
-  const cleaned = String(value || "")
-    .replace(/\([^)]*\)|\[[^\]]*\]/gu, "")
-    .split(/\s+[–—-]\s+|[;,|\/]/u)[0]
-    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")
-    .trim();
-
-  if (!cleaned || !/[\p{L}]/u.test(cleaned)) {
-    return "";
-  }
-  return cleaned;
 }
 
 function lemmaFromMeaningMarkdown(markdown) {

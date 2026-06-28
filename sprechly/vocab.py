@@ -19,10 +19,17 @@ VOCAB_BROWSE_BUCKETS = {"all", "due", "new", "learning", "review"}
 VOCAB_SRS_STATES = {"new", "learning", "review", "relearning"}
 VOCAB_LEARNING_STEP_MINUTES = [1, 10]
 VOCAB_HARD_LEARNING_MINUTES = 5
+VOCAB_LEMMA_STRIP_CHARS = "`*_\"' .,;:()[]"
 VOCAB_MARKDOWN_LEMMA_RE = re.compile(
     r"^\s*(?:[-*]\s*)?(?:\*\*)?\s*(?:dictionary form|lemma|base form|infinitive)"
     r"\s*(?:\*\*)?\s*[:：]\s*(.+?)\s*$",
     re.IGNORECASE | re.MULTILINE,
+)
+GERMAN_NOUN_ARTICLE_PATTERN = r"(?:der|die|das)"
+VOCAB_COMPACT_ARTICLE_PAIR_RE = re.compile(
+    rf"^\s*(?P<first>{GERMAN_NOUN_ARTICLE_PATTERN})\s*/\s*"
+    rf"(?P<second>{GERMAN_NOUN_ARTICLE_PATTERN})\s+(?P<noun>.+?)\s*$",
+    re.IGNORECASE,
 )
 
 
@@ -44,9 +51,35 @@ def normalize_vocab_lemma(value):
         return ""
 
     cleaned = re.sub(r"\([^)]*\)|\[[^\]]*\]", "", cleaned)
+    article_pair = normalize_vocab_article_pair_lemma(cleaned)
+    if article_pair:
+        return article_pair
+
     cleaned = re.split(r"\s+[–—-]\s+|[;,|/]", cleaned, maxsplit=1)[0]
-    cleaned = cleaned.strip("`*_\"' .,;:()[]")
+    cleaned = cleaned.strip(VOCAB_LEMMA_STRIP_CHARS)
     return clean_text(cleaned)
+
+
+def normalize_vocab_article_pair_lemma(value):
+    cleaned = clean_text(value)
+    if not cleaned:
+        return ""
+
+    candidate = re.split(r"\s+[–—-]\s+|[;,|]", cleaned, maxsplit=1)[0]
+    candidate = candidate.strip(VOCAB_LEMMA_STRIP_CHARS)
+    if not candidate:
+        return ""
+
+    compact_match = VOCAB_COMPACT_ARTICLE_PAIR_RE.fullmatch(candidate)
+    if compact_match:
+        noun = clean_text(compact_match.group("noun")).strip(VOCAB_LEMMA_STRIP_CHARS)
+        if noun:
+            return clean_text(
+                f"{compact_match.group('first').casefold()} / "
+                f"{compact_match.group('second').casefold()} {noun}"
+            )
+
+    return ""
 
 
 def lemma_from_meaning_markdown(markdown):

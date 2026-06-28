@@ -191,6 +191,51 @@ class VocabMeaningMarkdownTests(unittest.TestCase):
         self.assertEqual(card["key"], "das Zimmer")
         self.assertEqual(card["surface_word"], "Zimmer")
 
+    def test_dictionary_form_preserves_compact_article_pair(self):
+        markdown = "**Dictionary form:** der / die Überlebende\n\n## Meaning\nSurvivor."
+
+        self.assertEqual(
+            vocab.lemma_from_meaning_markdown(markdown),
+            "der / die Überlebende",
+        )
+
+    def test_dictionary_form_normalizes_tight_article_pair_spacing(self):
+        markdown = "**Dictionary form:** der/die Überlebende\n\n## Meaning\nSurvivor."
+
+        self.assertEqual(
+            vocab.lemma_from_meaning_markdown(markdown),
+            "der / die Überlebende",
+        )
+
+    def test_dictionary_form_still_uses_first_non_article_slash_alternative(self):
+        markdown = "**Dictionary form:** sprechen / reden\n\n## Meaning\nTo speak."
+
+        self.assertEqual(vocab.lemma_from_meaning_markdown(markdown), "sprechen")
+
+    def test_dictionary_form_still_uses_first_article_slash_alternative(self):
+        markdown = "**Dictionary form:** der Grund / die Ursache\n\n## Meaning\nReason."
+
+        self.assertEqual(vocab.lemma_from_meaning_markdown(markdown), "der Grund")
+
+    def test_save_vocab_card_keeps_paired_noun_articles_from_dictionary_form(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cards_dir = Path(tmpdir) / "cards"
+            cards_dir.mkdir(parents=True, exist_ok=True)
+
+            payload = vocab.save_vocab_card(
+                word="Überlebenden",
+                surface_word="Überlebenden",
+                context="Nach den schweren Erdbeben suchen Rettungskräfte weiter nach Überlebenden.",
+                source_title="Demo",
+                meaning_markdown="**Dictionary form:** der / die Überlebende\n\n## Meaning\nSurvivors.",
+                cards_dir=cards_dir,
+            )
+
+        card = payload["card"]
+        self.assertEqual(card["word"], "der / die Überlebende")
+        self.assertEqual(card["key"], "der / die Überlebende")
+        self.assertEqual(card["surface_word"], "Überlebenden")
+
     def test_save_vocab_card_preserves_legacy_positional_source_and_meaning_order(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cards_dir = Path(tmpdir) / "cards"
