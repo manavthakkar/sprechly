@@ -880,11 +880,15 @@ function setDailyGoalHeaderProgressPath(progressRatio) {
     return;
   }
 
-  const width = Math.max(1, appHeader.clientWidth);
-  const height = Math.max(1, appHeader.clientHeight);
   const headerStyle = window.getComputedStyle(appHeader);
   const progressWidth = Number.parseFloat(headerStyle.getPropertyValue("--daily-goal-progress-width")) || 2;
+  const svgOutset = Number.parseFloat(headerStyle.getPropertyValue("--daily-goal-progress-svg-outset")) || 0;
+  const width = Math.max(1, appHeader.clientWidth + (svgOutset * 2));
+  const height = Math.max(1, appHeader.clientHeight + (svgOutset * 2));
   const strokeOffset = progressWidth / 2;
+  const radiusOffset = svgOutset > 0
+    ? (Number.parseFloat(headerStyle.borderTopWidth) || 0) - svgOutset + strokeOffset
+    : strokeOffset;
   const left = strokeOffset;
   const top = strokeOffset;
   const right = width - strokeOffset;
@@ -892,7 +896,7 @@ function setDailyGoalHeaderProgressPath(progressRatio) {
   const radius = Math.max(
     0,
     Math.min(
-      Number.parseFloat(headerStyle.borderTopLeftRadius) - strokeOffset,
+      Number.parseFloat(headerStyle.borderTopLeftRadius) - radiusOffset,
       (right - left) / 2,
       (bottom - top) / 2,
     ),
