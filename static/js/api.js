@@ -22,6 +22,30 @@ export async function fetchJson(path, payload = null, method = "GET") {
   return body;
 }
 
+export async function fetchBlob(path, payload = null, method = "GET") {
+  const options = { method };
+  if (payload) {
+    options.headers = { "Content-Type": "application/json" };
+    options.body = JSON.stringify(payload);
+  }
+
+  const response = await fetch(path, options);
+  if (!response.ok) {
+    const rawText = await response.text();
+    let body = {};
+    if (rawText) {
+      try {
+        body = JSON.parse(rawText);
+      } catch (_error) {
+        body = {};
+      }
+    }
+    const message = body.error || response.statusText || "Request failed.";
+    throw new Error(message);
+  }
+  return response.blob();
+}
+
 function withQuery(path, params = {}) {
   const searchParams = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -161,6 +185,10 @@ export function saveVocabCard(payload) {
 
 export function submitVocabReview(payload) {
   return fetchJson("/api/vocab/review", payload, "POST");
+}
+
+export function getVocabReviewAudio(payload) {
+  return fetchBlob("/api/vocab/review-audio", payload, "POST");
 }
 
 export function deleteVocabCard(cardKey) {

@@ -18,6 +18,82 @@ class VocabModuleTests(unittest.TestCase):
         self.assertEqual(vocab.vocab_deck_card_filename("abc12345"), "abc12345.json")
         self.assertEqual(vocab.vocab_deck_card_path("abc12345", cards_dir=root), root / "abc12345.json")
 
+    def test_vocab_review_audio_cache_generates_then_reuses_wav(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cache_dir = Path(tmpdir) / "cache"
+            calls = []
+
+            def request_audio(text, voice=None):
+                calls.append((text, voice))
+                return b"fake wav audio"
+
+            first = vocab.request_vocab_review_audio(
+                " Das Haus ist alt. ",
+                "thorsten-high",
+                cache_dir=cache_dir,
+                request_audio_fn=request_audio,
+            )
+            second = vocab.request_vocab_review_audio(
+                "Das Haus ist alt.",
+                "thorsten-high",
+                cache_dir=cache_dir,
+                request_audio_fn=lambda *_args, **_kwargs: b"unexpected",
+            )
+            audio_path = vocab.vocab_review_audio_cache_path(
+                "Das Haus ist alt.",
+                "thorsten-high",
+                cache_dir=cache_dir,
+            )
+            cached_exists = audio_path.is_file()
+
+        self.assertEqual(first, b"fake wav audio")
+        self.assertEqual(second, b"fake wav audio")
+        self.assertEqual(calls, [("Das Haus ist alt.", "thorsten-high")])
+        self.assertTrue(cached_exists)
+        self.assertTrue(str(audio_path).endswith(".wav"))
+
+    def test_vocab_review_audio_cache_uses_configured_audio_format(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cache_dir = Path(tmpdir) / "cache"
+            calls = []
+
+            def request_audio(text, voice=None):
+                calls.append((text, voice))
+                return b"fake mp3 audio"
+
+            first = vocab.request_vocab_review_audio(
+                "Das Haus ist alt.",
+                "thorsten-high",
+                cache_dir=cache_dir,
+                request_audio_fn=request_audio,
+                audio_format="mp3",
+            )
+            second = vocab.request_vocab_review_audio(
+                "Das Haus ist alt.",
+                "thorsten-high",
+                cache_dir=cache_dir,
+                request_audio_fn=lambda *_args, **_kwargs: b"unexpected",
+                audio_format="mpeg",
+            )
+            audio_path = vocab.vocab_review_audio_cache_path(
+                "Das Haus ist alt.",
+                "thorsten-high",
+                cache_dir=cache_dir,
+                audio_format="mpeg",
+            )
+            cached_exists = audio_path.is_file()
+
+        self.assertEqual(first, b"fake mp3 audio")
+        self.assertEqual(second, b"fake mp3 audio")
+        self.assertEqual(calls, [("Das Haus ist alt.", "thorsten-high")])
+        self.assertTrue(cached_exists)
+        self.assertTrue(str(audio_path).endswith(".mp3"))
+        self.assertEqual(vocab.vocab_review_audio_content_type("mpeg"), "audio/mpeg")
+
+    def test_vocab_review_audio_cache_rejects_empty_text(self):
+        with self.assertRaisesRegex(RuntimeError, "Vocabulary review sentence is required."):
+            vocab.request_vocab_review_audio("", "thorsten-high", request_audio_fn=lambda *_args, **_kwargs: b"")
+
     def test_normalizes_and_persists_vocab_card_with_explicit_dependencies(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cards_dir = Path(tmpdir) / "cards"
@@ -171,6 +247,101 @@ class VocabMeaningMarkdownTests(unittest.TestCase):
         self.assertEqual(card["word"], "sagen")
         self.assertEqual(card["surface_word"], "gesagt")
         self.assertEqual(card["contexts"][0]["surface_word"], "gesagt")
+
+    def test_server_save_vocab_card_schedules_review_audio_without_blocking_save(self):
+        payload = {"card": {"key": "Haus"}, "summary": {"total": 1}}
+        with mock.patch.object(server.vocab_service, "save_vocab_card", return_value=payload), mock.patch.object(
+            server,
+            "schedule_vocab_review_audio_generation",
+        ) as schedule_audio:
+            result = server.save_vocab_card(
+                "Haus",
+                "Haus",
+                "Das Haus ist alt.",
+                source_title="Demo",
+                meaning_markdown="## Meaning\nHouse.",
+            )
+
+        self.assertEqual(result, payload)
+        schedule_audio.assert_called_once_with("Das Haus ist alt.")
+
+        with mock.patch.object(server.vocab_service, "save_vocab_card", return_value=payload), mock.patch.object(
+            server,
+            "schedule_vocab_review_audio_generation",
+        ) as schedule_audio:
+            result = server.save_vocab_card(
+                "Haus",
+                "Haus",
+                "Das Haus ist alt.",
+                context_hidden=True,
+                source_title="Demo",
+                meaning_markdown="## Meaning\nHouse.",
+            )
+
+        self.assertEqual(result, payload)
+        schedule_audio.assert_not_called()
+
+        with mock.patch.object(server.vocab_service, "save_vocab_card", return_value=payload), mock.patch.object(
+            server,
+            "schedule_vocab_review_audio_generation",
+            side_effect=RuntimeError("background failed"),
+        ):
+            result = server.save_vocab_card(
+                "Haus",
+                "Haus",
+                "Das Haus ist alt.",
+                source_title="Demo",
+                meaning_markdown="## Meaning\nHouse.",
+            )
+
+        self.assertEqual(result, payload)
+
+    def test_schedule_vocab_review_audio_skips_missing_thorsten_model(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with mock.patch.object(server, "CACHE_DIR", Path(tmpdir)), mock.patch.object(
+                server,
+                "thorsten_model_status",
+                return_value={"ready": False},
+            ) as status, mock.patch.object(server, "Thread") as thread:
+                server.schedule_vocab_review_audio_generation("Das Haus ist alt.", voice="thorsten-high")
+
+        status.assert_called_once_with("thorsten-high")
+        thread.assert_not_called()
+
+    def test_request_vocab_review_audio_handles_missing_model_on_cache_miss(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with mock.patch.object(server, "CACHE_DIR", Path(tmpdir)), mock.patch.object(
+                server,
+                "thorsten_model_status",
+                return_value={"ready": False},
+            ) as status, mock.patch.object(server, "request_thorsten_audio") as request_audio:
+                with self.assertRaisesRegex(RuntimeError, "Download Thorsten High before playing review audio."):
+                    server.request_vocab_review_audio("Das Haus ist alt.", voice="thorsten-high")
+
+        status.assert_called_once_with("thorsten-high")
+        request_audio.assert_not_called()
+
+    def test_request_vocab_review_audio_serves_cache_when_model_is_missing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cache_dir = Path(tmpdir)
+            audio_path = vocab.vocab_review_audio_cache_path(
+                "Das Haus ist alt.",
+                "thorsten-high",
+                cache_dir=cache_dir,
+            )
+            audio_path.parent.mkdir(parents=True, exist_ok=True)
+            audio_path.write_bytes(b"cached wav")
+
+            with mock.patch.object(server, "CACHE_DIR", cache_dir), mock.patch.object(
+                server,
+                "thorsten_model_status",
+                return_value={"ready": False},
+            ) as status, mock.patch.object(server, "request_thorsten_audio") as request_audio:
+                result = server.request_vocab_review_audio("Das Haus ist alt.", voice="thorsten-high")
+
+        self.assertEqual(result, b"cached wav")
+        status.assert_not_called()
+        request_audio.assert_not_called()
 
     def test_save_vocab_card_keeps_noun_article_from_dictionary_form(self):
         with tempfile.TemporaryDirectory() as tmpdir:

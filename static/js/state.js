@@ -392,6 +392,13 @@ export function createAppState(domRefs = {}) {
         currentIndex: 0,
         completedCount: 0,
         sessionTotal: 0,
+        audio: {
+          loading: false,
+          playing: false,
+          text: "",
+          objectUrl: "",
+          requestId: 0,
+        },
       },
       deleteDialog: {
         open: false,

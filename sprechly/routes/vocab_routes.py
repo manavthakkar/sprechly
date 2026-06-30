@@ -1,5 +1,7 @@
 from http import HTTPStatus
 
+from sprechly import vocab as vocab_service
+
 
 def handle_vocab_meaning_request(handler):
     payload, parse_error = handler.read_json_body()
@@ -40,6 +42,36 @@ def handle_vocab_deck_request(handler, query):
 def handle_vocab_review_queue_request(handler, query):
     payload = handler.app.due_vocab_cards(limit=query.get("limit", ["20"])[0])
     handler.respond_json(HTTPStatus.OK, payload)
+
+
+def handle_vocab_review_audio_request(handler):
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+
+    try:
+        body = handler.app.request_vocab_review_audio(
+            text=str(payload.get("text") or ""),
+            voice=str(payload.get("voice") or ""),
+        )
+    except RuntimeError as exc:
+        message = str(exc)
+        status = (
+            HTTPStatus.BAD_REQUEST
+            if message == "Vocabulary review sentence is required."
+            else HTTPStatus.BAD_GATEWAY
+        )
+        handler.respond_json(status, {"error": message})
+        return
+
+    handler.respond_bytes(
+        HTTPStatus.OK,
+        body,
+        vocab_service.vocab_review_audio_content_type(
+            getattr(handler.app, "THORSTEN_AUDIO_FORMAT", "wav")
+        ),
+    )
 
 
 def handle_vocab_export_request(handler):

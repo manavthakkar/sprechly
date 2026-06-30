@@ -107,6 +107,8 @@ ensure_data_directories()
 STATS_LOCK = Lock()
 LIBRARY_LOCK = Lock()
 VOCAB_DECK_LOCK = Lock()
+VOCAB_REVIEW_AUDIO_PENDING_LOCK = Lock()
+VOCAB_REVIEW_AUDIO_PENDING = set()
 GRAMMAR_DICTIONARY_LOCK = Lock()
 GRAMMAR_DICTIONARY_PROGRESS_LOCK = Lock()
 GRAMMAR_DICTIONARY_PROGRESS = {
@@ -1096,6 +1098,62 @@ def due_vocab_cards(limit=20):
         )
 
 
+def request_vocab_review_audio(text, voice=None):
+    selected_voice = normalize_thorsten_voice_name(voice)
+
+    def request_review_audio(text_value, voice=None):
+        status = thorsten_model_status(selected_voice)
+        if not status["ready"]:
+            label = selected_voice.replace("thorsten-", "Thorsten ").title()
+            raise RuntimeError(f"Download {label} before playing review audio.")
+        return request_thorsten_audio(text_value, voice=selected_voice)
+
+    return vocab_service.request_vocab_review_audio(
+        text,
+        selected_voice,
+        cache_dir=CACHE_DIR,
+        request_audio_fn=request_review_audio,
+        audio_format=THORSTEN_AUDIO_FORMAT,
+    )
+
+
+def schedule_vocab_review_audio_generation(text, voice=None):
+    normalized_text = clean_text(text)
+    if not normalized_text:
+        return
+
+    selected_voice = normalize_thorsten_voice_name(voice)
+    audio_path = vocab_service.vocab_review_audio_cache_path(
+        normalized_text,
+        selected_voice,
+        cache_dir=CACHE_DIR,
+        audio_format=THORSTEN_AUDIO_FORMAT,
+    )
+    if audio_path.is_file():
+        return
+
+    status = thorsten_model_status(selected_voice)
+    if not status["ready"]:
+        return
+
+    pending_key = vocab_service.vocab_review_audio_cache_key(normalized_text, selected_voice)
+    with VOCAB_REVIEW_AUDIO_PENDING_LOCK:
+        if pending_key in VOCAB_REVIEW_AUDIO_PENDING:
+            return
+        VOCAB_REVIEW_AUDIO_PENDING.add(pending_key)
+
+    def generate_audio():
+        try:
+            request_vocab_review_audio(normalized_text, voice=selected_voice)
+        except Exception:
+            pass
+        finally:
+            with VOCAB_REVIEW_AUDIO_PENDING_LOCK:
+                VOCAB_REVIEW_AUDIO_PENDING.discard(pending_key)
+
+    Thread(target=generate_audio, daemon=True).start()
+
+
 def save_vocab_card(
     word,
     surface_word,
@@ -1128,7 +1186,7 @@ def save_vocab_card(
             meaning_markdown = value
 
     with VOCAB_DECK_LOCK:
-        return vocab_service.save_vocab_card(
+        result = vocab_service.save_vocab_card(
             word,
             surface_word,
             context,
@@ -1139,6 +1197,14 @@ def save_vocab_card(
             now_iso_fn=utc_now_iso,
             utc_now_fn=utc_now,
         )
+
+    if not context_hidden:
+        try:
+            schedule_vocab_review_audio_generation(context)
+        except Exception:
+            pass
+
+    return result
 
 
 def submit_vocab_review(card_key, rating):

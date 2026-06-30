@@ -1,5 +1,6 @@
 __pycache__/
 .cache/vocab/
+.cache/vocab-review-audio/
 .data/
 library/
 !static/js/library/

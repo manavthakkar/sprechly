@@ -49,6 +49,7 @@ class ApiContractSmokeTests(unittest.TestCase):
                 "generate_vocab_meaning_markdown",
                 lambda _prompt: "### Rauchtestwort\n\nA temporary smoke-test word.",
             ),
+            mock.patch.object(server, "schedule_vocab_review_audio_generation", lambda *_args, **_kwargs: None),
             mock.patch.object(server, "build_lines_with_staged_audio", self.fake_build_lines_with_staged_audio),
         ]
         for patcher in self.patchers:

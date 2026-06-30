@@ -687,6 +687,52 @@
   text-align: center;
 }
 
+.vocab-review-audio-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-strong) 82%, transparent);
+  color: color-mix(in srgb, var(--text) 82%, var(--accent));
+  line-height: 1;
+}
+
+.vocab-review-audio-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface-strong));
+  color: var(--accent-dark);
+  transform: none;
+}
+
+.vocab-review-audio-button:disabled {
+  cursor: wait;
+  opacity: 0.72;
+  transform: none;
+}
+
+.vocab-review-audio-button.is-playing {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface-strong));
+  color: var(--accent-dark);
+}
+
+.vocab-review-audio-button svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+}
+
+.vocab-review-audio-button .vocab-loading-spinner {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+}
+
 .vocab-deck-panel.is-review-active .vocab-review-hint {
   margin-top: 18px;
   color: color-mix(in srgb, var(--muted) 74%, var(--text));
@@ -778,9 +824,11 @@
 }
 
 .vocab-review-reveal-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   flex: 0 0 auto;
-  justify-content: center;
+  align-items: center;
+  justify-items: center;
 }
 
 .vocab-deck-panel.is-review-active .vocab-review-card.is-review-prompt .vocab-review-reveal-actions {
@@ -788,7 +836,15 @@
 }
 
 .vocab-review-reveal-button {
+  grid-column: 2;
+  justify-self: center;
   min-width: 190px;
+}
+
+.vocab-review-reveal-actions > .vocab-review-audio-button {
+  grid-column: 3;
+  justify-self: start;
+  margin-left: 10px;
 }
 
 .vocab-deck-panel.is-review-active .vocab-review-reveal-button {
@@ -804,6 +860,7 @@
 }
 
 #vocabRevealButton[hidden],
+#vocabReviewAudioButton[hidden],
 #vocabEndReviewButton[hidden],
 .vocab-rating-buttons[hidden] {
   display: none !important;

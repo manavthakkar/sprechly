@@ -353,6 +353,7 @@ export function createVocabDeckRenderer({
     vocabReviewCard,
     vocabReviewCardContent,
     vocabRevealButton,
+    vocabReviewAudioButton,
     vocabRatingButtons,
     vocabEndReviewButton,
     vocabBrowserPanel,
@@ -511,6 +512,60 @@ export function createVocabDeckRenderer({
     }
 
     return svg;
+  }
+
+  function createVocabPlaybackIcon(mode = "play") {
+    if (typeof root.createElementNS !== "function") {
+      const fallback = root.createElement("span");
+      fallback.setAttribute("aria-hidden", "true");
+      return fallback;
+    }
+
+    const svg = root.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+
+    const path = root.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute(
+      "d",
+      mode === "stop"
+        ? "M7 7h10v10H7z"
+        : "M8 5v14l11-7z",
+    );
+    path.setAttribute("fill", "currentColor");
+    svg.append(path);
+
+    return svg;
+  }
+
+  function renderVocabReviewAudioButton(sentenceText, showButton) {
+    if (!(vocabReviewAudioButton instanceof HTMLButtonElement)) {
+      return;
+    }
+
+    const audioState = state.vocabDeck.review.audio && typeof state.vocabDeck.review.audio === "object"
+      ? state.vocabDeck.review.audio
+      : {};
+    const normalizedText = String(sentenceText || "").trim();
+    const loading = Boolean(audioState.loading) && audioState.text === normalizedText;
+    const playing = Boolean(audioState.playing) && audioState.text === normalizedText;
+    vocabReviewAudioButton.hidden = !showButton || !normalizedText;
+    vocabReviewAudioButton.disabled = !showButton || !normalizedText || loading;
+    vocabReviewAudioButton.dataset.vocabReviewAudio = "sentence";
+    vocabReviewAudioButton.dataset.vocabReviewAudioText = normalizedText;
+    vocabReviewAudioButton.setAttribute("aria-label", playing ? "Stop sentence audio" : "Play sentence audio");
+    vocabReviewAudioButton.title = playing ? "Stop sentence audio" : "Play sentence audio";
+    vocabReviewAudioButton.classList.toggle("is-loading", loading);
+    vocabReviewAudioButton.classList.toggle("is-playing", playing);
+    vocabReviewAudioButton.innerHTML = "";
+    if (loading) {
+      const spinner = root.createElement("span");
+      spinner.className = "vocab-loading-spinner";
+      spinner.setAttribute("aria-hidden", "true");
+      vocabReviewAudioButton.append(spinner);
+    } else {
+      vocabReviewAudioButton.append(createVocabPlaybackIcon(playing ? "stop" : "play"));
+    }
   }
 
   function vocabCardWordFontSize(value) {
@@ -755,6 +810,7 @@ export function createVocabDeckRenderer({
       : vocabReviewCard;
     const completedCount = Math.max(0, Number(review.completedCount) || 0);
     const sessionComplete = review.active && !card && !review.loading && !review.error && completedCount > 0;
+    let promptAudioSentenceText = "";
 
     cardContent.innerHTML = "";
     vocabReviewCard.classList.toggle("vocab-review-card-empty", !card || review.loading || Boolean(review.error));
@@ -857,6 +913,7 @@ export function createVocabDeckRenderer({
         const promptContext = firstVocabMarkdownMeaningContext(visibleContexts) || visibleContexts[0];
         const promptSentenceText = String(promptContext?.context || "").trim();
         if (promptSentenceText) {
+          promptAudioSentenceText = promptSentenceText;
           const promptSentence = root.createElement("p");
           promptSentence.className = "vocab-review-prompt-sentence";
           promptSentence.textContent = promptSentenceText;
@@ -963,6 +1020,10 @@ export function createVocabDeckRenderer({
 
     vocabRevealButton.hidden = backendBlocked || !review.active || !card || review.loading || review.revealed;
     vocabRevealButton.disabled = backendBlocked || !review.active || !card || review.loading || review.revealed;
+    renderVocabReviewAudioButton(
+      promptAudioSentenceText,
+      !backendBlocked && review.active && Boolean(card) && !review.loading && !review.revealed,
+    );
     vocabRatingButtons.hidden = backendBlocked || !review.active || !card;
     for (const button of vocabRatingButtonList) {
       button.disabled = backendBlocked || !review.active || !card || review.loading || !review.revealed;
@@ -1159,6 +1220,7 @@ export function createVocabDeckController({
     vocabStartReviewButton,
     vocabRefreshButton,
     vocabExportButton,
+    vocabReviewCard,
     vocabRevealButton,
     vocabEndReviewButton,
     vocabRatingButtonList,
@@ -1177,12 +1239,82 @@ export function createVocabDeckController({
   let searchDebounceTimer = null;
   let eventsBound = false;
 
+  function reviewAudioState() {
+    if (!state.vocabDeck.review.audio || typeof state.vocabDeck.review.audio !== "object") {
+      state.vocabDeck.review.audio = {
+        loading: false,
+        playing: false,
+        text: "",
+        objectUrl: "",
+        requestId: 0,
+      };
+    }
+    if (!Number.isFinite(Number(state.vocabDeck.review.audio.requestId))) {
+      state.vocabDeck.review.audio.requestId = 0;
+    }
+    return state.vocabDeck.review.audio;
+  }
+
+  function nextReviewAudioRequestId(audio = reviewAudioState()) {
+    const requestId = (Number(audio.requestId) || 0) + 1;
+    audio.requestId = requestId;
+    return requestId;
+  }
+
+  function revokeReviewAudioUrl() {
+    const audio = reviewAudioState();
+    if (audio.element && typeof audio.element.pause === "function") {
+      audio.element.pause();
+    }
+    if (audio.objectUrl && windowRef.URL && typeof windowRef.URL.revokeObjectURL === "function") {
+      windowRef.URL.revokeObjectURL(audio.objectUrl);
+    }
+    audio.objectUrl = "";
+    audio.element = null;
+  }
+
+  function resetReviewAudioState() {
+    const audio = reviewAudioState();
+    nextReviewAudioRequestId(audio);
+    revokeReviewAudioUrl();
+    audio.loading = false;
+    audio.playing = false;
+    audio.text = "";
+  }
+
+  function stopReviewSentenceAudio({ renderAfter = true } = {}) {
+    const audio = reviewAudioState();
+    nextReviewAudioRequestId(audio);
+    revokeReviewAudioUrl();
+    audio.loading = false;
+    audio.playing = false;
+    audio.text = "";
+    if (renderAfter) {
+      render();
+    }
+  }
+
   function setStatus(text, tone = "") {
     deckRenderer.setStatus(text, tone);
   }
 
   function currentReviewCard() {
     return deckRenderer.currentReviewCard();
+  }
+
+  function reviewAudioRequestIsCurrent(audioState, requestId, text, cardKey) {
+    if (audioState.requestId !== requestId || audioState.text !== text) {
+      return false;
+    }
+    if (!state.vocabDeck.review.active || state.vocabDeck.review.revealed) {
+      return false;
+    }
+    const card = currentReviewCard();
+    if (!card) {
+      return false;
+    }
+    const currentCardKey = String(card.key || "").trim();
+    return !cardKey || currentCardKey === cardKey;
   }
 
   function endReviewSession(options) {
@@ -1500,6 +1632,7 @@ export function createVocabDeckController({
   }
 
   async function loadReviewQueue({ silent = false } = {}) {
+    resetReviewAudioState();
     if (vocabBackendBlocked()) {
       state.vocabDeck.review.loading = false;
       state.vocabDeck.review.error = "";
@@ -1576,6 +1709,118 @@ export function createVocabDeckController({
     render();
   }
 
+  async function playReviewSentenceAudio(sentenceText) {
+    const text = String(sentenceText || "").trim();
+    if (!text) {
+      return;
+    }
+    const card = currentReviewCard();
+    if (!card || state.vocabDeck.review.revealed) {
+      return;
+    }
+    const cardKey = String(card.key || "").trim();
+    if (vocabBackendBlocked()) {
+      setStatus(vocabBackendUnavailableMessage(), "error");
+      render();
+      return;
+    }
+    if (!api || typeof api.getVocabReviewAudio !== "function") {
+      setStatus("Sentence audio is unavailable.", "error");
+      render();
+      return;
+    }
+
+    const audioState = reviewAudioState();
+    if (audioState.playing && audioState.text === text) {
+      stopReviewSentenceAudio();
+      return;
+    }
+    if (audioState.loading && audioState.text === text) {
+      return;
+    }
+
+    revokeReviewAudioUrl();
+    const requestId = nextReviewAudioRequestId(audioState);
+    audioState.loading = true;
+    audioState.playing = false;
+    audioState.text = text;
+    render();
+
+    let audioUrl = "";
+    let audio = null;
+    const requestIsCurrent = () => reviewAudioRequestIsCurrent(audioState, requestId, text, cardKey);
+
+    try {
+      const blob = await api.getVocabReviewAudio({ text });
+      if (!requestIsCurrent()) {
+        return;
+      }
+      const URLApi = windowRef.URL || globalThis.URL;
+      if (!URLApi || typeof URLApi.createObjectURL !== "function") {
+        throw new Error("Sentence audio playback is unavailable.");
+      }
+      audioUrl = URLApi.createObjectURL(blob);
+      audioState.objectUrl = audioUrl;
+
+      const AudioClass = windowRef.Audio || globalThis.Audio;
+      if (typeof AudioClass !== "function") {
+        throw new Error("Sentence audio playback is unavailable.");
+      }
+      audio = new AudioClass(audioUrl);
+      audio.playbackRate = 0.8;
+      audioState.element = audio;
+      if (typeof audio.addEventListener === "function") {
+        audio.addEventListener("ended", () => {
+          if (audioState.objectUrl === audioUrl && audioState.element === audio) {
+            revokeReviewAudioUrl();
+            audioState.loading = false;
+            audioState.playing = false;
+            audioState.text = "";
+            render();
+          }
+        }, { once: true });
+      }
+      if (typeof audio.play === "function") {
+        await audio.play();
+      }
+      if (!requestIsCurrent() || audioState.objectUrl !== audioUrl || audioState.element !== audio) {
+        if (typeof audio.pause === "function") {
+          audio.pause();
+        }
+        if (audioState.objectUrl === audioUrl && audioState.element === audio) {
+          revokeReviewAudioUrl();
+          audioState.loading = false;
+          audioState.playing = false;
+          audioState.text = "";
+          render();
+        }
+        return;
+      }
+      audioState.loading = false;
+      audioState.playing = true;
+      audioState.text = text;
+      setStatus("");
+      render();
+    } catch (error) {
+      if (!requestIsCurrent()) {
+        if (audioUrl && audioState.objectUrl === audioUrl && audioState.element === audio) {
+          revokeReviewAudioUrl();
+          audioState.loading = false;
+          audioState.playing = false;
+          audioState.text = "";
+          render();
+        }
+        return;
+      }
+      revokeReviewAudioUrl();
+      audioState.loading = false;
+      audioState.playing = false;
+      audioState.text = "";
+      setStatus(error?.message || "Could not play sentence audio.", "error");
+      render();
+    }
+  }
+
   async function submitReview(rating) {
     const card = currentReviewCard();
     if (!card) {
@@ -1607,6 +1852,7 @@ export function createVocabDeckController({
         state.vocabDeck.review.currentIndex = Math.max(0, state.vocabDeck.review.cards.length - 1);
       }
       state.vocabDeck.review.revealed = false;
+      resetReviewAudioState();
       state.vocabDeck.review.error = "";
       state.vocabDeck.review.loading = false;
       state.vocabDeck.needsRefresh = true;
@@ -1652,13 +1898,27 @@ export function createVocabDeckController({
         return;
       }
       state.vocabDeck.review.revealed = true;
+      resetReviewAudioState();
       render();
     });
 
     vocabEndReviewButton.addEventListener("click", () => {
       endReviewSession({ cancelPending: true });
+      resetReviewAudioState();
       render();
     });
+
+    if (vocabReviewCard instanceof HTMLElement) {
+      vocabReviewCard.addEventListener("click", (event) => {
+        const audioButton = event.target?.closest?.("[data-vocab-review-audio='sentence']");
+        if (!(audioButton instanceof HTMLButtonElement)) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        void playReviewSentenceAudio(audioButton.dataset.vocabReviewAudioText || "");
+      });
+    }
 
     if (vocabCardList instanceof HTMLElement) {
       vocabCardList.addEventListener("click", (event) => {

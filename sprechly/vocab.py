@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import io
 import json
 import os
@@ -8,12 +9,32 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from sprechly.config import VOCAB_DECK_CARDS_DIR
+from sprechly.config import CACHE_DIR, THORSTEN_AUDIO_FORMAT, VOCAB_DECK_CARDS_DIR
 from sprechly.text_processing import clean_multiline_text, clean_text
 
 
 VOCAB_CARD_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{7,127}$")
 VOCAB_DECK_VERSION = 1
+VOCAB_REVIEW_AUDIO_CACHE_DIR_NAME = "vocab-review-audio"
+VOCAB_REVIEW_AUDIO_FORMAT_ALIASES = {
+    "mp3": "mp3",
+    "mpeg": "mp3",
+    "mpga": "mp3",
+    "mpg": "mp3",
+    "wav": "wav",
+    "wave": "wav",
+    "x-wav": "wav",
+}
+VOCAB_REVIEW_AUDIO_CONTENT_TYPES = {
+    "aac": "audio/aac",
+    "flac": "audio/flac",
+    "m4a": "audio/mp4",
+    "mp3": "audio/mpeg",
+    "ogg": "audio/ogg",
+    "opus": "audio/ogg",
+    "wav": "audio/wav",
+    "webm": "audio/webm",
+}
 VOCAB_REVIEW_RATINGS = {"again", "hard", "good", "easy"}
 VOCAB_BROWSE_BUCKETS = {"all", "due", "new", "learning", "review"}
 VOCAB_SRS_STATES = {"new", "learning", "review", "relearning"}
@@ -129,6 +150,109 @@ def normalize_vocab_deck_key(word):
     if not normalized:
         raise RuntimeError("Vocabulary word is required.")
     return normalized
+
+
+def normalize_vocab_review_audio_text(text):
+    normalized = clean_text(text)
+    if not normalized:
+        raise RuntimeError("Vocabulary review sentence is required.")
+    return normalized
+
+
+def normalize_vocab_review_audio_voice(voice):
+    normalized = clean_text(voice).lower()
+    if not normalized:
+        raise RuntimeError("Vocabulary review voice is required.")
+    return normalized
+
+
+def vocab_review_audio_cache_key(text, voice):
+    payload = {
+        "text": normalize_vocab_review_audio_text(text),
+        "voice": normalize_vocab_review_audio_voice(voice),
+    }
+    serialized = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def normalize_vocab_review_audio_format(audio_format=THORSTEN_AUDIO_FORMAT):
+    normalized = clean_text(audio_format).lower()
+    if "/" in normalized:
+        normalized = normalized.rsplit("/", 1)[-1]
+    if ";" in normalized:
+        normalized = normalized.split(";", 1)[0].strip()
+    normalized = normalized.lstrip(".")
+    normalized = VOCAB_REVIEW_AUDIO_FORMAT_ALIASES.get(normalized, normalized)
+    if normalized and len(normalized) <= 7 and normalized.isalnum():
+        return normalized
+    return "wav"
+
+
+def vocab_review_audio_content_type(audio_format=THORSTEN_AUDIO_FORMAT):
+    normalized = normalize_vocab_review_audio_format(audio_format)
+    return VOCAB_REVIEW_AUDIO_CONTENT_TYPES.get(normalized, f"audio/{normalized}")
+
+
+def vocab_review_audio_cache_path(text, voice, cache_dir=CACHE_DIR, audio_format=THORSTEN_AUDIO_FORMAT):
+    extension = normalize_vocab_review_audio_format(audio_format)
+    return (
+        Path(cache_dir)
+        / VOCAB_REVIEW_AUDIO_CACHE_DIR_NAME
+        / f"{vocab_review_audio_cache_key(text, voice)}.{extension}"
+    )
+
+
+def write_vocab_review_audio_cache(audio, target_path):
+    if not isinstance(audio, (bytes, bytearray)) or not audio:
+        raise RuntimeError("Thorsten TTS did not return audio.")
+
+    path = Path(target_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "wb",
+            dir=path.parent,
+            prefix=f"{path.stem}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            handle.write(bytes(audio))
+            handle.flush()
+            os.fsync(handle.fileno())
+            temp_path = Path(handle.name)
+        os.replace(temp_path, path)
+    finally:
+        if temp_path and temp_path.exists():
+            temp_path.unlink()
+
+    return path
+
+
+def request_vocab_review_audio(
+    text,
+    voice,
+    cache_dir=CACHE_DIR,
+    request_audio_fn=None,
+    audio_format=THORSTEN_AUDIO_FORMAT,
+):
+    normalized_text = normalize_vocab_review_audio_text(text)
+    normalized_voice = normalize_vocab_review_audio_voice(voice)
+    audio_path = vocab_review_audio_cache_path(
+        normalized_text,
+        normalized_voice,
+        cache_dir=cache_dir,
+        audio_format=audio_format,
+    )
+    if audio_path.is_file():
+        return audio_path.read_bytes()
+
+    if request_audio_fn is None:
+        raise RuntimeError("Thorsten TTS is not configured.")
+
+    audio = request_audio_fn(normalized_text, voice=normalized_voice)
+    write_vocab_review_audio_cache(audio, audio_path)
+    return bytes(audio)
 
 
 def normalize_vocab_context_items(items, allow_empty=False, now_iso_fn=None):

@@ -206,6 +206,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/vocab/review":
             self.handle_vocab_review_submit_request()
             return
+        if self.path == "/api/vocab/review-audio":
+            self.handle_vocab_review_audio_request()
+            return
         if self.path == "/api/vocab/delete":
             self.handle_vocab_delete_request()
             return
@@ -317,6 +320,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_vocab_review_submit_request(self):
         vocab_routes.handle_vocab_review_submit_request(self)
+
+    def handle_vocab_review_audio_request(self):
+        vocab_routes.handle_vocab_review_audio_request(self)
 
     def handle_vocab_delete_request(self):
         vocab_routes.handle_vocab_delete_request(self)

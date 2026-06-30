@@ -5,10 +5,17 @@ from sprechly.routes import vocab_routes
 
 
 class FakeVocabApp:
-    def __init__(self, error_method=None, error_type=RuntimeError, error_message=None):
+    def __init__(
+        self,
+        error_method=None,
+        error_type=RuntimeError,
+        error_message=None,
+        thorsten_audio_format="wav",
+    ):
         self.error_method = error_method
         self.error_type = error_type
         self.error_message = error_message
+        self.THORSTEN_AUDIO_FORMAT = thorsten_audio_format
         self.calls = []
 
     def _maybe_raise(self, method):
@@ -28,6 +35,11 @@ class FakeVocabApp:
     def due_vocab_cards(self, **kwargs):
         self.calls.append(("due_vocab_cards", kwargs))
         return {"cards": [], "limit": kwargs.get("limit")}
+
+    def request_vocab_review_audio(self, **kwargs):
+        self.calls.append(("request_vocab_review_audio", kwargs))
+        self._maybe_raise("request_vocab_review_audio")
+        return b"fake wav"
 
     def export_vocab_cards_csv(self):
         self.calls.append(("export_vocab_cards_csv", {}))
@@ -119,6 +131,57 @@ class VocabRoutesTests(unittest.TestCase):
         vocab_routes.handle_vocab_export_request(handler)
 
         self.assertEqual(handler.responses, [(HTTPStatus.BAD_REQUEST, {"error": "export_vocab_cards_csv failed"})])
+
+    def test_review_audio_route_returns_wav_bytes(self):
+        body = {"text": "Das Haus ist alt.", "voice": "thorsten-high"}
+        app = FakeVocabApp()
+        handler = FakeVocabHandler(app, body)
+
+        vocab_routes.handle_vocab_review_audio_request(handler)
+
+        self.assertEqual(app.calls, [("request_vocab_review_audio", body)])
+        self.assertEqual(handler.byte_responses, [(HTTPStatus.OK, b"fake wav", "audio/wav", {})])
+
+    def test_review_audio_route_uses_configured_audio_content_type(self):
+        body = {"text": "Das Haus ist alt.", "voice": "thorsten-high"}
+        app = FakeVocabApp(thorsten_audio_format="mp3")
+        handler = FakeVocabHandler(app, body)
+
+        vocab_routes.handle_vocab_review_audio_request(handler)
+
+        self.assertEqual(handler.byte_responses, [(HTTPStatus.OK, b"fake wav", "audio/mpeg", {})])
+
+    def test_review_audio_route_reports_validation_and_runtime_errors(self):
+        body = {"text": "", "voice": "thorsten-high"}
+        handler = FakeVocabHandler(
+            FakeVocabApp(
+                error_method="request_vocab_review_audio",
+                error_message="Vocabulary review sentence is required.",
+            ),
+            body,
+        )
+
+        vocab_routes.handle_vocab_review_audio_request(handler)
+
+        self.assertEqual(
+            handler.responses,
+            [(HTTPStatus.BAD_REQUEST, {"error": "Vocabulary review sentence is required."})],
+        )
+
+        handler = FakeVocabHandler(
+            FakeVocabApp(
+                error_method="request_vocab_review_audio",
+                error_message="Thorsten Piper TTS failed.",
+            ),
+            {"text": "Das Haus ist alt.", "voice": "thorsten-high"},
+        )
+
+        vocab_routes.handle_vocab_review_audio_request(handler)
+
+        self.assertEqual(
+            handler.responses,
+            [(HTTPStatus.BAD_GATEWAY, {"error": "Thorsten Piper TTS failed."})],
+        )
 
     def test_meaning_route_reads_body_and_reports_value_or_runtime_errors(self):
         body = {

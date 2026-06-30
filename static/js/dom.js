@@ -284,6 +284,7 @@ export function queryDomRefs(root = document) {
     vocabReviewCard: queryOne(root, "#vocabReviewCard"),
     vocabReviewCardContent: queryOne(root, "#vocabReviewCardContent"),
     vocabRevealButton: queryOne(root, "#vocabRevealButton"),
+    vocabReviewAudioButton: queryOne(root, "#vocabReviewAudioButton"),
     vocabRatingButtons: queryOne(root, "#vocabRatingButtons"),
     vocabEndReviewButton: queryOne(root, "#vocabEndReviewButton"),
     vocabBrowserPanel: queryOne(root, ".vocab-browser-panel"),
