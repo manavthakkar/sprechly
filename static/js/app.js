@@ -49,6 +49,7 @@ import {
   storedBooleanPreference,
   storedNumberPreference,
   storedThemePreference,
+  VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY,
   VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY,
 } from "./preferences.js";
 import {
@@ -98,6 +99,7 @@ const {
   appInfoStreakGoalStatus,
   appInfoDailyGoalProgressToggle,
   appInfoVocabReviewNotificationsToggle,
+  appInfoVocabReviewAudioAutoplayToggle,
   appInfoScrollSensitivityInput,
   appInfoScrollSensitivityValue,
   appShell,
@@ -411,6 +413,7 @@ const {
 const state = createAppState(sprechlyDomRefs);
 state.dailyGoalProgressEnabled = storedBooleanPreference(DAILY_GOAL_PROGRESS_STORAGE_KEY, true);
 state.vocabReviewNotificationsEnabled = storedBooleanPreference(VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY, true);
+state.vocabReviewAudioAutoplayEnabled = storedBooleanPreference(VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY, true);
 state.speech.scrollSensitivity = storedNumberPreference(
   SPEECH_SCROLL_SENSITIVITY_STORAGE_KEY,
   SPEECH_SCROLL_SENSITIVITY_DEFAULT,
@@ -778,6 +781,36 @@ function vocabBackendUnavailableMessage() {
 
 function vocabBackendBlocked() {
   return Boolean(vocabBackendUnavailableMessage());
+}
+
+function localProviderVoiceReady(voice) {
+  const selectedVoice = String(voice || "").trim();
+  if (!selectedVoice) {
+    return false;
+  }
+  const voices = Array.isArray(state.localProvider?.status?.voices)
+    ? state.localProvider.status.voices
+    : [];
+  return voices.some((entry) => (
+    String(entry?.voice || "").trim() === selectedVoice && Boolean(entry?.ready)
+  ));
+}
+
+function vocabReviewAudioAutoplayReady() {
+  if (state.vocabReviewAudioAutoplayEnabled === false) {
+    return false;
+  }
+  if (state.serverStatus?.vocab_review_audio_ready === true) {
+    return true;
+  }
+
+  const reviewVoice = String(
+    state.serverStatus?.vocab_review_audio_voice
+      || state.defaultThorstenVoice
+      || state.serverStatus?.default_thorsten_voice
+      || "",
+  ).trim();
+  return localProviderVoiceReady(reviewVoice);
 }
 
 const statsDashboardRefs = {
@@ -1446,6 +1479,7 @@ const navigationController = createNavigationController({
     scheduleVocabDeckLayoutUpdate,
     setPhase,
     setSessionStatus,
+    stopVocabReviewAudio,
     stopVoicePreview,
     updateTransportControls,
     updateTransportMetadata,
@@ -2308,6 +2342,24 @@ function setVocabReviewNotificationsEnabled(enabled, { persist = true } = {}) {
   renderVocabTabReviewCount();
 }
 
+function renderAppInfoVocabReviewAudioAutoplayControl() {
+  if (!(appInfoVocabReviewAudioAutoplayToggle instanceof HTMLButtonElement)) {
+    return;
+  }
+
+  const enabled = state.vocabReviewAudioAutoplayEnabled !== false;
+  appInfoVocabReviewAudioAutoplayToggle.textContent = enabled ? "On" : "Off";
+  appInfoVocabReviewAudioAutoplayToggle.setAttribute("aria-pressed", enabled ? "true" : "false");
+}
+
+function setVocabReviewAudioAutoplayEnabled(enabled, { persist = true } = {}) {
+  state.vocabReviewAudioAutoplayEnabled = Boolean(enabled);
+  if (persist) {
+    persistBooleanPreference(VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY, state.vocabReviewAudioAutoplayEnabled);
+  }
+  renderAppInfoVocabReviewAudioAutoplayControl();
+}
+
 function renderAppInfoScrollSensitivityControl() {
   const sensitivity = normalizeSpeechScrollSensitivity(state.speech.scrollSensitivity);
   state.speech.scrollSensitivity = sensitivity;
@@ -2405,6 +2457,7 @@ function openAppInfoDialog() {
   renderAppInfoStreakGoalControls();
   renderAppInfoDailyGoalProgressControl();
   renderAppInfoVocabReviewNotificationsControl();
+  renderAppInfoVocabReviewAudioAutoplayControl();
   renderAppInfoScrollSensitivityControl();
 
   if (!supportsAppInfoDialogElement()) {
@@ -4332,6 +4385,7 @@ const vocabDeckController = createVocabDeckController({
   vocabBackendBlocked,
   vocabBackendUnavailableMessage,
   onCardDeleted: clearDeletedVocabCardSaveState,
+  vocabReviewAudioAutoplayEnabled: vocabReviewAudioAutoplayReady,
   normalizePracticeLineNote,
   renderMarkdownPreview,
   root: document,
@@ -4356,6 +4410,10 @@ function syncVocabFilterUi() {
 
 function renderVocabDeck() {
   vocabDeckController.render();
+}
+
+function stopVocabReviewAudio() {
+  vocabDeckController.stopReviewSentenceAudio();
 }
 
 async function loadVocabDeck({ silent = false } = {}) {
@@ -7602,6 +7660,12 @@ if (appInfoVocabReviewNotificationsToggle instanceof HTMLButtonElement) {
   });
 }
 
+if (appInfoVocabReviewAudioAutoplayToggle instanceof HTMLButtonElement) {
+  appInfoVocabReviewAudioAutoplayToggle.addEventListener("click", () => {
+    setVocabReviewAudioAutoplayEnabled(!state.vocabReviewAudioAutoplayEnabled);
+  });
+}
+
 if (appInfoScrollSensitivityInput instanceof HTMLInputElement) {
   appInfoScrollSensitivityInput.addEventListener("input", () => {
     setSpeechScrollSensitivity(appInfoScrollSensitivityInput.value);
@@ -8126,6 +8190,7 @@ async function init() {
   renderAppInfoStreakGoalControls();
   renderAppInfoDailyGoalProgressControl();
   renderAppInfoVocabReviewNotificationsControl();
+  renderAppInfoVocabReviewAudioAutoplayControl();
   renderAppInfoScrollSensitivityControl();
   await loadServerStatus();
   if (state.serverStatus?.api_key_present) {
@@ -8146,6 +8211,7 @@ async function init() {
   renderAppInfoStreakGoalControls();
   renderAppInfoDailyGoalProgressControl();
   renderAppInfoVocabReviewNotificationsControl();
+  renderAppInfoVocabReviewAudioAutoplayControl();
   renderAppInfoScrollSensitivityControl();
   syncCreateButtonState();
   scheduleSavedLibraryLayoutUpdate();

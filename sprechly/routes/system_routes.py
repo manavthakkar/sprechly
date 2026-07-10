@@ -5,6 +5,11 @@ from http import HTTPStatus
 def handle_status_request(handler):
     app = handler.app
     api_key_present = bool(os.environ.get("OPENAI_API_KEY", "").strip())
+    vocab_review_audio_voice = app.DEFAULT_THORSTEN_VOICE_NAME
+    try:
+        vocab_review_audio_ready = bool(app.thorsten_model_status(vocab_review_audio_voice).get("ready"))
+    except Exception:
+        vocab_review_audio_ready = False
     payload = {
         "ready": True,
         "api_key_present": api_key_present,
@@ -17,6 +22,8 @@ def handle_status_request(handler):
         "default_voice": app.DEFAULT_VOICE_NAME,
         "thorsten_voice_options": app.THORSTEN_VOICE_OPTIONS,
         "default_thorsten_voice": app.DEFAULT_THORSTEN_VOICE_NAME,
+        "vocab_review_audio_voice": vocab_review_audio_voice,
+        "vocab_review_audio_ready": vocab_review_audio_ready,
         "default_voice_prompt": app.DEFAULT_VOICE_INSTRUCTIONS,
     }
     if not api_key_present:

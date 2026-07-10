@@ -744,6 +744,424 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertEqual(result["revokedUrls"], ["blob:sentence"])
         self.assertEqual(result["statuses"][-1], {"text": "", "tone": ""})
 
+    def test_review_queue_load_autoplays_sentence_audio(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+
+                const {
+                  createVocabDeckController,
+                  createVocabDeckHelpers,
+                } = await import("./static/js/vocab/deck.js");
+
+                const card = {
+                  key: "haus",
+                  word: "Haus",
+                  surface_word: "Haus",
+                  contexts: [{ context: "Das Haus ist alt.", meaning_markdown: "**Meaning:** house" }],
+                };
+                const state = {
+                  vocabDeck: {
+                    summary: { total: 1, due: 1, new: 1, learning: 0, review: 0 },
+                    cards: [],
+                    loading: false,
+                    error: "",
+                    needsRefresh: true,
+                    requestId: 0,
+                    query: "",
+                    bucket: "all",
+                    review: {
+                      cards: [],
+                      loading: false,
+                      error: "",
+                      requestId: 0,
+                      active: true,
+                      revealed: false,
+                      currentIndex: 0,
+                      completedCount: 0,
+                      sessionTotal: 0,
+                      audio: { loading: false, playing: false, text: "", objectUrl: "", requestId: 0 },
+                    },
+                    deleteDialog: {},
+                    detailDialog: {},
+                  },
+                };
+                const audioCalls = [];
+                const playedUrls = [];
+                const renderSnapshots = [];
+                const autoplayTimers = [];
+
+                function runAutoplayTimer() {
+                  const timer = autoplayTimers[0];
+                  if (timer && !timer.cleared) {
+                    timer.callback();
+                  }
+                }
+
+                class FakeAudio {
+                  constructor(url) {
+                    this.url = url;
+                  }
+                  addEventListener() {}
+                  pause() {}
+                  async play() {
+                    playedUrls.push(this.url);
+                  }
+                }
+
+                const renderer = {
+                  setStatus() {},
+                  currentReviewCard() {
+                    return state.vocabDeck.review.active
+                      ? state.vocabDeck.review.cards[state.vocabDeck.review.currentIndex] || null
+                      : null;
+                  },
+                  endReviewSession() {},
+                  syncFilterUi() {},
+                  render() {
+                    renderSnapshots.push({
+                      loading: state.vocabDeck.review.audio.loading,
+                      playing: state.vocabDeck.review.audio.playing,
+                      text: state.vocabDeck.review.audio.text,
+                    });
+                  },
+                };
+
+                const controller = createVocabDeckController({
+                  state,
+                  api: {
+                    async getVocabReview() {
+                      return {
+                        summary: { total: 1, due: 1, new: 1, learning: 0, review: 0 },
+                        cards: [card],
+                      };
+                    },
+                    async getVocabReviewAudio(payload) {
+                      audioCalls.push(payload);
+                      return { type: "audio/wav" };
+                    },
+                  },
+                  helpers: createVocabDeckHelpers({ root: {} }),
+                  renderer,
+                  refs: {},
+                  root: {},
+                  windowRef: {
+                    Audio: FakeAudio,
+                    HTMLDialogElement: class HTMLDialogElement {},
+                    URL: {
+                      createObjectURL() {
+                        return "blob:first-card";
+                      },
+                      revokeObjectURL() {},
+                    },
+                    setTimeout(callback, delay) {
+                      const timer = { callback, delay, cleared: false };
+                      autoplayTimers.push(timer);
+                      return timer;
+                    },
+                    clearTimeout(timer) {
+                      timer.cleared = true;
+                    },
+                  },
+                });
+
+                await controller.loadReviewQueue({ silent: false });
+                const beforeTimerAudioCalls = audioCalls.slice();
+                const autoplayDelay = autoplayTimers[0]?.delay || 0;
+                runAutoplayTimer();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+
+                console.log(JSON.stringify({
+                  audioCalls,
+                  beforeTimerAudioCalls,
+                  playedUrls,
+                  autoplayDelay,
+                  loadingSeen: renderSnapshots.some((snapshot) => (
+                    snapshot.loading && snapshot.text === "Das Haus ist alt."
+                  )),
+                  finalAudioState: state.vocabDeck.review.audio,
+                }));
+            """
+        )
+
+        self.assertEqual(result["beforeTimerAudioCalls"], [])
+        self.assertEqual(result["autoplayDelay"], 1000)
+        self.assertEqual(result["audioCalls"], [{"text": "Das Haus ist alt."}])
+        self.assertEqual(result["playedUrls"], ["blob:first-card"])
+        self.assertTrue(result["loadingSeen"])
+        self.assertFalse(result["finalAudioState"]["loading"])
+        self.assertTrue(result["finalAudioState"]["playing"])
+        self.assertEqual(result["finalAudioState"]["text"], "Das Haus ist alt.")
+
+    def test_submit_review_autoplays_next_sentence_audio(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+
+                const {
+                  createVocabDeckController,
+                  createVocabDeckHelpers,
+                } = await import("./static/js/vocab/deck.js");
+
+                const firstCard = {
+                  key: "haus",
+                  word: "Haus",
+                  surface_word: "Haus",
+                  contexts: [{ context: "Das Haus ist alt." }],
+                };
+                const nextCard = {
+                  key: "garten",
+                  word: "Garten",
+                  surface_word: "Garten",
+                  contexts: [{ context: "Der Garten ist gruen." }],
+                };
+                const summary = { total: 2, due: 1, new: 1, learning: 1, review: 0 };
+                const state = {
+                  vocabDeck: {
+                    summary,
+                    cards: [firstCard, nextCard],
+                    loading: false,
+                    error: "",
+                    needsRefresh: false,
+                    requestId: 0,
+                    query: "",
+                    bucket: "all",
+                    review: {
+                      cards: [firstCard, nextCard],
+                      loading: false,
+                      error: "",
+                      requestId: 0,
+                      active: true,
+                      revealed: true,
+                      currentIndex: 0,
+                      completedCount: 0,
+                      sessionTotal: 2,
+                      audio: {
+                        loading: false,
+                        playing: true,
+                        text: "Das Haus ist alt.",
+                        objectUrl: "blob:first-card",
+                        requestId: 0,
+                      },
+                    },
+                    deleteDialog: {},
+                    detailDialog: {},
+                  },
+                };
+                const submittedRatings = [];
+                const audioCalls = [];
+                const playedUrls = [];
+                const revokedUrls = [];
+                const autoplayTimers = [];
+
+                function runLatestAutoplayTimer() {
+                  const timer = autoplayTimers[autoplayTimers.length - 1];
+                  if (timer && !timer.cleared) {
+                    timer.callback();
+                  }
+                }
+
+                class FakeAudio {
+                  constructor(url) {
+                    this.url = url;
+                  }
+                  addEventListener() {}
+                  pause() {}
+                  async play() {
+                    playedUrls.push(this.url);
+                  }
+                }
+
+                const renderer = {
+                  setStatus() {},
+                  currentReviewCard() {
+                    return state.vocabDeck.review.active
+                      ? state.vocabDeck.review.cards[state.vocabDeck.review.currentIndex] || null
+                      : null;
+                  },
+                  endReviewSession() {},
+                  syncFilterUi() {},
+                  render() {},
+                };
+
+                const controller = createVocabDeckController({
+                  state,
+                  api: {
+                    async submitVocabReview(payload) {
+                      submittedRatings.push(payload);
+                      return { summary, card: { ...firstCard, is_due: false } };
+                    },
+                    async getVocabDeck() {
+                      return { summary, cards: [nextCard] };
+                    },
+                    async getVocabReviewAudio(payload) {
+                      audioCalls.push(payload);
+                      return { type: "audio/wav" };
+                    },
+                  },
+                  helpers: createVocabDeckHelpers({ root: {} }),
+                  renderer,
+                  refs: {},
+                  root: {},
+                  windowRef: {
+                    Audio: FakeAudio,
+                    HTMLDialogElement: class HTMLDialogElement {},
+                    URL: {
+                      createObjectURL() {
+                        return "blob:next-card";
+                      },
+                      revokeObjectURL(url) {
+                        revokedUrls.push(url);
+                      },
+                    },
+                    setTimeout(callback, delay) {
+                      const timer = { callback, delay, cleared: false };
+                      autoplayTimers.push(timer);
+                      return timer;
+                    },
+                    clearTimeout(timer) {
+                      timer.cleared = true;
+                    },
+                  },
+                });
+
+                await controller.submitReview("good");
+                const beforeTimerAudioCalls = audioCalls.slice();
+                const autoplayDelay = autoplayTimers[autoplayTimers.length - 1]?.delay || 0;
+                runLatestAutoplayTimer();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+
+                console.log(JSON.stringify({
+                  submittedRatings,
+                  audioCalls,
+                  beforeTimerAudioCalls,
+                  playedUrls,
+                  autoplayDelay,
+                  revokedUrls,
+                  finalAudioState: state.vocabDeck.review.audio,
+                  revealed: state.vocabDeck.review.revealed,
+                  currentKey: state.vocabDeck.review.cards[state.vocabDeck.review.currentIndex]?.key || "",
+                }));
+            """
+        )
+
+        self.assertEqual(result["submittedRatings"], [{"card_key": "haus", "rating": "good"}])
+        self.assertEqual(result["beforeTimerAudioCalls"], [])
+        self.assertEqual(result["autoplayDelay"], 1000)
+        self.assertEqual(result["audioCalls"], [{"text": "Der Garten ist gruen."}])
+        self.assertEqual(result["playedUrls"], ["blob:next-card"])
+        self.assertEqual(result["revokedUrls"], ["blob:first-card"])
+        self.assertFalse(result["finalAudioState"]["loading"])
+        self.assertTrue(result["finalAudioState"]["playing"])
+        self.assertEqual(result["finalAudioState"]["text"], "Der Garten ist gruen.")
+        self.assertFalse(result["revealed"])
+        self.assertEqual(result["currentKey"], "garten")
+
+    def test_review_audio_autoplay_can_be_disabled(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+
+                const {
+                  createVocabDeckController,
+                  createVocabDeckHelpers,
+                } = await import("./static/js/vocab/deck.js");
+
+                const card = {
+                  key: "haus",
+                  word: "Haus",
+                  surface_word: "Haus",
+                  contexts: [{ context: "Das Haus ist alt." }],
+                };
+                const state = {
+                  vocabDeck: {
+                    summary: { total: 1, due: 1, new: 1, learning: 0, review: 0 },
+                    cards: [],
+                    loading: false,
+                    error: "",
+                    needsRefresh: true,
+                    requestId: 0,
+                    query: "",
+                    bucket: "all",
+                    review: {
+                      cards: [],
+                      loading: false,
+                      error: "",
+                      requestId: 0,
+                      active: true,
+                      revealed: false,
+                      currentIndex: 0,
+                      completedCount: 0,
+                      sessionTotal: 0,
+                      audio: { loading: false, playing: false, text: "", objectUrl: "", requestId: 0 },
+                    },
+                    deleteDialog: {},
+                    detailDialog: {},
+                  },
+                };
+                const audioCalls = [];
+
+                const renderer = {
+                  setStatus() {},
+                  currentReviewCard() {
+                    return state.vocabDeck.review.active
+                      ? state.vocabDeck.review.cards[state.vocabDeck.review.currentIndex] || null
+                      : null;
+                  },
+                  endReviewSession() {},
+                  syncFilterUi() {},
+                  render() {},
+                };
+
+                const controller = createVocabDeckController({
+                  state,
+                  api: {
+                    async getVocabReview() {
+                      return {
+                        summary: { total: 1, due: 1, new: 1, learning: 0, review: 0 },
+                        cards: [card],
+                      };
+                    },
+                    async getVocabReviewAudio(payload) {
+                      audioCalls.push(payload);
+                      return { type: "audio/wav" };
+                    },
+                  },
+                  helpers: createVocabDeckHelpers({ root: {} }),
+                  renderer,
+                  refs: {},
+                  root: {},
+                  windowRef: {
+                    Audio: class FakeAudio {},
+                    HTMLDialogElement: class HTMLDialogElement {},
+                    URL: {
+                      createObjectURL() {
+                        return "blob:disabled";
+                      },
+                      revokeObjectURL() {},
+                    },
+                  },
+                  vocabReviewAudioAutoplayEnabled: () => false,
+                });
+
+                await controller.loadReviewQueue({ silent: false });
+                await new Promise((resolve) => setTimeout(resolve, 0));
+
+                console.log(JSON.stringify({
+                  audioCalls,
+                  finalAudioState: state.vocabDeck.review.audio,
+                }));
+            """
+        )
+
+        self.assertEqual(result["audioCalls"], [])
+        self.assertFalse(result["finalAudioState"]["loading"])
+        self.assertFalse(result["finalAudioState"]["playing"])
+        self.assertEqual(result["finalAudioState"]["text"], "")
+
     def test_review_audio_ignores_stale_response_after_reveal(self):
         result = self.run_node_script(
             """

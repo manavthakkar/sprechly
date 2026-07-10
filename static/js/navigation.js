@@ -39,6 +39,7 @@ export function createNavigationController({
     scheduleVocabDeckLayoutUpdate,
     setPhase,
     setSessionStatus,
+    stopVocabReviewAudio,
     stopVoicePreview,
     updateTransportControls,
     updateTransportMetadata,
@@ -249,6 +250,11 @@ export function createNavigationController({
       if (!await preserveSessionRecordingModeForTabSwitch()) {
         await terminateActivePracticeSession();
       }
+    }
+
+    const leavingVocab = state.activeTab === "vocab" && normalizedTab !== "vocab";
+    if (leavingVocab && typeof stopVocabReviewAudio === "function") {
+      stopVocabReviewAudio();
     }
 
     setActiveTab(normalizedTab, options);

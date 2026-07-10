@@ -23,6 +23,7 @@ export function queryDomRefs(root = document) {
     appInfoStreakGoalStatus: queryOne(root, "#appInfoStreakGoalStatus"),
     appInfoDailyGoalProgressToggle: queryOne(root, "#appInfoDailyGoalProgressToggle"),
     appInfoVocabReviewNotificationsToggle: queryOne(root, "#appInfoVocabReviewNotificationsToggle"),
+    appInfoVocabReviewAudioAutoplayToggle: queryOne(root, "#appInfoVocabReviewAudioAutoplayToggle"),
     appInfoScrollSensitivityInput: queryOne(root, "#appInfoScrollSensitivityInput"),
     appInfoScrollSensitivityValue: queryOne(root, "#appInfoScrollSensitivityValue"),
     appShell: queryOne(root, ".app-shell"),

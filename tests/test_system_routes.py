@@ -34,6 +34,9 @@ class FakeApp:
     def local_provider_status(self):
         return {"ready": True, "voice_options": self.THORSTEN_VOICE_OPTIONS}
 
+    def thorsten_model_status(self, voice):
+        return {"voice": voice, "ready": True}
+
     def install_local_provider_voice(self, voice, force=False):
         self.install_force = force
         if voice == "bad":
@@ -73,8 +76,24 @@ class SystemRoutesTests(unittest.TestCase):
         self.assertEqual(payload["default_voice"], "alloy")
         self.assertEqual(payload["thorsten_voice_options"], ["thorsten-medium", "thorsten-high"])
         self.assertEqual(payload["default_thorsten_voice"], "thorsten-high")
+        self.assertEqual(payload["vocab_review_audio_voice"], "thorsten-high")
+        self.assertTrue(payload["vocab_review_audio_ready"])
         self.assertEqual(payload["default_voice_prompt"], "Speak clearly.")
         self.assertIn("warning", payload)
+
+    def test_status_response_reports_review_audio_not_ready_when_thorsten_missing(self):
+        class MissingReviewAudioApp(FakeApp):
+            def thorsten_model_status(self, voice):
+                return {"voice": voice, "ready": False}
+
+        handler = FakeHandler(MissingReviewAudioApp())
+
+        with mock.patch.dict(os.environ, {}, clear=True):
+            system_routes.handle_status_request(handler)
+
+        _status, payload = handler.responses[0]
+        self.assertEqual(payload["vocab_review_audio_voice"], "thorsten-high")
+        self.assertFalse(payload["vocab_review_audio_ready"])
 
     def test_status_response_omits_warning_when_api_key_is_present(self):
         handler = FakeHandler()
