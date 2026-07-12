@@ -176,15 +176,19 @@ def parse_easy_german_transcript(value):
         text = _turn_text(turn["spans"])
         if not text:
             continue
-        turns.append({
+        parsed_turn = {
             "speaker": turn.get("speaker") or "",
             "chapter": turn.get("chapter") or "",
             "text": text,
-        })
+            "_snippets": [],
+        }
+        turns.append(parsed_turn)
         for span in turn["spans"]:
             span_text = clean_text(span.get("text"))
             if span_text and transcript_words(span_text):
-                snippets.append({"text": span_text, "start": span["start"]})
+                snippet = {"text": span_text, "start": span["start"]}
+                snippets.append(snippet)
+                parsed_turn["_snippets"].append(snippet)
 
     if not title:
         raise EasyGermanImportError("Could not find the episode title in the Easy German transcript.")
@@ -211,10 +215,44 @@ def parse_easy_german_transcript(value):
     if text_words != timing_words:
         raise EasyGermanImportError("The Easy German transcript text and timestamps could not be aligned.")
 
+    speaker_slots = {
+        speaker.casefold(): index
+        for index, speaker in enumerate(parser.speaker_parts)
+    }
+    resolved_turns = []
+    start_char_index = 0
+    start_word_index = 0
+    for turn in turns:
+        turn_text = turn["text"]
+        turn_words = transcript_words(turn_text)
+        if not turn_words:
+            continue
+        end_char_index = start_char_index + len(turn_text)
+        end_word_index = start_word_index + len(turn_words)
+        speaker = turn.get("speaker") or ""
+        resolved_turn = {
+            "speaker": speaker,
+            "chapter": turn.get("chapter") or "",
+            "text": turn_text,
+            "start_char_index": start_char_index,
+            "end_char_index": end_char_index,
+            "start_word_index": start_word_index,
+            "end_word_index": end_word_index,
+        }
+        speaker_slot = speaker_slots.get(speaker.casefold()) if speaker else None
+        if speaker_slot is not None:
+            resolved_turn["speaker_slot"] = speaker_slot
+        resolved_turns.append(resolved_turn)
+        start_char_index = end_char_index + 2
+        start_word_index = end_word_index
+
+    if start_word_index != len(text_words):
+        raise EasyGermanImportError("The Easy German speaker turns could not be aligned with the transcript.")
+
     return {
         "title": title,
         "text": text,
-        "turns": turns,
+        "turns": resolved_turns,
         "speakers": list(parser.speaker_parts),
         "chapters": list(parser.chapter_parts),
         "word_timings": word_timings,

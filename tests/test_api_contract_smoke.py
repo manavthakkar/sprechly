@@ -217,13 +217,20 @@ class ApiContractSmokeTests(unittest.TestCase):
                     "text/html",
                     b'<h1 id="title">Easy German Smoke</h1><h4>Intro</h4>'
                     b'<p><b>Cari: </b><span title="0:01">Hallo</span>'
-                    b'<span title="0:02"> Welt.</span></p>',
+                    b'<span title="0:02"> Welt.</span></p>'
+                    b'<p><b>Manuel: </b><span title="0:03">Sehr</span>'
+                    b'<span title="0:04"> gut.</span></p>',
                 ),
             ],
         )
         self.assertEqual(easy_german_item["source_kind"], "easy_german_podcast")
         self.assertEqual(easy_german_item["title"], "Easy German Smoke")
         self.assertEqual(easy_german_item["tags"], ["Podcast"])
+        self.assertTrue(easy_german_item["conversation_enabled"])
+        self.assertEqual(
+            [turn["speaker_slot"] for turn in easy_german_item["lines"][0]["speech_conversation_turns"]],
+            [0, 1],
+        )
         self.assertEqual(easy_german_item["lines"][0]["word_timings"][1]["word"], "Welt")
 
         loaded = self.request_json("POST", "/api/library/load", {"slug": speech_slug})

@@ -3485,8 +3485,40 @@ function speechSourceLinesFromPracticeItem(item) {
 }
 
 function speechConversationTurnsForSavedItem(item, script) {
-  if (!item?.conversation_enabled || !Array.isArray(item?.lines)) {
+  const easyGermanSource = String(item?.source_kind || "").trim().toLowerCase() === "easy_german_podcast";
+  if ((!item?.conversation_enabled && !easyGermanSource) || !Array.isArray(item?.lines)) {
     return [];
+  }
+
+  if (item.lines.length === 1 && Array.isArray(item.lines[0]?.speech_conversation_turns)) {
+    const persistedTurns = item.lines[0].speech_conversation_turns
+      .map((turn) => {
+        const speakerSlot = Number(turn?.speaker_slot);
+        const normalizedTurn = {
+          start_char_index: Math.max(0, Number(turn?.start_char_index) || 0),
+          end_char_index: Math.max(0, Number(turn?.end_char_index) || 0),
+          start_word_index: Math.max(0, Number(turn?.start_word_index) || 0),
+          end_word_index: Math.max(0, Number(turn?.end_word_index) || 0),
+        };
+        if (Number.isInteger(speakerSlot) && speakerSlot >= 0) {
+          normalizedTurn.speaker_slot = speakerSlot;
+        }
+        const speakerName = String(turn?.speaker_name || "").trim();
+        if (speakerName) {
+          normalizedTurn.speaker_name = speakerName;
+        }
+        return normalizedTurn;
+      })
+      .filter((turn) => turn.start_char_index < turn.end_char_index)
+      .sort((left, right) => left.start_char_index - right.start_char_index);
+    const persistedSpeakerSlots = new Set(
+      persistedTurns
+        .map((turn) => turn.speaker_slot)
+        .filter((slot) => Number.isInteger(slot) && slot >= 0),
+    );
+    if (persistedTurns.length >= 2 && persistedSpeakerSlots.size >= 2) {
+      return persistedTurns;
+    }
   }
 
   const sourceLines = item.lines
@@ -3536,7 +3568,34 @@ function speechConversationTurnsForSavedItem(item, script) {
 
   const scriptWordCount = tokenizePracticeGerman(script).segments
     .filter((segment) => segment.kind === "word").length;
-  return speakerSlots.size >= 2 && startWordIndex === scriptWordCount ? turns : [];
+  if (speakerSlots.size >= 2 && startWordIndex === scriptWordCount) {
+    return turns;
+  }
+
+  if (!easyGermanSource) {
+    return [];
+  }
+
+  const legacyTurns = [];
+  let searchFrom = 0;
+  for (const paragraph of script.split(/\n{2,}/u)) {
+    const text = paragraph.trim();
+    if (!text) {
+      continue;
+    }
+    const startCharIndex = script.indexOf(text, searchFrom);
+    if (startCharIndex < 0) {
+      return [];
+    }
+    const endCharIndex = startCharIndex + text.length;
+    legacyTurns.push({
+      speaker_slot: legacyTurns.length % 2,
+      start_char_index: startCharIndex,
+      end_char_index: endCharIndex,
+    });
+    searchFrom = endCharIndex;
+  }
+  return legacyTurns.length >= 2 ? legacyTurns : [];
 }
 
 function speechPracticeItemFromSavedItem(item) {
@@ -3649,6 +3708,24 @@ function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
         };
       })
       .sort((left, right) => left.word_index - right.word_index);
+  }
+  if (Array.isArray(line.speech_conversation_turns)) {
+    normalizedLine.speech_conversation_turns = line.speech_conversation_turns
+      .map((turn) => {
+        const speakerSlot = Number(turn?.speaker_slot);
+        return {
+          ...(Number.isInteger(speakerSlot) && speakerSlot >= 0 ? { speaker_slot: speakerSlot } : {}),
+          ...(String(turn?.speaker_name || "").trim()
+            ? { speaker_name: String(turn.speaker_name).trim() }
+            : {}),
+          start_char_index: Math.max(0, Number(turn?.start_char_index) || 0),
+          end_char_index: Math.max(0, Number(turn?.end_char_index) || 0),
+          start_word_index: Math.max(0, Number(turn?.start_word_index) || 0),
+          end_word_index: Math.max(0, Number(turn?.end_word_index) || 0),
+        };
+      })
+      .filter((turn) => turn.start_char_index < turn.end_char_index)
+      .sort((left, right) => left.start_char_index - right.start_char_index);
   }
 
   const speakerSlot = Number(line.speaker_slot);

@@ -28,6 +28,11 @@ class EasyGermanImportTests(unittest.TestCase):
         self.assertEqual(parsed["speakers"], ["Cari", "Manuel"])
         self.assertEqual(parsed["chapters"], ["Intro"])
         self.assertEqual([turn["speaker"] for turn in parsed["turns"]], ["Cari", "Manuel"])
+        self.assertEqual([turn["speaker_slot"] for turn in parsed["turns"]], [0, 1])
+        self.assertEqual(parsed["turns"][0]["start_char_index"], 0)
+        self.assertEqual(parsed["turns"][0]["end_char_index"], len("Hallihallo, Manuel."))
+        self.assertEqual(parsed["turns"][1]["start_word_index"], 2)
+        self.assertEqual(parsed["turns"][1]["end_word_index"], 4)
         self.assertEqual(
             [item["word"] for item in parsed["word_timings"]],
             ["Hallihallo", "Manuel", "Sehr", "gut"],
@@ -82,8 +87,14 @@ class EasyGermanImportTests(unittest.TestCase):
             self.assertEqual(item["source_type"], "speech")
             self.assertEqual(item["source_kind"], "easy_german_podcast")
             self.assertEqual(item["transcript_kind"], "member_html")
+            self.assertTrue(item["conversation_enabled"])
+            self.assertEqual(item["speaker_voices"], [{"name": "Cari"}, {"name": "Manuel"}])
             self.assertEqual(item["tags"], ["Podcast", "Mitglied"])
             self.assertEqual(item["lines"][0]["word_timings"][2]["word"], "Sehr")
+            self.assertEqual(
+                [turn["speaker_slot"] for turn in item["lines"][0]["speech_conversation_turns"]],
+                [0, 1],
+            )
             self.assertEqual(corrected["lines"][0]["german"], "Hallihallo, Manuel.\n\nSehr prima.")
             self.assertEqual(corrected["lines"][0]["word_timings"][3]["word"], "prima")
             audio_path = library_dir / item["slug"] / "audio" / "001.mp3"

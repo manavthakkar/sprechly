@@ -2762,6 +2762,17 @@ def create_easy_german_library_item(
                 "audio_end": parsed["audio_end"],
                 "audio_duration": parsed["audio_duration"],
                 "word_timings": parsed["word_timings"],
+                "speech_conversation_turns": [
+                    {
+                        "speaker_slot": turn.get("speaker_slot"),
+                        "speaker_name": turn.get("speaker") or "",
+                        "start_char_index": turn["start_char_index"],
+                        "end_char_index": turn["end_char_index"],
+                        "start_word_index": turn["start_word_index"],
+                        "end_word_index": turn["end_word_index"],
+                    }
+                    for turn in parsed["turns"]
+                ],
             }
             now = utc_now_iso()
             item = {
@@ -2776,8 +2787,11 @@ def create_easy_german_library_item(
                 "favorite": False,
                 "voice": DEFAULT_VOICE_NAME,
                 "secondary_voice": "",
-                "conversation_enabled": False,
-                "speaker_voices": [],
+                "conversation_enabled": len(parsed["speakers"]) >= 2,
+                "speaker_voices": [
+                    {"name": speaker}
+                    for speaker in parsed["speakers"]
+                ],
                 "prompt": DEFAULT_VOICE_INSTRUCTIONS,
                 "created_at": now,
                 "updated_at": now,
