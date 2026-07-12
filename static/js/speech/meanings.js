@@ -371,6 +371,7 @@ export function createSpeechMeaningHelpers({
         tokenIndex: normalizeSpeechMeaningTokenIndex(meaning?.token_index),
       });
     }
+    const hasStoredMeanings = exactKeys.size > 0 || meaningsByContextSurface.size > 0;
 
     const contextForSegment = (segment) => {
       if (
@@ -381,7 +382,7 @@ export function createSpeechMeaningHelpers({
         return previousRange.context;
       }
 
-      previousRange = sentenceContextRangeForSegment(german, segment);
+      previousRange = sentenceContextRangeForSegment(german, segment, tokenized);
       return previousRange.context;
     };
 
@@ -394,9 +395,13 @@ export function createSpeechMeaningHelpers({
         && segment.start >= previousRange.start
         && segment.end <= previousRange.end
         ? previousRange
-        : sentenceContextRangeForSegment(german, segment);
+        : sentenceContextRangeForSegment(german, segment, tokenized);
       previousRange = range;
       const context = range.context;
+      if (!hasStoredMeanings) {
+        wordMetaByIndex.set(segment.wordIndex, { context, range });
+        continue;
+      }
       const normalizedContext = normalizedSpeechMeaningContext(context);
       const surface = normalizeSpeechMeaningSurface(segment.text);
       const occurrenceKey = speechMeaningRenderLookupKey(normalizedContext, surface);
@@ -412,8 +417,10 @@ export function createSpeechMeaningHelpers({
       });
     }
 
-    for (const meta of wordMetaByIndex.values()) {
-      meta.occurrenceCount = occurrenceCounts.get(meta.occurrenceKey) || 0;
+    if (hasStoredMeanings) {
+      for (const meta of wordMetaByIndex.values()) {
+        meta.occurrenceCount = occurrenceCounts.get(meta.occurrenceKey) || 0;
+      }
     }
 
     const sourceLineIdForContext = (context) => {
@@ -435,6 +442,9 @@ export function createSpeechMeaningHelpers({
         return wordMetaByIndex.get(segment.wordIndex)?.context || contextForSegment(segment);
       },
       hasMeaningForSegment(segment) {
+        if (!hasStoredMeanings) {
+          return false;
+        }
         const meta = wordMetaByIndex.get(segment.wordIndex);
         if (!meta?.normalizedContext || !meta.surface) {
           return false;
@@ -547,6 +557,7 @@ export function createSpeechMeaningsController({
     saveVocabBookmarkIcon = () => "",
     setSentenceCardFromLine = noop,
     setSpeechPracticePhase = noop,
+    speechWordElements: cachedSpeechWordElements = () => [],
     syncActiveVocabSaveState = () => false,
     syncSelectedSentenceWord = noop,
     syncSpeechPlayPauseButtonState = noop,
@@ -1018,12 +1029,41 @@ export function createSpeechMeaningsController({
   }
 
   function persistedSpeechMeaningForActiveWord() {
+    const candidateLines = candidateLinesForPersistedSpeechMeaning();
+    if (!candidateLines.some((line) => Array.isArray(line?.speech_meanings) && line.speech_meanings.length)) {
+      return null;
+    }
+
     const key = currentSpeechMeaningPersistenceKey();
     const normalizedContext = helpers.normalizedSpeechMeaningContext(state.vocab.context);
     const surface = helpers.normalizeSpeechMeaningSurface(state.vocab.surfaceWord || state.vocab.word);
     const tokenIndex = helpers.normalizeSpeechMeaningTokenIndex(state.vocab.tokenIndex);
+    for (const line of candidateLines) {
+      const match = findPersistedSpeechMeaningInLine(line, {
+        key,
+        normalizedContext,
+        surface,
+        tokenIndex,
+        occurrenceIndex: "",
+        occurrenceCount: 0,
+      });
+      if (match) {
+        return match;
+      }
+    }
+
+    const hasOccurrenceCandidate = candidateLines.some((line) => (
+      Array.isArray(line?.speech_meanings) && line.speech_meanings.some((item) => (
+        helpers.normalizedSpeechMeaningContext(item.context) === normalizedContext
+        && helpers.normalizeSpeechMeaningSurface(item.surface_word || item.word) === surface
+      ))
+    ));
+    if (!hasOccurrenceCandidate) {
+      return null;
+    }
+
     const { occurrenceIndex, occurrenceCount } = currentSpeechMeaningOccurrenceStats();
-    for (const line of candidateLinesForPersistedSpeechMeaning()) {
+    for (const line of candidateLines) {
       const match = findPersistedSpeechMeaningInLine(line, {
         key,
         normalizedContext,
@@ -1148,11 +1188,22 @@ export function createSpeechMeaningsController({
     if (!isHTMLElement(sentenceCard)) {
       return [];
     }
-
+    const cached = cachedSpeechWordElements();
+    if (Array.isArray(cached) && cached.length) {
+      return cached.filter(isHTMLElement);
+    }
     return Array.from(sentenceCard.querySelectorAll(".sentence-word")).filter(isHTMLElement);
   }
 
   function savedMeaningWordElements() {
+    const line = currentLine();
+    const lineHasMeanings = Array.isArray(line?.speech_meanings) && line.speech_meanings.length;
+    const sourceHasMeanings = Array.isArray(line?.speech_source_lines) && line.speech_source_lines.some(
+      (sourceLine) => Array.isArray(sourceLine?.speech_meanings) && sourceLine.speech_meanings.length,
+    );
+    if (!lineHasMeanings && !sourceHasMeanings) {
+      return [];
+    }
     return sentenceWordElements().filter((element) => element.classList.contains("has-meaning"));
   }
 

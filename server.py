@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 from urllib.request import urlopen
 
 from sprechly import library as library_service
+from sprechly import easy_german_import as easy_german_import_service
 from sprechly import local_providers as local_provider_service
 from sprechly import noun_dictionary as noun_dictionary_service
 from sprechly import openai_client as openai_service
@@ -2706,6 +2707,98 @@ def create_youtube_library_item(title, youtube_url, tags=None, progress_callback
             discard_saved_item_reservation(slug)
 
 
+def create_easy_german_library_item(
+    title,
+    audio_filename,
+    audio_bytes,
+    transcript_filename,
+    transcript_bytes,
+    tags=None,
+):
+    requested_audio_filename = Path(clean_text(audio_filename)).name
+    if not requested_audio_filename:
+        raise ValueError("Choose the Easy German MP3 file.")
+    if Path(requested_audio_filename).suffix.casefold() != ".mp3":
+        raise ValueError("The Easy German audio file must be an MP3.")
+    audio_payload = bytes(audio_bytes or b"")
+    if not audio_payload:
+        raise ValueError("The Easy German MP3 file is empty.")
+    if not easy_german_import_service.mp3_bytes_are_valid(audio_payload):
+        raise ValueError("The selected audio file is not a valid MP3.")
+
+    requested_transcript_filename = Path(clean_text(transcript_filename)).name
+    if not requested_transcript_filename:
+        raise ValueError("Choose the Easy German HTML transcript.")
+    if Path(requested_transcript_filename).suffix.casefold() not in {".html", ".htm"}:
+        raise ValueError("The Easy German transcript must be an HTML file.")
+    transcript_payload = bytes(transcript_bytes or b"")
+    if not transcript_payload:
+        raise ValueError("The Easy German HTML transcript is empty.")
+
+    try:
+        parsed = easy_german_import_service.parse_easy_german_transcript(transcript_payload)
+    except easy_german_import_service.EasyGermanImportError as exc:
+        raise ValueError(str(exc)) from exc
+    requested_title = clean_text(title) or parsed["title"]
+    if not requested_title:
+        raise ValueError("Add a title first.")
+
+    resolved_title, slug = reserve_saved_item_identity(requested_title)
+    item_saved = False
+    try:
+        with tempfile.TemporaryDirectory(prefix=f"sprechly-easy-german-{slug}-", dir=str(CACHE_DIR)) as staging_dir:
+            staged_audio_path = Path(staging_dir) / "source.mp3"
+            staged_audio_path.write_bytes(audio_payload)
+            audio_filename = saved_item_audio_filename_with_extension(1, ".mp3")
+            line = {
+                "id": 1,
+                "german": parsed["text"],
+                "english": "",
+                "audio_url": saved_item_audio_url(slug, audio_filename),
+                "voice": DEFAULT_VOICE_NAME,
+                "staged_audio_path": str(staged_audio_path),
+                "audio_filename": audio_filename,
+                "audio_start": parsed["audio_start"],
+                "audio_end": parsed["audio_end"],
+                "audio_duration": parsed["audio_duration"],
+                "word_timings": parsed["word_timings"],
+            }
+            now = utc_now_iso()
+            item = {
+                "slug": slug,
+                "title": resolved_title,
+                "source_type": "speech",
+                "source_kind": easy_german_import_service.EASY_GERMAN_SOURCE_KIND,
+                "source": "",
+                "transcript_language_code": "de",
+                "transcript_kind": easy_german_import_service.EASY_GERMAN_TRANSCRIPT_KIND,
+                "tags": normalize_library_tags(tags),
+                "favorite": False,
+                "voice": DEFAULT_VOICE_NAME,
+                "secondary_voice": "",
+                "conversation_enabled": False,
+                "speaker_voices": [],
+                "prompt": DEFAULT_VOICE_INSTRUCTIONS,
+                "created_at": now,
+                "updated_at": now,
+                "last_practiced_at": "",
+                "practice_count": 0,
+                "practice_seconds": 0,
+                "line_count": 1,
+                "word_count": library_service.saved_item_word_count([line]),
+                "content": parsed["text"],
+                "lines": [line],
+            }
+            saved = write_saved_item(item)
+            item_saved = True
+            clear_saved_item_reservation(slug)
+            return saved
+    finally:
+        if not item_saved:
+            shutil.rmtree(saved_item_dir(slug), ignore_errors=True)
+            discard_saved_item_reservation(slug)
+
+
 def load_saved_item(slug):
     candidate = clean_text(slug)
     if not candidate:
@@ -2921,13 +3014,20 @@ def text_looks_like_youtube_url(value):
     )
 
 
-def saved_item_is_youtube_transcript(item):
+def saved_item_is_timed_external_transcript(item):
     return (
-        clean_text(item.get("source_kind")).casefold() == "youtube"
+        clean_text(item.get("source_kind")).casefold() in {
+            "youtube",
+            easy_german_import_service.EASY_GERMAN_SOURCE_KIND,
+        }
         or bool(clean_text(item.get("youtube_video_id")))
         or text_looks_like_youtube_url(item.get("youtube_url"))
         or text_looks_like_youtube_url(item.get("source"))
     )
+
+
+def saved_item_is_youtube_transcript(item):
+    return saved_item_is_timed_external_transcript(item)
 
 
 def transcript_word_spans(text):
@@ -2948,7 +3048,7 @@ def transcript_text_after_word_replacement(text, word_start, word_end, replaceme
     elif not normalized_replacement and not clean_text(prefix):
         suffix = re.sub(r"^\s*[,.;:!?…]+\s*", "", suffix, count=1)
 
-    updated = clean_text(f"{prefix}{normalized_replacement}{suffix}")
+    updated = clean_multiline_text(f"{prefix}{normalized_replacement}{suffix}")
     return re.sub(r"\s+([,.;:!?…])", r"\1", updated)
 
 
@@ -3261,8 +3361,8 @@ def update_saved_item_transcript_word(slug, line_id, word_index, replacement, ex
     normalized_expected = clean_text(expected_word)
 
     item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
-    if not saved_item_is_youtube_transcript(item):
-        raise RuntimeError("Only YouTube transcripts can be corrected word by word.")
+    if not saved_item_is_timed_external_transcript(item):
+        raise RuntimeError("Only timed imported transcripts can be corrected word by word.")
 
     target_line = None
     for line in item.get("lines", []):

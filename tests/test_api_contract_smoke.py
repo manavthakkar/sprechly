@@ -126,6 +126,39 @@ class ApiContractSmokeTests(unittest.TestCase):
             raw = exc.read().decode("utf-8")
             self.fail(f"{method} {path} returned {exc.code}: {raw}")
 
+    def request_multipart(self, path, fields, files):
+        boundary = "sprechly-api-contract-boundary"
+        chunks = []
+        for name, value in fields.items():
+            chunks.extend([
+                f"--{boundary}\r\n".encode("utf-8"),
+                f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode("utf-8"),
+                str(value).encode("utf-8"),
+                b"\r\n",
+            ])
+        for name, filename, content_type, payload in files:
+            chunks.extend([
+                f"--{boundary}\r\n".encode("utf-8"),
+                f'Content-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'.encode("utf-8"),
+                f"Content-Type: {content_type}\r\n\r\n".encode("utf-8"),
+                payload,
+                b"\r\n",
+            ])
+        chunks.append(f"--{boundary}--\r\n".encode("utf-8"))
+        body = b"".join(chunks)
+        request = Request(
+            f"{self.base_url}{path}",
+            data=body,
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=5) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            raw = exc.read().decode("utf-8")
+            self.fail(f"POST {path} returned {exc.code}: {raw}")
+
     def test_live_http_api_contracts_with_temporary_data(self):
         status = self.request_json("GET", "/api/status")
         self.assertTrue(status["ready"])
@@ -172,6 +205,26 @@ class ApiContractSmokeTests(unittest.TestCase):
         speech_slug = speech_item["slug"]
         self.assertEqual(speech_item["word_count"], 3)
         self.assertEqual(speech_item["source_type"], "speech")
+
+        easy_german_item = self.request_multipart(
+            "/api/library/easy-german-import",
+            {"title": "", "tags": '["Podcast"]'},
+            [
+                ("audio", "episode.mp3", "audio/mpeg", b"ID3\x04contract audio"),
+                (
+                    "transcript",
+                    "episode.html",
+                    "text/html",
+                    b'<h1 id="title">Easy German Smoke</h1><h4>Intro</h4>'
+                    b'<p><b>Cari: </b><span title="0:01">Hallo</span>'
+                    b'<span title="0:02"> Welt.</span></p>',
+                ),
+            ],
+        )
+        self.assertEqual(easy_german_item["source_kind"], "easy_german_podcast")
+        self.assertEqual(easy_german_item["title"], "Easy German Smoke")
+        self.assertEqual(easy_german_item["tags"], ["Podcast"])
+        self.assertEqual(easy_german_item["lines"][0]["word_timings"][1]["word"], "Welt")
 
         loaded = self.request_json("POST", "/api/library/load", {"slug": speech_slug})
         self.assertEqual(loaded["slug"], speech_slug)

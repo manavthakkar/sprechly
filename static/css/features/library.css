@@ -859,6 +859,10 @@
   color: #c4302b;
 }
 
+.saved-library-media-badge.easy-german-audio {
+  color: var(--accent);
+}
+
 .saved-library-chips {
   display: flex;
   flex-wrap: wrap;

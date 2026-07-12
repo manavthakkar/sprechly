@@ -692,6 +692,61 @@
               <p id="youtubeImportStatus" class="preload-status" aria-live="polite"></p>
             </div>
           </section>
+
+          <section id="savedLibraryEasyGermanView" class="saved-setup-view saved-create-view" hidden>
+            <div class="saved-create-header">
+              <div class="saved-create-intro">
+                <p class="field-label">From Easy German Podcast</p>
+                <p>Import a member MP3 together with its timestamped HTML transcript for synchronized speech practice.</p>
+              </div>
+
+              <button id="showLibraryFromEasyGermanButton" type="button">Back to Library</button>
+            </div>
+
+            <div class="saved-speech-layout">
+              <div class="input-grid saved-create-grid">
+                <label>
+                  <span class="field-label">Audio file <span class="required-indicator" aria-hidden="true">*</span></span>
+                  <input id="easyGermanAudioInput" type="file" accept=".mp3,audio/mpeg" />
+                </label>
+
+                <label>
+                  <span class="field-label">HTML transcript <span class="required-indicator" aria-hidden="true">*</span></span>
+                  <input id="easyGermanTranscriptInput" type="file" accept=".html,.htm,text/html" />
+                </label>
+
+                <label class="full-width">
+                  <span class="field-label">Title <span class="required-indicator" aria-hidden="true">*</span></span>
+                  <input id="easyGermanTitleInput" type="text" placeholder="Loaded from the HTML transcript" />
+                </label>
+              </div>
+
+              <div class="saved-create-block">
+                <p class="field-label">Tags</p>
+                <div class="chip-editor">
+                  <div id="easyGermanTagsList" class="chip-list" aria-live="polite"></div>
+                  <div class="chip-input-grid">
+                    <div class="chip-input-row">
+                      <select id="easyGermanTagSuggestionSelect">
+                        <option value="">Add existing tag</option>
+                      </select>
+                      <button id="easyGermanAddSuggestedTagButton" type="button">Add existing</button>
+                    </div>
+                    <div class="chip-input-row">
+                      <input id="easyGermanTagsInput" type="text" placeholder="Create a new tag" />
+                      <button id="easyGermanAddTagButton" type="button">Add new</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="controls input-actions">
+                <button id="startEasyGermanImportButton" class="primary" type="button">Start Import</button>
+              </div>
+
+              <p id="easyGermanImportStatus" class="preload-status" aria-live="polite"></p>
+            </div>
+          </section>
         </div>
       </section>
     </section>
@@ -1505,6 +1560,7 @@
         <button id="chooseThorstenLibreButton" class="primary" type="button">Local TTS</button>
         <button id="chooseSpeechTextButton" type="button">Text for Speech mode</button>
         <button id="chooseYoutubeButton" type="button">From YouTube</button>
+        <button id="chooseEasyGermanButton" type="button">From Easy German Podcast</button>
       </div>
 
       <div class="controls app-dialog-actions">

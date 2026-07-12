@@ -547,7 +547,12 @@ export function sentenceEndIndexBetween(text, start, end) {
   return -1;
 }
 
-export function youtubeTranscriptContextRangeForSegment(text, segment, wordWindow = 30) {
+export function youtubeTranscriptContextRangeForSegment(
+  text,
+  segment,
+  wordWindow = 30,
+  preparedWordSegments = null,
+) {
   const value = String(text || "");
   if (!value || !segment || !Number.isInteger(segment.wordIndex)) {
     return {
@@ -558,9 +563,33 @@ export function youtubeTranscriptContextRangeForSegment(text, segment, wordWindo
     };
   }
 
-  const wordSegments = tokenizePracticeGerman(value).segments
-    .filter((item) => item.kind === "word" && Number.isInteger(item.wordIndex));
-  const selectedIndex = wordSegments.findIndex((item) => item.wordIndex === segment.wordIndex);
+  const wordSegments = Array.isArray(preparedWordSegments)
+    ? preparedWordSegments
+    : tokenizePracticeGerman(value).segments
+      .filter((item) => item.kind === "word" && Number.isInteger(item.wordIndex));
+  let selectedIndex = Number(segment.wordIndex);
+  if (
+    selectedIndex < 0
+    || selectedIndex >= wordSegments.length
+    || wordSegments[selectedIndex].wordIndex !== segment.wordIndex
+  ) {
+    let lower = 0;
+    let upper = wordSegments.length - 1;
+    selectedIndex = -1;
+    while (lower <= upper) {
+      const middle = Math.floor((lower + upper) / 2);
+      const wordIndex = wordSegments[middle].wordIndex;
+      if (wordIndex === segment.wordIndex) {
+        selectedIndex = middle;
+        break;
+      }
+      if (wordIndex < segment.wordIndex) {
+        lower = middle + 1;
+      } else {
+        upper = middle - 1;
+      }
+    }
+  }
   if (selectedIndex < 0) {
     return {
       start: 0,

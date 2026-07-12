@@ -883,7 +883,7 @@ class LibraryModuleTests(unittest.TestCase):
                         expected_word="Falsch",
                     )
 
-                with self.assertRaisesRegex(RuntimeError, "Only YouTube transcripts"):
+                with self.assertRaisesRegex(RuntimeError, "Only timed imported transcripts"):
                     server.update_saved_item_transcript_word(
                         manual_item["slug"],
                         line_id=1,

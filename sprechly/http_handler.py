@@ -1,4 +1,6 @@
 import json
+from email import policy
+from email.parser import BytesParser
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
@@ -164,6 +166,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/library/youtube-import":
             self.handle_youtube_import_request()
             return
+        if self.path == "/api/library/easy-german-import":
+            self.handle_easy_german_import_request()
+            return
         if self.path == "/api/library/load":
             self.handle_library_load_request()
             return
@@ -228,6 +233,50 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         except json.JSONDecodeError:
             return None, {"error": "Invalid JSON body."}
 
+    def read_multipart_form(self, max_bytes=None):
+        try:
+            content_length = int(self.headers.get("Content-Length", "0"))
+        except (TypeError, ValueError):
+            return None, None, {"error": "Invalid upload size."}
+        if content_length <= 0:
+            return None, None, {"error": "Upload body is empty."}
+        if max_bytes is not None and content_length > max_bytes:
+            return None, None, {"error": "The Easy German import is too large."}
+
+        content_type = str(self.headers.get("Content-Type", "") or "")
+        if not content_type.lower().startswith("multipart/form-data"):
+            return None, None, {"error": "Expected a multipart form upload."}
+
+        raw_body = self.rfile.read(content_length)
+        message = BytesParser(policy=policy.default).parsebytes(
+            b"Content-Type: " + content_type.encode("latin-1", errors="replace")
+            + b"\r\nMIME-Version: 1.0\r\n\r\n" + raw_body
+        )
+        if not message.is_multipart():
+            return None, None, {"error": "Invalid multipart form upload."}
+
+        fields = {}
+        files = {}
+        for part in message.iter_parts():
+            field_name = str(part.get_param("name", header="content-disposition") or "").strip()
+            if not field_name:
+                continue
+            filename = part.get_filename()
+            payload = part.get_payload(decode=True) or b""
+            if filename is not None:
+                files[field_name] = {
+                    "filename": str(filename),
+                    "content_type": str(part.get_content_type() or "application/octet-stream"),
+                    "data": payload,
+                }
+                continue
+            charset = part.get_content_charset() or "utf-8"
+            try:
+                fields[field_name] = payload.decode(charset)
+            except (LookupError, UnicodeDecodeError):
+                return None, None, {"error": f"Invalid text field: {field_name}."}
+        return fields, files, None
+
     def handle_status_request(self):
         system_routes.handle_status_request(self)
 
@@ -269,6 +318,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_youtube_import_request(self):
         library_routes.handle_youtube_import_request(self)
+
+    def handle_easy_german_import_request(self):
+        library_routes.handle_easy_german_import_request(self)
 
     def handle_library_load_request(self):
         library_routes.handle_library_load_request(self)

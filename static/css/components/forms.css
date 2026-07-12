@@ -13,6 +13,7 @@
 textarea,
 input[type="text"],
 input[type="url"],
+input[type="file"],
 select {
   width: 100%;
   padding: 16px 18px;
@@ -20,6 +21,16 @@ select {
   border-radius: 18px;
   background: var(--surface-strong);
   color: var(--text);
+}
+
+input[type="file"]::file-selector-button {
+  margin-right: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--button-border);
+  border-radius: 999px;
+  background: var(--button-bg);
+  color: var(--text);
+  cursor: pointer;
 }
 
 textarea {

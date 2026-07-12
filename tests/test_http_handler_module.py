@@ -234,6 +234,35 @@ class HttpHandlerModuleTests(unittest.TestCase):
         self.assertIsNone(payload)
         self.assertEqual(error, {"error": "Invalid JSON body."})
 
+    def test_read_multipart_form_returns_fields_and_files(self):
+        boundary = "sprechly-test-boundary"
+        body = (
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="title"\r\n\r\n'
+            "Episode 600\r\n"
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="audio"; filename="episode.mp3"\r\n'
+            "Content-Type: audio/mpeg\r\n\r\n"
+        ).encode("utf-8") + b"ID3audio\r\n" + f"--{boundary}--\r\n".encode("utf-8")
+        handler, _calls = fake_handler()
+        handler.rfile = io.BytesIO(body)
+        handler.headers = {
+            "Content-Length": str(len(body)),
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+        }
+
+        fields, files, error = handler.read_multipart_form(max_bytes=1024)
+
+        self.assertIsNone(error)
+        self.assertEqual(fields, {"title": "Episode 600"})
+        self.assertEqual(files["audio"]["filename"], "episode.mp3")
+        self.assertEqual(files["audio"]["content_type"], "audio/mpeg")
+        self.assertEqual(files["audio"]["data"], b"ID3audio")
+
+        handler.rfile = io.BytesIO(body)
+        _fields, _files, error = handler.read_multipart_form(max_bytes=10)
+        self.assertEqual(error, {"error": "The Easy German import is too large."})
+
 
 if __name__ == "__main__":
     unittest.main()

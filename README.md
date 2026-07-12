@@ -163,7 +163,7 @@ Go to `Library`.
 You can:
 
 - press `New` and choose `OpenAI TTS`, `Local TTS`,
-  `Text for Speech mode`, or `From YouTube`
+  `Text for Speech mode`, `From YouTube`, or `From Easy German Podcast`
 - create a new audio practice text by adding:
   - a title
   - a voice
@@ -182,6 +182,7 @@ You can:
   - optional tags
   - an optional source
   - a German script
+- import an Easy German Podcast member episode by selecting its MP3 and timestamped HTML transcript; Sprechly reads the episode title from the transcript and keeps it editable before import
 - open a saved practice text from the saved list
 
 When you select a saved text, Sprechly shows a preview first. Press the play button to open it

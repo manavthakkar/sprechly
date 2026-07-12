@@ -459,6 +459,14 @@ export function createSavedLibraryController({
       || Boolean(String(item?.youtube_video_id || "").trim());
   }
 
+  function savedItemIsEasyGermanSource(item) {
+    return String(item?.source_kind || "").trim().toLowerCase() === "easy_german_podcast";
+  }
+
+  function savedItemIsTimedTranscriptSource(item) {
+    return savedItemIsYouTubeSource(item) || savedItemIsEasyGermanSource(item);
+  }
+
   function sourceLooksLikeYouTubeUrl(source) {
     const value = normalizeSourceText(source).replace(/^\/\//u, "").toLowerCase();
     return /^(?:(?:www|m|music)\.)?youtube\.com(?:[/?#:]|$)/u.test(value)
@@ -534,6 +542,13 @@ export function createSavedLibraryController({
   }
 
   function savedItemAudioMode(item) {
+    if (savedItemIsEasyGermanSource(item)) {
+      return {
+        className: "easy-german-audio",
+        label: "Easy German Podcast audio",
+        title: "Easy German Podcast audio",
+      };
+    }
     if (savedItemIsYouTubeSource(item)) {
       return {
         className: "youtube-audio",
@@ -588,6 +603,11 @@ export function createSavedLibraryController({
     "youtube-audio": `
       <svg viewBox="0 -3 20 20" aria-hidden="true">
         <path fill="currentColor" fill-rule="evenodd" d="M7.988432 9.58588V3.97425c1.992206.93743 3.53517 1.84295 5.360031 2.81928-1.505112.83471-3.367825 1.77115-5.360031 2.79235M19.090998 1.18289C18.747343.73013 18.161634.37809 17.538073.26141 15.705243-.08664 4.270974-.08763 2.439141.26141c-.500044.09374-.945302.32012-1.327806.67216C-.50036 2.42947.004664 10.45151.393145 11.75096c.16336.56246.374534.96835.640494 1.23462.342659.35203.811824.59437 1.350716.70307 1.509096.31215 9.283682.48667 15.121843.04687.537896-.09374 1.014033-.34405 1.389597-.71105 1.490137-1.48992 1.388535-9.96273.195203-11.84158"></path>
+      </svg>
+    `,
+    "easy-german-audio": `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 12a7 7 0 0 1 14 0v5a2 2 0 0 1-2 2h-2v-7h4M5 12h4v7H7a2 2 0 0 1-2-2v-5Z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
       </svg>
     `,
   };
@@ -1193,13 +1213,13 @@ export function createSavedLibraryController({
       savedPreviewActions.hidden = editing;
     }
     const activeItemHasAudio = activeItem ? savedItemHasAudio(activeItem) : false;
-    const activeItemIsYouTube = activeItem ? savedItemIsYouTubeSource(activeItem) : false;
+    const activeItemIsTimedImport = activeItem ? savedItemIsTimedTranscriptSource(activeItem) : false;
     loadSavedButton.disabled = previewDisabled || !activeItemHasAudio;
-    if (activeItemIsYouTube) {
+    if (activeItemIsTimedImport) {
       loadSavedButton.disabled = true;
     }
-    loadSavedButton.title = activeItemIsYouTube
-      ? "YouTube imports are available in speech mode only"
+    loadSavedButton.title = activeItemIsTimedImport
+      ? "Timed transcript imports are available in speech mode only"
       : (activeItem && !activeItemHasAudio
       ? "No audio available for this text"
       : "Open in repeat mode");
