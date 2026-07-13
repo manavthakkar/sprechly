@@ -1,6 +1,5 @@
 import json
-from email import policy
-from email.parser import BytesParser
+import cgi
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
@@ -247,35 +246,59 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if not content_type.lower().startswith("multipart/form-data"):
             return None, None, {"error": "Expected a multipart form upload."}
 
-        raw_body = self.rfile.read(content_length)
-        message = BytesParser(policy=policy.default).parsebytes(
-            b"Content-Type: " + content_type.encode("latin-1", errors="replace")
-            + b"\r\nMIME-Version: 1.0\r\n\r\n" + raw_body
-        )
-        if not message.is_multipart():
-            return None, None, {"error": "Invalid multipart form upload."}
-
         fields = {}
         files = {}
-        for part in message.iter_parts():
-            field_name = str(part.get_param("name", header="content-disposition") or "").strip()
-            if not field_name:
-                continue
-            filename = part.get_filename()
-            payload = part.get_payload(decode=True) or b""
-            if filename is not None:
-                files[field_name] = {
-                    "filename": str(filename),
-                    "content_type": str(part.get_content_type() or "application/octet-stream"),
-                    "data": payload,
-                }
-                continue
-            charset = part.get_content_charset() or "utf-8"
-            try:
-                fields[field_name] = payload.decode(charset)
-            except (LookupError, UnicodeDecodeError):
-                return None, None, {"error": f"Invalid text field: {field_name}."}
+        try:
+            form = cgi.FieldStorage(
+                fp=self.rfile,
+                headers={
+                    "content-type": content_type,
+                    "content-length": str(content_length),
+                },
+                environ={
+                    "REQUEST_METHOD": "POST",
+                    "CONTENT_TYPE": content_type,
+                    "CONTENT_LENGTH": str(content_length),
+                },
+                keep_blank_values=True,
+                encoding="utf-8",
+                errors="strict",
+                limit=max_bytes,
+                max_num_fields=20,
+            )
+            for part in form.list or []:
+                field_name = str(part.name or "").strip()
+                if not field_name:
+                    continue
+                if part.filename is not None:
+                    file_obj = part.file
+                    if file_obj is None:
+                        continue
+                    file_obj.seek(0, 2)
+                    size = file_obj.tell()
+                    file_obj.seek(0)
+                    files[field_name] = {
+                        "filename": str(part.filename),
+                        "content_type": str(part.type or "application/octet-stream"),
+                        "file": file_obj,
+                        "size": size,
+                        "_field": part,
+                    }
+                    continue
+                fields[field_name] = str(part.value or "")
+        except (EOFError, LookupError, TypeError, UnicodeDecodeError, ValueError):
+            self.close_multipart_files(files)
+            return None, None, {"error": "Invalid multipart form upload."}
         return fields, files, None
+
+    def close_multipart_files(self, files):
+        for item in (files or {}).values():
+            file_obj = item.get("file") if isinstance(item, dict) else None
+            if file_obj is not None:
+                try:
+                    file_obj.close()
+                except OSError:
+                    pass
 
     def handle_status_request(self):
         system_routes.handle_status_request(self)

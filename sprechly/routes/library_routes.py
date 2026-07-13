@@ -167,33 +167,38 @@ def handle_easy_german_import_request(handler):
         handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
         return
 
-    audio = files.get("audio") if isinstance(files, dict) else None
-    transcript = files.get("transcript") if isinstance(files, dict) else None
-    raw_tags = fields.get("tags", "") if isinstance(fields, dict) else ""
     try:
-        tags = json.loads(raw_tags) if raw_tags else None
-    except json.JSONDecodeError:
-        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Easy German tags."})
-        return
-    if tags is not None and not isinstance(tags, list):
-        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Easy German tags."})
-        return
+        audio = files.get("audio") if isinstance(files, dict) else None
+        transcript = files.get("transcript") if isinstance(files, dict) else None
+        raw_tags = fields.get("tags", "") if isinstance(fields, dict) else ""
+        try:
+            tags = json.loads(raw_tags) if raw_tags else None
+        except json.JSONDecodeError:
+            handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Easy German tags."})
+            return
+        if tags is not None and not isinstance(tags, list):
+            handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Easy German tags."})
+            return
 
-    try:
-        item = app.create_easy_german_library_item(
-            title=str(fields.get("title") or ""),
-            audio_filename=str((audio or {}).get("filename") or ""),
-            audio_bytes=(audio or {}).get("data") or b"",
-            transcript_filename=str((transcript or {}).get("filename") or ""),
-            transcript_bytes=(transcript or {}).get("data") or b"",
-            tags=tags,
-        )
-    except ValueError as exc:
-        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-        return
-    except RuntimeError as exc:
-        handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
-        return
+        try:
+            item = app.create_easy_german_library_item(
+                title=str(fields.get("title") or ""),
+                audio_filename=str((audio or {}).get("filename") or ""),
+                audio_bytes=None,
+                transcript_filename=str((transcript or {}).get("filename") or ""),
+                transcript_bytes=None,
+                tags=tags,
+                audio_file=(audio or {}).get("file"),
+                transcript_file=(transcript or {}).get("file"),
+            )
+        except ValueError as exc:
+            handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        except RuntimeError as exc:
+            handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            return
+    finally:
+        handler.close_multipart_files(files)
 
     handler.respond_json(HTTPStatus.OK, item)
 

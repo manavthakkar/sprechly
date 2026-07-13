@@ -1,5 +1,7 @@
 import unittest
+import io
 from http import HTTPStatus
+from unittest import mock
 
 from sprechly.routes import library_routes
 
@@ -138,6 +140,12 @@ class FakeLibraryHandler:
 
     def respond_json(self, status, payload):
         self.responses.append((status, payload))
+
+    def close_multipart_files(self, files):
+        for item in (files or {}).values():
+            file_obj = item.get("file") if isinstance(item, dict) else None
+            if file_obj is not None:
+                file_obj.close()
 
 
 class LibraryRoutesTests(unittest.TestCase):
@@ -405,8 +413,8 @@ class LibraryRoutesTests(unittest.TestCase):
             multipart=(
                 {"title": "Episode", "tags": '["Podcast"]'},
                 {
-                    "audio": {"filename": "episode.mp3", "data": b"ID3audio"},
-                    "transcript": {"filename": "episode.html", "data": b"<html></html>"},
+                    "audio": {"filename": "episode.mp3", "file": io.BytesIO(b"ID3audio")},
+                    "transcript": {"filename": "episode.html", "file": io.BytesIO(b"<html></html>")},
                 },
             ),
         )
@@ -421,10 +429,12 @@ class LibraryRoutesTests(unittest.TestCase):
                     {
                         "title": "Episode",
                         "audio_filename": "episode.mp3",
-                        "audio_bytes": b"ID3audio",
+                        "audio_bytes": None,
                         "transcript_filename": "episode.html",
-                        "transcript_bytes": b"<html></html>",
+                        "transcript_bytes": None,
                         "tags": ["Podcast"],
+                        "audio_file": mock.ANY,
+                        "transcript_file": mock.ANY,
                     },
                 )
             ],

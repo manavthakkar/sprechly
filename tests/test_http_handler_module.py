@@ -243,7 +243,7 @@ class HttpHandlerModuleTests(unittest.TestCase):
             f"--{boundary}\r\n"
             'Content-Disposition: form-data; name="audio"; filename="episode.mp3"\r\n'
             "Content-Type: audio/mpeg\r\n\r\n"
-        ).encode("utf-8") + b"ID3audio\r\n" + f"--{boundary}--\r\n".encode("utf-8")
+        ).encode("utf-8") + b"ID3" + (b"a" * 2048) + b"\r\n" + f"--{boundary}--\r\n".encode("utf-8")
         handler, _calls = fake_handler()
         handler.rfile = io.BytesIO(body)
         handler.headers = {
@@ -251,13 +251,18 @@ class HttpHandlerModuleTests(unittest.TestCase):
             "Content-Type": f"multipart/form-data; boundary={boundary}",
         }
 
-        fields, files, error = handler.read_multipart_form(max_bytes=1024)
+        fields, files, error = handler.read_multipart_form(max_bytes=4096)
 
         self.assertIsNone(error)
         self.assertEqual(fields, {"title": "Episode 600"})
         self.assertEqual(files["audio"]["filename"], "episode.mp3")
         self.assertEqual(files["audio"]["content_type"], "audio/mpeg")
-        self.assertEqual(files["audio"]["data"], b"ID3audio")
+        self.assertNotIn("data", files["audio"])
+        self.assertEqual(files["audio"]["size"], 2051)
+        self.assertNotIsInstance(files["audio"]["file"], io.BytesIO)
+        self.assertEqual(files["audio"]["file"].read(), b"ID3" + (b"a" * 2048))
+        handler.close_multipart_files(files)
+        self.assertTrue(files["audio"]["file"].closed)
 
         handler.rfile = io.BytesIO(body)
         _fields, _files, error = handler.read_multipart_form(max_bytes=10)

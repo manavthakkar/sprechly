@@ -1,4 +1,5 @@
 import re
+import statistics
 from html.parser import HTMLParser
 
 from sprechly.text_processing import clean_text
@@ -8,6 +9,7 @@ from sprechly.youtube_import import transcript_words, word_timings_from_transcri
 EASY_GERMAN_SOURCE_KIND = "easy_german_podcast"
 EASY_GERMAN_TRANSCRIPT_KIND = "member_html"
 DEFAULT_LAST_WORD_DURATION_SECONDS = 1.0
+MAX_TRANSCRIPT_UPLOAD_BYTES = 32 * 1024 * 1024
 TIMESTAMP_RE = re.compile(r"^(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)$")
 
 
@@ -159,7 +161,20 @@ def _turn_text(spans):
     return re.sub(r"\s+", " ", raw_text).strip()
 
 
-def parse_easy_german_transcript(value):
+def _inferred_final_span_duration(snippets):
+    seconds_per_word = []
+    for index, snippet in enumerate(snippets[:-1]):
+        next_start = snippets[index + 1]["start"]
+        interval = next_start - snippet["start"]
+        word_count = len(transcript_words(snippet.get("text")))
+        if interval > 0 and word_count > 0:
+            seconds_per_word.append(interval / word_count)
+    typical_word_duration = statistics.median(seconds_per_word[-50:]) if seconds_per_word else 0.5
+    final_word_count = max(1, len(transcript_words(snippets[-1].get("text"))))
+    return max(DEFAULT_LAST_WORD_DURATION_SECONDS, typical_word_duration * final_word_count)
+
+
+def parse_easy_german_transcript(value, audio_duration=None):
     parser = EasyGermanTranscriptParser()
     try:
         parser.feed(_decode_transcript_html(value))
@@ -195,11 +210,20 @@ def parse_easy_german_transcript(value):
     if not turns or not snippets:
         raise EasyGermanImportError("The Easy German transcript did not contain timestamped words.")
 
+    inferred_final_duration = _inferred_final_span_duration(snippets)
     for index, snippet in enumerate(snippets):
         next_start = snippets[index + 1]["start"] if index + 1 < len(snippets) else None
-        duration = DEFAULT_LAST_WORD_DURATION_SECONDS
-        if next_start is not None and next_start > snippet["start"]:
-            duration = next_start - snippet["start"]
+        duration = inferred_final_duration
+        if next_start is not None:
+            if next_start > snippet["start"]:
+                duration = next_start - snippet["start"]
+        elif audio_duration is not None:
+            try:
+                remaining_audio = float(audio_duration) - snippet["start"]
+            except (TypeError, ValueError):
+                remaining_audio = 0.0
+            if remaining_audio > 0:
+                duration = remaining_audio
         snippet["duration"] = round(duration, 3)
 
     text = "\n\n".join(turn["text"] for turn in turns)
@@ -267,3 +291,109 @@ def mp3_bytes_are_valid(value):
     if payload.startswith(b"ID3"):
         return True
     return len(payload) >= 2 and payload[0] == 0xFF and (payload[1] & 0xE0) == 0xE0
+
+
+def mp3_file_is_valid(file_obj):
+    if file_obj is None:
+        return False
+    position = file_obj.tell()
+    try:
+        file_obj.seek(0)
+        return mp3_bytes_are_valid(file_obj.read(3))
+    finally:
+        file_obj.seek(position)
+
+
+def _synchsafe_integer(value):
+    if len(value) != 4 or any(byte & 0x80 for byte in value):
+        return 0
+    return (value[0] << 21) | (value[1] << 14) | (value[2] << 7) | value[3]
+
+
+def mp3_duration_seconds(file_obj):
+    if file_obj is None:
+        return None
+    position = file_obj.tell()
+    try:
+        file_obj.seek(0, 2)
+        file_size = file_obj.tell()
+        if file_size < 4:
+            return None
+        file_obj.seek(0)
+        header = file_obj.read(10)
+        audio_start = 0
+        if len(header) == 10 and header.startswith(b"ID3"):
+            audio_start = 10 + _synchsafe_integer(header[6:10])
+            if header[5] & 0x10:
+                audio_start += 10
+
+        file_obj.seek(audio_start)
+        probe = file_obj.read(min(1024 * 1024, max(0, file_size - audio_start)))
+        frame_offset = None
+        frame_header = None
+        for offset in range(max(0, len(probe) - 3)):
+            candidate = int.from_bytes(probe[offset:offset + 4], "big")
+            if candidate & 0xFFE00000 != 0xFFE00000:
+                continue
+            version_bits = (candidate >> 19) & 0x3
+            layer_bits = (candidate >> 17) & 0x3
+            bitrate_index = (candidate >> 12) & 0xF
+            sample_rate_index = (candidate >> 10) & 0x3
+            if version_bits == 1 or layer_bits != 1 or bitrate_index in {0, 15} or sample_rate_index == 3:
+                continue
+            frame_offset = audio_start + offset
+            frame_header = candidate
+            break
+        if frame_offset is None or frame_header is None:
+            return None
+
+        version_bits = (frame_header >> 19) & 0x3
+        bitrate_index = (frame_header >> 12) & 0xF
+        sample_rate_index = (frame_header >> 10) & 0x3
+        channel_mode = (frame_header >> 6) & 0x3
+        has_crc = (frame_header >> 16) & 0x1 == 0
+        if version_bits == 3:
+            sample_rates = (44100, 48000, 32000)
+            bitrates = (0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)
+            samples_per_frame = 1152
+            side_info_size = 17 if channel_mode == 3 else 32
+        elif version_bits == 2:
+            sample_rates = (22050, 24000, 16000)
+            bitrates = (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)
+            samples_per_frame = 576
+            side_info_size = 9 if channel_mode == 3 else 17
+        else:
+            sample_rates = (11025, 12000, 8000)
+            bitrates = (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)
+            samples_per_frame = 576
+            side_info_size = 9 if channel_mode == 3 else 17
+        sample_rate = sample_rates[sample_rate_index]
+        bitrate = bitrates[bitrate_index] * 1000
+
+        xing_offset = frame_offset + 4 + (2 if has_crc else 0) + side_info_size
+        file_obj.seek(xing_offset)
+        xing = file_obj.read(12)
+        if xing[:4] in {b"Xing", b"Info"} and len(xing) >= 12:
+            flags = int.from_bytes(xing[4:8], "big")
+            if flags & 0x1:
+                frame_count = int.from_bytes(xing[8:12], "big")
+                if frame_count > 0:
+                    return round((frame_count * samples_per_frame) / sample_rate, 3)
+
+        file_obj.seek(frame_offset + 4)
+        first_frame_data = file_obj.read(128)
+        vbri_offset = first_frame_data.find(b"VBRI")
+        if vbri_offset >= 0 and len(first_frame_data) >= vbri_offset + 18:
+            frame_count = int.from_bytes(first_frame_data[vbri_offset + 14:vbri_offset + 18], "big")
+            if frame_count > 0:
+                return round((frame_count * samples_per_frame) / sample_rate, 3)
+
+        audio_end = file_size
+        if file_size >= 128:
+            file_obj.seek(file_size - 128)
+            if file_obj.read(3) == b"TAG":
+                audio_end -= 128
+        audio_bytes = max(0, audio_end - frame_offset)
+        return round((audio_bytes * 8) / bitrate, 3) if bitrate > 0 else None
+    finally:
+        file_obj.seek(position)

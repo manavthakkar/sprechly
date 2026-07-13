@@ -3485,8 +3485,7 @@ function speechSourceLinesFromPracticeItem(item) {
 }
 
 function speechConversationTurnsForSavedItem(item, script) {
-  const easyGermanSource = String(item?.source_kind || "").trim().toLowerCase() === "easy_german_podcast";
-  if ((!item?.conversation_enabled && !easyGermanSource) || !Array.isArray(item?.lines)) {
+  if (!item?.conversation_enabled || !Array.isArray(item?.lines)) {
     return [];
   }
 
@@ -3571,31 +3570,7 @@ function speechConversationTurnsForSavedItem(item, script) {
   if (speakerSlots.size >= 2 && startWordIndex === scriptWordCount) {
     return turns;
   }
-
-  if (!easyGermanSource) {
-    return [];
-  }
-
-  const legacyTurns = [];
-  let searchFrom = 0;
-  for (const paragraph of script.split(/\n{2,}/u)) {
-    const text = paragraph.trim();
-    if (!text) {
-      continue;
-    }
-    const startCharIndex = script.indexOf(text, searchFrom);
-    if (startCharIndex < 0) {
-      return [];
-    }
-    const endCharIndex = startCharIndex + text.length;
-    legacyTurns.push({
-      speaker_slot: legacyTurns.length % 2,
-      start_char_index: startCharIndex,
-      end_char_index: endCharIndex,
-    });
-    searchFrom = endCharIndex;
-  }
-  return legacyTurns.length >= 2 ? legacyTurns : [];
+  return [];
 }
 
 function speechPracticeItemFromSavedItem(item) {
