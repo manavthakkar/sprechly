@@ -3085,7 +3085,9 @@ def transcript_text_after_word_replacement(text, word_start, word_end, replaceme
         suffix = re.sub(r"^\s*[,.;:!?…]+\s*", "", suffix, count=1)
 
     updated = clean_multiline_text(f"{prefix}{normalized_replacement}{suffix}")
-    return re.sub(r"\s+([,.;:!?…])", r"\1", updated)
+    updated = re.sub(r"[^\S\n]+", " ", updated)
+    updated = re.sub(r" *\n *", "\n", updated)
+    return re.sub(r"[^\S\n]+([,.;:!?…])", r"\1", updated)
 
 
 def transcript_word_key(value):

@@ -268,6 +268,54 @@ class HttpHandlerModuleTests(unittest.TestCase):
         _fields, _files, error = handler.read_multipart_form(max_bytes=10)
         self.assertEqual(error, {"error": "The Easy German import is too large."})
 
+    def test_read_multipart_form_rejects_truncated_body(self):
+        handler, _calls = fake_handler()
+        handler.rfile = io.BytesIO(b"truncated")
+        handler.headers = {
+            "Content-Length": "20",
+            "Content-Type": "multipart/form-data; boundary=test",
+        }
+
+        fields, files, error = handler.read_multipart_form()
+
+        self.assertIsNone(fields)
+        self.assertIsNone(files)
+        self.assertEqual(error, {"error": "Invalid multipart form upload."})
+
+    def test_read_multipart_form_streams_large_files_in_bounded_chunks(self):
+        boundary = "streaming-boundary"
+        payload = b"ID3" + (b"x" * (2 * 1024 * 1024))
+        body = (
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="audio"; filename="large.mp3"\r\n'
+            "Content-Type: audio/mpeg\r\n\r\n"
+        ).encode() + payload + f"\r\n--{boundary}--\r\n".encode()
+
+        class BoundedReadStream(io.BytesIO):
+            def read(self, size=-1):
+                self.assert_bounded(size)
+                return super().read(size)
+
+            @staticmethod
+            def assert_bounded(size):
+                if size < 0 or size > 64 * 1024:
+                    raise AssertionError(f"multipart parser requested an oversized read: {size}")
+
+        handler, _calls = fake_handler()
+        handler.rfile = BoundedReadStream(body)
+        handler.headers = {
+            "Content-Length": str(len(body)),
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+        }
+
+        fields, files, error = handler.read_multipart_form(max_bytes=len(body))
+
+        self.assertIsNone(error)
+        self.assertEqual(fields, {})
+        self.assertEqual(files["audio"]["size"], len(payload))
+        self.assertEqual(files["audio"]["file"].read(), payload)
+        handler.close_multipart_files(files)
+
 
 if __name__ == "__main__":
     unittest.main()
