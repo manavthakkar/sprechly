@@ -8,6 +8,16 @@ from sprechly import library
 
 
 class LibraryModuleTests(unittest.TestCase):
+    def test_transcript_word_deletion_collapses_horizontal_space_only(self):
+        self.assertEqual(
+            server.transcript_text_after_word_replacement("Hallo lieber Freund.", 6, 12, ""),
+            "Hallo Freund.",
+        )
+        self.assertEqual(
+            server.transcript_text_after_word_replacement("Hallo lieber\n\nFreund.", 6, 12, ""),
+            "Hallo\n\nFreund.",
+        )
+
     def test_builds_library_paths_from_injected_root(self):
         root = Path("/tmp/sprechly-library-test")
 
@@ -883,7 +893,7 @@ class LibraryModuleTests(unittest.TestCase):
                         expected_word="Falsch",
                     )
 
-                with self.assertRaisesRegex(RuntimeError, "Only YouTube transcripts"):
+                with self.assertRaisesRegex(RuntimeError, "Only timed imported transcripts"):
                     server.update_saved_item_transcript_word(
                         manual_item["slug"],
                         line_id=1,

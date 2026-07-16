@@ -1,5 +1,7 @@
 import unittest
+import io
 from http import HTTPStatus
+from unittest import mock
 
 from sprechly.routes import library_routes
 
@@ -55,6 +57,11 @@ class FakeLibraryApp:
         self.calls.append(("start_youtube_import_job", kwargs))
         self._maybe_raise("start_youtube_import_job")
         return {"operation_id": "yt-1", "active": True, "phase": "queued"}
+
+    def create_easy_german_library_item(self, **kwargs):
+        self.calls.append(("create_easy_german_library_item", kwargs))
+        self._maybe_raise("create_easy_german_library_item")
+        return {"easy_german_item": kwargs}
 
     def load_saved_item(self, slug):
         self.calls.append(("load_saved_item", {"slug": slug}))
@@ -113,19 +120,32 @@ class FakeLibraryApp:
 
 
 class FakeLibraryHandler:
-    def __init__(self, app=None, body=None, parse_error=None):
+    def __init__(self, app=None, body=None, parse_error=None, multipart=None):
         self.app = app or FakeLibraryApp()
         self.body = body if body is not None else {}
         self.parse_error = parse_error
         self.responses = []
+        self.multipart = multipart or ({}, {})
 
     def read_json_body(self):
         if self.parse_error:
             return None, self.parse_error
         return self.body, None
 
+    def read_multipart_form(self, max_bytes=None):
+        if self.parse_error:
+            return None, None, self.parse_error
+        fields, files = self.multipart
+        return fields, files, None
+
     def respond_json(self, status, payload):
         self.responses.append((status, payload))
+
+    def close_multipart_files(self, files):
+        for item in (files or {}).values():
+            file_obj = item.get("file") if isinstance(item, dict) else None
+            if file_obj is not None:
+                file_obj.close()
 
 
 class LibraryRoutesTests(unittest.TestCase):
@@ -385,6 +405,45 @@ class LibraryRoutesTests(unittest.TestCase):
         library_routes.handle_youtube_import_status_request(handler, {"operation_id": ["yt-1"]})
         self.assertEqual(app.calls[-1], ("youtube_import_status", {"operation_id": "yt-1"}))
         self.assertEqual(handler.responses, [(HTTPStatus.OK, {"operation_id": "yt-1", "active": False, "phase": "complete"})])
+
+    def test_easy_german_import_route_forwards_files_title_and_tags(self):
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(
+            app,
+            multipart=(
+                {"title": "Episode", "tags": '["Podcast"]'},
+                {
+                    "audio": {"filename": "episode.mp3", "file": io.BytesIO(b"ID3audio")},
+                    "transcript": {"filename": "episode.html", "file": io.BytesIO(b"<html></html>")},
+                },
+            ),
+        )
+
+        library_routes.handle_easy_german_import_request(handler)
+
+        self.assertEqual(
+            app.calls,
+            [
+                (
+                    "create_easy_german_library_item",
+                    {
+                        "title": "Episode",
+                        "audio_filename": "episode.mp3",
+                        "audio_bytes": None,
+                        "transcript_filename": "episode.html",
+                        "transcript_bytes": None,
+                        "tags": ["Podcast"],
+                        "audio_file": mock.ANY,
+                        "transcript_file": mock.ANY,
+                    },
+                )
+            ],
+        )
+        self.assertEqual(handler.responses[0][0], HTTPStatus.OK)
+
+        invalid = FakeLibraryHandler(app, multipart=({"tags": "not-json"}, {}))
+        library_routes.handle_easy_german_import_request(invalid)
+        self.assertEqual(invalid.responses, [(HTTPStatus.BAD_REQUEST, {"error": "Invalid Easy German tags."})])
 
     def test_create_routes_report_parse_value_and_runtime_errors(self):
         handler = FakeLibraryHandler(parse_error={"error": "Invalid JSON body."})

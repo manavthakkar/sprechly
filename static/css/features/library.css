@@ -213,6 +213,11 @@
   grid-template-rows: auto auto minmax(160px, 1fr) auto auto;
 }
 
+#savedLibraryEasyGermanView .saved-speech-layout {
+  grid-template-rows: auto auto auto auto;
+  align-content: start;
+}
+
 .saved-create-grid > label,
 .saved-create-text-field {
   display: grid;
@@ -227,7 +232,8 @@
 
 #savedLibraryCreateView .input-actions,
 #savedLibrarySpeechView .input-actions,
-#savedLibraryYoutubeView .input-actions {
+#savedLibraryYoutubeView .input-actions,
+#savedLibraryEasyGermanView .input-actions {
   align-self: center;
 }
 
@@ -857,6 +863,10 @@
 
 .saved-library-media-badge.youtube-audio {
   color: #c4302b;
+}
+
+.saved-library-media-badge.easy-german-audio {
+  color: var(--accent);
 }
 
 .saved-library-chips {

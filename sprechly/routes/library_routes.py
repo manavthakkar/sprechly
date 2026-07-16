@@ -1,4 +1,8 @@
+import json
 from http import HTTPStatus
+
+
+EASY_GERMAN_MAX_UPLOAD_BYTES = 512 * 1024 * 1024
 
 
 def _merge_tags_from_payload(app, payload):
@@ -154,6 +158,49 @@ def handle_youtube_import_request(handler):
         return
 
     handler.respond_json(HTTPStatus.ACCEPTED, status)
+
+
+def handle_easy_german_import_request(handler):
+    app = handler.app
+    fields, files, parse_error = handler.read_multipart_form(max_bytes=EASY_GERMAN_MAX_UPLOAD_BYTES)
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+
+    try:
+        audio = files.get("audio") if isinstance(files, dict) else None
+        transcript = files.get("transcript") if isinstance(files, dict) else None
+        raw_tags = fields.get("tags", "") if isinstance(fields, dict) else ""
+        try:
+            tags = json.loads(raw_tags) if raw_tags else None
+        except json.JSONDecodeError:
+            handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Easy German tags."})
+            return
+        if tags is not None and not isinstance(tags, list):
+            handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Easy German tags."})
+            return
+
+        try:
+            item = app.create_easy_german_library_item(
+                title=str(fields.get("title") or ""),
+                audio_filename=str((audio or {}).get("filename") or ""),
+                audio_bytes=None,
+                transcript_filename=str((transcript or {}).get("filename") or ""),
+                transcript_bytes=None,
+                tags=tags,
+                audio_file=(audio or {}).get("file"),
+                transcript_file=(transcript or {}).get("file"),
+            )
+        except ValueError as exc:
+            handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        except RuntimeError as exc:
+            handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+            return
+    finally:
+        handler.close_multipart_files(files)
+
+    handler.respond_json(HTTPStatus.OK, item)
 
 
 def handle_library_load_request(handler):

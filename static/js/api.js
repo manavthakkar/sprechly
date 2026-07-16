@@ -46,6 +46,23 @@ export async function fetchBlob(path, payload = null, method = "GET") {
   return response.blob();
 }
 
+export async function fetchFormJson(path, formData) {
+  const response = await fetch(path, { method: "POST", body: formData });
+  const rawText = await response.text();
+  let body = {};
+  if (rawText) {
+    try {
+      body = JSON.parse(rawText);
+    } catch (_error) {
+      body = {};
+    }
+  }
+  if (!response.ok) {
+    throw new Error(body.error || response.statusText || "Request failed.");
+  }
+  return body;
+}
+
 function withQuery(path, params = {}) {
   const searchParams = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -113,6 +130,10 @@ export function startLibraryYoutubeImport(payload) {
 
 export function getLibraryYoutubeImportStatus(operationId) {
   return fetchJson(withQuery("/api/library/youtube-import/status", { operation_id: operationId }));
+}
+
+export function createLibraryEasyGermanImport(formData) {
+  return fetchFormJson("/api/library/easy-german-import", formData);
 }
 
 export function loadLibraryItem(slug) {

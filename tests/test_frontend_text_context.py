@@ -170,6 +170,34 @@ class FrontendTextContextTests(unittest.TestCase):
             },
         )
 
+    def test_youtube_context_accepts_prepared_word_segments_for_long_transcripts(self):
+        result = self.run_node_script(
+            """
+                const {
+                  tokenizePracticeGerman,
+                  youtubeTranscriptContextRangeForSegment,
+                } = await import("./static/js/practice/text-context.js");
+
+                const text = Array.from({ length: 1000 }, (_value, index) => (
+                  index % 20 === 19 ? "Wort." : "Wort"
+                )).join(" ");
+                const tokenized = tokenizePracticeGerman(text);
+                const words = tokenized.segments.filter((item) => item.kind === "word");
+                const segment = words[919];
+                const range = youtubeTranscriptContextRangeForSegment(text, segment, 30, words);
+                console.log(JSON.stringify({
+                  context: range.context,
+                  startWordIndex: range.start_word_index,
+                  endWordIndex: range.end_word_index,
+                }));
+            """
+        )
+
+        self.assertEqual(len(result["context"].split()), 20)
+        self.assertTrue(result["context"].endswith("Wort."))
+        self.assertEqual(result["startWordIndex"], 900)
+        self.assertEqual(result["endWordIndex"], 920)
+
     def test_sentence_context_still_splits_after_sentence_final_abbreviation(self):
         result = self.run_node_script(
             """

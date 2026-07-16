@@ -500,6 +500,37 @@ def normalize_line_word_timings(items):
     return timings
 
 
+def normalize_line_speech_conversation_turns(items):
+    if not isinstance(items, list):
+        return []
+
+    turns = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        start_char_index = coerce_non_negative_int_default(item.get("start_char_index"), 0)
+        end_char_index = coerce_non_negative_int_default(item.get("end_char_index"), 0)
+        start_word_index = coerce_non_negative_int_default(item.get("start_word_index"), 0)
+        end_word_index = coerce_non_negative_int_default(item.get("end_word_index"), 0)
+        if end_char_index <= start_char_index or end_word_index <= start_word_index:
+            continue
+        turn = {
+            "start_char_index": start_char_index,
+            "end_char_index": end_char_index,
+            "start_word_index": start_word_index,
+            "end_word_index": end_word_index,
+        }
+        speaker_slot = normalize_speaker_slot(item.get("speaker_slot"))
+        if speaker_slot is not None:
+            turn["speaker_slot"] = speaker_slot
+        speaker_name = clean_text(item.get("speaker_name") or item.get("speaker"))
+        if speaker_name:
+            turn["speaker_name"] = speaker_name
+        turns.append(turn)
+    turns.sort(key=lambda item: (item["start_char_index"], item["end_char_index"]))
+    return turns
+
+
 def normalize_saved_item_lines(
     lines,
     default_voice=None,
@@ -548,6 +579,11 @@ def normalize_saved_item_lines(
         word_timings = normalize_line_word_timings(line.get("word_timings"))
         if word_timings:
             normalized_line["word_timings"] = word_timings
+        speech_conversation_turns = normalize_line_speech_conversation_turns(
+            line.get("speech_conversation_turns")
+        )
+        if speech_conversation_turns:
+            normalized_line["speech_conversation_turns"] = speech_conversation_turns
         note_markdown = clean_multiline_text(line.get("note_markdown"))
         if note_markdown:
             normalized_line["note_markdown"] = note_markdown

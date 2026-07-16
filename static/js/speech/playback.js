@@ -15,15 +15,49 @@ export const SPEECH_SOURCE_TIMING_MIN_STEP_MIN_SECONDS = 0.08;
 export const SPEECH_SOURCE_TIMING_MIN_STEP_MAX_SECONDS = 0.26;
 
 const SPEECH_SOURCE_AUDIO_END_EPSILON_SECONDS = 0.03;
+const SPEECH_SOURCE_AUDIO_RESUME_SEEK_TOLERANCE_SECONDS = 0.35;
+const SPEECH_HIGHLIGHT_SYNC_JUMP_LIMIT = 80;
 const SPEECH_COMMA_PAUSE_RE = /[,،，、]/u;
 const SPEECH_CLAUSE_PAUSE_RE = /[;:\-–—―]/u;
 const SPEECH_SENTENCE_PAUSE_RE = /[.!?。！？…]/u;
+
+export function speechWordMetadata(line, tokenizePracticeGerman) {
+  if (typeof tokenizePracticeGerman !== "function") {
+    return {
+      wordCount: String(line?.german || "").split(/\s+/).filter(Boolean).length,
+      pauseMultipliers: [],
+    };
+  }
+
+  const segments = tokenizePracticeGerman(line?.german || "").segments || [];
+  const pauseMultipliers = [];
+  let wordCount = 0;
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index];
+    if (segment.kind !== "word" || !Number.isInteger(segment.wordIndex)) {
+      continue;
+    }
+
+    wordCount += 1;
+    let multiplier = 1;
+    for (let nextIndex = index + 1; nextIndex < segments.length; nextIndex += 1) {
+      const nextSegment = segments[nextIndex];
+      if (nextSegment.kind === "word") {
+        break;
+      }
+      if (nextSegment.kind === "punctuation") {
+        multiplier = Math.max(multiplier, speechPauseMultiplierForPunctuation(nextSegment.text));
+      }
+    }
+    pauseMultipliers[segment.wordIndex] = multiplier;
+  }
+  return { wordCount, pauseMultipliers };
+}
 
 export function speechWordCount(line, tokenizePracticeGerman) {
   if (typeof tokenizePracticeGerman !== "function") {
     return String(line?.german || "").split(/\s+/).filter(Boolean).length;
   }
-
   return tokenizePracticeGerman(line?.german || "").segments
     .filter((segment) => segment.kind === "word")
     .length;
@@ -67,37 +101,7 @@ export function speechPauseMultiplierForPunctuation(punctuation) {
 }
 
 export function speechPauseMultipliersForLine(line, tokenizePracticeGerman) {
-  if (typeof tokenizePracticeGerman !== "function") {
-    return [];
-  }
-
-  const segments = tokenizePracticeGerman(line?.german || "").segments || [];
-  const multipliers = [];
-
-  for (let index = 0; index < segments.length; index += 1) {
-    const segment = segments[index];
-    if (segment.kind !== "word" || !Number.isInteger(segment.wordIndex)) {
-      continue;
-    }
-
-    let multiplier = 1;
-    for (let nextIndex = index + 1; nextIndex < segments.length; nextIndex += 1) {
-      const nextSegment = segments[nextIndex];
-      if (nextSegment.kind === "word") {
-        break;
-      }
-      if (nextSegment.kind !== "punctuation") {
-        continue;
-      }
-      multiplier = Math.max(
-        multiplier,
-        speechPauseMultiplierForPunctuation(nextSegment.text),
-      );
-    }
-    multipliers[segment.wordIndex] = multiplier;
-  }
-
-  return multipliers;
+  return speechWordMetadata(line, tokenizePracticeGerman).pauseMultipliers;
 }
 
 export function speechHighlightDelayMs(speed, pauseMultiplier = 1) {
@@ -368,6 +372,17 @@ export function createSpeechPlaybackController({
   const HTMLButtonElementClass = windowRef.HTMLButtonElement || globalThis.HTMLButtonElement;
   const SVGElementClass = windowRef.SVGElement || globalThis.SVGElement;
   let speechSourceAudioRangesCache = null;
+  let speechWordElementsCacheContainer = null;
+  let speechWordElementsCache = [];
+  let renderedSpeechWordElements = null;
+  let renderedSpeechWordIndex = null;
+  let renderedSpeechWordCompleted = false;
+  let renderedSpeechWordActive = false;
+  let speechWordMetadataCacheLine = null;
+  let speechWordMetadataCacheText = "";
+  let speechWordMetadataCache = { wordCount: 0, pauseMultipliers: [] };
+  let speechScrollGeometryCache = null;
+  let speechHighlightReconcileRevision = 0;
 
   function isHTMLElement(value) {
     return typeof HTMLElementClass === "function" && value instanceof HTMLElementClass;
@@ -387,8 +402,20 @@ export function createSpeechPlaybackController({
       : Date.now();
   }
 
+  function speechWordMetadataForCurrent(line = currentLine()) {
+    const text = String(line?.german || "");
+    if (speechWordMetadataCacheLine === line && speechWordMetadataCacheText === text) {
+      return speechWordMetadataCache;
+    }
+
+    speechWordMetadataCacheLine = line;
+    speechWordMetadataCacheText = text;
+    speechWordMetadataCache = speechWordMetadata(line, tokenizePracticeGerman);
+    return speechWordMetadataCache;
+  }
+
   function speechWordCountForCurrent(line = currentLine()) {
-    return speechWordCount(line, tokenizePracticeGerman);
+    return speechWordMetadataForCurrent(line).wordCount;
   }
 
   function speechWordProgressValueForCurrent(totalWords = speechWordCountForCurrent()) {
@@ -409,7 +436,7 @@ export function createSpeechPlaybackController({
       return 1;
     }
 
-    const multipliers = speechPauseMultipliersForLine(currentLine(), tokenizePracticeGerman);
+    const multipliers = speechWordMetadataForCurrent().pauseMultipliers;
     return multipliers[wordIndex] || 1;
   }
 
@@ -643,15 +670,33 @@ export function createSpeechPlaybackController({
       range.startWordIndex,
       Math.min(range.endWordIndex - 1, wordIndex),
     );
-    const exactTiming = range.wordTimings.find((item) => item.wordIndex === boundedWordIndex);
+    let lower = 0;
+    let upper = range.wordTimings.length - 1;
+    let exactTiming = null;
+    while (lower <= upper) {
+      const middle = Math.floor((lower + upper) / 2);
+      const timing = range.wordTimings[middle];
+      if (timing.wordIndex === boundedWordIndex) {
+        exactTiming = timing;
+        lower = middle;
+        break;
+      }
+      if (timing.wordIndex < boundedWordIndex) {
+        lower = middle + 1;
+      } else {
+        upper = middle - 1;
+      }
+    }
     if (exactTiming) {
       return Math.max(0, Number(exactTiming.start) || 0);
     }
 
-    const previousTiming = [...range.wordTimings]
-      .reverse()
-      .find((item) => item.wordIndex < boundedWordIndex);
-    const nextTiming = range.wordTimings.find((item) => item.wordIndex > boundedWordIndex);
+    const previousTiming = range.wordTimings[Math.max(0, lower - 1)]?.wordIndex < boundedWordIndex
+      ? range.wordTimings[Math.max(0, lower - 1)]
+      : null;
+    const nextTiming = range.wordTimings[lower]?.wordIndex > boundedWordIndex
+      ? range.wordTimings[lower]
+      : null;
     if (previousTiming && nextTiming && nextTiming.wordIndex > previousTiming.wordIndex) {
       const wordProgress = (boundedWordIndex - previousTiming.wordIndex)
         / (nextTiming.wordIndex - previousTiming.wordIndex);
@@ -674,7 +719,21 @@ export function createSpeechPlaybackController({
     if (!isHTMLElement(sentenceCard)) {
       return [];
     }
-    return Array.from(sentenceCard.querySelectorAll(".sentence-word"));
+    const copy = typeof sentenceCard.querySelector === "function"
+      ? sentenceCard.querySelector(".sentence-card-copy")
+      : null;
+    const cacheContainer = isHTMLElement(copy) ? copy : sentenceCard;
+    if (speechWordElementsCacheContainer === cacheContainer) {
+      return speechWordElementsCache;
+    }
+
+    speechWordElementsCacheContainer = cacheContainer;
+    speechWordElementsCache = Array.from(cacheContainer.querySelectorAll(".sentence-word"));
+    renderedSpeechWordElements = null;
+    renderedSpeechWordIndex = null;
+    renderedSpeechWordCompleted = false;
+    renderedSpeechWordActive = false;
+    return speechWordElementsCache;
   }
 
   function speechAutoscrollEnabled() {
@@ -723,6 +782,10 @@ export function createSpeechPlaybackController({
       state.speechScrollFrame = null;
     }
     state.speechScrollTransition = null;
+  }
+
+  function invalidateSpeechScrollGeometry() {
+    speechScrollGeometryCache = null;
   }
 
   function speechFocusWordElement() {
@@ -797,6 +860,7 @@ export function createSpeechPlaybackController({
   }
 
   function syncSpeechScrollPadding() {
+    invalidateSpeechScrollGeometry();
     const container = speechScrollContainer();
     if (isHTMLElement(sentenceCard)) {
       sentenceCard.classList.toggle("speech-autoscroll", speechAutoscrollEnabled());
@@ -824,22 +888,59 @@ export function createSpeechPlaybackController({
 
     copy.style.paddingTop = "0px";
     copy.style.paddingBottom = `${bottomSpacer}px`;
+    invalidateSpeechScrollGeometry();
   }
 
   function speechTargetScrollTop(container, word) {
-    const metrics = speechScrollMetrics(container);
     const copy = speechTextContainer();
     if (!isHTMLElement(copy) || !isHTMLElement(word)) {
       return container.scrollTop;
+    }
+
+    if (
+      !speechScrollGeometryCache
+      || speechScrollGeometryCache.container !== container
+      || speechScrollGeometryCache.copy !== copy
+    ) {
+      const metrics = speechScrollMetrics(container);
+      speechScrollGeometryCache = {
+        container,
+        copy,
+        targetOffset: metrics.targetOffset,
+        maxScrollTop: Math.max(0, container.scrollHeight - container.clientHeight),
+        wordTargets: new WeakMap(),
+      };
+    }
+
+    const cachedTarget = speechScrollGeometryCache.wordTargets.get(word);
+    if (Number.isFinite(cachedTarget)) {
+      return cachedTarget;
     }
 
     const wordTop = copy.offsetTop + word.offsetTop;
     const wordHeight = word.offsetHeight;
     const rawTargetScrollTop = wordTop
       + (wordHeight / 2)
-      - metrics.targetOffset;
-    const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
-    return Math.max(0, Math.min(rawTargetScrollTop, maxScrollTop));
+      - speechScrollGeometryCache.targetOffset;
+    const target = Math.max(0, Math.min(rawTargetScrollTop, speechScrollGeometryCache.maxScrollTop));
+    speechScrollGeometryCache.wordTargets.set(word, target);
+    return target;
+  }
+
+  function speechSourceAudioActiveTimingIndex(wordTimings, currentTime) {
+    let lower = 0;
+    let upper = wordTimings.length - 1;
+    let activeIndex = 0;
+    while (lower <= upper) {
+      const middle = Math.floor((lower + upper) / 2);
+      if (wordTimings[middle].start <= currentTime) {
+        activeIndex = middle;
+        lower = middle + 1;
+      } else {
+        upper = middle - 1;
+      }
+    }
+    return activeIndex;
   }
 
   function speechSourceAudioScrollProgress(totalWords) {
@@ -856,19 +957,8 @@ export function createSpeechPlaybackController({
 
     if (Array.isArray(range.wordTimings) && range.wordTimings.length) {
       const currentTime = Math.max(0, Number(state.audio.currentTime) || 0);
-      let activeTiming = range.wordTimings[0];
-      let activeIndex = 0;
-      for (let index = 0; index < range.wordTimings.length; index += 1) {
-        const timing = range.wordTimings[index];
-        if (currentTime < timing.start) {
-          break;
-        }
-        activeTiming = timing;
-        activeIndex = index;
-        if (currentTime >= timing.start && currentTime < timing.end) {
-          break;
-        }
-      }
+      const activeIndex = speechSourceAudioActiveTimingIndex(range.wordTimings, currentTime);
+      const activeTiming = range.wordTimings[activeIndex];
       const nextTiming = range.wordTimings[Math.min(activeIndex + 1, range.wordTimings.length - 1)] || activeTiming;
       const trailingGap = nextTiming === activeTiming && activeTiming.wordIndex < range.endWordIndex - 1;
       const nextTimingStart = trailingGap
@@ -1055,7 +1145,10 @@ export function createSpeechPlaybackController({
         ? Math.max(0, Math.min((timestamp - state.speechTickStartedAt) / intervalMs, 1))
         : 0);
 
-      container.scrollTop = currentTarget + ((nextTarget - currentTarget) * progress);
+      const targetTop = currentTarget + ((nextTarget - currentTarget) * progress);
+      if (Math.abs(container.scrollTop - targetTop) >= 0.1) {
+        container.scrollTop = targetTop;
+      }
       state.speechScrollFrame = windowRef.requestAnimationFrame(step);
     };
 
@@ -1113,25 +1206,155 @@ export function createSpeechPlaybackController({
   }
 
   function clearWordHighlightClasses() {
-    speechWordElements().forEach((word) => {
+    speechHighlightReconcileRevision += 1;
+    const words = speechWordElements();
+    words.forEach((word) => {
       word.classList.remove("active", "spoken");
     });
+    renderedSpeechWordElements = words;
+    renderedSpeechWordIndex = -1;
+    renderedSpeechWordCompleted = false;
+    renderedSpeechWordActive = false;
   }
 
-  function applySpeechWordHighlight() {
+  function scheduleSpeechHighlightReconcile(words, activeWordIndex, completed, activeEnabled) {
+    const revision = speechHighlightReconcileRevision + 1;
+    speechHighlightReconcileRevision = revision;
+    let index = 0;
+
+    const step = (deadline = null) => {
+      if (
+        revision !== speechHighlightReconcileRevision
+        || renderedSpeechWordElements !== words
+        || renderedSpeechWordIndex !== activeWordIndex
+        || renderedSpeechWordCompleted !== completed
+        || renderedSpeechWordActive !== activeEnabled
+      ) {
+        return;
+      }
+
+      let processed = 0;
+      while (index < words.length) {
+        const word = words[index];
+        word.classList.toggle("active", activeEnabled && index === activeWordIndex);
+        word.classList.toggle("spoken", completed || index < activeWordIndex);
+        index += 1;
+        processed += 1;
+        if (processed >= 320) {
+          break;
+        }
+        if (processed >= 40 && deadline && deadline.timeRemaining() <= 1) {
+          break;
+        }
+      }
+
+      if (index >= words.length) {
+        return;
+      }
+      if (typeof windowRef.requestIdleCallback === "function") {
+        windowRef.requestIdleCallback(step, { timeout: 500 });
+      } else if (typeof windowRef.setTimeout === "function") {
+        windowRef.setTimeout(step, 0);
+      }
+    };
+
+    if (typeof windowRef.requestIdleCallback === "function") {
+      windowRef.requestIdleCallback(step, { timeout: 500 });
+    } else if (typeof windowRef.setTimeout === "function") {
+      windowRef.setTimeout(step, 0);
+    }
+  }
+
+  function applySpeechWordHighlight({ active = true } = {}) {
     const words = speechWordElements();
     const totalWords = words.length;
     const completed = totalWords > 0 && state.speech.wordIndex >= totalWords;
+    const numericWordIndex = Number(state.speech.wordIndex);
+    const activeWordIndex = completed
+      ? totalWords
+      : (Number.isInteger(numericWordIndex)
+        ? Math.max(-1, Math.min(totalWords - 1, numericWordIndex))
+        : -1);
+    const activeEnabled = Boolean(active) && !completed && activeWordIndex >= 0;
 
-    words.forEach((word, index) => {
-      const active = !completed
-        && state.speech.wordIndex >= 0
-        && state.speech.wordIndex < totalWords
-        && index === state.speech.wordIndex;
-      const spoken = completed || index < state.speech.wordIndex;
-      word.classList.toggle("active", active);
-      word.classList.toggle("spoken", spoken);
-    });
+    if (
+      renderedSpeechWordElements === words
+      && renderedSpeechWordIndex === activeWordIndex
+      && renderedSpeechWordCompleted === completed
+      && renderedSpeechWordActive === activeEnabled
+    ) {
+      return;
+    }
+
+    if (renderedSpeechWordElements !== words || renderedSpeechWordIndex === null) {
+      words.forEach((word, index) => {
+        word.classList.toggle("active", activeEnabled && index === activeWordIndex);
+        word.classList.toggle("spoken", completed || index < activeWordIndex);
+      });
+      renderedSpeechWordElements = words;
+      renderedSpeechWordIndex = activeWordIndex;
+      renderedSpeechWordCompleted = completed;
+      renderedSpeechWordActive = activeEnabled;
+      return;
+    }
+
+    const previousWordIndex = renderedSpeechWordIndex;
+    if (previousWordIndex >= 0 && previousWordIndex < totalWords) {
+      words[previousWordIndex].classList.remove("active");
+    }
+
+    if (Math.abs(activeWordIndex - previousWordIndex) > SPEECH_HIGHLIGHT_SYNC_JUMP_LIMIT) {
+      if (activeWordIndex > previousWordIndex) {
+        if (previousWordIndex >= 0 && previousWordIndex < totalWords) {
+          words[previousWordIndex].classList.add("spoken");
+        }
+        const startIndex = Math.max(0, activeWordIndex - SPEECH_HIGHLIGHT_SYNC_JUMP_LIMIT);
+        for (let index = startIndex; index < Math.min(totalWords, activeWordIndex); index += 1) {
+          words[index].classList.remove("active");
+          words[index].classList.add("spoken");
+        }
+      } else {
+        const endIndex = Math.min(totalWords - 1, activeWordIndex + SPEECH_HIGHLIGHT_SYNC_JUMP_LIMIT);
+        for (let index = Math.max(0, activeWordIndex); index <= endIndex; index += 1) {
+          words[index].classList.remove("active", "spoken");
+        }
+      }
+      if (activeEnabled && activeWordIndex < totalWords) {
+        words[activeWordIndex].classList.remove("spoken");
+        words[activeWordIndex].classList.add("active");
+      }
+      renderedSpeechWordElements = words;
+      renderedSpeechWordIndex = activeWordIndex;
+      renderedSpeechWordCompleted = completed;
+      renderedSpeechWordActive = activeEnabled;
+      scheduleSpeechHighlightReconcile(words, activeWordIndex, completed, activeEnabled);
+      return;
+    }
+
+    if (activeWordIndex > previousWordIndex) {
+      const startIndex = Math.max(0, previousWordIndex);
+      const endIndex = Math.min(totalWords, activeWordIndex);
+      for (let index = startIndex; index < endIndex; index += 1) {
+        words[index].classList.remove("active");
+        words[index].classList.add("spoken");
+      }
+    } else {
+      const startIndex = Math.max(0, activeWordIndex);
+      const endIndex = Math.min(totalWords - 1, previousWordIndex);
+      for (let index = startIndex; index <= endIndex; index += 1) {
+        words[index].classList.remove("active", "spoken");
+      }
+    }
+
+    if (activeEnabled && activeWordIndex < totalWords) {
+      words[activeWordIndex].classList.remove("spoken");
+      words[activeWordIndex].classList.add("active");
+    }
+
+    renderedSpeechWordElements = words;
+    renderedSpeechWordIndex = activeWordIndex;
+    renderedSpeechWordCompleted = completed;
+    renderedSpeechWordActive = activeEnabled;
   }
 
   function applySpeechSourceAudioHighlight(range, progress = 0) {
@@ -1140,7 +1363,6 @@ export function createSpeechPlaybackController({
       return;
     }
 
-    const words = speechWordElements();
     const normalizedProgress = Number.isFinite(progress)
       ? Math.max(0, Math.min(1, progress))
       : 0;
@@ -1152,13 +1374,7 @@ export function createSpeechPlaybackController({
       : range.startWordIndex + Math.max(0, activeOffset);
 
     state.speech.wordIndex = activeWordIndex;
-    words.forEach((word, index) => {
-      const active = normalizedProgress < 1 && index === activeWordIndex;
-      const spoken = index < range.startWordIndex
-        || (index >= range.startWordIndex && index < activeWordIndex);
-      word.classList.toggle("active", active);
-      word.classList.toggle("spoken", spoken);
-    });
+    applySpeechWordHighlight({ active: normalizedProgress < 1 });
   }
 
   function stopSpeechSourceAudioPlayback({ resetAudio = true, invalidate = true } = {}) {
@@ -1571,8 +1787,8 @@ export function createSpeechPlaybackController({
     const resumeWordInRange = Number.isInteger(resumeWordIndex)
       && resumeWordIndex >= range.startWordIndex
       && resumeWordIndex < range.endWordIndex;
-    const resumeWordTiming = resumeWordInRange && Array.isArray(range.wordTimings)
-      ? range.wordTimings.find((item) => item.wordIndex === resumeWordIndex)
+    const resumeSeekTime = resumeWordInRange
+      ? speechSourceAudioSeekTimeForWord(range, resumeWordIndex)
       : null;
     let resumeSeekGuardUntil = resumeWordInRange ? currentTimestamp() + 1800 : 0;
     let rangeCompletionHandled = false;
@@ -1592,13 +1808,13 @@ export function createSpeechPlaybackController({
         resumeSeekGuardUntil = 0;
         return false;
       }
-      if (!resumeWordTiming) {
+      if (resumeSeekTime === null) {
         applyResumeWordHighlight();
         return true;
       }
       const currentTime = Math.max(0, Number(audio.currentTime) || 0);
-      const targetTime = Math.max(0, Number(resumeWordTiming.start) || 0);
-      if (currentTime >= Math.max(0, targetTime - 0.25)) {
+      const targetTime = Math.max(0, Number(resumeSeekTime) || 0);
+      if (Math.abs(currentTime - targetTime) <= SPEECH_SOURCE_AUDIO_RESUME_SEEK_TOLERANCE_SECONDS) {
         resumeSeekGuardUntil = 0;
         return false;
       }
@@ -1616,6 +1832,13 @@ export function createSpeechPlaybackController({
       initialSeekApplied = true;
       applySpeechSourceAudioMetadataSeek(range, resumeWordIndex);
       applyResumeWordHighlight();
+      if (
+        resumeSeekTime !== null
+        && Math.abs((Number(audio.currentTime) || 0) - resumeSeekTime)
+          <= SPEECH_SOURCE_AUDIO_RESUME_SEEK_TOLERANCE_SECONDS
+      ) {
+        resumeSeekGuardUntil = 0;
+      }
     };
     const cleanup = () => {
       audio.removeEventListener("ended", onEnded);
@@ -1780,19 +2003,17 @@ export function createSpeechPlaybackController({
     if (!Number.isInteger(wordIndex) || wordIndex < 0) {
       return false;
     }
+    state.speech.pendingResumeWordIndex = wordIndex;
     const ranges = speechSourceAudioRangesForCurrent();
     const rangeIndex = speechSourceAudioRangeIndexForWord(wordIndex, ranges);
     const range = ranges[rangeIndex];
     if (!state.audio || !range || !speechSourceAudioEnabled()) {
-      state.speech.pendingResumeWordIndex = wordIndex;
       return false;
     }
     if (!audioSourceMatches(state.audio, range.audioUrl)) {
-      state.speech.pendingResumeWordIndex = wordIndex;
       return false;
     }
     applySpeechSourceAudioMetadataSeek(range, wordIndex);
-    state.speech.pendingResumeWordIndex = null;
     state.speech.wordIndex = Math.max(
       range.startWordIndex,
       Math.min(range.endWordIndex - 1, wordIndex),

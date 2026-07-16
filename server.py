@@ -1,5 +1,6 @@
 import argparse
 import atexit
+import io
 import json
 import os
 import re
@@ -19,6 +20,7 @@ from urllib.parse import urlparse
 from urllib.request import urlopen
 
 from sprechly import library as library_service
+from sprechly import easy_german_import as easy_german_import_service
 from sprechly import local_providers as local_provider_service
 from sprechly import noun_dictionary as noun_dictionary_service
 from sprechly import openai_client as openai_service
@@ -2706,6 +2708,133 @@ def create_youtube_library_item(title, youtube_url, tags=None, progress_callback
             discard_saved_item_reservation(slug)
 
 
+def create_easy_german_library_item(
+    title,
+    audio_filename,
+    audio_bytes,
+    transcript_filename,
+    transcript_bytes,
+    tags=None,
+    audio_file=None,
+    transcript_file=None,
+):
+    requested_audio_filename = Path(clean_text(audio_filename)).name
+    if not requested_audio_filename:
+        raise ValueError("Choose the Easy German MP3 file.")
+    if Path(requested_audio_filename).suffix.casefold() != ".mp3":
+        raise ValueError("The Easy German audio file must be an MP3.")
+    audio_stream = audio_file if audio_file is not None else io.BytesIO(bytes(audio_bytes or b""))
+    audio_stream.seek(0, 2)
+    audio_size = audio_stream.tell()
+    audio_stream.seek(0)
+    if audio_size <= 0:
+        raise ValueError("The Easy German MP3 file is empty.")
+    if not easy_german_import_service.mp3_file_is_valid(audio_stream):
+        raise ValueError("The selected audio file is not a valid MP3.")
+    source_audio_duration = easy_german_import_service.mp3_duration_seconds(audio_stream)
+
+    requested_transcript_filename = Path(clean_text(transcript_filename)).name
+    if not requested_transcript_filename:
+        raise ValueError("Choose the Easy German HTML transcript.")
+    if Path(requested_transcript_filename).suffix.casefold() not in {".html", ".htm"}:
+        raise ValueError("The Easy German transcript must be an HTML file.")
+    transcript_stream = (
+        transcript_file
+        if transcript_file is not None
+        else io.BytesIO(bytes(transcript_bytes or b""))
+    )
+    transcript_stream.seek(0, 2)
+    transcript_size = transcript_stream.tell()
+    transcript_stream.seek(0)
+    if transcript_size > easy_german_import_service.MAX_TRANSCRIPT_UPLOAD_BYTES:
+        raise ValueError("The Easy German HTML transcript is too large.")
+    transcript_payload = transcript_stream.read(easy_german_import_service.MAX_TRANSCRIPT_UPLOAD_BYTES + 1)
+    if not transcript_payload:
+        raise ValueError("The Easy German HTML transcript is empty.")
+
+    try:
+        parsed = easy_german_import_service.parse_easy_german_transcript(
+            transcript_payload,
+            audio_duration=source_audio_duration,
+        )
+    except easy_german_import_service.EasyGermanImportError as exc:
+        raise ValueError(str(exc)) from exc
+    requested_title = clean_text(title) or parsed["title"]
+    if not requested_title:
+        raise ValueError("Add a title first.")
+
+    resolved_title, slug = reserve_saved_item_identity(requested_title)
+    item_saved = False
+    try:
+        with tempfile.TemporaryDirectory(prefix=f"sprechly-easy-german-{slug}-", dir=str(CACHE_DIR)) as staging_dir:
+            staged_audio_path = Path(staging_dir) / "source.mp3"
+            audio_stream.seek(0)
+            with staged_audio_path.open("wb") as staged_audio_file:
+                shutil.copyfileobj(audio_stream, staged_audio_file, length=1024 * 1024)
+            audio_filename = saved_item_audio_filename_with_extension(1, ".mp3")
+            line = {
+                "id": 1,
+                "german": parsed["text"],
+                "english": "",
+                "audio_url": saved_item_audio_url(slug, audio_filename),
+                "voice": DEFAULT_VOICE_NAME,
+                "staged_audio_path": str(staged_audio_path),
+                "audio_filename": audio_filename,
+                "audio_start": parsed["audio_start"],
+                "audio_end": parsed["audio_end"],
+                "audio_duration": parsed["audio_duration"],
+                "word_timings": parsed["word_timings"],
+                "speech_conversation_turns": [
+                    {
+                        "speaker_slot": turn.get("speaker_slot"),
+                        "speaker_name": turn.get("speaker") or "",
+                        "start_char_index": turn["start_char_index"],
+                        "end_char_index": turn["end_char_index"],
+                        "start_word_index": turn["start_word_index"],
+                        "end_word_index": turn["end_word_index"],
+                    }
+                    for turn in parsed["turns"]
+                ],
+            }
+            now = utc_now_iso()
+            item = {
+                "slug": slug,
+                "title": resolved_title,
+                "source_type": "speech",
+                "source_kind": easy_german_import_service.EASY_GERMAN_SOURCE_KIND,
+                "source": "",
+                "transcript_language_code": "de",
+                "transcript_kind": easy_german_import_service.EASY_GERMAN_TRANSCRIPT_KIND,
+                "tags": normalize_library_tags(tags),
+                "favorite": False,
+                "voice": DEFAULT_VOICE_NAME,
+                "secondary_voice": "",
+                "conversation_enabled": len(parsed["speakers"]) >= 2,
+                "speaker_voices": [
+                    {"name": speaker}
+                    for speaker in parsed["speakers"]
+                ],
+                "prompt": DEFAULT_VOICE_INSTRUCTIONS,
+                "created_at": now,
+                "updated_at": now,
+                "last_practiced_at": "",
+                "practice_count": 0,
+                "practice_seconds": 0,
+                "line_count": 1,
+                "word_count": library_service.saved_item_word_count([line]),
+                "content": parsed["text"],
+                "lines": [line],
+            }
+            saved = write_saved_item(item)
+            item_saved = True
+            clear_saved_item_reservation(slug)
+            return saved
+    finally:
+        if not item_saved:
+            shutil.rmtree(saved_item_dir(slug), ignore_errors=True)
+            discard_saved_item_reservation(slug)
+
+
 def load_saved_item(slug):
     candidate = clean_text(slug)
     if not candidate:
@@ -2921,13 +3050,20 @@ def text_looks_like_youtube_url(value):
     )
 
 
-def saved_item_is_youtube_transcript(item):
+def saved_item_is_timed_external_transcript(item):
     return (
-        clean_text(item.get("source_kind")).casefold() == "youtube"
+        clean_text(item.get("source_kind")).casefold() in {
+            "youtube",
+            easy_german_import_service.EASY_GERMAN_SOURCE_KIND,
+        }
         or bool(clean_text(item.get("youtube_video_id")))
         or text_looks_like_youtube_url(item.get("youtube_url"))
         or text_looks_like_youtube_url(item.get("source"))
     )
+
+
+def saved_item_is_youtube_transcript(item):
+    return saved_item_is_timed_external_transcript(item)
 
 
 def transcript_word_spans(text):
@@ -2948,8 +3084,10 @@ def transcript_text_after_word_replacement(text, word_start, word_end, replaceme
     elif not normalized_replacement and not clean_text(prefix):
         suffix = re.sub(r"^\s*[,.;:!?…]+\s*", "", suffix, count=1)
 
-    updated = clean_text(f"{prefix}{normalized_replacement}{suffix}")
-    return re.sub(r"\s+([,.;:!?…])", r"\1", updated)
+    updated = clean_multiline_text(f"{prefix}{normalized_replacement}{suffix}")
+    updated = re.sub(r"[^\S\n]+", " ", updated)
+    updated = re.sub(r" *\n *", "\n", updated)
+    return re.sub(r"[^\S\n]+([,.;:!?…])", r"\1", updated)
 
 
 def transcript_word_key(value):
@@ -3234,6 +3372,95 @@ def transcript_context_after_word_replacement(
     )
 
 
+def shift_speech_conversation_turns_after_transcript_replacement(
+    turns,
+    char_start,
+    char_end,
+    replacement_char_count,
+    word_start,
+    word_end,
+    replacement_word_count,
+):
+    if not isinstance(turns, list):
+        return []
+
+    char_delta = replacement_char_count - max(0, char_end - char_start)
+    word_delta = replacement_word_count - max(0, word_end - word_start)
+
+    def shifted_boundary(value, edit_start, edit_end, delta, replacement_count, is_end=False):
+        position = coerce_non_negative_int_default(value, 0)
+        if position <= edit_start:
+            return position
+        if position >= edit_end:
+            return max(0, position + delta)
+        return edit_start + (replacement_count if is_end else 0)
+
+    shifted_turns = []
+    for turn in turns:
+        if not isinstance(turn, dict):
+            continue
+        shifted = dict(turn)
+        shifted["start_char_index"] = shifted_boundary(
+            turn.get("start_char_index"),
+            char_start,
+            char_end,
+            char_delta,
+            replacement_char_count,
+        )
+        shifted["end_char_index"] = shifted_boundary(
+            turn.get("end_char_index"),
+            char_start,
+            char_end,
+            char_delta,
+            replacement_char_count,
+            is_end=True,
+        )
+        shifted["start_word_index"] = shifted_boundary(
+            turn.get("start_word_index"),
+            word_start,
+            word_end,
+            word_delta,
+            replacement_word_count,
+        )
+        shifted["end_word_index"] = shifted_boundary(
+            turn.get("end_word_index"),
+            word_start,
+            word_end,
+            word_delta,
+            replacement_word_count,
+            is_end=True,
+        )
+        if (
+            shifted["start_char_index"] < shifted["end_char_index"]
+            and shifted["start_word_index"] < shifted["end_word_index"]
+        ):
+            shifted_turns.append(shifted)
+    return shifted_turns
+
+
+def transcript_text_changed_range(previous, updated):
+    old_text = str(previous or "")
+    new_text = str(updated or "")
+    shared_prefix = 0
+    max_prefix = min(len(old_text), len(new_text))
+    while shared_prefix < max_prefix and old_text[shared_prefix] == new_text[shared_prefix]:
+        shared_prefix += 1
+
+    shared_suffix = 0
+    max_suffix = min(len(old_text) - shared_prefix, len(new_text) - shared_prefix)
+    while (
+        shared_suffix < max_suffix
+        and old_text[len(old_text) - shared_suffix - 1] == new_text[len(new_text) - shared_suffix - 1]
+    ):
+        shared_suffix += 1
+
+    return {
+        "start": shared_prefix,
+        "old_end": len(old_text) - shared_suffix,
+        "new_end": len(new_text) - shared_suffix,
+    }
+
+
 def update_saved_item_transcript_word(slug, line_id, word_index, replacement, expected_word=""):
     candidate = clean_text(slug)
     if not candidate:
@@ -3261,8 +3488,8 @@ def update_saved_item_transcript_word(slug, line_id, word_index, replacement, ex
     normalized_expected = clean_text(expected_word)
 
     item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
-    if not saved_item_is_youtube_transcript(item):
-        raise RuntimeError("Only YouTube transcripts can be corrected word by word.")
+    if not saved_item_is_timed_external_transcript(item):
+        raise RuntimeError("Only timed imported transcripts can be corrected word by word.")
 
     target_line = None
     for line in item.get("lines", []):
@@ -3292,12 +3519,27 @@ def update_saved_item_transcript_word(slug, line_id, word_index, replacement, ex
     replacement_end_word_index = replacement_range["end_word_index"]
     replacement_word_count = len(replacement_words)
     word_index_delta = replacement_word_count - replaced_word_count
-    target_line["german"] = transcript_text_after_word_replacement(
+    updated_german = transcript_text_after_word_replacement(
         german,
         word_start,
         word_end,
         normalized_replacement,
     )
+    changed_char_range = transcript_text_changed_range(german, updated_german)
+    shifted_conversation_turns = shift_speech_conversation_turns_after_transcript_replacement(
+        target_line.get("speech_conversation_turns"),
+        changed_char_range["start"],
+        changed_char_range["old_end"],
+        changed_char_range["new_end"] - changed_char_range["start"],
+        resolved_word_index,
+        replacement_end_word_index + 1,
+        replacement_word_count,
+    )
+    if shifted_conversation_turns:
+        target_line["speech_conversation_turns"] = shifted_conversation_turns
+    else:
+        target_line.pop("speech_conversation_turns", None)
+    target_line["german"] = updated_german
 
     word_timings = []
     for timing in target_line.get("word_timings") or []:

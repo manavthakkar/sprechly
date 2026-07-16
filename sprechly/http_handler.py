@@ -1,4 +1,7 @@
 import json
+import tempfile
+from email import policy
+from email.parser import BytesParser
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
@@ -8,6 +11,78 @@ from sprechly.routes import grammar_routes, library_routes, stats_routes, system
 
 
 _RUNTIME = None
+_MULTIPART_CHUNK_SIZE = 64 * 1024
+_MULTIPART_HEADER_LIMIT = 64 * 1024
+_MULTIPART_FIELD_LIMIT = 1024 * 1024
+
+
+class _MultipartStream:
+    def __init__(self, stream, content_length, boundary):
+        self.stream = stream
+        self.remaining = content_length
+        self.buffer = bytearray()
+        self.boundary = boundary
+        self.marker = b"\r\n--" + boundary
+
+    def _fill(self, minimum=1):
+        while len(self.buffer) < minimum and self.remaining:
+            chunk = self.stream.read(min(_MULTIPART_CHUNK_SIZE, self.remaining))
+            if not chunk:
+                raise EOFError
+            self.remaining -= len(chunk)
+            self.buffer.extend(chunk)
+        return len(self.buffer) >= minimum
+
+    def read_line(self, limit=_MULTIPART_HEADER_LIMIT):
+        while True:
+            line_end = self.buffer.find(b"\r\n")
+            if line_end >= 0:
+                line = bytes(self.buffer[: line_end + 2])
+                del self.buffer[: line_end + 2]
+                return line
+            if len(self.buffer) > limit or not self._fill(len(self.buffer) + 1):
+                raise ValueError
+
+    def start(self):
+        if self.read_line() != b"--" + self.boundary + b"\r\n":
+            raise ValueError
+
+    def read_headers(self):
+        header_lines = []
+        header_size = 0
+        while True:
+            line = self.read_line()
+            if line == b"\r\n":
+                return b"".join(header_lines)
+            header_size += len(line)
+            if header_size > _MULTIPART_HEADER_LIMIT:
+                raise ValueError
+            header_lines.append(line)
+
+    def copy_part(self, destination):
+        while True:
+            marker_at = self.buffer.find(self.marker)
+            if marker_at < 0:
+                keep = len(self.marker) + 2
+                if len(self.buffer) > keep:
+                    destination.write(self.buffer[:-keep])
+                    del self.buffer[:-keep]
+                if not self._fill(len(self.buffer) + 1):
+                    raise EOFError
+                continue
+
+            suffix_at = marker_at + len(self.marker)
+            if not self._fill(suffix_at + 2):
+                raise EOFError
+            suffix = bytes(self.buffer[suffix_at : suffix_at + 2])
+            if suffix not in {b"\r\n", b"--"}:
+                destination.write(self.buffer[: marker_at + 1])
+                del self.buffer[: marker_at + 1]
+                continue
+
+            destination.write(self.buffer[:marker_at])
+            del self.buffer[: suffix_at + 2]
+            return suffix == b"--"
 
 
 def configure_handler_runtime(runtime):
@@ -164,6 +239,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/library/youtube-import":
             self.handle_youtube_import_request()
             return
+        if self.path == "/api/library/easy-german-import":
+            self.handle_easy_german_import_request()
+            return
         if self.path == "/api/library/load":
             self.handle_library_load_request()
             return
@@ -228,6 +306,80 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         except json.JSONDecodeError:
             return None, {"error": "Invalid JSON body."}
 
+    def read_multipart_form(self, max_bytes=None):
+        try:
+            content_length = int(self.headers.get("Content-Length", "0"))
+        except (TypeError, ValueError):
+            return None, None, {"error": "Invalid upload size."}
+        if content_length <= 0:
+            return None, None, {"error": "Upload body is empty."}
+        if max_bytes is not None and content_length > max_bytes:
+            return None, None, {"error": "The Easy German import is too large."}
+
+        content_type = str(self.headers.get("Content-Type", "") or "")
+        if not content_type.lower().startswith("multipart/form-data"):
+            return None, None, {"error": "Expected a multipart form upload."}
+
+        fields = {}
+        files = {}
+        temporary_files = []
+        try:
+            message = BytesParser(policy=policy.default).parsebytes(
+                f"Content-Type: {content_type}\r\n\r\n".encode("ascii")
+            )
+            boundary_text = message.get_boundary()
+            if not boundary_text:
+                raise ValueError
+            boundary = boundary_text.encode("ascii")
+            multipart = _MultipartStream(self.rfile, content_length, boundary)
+            multipart.start()
+            for _part_number in range(20):
+                headers = BytesParser(policy=policy.default).parsebytes(multipart.read_headers())
+                field_name = str(headers.get_param("name", header="content-disposition") or "").strip()
+                filename = headers.get_filename()
+                file_obj = tempfile.SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b")
+                temporary_files.append(file_obj)
+                is_final = multipart.copy_part(file_obj)
+                size = file_obj.tell()
+                file_obj.seek(0)
+                if field_name and filename is not None:
+                    old_file = files.get(field_name, {}).get("file")
+                    if old_file is not None:
+                        old_file.close()
+                    files[field_name] = {
+                        "filename": str(filename),
+                        "content_type": str(headers.get_content_type() or "application/octet-stream"),
+                        "file": file_obj,
+                        "size": size,
+                    }
+                elif field_name:
+                    if size > _MULTIPART_FIELD_LIMIT:
+                        raise ValueError
+                    charset = headers.get_content_charset() or "utf-8"
+                    fields[field_name] = file_obj.read().decode(charset, errors="strict")
+                    file_obj.close()
+                else:
+                    file_obj.close()
+                if is_final:
+                    break
+            else:
+                raise ValueError
+        except (EOFError, LookupError, TypeError, UnicodeDecodeError, UnicodeEncodeError, ValueError):
+            for file_obj in temporary_files:
+                if not file_obj.closed:
+                    file_obj.close()
+            return None, None, {"error": "Invalid multipart form upload."}
+        return fields, files, None
+
+    def close_multipart_files(self, files):
+        for item in (files or {}).values():
+            file_obj = item.get("file") if isinstance(item, dict) else None
+            if file_obj is not None:
+                try:
+                    file_obj.close()
+                except OSError:
+                    pass
+
     def handle_status_request(self):
         system_routes.handle_status_request(self)
 
@@ -269,6 +421,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_youtube_import_request(self):
         library_routes.handle_youtube_import_request(self)
+
+    def handle_easy_german_import_request(self):
+        library_routes.handle_easy_german_import_request(self)
 
     def handle_library_load_request(self):
         library_routes.handle_library_load_request(self)

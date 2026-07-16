@@ -15,6 +15,7 @@ import {
   speechScriptFromSavedItem,
 } from "./library/speech-create.js";
 import { createLibraryYoutubeCreateController } from "./library/youtube-create.js";
+import { createLibraryEasyGermanCreateController } from "./library/easy-german-create.js";
 import { createSavedLibraryController } from "./library/saved.js";
 import {
   playbackSpeedDefaultForSavedItem,
@@ -160,6 +161,7 @@ const {
   showLibraryButton,
   showLibraryFromSpeechButton,
   showLibraryFromYoutubeButton,
+  showLibraryFromEasyGermanButton,
   speechTitleInput,
   speechSourceInput,
   speechConversationToggle,
@@ -185,6 +187,16 @@ const {
   youtubeImportProgressFill,
   youtubeImportProgressLabel,
   youtubeImportStatus,
+  easyGermanTitleInput,
+  easyGermanAudioInput,
+  easyGermanTranscriptInput,
+  easyGermanTagsList,
+  easyGermanTagSuggestionSelect,
+  easyGermanAddSuggestedTagButton,
+  easyGermanTagsInput,
+  easyGermanAddTagButton,
+  startEasyGermanImportButton,
+  easyGermanImportStatus,
   savedSearchInput,
   savedTagPicker,
   savedTagPickerButton,
@@ -196,6 +208,7 @@ const {
   savedLibraryCreateView,
   savedLibrarySpeechView,
   savedLibraryYoutubeView,
+  savedLibraryEasyGermanView,
   savedCreateLayout,
   savedSpeechLayout,
   savedBrowserLayout,
@@ -226,6 +239,7 @@ const {
   chooseThorstenLibreButton,
   chooseSpeechTextButton,
   chooseYoutubeButton,
+  chooseEasyGermanButton,
   cancelCreateChoiceButton,
   deleteSavedDialog,
   deleteSavedDialogTitle,
@@ -491,6 +505,7 @@ const speechMeaningsController = createSpeechMeaningsController({
     saveVocabBookmarkIcon,
     setSentenceCardFromLine,
     setSpeechPracticePhase,
+    speechWordElements,
     syncActiveVocabSaveState,
     syncSelectedSentenceWord,
     syncSpeechPlayPauseButtonState,
@@ -600,6 +615,7 @@ function textLooksLikeYouTubeUrl(value) {
 
 function practiceItemIsYouTubeSource(item) {
   return String(item?.source_kind || "").trim().toLowerCase() === "youtube"
+    || String(item?.source_kind || "").trim().toLowerCase() === "easy_german_podcast"
     || Boolean(String(item?.youtube_video_id || "").trim())
     || textLooksLikeYouTubeUrl(item?.youtube_url)
     || textLooksLikeYouTubeUrl(item?.source);
@@ -1499,6 +1515,7 @@ const {
 
 let librarySpeechCreateController = null;
 let libraryYoutubeCreateController = null;
+let libraryEasyGermanCreateController = null;
 
 function syncSpeechComposer() {
   if (librarySpeechCreateController) {
@@ -1512,9 +1529,16 @@ function syncYouTubeComposer() {
   }
 }
 
+function syncEasyGermanComposer() {
+  if (libraryEasyGermanCreateController) {
+    libraryEasyGermanCreateController.syncEasyGermanComposer();
+  }
+}
+
 const libraryTagCallbacks = {
   syncSpeechComposer,
   syncYouTubeComposer,
+  syncEasyGermanComposer,
 };
 
 const libraryTagsController = createLibraryTagsController({
@@ -1535,6 +1559,11 @@ const libraryTagsController = createLibraryTagsController({
     youtubeAddSuggestedTagButton,
     youtubeTagsInput,
     youtubeAddTagButton,
+    easyGermanTagsList,
+    easyGermanTagSuggestionSelect,
+    easyGermanAddSuggestedTagButton,
+    easyGermanTagsInput,
+    easyGermanAddTagButton,
     savedPreviewTagsList,
     savedPreviewTagSuggestionSelect,
     savedPreviewAddSuggestedTagButton,
@@ -1559,6 +1588,7 @@ const {
   setSelectOptions,
   setSpeechTags,
   setYouTubeTags,
+  setEasyGermanTags,
   syncSelectAddButtonState,
   syncTagAddButtonState,
   tagEditorValues,
@@ -1799,6 +1829,43 @@ libraryYoutubeCreateController = createLibraryYoutubeCreateController({
     setSavedPreviewItem,
     setSetupView,
     setYouTubeTags,
+    syncSelectAddButtonState,
+    syncSetupViewButtons,
+    syncTagAddButtonState,
+    tagEditorValues,
+  },
+});
+
+libraryEasyGermanCreateController = createLibraryEasyGermanCreateController({
+  state,
+  refs: {
+    easyGermanTitleInput,
+    easyGermanAudioInput,
+    easyGermanTranscriptInput,
+    easyGermanTagsList,
+    easyGermanTagSuggestionSelect,
+    easyGermanAddSuggestedTagButton,
+    easyGermanTagsInput,
+    easyGermanAddTagButton,
+    startEasyGermanImportButton,
+    easyGermanImportStatus,
+  },
+  api: getSprechlyApi(),
+  callbacks: {
+    addSuggestedTagToEditor,
+    addTagToEditor,
+    loadItemIntoPractice,
+    normalizeSavedPreviewItem,
+    normalizeUiText,
+    refreshLibrary,
+    removeTagFromEditor,
+    renderSavedLibraryList,
+    renderTagEditor,
+    resetSpeechPlaybackState,
+    setActiveTab,
+    setEasyGermanTags,
+    setSavedPreviewItem,
+    setSetupView,
     syncSelectAddButtonState,
     syncSetupViewButtons,
     syncTagAddButtonState,
@@ -2050,11 +2117,13 @@ function syncSetupViewButtons() {
   const previewEditLocked = state.setupView === "library"
     && (state.savedPreviewEdit.editing || state.savedPreviewEdit.saving);
   const youtubeLoading = Boolean(state.youtubeImport.loading);
+  const easyGermanLoading = Boolean(state.easyGermanImport.loading);
   if (showCreateTextButton instanceof HTMLButtonElement) {
-    showCreateTextButton.disabled = state.creatingText || previewEditLocked || state.speech.loading || youtubeLoading;
+    showCreateTextButton.disabled = state.creatingText || previewEditLocked || state.speech.loading
+      || youtubeLoading || easyGermanLoading;
   }
   if (showSpeechModeButton instanceof HTMLButtonElement) {
-    showSpeechModeButton.disabled = previewEditLocked || state.speech.loading || youtubeLoading;
+    showSpeechModeButton.disabled = previewEditLocked || state.speech.loading || youtubeLoading || easyGermanLoading;
   }
 
   if (showLibraryButton instanceof HTMLButtonElement) {
@@ -2066,15 +2135,19 @@ function syncSetupViewButtons() {
   if (showLibraryFromYoutubeButton instanceof HTMLButtonElement) {
     showLibraryFromYoutubeButton.disabled = youtubeLoading;
   }
+  if (showLibraryFromEasyGermanButton instanceof HTMLButtonElement) {
+    showLibraryFromEasyGermanButton.disabled = easyGermanLoading;
+  }
 }
 
 function renderSetupView() {
   const createViewVisible = state.setupView === "create";
   const speechViewVisible = state.setupView === "speech";
   const youtubeViewVisible = state.setupView === "youtube";
+  const easyGermanViewVisible = state.setupView === "easy-german";
 
   if (savedLibraryBrowserView instanceof HTMLElement) {
-    savedLibraryBrowserView.hidden = createViewVisible || speechViewVisible || youtubeViewVisible;
+    savedLibraryBrowserView.hidden = createViewVisible || speechViewVisible || youtubeViewVisible || easyGermanViewVisible;
   }
 
   if (savedLibraryCreateView instanceof HTMLElement) {
@@ -2086,9 +2159,13 @@ function renderSetupView() {
   if (savedLibraryYoutubeView instanceof HTMLElement) {
     savedLibraryYoutubeView.hidden = !youtubeViewVisible;
   }
+  if (savedLibraryEasyGermanView instanceof HTMLElement) {
+    savedLibraryEasyGermanView.hidden = !easyGermanViewVisible;
+  }
 
   syncSpeechComposer();
   syncYouTubeComposer();
+  syncEasyGermanComposer();
   syncSetupViewButtons();
   scheduleSavedLibraryLayoutUpdate();
 }
@@ -2096,7 +2173,9 @@ function renderSetupView() {
 function setSetupView(nextView, { focus = false } = {}) {
   const normalizedView = nextView === "create"
     ? "create"
-    : (nextView === "speech" ? "speech" : (nextView === "youtube" ? "youtube" : "library"));
+    : (nextView === "speech"
+      ? "speech"
+      : (nextView === "youtube" ? "youtube" : (nextView === "easy-german" ? "easy-german" : "library")));
   const viewChanged = state.setupView !== normalizedView;
   state.setupView = normalizedView;
 
@@ -2123,6 +2202,11 @@ function setSetupView(nextView, { focus = false } = {}) {
 
     if (normalizedView === "youtube") {
       youtubeTitleInput?.focus();
+      return;
+    }
+
+    if (normalizedView === "easy-german") {
+      easyGermanAudioInput?.focus();
       return;
     }
 
@@ -2506,6 +2590,7 @@ function openCreateChoiceDialog() {
     state.creatingText
     || state.speech.loading
     || state.youtubeImport.loading
+    || state.easyGermanImport.loading
     || state.savedPreviewEdit.editing
     || state.savedPreviewEdit.saving
   ) {
@@ -2542,6 +2627,8 @@ function chooseCreateType(setupView, options = {}) {
     });
   } else if (setupView === "youtube") {
     libraryYoutubeCreateController.resetYouTubeImportComposer();
+  } else if (setupView === "easy-german") {
+    libraryEasyGermanCreateController.resetEasyGermanImportComposer();
   }
   setSetupView(setupView, { focus: true });
 }
@@ -3402,6 +3489,37 @@ function speechConversationTurnsForSavedItem(item, script) {
     return [];
   }
 
+  if (item.lines.length === 1 && Array.isArray(item.lines[0]?.speech_conversation_turns)) {
+    const persistedTurns = item.lines[0].speech_conversation_turns
+      .map((turn) => {
+        const speakerSlot = Number(turn?.speaker_slot);
+        const normalizedTurn = {
+          start_char_index: Math.max(0, Number(turn?.start_char_index) || 0),
+          end_char_index: Math.max(0, Number(turn?.end_char_index) || 0),
+          start_word_index: Math.max(0, Number(turn?.start_word_index) || 0),
+          end_word_index: Math.max(0, Number(turn?.end_word_index) || 0),
+        };
+        if (Number.isInteger(speakerSlot) && speakerSlot >= 0) {
+          normalizedTurn.speaker_slot = speakerSlot;
+        }
+        const speakerName = String(turn?.speaker_name || "").trim();
+        if (speakerName) {
+          normalizedTurn.speaker_name = speakerName;
+        }
+        return normalizedTurn;
+      })
+      .filter((turn) => turn.start_char_index < turn.end_char_index)
+      .sort((left, right) => left.start_char_index - right.start_char_index);
+    const persistedSpeakerSlots = new Set(
+      persistedTurns
+        .map((turn) => turn.speaker_slot)
+        .filter((slot) => Number.isInteger(slot) && slot >= 0),
+    );
+    if (persistedTurns.length >= 2 && persistedSpeakerSlots.size >= 2) {
+      return persistedTurns;
+    }
+  }
+
   const sourceLines = item.lines
     .map((line) => ({
       german: normalizeSpeechScriptText(line?.german || "").trim(),
@@ -3449,7 +3567,10 @@ function speechConversationTurnsForSavedItem(item, script) {
 
   const scriptWordCount = tokenizePracticeGerman(script).segments
     .filter((segment) => segment.kind === "word").length;
-  return speakerSlots.size >= 2 && startWordIndex === scriptWordCount ? turns : [];
+  if (speakerSlots.size >= 2 && startWordIndex === scriptWordCount) {
+    return turns;
+  }
+  return [];
 }
 
 function speechPracticeItemFromSavedItem(item) {
@@ -3484,10 +3605,21 @@ function speechPracticeItemFromSavedItem(item) {
   };
 }
 
-function sentenceContextRangeForSegment(text, segment) {
+const sentenceContextWordSegmentsCache = new WeakMap();
+
+function sentenceContextRangeForSegment(text, segment, tokenized = null) {
   const value = String(text || "");
   if (currentSessionIsSpeech() && practiceItemIsYouTubeSource(currentPracticeSourceItem())) {
-    return youtubeTranscriptContextRangeForSegment(value, segment);
+    let preparedWordSegments = null;
+    if (tokenized && typeof tokenized === "object" && Array.isArray(tokenized.segments)) {
+      preparedWordSegments = sentenceContextWordSegmentsCache.get(tokenized) || null;
+      if (!preparedWordSegments) {
+        preparedWordSegments = tokenized.segments
+          .filter((item) => item.kind === "word" && Number.isInteger(item.wordIndex));
+        sentenceContextWordSegmentsCache.set(tokenized, preparedWordSegments);
+      }
+    }
+    return youtubeTranscriptContextRangeForSegment(value, segment, 30, preparedWordSegments);
   }
 
   return defaultSentenceContextRangeForSegment(value, segment);
@@ -3551,6 +3683,24 @@ function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
         };
       })
       .sort((left, right) => left.word_index - right.word_index);
+  }
+  if (Array.isArray(line.speech_conversation_turns)) {
+    normalizedLine.speech_conversation_turns = line.speech_conversation_turns
+      .map((turn) => {
+        const speakerSlot = Number(turn?.speaker_slot);
+        return {
+          ...(Number.isInteger(speakerSlot) && speakerSlot >= 0 ? { speaker_slot: speakerSlot } : {}),
+          ...(String(turn?.speaker_name || "").trim()
+            ? { speaker_name: String(turn.speaker_name).trim() }
+            : {}),
+          start_char_index: Math.max(0, Number(turn?.start_char_index) || 0),
+          end_char_index: Math.max(0, Number(turn?.end_char_index) || 0),
+          start_word_index: Math.max(0, Number(turn?.start_word_index) || 0),
+          end_word_index: Math.max(0, Number(turn?.end_word_index) || 0),
+        };
+      })
+      .filter((turn) => turn.start_char_index < turn.end_char_index)
+      .sort((left, right) => left.start_char_index - right.start_char_index);
   }
 
   const speakerSlot = Number(line.speaker_slot);
@@ -3869,21 +4019,21 @@ function renderPracticeSidebar() {
   if (switchPracticeModeButton instanceof HTMLButtonElement) {
     const sourceItem = currentPracticeSourceItem();
     const sourceHasAudio = practiceItemHasAudio(sourceItem);
-    const sourceIsYouTube = practiceItemIsYouTubeSource(sourceItem);
+    const sourceIsTimedImport = practiceItemIsYouTubeSource(sourceItem);
     const recordingBlocked = practiceModeSwitchBlockedByRecording();
     const finalizingBlocked = speechTakeFinalizing();
-    const hidden = notesMode || meaningMode || !sourceItem || sourceIsYouTube;
+    const hidden = notesMode || meaningMode || !sourceItem || sourceIsTimedImport;
     const disabled = !sourceItem
       || !currentLine()
       || state.notes.saving
       || finalizingBlocked
-      || (speechSession && sourceIsYouTube)
+      || (speechSession && sourceIsTimedImport)
       || (speechSession && !sourceHasAudio);
     const title = finalizingBlocked
       ? "Finishing speech recording"
       : (speechSession
-        ? (sourceIsYouTube
-          ? "YouTube imports are available in speech mode only"
+        ? (sourceIsTimedImport
+          ? "Timed transcript imports are available in speech mode only"
           : (sourceHasAudio ? "Open in audio practice" : "No audio available for this text"))
         : "Open in speech mode");
     const actionTitle = recordingBlocked && !disabled
@@ -5487,13 +5637,24 @@ function saveVocabBookmarkIcon(saved = false) {
   `;
 }
 
+let selectedSentenceWordElement = null;
+
 function syncSelectedSentenceWord() {
-  sentenceCard.querySelectorAll(".sentence-word").forEach((word) => {
-    const selected = state.vocab.mode === "vocab"
-      && word instanceof HTMLElement
-      && word.dataset.tokenIndex === state.vocab.tokenIndex;
-    word.classList.toggle("selected", selected);
-  });
+  const words = speechWordElements();
+  const selectedIndex = Number.parseInt(state.vocab.tokenIndex, 10);
+  const selected = state.vocab.mode === "vocab" && Number.isInteger(selectedIndex)
+    ? words[selectedIndex] || null
+    : null;
+  const previous = selectedSentenceWordElement && sentenceCard.contains(selectedSentenceWordElement)
+    ? selectedSentenceWordElement
+    : null;
+  if (previous instanceof HTMLElement && previous !== selected) {
+    previous.classList.remove("selected");
+  }
+  if (selected instanceof HTMLElement) {
+    selected.classList.add("selected");
+  }
+  selectedSentenceWordElement = selected instanceof HTMLElement ? selected : null;
 }
 
 function setContextPanelMode(mode) {
@@ -7712,6 +7873,12 @@ if (chooseYoutubeButton instanceof HTMLButtonElement) {
   });
 }
 
+if (chooseEasyGermanButton instanceof HTMLButtonElement) {
+  chooseEasyGermanButton.addEventListener("click", () => {
+    chooseCreateType("easy-german");
+  });
+}
+
 if (cancelCreateChoiceButton instanceof HTMLButtonElement) {
   cancelCreateChoiceButton.addEventListener("click", () => {
     closeCreateChoiceDialog();
@@ -7730,6 +7897,11 @@ if (showLibraryFromSpeechButton instanceof HTMLButtonElement) {
 }
 if (showLibraryFromYoutubeButton instanceof HTMLButtonElement) {
   showLibraryFromYoutubeButton.addEventListener("click", () => {
+    setSetupView("library", { focus: true });
+  });
+}
+if (showLibraryFromEasyGermanButton instanceof HTMLButtonElement) {
+  showLibraryFromEasyGermanButton.addEventListener("click", () => {
     setSetupView("library", { focus: true });
   });
 }
@@ -7769,6 +7941,7 @@ if (confirmGenerateAudioButton instanceof HTMLButtonElement) {
 libraryCreateController.bindEvents();
 librarySpeechCreateController.bindEvents();
 libraryYoutubeCreateController.bindEvents();
+libraryEasyGermanCreateController.bindEvents();
 savedLibraryController.bindEvents();
 statsDashboardController.bindEvents();
 practiceGrammarController.bindEvents();
@@ -7977,8 +8150,8 @@ sentenceCard.addEventListener("click", async (event) => {
       state.speech.wordIndex = clickedWordIndex;
       state.speech.pendingResumeWordIndex = clickedWordIndex;
       state.speechTickStartedAt = 0;
-      clearWordHighlightClasses();
       seekSpeechSourceAudioToWord(clickedWordIndex);
+      applySpeechWordHighlight();
       syncSpeechPlayPauseButtonState();
       setSpeechPracticePhase();
       updateProgress();

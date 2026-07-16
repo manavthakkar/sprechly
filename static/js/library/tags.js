@@ -129,6 +129,11 @@ export function createLibraryTagsController({
     youtubeAddSuggestedTagButton,
     youtubeTagsInput,
     youtubeAddTagButton,
+    easyGermanTagsList,
+    easyGermanTagSuggestionSelect,
+    easyGermanAddSuggestedTagButton,
+    easyGermanTagsInput,
+    easyGermanAddTagButton,
     savedPreviewTagsList,
     savedPreviewTagSuggestionSelect,
     savedPreviewAddSuggestedTagButton,
@@ -243,6 +248,20 @@ export function createLibraryTagsController({
       };
     }
 
+    if (kind === "easy-german") {
+      return {
+        tags: state.easyGermanTags,
+        setTags: setEasyGermanTags,
+        list: easyGermanTagsList,
+        select: easyGermanTagSuggestionSelect,
+        addSuggestedButton: easyGermanAddSuggestedTagButton,
+        input: easyGermanTagsInput,
+        addButton: easyGermanAddTagButton,
+        removeAction: "remove-easy-german-tag",
+        disabled: state.easyGermanImport.loading,
+      };
+    }
+
     if (kind === "saved-preview") {
       return {
         tags: state.savedPreviewEdit.tags,
@@ -298,6 +317,14 @@ export function createLibraryTagsController({
     renderTagEditor("youtube");
     if (typeof syncYouTubeComposer === "function") {
       syncYouTubeComposer();
+    }
+  }
+
+  function setEasyGermanTags(tags) {
+    state.easyGermanTags = canonicalizeLibraryTags(tags);
+    renderTagEditor("easy-german");
+    if (typeof callbacks.syncEasyGermanComposer === "function") {
+      callbacks.syncEasyGermanComposer();
     }
   }
 
@@ -379,6 +406,7 @@ export function createLibraryTagsController({
     setSelectOptions,
     setSpeechTags,
     setYouTubeTags,
+    setEasyGermanTags,
     syncSelectAddButtonState,
     syncTagAddButtonState,
     tagEditorValues,

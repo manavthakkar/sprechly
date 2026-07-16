@@ -57,6 +57,110 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
         self.assertLess(prompt.index("## Word details"), prompt.index("## Synonyms"))
         self.assertLess(prompt.index("## Synonyms"), prompt.index("## Useful notes"))
 
+    def test_long_transcript_render_lookup_reuses_prepared_tokens_without_meanings(self):
+        result = self.run_node_script(
+            """
+                const { createSpeechMeaningHelpers } = await import("./static/js/speech/meanings.js");
+                const segments = Array.from({ length: 7000 }, (_value, wordIndex) => ({
+                  kind: "word",
+                  wordIndex,
+                  text: "Wort",
+                  start: wordIndex * 5,
+                  end: (wordIndex * 5) + 4,
+                }));
+                const tokenized = { segments };
+                let contextCalls = 0;
+                let reusedPreparedTokens = true;
+                const helpers = createSpeechMeaningHelpers({
+                  sentenceContextRangeForSegment: (_text, segment, prepared) => {
+                    contextCalls += 1;
+                    reusedPreparedTokens &&= prepared === tokenized;
+                    const batch = Math.floor(segment.wordIndex / 100);
+                    return {
+                      start: batch * 500,
+                      end: (batch + 1) * 500,
+                      context: `Context ${batch}`,
+                      hidden_context: false,
+                    };
+                  },
+                });
+                const lookup = helpers.createSpeechMeaningRenderLookup(
+                  { id: 1, speech_meanings: [] },
+                  "Wort ".repeat(7000),
+                  tokenized,
+                );
+                let meaningMatches = 0;
+                for (const segment of segments) {
+                  lookup.contextRangeForSegment(segment);
+                  if (lookup.hasMeaningForSegment(segment)) meaningMatches += 1;
+                }
+                console.log(JSON.stringify({ contextCalls, reusedPreparedTokens, meaningMatches }));
+            """
+        )
+
+        self.assertEqual(result["contextCalls"], 70)
+        self.assertTrue(result["reusedPreparedTokens"])
+        self.assertEqual(result["meaningMatches"], 0)
+
+    def test_random_long_transcript_word_skips_occurrence_scan_without_matching_meaning(self):
+        result = self.run_node_script(
+            """
+                const {
+                  createSpeechMeaningHelpers,
+                  createSpeechMeaningsController,
+                } = await import("./static/js/speech/meanings.js");
+                const helpers = createSpeechMeaningHelpers();
+                let occurrenceScans = 0;
+                helpers.speechMeaningOccurrenceStatsForLine = () => {
+                  occurrenceScans += 1;
+                  return { occurrenceIndex: "", occurrenceCount: 0 };
+                };
+                const line = {
+                  id: 1,
+                  german: "Wort ".repeat(7000),
+                  speech_meanings: [{
+                    key: "other",
+                    token_index: "1",
+                    surface_word: "Haus",
+                    context: "Ein anderes Haus.",
+                    meaning_markdown: "House",
+                  }],
+                };
+                const state = {
+                  currentItem: { slug: "long", lines: [line] },
+                  savedPreview: { item: null },
+                  savedLibrary: { items: [] },
+                  vocab: {
+                    mode: "vocab",
+                    word: "Wort",
+                    surfaceWord: "Wort",
+                    tokenIndex: "6500",
+                    context: "Wort Wort Wort.",
+                  },
+                };
+                class HTMLElement {}
+                const controller = createSpeechMeaningsController({
+                  state,
+                  helpers,
+                  callbacks: {
+                    currentLine: () => line,
+                    currentSessionIsSpeech: () => true,
+                  },
+                  windowRef: {
+                    document: {},
+                    HTMLElement,
+                    HTMLButtonElement: class extends HTMLElement {},
+                    HTMLTextAreaElement: class extends HTMLElement {},
+                  },
+                });
+                const match = controller.persistedSpeechMeaningForActiveWord();
+                console.log(JSON.stringify({ occurrenceScans, match }));
+            """
+        )
+
+        self.assertEqual(result["occurrenceScans"], 0)
+        self.assertIsNone(result["match"])
+
     def test_speech_meaning_prompt_asks_for_noun_article_in_dictionary_form(self):
         result = self.run_node_script(
             """

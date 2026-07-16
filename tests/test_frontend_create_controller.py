@@ -40,6 +40,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertLess(index.index("chooseAudioTextButton"), index.index("chooseThorstenLibreButton"))
         self.assertLess(index.index("chooseThorstenLibreButton"), index.index("chooseSpeechTextButton"))
         self.assertLess(index.index("chooseSpeechTextButton"), index.index("chooseYoutubeButton"))
+        self.assertLess(index.index("chooseYoutubeButton"), index.index("chooseEasyGermanButton"))
         self.assertIn("OpenAI TTS", index)
         self.assertIn("Local TTS", index)
         self.assertLess(index.index("generateAudioLocalProvider"), index.index("generateAudioOpenAiProvider"))
@@ -61,6 +62,11 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertIn('id="youtubeUrlInput"', index)
         self.assertIn('id="youtubeTagsList"', index)
         self.assertIn('id="youtubeImportProgress"', index)
+        self.assertIn('id="easyGermanAudioInput"', index)
+        self.assertIn('id="easyGermanTranscriptInput"', index)
+        self.assertIn('id="easyGermanTitleInput"', index)
+        self.assertIn('id="easyGermanTagsList"', index)
+        self.assertIn('id="startEasyGermanImportButton"', index)
         self.assertIn('input[type="url"]', forms_css)
         self.assertIn("#savedLibraryYoutubeView .saved-speech-layout", library_css)
         self.assertIn("#savedLibraryCreateView .saved-create-layout", library_css)
@@ -77,8 +83,111 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertIn("#savedLibraryCreateView .input-actions", library_css)
         self.assertIn("#savedLibrarySpeechView .input-actions", library_css)
         self.assertIn("#savedLibraryYoutubeView .input-actions", library_css)
+        self.assertIn('chooseCreateType("easy-german")', app_js)
         self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr));", dialogs_css)
         self.assertNotIn(".create-choice-actions #chooseYoutubeButton", dialogs_css)
+
+    def test_easy_german_controller_loads_title_uploads_files_and_opens_speech_mode(self):
+        result = self.run_node_script(
+            """
+                class ClassList { toggle() {} }
+                globalThis.HTMLElement = class HTMLElement {
+                  constructor() {
+                    this.value = "";
+                    this.textContent = "";
+                    this.files = [];
+                    this.attributes = {};
+                    this.dataset = {};
+                    this.listeners = {};
+                    this.classList = new ClassList();
+                  }
+                  addEventListener(name, listener) { this.listeners[name] = listener; }
+                  setAttribute(name, value) { this.attributes[name] = String(value); }
+                };
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {};
+                globalThis.HTMLSelectElement = class HTMLSelectElement extends HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+                globalThis.Element = HTMLElement;
+                globalThis.DOMParser = class DOMParser {
+                  parseFromString() {
+                    return { querySelector: () => ({ textContent: "600: Hier klicken" }) };
+                  }
+                };
+                globalThis.FormData = class FormData {
+                  constructor() { this.values = new Map(); }
+                  set(key, value) { this.values.set(key, value); }
+                };
+
+                const { createLibraryEasyGermanCreateController } = await import(
+                  "./static/js/library/easy-german-create.js"
+                );
+                const title = new HTMLInputElement();
+                const audio = new HTMLInputElement();
+                audio.files = [{ name: "episode.mp3" }];
+                const transcript = new HTMLInputElement();
+                transcript.files = [{ name: "episode.html", text: async () => "<h1 id='title'>600</h1>" }];
+                const tagsInput = new HTMLInputElement();
+                tagsInput.value = "Neu";
+                const start = new HTMLButtonElement();
+                start.textContent = "Start Import";
+                const status = new HTMLElement();
+                const calls = [];
+                let uploaded = null;
+                const state = {
+                  easyGermanImport: { loading: false, status: "", error: false, requestId: 0, titleEdited: false },
+                  easyGermanTags: ["Podcast"],
+                  savedLibrary: { query: "old", tag: "old", selectedSlug: "" },
+                };
+                const controller = createLibraryEasyGermanCreateController({
+                  state,
+                  refs: {
+                    easyGermanTitleInput: title,
+                    easyGermanAudioInput: audio,
+                    easyGermanTranscriptInput: transcript,
+                    easyGermanTagsInput: tagsInput,
+                    startEasyGermanImportButton: start,
+                    easyGermanImportStatus: status,
+                  },
+                  api: {
+                    createLibraryEasyGermanImport: async (form) => {
+                      uploaded = form;
+                      return { slug: "episode-600", title: "600: Hier klicken", lines: [] };
+                    },
+                  },
+                  callbacks: {
+                    loadItemIntoPractice: (_item, options) => calls.push(["practice", options.sessionType]),
+                    refreshLibrary: async () => calls.push(["refresh"]),
+                    renderTagEditor: () => {},
+                    renderSavedLibraryList: () => calls.push(["render"]),
+                    resetSpeechPlaybackState: () => calls.push(["reset"]),
+                    setActiveTab: (tab) => calls.push(["tab", tab]),
+                    setEasyGermanTags: (tags) => { state.easyGermanTags = tags; },
+                    setSavedPreviewItem: (item) => calls.push(["preview", item.slug]),
+                    setSetupView: (view) => calls.push(["view", view]),
+                    syncSetupViewButtons: () => {},
+                    tagEditorValues: (tags, input) => [...tags, input.value],
+                  },
+                });
+
+                await controller.populateTitleFromTranscript();
+                const loadedTitle = title.value;
+                await controller.startEasyGermanImport();
+                console.log(JSON.stringify({
+                  loadedTitle,
+                  audioName: uploaded.values.get("audio").name,
+                  transcriptName: uploaded.values.get("transcript").name,
+                  tags: JSON.parse(uploaded.values.get("tags")),
+                  calls,
+                }));
+            """
+        )
+
+        self.assertEqual(result["loadedTitle"], "600: Hier klicken")
+        self.assertEqual(result["audioName"], "episode.mp3")
+        self.assertEqual(result["transcriptName"], "episode.html")
+        self.assertEqual(result["tags"], ["Podcast", "Neu"])
+        self.assertIn(["practice", "speech"], result["calls"])
+        self.assertIn(["tab", "practice"], result["calls"])
 
     def test_youtube_create_controller_sends_tags_and_opens_speech_mode_on_complete(self):
         result = self.run_node_script(
@@ -3086,7 +3195,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["currentTime"], 0)
         self.assertIsNone(result["pendingResumeWordIndex"])
 
-    def test_source_audio_live_seek_clears_stale_pending_resume_word(self):
+    def test_source_audio_live_seek_preserves_latest_pending_resume_word(self):
         result = self.run_node_script(
             """
                 class ClassList {
@@ -3191,9 +3300,154 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertTrue(result["applied"])
         self.assertEqual(result["currentTimeAfterAppliedSeek"], 2)
         self.assertEqual(result["wordIndexAfterAppliedSeek"], 2)
-        self.assertIsNone(result["pendingAfterAppliedSeek"])
+        self.assertEqual(result["pendingAfterAppliedSeek"], 2)
         self.assertFalse(result["mismatched"])
         self.assertEqual(result["pendingAfterMismatch"], 3)
+
+    def test_source_audio_backward_resume_retries_until_browser_applies_seek(self):
+        result = self.run_node_script(
+            """
+                class ClassList {
+                  toggle() {}
+                  remove() {}
+                  add() {}
+                }
+                class HTMLElement {
+                  constructor() {
+                    this.classList = new ClassList();
+                  }
+                  querySelectorAll() {
+                    return [];
+                  }
+                }
+                class HTMLButtonElement extends HTMLElement {}
+                globalThis.HTMLElement = HTMLElement;
+                globalThis.HTMLButtonElement = HTMLButtonElement;
+
+                const { createSpeechPlaybackController } = await import("./static/js/speech/playback.js");
+                const intervalCallbacks = [];
+                let storedCurrentTime = 80;
+                let ignoredSeekWrites = 2;
+                const audio = {
+                  duration: 100,
+                  currentSrc: "/media/source.mp3",
+                  src: "/media/source.mp3",
+                  defaultPlaybackRate: 1,
+                  playbackRate: 1,
+                  error: null,
+                  get currentTime() {
+                    return storedCurrentTime;
+                  },
+                  set currentTime(value) {
+                    if (ignoredSeekWrites > 0) {
+                      ignoredSeekWrites -= 1;
+                      return;
+                    }
+                    storedCurrentTime = value;
+                  },
+                  addEventListener() {},
+                  removeEventListener() {},
+                  getAttribute(name) {
+                    return name === "src" ? this.src : "";
+                  },
+                  load() {},
+                  pause() {},
+                  play() {
+                    return Promise.resolve();
+                  },
+                };
+                const state = {
+                  audio,
+                  speech: {
+                    audioEnabled: true,
+                    autoscrollEnabled: false,
+                    pauseOnMeaningEnabled: false,
+                    punctuationPausesEnabled: true,
+                    speed: 1,
+                    wordIndex: 8,
+                    pendingResumeWordIndex: null,
+                    audioSourceIndex: -1,
+                    audioRequestId: 0,
+                    playing: false,
+                  },
+                  highlightTimer: null,
+                };
+                const words = "null eins zwei drei vier fünf sechs sieben acht neun".split(" ");
+                const line = {
+                  id: 1,
+                  german: words.join(" "),
+                  audio_url: "/media/source.mp3",
+                  audio_start: 0,
+                  audio_end: 100,
+                  audio_duration: 100,
+                  word_timings: words.map((_word, index) => ({
+                    word_index: index,
+                    start: index * 10,
+                    end: (index + 1) * 10,
+                  })),
+                };
+                const controller = createSpeechPlaybackController({
+                  state,
+                  refs: { sentenceCard: new HTMLElement() },
+                  windowRef: {
+                    HTMLElement,
+                    HTMLButtonElement,
+                    location: { href: "http://127.0.0.1/" },
+                    performance: { now: () => 1000 },
+                    setInterval(callback) {
+                      intervalCallbacks.push(callback);
+                      return intervalCallbacks.length;
+                    },
+                    clearInterval() {},
+                    setTimeout() { return 1; },
+                    clearTimeout() {},
+                  },
+                  callbacks: {
+                    currentLine: () => line,
+                    currentSessionIsSpeech: () => true,
+                    startSpeechStatsTimer() {},
+                    startSpeechTurnRecording: async () => {},
+                    setSessionStatus() {},
+                    tokenizePracticeGerman(text) {
+                      return {
+                        segments: String(text || "").split(/\\s+/u)
+                          .filter(Boolean)
+                          .map((word, index) => ({
+                            text: word,
+                            kind: "word",
+                            wordIndex: index,
+                          })),
+                      };
+                    },
+                  },
+                });
+
+                const sought = controller.seekSpeechSourceAudioToWord(1);
+                const pendingBeforePlay = state.speech.pendingResumeWordIndex;
+                await controller.startSpeechWordPlayback();
+                const wordIndexBeforeGuard = state.speech.wordIndex;
+                const currentTimeBeforeGuard = audio.currentTime;
+                intervalCallbacks[0]();
+
+                console.log(JSON.stringify({
+                  sought,
+                  pendingBeforePlay,
+                  pendingAfterPlay: state.speech.pendingResumeWordIndex,
+                  wordIndexBeforeGuard,
+                  currentTimeBeforeGuard,
+                  wordIndexAfterGuard: state.speech.wordIndex,
+                  currentTimeAfterGuard: audio.currentTime,
+                }));
+            """
+        )
+
+        self.assertTrue(result["sought"])
+        self.assertEqual(result["pendingBeforePlay"], 1)
+        self.assertIsNone(result["pendingAfterPlay"])
+        self.assertEqual(result["wordIndexBeforeGuard"], 1)
+        self.assertEqual(result["currentTimeBeforeGuard"], 80)
+        self.assertEqual(result["wordIndexAfterGuard"], 1)
+        self.assertEqual(result["currentTimeAfterGuard"], 10)
 
     def test_source_audio_transcript_end_prefers_audio_end_then_last_timing(self):
         result = self.run_node_script(
