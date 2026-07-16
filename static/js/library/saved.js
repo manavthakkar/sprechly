@@ -400,6 +400,13 @@ export function createSavedLibraryController({
       last_practiced_at: String(item?.last_practiced_at || "").trim(),
       practice_count: Math.max(0, Number(item?.practice_count) || 0),
       practice_seconds: Math.max(0, Math.round(Number(item?.practice_seconds) || 0)),
+      playback_progress: item?.playback_progress && typeof item.playback_progress === "object"
+        ? {
+          word_index: Math.max(0, Math.trunc(Number(item.playback_progress.word_index) || 0)),
+          total_words: Math.max(0, Math.trunc(Number(item.playback_progress.total_words) || 0)),
+          updated_at: String(item.playback_progress.updated_at || "").trim(),
+        }
+        : null,
       voice: String(item?.voice || "").trim(),
       secondary_voice: String(item?.secondary_voice || "").trim(),
       audio_provider: String(item?.audio_provider || "").trim(),

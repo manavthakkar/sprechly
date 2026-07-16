@@ -525,6 +525,10 @@ let vocabDeckLayoutFrame = null;
 let statsPanelLayoutFrame = null;
 let practiceModeSwitchDialogResolve = null;
 let libraryPracticeSync = Promise.resolve();
+let playbackProgressSync = Promise.resolve();
+let playbackProgressSaveTimer = null;
+let lastPlaybackProgressKey = "";
+let playbackProgressPositionVersion = Date.now() * 1000;
 let appInfoLogoFrame = null;
 let appInfoLogoStartTime = 0;
 let appInfoLogoTargetCache = null;
@@ -538,6 +542,7 @@ let practiceModeSwitchAnimationToken = 0;
 const APP_INFO_LOGO_INTENSITY = 1.2;
 const APP_INFO_LOGO_SPEED_SECONDS = 25;
 const SPEECH_STATS_ROLLOVER_ARM_WINDOW_MS = 5 * 60 * 1000;
+const PLAYBACK_PROGRESS_SAVE_INTERVAL_MS = 10 * 1000;
 const PRACTICE_MODE_SWITCH_ICON = `
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
     <path d="M18.5249 9.46C18.8317 10.2474 19 11.1041 19 12C19 15.866 15.866 19 12 19H9M9 19L11 17M9 19L11 21M5.47507 14.54C5.16832 13.7526 5 12.8959 5 12C5 8.13401 8.13401 5 12 5H15M15 5L13 3M15 5L13 7M14 12C14 13.1045 13.1046 14 12 14C10.8954 14 10 13.1045 10 12C10 10.8954 10.8954 9.99996 12 9.99996C13.1046 9.99996 14 10.8954 14 12Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
@@ -627,6 +632,67 @@ function currentPracticeSourceItem() {
 
 function currentPracticeTitle() {
   return String(currentPracticeSourceItem()?.title || state.currentItem?.title || "").trim();
+}
+
+function timedPlaybackProgressSnapshot({ clear = false } = {}) {
+  const item = currentPracticeSourceItem();
+  const slug = String(item?.slug || "").trim();
+  if (!currentSessionIsSpeech() || !slug || !practiceItemIsYouTubeSource(item)) {
+    return null;
+  }
+  const totalWords = Math.max(0, speechWordCount());
+  const wordIndex = clear ? 0 : Math.max(0, Math.trunc(Number(state.speech.wordIndex) || 0));
+  return totalWords ? { slug, wordIndex, totalWords } : null;
+}
+
+function persistTimedPlaybackProgress({ clear = false, force = false, keepalive = false } = {}) {
+  if (playbackProgressSaveTimer !== null) {
+    window.clearTimeout(playbackProgressSaveTimer);
+    playbackProgressSaveTimer = null;
+  }
+  const snapshot = timedPlaybackProgressSnapshot({ clear });
+  if (!snapshot) {
+    return Promise.resolve();
+  }
+  const progressKey = `${snapshot.slug}:${snapshot.wordIndex}:${snapshot.totalWords}`;
+  if (!force && progressKey === lastPlaybackProgressKey) {
+    return playbackProgressSync;
+  }
+  lastPlaybackProgressKey = progressKey;
+  const sourceItem = currentPracticeSourceItem();
+  if (sourceItem) {
+    sourceItem.playback_progress = snapshot.wordIndex > 0
+      ? { word_index: snapshot.wordIndex, total_words: snapshot.totalWords, updated_at: "" }
+      : null;
+  }
+  playbackProgressPositionVersion = Math.max(
+    playbackProgressPositionVersion + 1,
+    Date.now() * 1000,
+  );
+  const positionVersion = playbackProgressPositionVersion;
+  const save = () => getSprechlyApi().saveLibraryPlaybackProgress(snapshot.slug, {
+    wordIndex: snapshot.wordIndex,
+    totalWords: snapshot.totalWords,
+    positionVersion,
+    keepalive,
+  }).catch(() => {
+    lastPlaybackProgressKey = "";
+  });
+  if (keepalive) {
+    return save();
+  }
+  playbackProgressSync = playbackProgressSync.catch(() => {}).then(save);
+  return playbackProgressSync;
+}
+
+function scheduleTimedPlaybackProgressSave() {
+  if (!state.speech.playing || playbackProgressSaveTimer !== null || !timedPlaybackProgressSnapshot()) {
+    return;
+  }
+  playbackProgressSaveTimer = window.setTimeout(() => {
+    playbackProgressSaveTimer = null;
+    void persistTimedPlaybackProgress();
+  }, PLAYBACK_PROGRESS_SAVE_INTERVAL_MS);
 }
 
 function practiceModeSwitchBlockedByRecording() {
@@ -1171,6 +1237,7 @@ const speechPlaybackController = createSpeechPlaybackController({
     handleSpeechPlayPauseAction: handlePlayPauseAction,
     handleSpeechSourceAudioUnavailable: openGenerateAudioDialog,
     pauseSpeechVideoTurnRecording,
+    persistSpeechPlaybackProgress: persistTimedPlaybackProgress,
     renderPracticeSidebar,
     renderSpeechControls,
     reviewSavedMeaningWord: activateSpeechMeaningWordElement,
@@ -5002,6 +5069,8 @@ function speechConversationTurnsForRender(line, german, tokenized) {
       speaker_slot: Number(turn?.speaker_slot),
       start_char_index: Math.max(0, Number(turn?.start_char_index) || 0),
       end_char_index: Math.max(0, Number(turn?.end_char_index) || 0),
+      start_word_index: Math.max(0, Number(turn?.start_word_index) || 0),
+      end_word_index: Math.max(0, Number(turn?.end_word_index) || 0),
     }))
     .filter((turn) => (
       turn.start_char_index < turn.end_char_index
@@ -5098,6 +5167,8 @@ function createPracticeGermanFragment(
           `speech-conversation-speaker-${speakerSlot}`,
         ].join(" ")
         : "speech-conversation-turn speech-conversation-narration";
+      turnElement.dataset.startWordIndex = String(turn.start_word_index);
+      turnElement.dataset.endWordIndex = String(turn.end_word_index);
       if (hasSpeakerSlot) {
         turnElement.dataset.speakerSlot = String(speakerSlot);
         turnElement.style.setProperty(
@@ -6565,6 +6636,7 @@ function updateProgress() {
     progressPill.textContent = totalWords ? `${progress} / ${totalWords} words` : "Speech";
     renderSpeechControls();
     updateTransportControls();
+    scheduleTimedPlaybackProgressSave();
     return;
   }
 
@@ -7255,6 +7327,7 @@ function loadItemIntoPractice(
     initialIndex = 0,
   } = {},
 ) {
+  void persistTimedPlaybackProgress({ force: true });
   const previousSessionWasSpeech = currentSessionIsSpeech();
   const speechSession = sessionType === "speech";
   const sourceItem = normalizeSavedPreviewItem(item);
@@ -7283,6 +7356,16 @@ function loadItemIntoPractice(
   state.currentItem = practiceItem;
   state.practiceSourceItem = sourceItem;
   state.currentIndex = nextIndex;
+  lastPlaybackProgressKey = "";
+  if (speechSession && practiceItemIsYouTubeSource(sourceItem)) {
+    const totalWords = Math.max(0, speechWordCount());
+    const savedWordIndex = Math.max(0, Math.trunc(Number(sourceItem.playback_progress?.word_index) || 0));
+    if (savedWordIndex > 0 && savedWordIndex < totalWords) {
+      state.speech.wordIndex = savedWordIndex;
+      state.speech.pendingResumeWordIndex = savedWordIndex;
+      lastPlaybackProgressKey = `${sourceItem.slug}:${savedWordIndex}:${totalWords}`;
+    }
+  }
   const defaultPlaybackSpeed = playbackSpeedDefaultForSavedItem(sourceItem);
   setPracticePlaybackSpeed(defaultPlaybackSpeed);
   if (speechSession) {
@@ -8131,6 +8214,27 @@ sentenceCard.addEventListener("click", async (event) => {
 
   const wordElement = target.closest(".sentence-word");
   if (!(wordElement instanceof HTMLElement) || !sentenceCard.contains(wordElement)) {
+    const conversationTurn = target.closest(".speech-conversation-turn");
+    const turnStartWordIndex = Number.parseInt(conversationTurn?.dataset.startWordIndex || "", 10);
+    if (
+      currentSessionIsSpeech()
+      && conversationTurn instanceof HTMLElement
+      && sentenceCard.contains(conversationTurn)
+      && Number.isInteger(turnStartWordIndex)
+      && turnStartWordIndex >= 0
+    ) {
+      event.preventDefault();
+      await pausePlaybackForVocabLookup();
+      state.speech.wordIndex = turnStartWordIndex;
+      state.speech.pendingResumeWordIndex = turnStartWordIndex;
+      state.speechTickStartedAt = 0;
+      seekSpeechSourceAudioToWord(turnStartWordIndex);
+      applySpeechWordHighlight();
+      syncSpeechPlayPauseButtonState();
+      setSpeechPracticePhase();
+      updateProgress();
+      void persistTimedPlaybackProgress({ force: true });
+    }
     return;
   }
 
@@ -8155,6 +8259,7 @@ sentenceCard.addEventListener("click", async (event) => {
       syncSpeechPlayPauseButtonState();
       setSpeechPracticePhase();
       updateProgress();
+      void persistTimedPlaybackProgress({ force: true });
     }
     activateSpeechMeaningWord(surfaceWord, tokenIndex, normalizedWord, context, { contextHidden });
     return;
@@ -8241,6 +8346,7 @@ window.addEventListener("resize", () => {
 
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
+    void persistTimedPlaybackProgress({ force: true, keepalive: true });
     pauseSpeechPlaybackForBackground();
     return;
   }
@@ -8257,6 +8363,7 @@ window.addEventListener("focus", () => {
 });
 
 window.addEventListener("pagehide", () => {
+  void persistTimedPlaybackProgress({ force: true, keepalive: true });
   pauseSpeechPlaybackForBackground();
 });
 

@@ -48,6 +48,7 @@ def fake_handler(path="/"):
         "handle_grammar_lookup_request",
         "handle_library_delete_request",
         "handle_library_practice_request",
+        "handle_library_playback_progress_request",
         "handle_vocab_meaning_request",
         "handle_vocab_save_request",
         "handle_vocab_review_submit_request",
@@ -61,6 +62,41 @@ def fake_handler(path="/"):
 
 
 class HttpHandlerModuleTests(unittest.TestCase):
+    def test_parses_single_http_byte_ranges(self):
+        self.assertEqual(http_handler.parse_single_byte_range("bytes=100-199", 1000), (100, 199))
+        self.assertEqual(http_handler.parse_single_byte_range("bytes=900-", 1000), (900, 999))
+        self.assertEqual(http_handler.parse_single_byte_range("bytes=-100", 1000), (900, 999))
+        self.assertIsNone(http_handler.parse_single_byte_range("", 1000))
+        with self.assertRaises(ValueError):
+            http_handler.parse_single_byte_range("bytes=1000-", 1000)
+        with self.assertRaises(ValueError):
+            http_handler.parse_single_byte_range("bytes=0-1,3-4", 1000)
+
+    def test_library_audio_send_head_streams_requested_byte_range(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            audio_path = Path(tmpdir) / "episode.mp3"
+            audio_path.write_bytes(bytes(range(100)))
+            handler = http_handler.SprechlyHandler.__new__(http_handler.SprechlyHandler)
+            handler.path = "/library/demo/audio/episode.mp3"
+            handler.headers = {"Range": "bytes=40-49"}
+            handler.static_library_audio_path = lambda _path: audio_path
+            responses = []
+            headers = []
+            handler.send_response = lambda status: responses.append(status)
+            handler.send_header = lambda name, value: headers.append((name, value))
+            handler.end_headers = lambda: None
+
+            source = handler.send_head()
+            output = io.BytesIO()
+            handler.copyfile(source, output)
+            source.close()
+
+            self.assertEqual(responses, [HTTPStatus.PARTIAL_CONTENT])
+            self.assertIn(("Accept-Ranges", "bytes"), headers)
+            self.assertIn(("Content-Range", "bytes 40-49/100"), headers)
+            self.assertIn(("Content-Length", "10"), headers)
+            self.assertEqual(output.getvalue(), bytes(range(40, 50)))
+
     def test_server_configures_extracted_handler_runtime(self):
         self.assertIs(server.SprechlyHandler, http_handler.SprechlyHandler)
         self.assertIs(http_handler.get_handler_runtime(), server)
@@ -114,6 +150,7 @@ class HttpHandlerModuleTests(unittest.TestCase):
             "/api/local-provider/install": "handle_local_provider_install_request",
             "/api/library/delete": "handle_library_delete_request",
             "/api/library/practice": "handle_library_practice_request",
+            "/api/library/playback-progress": "handle_library_playback_progress_request",
             "/api/vocab/meaning": "handle_vocab_meaning_request",
             "/api/vocab/save": "handle_vocab_save_request",
             "/api/vocab/review": "handle_vocab_review_submit_request",

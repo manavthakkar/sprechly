@@ -1,4 +1,5 @@
 import json
+import re
 import tempfile
 from email import policy
 from email.parser import BytesParser
@@ -14,6 +15,31 @@ _RUNTIME = None
 _MULTIPART_CHUNK_SIZE = 64 * 1024
 _MULTIPART_HEADER_LIMIT = 64 * 1024
 _MULTIPART_FIELD_LIMIT = 1024 * 1024
+_BYTE_RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)", re.IGNORECASE)
+
+
+def parse_single_byte_range(value, size):
+    header = str(value or "").strip()
+    if not header:
+        return None
+    match = _BYTE_RANGE_RE.fullmatch(header)
+    if not match or size <= 0:
+        raise ValueError
+    start_text, end_text = match.groups()
+    if not start_text and not end_text:
+        raise ValueError
+    if not start_text:
+        suffix_length = int(end_text)
+        if suffix_length <= 0:
+            raise ValueError
+        return max(0, size - suffix_length), size - 1
+    start = int(start_text)
+    if start >= size:
+        raise ValueError
+    end = size - 1 if not end_text else min(int(end_text), size - 1)
+    if end < start:
+        raise ValueError
+    return start, end
 
 
 class _MultipartStream:
@@ -174,6 +200,62 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             self.send_header("Expires", "0")
         super().end_headers()
 
+    def send_head(self):
+        if not self.static_library_audio_request():
+            return super().send_head()
+
+        audio_path = self.static_library_audio_path(self.path)
+        if audio_path is None:
+            self.send_error(HTTPStatus.NOT_FOUND, "File not found")
+            return None
+        try:
+            file_obj = Path(audio_path).open("rb")
+            file_size = Path(audio_path).stat().st_size
+        except OSError:
+            self.send_error(HTTPStatus.NOT_FOUND, "File not found")
+            return None
+
+        try:
+            requested_range = parse_single_byte_range(self.headers.get("Range"), file_size)
+        except ValueError:
+            file_obj.close()
+            self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+            self.send_header("Content-Range", f"bytes */{file_size}")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return None
+
+        self.send_response(HTTPStatus.PARTIAL_CONTENT if requested_range else HTTPStatus.OK)
+        self.send_header("Content-Type", self.guess_type(str(audio_path)))
+        self.send_header("Accept-Ranges", "bytes")
+        if requested_range:
+            start, end = requested_range
+            content_length = end - start + 1
+            file_obj.seek(start)
+            self._library_audio_bytes_remaining = content_length
+            self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
+        else:
+            content_length = file_size
+            self._library_audio_bytes_remaining = None
+        self.send_header("Content-Length", str(content_length))
+        self.end_headers()
+        return file_obj
+
+    def copyfile(self, source, outputfile):
+        remaining = getattr(self, "_library_audio_bytes_remaining", None)
+        if remaining is None:
+            return super().copyfile(source, outputfile)
+        try:
+            while remaining > 0:
+                chunk = source.read(min(64 * 1024, remaining))
+                if not chunk:
+                    break
+                outputfile.write(chunk)
+                remaining -= len(chunk)
+        finally:
+            self._library_audio_bytes_remaining = None
+
     def do_GET(self):
         parsed = urlparse(self.path)
         route = parsed.path
@@ -274,6 +356,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return
         if self.path == "/api/library/practice":
             self.handle_library_practice_request()
+            return
+        if self.path == "/api/library/playback-progress":
+            self.handle_library_playback_progress_request()
             return
         if self.path == "/api/vocab/meaning":
             self.handle_vocab_meaning_request()
@@ -457,6 +542,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_library_practice_request(self):
         library_routes.handle_library_practice_request(self)
+
+    def handle_library_playback_progress_request(self):
+        library_routes.handle_library_playback_progress_request(self)
 
     def handle_vocab_meaning_request(self):
         vocab_routes.handle_vocab_meaning_request(self)

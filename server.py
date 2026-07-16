@@ -468,6 +468,36 @@ def saved_item_path(slug):
     return library_service.saved_item_path(slug, library_dir=LIBRARY_DIR)
 
 
+def saved_item_playback_progress_path(slug):
+    return saved_item_dir(slug) / "playback-progress.json"
+
+
+def saved_item_playback_progress_payload(slug):
+    path = saved_item_playback_progress_path(slug)
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    return payload
+
+
+def saved_item_playback_progress(slug):
+    payload = saved_item_playback_progress_payload(slug)
+    if not payload:
+        return None
+    word_index = coerce_non_negative_int_default(payload.get("word_index"), 0)
+    total_words = coerce_non_negative_int_default(payload.get("total_words"), 0)
+    if word_index <= 0 or total_words <= 0:
+        return None
+    return {
+        "word_index": min(word_index, max(0, total_words - 1)),
+        "total_words": total_words,
+        "updated_at": clean_text(payload.get("updated_at")),
+    }
+
+
 def saved_item_audio_dir(slug):
     return library_service.saved_item_audio_dir(slug, library_dir=LIBRARY_DIR)
 
@@ -2843,11 +2873,61 @@ def load_saved_item(slug):
     path = saved_item_path(candidate)
     if not path.exists():
         raise RuntimeError("Saved practice not found.")
-    return normalize_saved_item(
+    item = normalize_saved_item(
         json.loads(path.read_text(encoding="utf-8")),
         slug_hint=candidate,
         tag_catalog=library_tag_catalog(),
     )
+    progress = saved_item_playback_progress(candidate)
+    if progress:
+        item["playback_progress"] = progress
+    return item
+
+
+def save_saved_item_playback_progress(slug, word_index=0, total_words=0, position_version=None):
+    candidate = validated_saved_delete_slug(slug)
+    item_path = saved_item_path(candidate)
+    if not item_path.exists():
+        raise RuntimeError("Saved practice not found.")
+    item = normalize_saved_item(json.loads(item_path.read_text(encoding="utf-8")), slug_hint=candidate)
+    if not saved_item_is_timed_external_transcript(item):
+        raise RuntimeError("Playback progress is only available for timed transcripts.")
+
+    normalized_index = coerce_non_negative_int_default(word_index, 0)
+    normalized_total = coerce_non_negative_int_default(total_words, 0)
+    path = saved_item_playback_progress_path(candidate)
+    with LIBRARY_LOCK:
+        previous = saved_item_playback_progress_payload(candidate) or {}
+        previous_version = coerce_non_negative_int_default(previous.get("position_version"), 0)
+        requested_version = (
+            coerce_non_negative_int_default(position_version, 0)
+            if position_version is not None
+            else previous_version + 1
+        )
+        if requested_version < previous_version:
+            return saved_item_playback_progress(candidate)
+        updated_at = utc_now_iso()
+        if normalized_index <= 0 or normalized_total <= 0 or normalized_index >= normalized_total:
+            progress = {
+                "word_index": 0,
+                "total_words": normalized_total,
+                "position_version": requested_version,
+                "updated_at": updated_at,
+            }
+            temporary_path = path.with_suffix(".tmp")
+            temporary_path.write_text(json.dumps(progress, ensure_ascii=False, indent=2), encoding="utf-8")
+            temporary_path.replace(path)
+            return None
+        progress = {
+            "word_index": normalized_index,
+            "total_words": normalized_total,
+            "position_version": requested_version,
+            "updated_at": updated_at,
+        }
+        temporary_path = path.with_suffix(".tmp")
+        temporary_path.write_text(json.dumps(progress, ensure_ascii=False, indent=2), encoding="utf-8")
+        temporary_path.replace(path)
+    return progress
 
 
 def delete_saved_item(slug):
@@ -3488,6 +3568,7 @@ def update_saved_item_transcript_word(slug, line_id, word_index, replacement, ex
     normalized_expected = clean_text(expected_word)
 
     item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
+    playback_progress = saved_item_playback_progress(candidate)
     if not saved_item_is_timed_external_transcript(item):
         raise RuntimeError("Only timed imported transcripts can be corrected word by word.")
 
@@ -3632,7 +3713,24 @@ def update_saved_item_transcript_word(slug, line_id, word_index, replacement, ex
         conversation_enabled=item.get("conversation_enabled"),
     )
     item["updated_at"] = utc_now_iso()
-    return write_saved_item(item)
+    saved = write_saved_item(item)
+    if playback_progress:
+        edited_global_word_index = line_word_offset + resolved_word_index
+        replaced_global_end = line_word_offset + replacement_end_word_index
+        resume_word_index = playback_progress["word_index"]
+        if resume_word_index > replaced_global_end:
+            resume_word_index += word_index_delta
+        elif resume_word_index >= edited_global_word_index:
+            resume_word_index = edited_global_word_index + min(
+                resume_word_index - edited_global_word_index,
+                max(0, replacement_word_count - 1),
+            )
+        save_saved_item_playback_progress(
+            candidate,
+            word_index=max(0, resume_word_index),
+            total_words=max(0, playback_progress["total_words"] + word_index_delta),
+        )
+    return saved
 
 
 def speech_meaning_storage_key(line_id, token_index, surface_word, context):

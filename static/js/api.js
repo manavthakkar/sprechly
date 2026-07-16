@@ -1,5 +1,5 @@
-export async function fetchJson(path, payload = null, method = "GET") {
-  const options = { method };
+export async function fetchJson(path, payload = null, method = "GET", requestOptions = {}) {
+  const options = { ...requestOptions, method };
   if (payload) {
     options.headers = { "Content-Type": "application/json" };
     options.body = JSON.stringify(payload);
@@ -185,6 +185,23 @@ export function markLibraryItemPracticed(slug, { practiceSeconds = 0, countSessi
       count_session: Boolean(countSession),
     },
     "POST",
+  );
+}
+
+export function saveLibraryPlaybackProgress(
+  slug,
+  { wordIndex = 0, totalWords = 0, positionVersion = 0, keepalive = false } = {},
+) {
+  return fetchJson(
+    "/api/library/playback-progress",
+    {
+      slug,
+      word_index: Math.max(0, Math.trunc(Number(wordIndex) || 0)),
+      total_words: Math.max(0, Math.trunc(Number(totalWords) || 0)),
+      position_version: Math.max(0, Math.trunc(Number(positionVersion) || 0)),
+    },
+    "POST",
+    { keepalive: Boolean(keepalive) },
   );
 }
 

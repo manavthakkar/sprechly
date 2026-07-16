@@ -379,6 +379,21 @@ class FrontendCreateControllerTests(unittest.TestCase):
             click_handler,
         )
 
+    def test_conversation_sentence_click_seeks_to_turn_start_word(self):
+        source = (ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
+        renderer_start = source.index("function speechConversationTurnsForRender(")
+        renderer_end = source.index("function renderSentenceWords(", renderer_start)
+        renderer = source[renderer_start:renderer_end]
+        click_handler_start = source.index('sentenceCard.addEventListener("click"')
+        click_handler_end = source.index('translationCard.addEventListener("click"', click_handler_start)
+        click_handler = source[click_handler_start:click_handler_end]
+
+        self.assertIn("start_word_index: Math.max(0, Number(turn?.start_word_index) || 0)", renderer)
+        self.assertIn("turnElement.dataset.startWordIndex = String(turn.start_word_index);", renderer)
+        self.assertIn('target.closest(".speech-conversation-turn")', click_handler)
+        self.assertIn("state.speech.pendingResumeWordIndex = turnStartWordIndex;", click_handler)
+        self.assertIn("seekSpeechSourceAudioToWord(turnStartWordIndex);", click_handler)
+
     def test_loading_saved_audio_does_not_reset_speech_speed(self):
         source = (ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
         loader_start = source.index("function loadItemIntoPractice(")
@@ -398,6 +413,25 @@ class FrontendCreateControllerTests(unittest.TestCase):
             "  state.speech.speed = defaultPlaybackSpeed;",
             loader,
         )
+
+    def test_loading_timed_speech_restores_saved_word_progress(self):
+        source = (ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
+        loader_start = source.index("function loadItemIntoPractice(")
+        loader_end = source.index("function discardSessionRecordingAndResetPractice", loader_start)
+        loader = source[loader_start:loader_end]
+
+        self.assertIn("speechSession && practiceItemIsYouTubeSource(sourceItem)", loader)
+        self.assertIn("sourceItem.playback_progress?.word_index", loader)
+        self.assertIn("state.speech.wordIndex = savedWordIndex;", loader)
+        self.assertIn("state.speech.pendingResumeWordIndex = savedWordIndex;", loader)
+
+    def test_timed_playback_progress_is_throttled_and_saved_on_background(self):
+        source = (ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
+
+        self.assertIn("const PLAYBACK_PROGRESS_SAVE_INTERVAL_MS = 10 * 1000;", source)
+        self.assertIn("saveLibraryPlaybackProgress(snapshot.slug", source)
+        self.assertIn("positionVersion,", source)
+        self.assertIn("persistTimedPlaybackProgress({ force: true, keepalive: true })", source)
 
     def test_merging_preview_lines_preserves_pasted_text_formatting(self):
         result = self.run_node_script(

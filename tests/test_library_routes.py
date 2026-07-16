@@ -118,6 +118,19 @@ class FakeLibraryApp:
             "practice_seconds": 5520,
         }
 
+    def save_saved_item_playback_progress(self, slug, word_index=0, total_words=0, position_version=None):
+        self.calls.append((
+            "save_saved_item_playback_progress",
+            {
+                "slug": slug,
+                "word_index": word_index,
+                "total_words": total_words,
+                "position_version": position_version,
+            },
+        ))
+        self._maybe_raise("save_saved_item_playback_progress")
+        return {"word_index": word_index, "total_words": total_words, "updated_at": "now"}
+
 
 class FakeLibraryHandler:
     def __init__(self, app=None, body=None, parse_error=None, multipart=None):
@@ -748,6 +761,31 @@ class LibraryRoutesTests(unittest.TestCase):
             handler.responses,
             [(HTTPStatus.BAD_REQUEST, {"error": "mark_saved_item_practiced failed"})],
         )
+
+    def test_playback_progress_route_saves_and_clears_word_position(self):
+        handler = FakeLibraryHandler(body={
+            "slug": "episode",
+            "word_index": 4000,
+            "total_words": 6000,
+            "position_version": 42,
+        })
+
+        library_routes.handle_library_playback_progress_request(handler)
+
+        self.assertEqual(
+            handler.app.calls[-1],
+            (
+                "save_saved_item_playback_progress",
+                {
+                    "slug": "episode",
+                    "word_index": 4000,
+                    "total_words": 6000,
+                    "position_version": 42,
+                },
+            ),
+        )
+        self.assertEqual(handler.responses[0][0], HTTPStatus.OK)
+        self.assertEqual(handler.responses[0][1]["playback_progress"]["word_index"], 4000)
 
 
 if __name__ == "__main__":

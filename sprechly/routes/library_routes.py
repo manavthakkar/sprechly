@@ -354,3 +354,23 @@ def handle_library_practice_request(handler):
             "practice_seconds": item["practice_seconds"],
         },
     )
+
+
+def handle_library_playback_progress_request(handler):
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+
+    try:
+        progress = handler.app.save_saved_item_playback_progress(
+            str(payload.get("slug") or ""),
+            word_index=payload.get("word_index"),
+            total_words=payload.get("total_words"),
+            position_version=payload.get("position_version"),
+        )
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+
+    handler.respond_json(HTTPStatus.OK, {"ok": True, "playback_progress": progress})

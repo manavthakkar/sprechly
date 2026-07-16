@@ -233,6 +233,19 @@ class ApiContractSmokeTests(unittest.TestCase):
         )
         self.assertEqual(easy_german_item["lines"][0]["word_timings"][1]["word"], "Welt")
 
+        playback_progress = self.request_json(
+            "POST",
+            "/api/library/playback-progress",
+            {"slug": easy_german_item["slug"], "word_index": 2, "total_words": 4},
+        )
+        self.assertEqual(playback_progress["playback_progress"]["word_index"], 2)
+        resumed_easy_german = self.request_json(
+            "POST",
+            "/api/library/load",
+            {"slug": easy_german_item["slug"]},
+        )
+        self.assertEqual(resumed_easy_german["playback_progress"]["word_index"], 2)
+
         loaded = self.request_json("POST", "/api/library/load", {"slug": speech_slug})
         self.assertEqual(loaded["slug"], speech_slug)
 

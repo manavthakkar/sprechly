@@ -344,6 +344,7 @@ export function createSpeechPlaybackController({
     handleSpeechPlayPauseAction = async () => {},
     handleSpeechSourceAudioUnavailable = async () => {},
     pauseSpeechVideoTurnRecording = async () => false,
+    persistSpeechPlaybackProgress = () => {},
     renderPracticeSidebar = () => {},
     renderSpeechControls = () => {},
     reviewSavedMeaningWord = () => {},
@@ -2097,6 +2098,7 @@ export function createSpeechPlaybackController({
     setSpeechPracticePhase();
     updateProgress();
     renderPracticeSidebar();
+    void persistSpeechPlaybackProgress({ clear: markComplete, force: true });
   }
 
   async function pauseSpeechWordPlayback({ persistRecording = true, resetAudio = true } = {}) {

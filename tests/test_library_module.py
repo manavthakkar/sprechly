@@ -8,6 +8,100 @@ from sprechly import library
 
 
 class LibraryModuleTests(unittest.TestCase):
+    def test_server_persists_timed_transcript_playback_progress_in_sidecar(self):
+        with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(server, "LIBRARY_DIR", Path(temp_dir)):
+            server.write_saved_item({
+                "slug": "episode",
+                "title": "Episode",
+                "source_type": "speech",
+                "source_kind": "youtube",
+                "lines": [{"id": 1, "german": "eins zwei drei vier fünf"}],
+            })
+
+            progress = server.save_saved_item_playback_progress("episode", word_index=3, total_words=5)
+            loaded = server.load_saved_item("episode")
+
+            self.assertEqual(progress["word_index"], 3)
+            self.assertEqual(loaded["playback_progress"]["word_index"], 3)
+            self.assertEqual(loaded["playback_progress"]["total_words"], 5)
+            self.assertTrue((Path(temp_dir) / "episode" / "playback-progress.json").is_file())
+
+            server.save_saved_item_playback_progress("episode", word_index=0, total_words=5)
+            self.assertNotIn("playback_progress", server.load_saved_item("episode"))
+
+    def test_server_rejects_playback_progress_for_untimed_speech(self):
+        with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(server, "LIBRARY_DIR", Path(temp_dir)):
+            server.write_saved_item({
+                "slug": "speech",
+                "title": "Speech",
+                "source_type": "speech",
+                "lines": [{"id": 1, "german": "eins zwei"}],
+            })
+
+            with self.assertRaisesRegex(RuntimeError, "timed transcripts"):
+                server.save_saved_item_playback_progress("speech", word_index=1, total_words=2)
+
+    def test_playback_progress_rejects_path_traversal_slug(self):
+        with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(server, "LIBRARY_DIR", Path(temp_dir)):
+            outside = Path(temp_dir).parent / f"{Path(temp_dir).name}-outside"
+            outside.mkdir()
+            try:
+                (outside / "item.json").write_text("{}", encoding="utf-8")
+
+                with self.assertRaisesRegex(RuntimeError, "slug is invalid"):
+                    server.save_saved_item_playback_progress(
+                        f"../{outside.name}",
+                        word_index=1,
+                        total_words=2,
+                    )
+
+                self.assertFalse((outside / "playback-progress.json").exists())
+            finally:
+                for path in outside.iterdir():
+                    path.unlink()
+                outside.rmdir()
+
+    def test_newer_playback_progress_version_wins_over_late_request(self):
+        with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(server, "LIBRARY_DIR", Path(temp_dir)):
+            server.write_saved_item({
+                "slug": "episode",
+                "title": "Episode",
+                "source_kind": "youtube",
+                "lines": [{"id": 1, "german": "eins zwei drei vier fünf"}],
+            })
+
+            server.save_saved_item_playback_progress(
+                "episode", word_index=4, total_words=5, position_version=200,
+            )
+            server.save_saved_item_playback_progress(
+                "episode", word_index=2, total_words=5, position_version=100,
+            )
+
+            self.assertEqual(server.load_saved_item("episode")["playback_progress"]["word_index"], 4)
+
+    def test_transcript_edits_shift_later_playback_progress(self):
+        with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(server, "LIBRARY_DIR", Path(temp_dir)):
+            server.write_saved_item({
+                "slug": "episode",
+                "title": "Episode",
+                "source_type": "speech",
+                "source_kind": "youtube",
+                "lines": [{"id": 1, "german": "eins zwei drei vier fünf"}],
+            })
+            server.save_saved_item_playback_progress("episode", word_index=4, total_words=5)
+
+            server.update_saved_item_transcript_word(
+                "episode",
+                line_id=1,
+                word_index=1,
+                replacement="zwei Worte",
+                expected_word="zwei",
+            )
+
+            progress = server.load_saved_item("episode")["playback_progress"]
+            self.assertEqual(progress["word_index"], 5)
+            self.assertEqual(progress["total_words"], 6)
+
     def test_transcript_word_deletion_collapses_horizontal_space_only(self):
         self.assertEqual(
             server.transcript_text_after_word_replacement("Hallo lieber Freund.", 6, 12, ""),
