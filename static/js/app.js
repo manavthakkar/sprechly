@@ -503,6 +503,7 @@ const speechMeaningsController = createSpeechMeaningsController({
     practiceItemIsYouTubeSource,
     saveCurrentVocabCard,
     saveVocabBookmarkIcon,
+    seekSpeechSourceAudioToWord,
     setSentenceCardFromLine,
     setSpeechPracticePhase,
     speechWordElements,

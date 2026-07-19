@@ -555,6 +555,7 @@ export function createSpeechMeaningsController({
     practiceItemIsYouTubeSource = () => false,
     saveCurrentVocabCard = async () => {},
     saveVocabBookmarkIcon = () => "",
+    seekSpeechSourceAudioToWord = noop,
     setSentenceCardFromLine = noop,
     setSpeechPracticePhase = noop,
     speechWordElements: cachedSpeechWordElements = () => [],
@@ -1302,8 +1303,10 @@ export function createSpeechMeaningsController({
     const wordIndex = Number.parseInt(tokenIndex, 10);
     if (Number.isInteger(wordIndex) && wordIndex >= 0) {
       state.speech.wordIndex = wordIndex;
+      state.speech.pendingResumeWordIndex = wordIndex;
       state.speechTickStartedAt = 0;
       clearWordHighlightClasses();
+      seekSpeechSourceAudioToWord(wordIndex);
       syncSpeechPlayPauseButtonState();
       setSpeechPracticePhase();
       updateProgress();
@@ -2817,6 +2820,7 @@ export function createSpeechMeaningsController({
     currentSpeechMeaningStillMatchesPersistPayload,
     findPersistedSpeechMeaningInLine,
     handleMeaningInput,
+    navigateSpeechMeaning,
     persistedSpeechMeaningForActiveWord,
     persistSpeechMeaningPayload,
     renderSpeechMeaningHeaderControls,

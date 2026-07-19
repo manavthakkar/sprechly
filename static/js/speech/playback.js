@@ -2249,6 +2249,7 @@ export function createSpeechPlaybackController({
       return;
     }
 
+    state.speech.pendingResumeWordIndex = null;
     if (state.speech.wordIndex < 0) {
       advanceSpeechWordPlayback();
     } else {

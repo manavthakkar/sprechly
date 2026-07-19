@@ -461,6 +461,138 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
         )
         self.assertEqual(result["navDisabled"], [True, True])
 
+    def test_saved_meaning_navigation_moves_pending_playback_cursor(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {
+                  constructor() {
+                    this.className = "";
+                    this.dataset = {};
+                    this.textContent = "";
+                  }
+                  get classList() {
+                    const element = this;
+                    return {
+                      contains(className) {
+                        return String(element.className || "").split(/\\s+/u).includes(className);
+                      },
+                    };
+                  }
+                }
+
+                const sentenceCard = new HTMLElement();
+                const createWord = (tokenIndex, surfaceWord, hasMeaning) => {
+                  const word = new HTMLElement();
+                  word.className = `sentence-word${hasMeaning ? " has-meaning" : ""}`;
+                  word.dataset.tokenIndex = String(tokenIndex);
+                  word.dataset.surfaceWord = surfaceWord;
+                  word.dataset.contextSentence = "Eins zwei drei.";
+                  word.textContent = surfaceWord;
+                  return word;
+                };
+                const words = [
+                  createWord(0, "Eins", true),
+                  createWord(1, "zwei", false),
+                  createWord(2, "drei", true),
+                ];
+                const line = { speech_meanings: [{ key: "saved-meanings-present" }] };
+                const state = {
+                  currentItem: {},
+                  savedPreview: { item: null },
+                  savedLibrary: { items: [] },
+                  speech: {
+                    wordIndex: 0,
+                    pendingResumeWordIndex: 0,
+                  },
+                  speechTickStartedAt: 10,
+                  vocab: {
+                    requestId: 0,
+                    mode: "vocab",
+                    word: "eins",
+                    surfaceWord: "Eins",
+                    tokenIndex: "0",
+                    context: "Eins zwei drei.",
+                    contextHidden: false,
+                    savingCard: false,
+                    meaningDrafts: new Map(),
+                    meaningRequests: new Map(),
+                    meaning: {
+                      asking: false,
+                      saving: false,
+                      draftMarkdown: "",
+                      lemma: "",
+                      viewMode: "edit",
+                      status: "",
+                      error: false,
+                    },
+                  },
+                };
+                const soughtWordIndexes = [];
+
+                const {
+                  createSpeechMeaningHelpers,
+                  createSpeechMeaningsController,
+                } = await import("./static/js/speech/meanings.js");
+                const controller = createSpeechMeaningsController({
+                  state,
+                  helpers: createSpeechMeaningHelpers(),
+                  refs: { sentenceCard },
+                  callbacks: {
+                    currentLine: () => line,
+                    currentSessionIsSpeech: () => true,
+                    emptyVocabMeaningState: () => ({
+                      asking: false,
+                      saving: false,
+                      draftMarkdown: "",
+                      lemma: "",
+                      viewMode: "edit",
+                      status: "",
+                      error: false,
+                    }),
+                    normalizeVocabWord: (word) => String(word || "").trim().toLocaleLowerCase(),
+                    seekSpeechSourceAudioToWord(wordIndex) {
+                      soughtWordIndexes.push(wordIndex);
+                    },
+                    speechWordElements: () => words,
+                  },
+                  windowRef: {
+                    document: {},
+                    HTMLElement,
+                    HTMLButtonElement: class extends HTMLElement {},
+                    HTMLTextAreaElement: class extends HTMLElement {},
+                  },
+                });
+
+                await controller.navigateSpeechMeaning("next");
+                const afterNext = {
+                  wordIndex: state.speech.wordIndex,
+                  pendingResumeWordIndex: state.speech.pendingResumeWordIndex,
+                  selectedTokenIndex: state.vocab.tokenIndex,
+                };
+                await controller.navigateSpeechMeaning("previous");
+
+                console.log(JSON.stringify({
+                  afterNext,
+                  afterPrevious: {
+                    wordIndex: state.speech.wordIndex,
+                    pendingResumeWordIndex: state.speech.pendingResumeWordIndex,
+                    selectedTokenIndex: state.vocab.tokenIndex,
+                  },
+                  soughtWordIndexes,
+                }));
+            """
+        )
+
+        self.assertEqual(
+            result["afterNext"],
+            {"wordIndex": 2, "pendingResumeWordIndex": 2, "selectedTokenIndex": "2"},
+        )
+        self.assertEqual(
+            result["afterPrevious"],
+            {"wordIndex": 0, "pendingResumeWordIndex": 0, "selectedTokenIndex": "0"},
+        )
+        self.assertEqual(result["soughtWordIndexes"], [2, 0])
+
     def test_youtube_speech_meaning_panel_saves_word_correction(self):
         result = self.run_node_script(
             """

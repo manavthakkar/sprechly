@@ -3338,6 +3338,127 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertFalse(result["mismatched"])
         self.assertEqual(result["pendingAfterMismatch"], 3)
 
+    def test_timed_playback_clears_pending_resume_before_audio_switch(self):
+        result = self.run_node_script(
+            """
+                class ClassList {
+                  toggle() {}
+                  remove() {}
+                  add() {}
+                }
+                class HTMLElement {
+                  constructor() {
+                    this.classList = new ClassList();
+                  }
+                  querySelectorAll() {
+                    return [];
+                  }
+                }
+                class HTMLButtonElement extends HTMLElement {}
+                globalThis.HTMLElement = HTMLElement;
+                globalThis.HTMLButtonElement = HTMLButtonElement;
+
+                const { createSpeechPlaybackController } = await import("./static/js/speech/playback.js");
+                const audio = {
+                  currentTime: 0,
+                  currentSrc: "http://127.0.0.1/media/source.mp3",
+                  src: "http://127.0.0.1/media/source.mp3",
+                  duration: 4,
+                  error: null,
+                  addEventListener() {},
+                  removeEventListener() {},
+                  getAttribute(name) {
+                    return name === "src" ? this.src : "";
+                  },
+                  load() {},
+                  pause() {},
+                  play() {
+                    return Promise.resolve();
+                  },
+                };
+                const state = {
+                  audio,
+                  speech: {
+                    audioEnabled: false,
+                    autoscrollEnabled: false,
+                    pauseOnMeaningEnabled: false,
+                    punctuationPausesEnabled: true,
+                    speed: 1,
+                    wordIndex: 1,
+                    pendingResumeWordIndex: 1,
+                    audioSourceIndex: -1,
+                    audioRequestId: 0,
+                    playing: false,
+                  },
+                  highlightTimer: null,
+                };
+                const line = {
+                  id: 1,
+                  german: "eins zwei drei vier",
+                  audio_url: "/media/source.mp3",
+                  audio_start: 0,
+                  audio_end: 4,
+                  audio_duration: 4,
+                  word_timings: [
+                    { word_index: 0, start: 0, end: 1 },
+                    { word_index: 1, start: 1, end: 2 },
+                    { word_index: 2, start: 2, end: 3 },
+                    { word_index: 3, start: 3, end: 4 },
+                  ],
+                };
+                const controller = createSpeechPlaybackController({
+                  state,
+                  refs: { sentenceCard: new HTMLElement() },
+                  windowRef: {
+                    HTMLElement,
+                    HTMLButtonElement,
+                    location: { href: "http://127.0.0.1/" },
+                    performance: { now: () => 1000 },
+                    setInterval() { return 1; },
+                    clearInterval() {},
+                    setTimeout() { return 1; },
+                    clearTimeout() {},
+                  },
+                  callbacks: {
+                    currentLine: () => line,
+                    currentSessionIsSpeech: () => true,
+                    startSpeechStatsTimer() {},
+                    startSpeechTurnRecording: async () => {},
+                    setSessionStatus() {},
+                    tokenizePracticeGerman(text) {
+                      return {
+                        segments: String(text || "").split(/\\s+/u)
+                          .filter(Boolean)
+                          .map((word, index) => ({
+                            text: word,
+                            kind: "word",
+                            wordIndex: index,
+                          })),
+                      };
+                    },
+                  },
+                });
+
+                await controller.startSpeechWordPlayback();
+                const pendingAfterTimedStart = state.speech.pendingResumeWordIndex;
+                controller.advanceSpeechWordPlayback();
+                const wordIndexBeforeAudioSwitch = state.speech.wordIndex;
+                await controller.setSpeechAudioEnabled(true);
+
+                console.log(JSON.stringify({
+                  pendingAfterTimedStart,
+                  wordIndexBeforeAudioSwitch,
+                  wordIndexAfterAudioSwitch: state.speech.wordIndex,
+                  audioTimeAfterSwitch: audio.currentTime,
+                }));
+            """
+        )
+
+        self.assertIsNone(result["pendingAfterTimedStart"])
+        self.assertEqual(result["wordIndexBeforeAudioSwitch"], 2)
+        self.assertEqual(result["wordIndexAfterAudioSwitch"], 2)
+        self.assertEqual(result["audioTimeAfterSwitch"], 2)
+
     def test_source_audio_backward_resume_retries_until_browser_applies_seek(self):
         result = self.run_node_script(
             """
