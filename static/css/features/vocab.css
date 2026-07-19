@@ -384,9 +384,26 @@
 
 .vocab-deck-actions {
   display: inline-flex;
+  align-items: center;
   gap: 10px;
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+
+.vocab-deck-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  line-height: 0;
+}
+
+.vocab-deck-icon-button svg {
+  width: 20px;
+  height: 20px;
 }
 
 .vocab-deck-status {

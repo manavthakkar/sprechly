@@ -84,6 +84,20 @@ def resolve_graph(entrypoint, root, import_parser):
 
 
 class FrontendAssetTests(unittest.TestCase):
+    def test_vocab_utility_actions_use_accessible_icon_buttons(self):
+        index = (ROOT / "index.html").read_text(encoding="utf-8")
+
+        self.assertIn(
+            'id="vocabRefreshButton" class="vocab-deck-icon-button" type="button"\n'
+            '              aria-label="Refresh vocabulary" title="Refresh vocabulary">',
+            index,
+        )
+        self.assertIn(
+            'id="vocabExportButton" class="vocab-deck-icon-button" type="button"\n'
+            '              aria-label="Export vocabulary as CSV" title="Export vocabulary as CSV">',
+            index,
+        )
+
     def test_index_uses_final_module_and_css_entrypoints(self):
         assets = parse_html_assets()
 
