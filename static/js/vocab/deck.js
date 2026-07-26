@@ -136,7 +136,7 @@ export function createVocabDeckHelpers({
       const surfaceWord = String(item.surface_word || "").trim();
       const savedAt = String(item.saved_at || "").trim();
       const contextHidden = Boolean(item.context_hidden);
-      if (!context) {
+      if (!context && !(contextHidden && meaningMarkdown)) {
         continue;
       }
 
@@ -336,6 +336,7 @@ export function createVocabDeckRenderer({
     vocabDeckPanel,
     vocabDeckStatus,
     vocabStartReviewButton,
+    vocabAddButton,
     vocabExportButton,
     vocabRefreshButton,
     vocabSummaryGrid,
@@ -1160,6 +1161,9 @@ export function createVocabDeckRenderer({
     renderReviewCard();
     renderCardList();
     renderVocabCardDialog();
+    if (vocabAddButton instanceof HTMLButtonElement) {
+      vocabAddButton.disabled = backendBlocked || reviewActive;
+    }
     vocabRefreshButton.disabled = backendBlocked;
     vocabExportButton.disabled = backendBlocked;
     vocabBrowserControls.hidden = reviewActive;
@@ -1192,6 +1196,7 @@ export function createVocabDeckController({
   vocabBackendBlocked = () => false,
   vocabBackendUnavailableMessage = () => "",
   onCardDeleted = () => {},
+  onCardSaved = () => {},
   vocabReviewAudioAutoplayEnabled = () => true,
   normalizePracticeLineNote = defaultNormalizePracticeLineNote,
   renderMarkdownPreview = defaultRenderMarkdownPreview,
@@ -1231,6 +1236,7 @@ export function createVocabDeckController({
   } = deckHelpers;
   const {
     vocabStartReviewButton,
+    vocabAddButton,
     vocabRefreshButton,
     vocabExportButton,
     vocabReviewCard,
@@ -1246,6 +1252,16 @@ export function createVocabDeckController({
     deleteVocabDialogStatus,
     cancelDeleteVocabButton,
     confirmDeleteVocabButton,
+    addVocabDialog,
+    addVocabForm,
+    addVocabWordInput,
+    addVocabExampleInput,
+    addVocabMeaningInput,
+    addVocabMeaningPreview,
+    addVocabPreviewButton,
+    addVocabDialogStatus,
+    cancelAddVocabButton,
+    confirmAddVocabButton,
     vocabCardDialog,
     closeVocabCardDialogButton,
   } = refs;
@@ -1440,7 +1456,13 @@ export function createVocabDeckController({
 
   function render() {
     deckRenderer.render();
+    renderAddVocabDialog();
     renderDeleteVocabDialog();
+  }
+
+  function supportsAddVocabDialogElement() {
+    const DialogElement = windowRef.HTMLDialogElement;
+    return typeof DialogElement !== "undefined" && addVocabDialog instanceof DialogElement;
   }
 
   function supportsDeleteVocabDialogElement() {
@@ -1464,6 +1486,19 @@ export function createVocabDeckController({
     return state.vocabDeck.detailDialog;
   }
 
+  function addVocabDialogState() {
+    if (!state.vocabDeck.addDialog) {
+      state.vocabDeck.addDialog = {
+        open: false,
+        pending: false,
+        previewMode: false,
+        status: "",
+        returnFocus: null,
+      };
+    }
+    return state.vocabDeck.addDialog;
+  }
+
   function deleteVocabDialogState() {
     if (!state.vocabDeck.deleteDialog) {
       state.vocabDeck.deleteDialog = {
@@ -1476,6 +1511,214 @@ export function createVocabDeckController({
       };
     }
     return state.vocabDeck.deleteDialog;
+  }
+
+  function renderAddVocabDialog() {
+    const dialogState = addVocabDialogState();
+    const previewMode = Boolean(dialogState.previewMode);
+
+    if (addVocabWordInput instanceof HTMLElement) {
+      addVocabWordInput.disabled = dialogState.pending;
+    }
+    if (addVocabExampleInput instanceof HTMLElement) {
+      addVocabExampleInput.disabled = dialogState.pending;
+    }
+    if (addVocabMeaningInput instanceof HTMLElement) {
+      addVocabMeaningInput.disabled = dialogState.pending;
+      addVocabMeaningInput.hidden = previewMode;
+    }
+    if (addVocabMeaningPreview instanceof HTMLElement) {
+      addVocabMeaningPreview.hidden = !previewMode;
+      if (previewMode) {
+        renderMarkdownPreview(
+          addVocabMeaningPreview,
+          addVocabMeaningInput instanceof HTMLElement ? addVocabMeaningInput.value : "",
+          { emptyMessage: "Nothing to preview yet." },
+        );
+      }
+    }
+    if (addVocabPreviewButton instanceof HTMLButtonElement) {
+      addVocabPreviewButton.disabled = dialogState.pending;
+      addVocabPreviewButton.setAttribute("aria-pressed", previewMode ? "true" : "false");
+      addVocabPreviewButton.setAttribute(
+        "aria-label",
+        previewMode ? "Edit meaning Markdown" : "Preview meaning Markdown",
+      );
+      addVocabPreviewButton.title = previewMode ? "Edit meaning Markdown" : "Preview meaning Markdown";
+    }
+    if (addVocabDialogStatus instanceof HTMLElement) {
+      const status = String(dialogState.status || "").trim();
+      addVocabDialogStatus.textContent = status;
+      addVocabDialogStatus.hidden = !status;
+    }
+    if (cancelAddVocabButton instanceof HTMLButtonElement) {
+      cancelAddVocabButton.disabled = dialogState.pending;
+    }
+    if (confirmAddVocabButton instanceof HTMLButtonElement) {
+      confirmAddVocabButton.disabled = dialogState.pending;
+      confirmAddVocabButton.classList.toggle("button-loading", dialogState.pending);
+      confirmAddVocabButton.textContent = dialogState.pending ? "Creating" : "Create Card";
+    }
+  }
+
+  function resetAddVocabFields() {
+    for (const input of [addVocabWordInput, addVocabExampleInput, addVocabMeaningInput]) {
+      if (input instanceof HTMLElement) {
+        input.value = "";
+      }
+    }
+  }
+
+  function focusAddVocabWordInput() {
+    windowRef.requestAnimationFrame(() => {
+      if (addVocabWordInput instanceof HTMLElement && !addVocabWordInput.disabled) {
+        addVocabWordInput.focus();
+      }
+    });
+  }
+
+  function openAddVocabDialog() {
+    if (vocabBackendBlocked()) {
+      setStatus(vocabBackendUnavailableMessage(), "error");
+      render();
+      return;
+    }
+
+    const dialogState = addVocabDialogState();
+    if (dialogState.pending) {
+      return;
+    }
+    dialogState.open = true;
+    dialogState.pending = false;
+    dialogState.previewMode = false;
+    dialogState.status = "";
+    dialogState.returnFocus = vocabAddButton instanceof HTMLElement ? vocabAddButton : null;
+    resetAddVocabFields();
+    renderAddVocabDialog();
+
+    if (supportsAddVocabDialogElement() && !addVocabDialog.open) {
+      addVocabDialog.showModal();
+    }
+    focusAddVocabWordInput();
+  }
+
+  function closeAddVocabDialog({ restoreFocus = true, force = false } = {}) {
+    const dialogState = addVocabDialogState();
+    if (dialogState.pending && !force) {
+      return;
+    }
+
+    const returnFocusTarget = restoreFocus ? dialogState.returnFocus : null;
+    dialogState.open = false;
+    dialogState.pending = false;
+    dialogState.previewMode = false;
+    dialogState.status = "";
+    dialogState.returnFocus = null;
+    resetAddVocabFields();
+    renderAddVocabDialog();
+
+    if (supportsAddVocabDialogElement() && addVocabDialog.open) {
+      addVocabDialog.close();
+    }
+
+    if (!(returnFocusTarget instanceof HTMLElement)) {
+      return;
+    }
+    windowRef.requestAnimationFrame(() => {
+      if (!root.contains(returnFocusTarget) || returnFocusTarget.hidden || returnFocusTarget.disabled) {
+        return;
+      }
+      returnFocusTarget.focus();
+    });
+  }
+
+  function toggleAddVocabPreview() {
+    const dialogState = addVocabDialogState();
+    if (dialogState.pending) {
+      return;
+    }
+    dialogState.previewMode = !dialogState.previewMode;
+    renderAddVocabDialog();
+    if (!dialogState.previewMode) {
+      windowRef.requestAnimationFrame(() => {
+        if (addVocabMeaningInput instanceof HTMLElement) {
+          addVocabMeaningInput.focus();
+        }
+      });
+    }
+  }
+
+  function focusInvalidAddVocabField(field) {
+    if (!(field instanceof HTMLElement)) {
+      return;
+    }
+    if (field === addVocabMeaningInput && addVocabDialogState().previewMode) {
+      addVocabDialogState().previewMode = false;
+      renderAddVocabDialog();
+    }
+    field.focus();
+  }
+
+  async function submitAddVocabCard() {
+    const dialogState = addVocabDialogState();
+    if (dialogState.pending) {
+      return;
+    }
+    if (vocabBackendBlocked()) {
+      dialogState.status = vocabBackendUnavailableMessage();
+      renderAddVocabDialog();
+      return;
+    }
+
+    const word = String(addVocabWordInput?.value || "").trim();
+    const example = String(addVocabExampleInput?.value || "").trim();
+    const meaningMarkdown = normalizePracticeLineNote(addVocabMeaningInput?.value || "");
+    if (!word) {
+      dialogState.status = "Enter a German word.";
+      renderAddVocabDialog();
+      focusInvalidAddVocabField(addVocabWordInput);
+      return;
+    }
+    if (!meaningMarkdown) {
+      dialogState.status = "Add a meaning or translation.";
+      renderAddVocabDialog();
+      focusInvalidAddVocabField(addVocabMeaningInput);
+      return;
+    }
+    if (!api || typeof api.saveVocabCard !== "function") {
+      dialogState.status = "Vocabulary cards cannot be saved right now.";
+      renderAddVocabDialog();
+      return;
+    }
+
+    dialogState.pending = true;
+    dialogState.status = "";
+    renderAddVocabDialog();
+
+    let payload;
+    try {
+      payload = await api.saveVocabCard({
+        word,
+        surface_word: word,
+        context: example,
+        context_hidden: !example,
+        source_title: "",
+        meaning_markdown: meaningMarkdown,
+      });
+    } catch (error) {
+      dialogState.pending = false;
+      dialogState.status = error?.message || "Could not create vocabulary card.";
+      renderAddVocabDialog();
+      return;
+    }
+
+    dialogState.pending = false;
+    onCardSaved(payload?.card, payload?.summary);
+    state.vocabDeck.needsRefresh = true;
+    closeAddVocabDialog({ restoreFocus: true, force: true });
+    setStatus(`Added "${word}" to Vocab.`);
+    render();
+    void loadDeck({ silent: true });
   }
 
   function renderDeleteVocabDialog() {
@@ -2005,6 +2248,12 @@ export function createVocabDeckController({
       await loadReviewQueue({ silent: false });
     });
 
+    if (vocabAddButton instanceof HTMLButtonElement) {
+      vocabAddButton.addEventListener("click", () => {
+        openAddVocabDialog();
+      });
+    }
+
     vocabRefreshButton.addEventListener("click", async () => {
       await refreshData({ silent: false });
     });
@@ -2104,6 +2353,40 @@ export function createVocabDeckController({
       });
     }
 
+    if (addVocabForm instanceof HTMLElement) {
+      addVocabForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        void submitAddVocabCard();
+      });
+    }
+
+    if (addVocabPreviewButton instanceof HTMLButtonElement) {
+      addVocabPreviewButton.addEventListener("click", () => {
+        toggleAddVocabPreview();
+      });
+    }
+
+    if (cancelAddVocabButton instanceof HTMLButtonElement) {
+      cancelAddVocabButton.addEventListener("click", () => {
+        closeAddVocabDialog();
+      });
+    }
+
+    for (const input of [addVocabWordInput, addVocabExampleInput, addVocabMeaningInput]) {
+      if (!(input instanceof HTMLElement)) {
+        continue;
+      }
+      input.addEventListener("input", () => {
+        const dialogState = addVocabDialogState();
+        if (dialogState.status) {
+          dialogState.status = "";
+          renderAddVocabDialog();
+        } else if (dialogState.previewMode && input === addVocabMeaningInput) {
+          renderAddVocabDialog();
+        }
+      });
+    }
+
     if (closeVocabCardDialogButton instanceof HTMLButtonElement) {
       closeVocabCardDialogButton.addEventListener("click", () => {
         closeVocabCardDialog();
@@ -2124,6 +2407,21 @@ export function createVocabDeckController({
           return;
         }
         closeDeleteVocabDialog();
+      });
+    }
+
+    if (supportsAddVocabDialogElement()) {
+      addVocabDialog.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        if (!addVocabDialogState().pending) {
+          closeAddVocabDialog();
+        }
+      });
+      addVocabDialog.addEventListener("click", (event) => {
+        if (event.target !== addVocabDialog || addVocabDialogState().pending) {
+          return;
+        }
+        closeAddVocabDialog();
       });
     }
 
@@ -2150,11 +2448,16 @@ export function createVocabDeckController({
     loadReviewQueue,
     refreshData,
     render,
+    renderAddVocabDialog,
     renderDeleteVocabDialog,
+    closeAddVocabDialog,
     closeVocabCardDialog,
+    openAddVocabDialog,
     setStatus,
     stopReviewSentenceAudio,
+    submitAddVocabCard,
     submitReview,
     syncFilterUi,
+    toggleAddVocabPreview,
   };
 }

@@ -406,6 +406,80 @@
   height: 20px;
 }
 
+.add-vocab-dialog {
+  width: min(calc(100vw - 32px), 560px);
+  max-width: 560px;
+}
+
+.add-vocab-dialog-card {
+  max-height: min(90dvh, 760px);
+  overflow: auto;
+}
+
+.add-vocab-field {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.add-vocab-field > .field-label,
+.add-vocab-meaning-heading .field-label {
+  margin: 0;
+}
+
+.add-vocab-optional {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.add-vocab-meaning-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.add-vocab-preview-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 34px;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  color: var(--muted);
+}
+
+.add-vocab-preview-button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--tab-active-bg);
+  color: var(--accent-dark);
+}
+
+.add-vocab-preview-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.add-vocab-meaning-input {
+  min-height: 150px;
+}
+
+.add-vocab-meaning-preview {
+  min-height: 150px;
+  max-height: 280px;
+}
+
+.add-vocab-meaning-input[hidden],
+.add-vocab-meaning-preview[hidden] {
+  display: none;
+}
+
 .vocab-deck-status {
   flex: 0 0 auto;
   padding: 12px 14px;
