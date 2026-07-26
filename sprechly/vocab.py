@@ -275,7 +275,7 @@ def normalize_vocab_context_items(items, allow_empty=False, now_iso_fn=None):
         surface_word = clean_text(item.get("surface_word"))
         context_hidden = bool(item.get("context_hidden"))
         saved_at = _clean_response_copy(item.get("saved_at")) or now_iso()
-        if not context and not (context_hidden and meaning_markdown):
+        if not context:
             continue
 
         dedupe_key = f"{context}\n{source_title}".casefold()
@@ -442,17 +442,6 @@ def normalize_vocab_card(value, fallback_id="", now_iso_fn=None):
     card["word"] = normalized_word or card["word"]
     card["surface_word"] = surface_word or card["surface_word"]
     card["contexts"] = normalize_vocab_context_items(value.get("contexts"), allow_empty=True, now_iso_fn=now_iso_fn)
-    placeholder_words = {
-        clean_text(card.get("word")).casefold(),
-        clean_text(card.get("surface_word")).casefold(),
-    }
-    for context_item in card["contexts"]:
-        if (
-            context_item.get("context_hidden")
-            and not context_item.get("source_title")
-            and clean_text(context_item.get("context")).casefold() in placeholder_words
-        ):
-            context_item["context"] = ""
     card["created_at"] = _clean_response_copy(value.get("created_at")) or card["created_at"]
     card["updated_at"] = _clean_response_copy(value.get("updated_at")) or card["created_at"]
     card["srs"] = normalize_vocab_srs_state(value.get("srs"), card["created_at"], now_iso_fn=now_iso_fn)
@@ -646,9 +635,7 @@ def merge_vocab_contexts(existing_contexts, incoming_context, now_iso_fn=None):
             continue
         context = clean_text(item.get("context"))
         source_title = clean_text(item.get("source_title"))
-        meaning_markdown = clean_multiline_text(item.get("meaning_markdown"))
-        context_hidden = bool(item.get("context_hidden"))
-        if not context and not (context_hidden and meaning_markdown):
+        if not context:
             continue
 
         key = f"{context}\n{source_title.casefold()}"
@@ -874,12 +861,12 @@ def save_vocab_card(
     normalized_surface_word = clean_text(surface_word) or selected_word
     normalized_context = clean_text(context)
     normalized_source_title = clean_text(source_title)
-    normalized_meaning_markdown = clean_multiline_text(meaning_markdown)
     if not selected_word:
         raise RuntimeError("Vocabulary word is required.")
-    if not normalized_context and not (context_hidden and normalized_meaning_markdown):
+    if not normalized_context:
         raise RuntimeError("Vocabulary context is required.")
 
+    normalized_meaning_markdown = clean_multiline_text(meaning_markdown)
     explicit_lemma = lemma_from_meaning_markdown(normalized_meaning_markdown)
     incoming_context = {
         "context": normalized_context,

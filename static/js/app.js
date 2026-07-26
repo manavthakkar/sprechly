@@ -74,7 +74,6 @@ import {
   emptyVocabMeaningState,
 } from "./state.js";
 import { createAppShellResizeController } from "./shell-resize.js";
-import { createAppTourController } from "./tour.js";
 import {
   createVocabDeckController,
   createVocabDeckHelpers,
@@ -95,7 +94,6 @@ const {
   appFullscreenButton,
   appInfoDialog,
   appInfoDialogCloseButton,
-  appInfoTakeTourButton,
   appInfoStreakGoalDecreaseButton,
   appInfoStreakGoalValue,
   appInfoStreakGoalIncreaseButton,
@@ -105,22 +103,6 @@ const {
   appInfoVocabReviewAudioAutoplayToggle,
   appInfoScrollSensitivityInput,
   appInfoScrollSensitivityValue,
-  tourRoot,
-  tourHighlight,
-  tourCard,
-  tourDragHandle,
-  tourStepLabel,
-  tourTitle,
-  tourDescription,
-  tourDetails,
-  tourProgressFill,
-  tourSkipButton,
-  tourBackButton,
-  tourNextButton,
-  tourMainNavigation,
-  tourLibraryArea,
-  tourLibraryNewButton,
-  tourCreationOptions,
   appShell,
   setupTabButton,
   practiceTabButton,
@@ -373,10 +355,8 @@ const {
   saveSessionRecordingButton,
   discardSessionRecordingButton,
   vocabDeckPanel,
-  vocabDeckHero,
   vocabDeckStatus,
   vocabStartReviewButton,
-  vocabAddButton,
   vocabExportButton,
   vocabRefreshButton,
   vocabSummaryGrid,
@@ -411,22 +391,10 @@ const {
   deleteVocabDialogStatus,
   cancelDeleteVocabButton,
   confirmDeleteVocabButton,
-  addVocabDialog,
-  addVocabForm,
-  addVocabWordInput,
-  addVocabExampleInput,
-  addVocabMeaningInput,
-  addVocabMeaningPreview,
-  addVocabPreviewButton,
-  addVocabDialogStatus,
-  cancelAddVocabButton,
-  confirmAddVocabButton,
   vocabCardDialog,
   vocabCardDialogContent,
   closeVocabCardDialogButton,
   statsUpdatedAt,
-  statsGrid,
-  statsVisualGrid,
   statsError,
   statsEmpty,
   statsYearSelect,
@@ -1613,221 +1581,6 @@ const {
   vocabTabIsVisible,
 } = navigationController;
 
-function availableTourTarget(target, fallback) {
-  if (!(target instanceof HTMLElement) || target.hidden || !target.getClientRects().length) {
-    return fallback;
-  }
-  return target;
-}
-
-const APP_TOUR_STEPS = [
-  {
-    section: "Overview",
-    tab: "setup",
-    setupView: "library",
-    target: () => tourMainNavigation,
-    title: "Navigation",
-    description: "Library holds your material, Practice is where you train, Vocab keeps saved words, and Stats tracks your progress.",
-  },
-  {
-    section: "Library",
-    tab: "setup",
-    setupView: "library",
-    target: () => tourLibraryArea,
-    title: "Library",
-    description: "Find and manage your practice material here.",
-  },
-  {
-    section: "Library",
-    tab: "setup",
-    setupView: "library",
-    target: () => tourLibraryNewButton,
-    title: "Add material",
-    description: "Select New to add something to practise.",
-    scrollOnSmallScreen: true,
-  },
-  {
-    section: "Library",
-    tab: "setup",
-    setupView: "library",
-    target: () => tourCreationOptions,
-    title: "Creation options",
-    description: "Choose the option that fits your material:",
-    details: [
-      {
-        label: "OpenAI TTS",
-        description: "Use realistic voices and multi-voice conversations. An OpenAI API key is required, and API usage costs money.",
-      },
-      {
-        label: "Local TTS",
-        description: "Use a realistic native German voice that runs on your computer and is free forever. Choose Low, Medium, or High based on your PC.",
-      },
-      {
-        label: "Only Text",
-        description: "Use a text you found online when you want word-by-word help without audio. Add Local or OpenAI audio later if you want.",
-      },
-      {
-        label: "YouTube",
-        description: "Use a German YouTube video for shadowing and word-by-word help.",
-      },
-      {
-        label: "Easy German",
-        description: "Practise with Easy German podcasts. Your own membership is required for the audio and transcript. Sprechly is not sponsored; I recommend them because I love their work, and one free example comes with Sprechly.",
-      },
-    ],
-    showCreationOptions: true,
-  },
-  {
-    section: "Practice",
-    tab: "practice",
-    target: () => sentenceCard,
-    title: "Work with one line at a time",
-    description: "The current German line and translation stay together. In a loaded session, click a German word for Word Help and save useful words as flashcards.",
-    scrollOnSmallScreen: true,
-  },
-  {
-    section: "Practice",
-    tab: "practice",
-    target: () => availableTourTarget(transportBar, controlPanel),
-    title: "Move through the session",
-    description: "Play or pause, move between lines, restart, mute source audio, or end the session. Space and the arrow keys provide quick keyboard control.",
-    scrollOnSmallScreen: true,
-  },
-  {
-    section: "Practice",
-    tab: "practice",
-    target: () => availableTourTarget(
-      controlPanelContent,
-      availableTourTarget(speechControlPanel, controlPanel),
-    ),
-    title: "Tune pace, repetition, and recording",
-    description: "Audio Practice provides playback speed, extra speaking time, repeat, highlighting, recording, and autoplay. Speech Mode adds its own speed, autoscroll, punctuation, and recording controls.",
-    scrollOnSmallScreen: true,
-  },
-  {
-    section: "Practice",
-    tab: "practice",
-    target: () => availableTourTarget(transcriptPanel, practiceReadingColumn),
-    title: "Use the full script as context",
-    description: "The Context panel keeps the complete script nearby, follows the active line, and lets you jump directly to another line while practising.",
-    scrollOnSmallScreen: true,
-  },
-  {
-    section: "Practice",
-    tab: "practice",
-    target: () => availableTourTarget(openNotesButton, controlPanel),
-    title: "Keep notes with each line",
-    description: "Add or revisit a note for the current line, write with Markdown, preview it, and copy the sentence alone or with a tutor prompt.",
-    scrollOnSmallScreen: true,
-  },
-  {
-    section: "Vocab",
-    tab: "vocab",
-    target: () => availableTourTarget(vocabDeckHero, vocabDeckPanel),
-    title: "Review words when they are due",
-    description: "Start Review uses spaced repetition for words saved during practice or added with the plus button. Reveal the answer, hear its audio, then rate how well you knew it.",
-    scrollOnSmallScreen: true,
-  },
-  {
-    section: "Vocab",
-    tab: "vocab",
-    target: () => availableTourTarget(vocabBrowserPanel, vocabDeckPanel),
-    title: "Browse and manage your vocabulary",
-    description: "Search cards or filter All, Due, New, Learning, and Review. Open a card for its meaning and contexts, refresh the deck, or export it as CSV.",
-    scrollOnSmallScreen: true,
-  },
-  {
-    section: "Stats",
-    tab: "stats",
-    target: () => availableTourTarget(statsGrid, statsPanel),
-    title: "Track totals, goals, and streaks",
-    description: "See lifetime, daily, weekly, and monthly speaking time alongside your current and longest streak. Choose a year and adjust the daily goal from the Sprechly dialog.",
-    scrollOnSmallScreen: true,
-  },
-  {
-    section: "Stats",
-    tab: "stats",
-    target: () => availableTourTarget(statsVisualGrid, statsPanel),
-    title: "Explore your speaking history",
-    description: "Monthly and yearly charts show changes over time, while the activity heatmap makes practice consistency easy to scan. Finish to return exactly where you started.",
-    scrollOnSmallScreen: true,
-  },
-];
-
-let appTourReturnContext = null;
-
-async function prepareAppTourStep(step) {
-  if (!step?.showCreationOptions) {
-    closeCreateChoiceDialog({ restoreFocus: false });
-  }
-  if (step?.tab) {
-    setActiveTab(step.tab, { focus: false });
-  }
-  if (step?.setupView) {
-    setSetupView(step.setupView, { focus: false });
-  }
-  if (step?.showCreationOptions) {
-    openCreateChoiceDialog({ tourPreview: true });
-  }
-}
-
-async function restoreAppTourContext() {
-  closeCreateChoiceDialog({ restoreFocus: false });
-  const context = appTourReturnContext;
-  appTourReturnContext = null;
-  if (!context) {
-    return;
-  }
-
-  setActiveTab(context.activeTab, { focus: false });
-  setSetupView(context.setupView, { focus: false });
-  await new Promise((resolve) => window.requestAnimationFrame(resolve));
-  window.scrollTo({
-    top: context.scrollY,
-    left: context.scrollX,
-    behavior: "auto",
-  });
-}
-
-const appTourController = createAppTourController({
-  refs: {
-    appShell,
-    tourRoot,
-    tourHighlight,
-    tourCard,
-    tourDragHandle,
-    tourStepLabel,
-    tourTitle,
-    tourDescription,
-    tourDetails,
-    tourProgressFill,
-    tourSkipButton,
-    tourBackButton,
-    tourNextButton,
-  },
-  steps: APP_TOUR_STEPS,
-  prepareStep: prepareAppTourStep,
-  onEnd: restoreAppTourContext,
-});
-
-async function startAppTour({ focusTarget = appBrandButton } = {}) {
-  if (appTourController.isActive()) {
-    return false;
-  }
-
-  appTourReturnContext = {
-    activeTab: state.activeTab,
-    setupView: state.setupView,
-    scrollX: Number(window.scrollX) || 0,
-    scrollY: Number(window.scrollY) || 0,
-  };
-  const started = await appTourController.start({ focusTarget });
-  if (!started) {
-    appTourReturnContext = null;
-  }
-  return started;
-}
-
 let librarySpeechCreateController = null;
 let libraryYoutubeCreateController = null;
 let libraryEasyGermanCreateController = null;
@@ -2884,8 +2637,6 @@ function closeCreateChoiceDialog({ restoreFocus = true } = {}) {
   if (supportsCreateChoiceDialogElement() && createChoiceDialog.open) {
     createChoiceDialog.close();
   }
-  createChoiceDialog?.classList?.remove("is-tour-preview");
-  createChoiceDialog?.removeAttribute?.("aria-hidden");
 
   if (!(returnFocusTarget instanceof HTMLElement)) {
     return;
@@ -2902,7 +2653,7 @@ function closeCreateChoiceDialog({ restoreFocus = true } = {}) {
   });
 }
 
-function openCreateChoiceDialog({ tourPreview = false } = {}) {
+function openCreateChoiceDialog() {
   if (
     state.creatingText
     || state.speech.loading
@@ -2920,11 +2671,6 @@ function openCreateChoiceDialog({ tourPreview = false } = {}) {
     : null;
 
   if (!supportsCreateChoiceDialogElement()) {
-    if (tourPreview) {
-      state.createChoiceDialog.open = false;
-      state.createChoiceDialog.returnFocus = null;
-      return;
-    }
     const speechOnly = window.confirm(
       "Create a text-only speech script? Press Cancel for OpenAI TTS.",
     );
@@ -2932,28 +2678,13 @@ function openCreateChoiceDialog({ tourPreview = false } = {}) {
     return;
   }
 
-  createChoiceDialog.classList.toggle("is-tour-preview", tourPreview);
-  if (tourPreview) {
-    createChoiceDialog.setAttribute("aria-hidden", "true");
-  } else {
-    createChoiceDialog.removeAttribute("aria-hidden");
-  }
-
   if (!createChoiceDialog.open) {
-    if (tourPreview) {
-      createChoiceDialog.show();
-    } else {
-      createChoiceDialog.showModal();
-    }
-    if (!tourPreview) {
-      focusCreateChoiceDialogPrimaryAction();
-    }
+    createChoiceDialog.showModal();
+    focusCreateChoiceDialogPrimaryAction();
     return;
   }
 
-  if (!tourPreview) {
-    focusCreateChoiceDialogPrimaryAction();
-  }
+  focusCreateChoiceDialogPrimaryAction();
 }
 
 function chooseCreateType(setupView, options = {}) {
@@ -4812,7 +4543,6 @@ const vocabDeckRefs = {
   vocabDeckPanel,
   vocabDeckStatus,
   vocabStartReviewButton,
-  vocabAddButton,
   vocabExportButton,
   vocabRefreshButton,
   vocabSummaryGrid,
@@ -4847,16 +4577,6 @@ const vocabDeckRefs = {
   deleteVocabDialogStatus,
   cancelDeleteVocabButton,
   confirmDeleteVocabButton,
-  addVocabDialog,
-  addVocabForm,
-  addVocabWordInput,
-  addVocabExampleInput,
-  addVocabMeaningInput,
-  addVocabMeaningPreview,
-  addVocabPreviewButton,
-  addVocabDialogStatus,
-  cancelAddVocabButton,
-  confirmAddVocabButton,
   vocabCardDialog,
   vocabCardDialogContent,
   closeVocabCardDialogButton,
@@ -4883,7 +4603,6 @@ const vocabDeckController = createVocabDeckController({
   vocabBackendBlocked,
   vocabBackendUnavailableMessage,
   onCardDeleted: clearDeletedVocabCardSaveState,
-  onCardSaved: upsertSavedVocabDeckCard,
   vocabReviewAudioAutoplayEnabled: vocabReviewAudioAutoplayReady,
   normalizePracticeLineNote,
   renderMarkdownPreview,
@@ -8162,15 +7881,6 @@ if (appInfoDialogCloseButton instanceof HTMLButtonElement) {
   });
 }
 
-if (appInfoTakeTourButton instanceof HTMLButtonElement) {
-  appInfoTakeTourButton.addEventListener("click", () => {
-    closeAppInfoDialog({ restoreFocus: false });
-    window.requestAnimationFrame(() => {
-      void startAppTour({ focusTarget: appBrandButton });
-    });
-  });
-}
-
 if (appInfoStreakGoalDecreaseButton instanceof HTMLButtonElement) {
   appInfoStreakGoalDecreaseButton.addEventListener("click", () => {
     void adjustAppInfoStreakGoal(-STREAK_GOAL_MINUTES_STEP);
@@ -8790,13 +8500,6 @@ async function init() {
     syncConversationCreateState();
     renderCreatePreview();
   }, 0);
-  if (appTourController.shouldAutoStart()) {
-    window.setTimeout(() => {
-      if (appTourController.shouldAutoStart()) {
-        void startAppTour({ focusTarget: appBrandButton });
-      }
-    }, 300);
-  }
 }
 
 window.addEventListener("pageshow", () => {

@@ -409,13 +409,6 @@ export function createAppState(domRefs = {}) {
           requestId: 0,
         },
       },
-      addDialog: {
-        open: false,
-        pending: false,
-        previewMode: false,
-        status: "",
-        returnFocus: null,
-      },
       deleteDialog: {
         open: false,
         pending: false,

@@ -223,7 +223,7 @@ function parseMarkdownList(lines, startIndex, ordered = false) {
       }
 
       if (/^\s{2,}\S/u.test(nextLine) || /^\t+\S/u.test(nextLine)) {
-        itemLines.push(nextLine);
+        itemLines.push(nextTrimmedLine);
         index += 1;
         continue;
       }
@@ -242,42 +242,21 @@ function parseMarkdownList(lines, startIndex, ordered = false) {
 }
 
 function createMarkdownListItemContent(lines) {
+  const paragraphs = markdownParagraphGroupsFromLines(lines);
+
   const fragment = document.createDocumentFragment();
-  let paragraphLines = [];
-  let index = 0;
-
-  function appendPendingParagraphs() {
-    const paragraphs = markdownParagraphGroupsFromLines(paragraphLines);
-    paragraphLines = [];
-    if (paragraphs.length === 1 && paragraphs[0].length === 1) {
-      appendInlineMarkdown(fragment, paragraphs[0][0]);
-      return;
-    }
-    for (const paragraph of paragraphs) {
-      fragment.append(createMarkdownParagraph(paragraph));
-    }
+  if (!paragraphs.length) {
+    return fragment;
   }
 
-  while (index < lines.length) {
-    const unorderedList = parseMarkdownList(lines, index);
-    const orderedList = unorderedList ? null : parseMarkdownList(lines, index, true);
-    const nestedList = unorderedList || orderedList;
-    if (!nestedList) {
-      paragraphLines.push(lines[index]);
-      index += 1;
-      continue;
-    }
-
-    appendPendingParagraphs();
-    fragment.append(createMarkdownList(
-      nestedList.items,
-      Boolean(orderedList),
-      nestedList.startNumber,
-    ));
-    index = nestedList.nextIndex;
+  if (paragraphs.length === 1 && paragraphs[0].length === 1) {
+    appendInlineMarkdown(fragment, paragraphs[0][0]);
+    return fragment;
   }
 
-  appendPendingParagraphs();
+  for (const paragraphLines of paragraphs) {
+    fragment.append(createMarkdownParagraph(paragraphLines));
+  }
   return fragment;
 }
 
