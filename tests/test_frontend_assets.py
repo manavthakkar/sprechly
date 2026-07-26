@@ -88,6 +88,11 @@ class FrontendAssetTests(unittest.TestCase):
         index = (ROOT / "index.html").read_text(encoding="utf-8")
 
         self.assertIn(
+            'id="vocabAddButton" class="vocab-deck-icon-button" type="button"\n'
+            '              aria-label="Add vocabulary card" title="Add vocabulary card">',
+            index,
+        )
+        self.assertIn(
             'id="vocabRefreshButton" class="vocab-deck-icon-button" type="button"\n'
             '              aria-label="Refresh vocabulary" title="Refresh vocabulary">',
             index,
@@ -97,6 +102,20 @@ class FrontendAssetTests(unittest.TestCase):
             '              aria-label="Export vocabulary as CSV" title="Export vocabulary as CSV">',
             index,
         )
+
+    def test_manual_vocab_dialog_exposes_required_fields_and_markdown_preview(self):
+        index = (ROOT / "index.html").read_text(encoding="utf-8")
+
+        self.assertIn('id="addVocabDialog"', index)
+        self.assertIn('id="addVocabWordInput" type="text"', index)
+        self.assertIn('id="addVocabExampleInput" type="text"', index)
+        self.assertIn('id="addVocabMeaningInput" class="add-vocab-meaning-input"', index)
+        self.assertIn(
+            'id="addVocabPreviewButton" class="add-vocab-preview-button" type="button"',
+            index,
+        )
+        self.assertIn('aria-pressed="false"', index)
+        self.assertIn('id="confirmAddVocabButton" type="submit" class="primary"', index)
 
     def test_index_uses_final_module_and_css_entrypoints(self):
         assets = parse_html_assets()
