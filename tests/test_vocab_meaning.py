@@ -18,6 +18,33 @@ class VocabModuleTests(unittest.TestCase):
         self.assertEqual(vocab.vocab_deck_card_filename("abc12345"), "abc12345.json")
         self.assertEqual(vocab.vocab_deck_card_path("abc12345", cards_dir=root), root / "abc12345.json")
 
+    def test_due_vocab_cards_can_return_complete_queue_beyond_numeric_cap(self):
+        now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        cards = {}
+        for index in range(188):
+            card = vocab.default_vocab_card(
+                f"word-{index:03d}",
+                f"word-{index:03d}",
+                card_id=f"{index:08d}",
+                now_iso_fn=lambda: now.isoformat(),
+            )
+            cards[card["key"]] = card
+        store = {
+            "version": vocab.VOCAB_DECK_VERSION,
+            "cards": cards,
+            "updated_at": now.isoformat(),
+        }
+
+        with mock.patch.object(vocab, "load_vocab_deck_store", return_value=store):
+            complete_queue = vocab.due_vocab_cards(limit="all", utc_now_fn=lambda: now)
+            capped_queue = vocab.due_vocab_cards(limit=188, utc_now_fn=lambda: now)
+
+        self.assertEqual(complete_queue["summary"]["due"], 188)
+        self.assertEqual(len(complete_queue["cards"]), 188)
+        self.assertEqual(complete_queue["limit"], 188)
+        self.assertEqual(len(capped_queue["cards"]), 100)
+        self.assertEqual(capped_queue["limit"], 100)
+
     def test_vocab_review_audio_cache_generates_then_reuses_wav(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cache_dir = Path(tmpdir) / "cache"

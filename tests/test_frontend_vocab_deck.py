@@ -1236,6 +1236,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   },
                 };
                 const audioCalls = [];
+                const reviewQueueOptions = [];
                 const playedUrls = [];
                 const renderSnapshots = [];
                 const autoplayTimers = [];
@@ -1279,7 +1280,8 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 const controller = createVocabDeckController({
                   state,
                   api: {
-                    async getVocabReview() {
+                    async getVocabReview(options) {
+                      reviewQueueOptions.push(options);
                       return {
                         summary: { total: 1, due: 1, new: 1, learning: 0, review: 0 },
                         cards: [card],
@@ -1322,6 +1324,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
 
                 console.log(JSON.stringify({
                   audioCalls,
+                  reviewQueueOptions,
                   beforeTimerAudioCalls,
                   playedUrls,
                   autoplayDelay,
@@ -1334,6 +1337,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
         )
 
         self.assertEqual(result["beforeTimerAudioCalls"], [])
+        self.assertEqual(result["reviewQueueOptions"], [{"limit": "all"}])
         self.assertEqual(result["autoplayDelay"], 1000)
         self.assertEqual(result["audioCalls"], [{"text": "Das Haus ist alt."}])
         self.assertEqual(result["playedUrls"], ["blob:first-card"])

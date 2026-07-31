@@ -806,10 +806,14 @@ def list_vocab_cards(query="", bucket="all", cards_dir=VOCAB_DECK_CARDS_DIR, now
 
 
 def due_vocab_cards(limit=20, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, utc_now_fn=None):
-    try:
-        max_cards = max(1, min(int(limit), 100))
-    except (TypeError, ValueError):
-        max_cards = 20
+    requested_limit = clean_text(limit).lower()
+    if requested_limit == "all":
+        max_cards = None
+    else:
+        try:
+            max_cards = max(1, min(int(limit), 100))
+        except (TypeError, ValueError):
+            max_cards = 20
 
     store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn)
     cards = [normalize_vocab_card(card, now_iso_fn=now_iso_fn) for card in store["cards"].values()]
@@ -817,12 +821,14 @@ def due_vocab_cards(limit=20, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, u
         serialize_vocab_card(card, utc_now_fn=utc_now_fn)
         for card in sorted(cards, key=lambda item: vocab_card_sort_key(item, utc_now_fn=utc_now_fn))
         if vocab_card_is_due(card, utc_now_fn=utc_now_fn)
-    ][:max_cards]
+    ]
+    if max_cards is not None:
+        due_cards = due_cards[:max_cards]
 
     return {
         "summary": build_vocab_deck_summary(cards, utc_now_fn=utc_now_fn),
         "cards": due_cards,
-        "limit": max_cards,
+        "limit": max_cards if max_cards is not None else len(due_cards),
         "updated_at": store.get("updated_at") or (now_iso_fn or utc_now_iso)(),
     }
 

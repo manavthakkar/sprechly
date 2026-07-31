@@ -2011,7 +2011,7 @@ export function createVocabDeckController({
     render();
 
     try {
-      const payload = await api.getVocabReview({ limit: 100 });
+      const payload = await api.getVocabReview({ limit: "all" });
       if (requestId !== state.vocabDeck.review.requestId) {
         return;
       }
