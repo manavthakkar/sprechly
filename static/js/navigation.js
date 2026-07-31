@@ -232,6 +232,14 @@ export function createNavigationController({
     return true;
   }
 
+  async function pauseActivePractice() {
+    stopVoicePreview();
+    if (await preserveSessionRecordingModeForTabSwitch()) {
+      return true;
+    }
+    return terminateActivePracticeSession();
+  }
+
   async function activateTab(nextTab, options = {}) {
     const normalizedTab = normalizeTabName(nextTab);
     if (normalizedTab === state.activeTab) {
@@ -246,10 +254,7 @@ export function createNavigationController({
 
     const leavingPractice = state.activeTab === "practice" && normalizedTab !== "practice";
     if (leavingPractice) {
-      stopVoicePreview();
-      if (!await preserveSessionRecordingModeForTabSwitch()) {
-        await terminateActivePracticeSession();
-      }
+      await pauseActivePractice();
     }
 
     const leavingVocab = state.activeTab === "vocab" && normalizedTab !== "vocab";
@@ -272,6 +277,7 @@ export function createNavigationController({
     activateTab,
     handleTabNavigationKey,
     hasOngoingPracticeActivity,
+    pauseActivePractice,
     practiceTabIsEnabled,
     practiceTabIsVisible,
     preserveSessionRecordingModeForTabSwitch,

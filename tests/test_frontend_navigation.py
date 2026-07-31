@@ -131,6 +131,169 @@ class FrontendNavigationTests(unittest.TestCase):
             ["stop-vocab-audio", "scroll", "stats-layout"],
         )
 
+    def test_terminating_active_practice_pauses_regular_and_speech_playback(self):
+        result = self.run_node_script(
+            """
+                const { createNavigationController } = await import("./static/js/navigation.js");
+                const events = [];
+                const regularState = {
+                  sessionStatus: "running",
+                  speech: { playing: false },
+                  paused: false,
+                };
+                const regularController = createNavigationController({
+                  state: regularState,
+                  refs: {},
+                  callbacks: {
+                    currentLines: () => [{ id: 1 }],
+                    currentSessionIsSpeech: () => false,
+                    hasActiveRepeatWindow: () => true,
+                    async interruptCurrentLoop(options) {
+                      events.push({ type: "interrupt", persistRecording: options.persistRecording });
+                    },
+                    setSessionStatus(status) {
+                      events.push({ type: "status", status });
+                    },
+                    setPhase(text) {
+                      events.push({ type: "phase", text });
+                    },
+                  },
+                  viewport: {},
+                });
+
+                await regularController.terminateActivePracticeSession();
+
+                const speechState = {
+                  sessionStatus: "ready",
+                  speech: { playing: true },
+                };
+                const speechController = createNavigationController({
+                  state: speechState,
+                  refs: {},
+                  callbacks: {
+                    currentLines: () => [{ id: 1 }],
+                    currentSessionIsSpeech: () => true,
+                    hasActiveRepeatWindow: () => false,
+                    async pauseSpeechWordPlayback() {
+                      events.push({ type: "pause-speech" });
+                    },
+                  },
+                  viewport: {},
+                });
+
+                await speechController.terminateActivePracticeSession();
+
+                console.log(JSON.stringify({
+                  events,
+                  regularPaused: regularState.paused,
+                }));
+            """
+        )
+
+        self.assertEqual(
+            result["events"],
+            [
+                {"type": "interrupt", "persistRecording": True},
+                {"type": "status", "status": "paused"},
+                {"type": "phase", "text": "Paused"},
+                {"type": "pause-speech"},
+            ],
+        )
+        self.assertTrue(result["regularPaused"])
+
+    def test_brand_logo_pauses_active_practice_before_opening_info(self):
+        app_source = (ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
+
+        self.assertIn(
+            'appBrandButton.addEventListener("click", async () => {\n'
+            "    await pauseActivePractice();\n"
+            "    openAppInfoDialog();",
+            app_source,
+        )
+
+    def test_pausing_active_practice_preserves_recording_review_playback(self):
+        result = self.run_node_script(
+            """
+                const { createNavigationController } = await import("./static/js/navigation.js");
+                const events = [];
+
+                function createController(state, label) {
+                  return createNavigationController({
+                    state,
+                    refs: {},
+                    callbacks: {
+                      async cancelCompareSourceAudioPlayback(options) {
+                        events.push({ type: "cancel-compare", label, options });
+                      },
+                      currentLines: () => [{ id: 1 }],
+                      currentSessionIsSpeech: () => true,
+                      hasActiveRepeatWindow: () => false,
+                      interruptCurrentLoop() {
+                        events.push({ type: "unexpected-interrupt", label });
+                      },
+                      pauseSessionRecordingPlayback() {
+                        events.push({ type: "pause-recording", label });
+                      },
+                      pauseSpeechWordPlayback() {
+                        events.push({ type: "unexpected-speech-pause", label });
+                      },
+                      stopVoicePreview() {
+                        events.push({ type: "stop-preview", label });
+                      },
+                      updateTransportControls() {},
+                      updateTransportMetadata() {},
+                    },
+                    viewport: {},
+                  });
+                }
+
+                const recordingState = {
+                  sessionRecordingMode: true,
+                  isPlayingSessionRecording: true,
+                  compareSourceAudioPlaying: false,
+                  sessionStatus: "ready",
+                  speech: { playing: false },
+                };
+                await createController(recordingState, "recording").pauseActivePractice();
+
+                const comparisonState = {
+                  sessionRecordingMode: true,
+                  isPlayingSessionRecording: true,
+                  compareSourceAudioPlaying: true,
+                  sessionStatus: "ready",
+                  speech: { playing: false },
+                };
+                await createController(comparisonState, "comparison").pauseActivePractice();
+
+                console.log(JSON.stringify({
+                  events,
+                  recordingModePreserved: recordingState.sessionRecordingMode,
+                  comparisonModePreserved: comparisonState.sessionRecordingMode,
+                }));
+            """
+        )
+
+        self.assertEqual(
+            result["events"],
+            [
+                {"type": "stop-preview", "label": "recording"},
+                {"type": "pause-recording", "label": "recording"},
+                {"type": "stop-preview", "label": "comparison"},
+                {
+                    "type": "cancel-compare",
+                    "label": "comparison",
+                    "options": {
+                        "statusPhase": "Recording paused",
+                        "statusDetail": (
+                            "Return to Practice and press play to hear your stitched session audio."
+                        ),
+                    },
+                },
+            ],
+        )
+        self.assertTrue(result["recordingModePreserved"])
+        self.assertTrue(result["comparisonModePreserved"])
+
 
 if __name__ == "__main__":
     unittest.main()

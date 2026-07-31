@@ -1584,6 +1584,7 @@ const navigationController = createNavigationController({
 const {
   activateTab,
   handleTabNavigationKey,
+  pauseActivePractice,
   practiceTabIsVisible,
   setActiveTab,
   setupTabIsVisible,
@@ -7887,7 +7888,8 @@ for (const button of themeOptionButtons) {
 }
 
 if (appBrandButton instanceof HTMLButtonElement) {
-  appBrandButton.addEventListener("click", () => {
+  appBrandButton.addEventListener("click", async () => {
+    await pauseActivePractice();
     openAppInfoDialog();
   });
 }
