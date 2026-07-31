@@ -2647,7 +2647,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertLess(result["calls"].index("clear-meaning"), result["calls"].index("recording"))
         self.assertTrue(result["playing"])
 
-    def test_speech_ready_phase_uses_current_text_title(self):
+    def test_speech_phase_uses_current_text_title_for_every_playback_state(self):
         result = self.run_node_script(
             """
                 class HTMLElement {}
@@ -2657,8 +2657,9 @@ class FrontendCreateControllerTests(unittest.TestCase):
 
                 const { createSpeechPlaybackController } = await import("./static/js/speech/playback.js");
                 const phases = [];
+                const state = { speech: { playing: false, wordIndex: -1 } };
                 const controller = createSpeechPlaybackController({
-                  state: { speech: { wordIndex: -1 } },
+                  state,
                   windowRef: { HTMLElement, HTMLButtonElement },
                   callbacks: {
                     currentLine: () => ({ id: 1, german: "Hallo Welt." }),
@@ -2670,11 +2671,26 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 });
 
                 controller.setSpeechPracticePhase();
-                console.log(JSON.stringify(phases[0]));
+                state.speech.playing = true;
+                state.speech.wordIndex = 0;
+                controller.setSpeechPracticePhase();
+                state.speech.playing = false;
+                controller.setSpeechPracticePhase();
+                state.speech.wordIndex = 2;
+                controller.setSpeechPracticePhase();
+                console.log(JSON.stringify(phases));
             """
         )
 
-        self.assertEqual(result, {"text": "Rede zur Pruefung", "detail": ""})
+        self.assertEqual(
+            result,
+            [
+                {"text": "Rede zur Pruefung", "detail": ""},
+                {"text": "Rede zur Pruefung", "detail": ""},
+                {"text": "Rede zur Pruefung", "detail": ""},
+                {"text": "Rede zur Pruefung", "detail": ""},
+            ],
+        )
 
     def test_source_audio_word_timing_normalization_spaces_overlaps(self):
         result = self.run_node_script(

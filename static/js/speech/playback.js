@@ -2028,27 +2028,27 @@ export function createSpeechPlaybackController({
   function setSpeechPracticePhase() {
     const totalWords = speechWordCountForCurrent();
     const progress = speechWordProgressValueForCurrent(totalWords);
+    const title = String(currentPracticeTitle() || "").trim();
     if (!totalWords) {
-      setPhase("Speech mode", "Paste a script with German words to begin.");
+      setPhase(title || "Speech mode", "Paste a script with German words to begin.");
       return;
     }
 
     if (speechPlaybackCompleteForCurrent(totalWords)) {
-      setPhase("Speech complete");
+      setPhase(title || "Speech complete");
       return;
     }
 
     if (state.speech.playing) {
-      setPhase("Speech mode");
+      setPhase(title || "Speech mode");
       return;
     }
 
     if (progress > 0) {
-      setPhase("Speech paused");
+      setPhase(title || "Speech paused");
       return;
     }
 
-    const title = String(currentPracticeTitle() || "").trim();
     setPhase(title || "Speech mode", title ? "" : "Press play to follow your script word by word.");
   }
 
