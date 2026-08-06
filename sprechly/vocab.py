@@ -442,17 +442,6 @@ def normalize_vocab_card(value, fallback_id="", now_iso_fn=None):
     card["word"] = normalized_word or card["word"]
     card["surface_word"] = surface_word or card["surface_word"]
     card["contexts"] = normalize_vocab_context_items(value.get("contexts"), allow_empty=True, now_iso_fn=now_iso_fn)
-    placeholder_words = {
-        clean_text(card.get("word")).casefold(),
-        clean_text(card.get("surface_word")).casefold(),
-    }
-    for context_item in card["contexts"]:
-        if (
-            context_item.get("context_hidden")
-            and not context_item.get("source_title")
-            and clean_text(context_item.get("context")).casefold() in placeholder_words
-        ):
-            context_item["context"] = ""
     card["created_at"] = _clean_response_copy(value.get("created_at")) or card["created_at"]
     card["updated_at"] = _clean_response_copy(value.get("updated_at")) or card["created_at"]
     card["srs"] = normalize_vocab_srs_state(value.get("srs"), card["created_at"], now_iso_fn=now_iso_fn)

@@ -662,6 +662,27 @@ class VocabMeaningMarkdownTests(unittest.TestCase):
         self.assertEqual(rows[0]["meaning_markdown"], "## Meaning\nA building where people live.")
         self.assertEqual(rows[0]["source_contexts"], "")
 
+    def test_hidden_one_word_context_matching_card_word_is_preserved(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cards_dir = Path(tmpdir) / "cards"
+            cards_dir.mkdir(parents=True, exist_ok=True)
+
+            payload = vocab.save_vocab_card(
+                word="Hallo",
+                surface_word="Hallo",
+                context="Hallo",
+                context_hidden=True,
+                cards_dir=cards_dir,
+            )
+            stored_payload = json.loads(next(cards_dir.glob("*.json")).read_text(encoding="utf-8"))
+            body, _filename = vocab.export_vocab_cards_csv(cards_dir=cards_dir)
+
+        self.assertEqual(payload["card"]["contexts"][0]["context"], "Hallo")
+        self.assertEqual(stored_payload["contexts"][0]["context"], "Hallo")
+
+        rows = list(csv.DictReader(io.StringIO(body.decode("utf-8"))))
+        self.assertEqual(rows[0]["source_contexts"], "Hallo")
+
     def test_export_vocab_cards_csv_includes_markdown_meaning(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cards_dir = Path(tmpdir) / "cards"
