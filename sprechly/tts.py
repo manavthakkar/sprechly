@@ -153,13 +153,14 @@ def voice_preview_asset_url(
     supported_voice_options=SUPPORTED_VOICE_OPTIONS,
     default_voice=DEFAULT_VOICE_NAME,
 ):
-    return f"/assets/voice-previews/{quote(voice_preview_asset_filename(
+    filename = voice_preview_asset_filename(
         voice,
         speech_format=speech_format,
         normalize_voice_name_fn=normalize_voice_name_fn,
         supported_voice_options=supported_voice_options,
         default_voice=default_voice,
-    ))}"
+    )
+    return f"/assets/voice-previews/{quote(filename)}"
 
 
 def build_voice_preview_urls(
