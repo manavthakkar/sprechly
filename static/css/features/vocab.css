@@ -427,14 +427,6 @@
   margin: 0;
 }
 
-.add-vocab-optional {
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 400;
-  letter-spacing: normal;
-  text-transform: none;
-}
-
 .add-vocab-meaning-heading {
   display: flex;
   align-items: center;
@@ -442,7 +434,14 @@
   gap: 12px;
 }
 
-.add-vocab-preview-button {
+.add-vocab-meaning-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.add-vocab-preview-button,
+.add-vocab-copy-prompt-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -461,7 +460,8 @@
   color: var(--accent-dark);
 }
 
-.add-vocab-preview-button svg {
+.add-vocab-preview-button svg,
+.add-vocab-copy-prompt-button svg {
   width: 18px;
   height: 18px;
 }

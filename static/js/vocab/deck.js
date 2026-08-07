@@ -1,3 +1,5 @@
+import { buildSpeechMeaningPrompt } from "../speech/meanings.js";
+
 export const VOCAB_BUCKET_LABELS = {
   all: "All",
   due: "Due",
@@ -14,6 +16,203 @@ const VOCAB_REVIEW_RATING_TITLES = {
   easy: "Easy",
 };
 const VOCAB_REVIEW_AUDIO_AUTOPLAY_DELAY_MS = 1000;
+
+export function parseManualVocabWords(value) {
+  const words = [];
+  const seen = new Set();
+  for (const item of String(value || "").split(",")) {
+    const word = item.trim();
+    const key = word.toLocaleLowerCase();
+    if (!word || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    words.push(word);
+  }
+  return words;
+}
+
+export function buildManualVocabPrompt(value) {
+  const words = parseManualVocabWords(value);
+  if (!words.length) {
+    return "";
+  }
+  if (words.length === 1) {
+    return buildSpeechMeaningPrompt({
+      word: words[0],
+      surfaceWord: words[0],
+      generateExampleSentence: true,
+    });
+  }
+
+  const perCardPrompt = buildSpeechMeaningPrompt({
+    word: "<target word>",
+    surfaceWord: "<target word>",
+    generateExampleSentence: true,
+    includeCardHeading: true,
+  });
+  return [
+    `Create exactly ${words.length} vocabulary card response sections, one for each target word below.`,
+    "Keep the cards in the same order as the target words.",
+    "Repeat the complete response structure for every card.",
+    "Replace <target word exactly as entered> with that card's target word.",
+    "Do not combine multiple target words into one card.",
+    "If multiple targets share a dictionary form, still return a section for each; the app may merge them into one stored card.",
+    "",
+    perCardPrompt,
+    "",
+    "Target words in required order:",
+    ...words.map((word, index) => `${index + 1}. "${word}"`),
+  ].join("\n");
+}
+
+export function manualVocabContentFromMarkdown(markdown) {
+  const source = String(markdown || "").trim();
+  const lines = source.split(/\r?\n/u);
+  const headingIndex = lines.findIndex((line) => (
+    /^\s{0,3}#{1,6}\s+example sentence\s*#*\s*$/iu.test(line)
+  ));
+  if (headingIndex < 0) {
+    return { exampleSentence: "", meaningMarkdown: source };
+  }
+
+  let sectionEnd = lines.length;
+  for (let index = headingIndex + 1; index < lines.length; index += 1) {
+    if (/^\s{0,3}#{1,6}\s+/u.test(lines[index])) {
+      sectionEnd = index;
+      break;
+    }
+  }
+
+  let exampleLineIndex = -1;
+  for (let index = headingIndex + 1; index < sectionEnd; index += 1) {
+    if (String(lines[index] || "").trim()) {
+      exampleLineIndex = index;
+      break;
+    }
+  }
+  const exampleLine = exampleLineIndex >= 0 ? lines[exampleLineIndex] : "";
+  const exampleSentence = String(exampleLine || "")
+    .trim()
+    .replace(/^\s*(?:[-*+]\s+|\d+[.)]\s+)/u, "")
+    .replace(/^\*{0,2}\s*(?:German(?: sentence)?)\s*:\s*\*{0,2}\s*/iu, "")
+    .replace(/^\*{1,2}(.+?)\*{1,2}$/u, "$1")
+    .trim();
+  if (!exampleSentence) {
+    return { exampleSentence: "", meaningMarkdown: source };
+  }
+
+  return {
+    exampleSentence,
+    meaningMarkdown: lines
+      .filter((_line, index) => index !== headingIndex && index !== exampleLineIndex)
+      .join("\n")
+      .trim(),
+  };
+}
+
+function manualVocabCardHeadingWord(line) {
+  const match = String(line || "").match(
+    /^\s{0,3}#\s+vocabulary card\s*:\s*(.+?)\s*#*\s*$/iu,
+  );
+  return String(match?.[1] || "")
+    .trim()
+    .replace(/^\*{1,2}(.+?)\*{1,2}$/u, "$1")
+    .replace(/^["“”']+|["“”']+$/gu, "")
+    .trim();
+}
+
+export function manualVocabCardsFromMarkdown(markdown, value) {
+  const words = parseManualVocabWords(value);
+  const source = String(markdown || "").trim();
+  if (words.length <= 1) {
+    const content = manualVocabContentFromMarkdown(source);
+    return words.length && content.meaningMarkdown
+      ? [{ word: words[0], ...content }]
+      : [];
+  }
+
+  const lines = source.split(/\r?\n/u);
+  const headings = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const word = manualVocabCardHeadingWord(lines[index]);
+    if (word) {
+      headings.push({ index, word });
+    }
+  }
+  if (headings.length !== words.length) {
+    return [];
+  }
+
+  const blocks = headings.map((heading, index) => {
+    const end = headings[index + 1]?.index ?? lines.length;
+    const content = manualVocabContentFromMarkdown(
+      lines.slice(heading.index + 1, end).join("\n"),
+    );
+    return { headingWord: heading.word, ...content };
+  });
+  const requestedKeys = new Set(words.map((word) => word.toLocaleLowerCase()));
+  const blocksByKey = new Map();
+  for (const block of blocks) {
+    const key = block.headingWord.toLocaleLowerCase();
+    if (!requestedKeys.has(key) || blocksByKey.has(key) || !block.meaningMarkdown) {
+      return [];
+    }
+    blocksByKey.set(key, block);
+  }
+
+  return words.map((word) => {
+    const block = blocksByKey.get(word.toLocaleLowerCase());
+    if (!block) {
+      return null;
+    }
+    return {
+      word,
+      exampleSentence: block.exampleSentence,
+      meaningMarkdown: block.meaningMarkdown,
+    };
+  }).filter(Boolean);
+}
+
+function manualVocabDraftFromCards(cards) {
+  const includeHeadings = cards.length > 1;
+  return cards.map((card) => [
+    ...(includeHeadings ? [`# Vocabulary card: ${card.word}`] : []),
+    ...(card.exampleSentence ? [
+      ...(includeHeadings ? [""] : []),
+      "## Example sentence",
+      card.exampleSentence,
+    ] : []),
+    "",
+    card.meaningMarkdown,
+  ].join("\n")).join("\n\n");
+}
+
+function savedVocabCardIdentity(payload, fallbackIndex) {
+  const card = payload?.card && typeof payload.card === "object" ? payload.card : {};
+  const identity = String(card.key || card.id || card.word || "").trim().toLocaleLowerCase();
+  return identity || `saved-entry-${fallbackIndex}`;
+}
+
+function addSavedVocabCardIdentities(keys, payloads, offset = 0) {
+  payloads.forEach((payload, index) => {
+    keys.add(savedVocabCardIdentity(payload, offset + index));
+  });
+}
+
+function manualVocabBatchSuccessMessage(entryCount, savedCardCount, words) {
+  if (entryCount <= 1) {
+    return `Added "${words[0]}" to Vocab.`;
+  }
+  if (savedCardCount < entryCount) {
+    const cardLabel = savedCardCount === 1 ? "card" : "cards";
+    return [
+      `Saved ${entryCount} entries as ${savedCardCount} vocabulary ${cardLabel};`,
+      "matching dictionary forms were merged.",
+    ].join(" ");
+  }
+  return `Added ${entryCount} cards to Vocab.`;
+}
 
 export function vocabReviewNotificationState(
   summary,
@@ -260,10 +459,12 @@ export function createVocabDeckHelpers({
   }
 
   function vocabContextSentenceText(context) {
-    if (!context || context.context_hidden) {
+    if (!context) {
       return "";
     }
-    return String(context.context || "").trim();
+    const storedContext = context.context_hidden ? "" : String(context.context || "").trim();
+    return storedContext
+      || manualVocabContentFromMarkdown(context.meaning_markdown).exampleSentence;
   }
 
   function formatVocabMeaningPreview(card) {
@@ -471,7 +672,15 @@ export function createVocabDeckRenderer({
     }
   }
 
-  function reviewMeaningMarkdown(markdown) {
+  function reviewMeaningMarkdown(context) {
+    const source = normalizePracticeLineNote(context?.meaning_markdown);
+    const parsed = manualVocabContentFromMarkdown(source);
+    const storedContext = context?.context_hidden
+      ? ""
+      : String(context?.context || "").trim();
+    const markdown = !storedContext && parsed.exampleSentence
+      ? parsed.meaningMarkdown
+      : source;
     return normalizePracticeLineNote(markdown)
       .split(/\r?\n/u)
       .filter((line) => !/^\s*(?:[-*]\s*)?\*\*Dictionary form:\*\*/iu.test(line))
@@ -671,7 +880,7 @@ export function createVocabDeckRenderer({
 
     const contexts = visibleVocabContexts(card.contexts);
     const promotedMeaningContext = firstVocabMarkdownMeaningContext(card.contexts) || contexts[0] || null;
-    const promotedMeaningMarkdown = reviewMeaningMarkdown(promotedMeaningContext?.meaning_markdown);
+    const promotedMeaningMarkdown = reviewMeaningMarkdown(promotedMeaningContext);
     const promotedSourceTitle = promotedMeaningContext
       ? formatVocabContextMeta(promotedMeaningContext)
       : "";
@@ -726,7 +935,7 @@ export function createVocabDeckRenderer({
         block.append(sentence);
         appendVocabContextSourceMeta(block, formatVocabContextMeta(context));
 
-        const meaningMarkdown = reviewMeaningMarkdown(context.meaning_markdown);
+        const meaningMarkdown = reviewMeaningMarkdown(context);
         if (meaningMarkdown) {
           const contextMeaningBlock = root.createElement("div");
           contextMeaningBlock.className = "vocab-review-context-meaning";
@@ -912,8 +1121,10 @@ export function createVocabDeckRenderer({
 
       if (!review.revealed) {
         const visibleContexts = visibleVocabContexts(card.contexts);
-        const promptContext = firstVocabMarkdownMeaningContext(visibleContexts) || visibleContexts[0];
-        const promptSentenceText = String(promptContext?.context || "").trim();
+        const promptContext = firstVocabMarkdownMeaningContext(visibleContexts)
+          || visibleContexts[0]
+          || firstVocabMarkdownMeaningContext(card.contexts);
+        const promptSentenceText = vocabContextSentenceText(promptContext);
         if (promptSentenceText) {
           promptAudioSentenceText = promptSentenceText;
           const promptSentence = root.createElement("p");
@@ -937,7 +1148,7 @@ export function createVocabDeckRenderer({
 
         const contexts = visibleVocabContexts(card.contexts).slice(0, 2);
         const promotedMeaningContext = firstVocabMarkdownMeaningContext(card.contexts);
-        const promotedMeaningMarkdown = reviewMeaningMarkdown(promotedMeaningContext?.meaning_markdown);
+        const promotedMeaningMarkdown = reviewMeaningMarkdown(promotedMeaningContext);
         const promotedSourceTitle = promotedMeaningContext
           ? formatVocabContextMeta(promotedMeaningContext)
           : "";
@@ -990,7 +1201,7 @@ export function createVocabDeckRenderer({
             sentence.className = "vocab-review-context-text";
             sentence.textContent = context.context;
 
-            const meaningMarkdown = reviewMeaningMarkdown(context.meaning_markdown);
+            const meaningMarkdown = reviewMeaningMarkdown(context);
             const contextMeaningBlock = root.createElement("div");
             contextMeaningBlock.className = "vocab-review-context-meaning";
 
@@ -1200,6 +1411,7 @@ export function createVocabDeckController({
   vocabReviewAudioAutoplayEnabled = () => true,
   normalizePracticeLineNote = defaultNormalizePracticeLineNote,
   renderMarkdownPreview = defaultRenderMarkdownPreview,
+  writeClipboardText = async () => {},
   onRender = () => {},
   root = document,
   windowRef = window,
@@ -1255,9 +1467,9 @@ export function createVocabDeckController({
     addVocabDialog,
     addVocabForm,
     addVocabWordInput,
-    addVocabExampleInput,
     addVocabMeaningInput,
     addVocabMeaningPreview,
+    addVocabCopyPromptButton,
     addVocabPreviewButton,
     addVocabDialogStatus,
     cancelAddVocabButton,
@@ -1350,7 +1562,10 @@ export function createVocabDeckController({
 
   function reviewPromptSentenceText(card) {
     const contexts = visibleVocabContexts(card?.contexts);
-    const promptContext = firstVocabMarkdownMeaningContext(contexts) || contexts[0] || null;
+    const promptContext = firstVocabMarkdownMeaningContext(contexts)
+      || contexts[0]
+      || firstVocabMarkdownMeaningContext(card?.contexts)
+      || null;
     return vocabContextSentenceText(promptContext);
   }
 
@@ -1494,6 +1709,9 @@ export function createVocabDeckController({
         previewMode: false,
         status: "",
         returnFocus: null,
+        batchTotalEntries: 0,
+        batchSavedEntryCount: 0,
+        batchSavedKeys: [],
       };
     }
     return state.vocabDeck.addDialog;
@@ -1520,9 +1738,6 @@ export function createVocabDeckController({
     if (addVocabWordInput instanceof HTMLElement) {
       addVocabWordInput.disabled = dialogState.pending;
     }
-    if (addVocabExampleInput instanceof HTMLElement) {
-      addVocabExampleInput.disabled = dialogState.pending;
-    }
     if (addVocabMeaningInput instanceof HTMLElement) {
       addVocabMeaningInput.disabled = dialogState.pending;
       addVocabMeaningInput.hidden = previewMode;
@@ -1546,6 +1761,10 @@ export function createVocabDeckController({
       );
       addVocabPreviewButton.title = previewMode ? "Edit meaning Markdown" : "Preview meaning Markdown";
     }
+    if (addVocabCopyPromptButton instanceof HTMLButtonElement) {
+      const words = parseManualVocabWords(addVocabWordInput?.value);
+      addVocabCopyPromptButton.disabled = dialogState.pending || !words.length;
+    }
     if (addVocabDialogStatus instanceof HTMLElement) {
       const status = String(dialogState.status || "").trim();
       addVocabDialogStatus.textContent = status;
@@ -1557,12 +1776,12 @@ export function createVocabDeckController({
     if (confirmAddVocabButton instanceof HTMLButtonElement) {
       confirmAddVocabButton.disabled = dialogState.pending;
       confirmAddVocabButton.classList.toggle("button-loading", dialogState.pending);
-      confirmAddVocabButton.textContent = dialogState.pending ? "Creating" : "Create Card";
+      confirmAddVocabButton.textContent = dialogState.pending ? "Creating" : "Create";
     }
   }
 
   function resetAddVocabFields() {
-    for (const input of [addVocabWordInput, addVocabExampleInput, addVocabMeaningInput]) {
+    for (const input of [addVocabWordInput, addVocabMeaningInput]) {
       if (input instanceof HTMLElement) {
         input.value = "";
       }
@@ -1593,6 +1812,9 @@ export function createVocabDeckController({
     dialogState.previewMode = false;
     dialogState.status = "";
     dialogState.returnFocus = vocabAddButton instanceof HTMLElement ? vocabAddButton : null;
+    dialogState.batchTotalEntries = 0;
+    dialogState.batchSavedEntryCount = 0;
+    dialogState.batchSavedKeys = [];
     resetAddVocabFields();
     renderAddVocabDialog();
 
@@ -1614,6 +1836,9 @@ export function createVocabDeckController({
     dialogState.previewMode = false;
     dialogState.status = "";
     dialogState.returnFocus = null;
+    dialogState.batchTotalEntries = 0;
+    dialogState.batchSavedEntryCount = 0;
+    dialogState.batchSavedKeys = [];
     resetAddVocabFields();
     renderAddVocabDialog();
 
@@ -1648,6 +1873,29 @@ export function createVocabDeckController({
     }
   }
 
+  async function copyAddVocabPrompt() {
+    const dialogState = addVocabDialogState();
+    if (dialogState.pending) {
+      return;
+    }
+
+    const words = parseManualVocabWords(addVocabWordInput?.value);
+    if (!words.length) {
+      dialogState.status = "Enter at least one German word.";
+      renderAddVocabDialog();
+      focusInvalidAddVocabField(addVocabWordInput);
+      return;
+    }
+
+    try {
+      await writeClipboardText(buildManualVocabPrompt(words.join(", ")));
+      dialogState.status = "Prompt copied";
+    } catch (error) {
+      dialogState.status = error?.message || "Could not copy prompt.";
+    }
+    renderAddVocabDialog();
+  }
+
   function focusInvalidAddVocabField(field) {
     if (!(field instanceof HTMLElement)) {
       return;
@@ -1670,16 +1918,15 @@ export function createVocabDeckController({
       return;
     }
 
-    const word = String(addVocabWordInput?.value || "").trim();
-    const example = String(addVocabExampleInput?.value || "").trim();
-    const meaningMarkdown = normalizePracticeLineNote(addVocabMeaningInput?.value || "");
-    if (!word) {
-      dialogState.status = "Enter a German word.";
+    const words = parseManualVocabWords(addVocabWordInput?.value);
+    const draftMarkdown = normalizePracticeLineNote(addVocabMeaningInput?.value || "");
+    if (!words.length) {
+      dialogState.status = "Enter at least one German word.";
       renderAddVocabDialog();
       focusInvalidAddVocabField(addVocabWordInput);
       return;
     }
-    if (!meaningMarkdown) {
+    if (!draftMarkdown) {
       dialogState.status = "Add a meaning or translation.";
       renderAddVocabDialog();
       focusInvalidAddVocabField(addVocabMeaningInput);
@@ -1691,32 +1938,87 @@ export function createVocabDeckController({
       return;
     }
 
+    const cards = manualVocabCardsFromMarkdown(draftMarkdown, words.join(", "));
+    if (cards.length !== words.length) {
+      dialogState.status = words.length > 1
+        ? "Paste one complete AI card section for each German word."
+        : "Add a meaning or translation.";
+      renderAddVocabDialog();
+      focusInvalidAddVocabField(addVocabMeaningInput);
+      return;
+    }
+
     dialogState.pending = true;
     dialogState.status = "";
     renderAddVocabDialog();
 
-    let payload;
+    const priorSavedEntryCount = Math.max(0, Number(dialogState.batchSavedEntryCount) || 0);
+    const batchTotalEntries = Math.max(
+      cards.length,
+      Number(dialogState.batchTotalEntries) || 0,
+    );
+    const savedCardKeys = new Set(
+      Array.isArray(dialogState.batchSavedKeys) ? dialogState.batchSavedKeys : [],
+    );
+    const payloads = [];
     try {
-      payload = await api.saveVocabCard({
-        word,
-        surface_word: word,
-        context: example,
-        context_hidden: !example,
-        source_title: "",
-        meaning_markdown: meaningMarkdown,
-      });
+      for (const card of cards) {
+        payloads.push(await api.saveVocabCard({
+          word: card.word,
+          surface_word: card.word,
+          context: card.exampleSentence,
+          context_hidden: !card.exampleSentence,
+          source_title: "",
+          meaning_markdown: card.meaningMarkdown,
+        }));
+      }
     } catch (error) {
       dialogState.pending = false;
-      dialogState.status = error?.message || "Could not create vocabulary card.";
+      const errorMessage = error?.message || "Could not create vocabulary card.";
+      if (payloads.length) {
+        addSavedVocabCardIdentities(savedCardKeys, payloads, priorSavedEntryCount);
+        for (const payload of payloads) {
+          onCardSaved(payload?.card, payload?.summary);
+        }
+        const remainingCards = cards.slice(payloads.length);
+        const savedEntryCount = priorSavedEntryCount + payloads.length;
+        if (addVocabWordInput instanceof HTMLElement) {
+          addVocabWordInput.value = remainingCards.map((card) => card.word).join(", ");
+        }
+        if (addVocabMeaningInput instanceof HTMLElement) {
+          addVocabMeaningInput.value = manualVocabDraftFromCards(remainingCards);
+        }
+        state.vocabDeck.needsRefresh = true;
+        dialogState.batchTotalEntries = batchTotalEntries;
+        dialogState.batchSavedEntryCount = savedEntryCount;
+        dialogState.batchSavedKeys = Array.from(savedCardKeys);
+        dialogState.status = [
+          `Saved ${savedEntryCount} of ${batchTotalEntries} entries.`,
+          errorMessage,
+          `Retry to create the remaining ${remainingCards.length}.`,
+        ].join(" ");
+        renderAddVocabDialog();
+        void loadDeck({ silent: true });
+        return;
+      }
+      dialogState.status = errorMessage;
       renderAddVocabDialog();
       return;
     }
 
     dialogState.pending = false;
-    onCardSaved(payload?.card, payload?.summary);
+    addSavedVocabCardIdentities(savedCardKeys, payloads, priorSavedEntryCount);
+    const completedEntryCount = priorSavedEntryCount + payloads.length;
+    for (const payload of payloads) {
+      onCardSaved(payload?.card, payload?.summary);
+    }
     state.vocabDeck.needsRefresh = true;
     closeAddVocabDialog({ restoreFocus: true, force: true });
-    setStatus(`Added "${word}" to Vocab.`);
+    setStatus(manualVocabBatchSuccessMessage(
+      completedEntryCount,
+      savedCardKeys.size,
+      words,
+    ));
     render();
     void loadDeck({ silent: true });
   }
@@ -2366,22 +2668,35 @@ export function createVocabDeckController({
       });
     }
 
+    if (addVocabCopyPromptButton instanceof HTMLButtonElement) {
+      addVocabCopyPromptButton.addEventListener("click", () => {
+        void copyAddVocabPrompt();
+      });
+    }
+
     if (cancelAddVocabButton instanceof HTMLButtonElement) {
       cancelAddVocabButton.addEventListener("click", () => {
         closeAddVocabDialog();
       });
     }
 
-    for (const input of [addVocabWordInput, addVocabExampleInput, addVocabMeaningInput]) {
+    for (const input of [addVocabWordInput, addVocabMeaningInput]) {
       if (!(input instanceof HTMLElement)) {
         continue;
       }
       input.addEventListener("input", () => {
         const dialogState = addVocabDialogState();
+        if (input === addVocabWordInput && dialogState.batchSavedEntryCount) {
+          dialogState.batchTotalEntries = 0;
+          dialogState.batchSavedEntryCount = 0;
+          dialogState.batchSavedKeys = [];
+        }
         if (dialogState.status) {
           dialogState.status = "";
           renderAddVocabDialog();
         } else if (dialogState.previewMode && input === addVocabMeaningInput) {
+          renderAddVocabDialog();
+        } else if (input === addVocabWordInput) {
           renderAddVocabDialog();
         }
       });
@@ -2451,6 +2766,7 @@ export function createVocabDeckController({
     renderAddVocabDialog,
     renderDeleteVocabDialog,
     closeAddVocabDialog,
+    copyAddVocabPrompt,
     closeVocabCardDialog,
     openAddVocabDialog,
     setStatus,

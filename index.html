@@ -1630,19 +1630,13 @@
       <p class="field-label">New Card</p>
       <h2 id="addVocabDialogTitle" class="app-dialog-title">Add vocabulary card</h2>
       <p id="addVocabDialogText" class="app-dialog-copy">
-        Add a German word directly to your review deck.
+        Add one or more German words directly to your review deck.
       </p>
 
       <label class="add-vocab-field" for="addVocabWordInput">
-        <span class="field-label">German word <span class="required-indicator" aria-hidden="true">*</span></span>
+        <span class="field-label">German word(s) <span class="required-indicator" aria-hidden="true">*</span></span>
         <input id="addVocabWordInput" type="text" lang="de" autocomplete="off" required
-          placeholder="zum Beispiel: die Erfahrung" />
-      </label>
-
-      <label class="add-vocab-field" for="addVocabExampleInput">
-        <span class="field-label">Example sentence <span class="add-vocab-optional">(optional)</span></span>
-        <input id="addVocabExampleInput" type="text" lang="de" autocomplete="off"
-          placeholder="Ich habe viel Erfahrung in diesem Bereich." />
+          placeholder="zum Beispiel: die Erfahrung, der Baum" />
       </label>
 
       <div class="add-vocab-field">
@@ -1650,18 +1644,29 @@
           <label class="field-label" for="addVocabMeaningInput">
             Meaning / translation <span class="required-indicator" aria-hidden="true">*</span>
           </label>
-          <button id="addVocabPreviewButton" class="add-vocab-preview-button" type="button"
-            aria-label="Preview meaning Markdown" title="Preview meaning Markdown" aria-pressed="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M2.8 12s3.4-5.2 9.2-5.2S21.2 12 21.2 12 17.8 17.2 12 17.2 2.8 12 2.8 12Z"
-                fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
-                stroke-width="1.7"></path>
-              <circle cx="12" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"></circle>
-            </svg>
-          </button>
+          <div class="add-vocab-meaning-actions">
+            <button id="addVocabCopyPromptButton" class="add-vocab-copy-prompt-button" type="button"
+              aria-label="Copy meaning prompt" title="Copy meaning prompt">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect x="8" y="7" width="10" height="12" rx="2" fill="none" stroke="currentColor"
+                  stroke-width="1.8"></rect>
+                <path d="M6 15.5H5.8A1.8 1.8 0 0 1 4 13.7V5.8A1.8 1.8 0 0 1 5.8 4h7.9A1.8 1.8 0 0 1 15.5 5.8V6"
+                  fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
+              </svg>
+            </button>
+            <button id="addVocabPreviewButton" class="add-vocab-preview-button" type="button"
+              aria-label="Preview meaning Markdown" title="Preview meaning Markdown" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M2.8 12s3.4-5.2 9.2-5.2S21.2 12 21.2 12 17.8 17.2 12 17.2 2.8 12 2.8 12Z"
+                  fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                  stroke-width="1.7"></path>
+                <circle cx="12" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"></circle>
+              </svg>
+            </button>
+          </div>
         </div>
         <textarea id="addVocabMeaningInput" class="add-vocab-meaning-input" rows="6" required
-          placeholder="Meaning, translation, or notes. Markdown is supported."></textarea>
+          placeholder="Paste the AI response or enter a meaning. Markdown is supported."></textarea>
         <div id="addVocabMeaningPreview" class="notes-preview add-vocab-meaning-preview" hidden></div>
       </div>
 
@@ -1669,7 +1674,7 @@
 
       <div class="controls app-dialog-actions">
         <button id="cancelAddVocabButton" type="button">Cancel</button>
-        <button id="confirmAddVocabButton" type="submit" class="primary">Create Card</button>
+        <button id="confirmAddVocabButton" type="submit" class="primary">Create</button>
       </div>
     </form>
   </dialog>

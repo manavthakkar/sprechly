@@ -1,19 +1,38 @@
-export function buildSpeechMeaningPrompt({ word = "", surfaceWord = "", context = "" } = {}) {
+export function buildSpeechMeaningPrompt({
+  word = "",
+  surfaceWord = "",
+  context = "",
+  generateExampleSentence = false,
+  includeCardHeading = false,
+} = {}) {
   const displayWord = String(surfaceWord || word || "").trim();
   const normalizedWord = String(word || displayWord).trim();
   const sentence = String(context || "").trim();
+  const shouldGenerateExample = Boolean(generateExampleSentence);
   return [
     "You are a German tutor helping an English-speaking learner create a useful vocabulary flash card.",
     "",
     "Respond with Markdown only.",
     "Do not add greetings, praise, conversational filler, or closing remarks.",
     "Do not wrap the response in markdown code fences.",
-    "Focus on the target German word as it is used in the sentence.",
+    shouldGenerateExample
+      ? "Create one natural German example sentence and explain the target word as it is used in that sentence."
+      : "Focus on the target German word as it is used in the sentence.",
     "Keep the explanation clear, simple, practical, and suitable for later flash-card review.",
     "The flash card will be saved under the dictionary form, not necessarily the shown form.",
     "",
     "Use this exact structure:",
     "",
+    ...(includeCardHeading ? [
+      "# Vocabulary card: <target word exactly as entered>",
+      "",
+    ] : []),
+    ...(shouldGenerateExample ? [
+      "## Example sentence",
+      "Give one natural, idiomatic German sentence using the target word or its grammatically appropriate inflected form.",
+      "Write the German sentence as plain text on the next line.",
+      "",
+    ] : []),
     "**Dictionary form:** <the dictionary form of the target German word>",
     "",
     "## Meaning in this sentence",
@@ -52,7 +71,7 @@ export function buildSpeechMeaningPrompt({ word = "", surfaceWord = "", context 
     "",
     `Target word as shown: "${displayWord}"`,
     `Normalized word: "${normalizedWord}"`,
-    `Sentence: "${sentence}"`,
+    ...(shouldGenerateExample ? [] : [`Sentence: "${sentence}"`]),
   ].join("\n");
 }
 

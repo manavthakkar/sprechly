@@ -30,7 +30,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         return json.loads(completed.stdout)
 
-    def test_manual_card_dialog_previews_markdown_and_saves_optional_contexts(self):
+    def test_manual_card_dialog_copies_prompt_previews_markdown_and_saves(self):
         result = self.run_node_script(
             """
                 globalThis.HTMLElement = class HTMLElement {};
@@ -140,18 +140,21 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 const addButton = new FakeButton();
                 const dialog = new FakeDialog();
                 const wordInput = new FakeElement();
-                const exampleInput = new FakeElement();
                 const meaningInput = new FakeElement();
                 const meaningPreview = new FakeElement();
+                const copyPromptButton = new FakeButton();
                 const previewButton = new FakeButton();
                 const status = new FakeElement();
                 const cancelButton = new FakeButton();
                 const confirmButton = new FakeButton();
                 const saveCalls = [];
+                const attemptedWords = [];
                 const savedCards = [];
                 const previewCalls = [];
+                const copiedPrompts = [];
                 const deckStatuses = [];
                 let deckCalls = 0;
+                let failLaufenOnce = true;
 
                 const renderer = {
                   setStatus(text, tone = "") {
@@ -164,9 +167,17 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   state,
                   api: {
                     async saveVocabCard(payload) {
+                      attemptedWords.push(payload.word);
+                      if (payload.word === "laufen" && failLaufenOnce) {
+                        failLaufenOnce = false;
+                        throw new Error("Disk write failed.");
+                      }
                       saveCalls.push(payload);
+                      const canonicalKey = ["läuft", "laufen"].includes(payload.word)
+                        ? "laufen"
+                        : payload.word.toLocaleLowerCase();
                       const card = {
-                        key: payload.word.toLocaleLowerCase(),
+                        key: canonicalKey,
                         word: payload.word,
                         surface_word: payload.surface_word,
                         contexts: [{
@@ -189,9 +200,9 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     vocabAddButton: addButton,
                     addVocabDialog: dialog,
                     addVocabWordInput: wordInput,
-                    addVocabExampleInput: exampleInput,
                     addVocabMeaningInput: meaningInput,
                     addVocabMeaningPreview: meaningPreview,
+                    addVocabCopyPromptButton: copyPromptButton,
                     addVocabPreviewButton: previewButton,
                     addVocabDialogStatus: status,
                     cancelAddVocabButton: cancelButton,
@@ -204,6 +215,9 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   renderMarkdownPreview(container, markdown, options) {
                     previewCalls.push({ markdown, emptyMessage: options.emptyMessage });
                     container.textContent = `preview:${markdown}`;
+                  },
+                  async writeClipboardText(prompt) {
+                    copiedPrompts.push(prompt);
                   },
                   root: { contains: () => true },
                   windowRef: {
@@ -222,6 +236,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   word: wordInput.value,
                   meaning: meaningInput.value,
                   wordFocusCount: wordInput.focusCount,
+                  copyPromptDisabled: copyPromptButton.disabled,
                 };
 
                 meaningInput.value = "**house**";
@@ -236,7 +251,20 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 controller.toggleAddVocabPreview();
 
                 wordInput.value = "  Haus  ";
-                meaningInput.value = "  **house**  ";
+                await controller.copyAddVocabPrompt();
+                const promptSnapshot = {
+                  status: status.textContent,
+                  prompt: copiedPrompts[0] || "",
+                };
+                meaningInput.value = [
+                  "## Example sentence",
+                  "Das Haus ist alt.",
+                  "",
+                  "**Dictionary form:** das Haus",
+                  "",
+                  "## Meaning in this sentence",
+                  "House.",
+                ].join("\\n");
                 await controller.submitAddVocabCard();
                 await new Promise((resolve) => setTimeout(resolve, 0));
                 const hiddenContextSnapshot = {
@@ -246,20 +274,82 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   status: deckStatuses.find((entry) => entry.text.includes("Haus")) || null,
                 };
 
-                controller.openAddVocabDialog();
-                wordInput.value = "Baum";
-                exampleInput.value = "Der Baum ist alt.";
-                meaningInput.value = "tree";
-                await controller.submitAddVocabCard();
-                await new Promise((resolve) => setTimeout(resolve, 0));
                 const normalizedHiddenContext = state.vocabDeck.cards
                   .find((card) => card.word === "Haus")
                   ?.contexts?.[0] || null;
+
+                controller.openAddVocabDialog();
+                wordInput.value = "Baum, laufen, Baum";
+                await controller.copyAddVocabPrompt();
+                const multiPrompt = copiedPrompts[1] || "";
+                meaningInput.value = [
+                  "# Vocabulary card: Baum",
+                  "",
+                  "## Example sentence",
+                  "Der Baum ist alt.",
+                  "",
+                  "**Dictionary form:** der Baum",
+                  "",
+                  "## Meaning in this sentence",
+                  "Tree.",
+                  "",
+                  "# Vocabulary card: laufen",
+                  "",
+                  "## Example sentence",
+                  "Wir laufen jeden Morgen.",
+                  "",
+                  "**Dictionary form:** laufen",
+                  "",
+                  "## Meaning in this sentence",
+                  "To run.",
+                ].join("\\n");
+                await controller.submitAddVocabCard();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                const partialFailureSnapshot = {
+                  dialogOpen: dialog.open,
+                  status: status.textContent,
+                  remainingWords: wordInput.value,
+                  remainingDraft: meaningInput.value,
+                  reconciledWords: savedCards.map((card) => card.word),
+                };
+                await controller.submitAddVocabCard();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                const multiStatus = [...deckStatuses]
+                  .reverse()
+                  .find((entry) => entry.text.includes("Added 2 cards")) || null;
+
+                controller.openAddVocabDialog();
+                wordInput.value = "läuft, laufen";
+                meaningInput.value = [
+                  "# Vocabulary card: läuft",
+                  "## Example sentence",
+                  "Er läuft jeden Morgen.",
+                  "**Dictionary form:** laufen",
+                  "## Meaning",
+                  "Runs.",
+                  "# Vocabulary card: laufen",
+                  "## Example sentence",
+                  "Wir laufen zum Bahnhof.",
+                  "**Dictionary form:** laufen",
+                  "## Meaning",
+                  "To run.",
+                ].join("\\n");
+                await controller.submitAddVocabCard();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                const mergedStatus = [...deckStatuses]
+                  .reverse()
+                  .find((entry) => entry.text.includes("matching dictionary forms were merged")) || null;
 
                 console.log(JSON.stringify({
                   openedSnapshot,
                   previewSnapshot,
                   previewCalls,
+                  promptSnapshot,
+                  multiPrompt,
+                  multiStatus,
+                  mergedStatus,
+                  partialFailureSnapshot,
+                  attemptedWords,
                   saveCalls,
                   hiddenContextSnapshot,
                   normalizedHiddenContext,
@@ -279,6 +369,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 "word": "",
                 "meaning": "",
                 "wordFocusCount": 1,
+                "copyPromptDisabled": True,
             },
         )
         self.assertEqual(
@@ -291,16 +382,24 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 "label": "Edit meaning Markdown",
             },
         )
+        self.assertEqual(result["promptSnapshot"]["status"], "Prompt copied")
+        self.assertIn("## Example sentence", result["promptSnapshot"]["prompt"])
+        self.assertIn("Write the German sentence as plain text", result["promptSnapshot"]["prompt"])
+        self.assertIn('Target word as shown: "Haus"', result["promptSnapshot"]["prompt"])
+        self.assertNotIn('Sentence: ""', result["promptSnapshot"]["prompt"])
         self.assertEqual(
             result["saveCalls"],
             [
                 {
                     "word": "Haus",
                     "surface_word": "Haus",
-                    "context": "",
-                    "context_hidden": True,
+                    "context": "Das Haus ist alt.",
+                    "context_hidden": False,
                     "source_title": "",
-                    "meaning_markdown": "**house**",
+                    "meaning_markdown": (
+                        "**Dictionary form:** das Haus\n\n"
+                        "## Meaning in this sentence\nHouse."
+                    ),
                 },
                 {
                     "word": "Baum",
@@ -308,7 +407,37 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     "context": "Der Baum ist alt.",
                     "context_hidden": False,
                     "source_title": "",
-                    "meaning_markdown": "tree",
+                    "meaning_markdown": (
+                        "**Dictionary form:** der Baum\n\n"
+                        "## Meaning in this sentence\nTree."
+                    ),
+                },
+                {
+                    "word": "laufen",
+                    "surface_word": "laufen",
+                    "context": "Wir laufen jeden Morgen.",
+                    "context_hidden": False,
+                    "source_title": "",
+                    "meaning_markdown": (
+                        "**Dictionary form:** laufen\n\n"
+                        "## Meaning in this sentence\nTo run."
+                    ),
+                },
+                {
+                    "word": "läuft",
+                    "surface_word": "läuft",
+                    "context": "Er läuft jeden Morgen.",
+                    "context_hidden": False,
+                    "source_title": "",
+                    "meaning_markdown": "**Dictionary form:** laufen\n## Meaning\nRuns.",
+                },
+                {
+                    "word": "laufen",
+                    "surface_word": "laufen",
+                    "context": "Wir laufen zum Bahnhof.",
+                    "context_hidden": False,
+                    "source_title": "",
+                    "meaning_markdown": "**Dictionary form:** laufen\n## Meaning\nTo run.",
                 },
             ],
         )
@@ -319,22 +448,63 @@ class FrontendVocabDeckTests(unittest.TestCase):
             result["hiddenContextSnapshot"]["status"],
             {"text": 'Added "Haus" to Vocab.', "tone": ""},
         )
-        self.assertEqual(result["savedCount"], 2)
-        self.assertEqual(result["deckCalls"], 2)
+        self.assertIn("Create exactly 2 vocabulary card response sections", result["multiPrompt"])
+        self.assertIn("# Vocabulary card: <target word exactly as entered>", result["multiPrompt"])
+        self.assertIn('1. "Baum"', result["multiPrompt"])
+        self.assertIn('2. "laufen"', result["multiPrompt"])
+        self.assertEqual(
+            result["partialFailureSnapshot"],
+            {
+                "dialogOpen": True,
+                "status": (
+                    "Saved 1 of 2 entries. Disk write failed. "
+                    "Retry to create the remaining 1."
+                ),
+                "remainingWords": "laufen",
+                "remainingDraft": (
+                    "## Example sentence\n"
+                    "Wir laufen jeden Morgen.\n\n"
+                    "**Dictionary form:** laufen\n\n"
+                    "## Meaning in this sentence\n"
+                    "To run."
+                ),
+                "reconciledWords": ["Haus", "Baum"],
+            },
+        )
+        self.assertEqual(
+            result["attemptedWords"],
+            ["Haus", "Baum", "laufen", "laufen", "läuft", "laufen"],
+        )
+        self.assertEqual(result["multiStatus"], {"text": "Added 2 cards to Vocab.", "tone": ""})
+        self.assertEqual(
+            result["mergedStatus"],
+            {
+                "text": (
+                    "Saved 2 entries as 1 vocabulary card; "
+                    "matching dictionary forms were merged."
+                ),
+                "tone": "",
+            },
+        )
+        self.assertEqual(result["savedCount"], 5)
+        self.assertEqual(result["deckCalls"], 4)
         self.assertEqual(result["finalSummary"]["total"], 2)
         self.assertEqual(
             result["normalizedHiddenContext"],
             {
-                "context": "",
+                "context": "Das Haus ist alt.",
                 "source_title": "",
-                "meaning_markdown": "**house**",
+                "meaning_markdown": (
+                    "**Dictionary form:** das Haus\n\n"
+                    "## Meaning in this sentence\nHouse."
+                ),
                 "surface_word": "",
-                "context_hidden": True,
+                "context_hidden": False,
                 "saved_at": "",
             },
         )
-        self.assertEqual(result["dialogShowCount"], 2)
-        self.assertEqual(result["dialogCloseCount"], 2)
+        self.assertEqual(result["dialogShowCount"], 3)
+        self.assertEqual(result["dialogCloseCount"], 3)
 
     def test_manual_card_dialog_validates_and_retains_failed_draft(self):
         result = self.run_node_script(
@@ -382,7 +552,6 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 } = await import("./static/js/vocab/deck.js");
 
                 const wordInput = new FakeElement();
-                const exampleInput = new FakeElement();
                 const meaningInput = new FakeElement();
                 const meaningPreview = new FakeElement();
                 const previewButton = new FakeButton();
@@ -415,7 +584,6 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   },
                   refs: {
                     addVocabWordInput: wordInput,
-                    addVocabExampleInput: exampleInput,
                     addVocabMeaningInput: meaningInput,
                     addVocabMeaningPreview: meaningPreview,
                     addVocabPreviewButton: previewButton,
@@ -435,17 +603,36 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   saveCalls,
                 };
 
+                wordInput.value = "Haus, Baum";
+                meaningInput.value = [
+                  "# Vocabulary card: Baum",
+                  "## Example sentence",
+                  "Der Baum ist alt.",
+                  "## Meaning",
+                  "Tree.",
+                  "# Vocabulary card: Huas",
+                  "## Example sentence",
+                  "Das Haus ist alt.",
+                  "## Meaning",
+                  "House.",
+                ].join("\\n");
+                await controller.submitAddVocabCard();
+                const multiValidationSnapshot = {
+                  status: status.textContent,
+                  meaningFocusCount: meaningInput.focusCount,
+                  saveCalls,
+                };
+
                 wordInput.value = "Haus";
-                exampleInput.value = "Das Haus ist neu.";
                 meaningInput.value = "**house**";
                 await controller.submitAddVocabCard();
 
                 console.log(JSON.stringify({
                   validationSnapshot,
+                  multiValidationSnapshot,
                   failureSnapshot: {
                     status: status.textContent,
                     word: wordInput.value,
-                    example: exampleInput.value,
                     meaning: meaningInput.value,
                     pending: state.vocabDeck.addDialog.pending,
                     open: state.vocabDeck.addDialog.open,
@@ -459,8 +646,16 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertEqual(
             result["validationSnapshot"],
             {
-                "status": "Enter a German word.",
+                "status": "Enter at least one German word.",
                 "wordFocusCount": 1,
+                "saveCalls": 0,
+            },
+        )
+        self.assertEqual(
+            result["multiValidationSnapshot"],
+            {
+                "status": "Paste one complete AI card section for each German word.",
+                "meaningFocusCount": 1,
                 "saveCalls": 0,
             },
         )
@@ -469,7 +664,6 @@ class FrontendVocabDeckTests(unittest.TestCase):
             {
                 "status": "Disk is read-only.",
                 "word": "Haus",
-                "example": "Das Haus ist neu.",
                 "meaning": "**house**",
                 "pending": False,
                 "open": True,
@@ -875,7 +1069,11 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   return buttons;
                 }
 
-                function renderForContexts(contexts, audio = { loading: false, playing: false, text: "", objectUrl: "" }) {
+                function renderForContexts(
+                  contexts,
+                  audio = { loading: false, playing: false, text: "", objectUrl: "" },
+                  revealed = false,
+                ) {
                   const heading = element();
                   const meta = element();
                   const card = element();
@@ -899,7 +1097,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                           contexts,
                         }],
                         currentIndex: 0,
-                        revealed: false,
+                        revealed,
                         completedCount: 0,
                         sessionTotal: 1,
                         audio,
@@ -942,8 +1140,34 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   { loading: false, playing: true, text: "Das Haus ist alt.", objectUrl: "blob:sentence" },
                 );
                 const withoutSentence = renderForContexts([]);
+                const generatedSentence = renderForContexts([{
+                  context: "",
+                  context_hidden: true,
+                  meaning_markdown: "## Example sentence\\nDas Haus ist alt.\\n\\n## Meaning\\nHouse.",
+                }]);
+                const promotedGeneratedSentence = renderForContexts(
+                  [{
+                    context: "",
+                    context_hidden: true,
+                    meaning_markdown: "## Example sentence\\nDas Haus ist alt.\\n\\n## Meaning\\nHouse.",
+                  }],
+                  undefined,
+                  true,
+                );
+                const legacyFreeformExample = renderForContexts(
+                  [{
+                    context: "Das gespeicherte Haus ist alt.",
+                    context_hidden: false,
+                    meaning_markdown: (
+                      "## Example sentence\\nEin anderes Haus ist neu.\\n\\n## Meaning\\nHouse."
+                    ),
+                  }],
+                  undefined,
+                  true,
+                );
                 const firstButton = withSentence.buttons[0] || {};
                 const playingButton = playing.buttons[0] || {};
+                const generatedButton = generatedSentence.buttons[0] || {};
 
                 console.log(JSON.stringify({
                   text: withSentence.cardContent.textContent,
@@ -953,6 +1177,10 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   playingAriaLabel: playingButton.attributes?.["aria-label"] || "",
                   playingClass: playingButton.classList?.has?.("is-playing") || false,
                   emptyAudioButtonCount: withoutSentence.buttons.length,
+                  generatedAudioButtonCount: generatedSentence.buttons.length,
+                  generatedAudioText: generatedButton.dataset?.vocabReviewAudioText || "",
+                  promotedGeneratedText: promotedGeneratedSentence.cardContent.textContent,
+                  legacyFreeformText: legacyFreeformExample.cardContent.textContent,
                 }));
             """
         )
@@ -964,6 +1192,13 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertEqual(result["playingAriaLabel"], "Stop sentence audio")
         self.assertTrue(result["playingClass"])
         self.assertEqual(result["emptyAudioButtonCount"], 0)
+        self.assertEqual(result["generatedAudioButtonCount"], 1)
+        self.assertEqual(result["generatedAudioText"], "Das Haus ist alt.")
+        self.assertEqual(result["promotedGeneratedText"].count("Das Haus ist alt."), 1)
+        self.assertNotIn("## Example sentence", result["promotedGeneratedText"])
+        self.assertIn("Das gespeicherte Haus ist alt.", result["legacyFreeformText"])
+        self.assertIn("## Example sentence", result["legacyFreeformText"])
+        self.assertIn("Ein anderes Haus ist neu.", result["legacyFreeformText"])
 
     def test_review_audio_button_click_fetches_and_plays_sentence_audio(self):
         result = self.run_node_script(

@@ -103,19 +103,28 @@ class FrontendAssetTests(unittest.TestCase):
             index,
         )
 
-    def test_manual_vocab_dialog_exposes_required_fields_and_markdown_preview(self):
+    def test_manual_vocab_dialog_exposes_prompt_copy_and_markdown_preview(self):
         index = (ROOT / "index.html").read_text(encoding="utf-8")
 
         self.assertIn('id="addVocabDialog"', index)
         self.assertIn('id="addVocabWordInput" type="text"', index)
-        self.assertIn('id="addVocabExampleInput" type="text"', index)
+        self.assertNotIn('id="addVocabExampleInput"', index)
         self.assertIn('id="addVocabMeaningInput" class="add-vocab-meaning-input"', index)
+        self.assertIn(
+            'id="addVocabCopyPromptButton" class="add-vocab-copy-prompt-button" type="button"',
+            index,
+        )
         self.assertIn(
             'id="addVocabPreviewButton" class="add-vocab-preview-button" type="button"',
             index,
         )
         self.assertIn('aria-pressed="false"', index)
         self.assertIn('id="confirmAddVocabButton" type="submit" class="primary"', index)
+        self.assertIn(
+            'id="confirmAddVocabButton" type="submit" class="primary">Create</button>',
+            index,
+        )
+        self.assertNotIn(">Create Card</button>", index)
 
     def test_index_uses_final_module_and_css_entrypoints(self):
         assets = parse_html_assets()
