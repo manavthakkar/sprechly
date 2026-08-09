@@ -51,6 +51,37 @@
   display: none;
 }
 
+.practice-tab-listening-mode-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  color: var(--accent-bright);
+}
+
+.practice-tab-listening-mode-icon[hidden] {
+  display: none;
+}
+
+.practice-tab-listening-mode-icon svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.9;
+}
+
+:root:not([data-theme="dark"]) .practice-tab-listening-mode-icon {
+  color: var(--accent);
+}
+
+.tab-button.active .practice-tab-listening-mode-icon {
+  color: currentColor;
+}
+
 .tab-button:hover:not(:disabled) {
   background: var(--tab-hover-bg);
 }

@@ -41,6 +41,7 @@ import {
   DAILY_GOAL_PROGRESS_STORAGE_KEY,
   GRAMMAR_HINTS_MAIN_STORAGE_KEY,
   GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY,
+  LISTENING_MODE_STORAGE_KEY,
   loadPersistedGrammarHintSettings,
   normalizeTheme,
   persistBooleanPreference,
@@ -99,6 +100,7 @@ const {
   appInfoStreakGoalIncreaseButton,
   appInfoStreakGoalStatus,
   appInfoDailyGoalProgressToggle,
+  appInfoListeningModeToggle,
   appInfoVocabReviewNotificationsToggle,
   appInfoVocabReviewAudioAutoplayToggle,
   appInfoScrollSensitivityInput,
@@ -106,6 +108,7 @@ const {
   appShell,
   setupTabButton,
   practiceTabButton,
+  practiceTabListeningModeIcon,
   vocabTabButton,
   vocabTabReviewCount,
   statsTabButton,
@@ -437,6 +440,7 @@ const {
 
 const state = createAppState(sprechlyDomRefs);
 state.dailyGoalProgressEnabled = storedBooleanPreference(DAILY_GOAL_PROGRESS_STORAGE_KEY, true);
+state.listeningModeEnabled = storedBooleanPreference(LISTENING_MODE_STORAGE_KEY, false);
 state.vocabReviewNotificationsEnabled = storedBooleanPreference(VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY, true);
 state.vocabReviewAudioAutoplayEnabled = storedBooleanPreference(VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY, true);
 state.speech.scrollSensitivity = storedNumberPreference(
@@ -1055,7 +1059,7 @@ function setDailyGoalHeaderProgressPath(progressRatio) {
 }
 
 function liveSpeechStatsSeconds() {
-  if (!currentSessionIsSpeech()) {
+  if (state.listeningModeEnabled || !currentSessionIsSpeech()) {
     return 0;
   }
 
@@ -1069,7 +1073,8 @@ function liveSpeechStatsSeconds() {
 }
 
 function audioPracticeRepeatWindowActive() {
-  return !currentSessionIsSpeech()
+  return !state.listeningModeEnabled
+    && !currentSessionIsSpeech()
     && Boolean(state.repeatWindowResolve)
     && Boolean(state.repeatWindowStartedAt);
 }
@@ -2456,6 +2461,48 @@ function renderAppInfoDailyGoalProgressControl() {
   appInfoDailyGoalProgressToggle.setAttribute("aria-pressed", enabled ? "true" : "false");
 }
 
+function renderListeningModeControl() {
+  if (appInfoListeningModeToggle instanceof HTMLButtonElement) {
+    const enabled = Boolean(state.listeningModeEnabled);
+    appInfoListeningModeToggle.textContent = enabled ? "On" : "Off";
+    appInfoListeningModeToggle.setAttribute("aria-pressed", enabled ? "true" : "false");
+  }
+
+  if (practiceTabListeningModeIcon instanceof HTMLElement) {
+    practiceTabListeningModeIcon.hidden = !state.listeningModeEnabled;
+  }
+  if (practiceTabButton instanceof HTMLButtonElement) {
+    if (state.listeningModeEnabled) {
+      practiceTabButton.setAttribute("aria-label", "Practice. Listening Mode on; time is not tracked.");
+      practiceTabButton.title = "Listening Mode on · Time not tracked";
+    } else {
+      practiceTabButton.removeAttribute("aria-label");
+      practiceTabButton.removeAttribute("title");
+    }
+  }
+}
+
+function setListeningModeEnabled(enabled, { persist = true } = {}) {
+  const nextEnabled = Boolean(enabled);
+  if (nextEnabled === state.listeningModeEnabled) {
+    renderListeningModeControl();
+    return;
+  }
+
+  if (nextEnabled) {
+    flushSpeechStatsTime();
+  }
+  state.listeningModeEnabled = nextEnabled;
+  if (persist) {
+    persistBooleanPreference(LISTENING_MODE_STORAGE_KEY, nextEnabled);
+  }
+  if (!nextEnabled && currentSessionIsSpeech() && state.speech.playing) {
+    startSpeechStatsTimer();
+  }
+  renderListeningModeControl();
+  renderDailyGoalHeaderProgress();
+}
+
 function setDailyGoalProgressEnabled(enabled, { persist = true } = {}) {
   state.dailyGoalProgressEnabled = Boolean(enabled);
   if (persist) {
@@ -2620,6 +2667,7 @@ function openAppInfoDialog() {
   setAppInfoStreakGoalStatus("");
   renderAppInfoStreakGoalControls();
   renderAppInfoDailyGoalProgressControl();
+  renderListeningModeControl();
   renderAppInfoVocabReviewNotificationsControl();
   renderAppInfoVocabReviewAudioAutoplayControl();
   renderAppInfoScrollSensitivityControl();
@@ -3135,7 +3183,12 @@ function clearSpeechStatsRolloverTimer() {
 
 function scheduleSpeechStatsRolloverTimer() {
   clearSpeechStatsRolloverTimer();
-  if (!currentSessionIsSpeech() || !state.speech.playing || !state.speechStatsStartedAt) {
+  if (
+    state.listeningModeEnabled
+    || !currentSessionIsSpeech()
+    || !state.speech.playing
+    || !state.speechStatsStartedAt
+  ) {
     return;
   }
 
@@ -3148,7 +3201,12 @@ function scheduleSpeechStatsRolloverTimer() {
 
   speechStatsRolloverTimer = window.setTimeout(() => {
     speechStatsRolloverTimer = null;
-    if (!currentSessionIsSpeech() || !state.speech.playing || !state.speechStatsStartedAt) {
+    if (
+      state.listeningModeEnabled
+      || !currentSessionIsSpeech()
+      || !state.speech.playing
+      || !state.speechStatsStartedAt
+    ) {
       return;
     }
 
@@ -3203,7 +3261,12 @@ function accrueSpeechStatsWallInterval(startWallMs, endWallMs, elapsedMs) {
 }
 
 function startSpeechStatsTimer() {
-  if (!currentSessionIsSpeech() || !state.speech.playing || state.speechStatsStartedAt) {
+  if (
+    state.listeningModeEnabled
+    || !currentSessionIsSpeech()
+    || !state.speech.playing
+    || state.speechStatsStartedAt
+  ) {
     return;
   }
 
@@ -4437,6 +4500,10 @@ async function logSpeakingWindow(
     pendingAlreadyAdded = false,
   } = {},
 ) {
+  if (state.listeningModeEnabled) {
+    return;
+  }
+
   const speakingSeconds = Math.max(0, Math.round(Number(seconds) || 0));
   if (!speakingSeconds) {
     return;
@@ -7925,6 +7992,12 @@ if (appInfoDailyGoalProgressToggle instanceof HTMLButtonElement) {
   });
 }
 
+if (appInfoListeningModeToggle instanceof HTMLButtonElement) {
+  appInfoListeningModeToggle.addEventListener("click", () => {
+    setListeningModeEnabled(!state.listeningModeEnabled);
+  });
+}
+
 if (appInfoVocabReviewNotificationsToggle instanceof HTMLButtonElement) {
   appInfoVocabReviewNotificationsToggle.addEventListener("click", () => {
     setVocabReviewNotificationsEnabled(!state.vocabReviewNotificationsEnabled);
@@ -8496,6 +8569,7 @@ async function init() {
   renderClearNoteDialog();
   renderAppInfoStreakGoalControls();
   renderAppInfoDailyGoalProgressControl();
+  renderListeningModeControl();
   renderAppInfoVocabReviewNotificationsControl();
   renderAppInfoVocabReviewAudioAutoplayControl();
   renderAppInfoScrollSensitivityControl();
@@ -8517,6 +8591,7 @@ async function init() {
   await refreshStatsSummary({ silent: true });
   renderAppInfoStreakGoalControls();
   renderAppInfoDailyGoalProgressControl();
+  renderListeningModeControl();
   renderAppInfoVocabReviewNotificationsControl();
   renderAppInfoVocabReviewAudioAutoplayControl();
   renderAppInfoScrollSensitivityControl();

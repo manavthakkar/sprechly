@@ -68,7 +68,14 @@
         </button>
         <button id="practiceTabButton" class="tab-button" type="button" role="tab" aria-selected="false"
           aria-controls="practiceTabPanel" tabindex="-1">
-          Practice
+          <span class="tab-button-label">Practice</span>
+          <span id="practiceTabListeningModeIcon" class="practice-tab-listening-mode-icon" aria-hidden="true"
+            hidden>
+            <svg viewBox="0 0 24 24" focusable="false">
+              <path d="M4 13v-2a8 8 0 0 1 16 0v2" />
+              <path d="M4 13h3v7H5a1 1 0 0 1-1-1Zm16 0h-3v7h2a1 1 0 0 0 1-1Z" />
+            </svg>
+          </span>
         </button>
         <button id="vocabTabButton" class="tab-button" type="button" role="tab" aria-selected="false"
           aria-controls="vocabTabPanel" tabindex="-1">
@@ -1493,6 +1500,24 @@
         <div class="app-info-toggle-row">
           <button id="appInfoDailyGoalProgressToggle" class="app-info-toggle-button" type="button"
             aria-labelledby="appInfoDailyGoalProgressLabel" aria-pressed="true">On</button>
+        </div>
+      </section>
+
+      <section class="app-info-listening-mode" aria-labelledby="appInfoListeningModeLabel">
+        <span class="app-info-control-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <path class="app-info-icon-stroke" d="M4 13v-2a8 8 0 0 1 16 0v2" />
+            <path class="app-info-icon-stroke" d="M4 13h3v7H5a1 1 0 0 1-1-1Zm16 0h-3v7h2a1 1 0 0 0 1-1Z" />
+          </svg>
+        </span>
+        <div class="app-info-control-main">
+          <span id="appInfoListeningModeLabel" class="field-label">Listening Mode</span>
+          <p id="appInfoListeningModeDescription" class="app-info-control-description">Stop tracking speaking time.</p>
+        </div>
+        <div class="app-info-toggle-row">
+          <button id="appInfoListeningModeToggle" class="app-info-toggle-button" type="button"
+            aria-labelledby="appInfoListeningModeLabel" aria-describedby="appInfoListeningModeDescription"
+            aria-pressed="false">Off</button>
         </div>
       </section>
 

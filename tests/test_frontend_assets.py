@@ -84,6 +84,34 @@ def resolve_graph(entrypoint, root, import_parser):
 
 
 class FrontendAssetTests(unittest.TestCase):
+    def test_listening_mode_is_persisted_and_blocks_practice_tracking(self):
+        index = (ROOT / "index.html").read_text(encoding="utf-8")
+        app = (STATIC_JS_DIR / "app.js").read_text(encoding="utf-8")
+        dom = (STATIC_JS_DIR / "dom.js").read_text(encoding="utf-8")
+        preferences = (STATIC_JS_DIR / "preferences.js").read_text(encoding="utf-8")
+        practice_css = (STATIC_CSS_DIR / "features" / "practice.css").read_text(encoding="utf-8")
+
+        self.assertIn('id="appInfoListeningModeToggle"', index)
+        self.assertIn('aria-describedby="appInfoListeningModeDescription"', index)
+        self.assertIn('id="practiceTabListeningModeIcon"', index)
+        self.assertIn('class="practice-tab-listening-mode-icon" aria-hidden="true"', index)
+        self.assertIn('LISTENING_MODE_STORAGE_KEY = "sprechly-listening-mode"', preferences)
+        self.assertIn('storedBooleanPreference(LISTENING_MODE_STORAGE_KEY, false)', app)
+        self.assertIn('persistBooleanPreference(LISTENING_MODE_STORAGE_KEY, nextEnabled)', app)
+        self.assertIn('appInfoListeningModeToggle: queryOne(root, "#appInfoListeningModeToggle")', dom)
+        self.assertIn('practiceTabListeningModeIcon: queryOne(root, "#practiceTabListeningModeIcon")', dom)
+
+        tracking_guard = app.index("if (state.listeningModeEnabled) {", app.index("async function logSpeakingWindow"))
+        stats_write = app.index("await getSprechlyApi().logStats({", tracking_guard)
+        library_write = app.index("void markCurrentItemPracticed(", stats_write)
+        self.assertLess(tracking_guard, stats_write)
+        self.assertLess(tracking_guard, library_write)
+        self.assertIn("state.listeningModeEnabled || !currentSessionIsSpeech()", app)
+        self.assertIn("return !state.listeningModeEnabled", app)
+        tabs_css = (STATIC_CSS_DIR / "components" / "tabs.css").read_text(encoding="utf-8")
+        self.assertIn(".practice-tab-listening-mode-icon", tabs_css)
+        self.assertNotIn("listening-mode-indicator", practice_css)
+
     def test_vocab_utility_actions_use_accessible_icon_buttons(self):
         index = (ROOT / "index.html").read_text(encoding="utf-8")
 

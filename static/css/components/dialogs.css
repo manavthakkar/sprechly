@@ -291,6 +291,7 @@
 
 .app-info-streak-goal,
 .app-info-daily-goal-progress,
+.app-info-listening-mode,
 .app-info-vocab-review-notifications,
 .app-info-vocab-review-audio-autoplay,
 .app-info-scroll-sensitivity {
@@ -313,6 +314,7 @@
 
 :root:not([data-theme="dark"]) .app-info-streak-goal,
 :root:not([data-theme="dark"]) .app-info-daily-goal-progress,
+:root:not([data-theme="dark"]) .app-info-listening-mode,
 :root:not([data-theme="dark"]) .app-info-vocab-review-notifications,
 :root:not([data-theme="dark"]) .app-info-vocab-review-audio-autoplay,
 :root:not([data-theme="dark"]) .app-info-scroll-sensitivity {
@@ -371,6 +373,13 @@
   display: grid;
   min-width: 0;
   gap: 6px;
+}
+
+.app-info-control-description {
+  margin: 0;
+  color: var(--app-info-muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
 }
 
 .app-info-streak-goal-controls {
@@ -676,6 +685,7 @@
 
   .app-info-streak-goal,
   .app-info-daily-goal-progress,
+  .app-info-listening-mode,
   .app-info-vocab-review-notifications,
   .app-info-vocab-review-audio-autoplay,
   .app-info-scroll-sensitivity {
