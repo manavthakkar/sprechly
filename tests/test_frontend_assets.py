@@ -84,6 +84,25 @@ def resolve_graph(entrypoint, root, import_parser):
 
 
 class FrontendAssetTests(unittest.TestCase):
+    def test_vocab_review_prompt_uses_horizontal_space_before_vertical_space(self):
+        vocab_js = (STATIC_JS_DIR / "vocab" / "deck.js").read_text(encoding="utf-8")
+        vocab_css = (STATIC_CSS_DIR / "features" / "vocab.css").read_text(encoding="utf-8")
+
+        self.assertNotIn("What does this mean?", vocab_js)
+        self.assertNotIn("vocab-review-hint", vocab_css)
+        self.assertIn("width: min(960px, 100%);", vocab_css)
+        self.assertIn("width: fit-content;", vocab_css)
+        self.assertIn("min-width: min(680px, 100%);", vocab_css)
+        self.assertIn("gap: clamp(20px, 2.4vh, 28px);", vocab_css)
+        self.assertIn("flex: 0 0 auto;\n  justify-content: flex-start;", vocab_css)
+        self.assertIn("sentenceLength > 240", vocab_js)
+        self.assertIn("sentenceLength > 140", vocab_js)
+        self.assertIn("overflow: auto;", vocab_css)
+        self.assertIn("justify-content: flex-start;\n  margin-top: auto;", vocab_css)
+        self.assertIn("margin-top: 0;\n  margin-bottom: auto;", vocab_css)
+        self.assertIn(".vocab-review-prompt-sentence.is-long", vocab_css)
+        self.assertIn(".vocab-review-prompt-sentence.is-very-long", vocab_css)
+
     def test_fullscreen_header_shows_a_local_24_hour_clock(self):
         index = (ROOT / "index.html").read_text(encoding="utf-8")
         app = (STATIC_JS_DIR / "app.js").read_text(encoding="utf-8")

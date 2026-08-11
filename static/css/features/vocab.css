@@ -363,7 +363,6 @@
 .vocab-card-context-text,
 .vocab-card-context-meta,
 .vocab-review-due,
-.vocab-review-hint,
 .vocab-review-context-text,
 .vocab-review-context-meta {
   margin: 0;
@@ -676,6 +675,11 @@
   box-shadow: none;
 }
 
+.vocab-deck-panel.is-review-active .vocab-review-card.is-review-prompt {
+  gap: clamp(20px, 2.4vh, 28px);
+  justify-content: flex-start;
+}
+
 .vocab-review-card-content {
   display: flex;
   flex: 1 1 auto;
@@ -691,8 +695,9 @@
 }
 
 .vocab-deck-panel.is-review-active .vocab-review-card.is-review-prompt .vocab-review-card-content {
-  flex: 1 1 auto;
-  justify-content: center;
+  flex: 0 0 auto;
+  justify-content: flex-start;
+  margin-top: auto;
 }
 
 .vocab-review-card-empty {
@@ -727,7 +732,14 @@
 }
 
 .vocab-deck-panel.is-review-active .vocab-review-card.is-review-prompt .vocab-review-prompt {
+  width: min(960px, 100%);
   margin: 0 auto;
+}
+
+.vocab-deck-panel.is-review-active .vocab-review-card.is-review-prompt .vocab-review-prompt-sentence {
+  width: fit-content;
+  min-width: min(680px, 100%);
+  max-width: 100%;
 }
 
 .vocab-review-complete {
@@ -759,7 +771,6 @@
 }
 
 .vocab-review-due,
-.vocab-review-hint,
 .vocab-review-prompt-sentence,
 .vocab-review-context-meta {
   color: var(--muted);
@@ -776,6 +787,18 @@
   color: color-mix(in srgb, var(--text) 90%, var(--muted));
   font-size: clamp(1.05rem, 1.25vw, 1.25rem);
   text-align: center;
+}
+
+.vocab-deck-panel.is-review-active .vocab-review-prompt-sentence.is-long {
+  padding: 10px 14px;
+  font-size: clamp(0.92rem, 1.05vw, 1.08rem);
+  line-height: 1.4;
+}
+
+.vocab-deck-panel.is-review-active .vocab-review-prompt-sentence.is-very-long {
+  padding: 8px 12px;
+  font-size: clamp(0.78rem, 0.9vw, 0.94rem);
+  line-height: 1.3;
 }
 
 .vocab-review-audio-button {
@@ -822,13 +845,6 @@
   width: 14px;
   height: 14px;
   flex: 0 0 14px;
-}
-
-.vocab-deck-panel.is-review-active .vocab-review-hint {
-  margin-top: 18px;
-  color: color-mix(in srgb, var(--muted) 74%, var(--text));
-  font-size: 1.05rem;
-  font-weight: 700;
 }
 
 .vocab-review-section {
@@ -924,6 +940,7 @@
 
 .vocab-deck-panel.is-review-active .vocab-review-card.is-review-prompt .vocab-review-reveal-actions {
   margin-top: 0;
+  margin-bottom: auto;
 }
 
 .vocab-review-reveal-button {
@@ -1511,10 +1528,6 @@
 
   .vocab-deck-panel.is-review-active .vocab-review-word {
     font-size: clamp(1.75rem, 3.4vw, 2.2rem);
-  }
-
-  .vocab-deck-panel.is-review-active .vocab-review-hint {
-    margin-top: 4px;
   }
 
   .vocab-review-prompt {

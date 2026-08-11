@@ -1128,15 +1128,17 @@ export function createVocabDeckRenderer({
         if (promptSentenceText) {
           promptAudioSentenceText = promptSentenceText;
           const promptSentence = root.createElement("p");
-          promptSentence.className = "vocab-review-prompt-sentence";
+          const sentenceLength = Array.from(promptSentenceText).length;
+          const sentenceLengthClass = sentenceLength > 240
+            ? " is-very-long"
+            : sentenceLength > 140
+              ? " is-long"
+              : "";
+          promptSentence.className = `vocab-review-prompt-sentence${sentenceLengthClass}`;
           promptSentence.textContent = promptSentenceText;
           prompt.append(promptSentence);
         }
 
-        const hint = root.createElement("p");
-        hint.className = "vocab-review-hint";
-        hint.textContent = "What does this mean?";
-        prompt.append(hint);
         cardContent.append(prompt);
       } else {
         if (surfaceCueText) {
