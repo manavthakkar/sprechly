@@ -342,6 +342,7 @@ h1 {
 }
 
 .app-header-actions {
+  --app-header-action-height: 54px;
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -349,17 +350,24 @@ h1 {
   margin-left: auto;
 }
 
-.theme-switcher {
+.theme-clock-control {
   display: inline-flex;
   flex: 0 0 auto;
+  height: var(--app-header-action-height);
   align-items: center;
-  gap: 6px;
   margin-left: 0;
   padding: 6px;
   border: 1px solid var(--theme-switch-border);
   border-radius: 999px;
   background: var(--theme-switch-bg);
   box-shadow: var(--theme-switch-shadow);
+}
+
+.theme-switcher {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
 }
 
 .theme-option {
@@ -414,15 +422,35 @@ h1 {
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
+  width: var(--app-header-action-height);
+  min-width: var(--app-header-action-height);
+  height: var(--app-header-action-height);
   padding: 0;
   border-color: var(--theme-switch-border);
   background: var(--theme-switch-bg);
   color: var(--theme-switch-text);
   line-height: 0;
   box-shadow: var(--theme-switch-shadow);
+}
+
+.app-fullscreen-clock {
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 40px;
+  margin-left: 10px;
+  padding: 0 14px 0 20px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-left: 1px solid var(--theme-switch-border);
+  color: var(--theme-switch-text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.app-fullscreen-clock[hidden] {
+  display: none;
 }
 
 .app-fullscreen-button:hover:not(:disabled) {
@@ -518,9 +546,13 @@ h1 {
     justify-content: stretch;
   }
 
-  .theme-switcher {
+  .theme-clock-control {
     flex: 1 1 auto;
     width: auto;
+  }
+
+  .theme-switcher {
+    flex: 1 1 auto;
     justify-content: space-between;
   }
 
@@ -531,11 +563,16 @@ h1 {
   }
 
   .app-fullscreen-button {
-    flex: 0 0 48px;
-    width: 48px;
-    min-width: 48px;
-    height: auto;
-    min-height: 54px;
+    flex: 0 0 var(--app-header-action-height);
+    width: var(--app-header-action-height);
+    min-width: var(--app-header-action-height);
+    height: var(--app-header-action-height);
+  }
+
+  .app-fullscreen-clock {
+    height: 40px;
+    margin-left: 6px;
+    padding: 0 10px 0 16px;
   }
 
   .panel {

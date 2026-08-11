@@ -92,6 +92,7 @@ const {
   dailyGoalProgressPath,
   appBrandButton,
   appBrandLogo,
+  appFullscreenClock,
   appFullscreenButton,
   appInfoDialog,
   appInfoDialogCloseButton,
@@ -553,6 +554,7 @@ let dailyGoalHeaderResizeObserver = null;
 let dailyGoalHeaderProgressFrame = null;
 let dailyGoalPendingSpeakingSeconds = 0;
 let speechStatsRolloverTimer = null;
+let appFullscreenClockTimer = null;
 let practiceModeSwitchAnimationToken = 0;
 
 const APP_INFO_LOGO_INTENSITY = 1.2;
@@ -2000,6 +2002,43 @@ function fullscreenEnabled() {
   );
 }
 
+function formatFullscreenClockTime(date) {
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${hours}:${minutes}`;
+}
+
+function stopAppFullscreenClock() {
+  if (appFullscreenClockTimer !== null) {
+    window.clearTimeout(appFullscreenClockTimer);
+    appFullscreenClockTimer = null;
+  }
+}
+
+function syncAppFullscreenClock(active) {
+  if (!(appFullscreenClock instanceof HTMLElement)) {
+    return;
+  }
+
+  stopAppFullscreenClock();
+  appFullscreenClock.hidden = !active;
+  if (!active) {
+    return;
+  }
+
+  const now = new Date();
+  const time = formatFullscreenClockTime(now);
+  appFullscreenClock.textContent = time;
+  appFullscreenClock.dateTime = time;
+  appFullscreenClock.setAttribute("aria-label", `Current time ${time}`);
+
+  const millisecondsUntilNextMinute = 60_000
+    - ((now.getSeconds() * 1000) + now.getMilliseconds());
+  appFullscreenClockTimer = window.setTimeout(() => {
+    syncAppFullscreenClock(Boolean(currentFullscreenElement()));
+  }, millisecondsUntilNextMinute + 25);
+}
+
 function syncAppFullscreenUi() {
   if (!(appFullscreenButton instanceof HTMLButtonElement)) {
     return;
@@ -2015,6 +2054,7 @@ function syncAppFullscreenUi() {
   appFullscreenButton.setAttribute("aria-pressed", active ? "true" : "false");
   appFullscreenButton.title = label;
   appFullscreenButton.disabled = !enabled && !active;
+  syncAppFullscreenClock(active);
 }
 
 async function requestAppFullscreen() {
@@ -8512,6 +8552,7 @@ window.addEventListener("keydown", async (event) => {
 });
 
 window.addEventListener("beforeunload", () => {
+  stopAppFullscreenClock();
   if (practiceLayoutFrame) {
     window.cancelAnimationFrame(practiceLayoutFrame);
     practiceLayoutFrame = null;

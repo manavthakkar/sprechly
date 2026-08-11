@@ -14,6 +14,7 @@ export function queryDomRefs(root = document) {
     dailyGoalProgressPath: queryOne(root, "#dailyGoalProgressPath"),
     appBrandButton: queryOne(root, "#appBrandButton"),
     appBrandLogo: queryOne(root, "#appBrandLogo"),
+    appFullscreenClock: queryOne(root, "#appFullscreenClock"),
     appFullscreenButton: queryOne(root, "#appFullscreenButton"),
     appInfoDialog: queryOne(root, "#appInfoDialog"),
     appInfoDialogCloseButton: queryOne(root, "#appInfoDialogCloseButton"),
