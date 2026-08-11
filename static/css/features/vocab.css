@@ -353,7 +353,6 @@
 
 .vocab-review-heading,
 .vocab-deck-title,
-.vocab-deck-subtitle,
 .vocab-review-meta,
 .vocab-browse-meta,
 .vocab-empty-copy,
@@ -372,13 +371,6 @@
   font-size: clamp(1.35rem, 3vw, 1.9rem);
   font-weight: 700;
   color: var(--text);
-}
-
-.vocab-deck-subtitle {
-  max-width: 64ch;
-  margin-top: 8px;
-  color: var(--muted);
-  line-height: 1.55;
 }
 
 .vocab-deck-actions {
