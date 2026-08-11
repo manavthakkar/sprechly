@@ -1043,6 +1043,62 @@
   line-height: 1.65;
 }
 
+.saved-preview-text.is-conversation {
+  white-space: normal;
+}
+
+.saved-preview-conversation {
+  display: grid;
+  gap: 10px;
+}
+
+.saved-preview-conversation-turn {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--saved-conversation-turn-bg, transparent);
+}
+
+.saved-preview-conversation-copy {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.saved-preview-conversation-narration {
+  --saved-conversation-turn-bg: color-mix(in srgb, var(--muted) 8%, transparent);
+}
+
+.saved-preview-conversation-speaker-0 {
+  --saved-conversation-turn-bg: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.saved-preview-conversation-speaker-1 {
+  --saved-conversation-turn-bg: color-mix(in srgb, var(--grammar-neuter) 13%, transparent);
+}
+
+.saved-preview-conversation-speaker-2 {
+  --saved-conversation-turn-bg: color-mix(in srgb, var(--grammar-feminine) 13%, transparent);
+}
+
+.saved-preview-conversation-speaker-3 {
+  --saved-conversation-turn-bg: color-mix(in srgb, var(--grammar-masculine) 12%, transparent);
+}
+
+.saved-preview-conversation-speaker-4 {
+  --saved-conversation-turn-bg: color-mix(in srgb, var(--grammar-plural) 13%, transparent);
+}
+
+.saved-preview-conversation-speaker-5 {
+  --saved-conversation-turn-bg: color-mix(in srgb, var(--stats-heat-2) 12%, transparent);
+}
+
+.saved-preview-conversation-speaker-6 {
+  --saved-conversation-turn-bg: color-mix(in srgb, var(--recording-color) 12%, transparent);
+}
+
+.saved-preview-conversation-speaker-7 {
+  --saved-conversation-turn-bg: color-mix(in srgb, var(--muted) 12%, transparent);
+}
+
 .saved-edit-actions {
   justify-content: center;
 }

@@ -85,6 +85,65 @@ class FrontendSavedControllerTests(unittest.TestCase):
         self.assertEqual(result["legacy"], 1)
         self.assertTrue(result["localMatch"])
 
+    def test_saved_conversation_preview_turns_support_line_and_ranged_conversations(self):
+        result = self.run_node_script(
+            """
+                const { savedConversationPreviewTurns } = await import("./static/js/library/saved.js");
+
+                const lineTurns = savedConversationPreviewTurns({
+                  conversation_enabled: true,
+                  speaker_voices: [{ name: "Anna" }, { name: "Ben" }],
+                  lines: [
+                    { german: "Im Park war es still." },
+                    { german: "Hallo!", speaker_slot: 0 },
+                    { german: "Guten Morgen.", speaker_slot: 1, speaker_name: "Benjamin" },
+                  ],
+                });
+                const rangedTurns = savedConversationPreviewTurns({
+                  conversation_enabled: true,
+                  speaker_voices: [{ name: "Mia" }, { name: "Noah" }],
+                  lines: [{
+                    german: "Wie geht es? Sehr gut!",
+                    speech_conversation_turns: [
+                      { speaker_slot: 0, start_char_index: 0, end_char_index: 12 },
+                      { speaker_slot: 1, start_char_index: 13, end_char_index: 22 },
+                    ],
+                  }],
+                });
+                const unicodeRangedTurns = savedConversationPreviewTurns({
+                  conversation_enabled: true,
+                  lines: [{
+                    german: "Hallo 👋 Schön dich zu sehen.",
+                    speech_conversation_turns: [
+                      { speaker_slot: 0, start_char_index: 0, end_char_index: 7 },
+                      { speaker_slot: 1, start_char_index: 8, end_char_index: 28 },
+                    ],
+                  }],
+                });
+                const plainTurns = savedConversationPreviewTurns({
+                  conversation_enabled: false,
+                  lines: [{ german: "Nur ein Text.", speaker_slot: 0 }],
+                });
+
+                console.log(JSON.stringify({ lineTurns, rangedTurns, unicodeRangedTurns, plainTurns }));
+            """
+        )
+
+        self.assertEqual(result["lineTurns"], [
+            {"text": "Im Park war es still.", "speakerSlot": None},
+            {"text": "Hallo!", "speakerSlot": 0},
+            {"text": "Guten Morgen.", "speakerSlot": 1},
+        ])
+        self.assertEqual(result["rangedTurns"], [
+            {"text": "Wie geht es?", "speakerSlot": 0},
+            {"text": "Sehr gut!", "speakerSlot": 1},
+        ])
+        self.assertEqual(result["unicodeRangedTurns"], [
+            {"text": "Hallo 👋", "speakerSlot": 0},
+            {"text": "Schön dich zu sehen.", "speakerSlot": 1},
+        ])
+        self.assertEqual(result["plainTurns"], [])
+
     def test_saved_youtube_preview_uses_canonical_youtube_url_when_source_empty(self):
         result = self.run_node_script(
             """

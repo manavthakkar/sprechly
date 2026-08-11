@@ -1,3 +1,83 @@
+const SAVED_CONVERSATION_SPEAKER_COLOR_COUNT = 8;
+
+function savedConversationSpeakerSlot(value) {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+  const slot = Number(value);
+  return Number.isInteger(slot) && slot >= 0 ? slot : null;
+}
+
+export function savedConversationPreviewTurns(item) {
+  const lines = Array.isArray(item?.lines) ? item.lines : [];
+  const speakerSlots = new Set();
+  for (const line of lines) {
+    const lineSlot = savedConversationSpeakerSlot(line?.speaker_slot);
+    if (lineSlot !== null) {
+      speakerSlots.add(lineSlot);
+    }
+    for (const turn of Array.isArray(line?.speech_conversation_turns)
+      ? line.speech_conversation_turns
+      : []) {
+      const turnSlot = savedConversationSpeakerSlot(turn?.speaker_slot);
+      if (turnSlot !== null) {
+        speakerSlots.add(turnSlot);
+      }
+    }
+  }
+
+  if (!item?.conversation_enabled && speakerSlots.size < 2) {
+    return [];
+  }
+
+  const previewTurns = [];
+  for (const line of lines) {
+    const german = String(line?.german || "");
+    if (!german.trim()) {
+      continue;
+    }
+    const germanCodePoints = Array.from(german);
+
+    const rangedTurns = (Array.isArray(line?.speech_conversation_turns)
+      ? line.speech_conversation_turns
+      : [])
+      .map((turn) => ({
+        turn,
+        start: Math.max(0, Number(turn?.start_char_index) || 0),
+        end: Math.max(0, Number(turn?.end_char_index) || 0),
+      }))
+      .filter(({ start, end }) => start < end && end <= germanCodePoints.length)
+      .sort((left, right) => left.start - right.start);
+
+    const rangedTurnsCoverLine = rangedTurns.length > 0 && rangedTurns.every((range, index) => {
+      const previousEnd = index > 0 ? rangedTurns[index - 1].end : 0;
+      return range.start >= previousEnd
+        && !germanCodePoints.slice(previousEnd, range.start).join("").trim();
+    }) && !germanCodePoints.slice(rangedTurns[rangedTurns.length - 1].end).join("").trim();
+    if (rangedTurnsCoverLine) {
+      for (const { turn, start, end } of rangedTurns) {
+        const text = germanCodePoints.slice(start, end).join("").trim();
+        if (!text) {
+          continue;
+        }
+        const speakerSlot = savedConversationSpeakerSlot(turn?.speaker_slot);
+        previewTurns.push({
+          text,
+          speakerSlot,
+        });
+      }
+      continue;
+    }
+
+    const speakerSlot = savedConversationSpeakerSlot(line?.speaker_slot);
+    previewTurns.push({
+      text: german.trim(),
+      speakerSlot,
+    });
+  }
+  return previewTurns;
+}
+
 export function createSavedLibraryController({
   state,
   refs = {},
@@ -828,6 +908,41 @@ export function createSavedLibraryController({
     return "No text available.";
   }
 
+  function renderSavedPreviewContent(item) {
+    const conversationTurns = savedConversationPreviewTurns(item);
+    savedPreviewText.classList.toggle("is-conversation", Boolean(conversationTurns.length));
+    if (!conversationTurns.length) {
+      savedPreviewText.textContent = previewContentForItem(item);
+      return;
+    }
+
+    const conversation = root.createElement("div");
+    conversation.className = "saved-preview-conversation";
+    conversation.setAttribute("role", "list");
+    conversation.setAttribute("aria-label", "Conversation transcript");
+    for (const turn of conversationTurns) {
+      const turnElement = root.createElement("div");
+      turnElement.className = "saved-preview-conversation-turn";
+      turnElement.setAttribute("role", "listitem");
+      if (turn.speakerSlot === null) {
+        turnElement.classList.add("saved-preview-conversation-narration");
+      } else {
+        turnElement.classList.add(
+          `saved-preview-conversation-speaker-${
+            turn.speakerSlot % SAVED_CONVERSATION_SPEAKER_COLOR_COUNT
+          }`,
+        );
+      }
+
+      const text = root.createElement("span");
+      text.className = "saved-preview-conversation-copy";
+      text.textContent = turn.text;
+      turnElement.append(text);
+      conversation.append(turnElement);
+    }
+    savedPreviewText.replaceChildren(conversation);
+  }
+
   function deleteDialogTextForItem(title, audioCount) {
     const safeTitle = String(title || "").trim() || "this text";
     if (audioCount <= 0) {
@@ -1271,6 +1386,7 @@ export function createSavedLibraryController({
         savedPreviewSourceButton.setAttribute("aria-label", "Open source");
       }
       savedPreviewTitle.textContent = "";
+      savedPreviewText.classList.remove("is-conversation");
       savedPreviewText.textContent = "";
       renderTagEditor("saved-preview");
       scheduleSavedLibraryLayoutUpdate();
@@ -1286,7 +1402,7 @@ export function createSavedLibraryController({
       || (savedItemIsYouTubeSource(activeItem) && !sourceUrlHref && sourceLooksLikeYouTubeUrl(source));
     const sourceHref = sourceUrlHref || (useYouTubeFallback ? youtubeUrlHref : "");
     savedPreviewTitle.textContent = activeItem.title || "Untitled text";
-    savedPreviewText.textContent = previewContentForItem(activeItem);
+    renderSavedPreviewContent(activeItem);
     if (savedPreviewSourceButtonWrap instanceof HTMLElement) {
       savedPreviewSourceButtonWrap.hidden = !sourceLabel;
       savedPreviewSourceButtonWrap.title = sourceLabel;
