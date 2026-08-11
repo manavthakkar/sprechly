@@ -113,6 +113,11 @@ class FrontendAssetTests(unittest.TestCase):
             'id="appFullscreenClock" class="app-fullscreen-clock" aria-label="Current time" hidden',
             index,
         )
+        self.assertIn(
+            'id="appFullscreenClock" class="app-fullscreen-clock" aria-label="Current time" hidden></time>\n'
+            '          <button id="appFullscreenButton"',
+            index,
+        )
         self.assertIn('class="theme-clock-control"', index)
         self.assertIn('appFullscreenClock: queryOne(root, "#appFullscreenClock")', dom)
         self.assertIn('return `${hours}:${minutes}`;', app)
@@ -124,6 +129,12 @@ class FrontendAssetTests(unittest.TestCase):
         self.assertIn("border-left: 1px solid var(--theme-switch-border);", layout_css)
         self.assertIn("--app-header-action-height: 54px;", layout_css)
         self.assertIn("height: var(--app-header-action-height);", layout_css)
+        self.assertIn("border-radius: 0 999px 999px 0;", layout_css)
+        self.assertIn("background: transparent;\n  color: var(--theme-switch-text);", layout_css)
+        self.assertIn(
+            ".app-fullscreen-clock[hidden] + .app-fullscreen-button {\n  margin-left: 12px;",
+            layout_css,
+        )
 
     def test_listening_mode_is_persisted_and_blocks_practice_tracking(self):
         index = (ROOT / "index.html").read_text(encoding="utf-8")

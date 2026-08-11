@@ -419,18 +419,21 @@ h1 {
 
 .app-fullscreen-button {
   display: inline-flex;
-  flex: 0 0 auto;
+  flex: 0 0 48px;
   align-items: center;
   justify-content: center;
-  width: var(--app-header-action-height);
-  min-width: var(--app-header-action-height);
-  height: var(--app-header-action-height);
+  width: 48px;
+  min-width: 48px;
+  height: 40px;
+  margin-left: 6px;
   padding: 0;
-  border-color: var(--theme-switch-border);
-  background: var(--theme-switch-bg);
+  border: 0;
+  border-left: 1px solid var(--theme-switch-border);
+  border-radius: 0 999px 999px 0;
+  background: transparent;
   color: var(--theme-switch-text);
   line-height: 0;
-  box-shadow: var(--theme-switch-shadow);
+  box-shadow: none;
 }
 
 .app-fullscreen-clock {
@@ -451,6 +454,10 @@ h1 {
 
 .app-fullscreen-clock[hidden] {
   display: none;
+}
+
+.app-fullscreen-clock[hidden] + .app-fullscreen-button {
+  margin-left: 12px;
 }
 
 .app-fullscreen-button:hover:not(:disabled) {
@@ -563,10 +570,10 @@ h1 {
   }
 
   .app-fullscreen-button {
-    flex: 0 0 var(--app-header-action-height);
-    width: var(--app-header-action-height);
-    min-width: var(--app-header-action-height);
-    height: var(--app-header-action-height);
+    flex-basis: 48px;
+    width: 48px;
+    min-width: 48px;
+    height: 40px;
   }
 
   .app-fullscreen-clock {
