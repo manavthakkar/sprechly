@@ -1150,9 +1150,31 @@ export function createSpeechMeaningsController({
       || !speechMeaningReadyForFlashcard();
   }
 
+  function configureSpeechMeaningFlashcardButton(button, { backendBlocked, savedFlashcard }) {
+    const waitingForMeaningSave = state.vocab.meaning.saving
+      && !backendBlocked
+      && !state.vocab.savingCard
+      && !savedFlashcard
+      && Boolean(normalizePracticeLineNote(state.vocab.meaning.draftMarkdown));
+    button.disabled = !waitingForMeaningSave
+      && speechMeaningFlashcardButtonDisabled({ backendBlocked, savedFlashcard });
+    button.classList.toggle("is-pending-meaning-save", waitingForMeaningSave);
+    if (waitingForMeaningSave) {
+      // Native disabled buttons cannot receive focus. Keep this one
+      // focusable while explicitly blocking its action until persistence
+      // finishes.
+      button.setAttribute("aria-disabled", "true");
+    } else if (typeof button.removeAttribute === "function") {
+      button.removeAttribute("aria-disabled");
+    }
+  }
+
   function speechMeaningFlashcardButtonTitle(savedFlashcard = false) {
     if (state.vocab.savingCard) {
       return "Saving flashcard";
+    }
+    if (state.vocab.meaning.saving) {
+      return "Saving meaning before creating flashcard";
     }
     if (savedFlashcard) {
       return "Saved as flashcard";
@@ -1450,6 +1472,7 @@ export function createSpeechMeaningsController({
       renderContextPanel();
       return;
     }
+    const savesMeaning = Boolean(normalizePracticeLineNote(payload.meaning_markdown));
 
     if (!speechMeaningHasSavableChange()) {
       state.vocab.meaning.status = "Meaning already saved";
@@ -1462,6 +1485,9 @@ export function createSpeechMeaningsController({
     state.vocab.meaning.status = "";
     state.vocab.meaning.error = false;
     renderContextPanel();
+    if (savesMeaning) {
+      focusSaveAsFlashcardButton();
+    }
 
     const saved = await persistSpeechMeaningPayload(payload);
 
@@ -1472,8 +1498,17 @@ export function createSpeechMeaningsController({
     state.vocab.meaning.saving = false;
     if (saved) {
       state.vocab.meaning.viewMode = "preview";
+      if (savesMeaning) {
+        // The transient status clear would replace the newly focused button
+        // a few seconds later. The next flashcard action will replace the
+        // status naturally, so keep this render stable in the meantime.
+        clearSpeechMeaningTransientStatusTimer();
+      }
     }
     renderContextPanel();
+    if (saved && savesMeaning) {
+      focusSaveAsFlashcardButton();
+    }
   }
 
   function schedulePersistSpeechMeaningForActiveWord({ delay = 600 } = {}) {
@@ -1672,7 +1707,54 @@ export function createSpeechMeaningsController({
     return true;
   }
 
-  async function copySpeechMeaningPrompt() {
+  function focusEmptySpeechMeaningInput() {
+    const selector = "textarea[data-action='speech-meaning-input']";
+    const roots = [speechControlPanel, controlPanel, transcriptPanel, documentRef];
+    for (const root of roots) {
+      if (!root || typeof root.querySelector !== "function") {
+        continue;
+      }
+      const input = root.querySelector(selector);
+      if (
+        !input
+        || input.disabled
+        || normalizePracticeLineNote(input.value)
+        || typeof input.focus !== "function"
+      ) {
+        continue;
+      }
+      input.focus();
+      return true;
+    }
+    return false;
+  }
+
+  function focusSaveAsFlashcardButton() {
+    const selector = "button[data-action='save-vocab']";
+    const roots = currentSessionIsSpeech()
+      ? [speechControlPanel, contextHeaderActions, transcriptPanel, documentRef]
+      : [controlPanel, contextHeaderActions, transcriptPanel, documentRef];
+    for (const root of roots) {
+      if (!root || typeof root.querySelector !== "function") {
+        continue;
+      }
+      const button = root.querySelector(selector);
+      if (!button || button.disabled || typeof button.focus !== "function") {
+        continue;
+      }
+      button.classList?.add("is-save-focus-target");
+      if (typeof button.addEventListener === "function") {
+        button.addEventListener("blur", () => {
+          button.classList.remove("is-save-focus-target");
+        }, { once: true });
+      }
+      button.focus();
+      return true;
+    }
+    return false;
+  }
+
+  async function copySpeechMeaningPrompt({ focusEmptyInput = false } = {}) {
     if (!vocabMeaningActive()) {
       return;
     }
@@ -1681,7 +1763,14 @@ export function createSpeechMeaningsController({
       await writeClipboardText(currentSpeechMeaningPrompt());
       state.vocab.meaning.status = "Prompt copied";
       state.vocab.meaning.error = false;
-      scheduleSpeechMeaningTransientStatusClear(state.vocab.meaning.status);
+      if (focusEmptyInput) {
+        // Clearing this status by timer would rerender the panel and replace
+        // the textarea that the word click just focused. Let the first edit
+        // clear it instead so typing can continue uninterrupted.
+        clearSpeechMeaningTransientStatusTimer();
+      } else {
+        scheduleSpeechMeaningTransientStatusClear(state.vocab.meaning.status);
+      }
     } catch (error) {
       clearSpeechMeaningTransientStatusTimer();
       state.vocab.meaning.status = error?.message || "Could not copy prompt.";
@@ -1689,6 +1778,9 @@ export function createSpeechMeaningsController({
     }
 
     renderContextPanel();
+    if (focusEmptyInput) {
+      focusEmptySpeechMeaningInput();
+    }
   }
 
   async function askSpeechMeaningAi() {
@@ -1754,7 +1846,10 @@ export function createSpeechMeaningsController({
     const saveButton = actionRoot?.querySelector("[data-action='save-vocab']");
     if (isHTMLButtonElement(saveButton)) {
       const savedFlashcard = state.vocab.saveState === "saved";
-      saveButton.disabled = speechMeaningFlashcardButtonDisabled({ savedFlashcard });
+      configureSpeechMeaningFlashcardButton(saveButton, {
+        backendBlocked: vocabBackendBlocked(),
+        savedFlashcard,
+      });
       saveButton.title = speechMeaningFlashcardButtonTitle(savedFlashcard);
     }
 
@@ -2209,7 +2304,7 @@ export function createSpeechMeaningsController({
     saveButton.className = "transport-button speech-meaning-icon-button speech-meaning-card-save-button";
     saveButton.classList.toggle("is-saved", savedFlashcard);
     saveButton.dataset.action = "save-vocab";
-    saveButton.disabled = speechMeaningFlashcardButtonDisabled({ backendBlocked, savedFlashcard });
+    configureSpeechMeaningFlashcardButton(saveButton, { backendBlocked, savedFlashcard });
     saveButton.setAttribute("aria-label", savedFlashcard ? "Saved as Flashcard" : "Save as Flashcard");
     saveButton.title = speechMeaningFlashcardButtonTitle(savedFlashcard);
     saveButton.innerHTML = state.vocab.savingCard
@@ -2391,7 +2486,7 @@ export function createSpeechMeaningsController({
     saveButton.className = "transport-button speech-meaning-icon-button speech-meaning-card-save-button";
     saveButton.classList.toggle("is-saved", savedFlashcard);
     saveButton.dataset.action = "save-vocab";
-    saveButton.disabled = speechMeaningFlashcardButtonDisabled({ backendBlocked, savedFlashcard });
+    configureSpeechMeaningFlashcardButton(saveButton, { backendBlocked, savedFlashcard });
     saveButton.setAttribute("aria-label", savedFlashcard ? "Saved as Flashcard" : "Save as Flashcard");
     saveButton.title = speechMeaningFlashcardButtonTitle(savedFlashcard);
     saveButton.innerHTML = state.vocab.savingCard
@@ -2655,7 +2750,7 @@ export function createSpeechMeaningsController({
     saveButton.dataset.action = "save-vocab";
     const savedFlashcard = state.vocab.saveState === "saved";
     saveButton.classList.toggle("is-saved", savedFlashcard);
-    saveButton.disabled = speechMeaningFlashcardButtonDisabled({ backendBlocked, savedFlashcard });
+    configureSpeechMeaningFlashcardButton(saveButton, { backendBlocked, savedFlashcard });
     saveButton.setAttribute("aria-label", savedFlashcard ? "Saved as Flashcard" : "Save as Flashcard");
     saveButton.title = speechMeaningFlashcardButtonTitle(savedFlashcard);
     saveButton.innerHTML = state.vocab.savingCard
@@ -2738,7 +2833,13 @@ export function createSpeechMeaningsController({
     renderContextPanel();
   }
 
-  async function activateVocabWord(surfaceWord, tokenIndex, word, context, { contextHidden = false } = {}) {
+  async function activateVocabWord(
+    surfaceWord,
+    tokenIndex,
+    word,
+    context,
+    { contextHidden = false, autoCopyPrompt = false } = {},
+  ) {
     if (
       state.vocab.mode === "vocab"
       && state.vocab.word === word
@@ -2747,6 +2848,9 @@ export function createSpeechMeaningsController({
     ) {
       syncActiveVocabSaveState();
       renderContextPanel();
+      if (autoCopyPrompt) {
+        await copySpeechMeaningPrompt({ focusEmptyInput: true });
+      }
       return;
     }
 
@@ -2768,9 +2872,18 @@ export function createSpeechMeaningsController({
     if (restoredDraft || restoredPersisted || !resumeSpeechMeaningRequestForActiveWord()) {
       renderContextPanel();
     }
+    if (autoCopyPrompt) {
+      await copySpeechMeaningPrompt({ focusEmptyInput: true });
+    }
   }
 
-  function activateSpeechMeaningWord(surfaceWord, tokenIndex, word, context, { contextHidden = false } = {}) {
+  async function activateSpeechMeaningWord(
+    surfaceWord,
+    tokenIndex,
+    word,
+    context,
+    { contextHidden = false, autoCopyPrompt = false } = {},
+  ) {
     if (
       state.vocab.mode === "vocab"
       && state.vocab.word === word
@@ -2780,6 +2893,9 @@ export function createSpeechMeaningsController({
       restoreSpeechMeaningForSpeechActivation();
       syncActiveVocabSaveState();
       renderContextPanel();
+      if (autoCopyPrompt) {
+        await copySpeechMeaningPrompt({ focusEmptyInput: true });
+      }
       return;
     }
 
@@ -2799,6 +2915,9 @@ export function createSpeechMeaningsController({
     syncActiveVocabSaveState();
     if (restoredDraft || restoredPersisted || !resumeSpeechMeaningRequestForActiveWord()) {
       renderContextPanel();
+    }
+    if (autoCopyPrompt) {
+      await copySpeechMeaningPrompt({ focusEmptyInput: true });
     }
   }
 

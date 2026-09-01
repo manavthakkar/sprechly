@@ -4862,6 +4862,12 @@ async function saveCurrentVocabCard() {
     return;
   }
 
+  // The flashcard button remains focusable while the meaning save is in
+  // flight, but its action stays inert until persistence finishes.
+  if (state.vocab.meaning.saving) {
+    return;
+  }
+
   if (state.vocab.saveState === "saved") {
     return;
   }
@@ -4890,10 +4896,6 @@ async function saveCurrentVocabCard() {
     state.vocab.meaning.status = state.vocab.saveMessage;
     state.vocab.meaning.error = true;
     renderContextPanel();
-    return;
-  }
-
-  if (currentSessionIsSpeech() && state.vocab.meaning.saving) {
     return;
   }
 
@@ -8478,11 +8480,17 @@ sentenceCard.addEventListener("click", async (event) => {
       updateProgress();
       void persistTimedPlaybackProgress({ force: true });
     }
-    activateSpeechMeaningWord(surfaceWord, tokenIndex, normalizedWord, context, { contextHidden });
+    await activateSpeechMeaningWord(surfaceWord, tokenIndex, normalizedWord, context, {
+      contextHidden,
+      autoCopyPrompt: true,
+    });
     return;
   }
 
-  await activateVocabWord(surfaceWord, tokenIndex, normalizedWord, context, { contextHidden });
+  await activateVocabWord(surfaceWord, tokenIndex, normalizedWord, context, {
+    contextHidden,
+    autoCopyPrompt: true,
+  });
 });
 
 translationCard.addEventListener("click", (event) => {

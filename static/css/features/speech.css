@@ -113,6 +113,30 @@
   opacity: 1;
 }
 
+.speech-meaning-card-save-button.is-pending-meaning-save,
+.vocab-header-icon-button.is-pending-meaning-save {
+  cursor: wait;
+  opacity: 0.5;
+}
+
+.speech-meaning-card-save-button.is-pending-meaning-save:hover,
+.vocab-header-icon-button.is-pending-meaning-save:hover {
+  transform: none;
+}
+
+.speech-meaning-card-save-button:focus,
+.vocab-header-icon-button[data-action="save-vocab"]:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.speech-meaning-card-save-button.is-save-focus-target,
+.vocab-header-icon-button.is-save-focus-target {
+  border-color: color-mix(in srgb, var(--accent) 82%, white 18%);
+  background: color-mix(in srgb, var(--accent) 24%, var(--button-bg));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 42%, transparent);
+}
+
 .speech-meaning-icon-button.speech-meaning-nav-button {
   width: 32px;
   height: 32px;

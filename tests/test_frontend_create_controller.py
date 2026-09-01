@@ -371,11 +371,17 @@ class FrontendCreateControllerTests(unittest.TestCase):
 
         self.assertIn('const contextHidden = wordElement.dataset.contextHidden === "true";', click_handler)
         self.assertIn(
-            "activateSpeechMeaningWord(surfaceWord, tokenIndex, normalizedWord, context, { contextHidden });",
+            """await activateSpeechMeaningWord(surfaceWord, tokenIndex, normalizedWord, context, {
+      contextHidden,
+      autoCopyPrompt: true,
+    });""",
             click_handler,
         )
         self.assertIn(
-            "activateVocabWord(surfaceWord, tokenIndex, normalizedWord, context, { contextHidden });",
+            """await activateVocabWord(surfaceWord, tokenIndex, normalizedWord, context, {
+    contextHidden,
+    autoCopyPrompt: true,
+  });""",
             click_handler,
         )
 

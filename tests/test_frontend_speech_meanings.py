@@ -180,6 +180,381 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
         self.assertIn("Include an article in the Dictionary form line only for nouns", prompt)
         self.assertNotIn("Do not include the article in the Dictionary form line", prompt)
 
+    def test_word_activation_copies_prompt_and_focuses_empty_meaning_input(self):
+        result = self.run_node_script(
+            """
+                const {
+                  createSpeechMeaningHelpers,
+                  createSpeechMeaningsController,
+                } = await import("./static/js/speech/meanings.js");
+
+                class HTMLElement {}
+                class HTMLTextAreaElement extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.value = "";
+                    this.disabled = false;
+                    this.focusCount = 0;
+                  }
+                  focus() {
+                    this.focusCount += 1;
+                  }
+                }
+
+                const meaningInput = new HTMLTextAreaElement();
+                const speechControlPanel = {
+                  querySelector(selector) {
+                    return selector === "textarea[data-action='speech-meaning-input']"
+                      ? meaningInput
+                      : null;
+                  },
+                };
+                const copied = [];
+                const timeouts = [];
+                let renderCount = 0;
+                const state = {
+                  currentItem: null,
+                  savedLibrary: { items: [] },
+                  savedPreview: { item: null },
+                  vocab: {
+                    mode: "transcript",
+                    word: "",
+                    surfaceWord: "",
+                    tokenIndex: "",
+                    context: "",
+                    contextHidden: false,
+                    requestId: 0,
+                    meaningRequests: new Map(),
+                    meaningDrafts: new Map(),
+                    savingCard: false,
+                    transcriptCorrection: {},
+                    saveState: "",
+                    saveMessage: "",
+                    meaning: {},
+                  },
+                };
+                const controller = createSpeechMeaningsController({
+                  state,
+                  helpers: createSpeechMeaningHelpers(),
+                  refs: { speechControlPanel },
+                  callbacks: {
+                    currentSessionIsSpeech: () => true,
+                    emptyVocabMeaningState: () => ({
+                      draftMarkdown: "",
+                      lemma: "",
+                      viewMode: "edit",
+                      asking: false,
+                      saving: false,
+                      requestId: 0,
+                      status: "",
+                      error: false,
+                    }),
+                    renderContextPanel() {
+                      renderCount += 1;
+                    },
+                    writeClipboardText: async (prompt) => {
+                      copied.push(prompt);
+                    },
+                  },
+                  windowRef: {
+                    document: { querySelector: () => null },
+                    HTMLElement,
+                    HTMLButtonElement: class extends HTMLElement {},
+                    HTMLTextAreaElement,
+                    clearTimeout() {},
+                    setTimeout(callback) {
+                      timeouts.push(callback);
+                      return timeouts.length;
+                    },
+                  },
+                });
+
+                await controller.activateSpeechMeaningWord(
+                  "Häusern",
+                  "2",
+                  "häusern",
+                  "Wir wohnen in alten Häusern.",
+                  { autoCopyPrompt: true },
+                );
+
+                console.log(JSON.stringify({
+                  copiedCount: copied.length,
+                  prompt: copied[0],
+                  focusCount: meaningInput.focusCount,
+                  status: state.vocab.meaning.status,
+                  renderCount,
+                  timeoutCount: timeouts.length,
+                }));
+            """
+        )
+
+        self.assertEqual(result["copiedCount"], 1)
+        self.assertIn('Target word as shown: "Häusern"', result["prompt"])
+        self.assertIn('Sentence: "Wir wohnen in alten Häusern."', result["prompt"])
+        self.assertEqual(result["focusCount"], 1)
+        self.assertEqual(result["status"], "Prompt copied")
+        self.assertGreaterEqual(result["renderCount"], 2)
+        self.assertEqual(result["timeoutCount"], 0)
+
+    def test_saving_meaning_focuses_flashcard_immediately_and_after_save(self):
+        result = self.run_node_script(
+            """
+                const {
+                  createSpeechMeaningHelpers,
+                  createSpeechMeaningsController,
+                } = await import("./static/js/speech/meanings.js");
+
+                class HTMLElement {}
+                class HTMLButtonElement extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.disabled = false;
+                    this.focusCount = 0;
+                    this.classes = new Set();
+                    this.listeners = {};
+                    this.classList = {
+                      add: (name) => this.classes.add(name),
+                      remove: (name) => this.classes.delete(name),
+                    };
+                  }
+                  addEventListener(name, listener) {
+                    this.listeners[name] = listener;
+                  }
+                  focus() {
+                    this.focusCount += 1;
+                  }
+                }
+
+                const flashcardButton = new HTMLButtonElement();
+                const speechControlPanel = {
+                  querySelector(selector) {
+                    return selector === "button[data-action='save-vocab']"
+                      ? flashcardButton
+                      : null;
+                  },
+                };
+                const line = {
+                  id: 4,
+                  german: "Das Haus ist alt.",
+                  speech_meanings: [],
+                };
+                let persistedPayload = null;
+                let renderCount = 0;
+                const clearedTimeouts = [];
+                const state = {
+                  currentItem: { slug: "demo", lines: [line] },
+                  savedLibrary: { items: [] },
+                  savedPreview: { item: null },
+                  vocab: {
+                    mode: "vocab",
+                    word: "haus",
+                    surfaceWord: "Haus",
+                    tokenIndex: "1",
+                    context: "Das Haus ist alt.",
+                    contextHidden: false,
+                    requestId: 1,
+                    meaningRequests: new Map(),
+                    meaningDrafts: new Map(),
+                    savingCard: false,
+                    transcriptCorrection: {},
+                    saveState: "",
+                    saveMessage: "",
+                    meaning: {
+                      draftMarkdown: "**Dictionary form:** das Haus\\n\\n## Meaning in this sentence\\nHouse.",
+                      lemma: "das Haus",
+                      viewMode: "edit",
+                      asking: false,
+                      saving: false,
+                      requestId: 0,
+                      status: "",
+                      error: false,
+                    },
+                  },
+                };
+                const controller = createSpeechMeaningsController({
+                  state,
+                  helpers: createSpeechMeaningHelpers(),
+                  refs: { speechControlPanel },
+                  callbacks: {
+                    applyUpdatedSavedItem() {
+                      line.speech_meanings = [{ ...persistedPayload }];
+                    },
+                    currentLine: () => line,
+                    currentSessionIsSpeech: () => true,
+                    getApi: () => ({
+                      async saveLibrarySpeechMeaning(payload) {
+                        persistedPayload = payload;
+                        return { slug: "demo" };
+                      },
+                    }),
+                    renderContextPanel() {
+                      renderCount += 1;
+                    },
+                  },
+                  windowRef: {
+                    document: { querySelector: () => null },
+                    HTMLElement,
+                    HTMLButtonElement,
+                    HTMLTextAreaElement: class extends HTMLElement {},
+                    clearTimeout(id) {
+                      clearedTimeouts.push(id);
+                    },
+                    setTimeout() {
+                      return 37;
+                    },
+                  },
+                });
+
+                await controller.saveSpeechMeaningForActiveWord();
+
+                console.log(JSON.stringify({
+                  focusCount: flashcardButton.focusCount,
+                  saving: state.vocab.meaning.saving,
+                  viewMode: state.vocab.meaning.viewMode,
+                  status: state.vocab.meaning.status,
+                  renderCount,
+                  clearedTimeouts,
+                  hasFocusClass: flashcardButton.classes.has("is-save-focus-target"),
+                }));
+            """
+        )
+
+        # First focus is immediate while the API request is pending; the
+        # second lands on the enabled button created by the success render.
+        self.assertEqual(result["focusCount"], 2)
+        self.assertFalse(result["saving"])
+        self.assertEqual(result["viewMode"], "preview")
+        self.assertEqual(result["status"], "Meaning saved")
+        self.assertGreaterEqual(result["renderCount"], 3)
+        self.assertEqual(result["clearedTimeouts"], [37])
+        self.assertTrue(result["hasFocusClass"])
+
+    def test_clearing_meaning_does_not_focus_flashcard_control(self):
+        result = self.run_node_script(
+            """
+                const {
+                  createSpeechMeaningHelpers,
+                  createSpeechMeaningsController,
+                } = await import("./static/js/speech/meanings.js");
+
+                class HTMLElement {}
+                class HTMLButtonElement extends HTMLElement {
+                  constructor() {
+                    super();
+                    // Keep this enabled in the harness so the test catches
+                    // any attempted focus, independent of render details.
+                    this.disabled = false;
+                    this.focusCount = 0;
+                    this.classList = { add() {}, remove() {} };
+                  }
+                  addEventListener() {}
+                  focus() {
+                    this.focusCount += 1;
+                  }
+                }
+
+                const flashcardButton = new HTMLButtonElement();
+                const speechControlPanel = {
+                  querySelector(selector) {
+                    return selector === "button[data-action='save-vocab']"
+                      ? flashcardButton
+                      : null;
+                  },
+                };
+                const savedMarkdown = "**Dictionary form:** das Haus\\n\\n## Meaning in this sentence\\nHouse.";
+                const context = "Das Haus ist alt.";
+                const line = {
+                  id: 4,
+                  german: context,
+                  speech_meanings: [{
+                    key: JSON.stringify([4, "1", "Haus", context]),
+                    token_index: "1",
+                    word: "haus",
+                    surface_word: "Haus",
+                    context,
+                    meaning_markdown: savedMarkdown,
+                  }],
+                };
+                let persistedPayload = null;
+                const clearedTimeouts = [];
+                const state = {
+                  currentItem: { slug: "demo", lines: [line] },
+                  savedLibrary: { items: [] },
+                  savedPreview: { item: null },
+                  vocab: {
+                    mode: "vocab",
+                    word: "haus",
+                    surfaceWord: "Haus",
+                    tokenIndex: "1",
+                    context,
+                    contextHidden: false,
+                    requestId: 1,
+                    meaningRequests: new Map(),
+                    meaningDrafts: new Map(),
+                    savingCard: false,
+                    transcriptCorrection: {},
+                    saveState: "",
+                    saveMessage: "",
+                    meaning: {
+                      draftMarkdown: "",
+                      lemma: "",
+                      viewMode: "edit",
+                      asking: false,
+                      saving: false,
+                      requestId: 0,
+                      status: "",
+                      error: false,
+                    },
+                  },
+                };
+                const controller = createSpeechMeaningsController({
+                  state,
+                  helpers: createSpeechMeaningHelpers(),
+                  refs: { speechControlPanel },
+                  callbacks: {
+                    applyUpdatedSavedItem() {
+                      line.speech_meanings = [];
+                    },
+                    currentLine: () => line,
+                    currentSessionIsSpeech: () => true,
+                    getApi: () => ({
+                      async saveLibrarySpeechMeaning(payload) {
+                        persistedPayload = payload;
+                        return { slug: "demo" };
+                      },
+                    }),
+                    renderContextPanel() {},
+                  },
+                  windowRef: {
+                    document: { querySelector: () => null },
+                    HTMLElement,
+                    HTMLButtonElement,
+                    HTMLTextAreaElement: class extends HTMLElement {},
+                    clearTimeout(id) {
+                      clearedTimeouts.push(id);
+                    },
+                    setTimeout() {
+                      return 91;
+                    },
+                  },
+                });
+
+                await controller.saveSpeechMeaningForActiveWord();
+
+                console.log(JSON.stringify({
+                  focusCount: flashcardButton.focusCount,
+                  savedPayloadMeaning: persistedPayload?.meaning_markdown,
+                  status: state.vocab.meaning.status,
+                  clearedTimeouts,
+                }));
+            """
+        )
+
+        self.assertEqual(result["focusCount"], 0)
+        self.assertEqual(result["savedPayloadMeaning"], "")
+        self.assertEqual(result["status"], "Meaning cleared")
+        self.assertEqual(result["clearedTimeouts"], [])
+
     def test_flashcard_requires_saved_matching_meaning(self):
         result = self.run_node_script(
             """
