@@ -2097,6 +2097,135 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertFalse(result["disabled"]["show"])
         self.assertEqual(result["disabled"]["badgeText"], "")
 
+    def test_vocab_daily_word_state_tracks_words_added_today(self):
+        result = self.run_node_script(
+            """
+                const {
+                  vocabDailyWordNotificationState,
+                } = await import("./static/js/vocab/deck.js");
+
+                console.log(JSON.stringify({
+                  noneAdded: vocabDailyWordNotificationState({ added_today: 0 }, {}),
+                  oneAdded: vocabDailyWordNotificationState({ added_today: 1 }, {}),
+                  deckNotRead: vocabDailyWordNotificationState({ added_today: 0 }, { deckReady: false }),
+                  missingField: vocabDailyWordNotificationState({}, {}),
+                }));
+            """
+        )
+
+        self.assertTrue(result["noneAdded"]["show"])
+        self.assertEqual(result["noneAdded"]["ariaLabel"], "No word added today")
+        self.assertEqual(result["noneAdded"]["title"], "No word added today")
+        self.assertFalse(result["oneAdded"]["show"])
+        self.assertEqual(result["oneAdded"]["ariaLabel"], "")
+        self.assertEqual(result["oneAdded"]["addedToday"], 1)
+        # Nothing counted yet is not the same as nothing added.
+        self.assertFalse(result["deckNotRead"]["show"])
+        self.assertTrue(result["missingField"]["show"])
+
+    def test_deck_read_uses_the_servers_counted_day_for_its_freshness_stamp(self):
+        # The daily-word warning reads this stamp to tell a fresh zero
+        # from counts nobody has fetched, and to notice that the counts
+        # it is holding were counted for a day that has since ended.
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+
+                const {
+                  createVocabDeckController,
+                  createVocabDeckHelpers,
+                } = await import("./static/js/vocab/deck.js");
+
+                const state = {
+                  vocabDeck: {
+                    summary: { total: 0, due: 0, new: 0, learning: 0, review: 0, added_today: 0 },
+                    summaryDay: "",
+                    cards: [],
+                    loading: false,
+                    error: "",
+                    needsRefresh: true,
+                    requestId: 0,
+                    query: "",
+                    bucket: "all",
+                    review: { cards: [], loading: false, error: "", requestId: 0 },
+                    addDialog: {},
+                    deleteDialog: {},
+                    detailDialog: {},
+                  },
+                };
+
+                const controller = createVocabDeckController({
+                  state,
+                  api: {
+                    async getVocabDeck() {
+                      return {
+                        cards: [],
+                        summary: {
+                          counted_on: "2026-08-31",
+                          total: 4,
+                          due: 1,
+                          new: 1,
+                          learning: 0,
+                          review: 3,
+                          added_today: 2,
+                        },
+                      };
+                    },
+                  },
+                  helpers: createVocabDeckHelpers({ root: {} }),
+                  renderer: { setStatus() {}, render() {}, renderDeleteVocabDialog() {} },
+                  root: {},
+                  windowRef: { setTimeout() {}, clearTimeout() {} },
+                });
+
+                const dayBefore = state.vocabDeck.summaryDay;
+                await controller.loadDeck({ silent: true });
+
+                console.log(JSON.stringify({
+                  dayBefore,
+                  summaryDay: state.vocabDeck.summaryDay,
+                  countedOn: state.vocabDeck.summary.counted_on,
+                  addedToday: state.vocabDeck.summary.added_today,
+                }));
+            """
+        )
+
+        # Empty until a read lands, which is what keeps the warning down
+        # during startup.
+        self.assertEqual(result["dayBefore"], "")
+        # This intentionally differs from the day the Node callback runs:
+        # a response counted before midnight must stay stamped as stale if
+        # the callback is processed after midnight.
+        self.assertEqual(result["summaryDay"], "2026-08-31")
+        self.assertEqual(result["countedOn"], "2026-08-31")
+        self.assertEqual(result["addedToday"], 2)
+
+    def test_local_day_key_reads_the_viewer_clock_not_utc(self):
+        result = self.run_node_script(
+            """
+                const { vocabLocalDayKey } = await import("./static/js/vocab/deck.js");
+
+                // 00:30 UTC on the 2nd is still the 1st anywhere behind
+                // UTC, so a UTC reading would name the wrong day there.
+                const instant = new Date(Date.UTC(2026, 0, 2, 0, 30));
+                const expected = [
+                  String(instant.getFullYear()).padStart(4, "0"),
+                  String(instant.getMonth() + 1).padStart(2, "0"),
+                  String(instant.getDate()).padStart(2, "0"),
+                ].join("-");
+
+                console.log(JSON.stringify({
+                  key: vocabLocalDayKey(instant),
+                  expected,
+                  padded: vocabLocalDayKey(new Date(2026, 8, 2)),
+                }));
+            """
+        )
+
+        self.assertEqual(result["key"], result["expected"])
+        self.assertEqual(result["padded"], "2026-09-02")
+
     def test_card_list_fits_long_words_without_scaling_short_words(self):
         result = self.run_node_script(
             """

@@ -51,6 +51,51 @@
   display: none;
 }
 
+/* Up on the Vocab tab until a word has gone in today. Parked in the
+   button's own left padding rather than left in its flex flow, so
+   raising it neither shifts the tab's label nor widens the button - the
+   tab row wraps at the same width either way - and it covers no text.
+   It carries no dismiss: adding a word is what clears it. */
+.tab-daily-word-warning {
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  display: block;
+  font-size: 0.84em;
+  line-height: 1;
+  /* Hover belongs to the button underneath, whose title spells the sign
+     out in words. */
+  pointer-events: none;
+  transform: translateY(-50%);
+  animation: tab-daily-word-warning-nudge 1.8s ease-in-out infinite;
+}
+
+/* An author display beats the browser's own rule for [hidden], so the
+   attribute has to be said again here or the sign never goes away. */
+.tab-daily-word-warning[hidden] {
+  display: none;
+}
+
+/* Moves rather than flashes: enough to catch the eye from the corner of
+   it, not enough to make the page tiring while it is up. Each frame has
+   to restate the centring offset, or the animation would drop it. */
+@keyframes tab-daily-word-warning-nudge {
+  0%,
+  100% {
+    transform: translateY(-50%);
+  }
+
+  50% {
+    transform: translateY(calc(-50% - 2px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-daily-word-warning {
+    animation: none;
+  }
+}
+
 .practice-tab-listening-mode-icon {
   display: inline-flex;
   align-items: center;

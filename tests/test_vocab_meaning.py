@@ -45,6 +45,57 @@ class VocabModuleTests(unittest.TestCase):
         self.assertEqual(len(capped_queue["cards"]), 100)
         self.assertEqual(capped_queue["limit"], 100)
 
+    def test_summary_counts_words_added_on_the_local_day(self):
+        # 00:30 UTC on the 2nd is still the 1st in any timezone behind UTC,
+        # and the day a word counts for is the day its writer was living
+        # in - so the stamp is read in local time, not UTC.
+        now = datetime(2026, 1, 2, 0, 30, tzinfo=timezone.utc)
+        today_local = now.astimezone().date()
+
+        def card_created(created_at, key):
+            card = vocab.default_vocab_card(
+                key,
+                key,
+                card_id=f"{abs(hash(key)) % 10 ** 8:08d}",
+                now_iso_fn=lambda: created_at.isoformat(),
+            )
+            return card
+
+        same_day = datetime.combine(
+            today_local,
+            datetime.min.time(),
+            tzinfo=now.astimezone().tzinfo,
+        ) + timedelta(hours=9)
+        cards = [
+            card_created(same_day, "heute"),
+            card_created(same_day - timedelta(days=1), "gestern"),
+            card_created(same_day - timedelta(days=40), "alt"),
+        ]
+
+        summary = vocab.build_vocab_deck_summary(cards, utc_now_fn=lambda: now)
+
+        self.assertEqual(summary["total"], 3)
+        self.assertEqual(summary["added_today"], 1)
+        self.assertEqual(summary["counted_on"], today_local.isoformat())
+
+    def test_summary_reports_no_words_added_today_for_an_empty_deck(self):
+        now = datetime(2026, 1, 2, 12, tzinfo=timezone.utc)
+
+        summary = vocab.build_vocab_deck_summary([], utc_now_fn=lambda: now)
+
+        self.assertEqual(summary["added_today"], 0)
+        self.assertEqual(summary["counted_on"], now.astimezone().date().isoformat())
+
+    def test_summary_ignores_a_card_with_no_usable_created_stamp(self):
+        now = datetime(2026, 1, 2, 12, tzinfo=timezone.utc)
+        card = vocab.default_vocab_card("wort", "wort", card_id="00000001", now_iso_fn=lambda: now.isoformat())
+        card["created_at"] = "not a date"
+
+        self.assertEqual(
+            vocab.build_vocab_deck_summary([card], utc_now_fn=lambda: now)["added_today"],
+            0,
+        )
+
     def test_vocab_review_audio_cache_generates_then_reuses_wav(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cache_dir = Path(tmpdir) / "cache"

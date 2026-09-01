@@ -723,14 +723,34 @@ def vocab_card_sort_key(card, utc_now_fn=None):
     )
 
 
+def vocab_card_added_on(card):
+    """The calendar day a card was saved on, or None if unknown.
+
+    Cards are stamped in UTC, but a day means a day on somebody's wall
+    clock, so the stamp is read back in the local timezone of the process
+    serving it - the same clock the stats module counts days by, which
+    keeps the vocab warning and the daily goal agreeing about when today
+    began. Sprechly runs its server beside its browser, so that is the
+    reader's own timezone; hosting the two in different zones would slide
+    the boundary by the offset between them.
+    """
+    created_at = parse_iso_datetime(card.get("created_at"))
+    if created_at is None:
+        return None
+    return created_at.astimezone().date()
+
+
 def build_vocab_deck_summary(cards, utc_now_fn=None):
     now = (utc_now_fn or utc_now)()
+    today = now.astimezone().date()
     summary = {
+        "counted_on": today.isoformat(),
         "total": 0,
         "due": 0,
         "new": 0,
         "learning": 0,
         "review": 0,
+        "added_today": 0,
     }
 
     for card in cards:
@@ -740,6 +760,8 @@ def build_vocab_deck_summary(cards, utc_now_fn=None):
             summary[bucket] += 1
         if vocab_card_is_due(card, now=now, utc_now_fn=utc_now_fn):
             summary["due"] += 1
+        if vocab_card_added_on(card) == today:
+            summary["added_today"] += 1
 
     return summary
 

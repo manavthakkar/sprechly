@@ -79,6 +79,8 @@ import {
   createVocabDeckController,
   createVocabDeckHelpers,
   createVocabDeckRenderer,
+  vocabDailyWordNotificationState,
+  vocabLocalDayKey,
   vocabReviewNotificationState,
 } from "./vocab/deck.js";
 import { normalizeVocabLemma } from "./vocab/normalization.js";
@@ -112,6 +114,7 @@ const {
   practiceTabListeningModeIcon,
   vocabTabButton,
   vocabTabReviewCount,
+  vocabTabDailyWordWarning,
   statsTabButton,
   setupTabPanel,
   practiceTabPanel,
@@ -561,6 +564,7 @@ const APP_INFO_LOGO_INTENSITY = 1.2;
 const APP_INFO_LOGO_SPEED_SECONDS = 25;
 const SPEECH_STATS_ROLLOVER_ARM_WINDOW_MS = 5 * 60 * 1000;
 const PLAYBACK_PROGRESS_SAVE_INTERVAL_MS = 10 * 1000;
+const VOCAB_DECK_DAY_CHANGE_POLL_MS = 60 * 1000;
 const PRACTICE_MODE_SWITCH_ICON = `
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
     <path d="M18.5249 9.46C18.8317 10.2474 19 11.1041 19 12C19 15.866 15.866 19 12 19H9M9 19L11 17M9 19L11 21M5.47507 14.54C5.16832 13.7526 5 12.8959 5 12C5 8.13401 8.13401 5 12 5H15M15 5L13 3M15 5L13 7M14 12C14 13.1045 13.1046 14 12 14C10.8954 14 10 13.1045 10 12C10 10.8954 10.8954 9.99996 12 9.99996C13.1046 9.99996 14 10.8954 14 12Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
@@ -2555,20 +2559,73 @@ function setDailyGoalProgressEnabled(enabled, { persist = true } = {}) {
   }
 }
 
-function renderVocabTabReviewCount() {
-  if (!(vocabTabButton instanceof HTMLButtonElement) || !(vocabTabReviewCount instanceof HTMLElement)) {
-    return;
-  }
+// True once a deck read has landed and the day it counted for is still
+// the day we are in. Deliberately not state.vocabDeck.needsRefresh: that
+// flag is raised by deletes and by every search keystroke, at moments
+// when the summary in hand is perfectly fresh, and reading it here used
+// to blank the indicators for the rest of the session.
+function vocabDeckSummaryIsCurrent() {
+  return Boolean(state.vocabDeck.summaryDay)
+    && state.vocabDeck.summaryDay === vocabLocalDayKey();
+}
 
-  const notification = vocabReviewNotificationState(
+function renderVocabTabIndicators() {
+  const review = vocabReviewNotificationState(
     state.vocabDeck.summary,
     state.vocabReviewNotificationsEnabled !== false,
   );
+  // An error means the last read failed and a blocked backend means it
+  // never ran - in both cases a zero count is only zero because nothing
+  // has been counted, which is no reason to nag.
+  const deckReady = vocabDeckSummaryIsCurrent()
+    && !state.vocabDeck.error
+    && !vocabBackendBlocked();
+  const dailyWord = vocabDailyWordNotificationState(state.vocabDeck.summary, { deckReady });
+
+  renderVocabTabReviewCount(review);
+  renderVocabTabDailyWordWarning(dailyWord);
+  renderVocabTabDescription(review, dailyWord);
+}
+
+function renderVocabTabReviewCount(notification) {
+  if (!(vocabTabReviewCount instanceof HTMLElement)) {
+    return;
+  }
+
   vocabTabReviewCount.hidden = !notification.show;
   vocabTabReviewCount.textContent = notification.badgeText;
-  vocabTabButton.setAttribute("aria-label", notification.ariaLabel);
-  if (notification.title) {
-    vocabTabButton.title = notification.title;
+}
+
+function renderVocabTabDailyWordWarning(notification) {
+  if (!(vocabTabDailyWordWarning instanceof HTMLElement)) {
+    return;
+  }
+
+  // The sign is decoration only - it is aria-hidden, and its wording
+  // reaches assistive tech through the button's own label below.
+  vocabTabDailyWordWarning.hidden = !notification.show;
+}
+
+// An aria-label on the button replaces whatever its children would have
+// contributed to the accessible name, so anything the badge or the
+// warning sign is saying has to be spelled out here or it is announced
+// nowhere at all.
+function renderVocabTabDescription(review, dailyWord) {
+  if (!(vocabTabButton instanceof HTMLButtonElement)) {
+    return;
+  }
+
+  const notes = [];
+  if (dailyWord.show) {
+    notes.push(dailyWord.ariaLabel);
+  }
+  if (review.show) {
+    notes.push(review.title);
+  }
+
+  vocabTabButton.setAttribute("aria-label", ["Vocab", ...notes].join(", "));
+  if (notes.length) {
+    vocabTabButton.title = notes.join(" \u00b7 ");
   } else {
     vocabTabButton.removeAttribute("title");
   }
@@ -2590,7 +2647,7 @@ function setVocabReviewNotificationsEnabled(enabled, { persist = true } = {}) {
     persistBooleanPreference(VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY, state.vocabReviewNotificationsEnabled);
   }
   renderAppInfoVocabReviewNotificationsControl();
-  renderVocabTabReviewCount();
+  renderVocabTabIndicators();
 }
 
 function renderAppInfoVocabReviewAudioAutoplayControl() {
@@ -4720,7 +4777,7 @@ const vocabDeckRenderer = createVocabDeckRenderer({
   vocabBackendUnavailableMessage,
   normalizePracticeLineNote,
   renderMarkdownPreview,
-  onRender: renderVocabTabReviewCount,
+  onRender: renderVocabTabIndicators,
   root: document,
 });
 
@@ -4776,6 +4833,24 @@ async function loadVocabReviewQueue({ silent = false } = {}) {
 
 async function refreshVocabDeckData({ silent = false } = {}) {
   await vocabDeckController.refreshData({ silent });
+}
+
+// A summary counted yesterday cannot answer "has a word gone in today",
+// so when the clock rolls past midnight under an open tab the stale
+// answer comes down at once and a fresh count is fetched behind it.
+// Cheap to call often: it is a string compare until the day changes.
+function syncVocabDeckAcrossDayChange() {
+  if (vocabDeckSummaryIsCurrent() || !state.vocabDeck.summaryDay) {
+    return;
+  }
+
+  renderVocabTabIndicators();
+  if (vocabBackendBlocked() || state.vocabDeck.loading) {
+    return;
+  }
+
+  state.vocabDeck.needsRefresh = true;
+  void refreshVocabDeckData({ silent: true });
 }
 
 async function saveCurrentVocabCard() {
@@ -5684,8 +5759,10 @@ function upsertSavedVocabDeckCard(card, summary = null) {
   }
 
   if (summary) {
-    state.vocabDeck.summary = normalizeVocabSummary(summary);
-    renderVocabTabReviewCount();
+    const normalizedSummary = normalizeVocabSummary(summary);
+    state.vocabDeck.summary = normalizedSummary;
+    state.vocabDeck.summaryDay = normalizedSummary.counted_on;
+    renderVocabTabIndicators();
   }
 
   const existingIndex = state.vocabDeck.cards.findIndex((existing) => (
@@ -8484,6 +8561,10 @@ window.addEventListener("resize", () => {
   scheduleAppLayoutUpdate();
 });
 
+// Focus and visibility cover a tab that was away; this covers the tab
+// nobody touched between 23:59 and 00:01.
+window.setInterval(syncVocabDeckAcrossDayChange, VOCAB_DECK_DAY_CHANGE_POLL_MS);
+
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     void persistTimedPlaybackProgress({ force: true, keepalive: true });
@@ -8492,6 +8573,7 @@ document.addEventListener("visibilitychange", () => {
   }
 
   syncSpeechPlayPauseButtonState();
+  syncVocabDeckAcrossDayChange();
 });
 
 window.addEventListener("blur", () => {
@@ -8500,6 +8582,7 @@ window.addEventListener("blur", () => {
 
 window.addEventListener("focus", () => {
   syncSpeechPlayPauseButtonState();
+  syncVocabDeckAcrossDayChange();
 });
 
 window.addEventListener("pagehide", () => {

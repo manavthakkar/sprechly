@@ -34,6 +34,7 @@ export function queryDomRefs(root = document) {
     practiceTabListeningModeIcon: queryOne(root, "#practiceTabListeningModeIcon"),
     vocabTabButton: queryOne(root, "#vocabTabButton"),
     vocabTabReviewCount: queryOne(root, "#vocabTabReviewCount"),
+    vocabTabDailyWordWarning: queryOne(root, "#vocabTabDailyWordWarning"),
     statsTabButton: queryOne(root, "#statsTabButton"),
     setupTabPanel: queryOne(root, "#setupTabPanel"),
     practiceTabPanel: queryOne(root, "#practiceTabPanel"),

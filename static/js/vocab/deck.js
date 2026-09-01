@@ -231,6 +231,39 @@ export function vocabReviewNotificationState(
   };
 }
 
+// The viewer's own calendar day as YYYY-MM-DD. Every summary is stamped
+// with one, so a session left open across midnight can tell that the
+// counts it is holding were counted for a day that has since ended.
+export function vocabLocalDayKey(date = new Date()) {
+  const year = String(date.getFullYear()).padStart(4, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+// Whether the Vocab tab should be wearing its "nothing learned yet
+// today" warning. Deliberately not tied to the review-notification
+// preference: that switch is about being told what is due, and this is
+// about the day's own word, which nothing but adding one clears.
+//
+// deckReady says the count in hand is one worth reading: a deck read has
+// landed, it was counted for today, and the backend is reachable.
+// Without it the warning would be up during startup and whenever the
+// vocab backend is unreachable - nagging over a count that is only zero
+// because nothing has been counted yet.
+export function vocabDailyWordNotificationState(summary, { deckReady = true } = {}) {
+  const addedToday = Math.max(0, Number(summary?.added_today) || 0);
+  const show = Boolean(deckReady) && addedToday === 0;
+  const message = "No word added today";
+
+  return {
+    addedToday,
+    show,
+    ariaLabel: show ? message : "",
+    title: show ? message : "",
+  };
+}
+
 function formatVocabReviewDayDelay(days) {
   const value = Math.max(1, Number(days) || 1);
   const rounded = value < 10
@@ -308,11 +341,13 @@ export function createVocabDeckHelpers({
 } = {}) {
   function normalizeVocabSummary(summary) {
     return {
+      counted_on: String(summary?.counted_on || "").trim(),
       total: Math.max(0, Number(summary?.total) || 0),
       due: Math.max(0, Number(summary?.due) || 0),
       new: Math.max(0, Number(summary?.new) || 0),
       learning: Math.max(0, Number(summary?.learning) || 0),
       review: Math.max(0, Number(summary?.review) || 0),
+      added_today: Math.max(0, Number(summary?.added_today) || 0),
     };
   }
 
@@ -2224,7 +2259,7 @@ export function createVocabDeckController({
       || payload.card
       || null;
 
-    state.vocabDeck.summary = normalizeVocabSummary(payload.summary);
+    setDeckSummary(payload.summary);
     state.vocabDeck.cards = state.vocabDeck.cards.filter((card) => card.key !== key);
     state.vocabDeck.review.cards = state.vocabDeck.review.cards.filter((card) => card.key !== key);
     if (state.vocabDeck.review.currentIndex >= state.vocabDeck.review.cards.length) {
@@ -2236,6 +2271,14 @@ export function createVocabDeckController({
     closeDeleteVocabDialog({ restoreFocus: false });
     setStatus(`Deleted "${deletedWord}".`);
     render();
+  }
+
+  // Keep the server's counted day with the summary. Using the browser's
+  // callback day here would mislabel a response that crossed midnight.
+  function setDeckSummary(summary) {
+    const normalizedSummary = normalizeVocabSummary(summary);
+    state.vocabDeck.summary = normalizedSummary;
+    state.vocabDeck.summaryDay = normalizedSummary.counted_on;
   }
 
   async function loadDeck({ silent = false } = {}) {
@@ -2267,7 +2310,7 @@ export function createVocabDeckController({
         return;
       }
 
-      state.vocabDeck.summary = normalizeVocabSummary(payload.summary);
+      setDeckSummary(payload.summary);
       state.vocabDeck.cards = Array.isArray(payload.cards)
         ? payload.cards.map((card) => normalizeSavedVocabCard(card))
         : [];
@@ -2320,7 +2363,7 @@ export function createVocabDeckController({
         return;
       }
 
-      state.vocabDeck.summary = normalizeVocabSummary(payload.summary);
+      setDeckSummary(payload.summary);
       const reviewCards = Array.isArray(payload.cards)
         ? payload.cards.map((card) => normalizeSavedVocabCard(card))
         : [];
@@ -2507,7 +2550,7 @@ export function createVocabDeckController({
         card_key: card.key,
         rating,
       });
-      state.vocabDeck.summary = normalizeVocabSummary(payload.summary);
+      setDeckSummary(payload.summary);
       const review = state.vocabDeck.review;
       review.completedCount = Math.min(
         Math.max(0, Number(review.sessionTotal) || review.cards.length),

@@ -76,11 +76,13 @@ export function emptyStatsSummary(year = currentCalendarYear()) {
 
 function emptyVocabSummary() {
   return {
+    counted_on: "",
     total: 0,
     due: 0,
     new: 0,
     learning: 0,
     review: 0,
+    added_today: 0,
   };
 }
 
@@ -385,6 +387,11 @@ export function createAppState(domRefs = {}) {
     },
     vocabDeck: {
       summary: emptyVocabSummary(),
+      // The local day the summary above was counted for, empty until a
+      // deck read has actually landed. Both facts matter to the tab
+      // indicators: counts nobody has fetched, and counts that answer
+      // yesterday's question, are not worth reading out.
+      summaryDay: "",
       cards: [],
       loading: false,
       error: "",
