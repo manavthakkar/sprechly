@@ -51,14 +51,15 @@
   display: none;
 }
 
-/* Up on the Vocab tab until a word has gone in today. Parked in the
-   button's own left padding rather than left in its flex flow, so
-   raising it neither shifts the tab's label nor widens the button - the
-   tab row wraps at the same width either way - and it covers no text.
-   It carries no dismiss: adding a word is what clears it. */
+.vocab-tab-label {
+  position: relative;
+}
+
+/* Keep the warning beside the label without shifting the tab contents.
+   Adding a word clears it. */
 .tab-daily-word-warning {
   position: absolute;
-  left: 5px;
+  right: calc(100% + 20px);
   top: 50%;
   display: block;
   font-size: 0.84em;
