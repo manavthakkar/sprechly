@@ -29,6 +29,95 @@ class FrontendSpeechPlaybackPerformanceTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         return json.loads(completed.stdout)
 
+    def test_resume_holds_scroll_and_highlight_until_audio_seek_settles(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {
+                  constructor() {
+                    this.classList = { add() {}, remove() {}, toggle() {} };
+                    this.style = {};
+                    this.offsetHeight = 20;
+                    this.offsetTop = 0;
+                  }
+                }
+                class HTMLButtonElement extends HTMLElement {}
+                const words = Array.from({ length: 10 }, (_, index) => {
+                  const word = new HTMLElement(); word.offsetTop = index * 100; return word;
+                });
+                const copy = new HTMLElement();
+                copy.querySelectorAll = () => words;
+                const card = new HTMLElement();
+                card.querySelector = () => copy;
+                card.clientHeight = 200;
+                card.scrollHeight = 1200;
+                card.scrollTop = 580;
+                let frame, tick, resolvePlay, targetTime;
+                const listeners = new Map();
+                let storedTime = 0;
+                const audio = {
+                  duration: 10, src: '/speech.wav', currentSrc: '/speech.wav', seeking: false,
+                  get currentTime() { return storedTime; },
+                  set currentTime(value) { targetTime = value; this.seeking = true; },
+                  getAttribute() { return this.src; },
+                  addEventListener(name, callback) { listeners.set(name, callback); },
+                  removeEventListener() {}, load() {}, pause() {},
+                  play() { return new Promise(resolve => { resolvePlay = resolve; }); },
+                };
+                const state = { audio, speech: {
+                  wordIndex: 6, pendingResumeWordIndex: 6, speed: 1,
+                  audioEnabled: true, autoscrollEnabled: true, playing: false,
+                  audioSourceIndex: -1, audioRequestId: 0,
+                } };
+                const line = { german: 'null eins zwei drei vier fünf sechs sieben acht neun',
+                  audio_url: '/speech.wav' };
+                const { createSpeechPlaybackController } = await import('./static/js/speech/playback.js');
+                const controller = createSpeechPlaybackController({ state,
+                  refs: { sentenceCard: card }, windowRef: {
+                    HTMLElement, HTMLButtonElement,
+                    location: { href: 'http://localhost/' }, performance: { now: () => 1000 },
+                    getComputedStyle: () => ({ lineHeight: '20px' }),
+                    requestAnimationFrame(callback) { frame = callback; return 1; },
+                    cancelAnimationFrame() {},
+                    setInterval(callback) { tick = callback; return 1; },
+                    clearInterval() {}, clearTimeout() {},
+                  }, callbacks: {
+                    currentLine: () => line, currentSessionIsSpeech: () => true,
+                    tokenizePracticeGerman(text) {
+                      return { segments: text.split(' ').map((text, wordIndex) => ({
+                        text, wordIndex, kind: 'word',
+                      })) };
+                    },
+                  },
+                });
+                const playing = controller.startSpeechWordPlayback();
+                await Promise.resolve();
+                await Promise.resolve();
+                frame(1016);
+                const pendingScroll = card.scrollTop;
+                listeners.get('loadedmetadata')();
+                tick();
+                const pendingWord = state.speech.wordIndex;
+                frame(1032);
+                const metadataScroll = card.scrollTop;
+                storedTime = targetTime;
+                audio.seeking = false;
+                resolvePlay();
+                await playing;
+                tick();
+                frame(1048);
+                const settledScroll = card.scrollTop;
+                storedTime = 6.2;
+                frame(1064);
+                console.log(JSON.stringify({ pendingScroll, pendingWord, metadataScroll,
+                  settledScroll, movingScroll: card.scrollTop }));
+            """
+        )
+        self.assertEqual(result["pendingScroll"], 580)
+        self.assertEqual(result["metadataScroll"], 580)
+        self.assertEqual(result["pendingWord"], 6)
+        self.assertEqual(result["settledScroll"], 580)
+        self.assertGreater(result["movingScroll"], 580)
+
     def test_long_transcript_reuses_word_nodes_and_updates_highlight_incrementally(self):
         result = self.run_node_script(
             """

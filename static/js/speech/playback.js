@@ -373,6 +373,7 @@ export function createSpeechPlaybackController({
   const HTMLButtonElementClass = windowRef.HTMLButtonElement || globalThis.HTMLButtonElement;
   const SVGElementClass = windowRef.SVGElement || globalThis.SVGElement;
   let speechSourceAudioRangesCache = null;
+  let speechSourceAudioResumePending = () => false;
   let speechWordElementsCacheContainer = null;
   let speechWordElementsCache = [];
   let renderedSpeechWordElements = null;
@@ -950,7 +951,8 @@ export function createSpeechPlaybackController({
   }
 
   function speechSourceAudioScrollProgress(totalWords) {
-    if (!speechSourceAudioEnabled() || !state.audio) {
+    if (!speechSourceAudioEnabled() || !state.audio
+      || speechSourceAudioResumePending() || state.audio.seeking) {
       return null;
     }
 
@@ -1779,6 +1781,7 @@ export function createSpeechPlaybackController({
       ? speechSourceAudioSeekTimeForWord(range, resumeWordIndex)
       : null;
     let resumeSeekGuardUntil = resumeWordInRange ? currentTimestamp() + 1800 : 0;
+    speechSourceAudioResumePending = () => resumeSeekGuardUntil > 0;
     let rangeCompletionHandled = false;
     const speechAudioIsCurrent = () => requestId === state.speech.audioRequestId
       && currentSessionIsSpeech()
@@ -1834,6 +1837,7 @@ export function createSpeechPlaybackController({
       }
     };
     const cleanup = () => {
+      resumeSeekGuardUntil = 0;
       audio.removeEventListener("ended", onEnded);
       audio.removeEventListener("error", onError);
       audio.removeEventListener("loadedmetadata", onLoadedMetadata);
@@ -1887,7 +1891,13 @@ export function createSpeechPlaybackController({
       });
     };
     const onLoadedMetadata = () => {
+      if (!speechAudioIsCurrent()) {
+        return;
+      }
       applyInitialSeek();
+      if (preserveResumeSeekHighlight() || audio.seeking) {
+        return;
+      }
       syncSpeechSourceAudioHighlight(range);
     };
     const onEnded = () => {
@@ -1943,7 +1953,7 @@ export function createSpeechPlaybackController({
         return;
       }
       applyInitialSeek();
-      if (preserveResumeSeekHighlight()) {
+      if (preserveResumeSeekHighlight() || audio.seeking) {
         return;
       }
       syncSpeechSourceAudioHighlight(range);
@@ -1953,6 +1963,7 @@ export function createSpeechPlaybackController({
     }, 60);
 
     try {
+      applyInitialSeek();
       await audio.play();
       applyInitialSeek();
     } catch (error) {
