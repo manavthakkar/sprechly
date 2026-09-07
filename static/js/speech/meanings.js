@@ -1754,7 +1754,7 @@ export function createSpeechMeaningsController({
     return false;
   }
 
-  async function copySpeechMeaningPrompt({ focusEmptyInput = false } = {}) {
+  async function copySpeechMeaningPrompt({ focusEmptyInput = false, focusPlayback = false } = {}) {
     if (!vocabMeaningActive()) {
       return;
     }
@@ -1763,10 +1763,9 @@ export function createSpeechMeaningsController({
       await writeClipboardText(currentSpeechMeaningPrompt());
       state.vocab.meaning.status = "Prompt copied";
       state.vocab.meaning.error = false;
-      if (focusEmptyInput) {
-        // Clearing this status by timer would rerender the panel and replace
-        // the textarea that the word click just focused. Let the first edit
-        // clear it instead so typing can continue uninterrupted.
+      if (focusEmptyInput || focusPlayback) {
+        // Keep a status timer from rerendering the panel and disturbing the
+        // control focused by this word click.
         clearSpeechMeaningTransientStatusTimer();
       } else {
         scheduleSpeechMeaningTransientStatusClear(state.vocab.meaning.status);
@@ -1778,7 +1777,9 @@ export function createSpeechMeaningsController({
     }
 
     renderContextPanel();
-    if (focusEmptyInput) {
+    if (focusPlayback) {
+      speechPlayPauseButton?.focus({ preventScroll: true });
+    } else if (focusEmptyInput) {
       focusEmptySpeechMeaningInput();
     }
   }
@@ -2894,7 +2895,7 @@ export function createSpeechMeaningsController({
       syncActiveVocabSaveState();
       renderContextPanel();
       if (autoCopyPrompt) {
-        await copySpeechMeaningPrompt({ focusEmptyInput: true });
+        await copySpeechMeaningPrompt({ focusPlayback: true });
       }
       return;
     }
@@ -2917,7 +2918,7 @@ export function createSpeechMeaningsController({
       renderContextPanel();
     }
     if (autoCopyPrompt) {
-      await copySpeechMeaningPrompt({ focusEmptyInput: true });
+      await copySpeechMeaningPrompt({ focusPlayback: true });
     }
   }
 

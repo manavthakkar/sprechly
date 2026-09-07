@@ -180,7 +180,7 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
         self.assertIn("Include an article in the Dictionary form line only for nouns", prompt)
         self.assertNotIn("Do not include the article in the Dictionary form line", prompt)
 
-    def test_word_activation_copies_prompt_and_focuses_empty_meaning_input(self):
+    def test_speech_word_activation_copies_prompt_and_focuses_playback_without_scrolling(self):
         result = self.run_node_script(
             """
                 const {
@@ -201,6 +201,10 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                   }
                 }
 
+                const playbackFocusOptions = [];
+                const speechPlayPauseButton = {
+                  focus(options) { playbackFocusOptions.push(options); },
+                };
                 const meaningInput = new HTMLTextAreaElement();
                 const speechControlPanel = {
                   querySelector(selector) {
@@ -236,7 +240,7 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                 const controller = createSpeechMeaningsController({
                   state,
                   helpers: createSpeechMeaningHelpers(),
-                  refs: { speechControlPanel },
+                  refs: { speechControlPanel, speechPlayPauseButton },
                   callbacks: {
                     currentSessionIsSpeech: () => true,
                     emptyVocabMeaningState: () => ({
@@ -277,7 +281,13 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                   { autoCopyPrompt: true },
                 );
 
+                // Clicking the selected word again should keep the same focus behavior.
+                await controller.activateSpeechMeaningWord(
+                  "Häusern", "2", "häusern", "Wir wohnen in alten Häusern.",
+                  { autoCopyPrompt: true },
+                );
                 console.log(JSON.stringify({
+                  playbackFocusOptions,
                   copiedCount: copied.length,
                   prompt: copied[0],
                   focusCount: meaningInput.focusCount,
@@ -288,10 +298,11 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
             """
         )
 
-        self.assertEqual(result["copiedCount"], 1)
+        self.assertEqual(result["copiedCount"], 2)
         self.assertIn('Target word as shown: "Häusern"', result["prompt"])
         self.assertIn('Sentence: "Wir wohnen in alten Häusern."', result["prompt"])
-        self.assertEqual(result["focusCount"], 1)
+        self.assertEqual(result["focusCount"], 0)
+        self.assertEqual(result["playbackFocusOptions"], [{"preventScroll": True}] * 2)
         self.assertEqual(result["status"], "Prompt copied")
         self.assertGreaterEqual(result["renderCount"], 2)
         self.assertEqual(result["timeoutCount"], 0)
