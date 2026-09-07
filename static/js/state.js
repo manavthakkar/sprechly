@@ -116,6 +116,10 @@ export function createAppState(domRefs = {}) {
     currentItem: null,
     practiceSourceItem: null,
     currentIndex: 0,
+    speechPracticeWordState: {
+      slug: "",
+      wordIndex: -1,
+    },
     audioPracticeLineState: {
       slug: "",
       lineId: 0,

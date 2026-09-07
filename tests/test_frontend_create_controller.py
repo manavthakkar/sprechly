@@ -420,6 +420,80 @@ class FrontendCreateControllerTests(unittest.TestCase):
             loader,
         )
 
+    def test_mode_switch_restores_speech_word_only_for_the_same_text(self):
+        source = (ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
+        loader = source[source.index("function loadItemIntoPractice("):
+                        source.index("function discardSessionRecordingAndResetPractice")]
+        switch = source[source.index("async function switchCurrentPracticeMode()"):
+                        source.index("function sessionRecordingSegmentAtTime")]
+        result = self.run_node_script(
+            """
+                import vm from 'node:vm';
+                const item = { slug: 'ki-summit', lines: [{ id: 1, german: 'eins zwei drei vier' }] };
+                const state = { practiceSessionType: 'speech', practiceSourceItem: item,
+                  currentItem: item, currentIndex: 0, speech: { wordIndex: 2, recordingMode: 'off' },
+                  speechPracticeWordState: { slug: '', wordIndex: -1 } };
+                const context = { state,
+                  currentPracticeSourceItem: () => state.practiceSourceItem,
+                  currentSessionIsSpeech: () => state.practiceSessionType === 'speech',
+                  currentLine: () => state.currentItem.lines[state.currentIndex],
+                  speechTakeFinalizing: () => false,
+                  speechRecordingModeValue: () => state.speech.recordingMode,
+                  practiceModeSwitchBlockedByRecording: () => false,
+                  practiceItemHasAudio: () => true,
+                  practiceItemIsYouTubeSource: () => false,
+                  rememberedAudioPracticeLineStateForItem: () => ({ lineId: 1, index: 0 }),
+                  normalizeSavedPreviewItem: item => structuredClone(item),
+                  speechPracticeItemFromSavedItem: item => item,
+                  resolvePracticeLineIndex: () => 0,
+                  resetSpeechPlaybackState() { state.speech.wordIndex = -1; state.speech.pendingResumeWordIndex = null; },
+                  speechWordCount: () => state.currentItem.lines[0].german.split(' ').length,
+                  playbackSpeedDefaultForSavedItem: () => 1,
+                  speechSourceAudioAvailable: () => true,
+                  currentPracticeTitle: () => 'KI Summit',
+                };
+                for (const name of [
+                  'persistTimedPlaybackProgress', 'closeClearNoteDialog', 'closeGrammarLegendDialog',
+                  'stopEverything', 'clearSessionRecordingState', 'resetStatsSessionTracking',
+                  'setRecordingStatus', 'resetGrammarDictionaryState', 'releaseMicStream',
+                  'setPracticePlaybackSpeed', 'setAudioMuted', 'clearAllNotesDrafts',
+                  'syncNotesDraftForCurrentLine', 'syncTabUi', 'updateSliderLabels',
+                  'setSentenceCardFromLine', 'lookupGrammarHintsForLines', 'setSpeechPracticePhase',
+                  'setPhase', 'setSessionStatus', 'updateProgress', 'renderPracticeSidebar',
+                  'setRecordingEnabled', 'rememberAudioPracticeLineState', 'setSpeechRecordingMode',
+                ]) context[name] = () => {};
+                vm.createContext(context);
+            """
+            + "vm.runInContext(" + json.dumps(loader + "\n" + switch) + ", context);"
+            + """
+                await context.switchCurrentPracticeMode();
+                const audioMode = state.practiceSessionType;
+                const resetWord = state.speech.wordIndex;
+                await context.switchCurrentPracticeMode();
+                const restoredWord = state.speech.wordIndex;
+                const pendingWord = state.speech.pendingResumeWordIndex;
+                state.speech.wordIndex = 0;
+                await context.switchCurrentPracticeMode();
+                await context.switchCurrentPracticeMode();
+                const firstWord = state.speech.wordIndex;
+                state.speech.wordIndex = 3;
+                await context.switchCurrentPracticeMode();
+                state.practiceSourceItem.lines[0].german = 'eins zwei';
+                await context.switchCurrentPracticeMode();
+                const shortenedWord = state.speech.wordIndex;
+                state.speech.wordIndex = 1;
+                await context.switchCurrentPracticeMode();
+                state.practiceSourceItem = { ...item, slug: 'other-text' };
+                await context.switchCurrentPracticeMode();
+                console.log(JSON.stringify({ audioMode, resetWord, restoredWord, pendingWord,
+                  firstWord, shortenedWord, otherWord: state.speech.wordIndex }));
+            """
+        )
+        self.assertEqual(result, {
+            "audioMode": "saved", "resetWord": -1, "restoredWord": 2, "pendingWord": 2,
+            "firstWord": 0, "shortenedWord": -1, "otherWord": -1,
+        })
+
     def test_loading_timed_speech_restores_saved_word_progress(self):
         source = (ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
         loader_start = source.index("function loadItemIntoPractice(")

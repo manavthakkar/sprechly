@@ -7537,6 +7537,7 @@ function loadItemIntoPractice(
     preserveExpansionState = false,
     initialLineId = 0,
     initialIndex = 0,
+    initialWordIndex = -1,
   } = {},
 ) {
   void persistTimedPlaybackProgress({ force: true });
@@ -7569,7 +7570,12 @@ function loadItemIntoPractice(
   state.practiceSourceItem = sourceItem;
   state.currentIndex = nextIndex;
   lastPlaybackProgressKey = "";
-  if (speechSession && practiceItemIsYouTubeSource(sourceItem)) {
+  if (speechSession && Number.isInteger(initialWordIndex) && initialWordIndex >= 0
+    && initialWordIndex < speechWordCount()) {
+    state.speech.wordIndex = initialWordIndex;
+    state.speech.pendingResumeWordIndex = initialWordIndex;
+  }
+  if (speechSession && practiceItemIsYouTubeSource(sourceItem) && initialWordIndex < 0) {
     const totalWords = Math.max(0, speechWordCount());
     const savedWordIndex = Math.max(0, Math.trunc(Number(sourceItem.playback_progress?.word_index) || 0));
     if (savedWordIndex > 0 && savedWordIndex < totalWords) {
@@ -7677,6 +7683,10 @@ async function switchCurrentPracticeMode() {
     if (!practiceItemHasAudio(sourceItem) || practiceItemIsYouTubeSource(sourceItem)) {
       return;
     }
+    state.speechPracticeWordState = {
+      slug: String(sourceItem.slug || "").trim(),
+      wordIndex: state.speech.wordIndex,
+    };
     const rememberedLineState = rememberedAudioPracticeLineStateForItem(sourceItem);
     loadItemIntoPractice(sourceItem, {
       sessionType: "saved",
@@ -7688,10 +7698,15 @@ async function switchCurrentPracticeMode() {
     await setRecordingEnabled(speechRecordingModeBeforeSwitch !== "off", { suppressStatus: true });
   } else {
     rememberAudioPracticeLineState(sourceItem);
+    const sourceSlug = String(sourceItem.slug || "").trim();
+    const initialWordIndex = sourceSlug && state.speechPracticeWordState.slug === sourceSlug
+      ? state.speechPracticeWordState.wordIndex
+      : -1;
     loadItemIntoPractice(sourceItem, {
       sessionType: "speech",
       preserveRecordingState: true,
       preserveExpansionState: true,
+      initialWordIndex,
     });
     state.recordingEnabled = false;
     if (audioRecordingWasEnabled && speechRecordingModeValue() === "audio") {
