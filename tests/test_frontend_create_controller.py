@@ -3626,6 +3626,85 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["wordIndexAfterGuard"], 1)
         self.assertEqual(result["currentTimeAfterGuard"], 10)
 
+    def test_untimed_audio_highlight_advances_after_sentence_change_and_resume(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {
+                  constructor() { this.classList = { toggle() {}, add() {}, remove() {} }; }
+                  querySelectorAll() { return []; }
+                }
+                class HTMLButtonElement extends HTMLElement {}
+                const { createSpeechPlaybackController } = await import("./static/js/speech/playback.js");
+                const listeners = new Map();
+                let tick;
+                const audio = {
+                  duration: 2, currentTime: 0, src: "", currentSrc: "",
+                  addEventListener(name, callback) { listeners.set(name, callback); },
+                  removeEventListener(name, callback) {
+                    if (listeners.get(name) === callback) listeners.delete(name);
+                  },
+                  getAttribute() { return this.src; },
+                  load() { this.currentTime = 0; this.currentSrc = this.src; },
+                  pause() {}, play: async () => {},
+                };
+                const sourceLines = [
+                  { german: "eins zwei drei vier", audio_url: "/first.wav" },
+                  { german: "fünf sechs sieben acht", audio_url: "/second.wav" },
+                ];
+                const line = {
+                  german: sourceLines.map((line) => line.german).join(" "),
+                  speech_source_lines: sourceLines,
+                };
+                const state = { audio, speech: {
+                  audioEnabled: true, autoscrollEnabled: false, pauseOnMeaningEnabled: false,
+                  speed: 1, wordIndex: -1, audioSourceIndex: -1, audioRequestId: 0, playing: false,
+                } };
+                const controller = createSpeechPlaybackController({
+                  state, refs: { sentenceCard: new HTMLElement() },
+                  windowRef: {
+                    HTMLElement, HTMLButtonElement,
+                    performance: { now: () => 1000 },
+                    location: { href: "http://localhost/" },
+                    setInterval(callback) { tick = callback; return 1; },
+                    clearInterval() {}, clearTimeout() {}, setTimeout() { return 1; },
+                  },
+                  callbacks: {
+                    currentLine: () => line, currentSessionIsSpeech: () => true,
+                    startSpeechStatsTimer() {}, startSpeechTurnRecording: async () => {},
+                    setSessionStatus() {},
+                    tokenizePracticeGerman(text) {
+                      return { segments: text.split(" ").map((text, wordIndex) => ({
+                        text, wordIndex, kind: "word",
+                      })) };
+                    },
+                  },
+                });
+                await controller.startSpeechWordPlayback();
+                audio.currentTime = 0.6;
+                tick();
+                const firstSentence = state.speech.wordIndex;
+                listeners.get("ended")();
+                await Promise.resolve();
+                audio.currentTime = 0.6;
+                tick();
+                const secondSentence = state.speech.wordIndex;
+                // Resume at the third word of the second sentence.
+                state.speech.playing = false;
+                state.speech.wordIndex = 6;
+                state.speech.pendingResumeWordIndex = 6;
+                await controller.startSpeechWordPlayback();
+                const resumeTime = audio.currentTime;
+                audio.currentTime = 1.6;
+                tick();
+                console.log(JSON.stringify({ firstSentence, secondSentence, resumeTime,
+                  resumedWord: state.speech.wordIndex }));
+            """
+        )
+        self.assertEqual(result["firstSentence"], 1)
+        self.assertEqual(result["secondSentence"], 5)
+        self.assertEqual(result["resumeTime"], 1)
+        self.assertEqual(result["resumedWord"], 7)
+
     def test_source_audio_transcript_end_prefers_audio_end_then_last_timing(self):
         result = self.run_node_script(
             """

@@ -662,9 +662,14 @@ export function createSpeechPlaybackController({
     return startWordIndex + offset;
   }
 
-  function speechSourceAudioSeekTimeForWord(range, wordIndex) {
+  function speechSourceAudioSeekTimeForWord(range, wordIndex, audioDuration = 0) {
     if (!Array.isArray(range?.wordTimings) || !range.wordTimings.length) {
-      return null;
+      if (!range || !Number.isFinite(audioDuration) || audioDuration <= 0) {
+        return null;
+      }
+      const offset = Math.max(0, Math.min(range.wordCount - 1, wordIndex - range.startWordIndex));
+      const progress = range.wordCount > 0 ? offset / range.wordCount : 0;
+      return Math.max(0, Math.min(audioDuration - 0.05, audioDuration * progress));
     }
 
     const boundedWordIndex = Math.max(
@@ -1685,29 +1690,11 @@ export function createSpeechPlaybackController({
       return;
     }
 
-    if (Array.isArray(range.wordTimings) && range.wordTimings.length) {
-      const seekTime = speechSourceAudioSeekTimeForWord(range, resumeWordIndex);
-      if (seekTime !== null) {
-        try {
-          state.audio.currentTime = seekTime;
-        } catch (_error) {
-          // Some browsers reject seeks before media is fully ready.
-        }
-      }
+    const targetTime = speechSourceAudioSeekTimeForWord(range, resumeWordIndex, state.audio.duration);
+    if (targetTime === null) {
       return;
     }
 
-    const duration = state.audio.duration;
-    if (!Number.isFinite(duration) || duration <= 0) {
-      return;
-    }
-
-    const offset = Math.max(
-      0,
-      Math.min(range.wordCount - 1, resumeWordIndex - range.startWordIndex),
-    );
-    const progress = range.wordCount > 0 ? offset / range.wordCount : 0;
-    const targetTime = Math.max(0, Math.min(duration - 0.05, duration * progress));
     try {
       state.audio.currentTime = targetTime;
     } catch (_error) {
@@ -1788,7 +1775,7 @@ export function createSpeechPlaybackController({
     const resumeWordInRange = Number.isInteger(resumeWordIndex)
       && resumeWordIndex >= range.startWordIndex
       && resumeWordIndex < range.endWordIndex;
-    const resumeSeekTime = resumeWordInRange
+    let resumeSeekTime = resumeWordInRange
       ? speechSourceAudioSeekTimeForWord(range, resumeWordIndex)
       : null;
     let resumeSeekGuardUntil = resumeWordInRange ? currentTimestamp() + 1800 : 0;
@@ -1831,6 +1818,11 @@ export function createSpeechPlaybackController({
         return;
       }
       initialSeekApplied = true;
+      // Untimed audio uses the same duration-based target for seeking and the
+      // resume guard. Otherwise the guard holds the word until its timeout.
+      if (resumeWordInRange) {
+        resumeSeekTime = speechSourceAudioSeekTimeForWord(range, resumeWordIndex, audio.duration);
+      }
       applySpeechSourceAudioMetadataSeek(range, resumeWordIndex);
       applyResumeWordHighlight();
       if (
