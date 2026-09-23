@@ -1,0 +1,1003 @@
+import {
+  TAGEBUCH_ENTRIES_COLLAPSED_STORAGE_KEY,
+  TAGEBUCH_NOTES_OPEN_STORAGE_KEY,
+  persistBooleanPreference,
+  storedBooleanPreference,
+} from "../preferences.js";
+
+const CORRECTED_HEADING_RE = /^\s{0,3}#{1,6}\s+korrigierter\s+text\s*#*\s*$/iu;
+const NOTES_HEADING_RE = /^\s{0,3}#{1,6}\s+anmerkungen\s*#*\s*$/iu;
+const AUTOSAVE_DELAY_MS = 800;
+const COPIED_FLASH_MS = 2000;
+
+export function tagebuchDateKey(date = new Date()) {
+  const year = String(date.getFullYear()).padStart(4, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function tagebuchDateFromKey(value) {
+  return new Date(`${String(value || "")}T12:00:00`);
+}
+
+export function formatTagebuchDateLabel(dateKey) {
+  const key = String(dateKey || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(key)) {
+    return "";
+  }
+
+  const date = tagebuchDateFromKey(key);
+  if (Number.isNaN(date.getTime())) {
+    return key;
+  }
+
+  try {
+    return new Intl.DateTimeFormat("de-DE", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    }).format(date);
+  } catch {
+    return key;
+  }
+}
+
+export function formatTagebuchShortDateLabel(dateKey) {
+  const key = String(dateKey || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(key)) {
+    return key;
+  }
+
+  const date = tagebuchDateFromKey(key);
+  if (Number.isNaN(date.getTime())) {
+    return key;
+  }
+
+  try {
+    return new Intl.DateTimeFormat("de-DE", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }).format(date);
+  } catch {
+    return key;
+  }
+}
+
+export function buildTagebuchPrompt(entryText) {
+  const entry = String(entryText || "").trim();
+  if (!entry) {
+    return "";
+  }
+
+  return [
+    "You are a German tutor correcting a learner's diary entry (Tagebuch).",
+    "",
+    "Respond with Markdown only, using exactly these two headings and nothing else:",
+    "",
+    "## Korrigierter Text",
+    "The full entry rewritten in correct, natural German. No commentary in this section.",
+    "",
+    "## Anmerkungen",
+    "One bullet per mistake. For each bullet give the original phrase, the correction,",
+    "and a one-line explanation in English of the rule behind it (case, gender, word",
+    "order, tense, preposition, word choice, spelling).",
+    "",
+    "Rules:",
+    "- Keep my voice, my content and my level; do not add new ideas.",
+    "- Fix grammar, spelling, word order and unnatural word choice.",
+    "- Do not translate the entry into English.",
+    "- If a sentence is already correct, leave it untouched and do not comment on it.",
+    "",
+    "Entry:",
+    entry,
+  ].join("\n");
+}
+
+export function tagebuchCorrectionFromMarkdown(markdown) {
+  const source = String(markdown || "").trim();
+  if (!source) {
+    return { correctedText: "", notesMarkdown: "", matchedHeadings: false };
+  }
+
+  const lines = source.split(/\r?\n/u);
+  const correctedIndex = lines.findIndex((line) => CORRECTED_HEADING_RE.test(line));
+  const notesIndex = lines.findIndex((line) => NOTES_HEADING_RE.test(line));
+  if (correctedIndex < 0 && notesIndex < 0) {
+    return { correctedText: "", notesMarkdown: source, matchedHeadings: false };
+  }
+
+  // A section runs to the other known heading, so sub-headings the tutor
+  // puts inside it (### Grammatik) stay part of it.
+  const isSectionHeading = (line) => CORRECTED_HEADING_RE.test(line) || NOTES_HEADING_RE.test(line);
+  const sectionEnd = (startIndex) => {
+    for (let index = startIndex + 1; index < lines.length; index += 1) {
+      if (isSectionHeading(lines[index])) {
+        return index;
+      }
+    }
+    return lines.length;
+  };
+
+  const sectionText = (headingIndex) => (
+    headingIndex < 0
+      ? ""
+      : lines.slice(headingIndex + 1, sectionEnd(headingIndex)).join("\n").trim()
+  );
+
+  return {
+    correctedText: sectionText(correctedIndex),
+    notesMarkdown: sectionText(notesIndex),
+    matchedHeadings: correctedIndex >= 0 && notesIndex >= 0,
+  };
+}
+
+export function createTagebuchController({
+  state,
+  api,
+  refs = {},
+  writeClipboardText,
+  renderMarkdownPreview,
+  root = document,
+  windowRef = typeof window === "undefined" ? undefined : window,
+} = {}) {
+  const {
+    tagebuchPanel,
+    tagebuchEntryList,
+    tagebuchEntryListEmpty,
+    tagebuchEntryInput,
+    tagebuchCopyPromptButton,
+    tagebuchResponseInput,
+    tagebuchFlip,
+    tagebuchWriteFace,
+    tagebuchResponseFace,
+    tagebuchShowResponseButton,
+    tagebuchEditTextButton,
+    tagebuchBackToWritingButton,
+    tagebuchApplyResponseButton,
+    tagebuchReview,
+    tagebuchCorrectedPreview,
+    tagebuchNotesPreview,
+    tagebuchNotesPane,
+    tagebuchNewEntryButton,
+    tagebuchToggleEntriesButton,
+    tagebuchDeleteButton,
+    tagebuchStatus,
+    tagebuchError,
+    deleteTagebuchDialog,
+    deleteTagebuchDialogText,
+    cancelDeleteTagebuchButton,
+    confirmDeleteTagebuchButton,
+  } = refs;
+
+  let eventsBound = false;
+  let selectedWordCountNode = null;
+  let autosaveTimer = null;
+  let copiedFlashTimer = null;
+  let latestOpenRequest = 0;
+  let openingDate = null;
+  let saveInFlight = null;
+  let unsavedChanges = false;
+
+  function journalState() {
+    return state.tagebuch;
+  }
+
+  // The list of past days folds away to a rail so the page gets the width.
+  // Which way it was left is remembered across visits.
+  function renderEntriesCollapsed() {
+    const collapsed = Boolean(journalState().entriesCollapsed);
+    if (tagebuchPanel instanceof HTMLElement) {
+      tagebuchPanel.classList.toggle("entries-collapsed", collapsed);
+    }
+    if (tagebuchToggleEntriesButton instanceof HTMLButtonElement) {
+      const label = collapsed ? "Show entries" : "Hide entries";
+      tagebuchToggleEntriesButton.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      tagebuchToggleEntriesButton.setAttribute("aria-label", label);
+      tagebuchToggleEntriesButton.title = label;
+    }
+  }
+
+  function setEntriesCollapsed(collapsed, { persist = true } = {}) {
+    journalState().entriesCollapsed = Boolean(collapsed);
+    if (persist) {
+      persistBooleanPreference(TAGEBUCH_ENTRIES_COLLAPSED_STORAGE_KEY, journalState().entriesCollapsed);
+    }
+    renderEntriesCollapsed();
+    renderEntryList();
+  }
+
+  function toggleEntriesCollapsed() {
+    setEntriesCollapsed(!journalState().entriesCollapsed);
+  }
+
+  function setError(message = "") {
+    journalState().error = String(message || "");
+    renderStatus();
+  }
+
+  function setStatus(message = "") {
+    journalState().status = String(message || "");
+    renderStatus();
+  }
+
+  function renderStatus() {
+    const journal = journalState();
+    if (tagebuchError instanceof HTMLElement) {
+      tagebuchError.textContent = journal.error;
+      tagebuchError.hidden = !journal.error;
+    }
+    if (tagebuchStatus instanceof HTMLElement) {
+      tagebuchStatus.textContent = journal.status;
+      tagebuchStatus.hidden = !journal.status;
+    }
+  }
+
+  function countWords(value) {
+    return String(value || "").trim().split(/\s+/u).filter(Boolean).length;
+  }
+
+  function formatWordCount(words) {
+    return `${words} ${words === 1 ? "word" : "words"}`;
+  }
+
+  function isSelectedEntrySaved() {
+    const journal = journalState();
+    return (journal.entries || []).some((entry) => entry.date === journal.selectedDate);
+  }
+
+  // The selected day is counted from the draft, so it follows the typing.
+  function renderSelectedWordCount() {
+    if (selectedWordCountNode) {
+      selectedWordCountNode.textContent = formatWordCount(countWords(journalState().draft.entryText));
+    }
+  }
+
+  // Delete belongs to the selected day's card. With the column folded to a
+  // rail there is no card to hold it, so it sits in the rail.
+  function placeEntryActions(cardActions) {
+    const actionButtons = [tagebuchDeleteButton]
+      .filter((button) => button instanceof HTMLElement);
+    // Moving a node drops its focus, and saving re-renders the list.
+    const focusedButton = actionButtons.find((button) => button === root.activeElement);
+    if (!journalState().entriesCollapsed && cardActions) {
+      for (const button of actionButtons) {
+        cardActions.append(button);
+      }
+    } else if (typeof tagebuchNewEntryButton?.before === "function") {
+      tagebuchNewEntryButton.before(...actionButtons);
+    }
+    if (focusedButton && !focusedButton.hidden && root.activeElement !== focusedButton) {
+      focusedButton.focus();
+    }
+  }
+
+  function renderEntryList() {
+    let selectedActions = null;
+    selectedWordCountNode = null;
+
+    if (tagebuchEntryList instanceof HTMLElement) {
+      const journal = journalState();
+      const entries = Array.isArray(journal.entries) ? journal.entries : [];
+      tagebuchEntryList.replaceChildren();
+
+      if (tagebuchEntryListEmpty instanceof HTMLElement) {
+        tagebuchEntryListEmpty.hidden = entries.length > 0;
+      }
+
+      // A day that has not been saved yet still gets a card, so its count
+      // and its save button have somewhere to live.
+      const rows = !journal.selectedDate || isSelectedEntrySaved()
+        ? entries
+        : [...entries, { date: journal.selectedDate }]
+          .sort((left, right) => String(right.date).localeCompare(String(left.date)));
+
+      for (const entry of rows) {
+        const isSelected = entry.date === journal.selectedDate;
+        const item = root.createElement("li");
+        item.className = "tagebuch-entry-item";
+        item.classList.toggle("active", isSelected);
+
+        const button = root.createElement("button");
+        button.type = "button";
+        button.className = "tagebuch-entry-button";
+        button.dataset.tagebuchDate = entry.date;
+        button.setAttribute("aria-current", isSelected ? "true" : "false");
+        button.classList.toggle("active", isSelected);
+
+        const top = root.createElement("span");
+        top.className = "tagebuch-entry-top";
+        const dateNode = root.createElement("span");
+        dateNode.className = "tagebuch-entry-date";
+        dateNode.textContent = formatTagebuchShortDateLabel(entry.date);
+        top.append(dateNode);
+        button.append(top);
+
+        // The flag rides with the count, so the date line always fits beside
+        // the selected card's buttons and every card stays two lines tall.
+        const meta = root.createElement("span");
+        meta.className = "tagebuch-entry-meta";
+        const wordCount = root.createElement("span");
+        wordCount.className = "tagebuch-entry-word-count";
+        wordCount.textContent = formatWordCount(Math.max(0, Number(entry.word_count) || 0));
+        meta.append(wordCount);
+        if (entry.has_correction) {
+          const flag = root.createElement("span");
+          flag.className = "tagebuch-entry-flag";
+          flag.textContent = "corrected";
+          meta.append(flag);
+        }
+        button.append(meta);
+
+        item.append(button);
+        if (isSelected) {
+          selectedWordCountNode = wordCount;
+          selectedActions = root.createElement("span");
+          selectedActions.className = "tagebuch-entry-actions";
+          item.append(selectedActions);
+        }
+        tagebuchEntryList.append(item);
+      }
+    }
+
+    renderSelectedWordCount();
+    placeEntryActions(selectedActions);
+  }
+
+  // The face that is turned away stays in the DOM so its draft survives,
+  // and is made inert so it cannot be tabbed or clicked into.
+  function renderFace({ focus = false } = {}) {
+    const journal = journalState();
+    const showingResponse = journal.face === "response";
+
+    if (tagebuchFlip instanceof HTMLElement) {
+      tagebuchFlip.classList.toggle("flipped", showingResponse);
+    }
+    if (tagebuchWriteFace instanceof HTMLElement) {
+      tagebuchWriteFace.inert = showingResponse;
+    }
+    if (tagebuchResponseFace instanceof HTMLElement) {
+      tagebuchResponseFace.inert = !showingResponse;
+    }
+    if (!focus) {
+      return;
+    }
+
+    const target = showingResponse ? tagebuchResponseInput : tagebuchEntryInput;
+    if (target instanceof HTMLElement) {
+      target.focus();
+    }
+  }
+
+  function showFace(name, { focus = true } = {}) {
+    const journal = journalState();
+    journal.face = name === "response" ? "response" : "write";
+    renderFace({ focus });
+  }
+
+  // The correction is there once the reply has been split out, which only
+  // happens when asked for. A pasted reply on its own shows nothing.
+  function hasCorrection() {
+    const { draft } = journalState();
+    return Boolean(draft.correctedText.trim() || draft.notesMarkdown.trim());
+  }
+
+  function renderDraft() {
+    const journal = journalState();
+    const { draft } = journal;
+
+    if (tagebuchEntryInput instanceof HTMLTextAreaElement && tagebuchEntryInput.value !== draft.entryText) {
+      tagebuchEntryInput.value = draft.entryText;
+    }
+    if (tagebuchResponseInput instanceof HTMLTextAreaElement && tagebuchResponseInput.value !== draft.rawResponse) {
+      tagebuchResponseInput.value = draft.rawResponse;
+    }
+
+    const showReview = hasCorrection();
+    if (tagebuchReview instanceof HTMLElement) {
+      tagebuchReview.hidden = !showReview;
+    }
+    if (tagebuchShowResponseButton instanceof HTMLButtonElement) {
+      tagebuchShowResponseButton.hidden = !draft.rawResponse.trim();
+    }
+    // Once corrected, your text is held still to be read against the
+    // correction, and is only changed on purpose.
+    // Nothing is typed while a day loads, or when no day could be opened.
+    const textLocked = journal.pending
+      || !journal.selectedDate
+      || (showReview && !journal.editingText);
+    if (tagebuchEntryInput instanceof HTMLTextAreaElement) {
+      tagebuchEntryInput.readOnly = textLocked;
+    }
+    if (tagebuchResponseInput instanceof HTMLTextAreaElement) {
+      tagebuchResponseInput.readOnly = journal.pending;
+    }
+    if (tagebuchEditTextButton instanceof HTMLButtonElement) {
+      tagebuchEditTextButton.hidden = !showReview;
+      tagebuchEditTextButton.setAttribute("aria-pressed", journal.editingText ? "true" : "false");
+      const label = tagebuchEditTextButton.querySelector?.(".tagebuch-edit-text-label");
+      if (label) {
+        label.textContent = journal.editingText ? "Done" : "Edit text";
+      }
+    }
+    if (tagebuchApplyResponseButton instanceof HTMLButtonElement) {
+      tagebuchApplyResponseButton.disabled = journal.pending || !draft.rawResponse.trim();
+      // The first reply adds feedback; later ones update it.
+      tagebuchApplyResponseButton.textContent = showReview ? "Update feedback" : "Add feedback";
+    }
+    // With a reply in the box, Update feedback is the way back. Without one
+    // it cannot be pressed, so this stays as the way out.
+    if (tagebuchBackToWritingButton instanceof HTMLButtonElement) {
+      tagebuchBackToWritingButton.hidden = Boolean(draft.rawResponse.trim());
+    }
+    if (showReview && typeof renderMarkdownPreview === "function") {
+      renderMarkdownPreview(tagebuchCorrectedPreview, draft.correctedText, {
+        emptyMessage: "The tutor's reply had no corrected text in it.",
+      });
+      renderMarkdownPreview(tagebuchNotesPreview, draft.notesMarkdown, {
+        emptyMessage: "The tutor's reply had no notes in it.",
+      });
+    }
+
+    const hasEntry = Boolean(draft.entryText.trim());
+    if (tagebuchCopyPromptButton instanceof HTMLButtonElement) {
+      tagebuchCopyPromptButton.disabled = journal.pending || !hasEntry;
+    }
+    if (tagebuchDeleteButton instanceof HTMLButtonElement) {
+      const isSaved = isSelectedEntrySaved();
+      tagebuchDeleteButton.disabled = journal.pending || !isSaved;
+      tagebuchDeleteButton.hidden = !isSaved;
+    }
+    renderSelectedWordCount();
+  }
+
+  function renderPanel() {
+    renderEntriesCollapsed();
+    renderEntryList();
+    renderDraft();
+    renderFace();
+    renderStatus();
+  }
+
+  function applyEntry(entry, dateKey) {
+    const journal = journalState();
+    journal.selectedDate = entry?.date || dateKey;
+    journal.editingText = false;
+    journal.draft = {
+      entryText: entry?.entry_text || "",
+      rawResponse: entry?.raw_response || "",
+      correctedText: entry?.corrected_text || "",
+      notesMarkdown: entry?.notes_markdown || "",
+    };
+  }
+
+  async function loadEntryList() {
+    const journal = journalState();
+    try {
+      const payload = await api.listTagebuchEntries();
+      journal.entries = Array.isArray(payload?.entries) ? payload.entries : [];
+      journal.needsRefresh = false;
+      journal.error = "";
+      return true;
+    } catch (error) {
+      // The last list that loaded stays; emptying it would make saved days
+      // look unsaved, and clearing one would then skip its delete.
+      journal.needsRefresh = true;
+      journal.error = error?.message || "Could not load Tagebuch entries.";
+      return false;
+    }
+  }
+
+  async function refreshEntries({ silent = true } = {}) {
+    const journal = journalState();
+    // With no day open yet, today's page is about to be loaded into the box;
+    // hold the box still until then so nothing typed meanwhile is dropped.
+    const opensToday = !journal.selectedDate;
+    if (opensToday) {
+      journal.pending = true;
+      renderDraft();
+    }
+    const loaded = await loadEntryList();
+    if (opensToday) {
+      journal.pending = false;
+    }
+    if (loaded && opensToday) {
+      await openEntry(tagebuchDateKey(), { silent });
+      return;
+    }
+    renderPanel();
+  }
+
+  async function openEntry(dateKey, { silent = true } = {}) {
+    const journal = journalState();
+    const key = String(dateKey || "").trim() || tagebuchDateKey();
+    // Days can be clicked faster than they load. Only the last one asked
+    // for is shown; an earlier load that lands late is dropped.
+    const request = ++latestOpenRequest;
+    const isLatest = () => request === latestOpenRequest;
+    openingDate = key;
+
+    // The box is held still from here until the new day is in, so nothing
+    // is typed into a page that is about to be replaced.
+    journal.pending = true;
+    renderDraft();
+
+    // The day being left is written first. If that fails, stay on it so
+    // nothing is lost; the error says why.
+    await flushAutosave();
+    if (!isLatest()) {
+      return;
+    }
+    if (unsavedChanges) {
+      openingDate = null;
+      journal.pending = false;
+      renderPanel();
+      return;
+    }
+
+    if (!silent) {
+      journal.status = "";
+    }
+    renderPanel();
+
+    let entry = null;
+    let loadError = null;
+    try {
+      const payload = await api.getTagebuchEntry(key);
+      entry = payload?.entry;
+    } catch (error) {
+      loadError = error;
+    }
+    if (!isLatest()) {
+      return;
+    }
+
+    if (loadError) {
+      journal.error = loadError?.message || "Could not load that entry.";
+    } else {
+      applyEntry(entry, key);
+      journal.face = "write";
+      journal.error = "";
+      journal.status = "";
+    }
+    openingDate = null;
+    journal.pending = false;
+    renderPanel();
+  }
+
+  // Asking again for the day already showing, while another is loading,
+  // means staying here: the other load is dropped when it lands.
+  function cancelOpening() {
+    if (openingDate === null) {
+      return;
+    }
+    latestOpenRequest += 1;
+    openingDate = null;
+    journalState().pending = false;
+    renderPanel();
+  }
+
+  function startNewEntry() {
+    const journal = journalState();
+    const todayKey = tagebuchDateKey();
+    if (journal.selectedDate === todayKey) {
+      cancelOpening();
+      focusEntryInput();
+      return;
+    }
+    void openEntry(todayKey, { silent: false }).then(focusEntryInput);
+  }
+
+  // Anything that sends you back to your own words turns the page over
+  // first: the away face is inert, so it cannot take focus.
+  function focusEntryInput() {
+    showFace("write", { focus: false });
+    if (tagebuchEntryInput instanceof HTMLElement) {
+      tagebuchEntryInput.focus();
+    }
+  }
+
+  function toggleEditingText() {
+    const journal = journalState();
+    journal.editingText = !journal.editingText;
+    renderDraft();
+    if (journal.editingText) {
+      focusEntryInput();
+    }
+  }
+
+  function holdPastedResponse(rawResponse) {
+    const journal = journalState();
+    journal.draft.rawResponse = String(rawResponse || "");
+    journal.status = "";
+  }
+
+  // Splitting the reply is the moment the correction appears, and the reply
+  // itself has done its job: the page turns back to your own words.
+  function applyPastedResponse() {
+    const journal = journalState();
+    const raw = journal.draft.rawResponse.trim();
+    if (journal.pending || !raw) {
+      return;
+    }
+
+    const { correctedText, notesMarkdown, matchedHeadings } = tagebuchCorrectionFromMarkdown(raw);
+    journal.draft.correctedText = correctedText;
+    journal.draft.notesMarkdown = notesMarkdown;
+    journal.status = matchedHeadings
+      ? ""
+      : "Could not find both headings - kept the whole reply as notes.";
+    journal.face = "write";
+    journal.editingText = false;
+    renderPanel();
+    renderFace({ focus: true });
+    scheduleAutosave();
+    // Your text and the corrected text are read against each other from
+    // the top.
+    if (tagebuchEntryInput instanceof HTMLElement) {
+      tagebuchEntryInput.scrollTop = 0;
+    }
+  }
+
+  // The button itself says the prompt was copied, then goes back.
+  function flashCopied() {
+    if (!(tagebuchCopyPromptButton instanceof HTMLButtonElement)) {
+      return;
+    }
+    const label = tagebuchCopyPromptButton.querySelector?.(".tagebuch-copy-prompt-label");
+    const show = (copied) => {
+      tagebuchCopyPromptButton.classList?.toggle("copied", copied);
+      if (label) {
+        label.textContent = copied ? "Prompt copied" : "Copy prompt";
+      }
+    };
+    show(true);
+    if (copiedFlashTimer !== null) {
+      clearTimeout(copiedFlashTimer);
+    }
+    copiedFlashTimer = setTimeout(() => {
+      copiedFlashTimer = null;
+      show(false);
+    }, COPIED_FLASH_MS);
+  }
+
+  async function copyPrompt() {
+    const journal = journalState();
+    if (journal.pending) {
+      return;
+    }
+
+    const prompt = buildTagebuchPrompt(journal.draft.entryText);
+    if (!prompt) {
+      setStatus("Write something before copying the prompt.");
+      focusEntryInput();
+      return;
+    }
+
+    // The first time round, the reply is the next thing to paste, so the
+    // page turns to take it. With a correction already here, copying only
+    // copies; Edit feedback is the way to the reply.
+    const turnToReply = !hasCorrection();
+    try {
+      await writeClipboardText(prompt);
+      journal.status = "";
+      journal.error = "";
+      if (turnToReply) {
+        journal.face = "response";
+      }
+      flashCopied();
+    } catch {
+      // The shared clipboard helper speaks of sentences; this is a prompt.
+      journal.error = "Could not copy the prompt.";
+    }
+    renderPanel();
+    renderFace({ focus: turnToReply });
+  }
+
+  function clearAutosaveTimer() {
+    if (autosaveTimer !== null) {
+      clearTimeout(autosaveTimer);
+      autosaveTimer = null;
+    }
+  }
+
+  // Every change is written a moment after the typing pauses.
+  function scheduleAutosave() {
+    unsavedChanges = true;
+    clearAutosaveTimer();
+    autosaveTimer = setTimeout(() => {
+      autosaveTimer = null;
+      void saveEntry();
+    }, AUTOSAVE_DELAY_MS);
+  }
+
+  async function waitForSaveInFlight() {
+    while (saveInFlight) {
+      await saveInFlight;
+    }
+  }
+
+  // Writes the draft as it stands. Saves run one at a time, and the draft is
+  // never replaced by the server's copy, so typing during a save is kept and
+  // goes out with the next one.
+  async function saveEntry({ keepalive = false } = {}) {
+    clearAutosaveTimer();
+    await waitForSaveInFlight();
+
+    const journal = journalState();
+    const { draft } = journal;
+    // A draft belongs to the day it was opened for. With no day open there
+    // is nowhere to write it, and guessing today could overwrite that page.
+    const date = journal.selectedDate;
+    if (!date) {
+      unsavedChanges = false;
+      return;
+    }
+    // Clearing the page removes the day. The draft is left as it is, so an
+    // undo brings the text back and the next save restores the entry.
+    const cleared = !draft.entryText.trim();
+    if (cleared && !isSelectedEntrySaved()) {
+      unsavedChanges = false;
+      return;
+    }
+
+    unsavedChanges = false;
+    const payload = {
+      date,
+      entry_text: draft.entryText,
+      corrected_text: draft.correctedText,
+      notes_markdown: draft.notesMarkdown,
+      raw_response: draft.rawResponse,
+    };
+
+    saveInFlight = (async () => {
+      try {
+        if (cleared) {
+          await api.deleteTagebuchEntry(date, { keepalive });
+        } else {
+          await api.saveTagebuchEntry(payload, { keepalive });
+        }
+        journal.error = "";
+      } catch (error) {
+        unsavedChanges = true;
+        journal.error = error?.message || "Could not save the entry.";
+        renderStatus();
+        return;
+      }
+      // The list carries each day's count and correction flag. Only the list:
+      // opening a day waits for this save, so it must not be started here.
+      await loadEntryList();
+      renderPanel();
+    })().finally(() => {
+      saveInFlight = null;
+    });
+    await saveInFlight;
+  }
+
+  async function flushAutosave({ keepalive = false } = {}) {
+    clearAutosaveTimer();
+    await waitForSaveInFlight();
+    if (unsavedChanges) {
+      await saveEntry({ keepalive });
+    }
+  }
+
+  function supportsDeleteDialogElement() {
+    return typeof HTMLDialogElement !== "undefined" && deleteTagebuchDialog instanceof HTMLDialogElement;
+  }
+
+  function openDeleteDialog() {
+    const journal = journalState();
+    if (journal.pending || !journal.selectedDate) {
+      return;
+    }
+    if (deleteTagebuchDialogText instanceof HTMLElement) {
+      deleteTagebuchDialogText.textContent = (
+        `${formatTagebuchDateLabel(journal.selectedDate)} will be removed permanently.`
+      );
+    }
+    if (supportsDeleteDialogElement() && !deleteTagebuchDialog.open) {
+      deleteTagebuchDialog.showModal();
+    }
+  }
+
+  function closeDeleteDialog() {
+    if (supportsDeleteDialogElement() && deleteTagebuchDialog.open) {
+      deleteTagebuchDialog.close();
+    }
+  }
+
+  async function confirmDelete() {
+    const journal = journalState();
+    if (journal.pending || !journal.selectedDate) {
+      return;
+    }
+
+    // A save still on its way would bring the entry straight back.
+    clearAutosaveTimer();
+    unsavedChanges = false;
+    journal.pending = true;
+    renderPanel();
+    await waitForSaveInFlight();
+
+    try {
+      await api.deleteTagebuchEntry(journal.selectedDate);
+      journal.status = "Entry deleted";
+      journal.error = "";
+    } catch (error) {
+      journal.error = error?.message || "Could not delete the entry.";
+    } finally {
+      journal.pending = false;
+      closeDeleteDialog();
+    }
+
+    if (!journal.error) {
+      // The removed page leaves the box with it, so its text cannot be
+      // saved again under another day.
+      applyEntry(null, "");
+      await refreshEntries();
+    }
+    renderPanel();
+  }
+
+  function bindEvents() {
+    if (eventsBound) {
+      return;
+    }
+    eventsBound = true;
+
+    setEntriesCollapsed(
+      storedBooleanPreference(TAGEBUCH_ENTRIES_COLLAPSED_STORAGE_KEY, false),
+      { persist: false },
+    );
+
+    // Leaving the page (another app, closing the tab) writes what is waiting.
+    if (typeof root.addEventListener === "function") {
+      root.addEventListener("visibilitychange", () => {
+        if (root.visibilityState === "hidden") {
+          // keepalive lets the save finish even if the tab is closing.
+          void flushAutosave({ keepalive: true });
+        }
+      });
+    }
+
+    // The remarks stay folded or open the way they were last left.
+    if (tagebuchNotesPane instanceof HTMLElement) {
+      tagebuchNotesPane.open = storedBooleanPreference(TAGEBUCH_NOTES_OPEN_STORAGE_KEY, false);
+      tagebuchNotesPane.addEventListener("toggle", () => {
+        persistBooleanPreference(TAGEBUCH_NOTES_OPEN_STORAGE_KEY, tagebuchNotesPane.open);
+      });
+    }
+
+    if (tagebuchToggleEntriesButton instanceof HTMLButtonElement) {
+      tagebuchToggleEntriesButton.addEventListener("click", () => {
+        toggleEntriesCollapsed();
+      });
+    }
+
+    if (tagebuchEntryInput instanceof HTMLTextAreaElement) {
+      tagebuchEntryInput.addEventListener("input", () => {
+        const journal = journalState();
+        journal.draft.entryText = tagebuchEntryInput.value;
+        journal.status = "";
+        renderDraft();
+        renderStatus();
+        scheduleAutosave();
+      });
+    }
+
+    if (tagebuchResponseInput instanceof HTMLTextAreaElement) {
+      tagebuchResponseInput.addEventListener("input", () => {
+        holdPastedResponse(tagebuchResponseInput.value);
+        renderDraft();
+        renderStatus();
+        scheduleAutosave();
+      });
+    }
+
+    if (tagebuchCopyPromptButton instanceof HTMLButtonElement) {
+      tagebuchCopyPromptButton.addEventListener("click", () => {
+        void copyPrompt();
+      });
+    }
+
+    if (tagebuchEditTextButton instanceof HTMLButtonElement) {
+      tagebuchEditTextButton.addEventListener("click", () => {
+        toggleEditingText();
+      });
+    }
+
+    if (tagebuchShowResponseButton instanceof HTMLButtonElement) {
+      tagebuchShowResponseButton.addEventListener("click", () => {
+        showFace("response");
+      });
+    }
+
+    if (tagebuchBackToWritingButton instanceof HTMLButtonElement) {
+      tagebuchBackToWritingButton.addEventListener("click", () => {
+        showFace("write");
+      });
+    }
+
+    if (tagebuchApplyResponseButton instanceof HTMLButtonElement) {
+      tagebuchApplyResponseButton.addEventListener("click", () => {
+        applyPastedResponse();
+      });
+    }
+
+    if (tagebuchNewEntryButton instanceof HTMLButtonElement) {
+      tagebuchNewEntryButton.addEventListener("click", () => {
+        startNewEntry();
+      });
+    }
+
+    if (tagebuchDeleteButton instanceof HTMLButtonElement) {
+      tagebuchDeleteButton.addEventListener("click", () => {
+        openDeleteDialog();
+      });
+    }
+
+    if (cancelDeleteTagebuchButton instanceof HTMLButtonElement) {
+      cancelDeleteTagebuchButton.addEventListener("click", () => {
+        closeDeleteDialog();
+      });
+    }
+
+    if (confirmDeleteTagebuchButton instanceof HTMLButtonElement) {
+      confirmDeleteTagebuchButton.addEventListener("click", () => {
+        void confirmDelete();
+      });
+    }
+
+    if (supportsDeleteDialogElement()) {
+      deleteTagebuchDialog.addEventListener("cancel", (event) => {
+        if (journalState().pending) {
+          event.preventDefault();
+        }
+      });
+    }
+
+    if (tagebuchEntryList instanceof HTMLElement) {
+      tagebuchEntryList.addEventListener("click", (event) => {
+        const target = event.target instanceof HTMLElement
+          ? event.target.closest("[data-tagebuch-date]")
+          : null;
+        if (!(target instanceof HTMLElement)) {
+          return;
+        }
+        const dateKey = target.dataset.tagebuchDate || "";
+        if (!dateKey) {
+          return;
+        }
+        if (dateKey === journalState().selectedDate) {
+          cancelOpening();
+          return;
+        }
+        void openEntry(dateKey, { silent: false }).then(() => {
+          if (windowRef?.requestAnimationFrame) {
+            windowRef.requestAnimationFrame(focusEntryInput);
+          }
+        });
+      });
+    }
+  }
+
+  return {
+    bindEvents,
+    copyPrompt,
+    openEntry,
+    refreshEntries,
+    renderPanel,
+    applyPastedResponse,
+    saveEntry,
+    flushAutosave,
+    setEntriesCollapsed,
+    setError,
+    setStatus,
+    showFace,
+    toggleEditingText,
+    toggleEntriesCollapsed,
+  };
+}

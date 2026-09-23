@@ -1,4 +1,4 @@
-const TAB_NAMES = ["setup", "practice", "vocab", "stats"];
+const TAB_NAMES = ["setup", "practice", "vocab", "stats", "tagebuch"];
 
 function normalizeTabName(name) {
   return TAB_NAMES.includes(name) ? name : "setup";
@@ -15,10 +15,12 @@ export function createNavigationController({
     practiceTabButton,
     vocabTabButton,
     statsTabButton,
+    tagebuchTabButton,
     setupTabPanel,
     practiceTabPanel,
     vocabTabPanel,
     statsTabPanel,
+    tagebuchTabPanel,
     practiceLayout,
     practicePanel,
   } = refs || {};
@@ -32,10 +34,12 @@ export function createNavigationController({
     pauseSessionRecordingPlayback,
     pauseSpeechWordPlayback,
     refreshStatsSummary,
+    refreshTagebuchEntries,
     refreshVocabDeckData,
     schedulePracticeLayoutUpdate,
     scheduleSavedLibraryLayoutUpdate,
     scheduleStatsPanelLayoutUpdate,
+    scheduleTagebuchPanelLayoutUpdate,
     scheduleVocabDeckLayoutUpdate,
     setPhase,
     setSessionStatus,
@@ -65,6 +69,10 @@ export function createNavigationController({
     return state.activeTab === "stats" && !statsTabPanel.hidden;
   }
 
+  function tagebuchTabIsVisible() {
+    return state.activeTab === "tagebuch" && !tagebuchTabPanel.hidden;
+  }
+
   function activeTabButton() {
     if (state.activeTab === "practice") {
       return practiceTabButton;
@@ -74,6 +82,9 @@ export function createNavigationController({
     }
     if (state.activeTab === "stats") {
       return statsTabButton;
+    }
+    if (state.activeTab === "tagebuch") {
+      return tagebuchTabButton;
     }
     return setupTabButton;
   }
@@ -88,6 +99,7 @@ export function createNavigationController({
       { name: "practice", button: practiceTabButton, panel: practiceTabPanel },
       { name: "vocab", button: vocabTabButton, panel: vocabTabPanel },
       { name: "stats", button: statsTabButton, panel: statsTabPanel },
+      { name: "tagebuch", button: tagebuchTabButton, panel: tagebuchTabPanel },
     ];
 
     practiceTabButton.disabled = !practiceTabIsEnabled();
@@ -140,6 +152,9 @@ export function createNavigationController({
     if (state.activeTab === "stats") {
       scheduleStatsPanelLayoutUpdate();
     }
+    if (state.activeTab === "tagebuch") {
+      scheduleTagebuchPanelLayoutUpdate();
+    }
   }
 
   function tabNameForButton(button) {
@@ -152,6 +167,9 @@ export function createNavigationController({
     if (button === statsTabButton) {
       return "stats";
     }
+    if (button === tagebuchTabButton) {
+      return "tagebuch";
+    }
     return "setup";
   }
 
@@ -162,7 +180,7 @@ export function createNavigationController({
     }
 
     event.preventDefault();
-    const buttons = [setupTabButton, practiceTabButton, vocabTabButton, statsTabButton]
+    const buttons = [setupTabButton, practiceTabButton, vocabTabButton, statsTabButton, tagebuchTabButton]
       .filter((button) => !button.disabled);
     const currentIndex = buttons.indexOf(event.currentTarget);
     if (currentIndex === -1) {
@@ -249,6 +267,9 @@ export function createNavigationController({
       if (normalizedTab === "vocab" && state.vocabDeck.needsRefresh) {
         await refreshVocabDeckData({ silent: false });
       }
+      if (normalizedTab === "tagebuch" && state.tagebuch.needsRefresh) {
+        await refreshTagebuchEntries({ silent: false });
+      }
       return;
     }
 
@@ -270,6 +291,9 @@ export function createNavigationController({
     if (state.activeTab === "vocab" && state.vocabDeck.needsRefresh) {
       await refreshVocabDeckData({ silent: false });
     }
+    if (state.activeTab === "tagebuch" && state.tagebuch.needsRefresh) {
+      await refreshTagebuchEntries({ silent: false });
+    }
   }
 
   return {
@@ -285,6 +309,7 @@ export function createNavigationController({
     setupTabIsVisible,
     statsTabIsVisible,
     syncTabUi,
+    tagebuchTabIsVisible,
     terminateActivePracticeSession,
     vocabTabIsVisible,
   };

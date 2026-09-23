@@ -1,0 +1,713 @@
+.tagebuch-tab-panel {
+  min-height: 0;
+}
+
+/* The panel is given an exact height in app.js, the same way the stats and
+   vocab panels are, so the tab scrolls inside itself instead of growing
+   the page. */
+.tagebuch-panel {
+  display: grid;
+  grid-template-columns: minmax(210px, 280px) minmax(0, 1fr);
+  gap: 28px;
+  align-items: stretch;
+  min-height: 0;
+  margin-bottom: 0;
+  overflow: hidden;
+}
+
+/* Sidebar ------------------------------------------------------------- */
+
+.tagebuch-entry-list-column {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+  padding-right: 26px;
+  border-right: 1px solid var(--card-border);
+  overflow: hidden;
+}
+
+.tagebuch-entry-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tagebuch-entry-list-header .field-label {
+  margin: 0;
+}
+
+/* Open, the header is a strip the same height as the boxes' strips beside
+   it (their 1px frame plus 32px), so the dividers run as one line. */
+.tagebuch-panel:not(.entries-collapsed) .tagebuch-entry-list-header {
+  box-sizing: border-box;
+  height: 33px;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.tagebuch-panel:not(.entries-collapsed) .tagebuch-entry-list-buttons .tagebuch-icon-button {
+  width: 28px;
+  height: 28px;
+}
+
+.tagebuch-panel:not(.entries-collapsed) .tagebuch-entry-list-buttons .tagebuch-icon-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.tagebuch-entry-list-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tagebuch-toggle-icon {
+  transition: transform 220ms ease;
+}
+
+/* Folded, the column is a rail just wide enough for its two buttons, and
+   the chevron points the way back. */
+.tagebuch-panel.entries-collapsed {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 22px;
+}
+
+.tagebuch-panel.entries-collapsed .tagebuch-entry-list-column {
+  padding-right: 20px;
+}
+
+.tagebuch-panel.entries-collapsed .tagebuch-entry-list-header {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.tagebuch-panel.entries-collapsed .tagebuch-entry-list-buttons {
+  flex-direction: column-reverse;
+}
+
+.tagebuch-panel.entries-collapsed .tagebuch-entry-list-title,
+.tagebuch-panel.entries-collapsed .tagebuch-entry-list-empty,
+.tagebuch-panel.entries-collapsed .tagebuch-entry-list {
+  display: none;
+}
+
+.tagebuch-panel.entries-collapsed .tagebuch-toggle-icon {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tagebuch-toggle-icon {
+    transition: none;
+  }
+}
+
+.tagebuch-entry-list-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.tagebuch-entry-list-empty[hidden] {
+  display: none;
+}
+
+.tagebuch-entry-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  list-style: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+/* A dated page: when it was written, and how long it is. The selected row
+   is tinted rather than filled, so its own text stays the readable thing,
+   and carries the save and delete buttons beside it. */
+.tagebuch-entry-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+}
+
+.tagebuch-entry-item:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.tagebuch-entry-item.active {
+  padding-right: 8px;
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.tagebuch-entry-button {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tagebuch-entry-button:hover:not(:disabled) {
+  transform: none;
+  background: transparent;
+}
+
+.tagebuch-entry-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.tagebuch-entry-actions .tagebuch-icon-button {
+  width: 32px;
+  height: 32px;
+}
+
+.tagebuch-entry-actions .tagebuch-icon-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.tagebuch-entry-top,
+.tagebuch-entry-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tagebuch-entry-meta {
+  gap: 12px;
+}
+
+.tagebuch-entry-date {
+  font-size: 0.88rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tagebuch-entry-button.active .tagebuch-entry-date {
+  color: var(--accent);
+}
+
+.tagebuch-entry-flag {
+  flex: 0 0 auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.tagebuch-entry-word-count {
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Detail -------------------------------------------------------------- */
+
+.tagebuch-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.tagebuch-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--button-border);
+  border-radius: 999px;
+  background: var(--button-bg);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.tagebuch-icon-button:hover:not(:disabled) {
+  background: var(--button-hover-bg);
+}
+
+.tagebuch-icon-button[hidden] {
+  display: none;
+}
+
+.tagebuch-icon-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.tagebuch-icon-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.tagebuch-error,
+.tagebuch-status {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.tagebuch-status {
+  color: var(--muted);
+}
+
+.tagebuch-error {
+  padding: 11px 15px;
+  border: 1px solid var(--stats-border);
+  border-radius: 14px;
+  background: var(--stats-error-bg);
+  color: var(--error);
+}
+
+.tagebuch-error[hidden],
+.tagebuch-status[hidden] {
+  display: none;
+}
+
+/* Workspace ----------------------------------------------------------- */
+
+/* Alone, the page has the whole width. With a correction, your text and
+   the corrected text sit side by side to be read against each other, and
+   the notes run underneath both. */
+.tagebuch-workspace {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 18px;
+  min-height: 0;
+}
+
+.tagebuch-workspace:has(.tagebuch-review:not([hidden])) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto auto;
+  gap: 18px;
+  align-content: start;
+  align-items: stretch;
+}
+
+/* The corrected text leads on the left; your own page sits beside it. */
+.tagebuch-workspace:has(.tagebuch-review:not([hidden])) .tagebuch-corrected-pane {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.tagebuch-workspace:has(.tagebuch-review:not([hidden])) .tagebuch-flip {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.tagebuch-workspace:has(.tagebuch-review:not([hidden])) .tagebuch-notes-pane {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+/* Each box names itself in a small strip along its top edge. */
+.tagebuch-pane-label {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 22px;
+  border-bottom: 1px solid var(--card-border);
+  font-size: 0.68rem;
+}
+
+/* Your page's strip also carries its actions, so it is the same height as
+   the corrected text's strip beside it. */
+.tagebuch-face-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  min-height: 32px;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.tagebuch-face-header .tagebuch-pane-label {
+  min-height: 0;
+  border-bottom: 0;
+}
+
+.tagebuch-face-actions.tagebuch-face-header-actions {
+  gap: 2px;
+  margin-left: auto;
+  padding: 0 8px;
+  border-top: 0;
+}
+
+.tagebuch-face-header-actions .tagebuch-face-action {
+  gap: 6px;
+  padding: 3px 10px;
+  font-size: 0.8rem;
+}
+
+.tagebuch-face-header-actions .tagebuch-face-action svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* One page, two sides ------------------------------------------------- */
+
+.tagebuch-flip {
+  min-height: clamp(230px, 34vh, 400px);
+  perspective: 2000px;
+}
+
+/* Beside the corrected text the page only needs to match it, not fill the
+   tab. */
+.tagebuch-workspace:has(.tagebuch-review:not([hidden])) .tagebuch-flip {
+  min-height: clamp(200px, 26vh, 320px);
+}
+
+.tagebuch-flip-faces {
+  position: relative;
+  height: 100%;
+  transition: transform 460ms cubic-bezier(0.4, 0.1, 0.2, 1);
+  transform-style: preserve-3d;
+}
+
+.tagebuch-flip.flipped .tagebuch-flip-faces {
+  transform: rotateY(180deg);
+}
+
+.tagebuch-flip-face {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  flex-direction: column;
+  gap: 0;
+  border: 1px solid var(--card-border);
+  border-radius: 20px;
+  background: var(--surface-strong);
+  overflow: hidden;
+  backface-visibility: hidden;
+}
+
+.tagebuch-flip-back {
+  transform: rotateY(180deg);
+}
+
+.tagebuch-flip-face:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--card-border));
+}
+
+.tagebuch-textarea {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 20px 22px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.75;
+  resize: none;
+}
+
+.tagebuch-textarea:focus {
+  outline: none;
+}
+
+/* Locked beside a correction: no caret and no editing highlight, though
+   the text can still be selected and copied. */
+.tagebuch-textarea[readonly] {
+  cursor: default;
+  caret-color: transparent;
+}
+
+.tagebuch-flip-face:focus-within:has(.tagebuch-textarea[readonly]) {
+  border-color: var(--card-border);
+}
+
+.tagebuch-face-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--card-border);
+}
+
+.tagebuch-face-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.tagebuch-face-action:hover:not(:disabled) {
+  background: var(--button-bg);
+  color: var(--text);
+}
+
+.tagebuch-face-action[hidden] {
+  display: none;
+}
+
+.tagebuch-face-action svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Copy shows a check for a moment once the prompt is on the clipboard. */
+#tagebuchCopyPromptButton.copied .tagebuch-copy-icon,
+#tagebuchCopyPromptButton:not(.copied) .tagebuch-copied-icon {
+  display: none;
+}
+
+#tagebuchCopyPromptButton.copied {
+  color: var(--accent);
+}
+
+/* Pencil to start editing your text, check to finish. */
+#tagebuchEditTextButton[aria-pressed="true"] .tagebuch-edit-text-icon,
+#tagebuchEditTextButton:not([aria-pressed="true"]) .tagebuch-done-text-icon {
+  display: none;
+}
+
+.tagebuch-face-action-quiet {
+  margin-left: auto;
+}
+
+
+/* The one thing to do once the reply is in. */
+.tagebuch-face-action-primary {
+  margin-left: auto;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.tagebuch-face-action-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  color: var(--accent);
+}
+
+/* Correction ---------------------------------------------------------- */
+
+/* The wrapper only exists to be hidden as one; its two panes lay out as
+   direct cells of the workspace. */
+.tagebuch-review {
+  display: contents;
+}
+
+.tagebuch-review[hidden] {
+  display: none;
+}
+
+/* The box is the pane; the preview inside it gives up its own frame. */
+.tagebuch-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--card-border);
+  border-radius: 20px;
+  background: var(--surface-strong);
+  overflow: hidden;
+}
+
+.tagebuch-preview {
+  min-height: 110px;
+  padding: 20px 22px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* Same line height as your page, so the two read across line for line. */
+.tagebuch-corrected-preview {
+  max-height: 480px;
+  line-height: 1.75;
+}
+
+.tagebuch-notes-pane .tagebuch-preview {
+  max-height: 360px;
+}
+
+/* The remarks start folded to their strip; the strip opens them. */
+.tagebuch-notes-pane {
+  display: block;
+}
+
+.tagebuch-notes-summary {
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.tagebuch-notes-summary::-webkit-details-marker {
+  display: none;
+}
+
+.tagebuch-notes-summary:hover {
+  color: var(--accent);
+}
+
+.tagebuch-notes-summary:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: -2px;
+}
+
+.tagebuch-notes-pane:not([open]) .tagebuch-notes-summary {
+  border-bottom: 0;
+}
+
+.tagebuch-notes-chevron {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  transition: transform 180ms ease;
+}
+
+/* Folded on the bottom edge the remarks open upward, so the chevron points
+   up; open, it points down to fold them away. */
+.tagebuch-notes-pane:not([open]) .tagebuch-notes-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tagebuch-notes-chevron {
+    transition: none;
+  }
+}
+
+/* Folded, the remarks sit on the bottom edge and the two columns take all
+   the height above them. Stacked on a narrow screen the page scrolls
+   instead, so this only applies side by side. */
+@media (min-width: 981px) {
+  .tagebuch-workspace:has(.tagebuch-review:not([hidden])):has(.tagebuch-notes-pane:not([open])) {
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-content: stretch;
+  }
+
+  .tagebuch-workspace:has(.tagebuch-review:not([hidden])):has(.tagebuch-notes-pane:not([open])) .tagebuch-corrected-preview {
+    max-height: none;
+  }
+
+  /* Open, the remarks take the lower half and the columns the upper. */
+  .tagebuch-workspace:has(.tagebuch-review:not([hidden])):has(.tagebuch-notes-pane[open]) {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    align-content: stretch;
+  }
+
+  .tagebuch-workspace:has(.tagebuch-review:not([hidden])):has(.tagebuch-notes-pane[open]) .tagebuch-flip {
+    min-height: 0;
+  }
+
+  .tagebuch-workspace:has(.tagebuch-review:not([hidden])) .tagebuch-notes-pane[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* The details element wraps its content in a box of its own, which has
+     to fill the pane too for the remarks to scroll inside it. */
+  .tagebuch-workspace:has(.tagebuch-review:not([hidden])) .tagebuch-notes-pane[open]::details-content {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .tagebuch-workspace:has(.tagebuch-review:not([hidden])) .tagebuch-notes-pane[open] .tagebuch-preview,
+  .tagebuch-workspace:has(.tagebuch-review:not([hidden])):has(.tagebuch-notes-pane[open]) .tagebuch-corrected-preview {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tagebuch-flip-faces {
+    transition: none;
+  }
+}
+
+/* Stacked into one column there is no second axis to scroll along, so the
+   panel takes the scrolling back and the two sections size to content. */
+@media (max-width: 980px) {
+  .tagebuch-panel {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+
+  .tagebuch-entry-list-column {
+    max-height: 300px;
+    padding-right: 0;
+    padding-bottom: 20px;
+    border-right: 0;
+    border-bottom: 1px solid var(--card-border);
+  }
+
+  /* The panel scrolls here, so the column and its workspace size to what
+     is in them instead of being squeezed to fit. */
+  .tagebuch-detail {
+    min-height: auto;
+    overflow: visible;
+    scrollbar-gutter: auto;
+  }
+
+  .tagebuch-workspace {
+    flex: 0 0 auto;
+    min-height: auto;
+  }
+
+  .tagebuch-workspace:has(.tagebuch-review:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .tagebuch-workspace:has(.tagebuch-review:not([hidden])) .tagebuch-flip,
+  .tagebuch-workspace:has(.tagebuch-review:not([hidden])) .tagebuch-corrected-pane,
+  .tagebuch-workspace:has(.tagebuch-review:not([hidden])) .tagebuch-notes-pane {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}

@@ -1,9 +1,12 @@
+/* The row stays on one line at every desktop width. Entering fullscreen
+   reveals the header clock, which takes width away from this row, so a
+   wrapping list would drop its last tab onto a second line. */
 .tab-list {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   flex: 1 1 auto;
   min-width: 0;
-  gap: 12px;
+  gap: clamp(6px, 0.8vw, 12px);
   padding-left: 8px;
 }
 
@@ -13,14 +16,22 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  flex: 1 1 180px;
-  padding: 14px 18px;
+  /* Equal shares of whatever the row has, shrinking together rather than
+     wrapping. The default min-width keeps a tab from shrinking under its
+     own label. */
+  flex: 1 1 0;
+  min-width: 0;
+  /* Tabs share the row equally, so the longest label decides when text
+     starts getting trimmed. Spending less on padding and tracking as the
+     row narrows keeps every label whole for far longer. */
+  padding: 14px clamp(9px, 1.1vw, 18px);
+  white-space: nowrap;
   border-radius: 16px;
   border-color: transparent;
   background: transparent;
   color: var(--muted);
   font-size: 0.92rem;
-  letter-spacing: 0.08em;
+  letter-spacing: clamp(0.03em, 0.06vw, 0.08em);
   text-transform: uppercase;
   transition:
     background 140ms ease,
@@ -31,6 +42,14 @@
 
 .tab-button-label {
   min-width: 0;
+}
+
+/* Last resort when the row runs out of room: trim the label rather than
+   let it spill over the header actions. The vocab label is left alone
+   because its warning sign sits outside the label box. */
+.tab-button-label:not(.vocab-tab-label) {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tab-review-count {
@@ -187,6 +206,7 @@
 
 @media (max-width: 720px) {
   .tab-list {
+    flex-wrap: wrap;
     gap: 10px;
     padding: 6px;
     padding-left: 0;

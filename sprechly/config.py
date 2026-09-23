@@ -128,6 +128,8 @@ APP_DATA_DIR = _DATA_PATHS["app_data_dir"]
 STATS_PATH = APP_DATA_DIR / "stats.json"
 VOCAB_DECK_DIR = APP_DATA_DIR / "vocab_deck"
 VOCAB_DECK_CARDS_DIR = VOCAB_DECK_DIR / "cards"
+TAGEBUCH_DIR = APP_DATA_DIR / "tagebuch"
+TAGEBUCH_ENTRIES_DIR = TAGEBUCH_DIR / "entries"
 GERMAN_NOUNS_DIR = APP_DATA_DIR / "german-nouns"
 LOCAL_PROVIDERS_DIR = APP_DATA_DIR / "local-providers"
 THORSTEN_MODELS_DIR = LOCAL_PROVIDERS_DIR / "thorsten"
@@ -247,6 +249,7 @@ def ensure_data_directories():
     LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
     APP_DATA_DIR.mkdir(parents=True, exist_ok=True)
     VOCAB_DECK_CARDS_DIR.mkdir(parents=True, exist_ok=True)
+    TAGEBUCH_ENTRIES_DIR.mkdir(parents=True, exist_ok=True)
     GERMAN_NOUNS_DIR.mkdir(parents=True, exist_ok=True)
     LOCAL_PROVIDERS_DIR.mkdir(parents=True, exist_ok=True)
     THORSTEN_MODELS_DIR.mkdir(parents=True, exist_ok=True)

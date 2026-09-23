@@ -1,0 +1,139 @@
+import json
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from sprechly import tagebuch
+
+
+class TagebuchModuleTests(unittest.TestCase):
+    def setUp(self):
+        self._temp_dir = TemporaryDirectory()
+        self.addCleanup(self._temp_dir.cleanup)
+        self.entries_dir = Path(self._temp_dir.name) / "entries"
+
+    def save(self, payload, now_iso="2026-09-10T08:00:00+00:00"):
+        return tagebuch.save_tagebuch_entry(
+            payload,
+            entries_dir=self.entries_dir,
+            now_iso_fn=lambda: now_iso,
+        )
+
+    def test_normalize_tagebuch_date_rejects_bad_values(self):
+        self.assertEqual(tagebuch.normalize_tagebuch_date("2026-09-10"), "2026-09-10")
+        for value in ["", None, "10.09.2026", "2026-13-01", "2026-9-10"]:
+            with self.subTest(value=value):
+                with self.assertRaises(RuntimeError):
+                    tagebuch.normalize_tagebuch_date(value)
+
+    def test_save_and_load_round_trip_preserves_german_characters(self):
+        entry_text = "Heute war es draußen sehr schön und ich habe viel geübt."
+        saved = self.save(
+            {
+                "date": "2026-09-10",
+                "entry_text": entry_text,
+                "corrected_text": "Heute war es draußen sehr schön und ich habe viel geübt.",
+                "notes_markdown": "- Alles korrekt.",
+                "raw_response": "## Korrigierter Text\n...",
+            }
+        )
+
+        self.assertEqual(saved["entry_text"], entry_text)
+        path = tagebuch.tagebuch_entry_path("2026-09-10", entries_dir=self.entries_dir)
+        self.assertIn("draußen", path.read_text(encoding="utf-8"))
+
+        loaded = tagebuch.load_tagebuch_entry("2026-09-10", entries_dir=self.entries_dir)
+        self.assertEqual(loaded, saved)
+
+    def test_load_returns_none_for_missing_day(self):
+        self.assertIsNone(tagebuch.load_tagebuch_entry("2026-09-10", entries_dir=self.entries_dir))
+
+    def test_save_requires_entry_text(self):
+        with self.assertRaises(RuntimeError):
+            self.save({"date": "2026-09-10", "entry_text": "   "})
+
+    def test_overwrite_preserves_created_at_and_advances_updated_at(self):
+        first = self.save({"date": "2026-09-10", "entry_text": "Erster Versuch."})
+        second = self.save(
+            {"date": "2026-09-10", "entry_text": "Zweiter Versuch."},
+            now_iso="2026-09-10T20:30:00+00:00",
+        )
+
+        self.assertEqual(second["created_at"], first["created_at"])
+        self.assertEqual(second["updated_at"], "2026-09-10T20:30:00+00:00")
+        self.assertEqual(second["entry_text"], "Zweiter Versuch.")
+
+    def test_list_entries_is_newest_first_with_summaries(self):
+        self.save({"date": "2026-09-08", "entry_text": "Ein zwei drei"})
+        self.save(
+            {
+                "date": "2026-09-10",
+                "entry_text": "Vier fünf",
+                "notes_markdown": "- Kasus",
+            }
+        )
+
+        summaries = tagebuch.list_tagebuch_entries(entries_dir=self.entries_dir)
+
+        self.assertEqual([summary["date"] for summary in summaries], ["2026-09-10", "2026-09-08"])
+        self.assertTrue(summaries[0]["has_correction"])
+        self.assertFalse(summaries[1]["has_correction"])
+        self.assertEqual(summaries[0]["word_count"], 2)
+        self.assertEqual(summaries[1]["preview"], "Ein zwei drei")
+
+    def test_list_entries_skips_unreadable_files(self):
+        self.save({"date": "2026-09-10", "entry_text": "Gut."})
+        self.entries_dir.joinpath("2026-09-09.json").write_text("{ not json", encoding="utf-8")
+
+        summaries = tagebuch.list_tagebuch_entries(entries_dir=self.entries_dir)
+
+        self.assertEqual([summary["date"] for summary in summaries], ["2026-09-10"])
+
+    def test_list_entries_skips_files_that_are_not_utf8(self):
+        self.save({"date": "2026-09-10", "entry_text": "Gut."})
+        self.entries_dir.joinpath("2026-09-09.json").write_bytes(b'{"entry_text": "\xff\xfe"}')
+
+        summaries = tagebuch.list_tagebuch_entries(entries_dir=self.entries_dir)
+
+        self.assertEqual([summary["date"] for summary in summaries], ["2026-09-10"])
+        with self.assertRaises(RuntimeError):
+            tagebuch.load_tagebuch_entry("2026-09-09", entries_dir=self.entries_dir)
+
+    def test_long_preview_is_truncated(self):
+        self.save({"date": "2026-09-10", "entry_text": "wort " * 60})
+
+        summary = tagebuch.list_tagebuch_entries(entries_dir=self.entries_dir)[0]
+
+        self.assertTrue(summary["preview"].endswith("..."))
+        self.assertLessEqual(len(summary["preview"]), tagebuch.PREVIEW_LENGTH + 3)
+
+    def test_delete_removes_the_entry_file(self):
+        self.save({"date": "2026-09-10", "entry_text": "Gut."})
+
+        self.assertTrue(tagebuch.delete_tagebuch_entry("2026-09-10", entries_dir=self.entries_dir))
+        self.assertFalse(tagebuch.delete_tagebuch_entry("2026-09-10", entries_dir=self.entries_dir))
+        self.assertEqual(tagebuch.list_tagebuch_entries(entries_dir=self.entries_dir), [])
+
+    def test_saved_payload_uses_the_documented_schema(self):
+        self.save({"date": "2026-09-10", "entry_text": "Gut."})
+        path = tagebuch.tagebuch_entry_path("2026-09-10", entries_dir=self.entries_dir)
+        payload = json.loads(path.read_text(encoding="utf-8"))
+
+        self.assertEqual(
+            sorted(payload),
+            [
+                "corrected_text",
+                "created_at",
+                "date",
+                "entry_text",
+                "notes_markdown",
+                "raw_response",
+                "updated_at",
+                "version",
+            ],
+        )
+        self.assertEqual(payload["version"], tagebuch.TAGEBUCH_ENTRY_VERSION)
+
+
+if __name__ == "__main__":
+    unittest.main()

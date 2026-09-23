@@ -1,0 +1,1213 @@
+import json
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class FrontendTagebuchTests(unittest.TestCase):
+    def run_node_script(self, script):
+        if shutil.which("node") is None:
+            self.skipTest("Node is required to exercise the Tagebuch controller")
+
+        with TemporaryDirectory() as temp_dir:
+            temp_root = Path(temp_dir)
+            shutil.copytree(ROOT / "static" / "js", temp_root / "static" / "js")
+            (temp_root / "package.json").write_text('{"type":"module"}', encoding="utf-8")
+
+            completed = subprocess.run(
+                ["node", "--input-type=module", "-e", script],
+                cwd=temp_root,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        return json.loads(completed.stdout)
+
+    def test_prompt_pins_both_headings_and_carries_the_entry(self):
+        result = self.run_node_script(
+            """
+                const { buildTagebuchPrompt } = await import("./static/js/tagebuch/journal.js");
+                const prompt = buildTagebuchPrompt("  Heute war es draußen sehr schön.  ");
+                console.log(JSON.stringify({
+                  prompt,
+                  empty: buildTagebuchPrompt("   "),
+                }));
+            """
+        )
+
+        self.assertIn("## Korrigierter Text", result["prompt"])
+        self.assertIn("## Anmerkungen", result["prompt"])
+        self.assertIn("Heute war es draußen sehr schön.", result["prompt"])
+        self.assertNotIn("  Heute", result["prompt"])
+        self.assertEqual(result["empty"], "")
+
+    def test_correction_parser_splits_the_two_sections(self):
+        result = self.run_node_script(
+            """
+                const { tagebuchCorrectionFromMarkdown } = await import("./static/js/tagebuch/journal.js");
+
+                const wellFormed = tagebuchCorrectionFromMarkdown([
+                  "## Korrigierter Text",
+                  "",
+                  "Heute war es draußen sehr schön.",
+                  "",
+                  "## Anmerkungen",
+                  "",
+                  "- \\"war es\\" -> \\"war es\\": word order after an adverb.",
+                ].join("\\n"));
+
+                const noHeadings = tagebuchCorrectionFromMarkdown("Alles gut, keine Fehler.");
+                const onlyCorrected = tagebuchCorrectionFromMarkdown(
+                  "### korrigierter text ###\\nHeute war es schön.",
+                );
+                const blank = tagebuchCorrectionFromMarkdown("   ");
+                const subHeadings = tagebuchCorrectionFromMarkdown([
+                  "## Korrigierter Text",
+                  "Heute war es schön.",
+                  "## Anmerkungen",
+                  "### Grammatik",
+                  "- Kasus.",
+                  "### Wortschatz",
+                  "- Wortwahl.",
+                ].join("\\n"));
+
+                console.log(JSON.stringify({ wellFormed, noHeadings, onlyCorrected, blank, subHeadings }));
+            """
+        )
+
+        self.assertEqual(result["wellFormed"]["correctedText"], "Heute war es draußen sehr schön.")
+        self.assertIn("word order", result["wellFormed"]["notesMarkdown"])
+        self.assertTrue(result["wellFormed"]["matchedHeadings"])
+
+        self.assertEqual(result["noHeadings"]["correctedText"], "")
+        self.assertEqual(result["noHeadings"]["notesMarkdown"], "Alles gut, keine Fehler.")
+        self.assertFalse(result["noHeadings"]["matchedHeadings"])
+
+        self.assertEqual(result["onlyCorrected"]["correctedText"], "Heute war es schön.")
+        self.assertEqual(result["onlyCorrected"]["notesMarkdown"], "")
+        self.assertFalse(result["onlyCorrected"]["matchedHeadings"])
+
+        self.assertEqual(result["blank"], {"correctedText": "", "notesMarkdown": "", "matchedHeadings": False})
+
+        # Sub-headings inside a section belong to it.
+        self.assertEqual(result["subHeadings"]["correctedText"], "Heute war es schön.")
+        self.assertEqual(
+            result["subHeadings"]["notesMarkdown"],
+            "### Grammatik\n- Kasus.\n### Wortschatz\n- Wortwahl.",
+        )
+        self.assertTrue(result["subHeadings"]["matchedHeadings"])
+
+    def test_date_key_uses_local_calendar_fields(self):
+        result = self.run_node_script(
+            """
+                const { tagebuchDateKey } = await import("./static/js/tagebuch/journal.js");
+                const local = new Date(2026, 0, 5, 23, 30, 0);
+                console.log(JSON.stringify({
+                  key: tagebuchDateKey(local),
+                  utcSlice: local.toISOString().slice(0, 10),
+                }));
+            """
+        )
+
+        self.assertEqual(result["key"], "2026-01-05")
+
+    def test_saving_posts_the_split_correction_and_refreshes_the_list(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLElement {
+                  constructor() { super(); this.value = ""; }
+                };
+
+                const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
+
+                const saveCalls = [];
+                const state = {
+                  tagebuch: {
+                    needsRefresh: true,
+                    entries: [],
+                    selectedDate: "2026-09-10",
+                    draft: {
+                      entryText: "Heute war es schön.",
+                      rawResponse: "## Korrigierter Text\\nHeute war es schön.\\n\\n## Anmerkungen\\n- Gut.",
+                      correctedText: "Heute war es schön.",
+                      notesMarkdown: "- Gut.",
+                    },
+                    pending: false,
+                    status: "",
+                    error: "",
+                  },
+                };
+
+                const controller = createTagebuchController({
+                  state,
+                  api: {
+                    async listTagebuchEntries() {
+                      return { entries: [{ date: "2026-09-10", preview: "Heute", word_count: 4, has_correction: true }] };
+                    },
+                    async getTagebuchEntry() { return { entry: null }; },
+                    async saveTagebuchEntry(payload) {
+                      saveCalls.push(payload);
+                      return { entry: { ...payload, date: payload.date } };
+                    },
+                    async deleteTagebuchEntry() { return { ok: true }; },
+                  },
+                  refs: {},
+                  root: {},
+                  windowRef: {},
+                  writeClipboardText() {},
+                  renderMarkdownPreview() {},
+                });
+
+                await controller.saveEntry();
+
+                console.log(JSON.stringify({
+                  saveCalls,
+                  status: state.tagebuch.status,
+                  error: state.tagebuch.error,
+                  selectedDate: state.tagebuch.selectedDate,
+                  entryCount: state.tagebuch.entries.length,
+                }));
+            """
+        )
+
+        self.assertEqual(len(result["saveCalls"]), 1)
+        self.assertEqual(
+            result["saveCalls"][0],
+            {
+                "date": "2026-09-10",
+                "entry_text": "Heute war es schön.",
+                "corrected_text": "Heute war es schön.",
+                "notes_markdown": "- Gut.",
+                "raw_response": "## Korrigierter Text\nHeute war es schön.\n\n## Anmerkungen\n- Gut.",
+            },
+        )
+        self.assertEqual(result["status"], "")
+        self.assertEqual(result["error"], "")
+        self.assertEqual(result["selectedDate"], "2026-09-10")
+        self.assertEqual(result["entryCount"], 1)
+
+    def test_rendering_lists_entries_and_reflects_the_selected_day(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLElement {
+                  constructor() { super(); this.value = ""; }
+                };
+
+                class FakeNode extends HTMLElement {
+                  constructor(tag) {
+                    super();
+                    this.tag = tag;
+                    this.children = [];
+                    this.className = "";
+                    this.textContent = "";
+                    this.dataset = {};
+                    this.hidden = false;
+                    this.attributes = {};
+                    this.classList = {
+                      names: new Set(),
+                      toggle: (name, on) => {
+                        if (on) { this.classList.names.add(name); } else { this.classList.names.delete(name); }
+                      },
+                    };
+                  }
+                  append(child) { this.children.push(child); }
+                  replaceChildren() { this.children = []; }
+                  setAttribute(name, value) { this.attributes[name] = String(value); }
+                }
+
+                const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
+
+                const tagebuchEntryList = new FakeNode("ul");
+                const tagebuchEntryListEmpty = new FakeNode("p");
+                const tagebuchEntryInput = new HTMLTextAreaElement();
+                const tagebuchCopyPromptButton = new HTMLButtonElement();
+                const tagebuchDeleteButton = new HTMLButtonElement();
+
+                const previews = [];
+                const state = {
+                  tagebuch: {
+                    needsRefresh: false,
+                    entries: [
+                      { date: "2026-09-10", preview: "Heute war es schoen", word_count: 4, has_correction: true },
+                      { date: "2026-09-08", preview: "Gestern", word_count: 1, has_correction: false },
+                    ],
+                    selectedDate: "2026-09-10",
+                    draft: {
+                      entryText: "Heute war es schoen.",
+                      rawResponse: "",
+                      correctedText: "Heute war es schoen.",
+                      notesMarkdown: "- Gut.",
+                    },
+                    pending: false,
+                    status: "",
+                    error: "",
+                  },
+                };
+
+                const controller = createTagebuchController({
+                  state,
+                  api: {},
+                  refs: {
+                    tagebuchEntryList,
+                    tagebuchEntryListEmpty,
+                    tagebuchEntryInput,
+                    tagebuchCopyPromptButton,
+                    tagebuchDeleteButton,
+                  },
+                  root: { createElement: (tag) => new FakeNode(tag) },
+                  windowRef: {},
+                  writeClipboardText() {},
+                  renderMarkdownPreview(container, markdown) { previews.push(markdown); },
+                });
+
+                controller.renderPanel();
+
+                const buttons = tagebuchEntryList.children.map((item) => item.children[0]);
+                const topText = (button) => button.children[0].children
+                  .map((child) => child.textContent).join("|");
+                const metaText = (button) => button.children[1].children
+                  .map((child) => child.textContent).join("|");
+                console.log(JSON.stringify({
+                  dates: buttons.map((button) => button.dataset.tagebuchDate),
+                  activeFlags: buttons.map((button) => button.classList.names.has("active")),
+                  tops: buttons.map(topText),
+                  metas: buttons.map(metaText),
+                  emptyHidden: tagebuchEntryListEmpty.hidden,
+                  entryInputValue: tagebuchEntryInput.value,
+                  markdownCalls: previews,
+                  deleteDisabled: tagebuchDeleteButton.disabled,
+                }));
+            """
+        )
+
+        self.assertEqual(result["dates"], ["2026-09-10", "2026-09-08"])
+        self.assertEqual(result["activeFlags"], [True, False])
+        self.assertEqual(result["tops"], ["10. Sept. 2026", "08. Sept. 2026"])
+        self.assertEqual(result["metas"], ["4 words|corrected", "1 word"])
+        self.assertTrue(result["emptyHidden"])
+        self.assertEqual(result["entryInputValue"], "Heute war es schoen.")
+        self.assertEqual(result["markdownCalls"], ["Heute war es schoen.", "- Gut."])
+        self.assertFalse(result["deleteDisabled"])
+
+    def test_the_selected_card_counts_live_and_autosaves(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                class FakeNode extends HTMLElement {
+                  constructor(tag) {
+                    super();
+                    this.tag = tag;
+                    this.children = [];
+                    this.className = "";
+                    this.textContent = "";
+                    this.dataset = {};
+                    this.hidden = false;
+                    this.attributes = {};
+                    this.listeners = {};
+                    this.classList = {
+                      names: new Set(),
+                      toggle: (name, on) => {
+                        if (on) { this.classList.names.add(name); } else { this.classList.names.delete(name); }
+                      },
+                    };
+                  }
+                  append(child) { this.children.push(child); child.parent = this; }
+                  replaceChildren() { this.children = []; }
+                  setAttribute(name, value) { this.attributes[name] = String(value); }
+                  addEventListener(name, fn) { this.listeners[name] = fn; }
+                  before(...nodes) { for (const node of nodes) { node.parent = "rail"; } }
+                }
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends FakeNode {
+                  constructor() { super("button"); }
+                };
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends FakeNode {
+                  constructor() { super("textarea"); this.value = ""; }
+                };
+
+                const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
+
+                const tagebuchEntryList = new FakeNode("ul");
+                const tagebuchEntryInput = new HTMLTextAreaElement();
+                const tagebuchDeleteButton = new HTMLButtonElement();
+                const tagebuchNewEntryButton = new HTMLButtonElement();
+                const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+                const saves = [];
+                const deletes = [];
+                const saved = {};
+                const seeded = [{ date: "2026-09-08", preview: "Gestern", word_count: 1, has_correction: false }];
+                let releaseFirstSave;
+                const firstSaveHeld = new Promise((resolve) => { releaseFirstSave = resolve; });
+                const state = {
+                  tagebuch: {
+                    needsRefresh: false,
+                    entries: [{ date: "2026-09-08", preview: "Gestern", word_count: 1, has_correction: false }],
+                    selectedDate: "2026-09-10",
+                    face: "write",
+                    entriesCollapsed: false,
+                    draft: { entryText: "", rawResponse: "", correctedText: "", notesMarkdown: "" },
+                    pending: false,
+                    status: "",
+                    error: "",
+                  },
+                };
+
+                const controller = createTagebuchController({
+                  state,
+                  api: {
+                    async saveTagebuchEntry(payload) {
+                      saves.push(payload.entry_text);
+                      if (saves.length === 1) { await firstSaveHeld; }
+                      saved[payload.date] = payload.entry_text;
+                      return { entry: payload };
+                    },
+                    async deleteTagebuchEntry(date) {
+                      deletes.push(date);
+                      delete saved[date];
+                      return { ok: true };
+                    },
+                    async listTagebuchEntries() {
+                      const own = Object.entries(saved).map(([date, text]) => ({
+                        date, word_count: text.split(/\\s+/).length, has_correction: false,
+                      }));
+                      return { entries: [...own, ...seeded].sort((l, r) => r.date.localeCompare(l.date)) };
+                    },
+                  },
+                  refs: {
+                    tagebuchEntryList,
+                    tagebuchEntryInput,
+                    tagebuchDeleteButton,
+                    tagebuchNewEntryButton,
+                  },
+                  root: { createElement: (tag) => new FakeNode(tag) },
+                  windowRef: {},
+                  writeClipboardText() {},
+                  renderMarkdownPreview() {},
+                });
+                controller.bindEvents();
+                controller.renderPanel();
+
+                const cards = () => tagebuchEntryList.children;
+                const draftCard = cards()[0];
+                const countNode = draftCard.children[0].children[1].children[0];
+
+                tagebuchEntryInput.value = "Heute war es sehr schoen";
+                tagebuchEntryInput.listeners.input();
+                const typedCount = countNode.textContent;
+
+                const actions = draftCard.children[1];
+                const beforeSave = {
+                  dates: cards().map((card) => card.children[0].dataset.tagebuchDate),
+                  metaParts: draftCard.children[0].children[1].children.length,
+                  active: draftCard.classList.names.has("active"),
+                  savesYet: saves.length,
+                  deleteHidden: tagebuchDeleteButton.hidden,
+                };
+
+                // The pause starts a save; typing while it is out goes in the next one.
+                await sleep(900);
+                tagebuchEntryInput.value = "Heute war es sehr schoen und warm";
+                tagebuchEntryInput.listeners.input();
+                releaseFirstSave();
+                await sleep(900);
+                await controller.flushAutosave();
+                const savedCard = cards()[0];
+                const afterSave = {
+                  saves,
+                  draft: state.tagebuch.draft.entryText,
+                  count: cards()[0].children[0].children[1].children[0].textContent,
+                  flags: cards()[0].children[0].children[1].children.length,
+                  cardCount: cards().length,
+                  topParts: savedCard.children[0].children[0].children.length,
+                  deleteHidden: tagebuchDeleteButton.hidden,
+                  deleteInCard: tagebuchDeleteButton.parent === savedCard.children[1],
+                };
+
+                // Clearing the page removes the day but keeps the draft's card.
+                tagebuchEntryInput.value = "   ";
+                tagebuchEntryInput.listeners.input();
+                await sleep(900);
+                await controller.flushAutosave();
+                const cleared = {
+                  deletes,
+                  saveCount: saves.length,
+                  dates: cards().map((card) => card.children[0].dataset.tagebuchDate),
+                  count: cards()[0].children[0].children[1].children[0].textContent,
+                  deleteHidden: tagebuchDeleteButton.hidden,
+                };
+
+                controller.setEntriesCollapsed(true, { persist: false });
+                const folded = {
+                  deleteParent: tagebuchDeleteButton.parent,
+                };
+
+                console.log(JSON.stringify({ typedCount, beforeSave, afterSave, cleared, folded }));
+            """
+        )
+
+        self.assertEqual(result["typedCount"], "5 words")
+        self.assertEqual(result["beforeSave"]["dates"], ["2026-09-10", "2026-09-08"])
+        self.assertEqual(result["beforeSave"]["metaParts"], 1)
+        self.assertTrue(result["beforeSave"]["active"])
+        self.assertEqual(result["beforeSave"]["savesYet"], 0)
+        self.assertTrue(result["beforeSave"]["deleteHidden"])
+        self.assertEqual(
+            result["afterSave"]["saves"],
+            ["Heute war es sehr schoen", "Heute war es sehr schoen und warm"],
+        )
+        self.assertEqual(result["afterSave"]["draft"], "Heute war es sehr schoen und warm")
+        self.assertEqual(result["afterSave"]["count"], "7 words")
+        self.assertEqual(result["afterSave"]["flags"], 1)
+        self.assertEqual(result["afterSave"]["cardCount"], 2)
+        self.assertEqual(result["afterSave"]["topParts"], 1)
+        self.assertFalse(result["afterSave"]["deleteHidden"])
+        self.assertTrue(result["afterSave"]["deleteInCard"])
+        self.assertEqual(result["cleared"]["deletes"], ["2026-09-10"])
+        self.assertEqual(result["cleared"]["saveCount"], 2)
+        self.assertEqual(result["cleared"]["dates"], ["2026-09-10", "2026-09-08"])
+        self.assertEqual(result["cleared"]["count"], "0 words")
+        self.assertTrue(result["cleared"]["deleteHidden"])
+        self.assertEqual(result["folded"]["deleteParent"], "rail")
+
+    def test_the_page_flips_to_the_reply_and_the_correction_waits_for_one(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {
+                  constructor() { super(); this.hidden = false; this.disabled = false; }
+                };
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLElement {
+                  constructor() { super(); this.value = ""; this.focused = false; }
+                  focus() { this.focused = true; }
+                };
+
+                class FakeNode extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.hidden = false;
+                    this.inert = false;
+                    this.children = [];
+                    this.textContent = "";
+                    this.classList = {
+                      names: new Set(),
+                      toggle: (n, on) => { on ? this.classList.names.add(n) : this.classList.names.delete(n); },
+                    };
+                  }
+                  append(c) { this.children.push(c); }
+                  replaceChildren() { this.children = []; }
+                  setAttribute() {}
+                }
+
+                const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
+
+                const tagebuchFlip = new FakeNode();
+                const tagebuchWriteFace = new FakeNode();
+                const tagebuchResponseFace = new FakeNode();
+                const tagebuchReview = new FakeNode();
+                const tagebuchShowResponseButton = new HTMLButtonElement();
+                const tagebuchEntryInput = new HTMLTextAreaElement();
+                const tagebuchResponseInput = new HTMLTextAreaElement();
+                const editTextLabel = { textContent: "Edit text" };
+                const tagebuchEditTextButton = new HTMLButtonElement();
+                tagebuchEditTextButton.setAttribute = () => {};
+                tagebuchEditTextButton.querySelector = () => editTextLabel;
+
+                const state = {
+                  tagebuch: {
+                    needsRefresh: false,
+                    entries: [],
+                    selectedDate: "2026-09-10",
+                    face: "write",
+                    draft: { entryText: "Heute war es schoen.", rawResponse: "", correctedText: "", notesMarkdown: "" },
+                    pending: false,
+                    status: "",
+                    error: "",
+                  },
+                };
+
+                const controller = createTagebuchController({
+                  state,
+                  api: {},
+                  refs: {
+                    tagebuchFlip, tagebuchWriteFace, tagebuchResponseFace, tagebuchReview,
+                    tagebuchShowResponseButton, tagebuchEntryInput, tagebuchResponseInput,
+                    tagebuchEditTextButton,
+                  },
+                  root: {},
+                  windowRef: {},
+                  writeClipboardText() {},
+                  renderMarkdownPreview() {},
+                });
+
+                const snapshot = (label) => ({
+                  label,
+                  flipped: tagebuchFlip.classList.names.has("flipped"),
+                  writeInert: tagebuchWriteFace.inert,
+                  responseInert: tagebuchResponseFace.inert,
+                  reviewHidden: tagebuchReview.hidden,
+                  editResponseHidden: tagebuchShowResponseButton.hidden,
+                  readOnly: Boolean(tagebuchEntryInput.readOnly),
+                  editTextHidden: tagebuchEditTextButton.hidden,
+                  editTextLabel: editTextLabel.textContent,
+                });
+
+                controller.renderPanel();
+                const writing = snapshot("writing");
+
+                await controller.copyPrompt();
+                const afterCopy = snapshot("after-copy");
+                const responseFocused = tagebuchResponseInput.focused;
+
+                state.tagebuch.draft.rawResponse = "## Korrigierter Text\\nHeute war es schoen.\\n\\n## Anmerkungen\\n- Gut.";
+                state.tagebuch.draft.correctedText = "Heute war es schoen.";
+                state.tagebuch.draft.notesMarkdown = "- Gut.";
+                controller.renderPanel();
+                const withReply = snapshot("with-reply");
+
+                controller.showFace("write");
+                const backToWriting = snapshot("back-to-writing");
+
+                tagebuchEntryInput.focused = false;
+                controller.toggleEditingText();
+                const editing = { ...snapshot("editing"), focused: tagebuchEntryInput.focused };
+                controller.toggleEditingText();
+                const doneEditing = snapshot("done-editing");
+
+                console.log(JSON.stringify({
+                  writing, afterCopy, withReply, backToWriting, editing, doneEditing, responseFocused,
+                  face: state.tagebuch.face,
+                }));
+            """
+        )
+
+        # While writing, the reply side is turned away and the correction is not there yet.
+        self.assertEqual(result["writing"]["flipped"], False)
+        self.assertEqual(result["writing"]["responseInert"], True)
+        self.assertEqual(result["writing"]["writeInert"], False)
+        self.assertEqual(result["writing"]["reviewHidden"], True)
+        self.assertEqual(result["writing"]["editResponseHidden"], True)
+        # Uncorrected, the page is written on directly.
+        self.assertFalse(result["writing"]["readOnly"])
+        self.assertTrue(result["writing"]["editTextHidden"])
+
+        # Copying the prompt turns the page over to the paste side.
+        self.assertEqual(result["afterCopy"]["flipped"], True)
+        self.assertEqual(result["afterCopy"]["writeInert"], True)
+        self.assertEqual(result["afterCopy"]["responseInert"], False)
+        self.assertTrue(result["responseFocused"])
+
+        # A reply brings the correction out, and the way back to it.
+        self.assertEqual(result["withReply"]["reviewHidden"], False)
+        self.assertEqual(result["withReply"]["editResponseHidden"], False)
+
+        self.assertEqual(result["backToWriting"]["flipped"], False)
+        self.assertEqual(result["backToWriting"]["writeInert"], False)
+        self.assertEqual(result["face"], "write")
+
+        # Beside a correction your text holds still until asked to change.
+        self.assertTrue(result["withReply"]["readOnly"])
+        self.assertFalse(result["withReply"]["editTextHidden"])
+        self.assertEqual(result["withReply"]["editTextLabel"], "Edit text")
+        self.assertFalse(result["editing"]["readOnly"])
+        self.assertTrue(result["editing"]["focused"])
+        self.assertEqual(result["editing"]["editTextLabel"], "Done")
+        self.assertTrue(result["doneEditing"]["readOnly"])
+        self.assertEqual(result["doneEditing"]["editTextLabel"], "Edit text")
+
+    def test_a_pasted_reply_shows_nothing_until_the_correction_is_asked_for(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {
+                  constructor() { super(); this.hidden = false; this.disabled = false; }
+                };
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLElement {
+                  constructor() { super(); this.value = ""; this.focused = false; }
+                  focus() { this.focused = true; }
+                };
+
+                class FakeNode extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.hidden = false;
+                    this.inert = false;
+                    this.children = [];
+                    this.textContent = "";
+                    this.classList = {
+                      names: new Set(),
+                      toggle: (n, on) => { on ? this.classList.names.add(n) : this.classList.names.delete(n); },
+                    };
+                  }
+                  append(c) { this.children.push(c); }
+                  replaceChildren() { this.children = []; }
+                  setAttribute() {}
+                }
+
+                const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
+
+                const tagebuchFlip = new FakeNode();
+                const tagebuchWriteFace = new FakeNode();
+                const tagebuchResponseFace = new FakeNode();
+                const tagebuchReview = new FakeNode();
+                const tagebuchApplyResponseButton = new HTMLButtonElement();
+                const tagebuchBackToWritingButton = new HTMLButtonElement();
+                const tagebuchEntryInput = new HTMLTextAreaElement();
+                const tagebuchResponseInput = new HTMLTextAreaElement();
+                const rendered = [];
+
+                const state = {
+                  tagebuch: {
+                    needsRefresh: false,
+                    entries: [],
+                    selectedDate: "2026-09-10",
+                    face: "response",
+                    draft: { entryText: "Heute war es schoen.", rawResponse: "", correctedText: "", notesMarkdown: "" },
+                    pending: false,
+                    status: "",
+                    error: "",
+                  },
+                };
+
+                const controller = createTagebuchController({
+                  state,
+                  api: {},
+                  refs: {
+                    tagebuchFlip, tagebuchWriteFace, tagebuchResponseFace, tagebuchReview,
+                    tagebuchApplyResponseButton, tagebuchEntryInput, tagebuchResponseInput,
+                    tagebuchBackToWritingButton,
+                  },
+                  root: {},
+                  windowRef: {},
+                  writeClipboardText() {},
+                  renderMarkdownPreview(container, markdown) { rendered.push(markdown); },
+                });
+
+                controller.renderPanel();
+                const empty = {
+                  reviewHidden: tagebuchReview.hidden,
+                  applyDisabled: tagebuchApplyResponseButton.disabled,
+                  backHidden: tagebuchBackToWritingButton.hidden,
+                };
+
+                // Pasting alone changes nothing but the draft.
+                state.tagebuch.draft.rawResponse =
+                  "## Korrigierter Text\\nHeute war es schoen.\\n\\n## Anmerkungen\\n- Gut.";
+                controller.renderPanel();
+                const pasted = {
+                  reviewHidden: tagebuchReview.hidden,
+                  applyDisabled: tagebuchApplyResponseButton.disabled,
+                  applyLabel: tagebuchApplyResponseButton.textContent,
+                  backHidden: tagebuchBackToWritingButton.hidden,
+                  corrected: state.tagebuch.draft.correctedText,
+                  renderedCount: rendered.length,
+                  flipped: tagebuchFlip.classList.names.has("flipped"),
+                };
+
+                controller.applyPastedResponse();
+                const applied = {
+                  reviewHidden: tagebuchReview.hidden,
+                  corrected: state.tagebuch.draft.correctedText,
+                  notes: state.tagebuch.draft.notesMarkdown,
+                  flipped: tagebuchFlip.classList.names.has("flipped"),
+                  face: state.tagebuch.face,
+                  entryFocused: tagebuchEntryInput.focused,
+                  status: state.tagebuch.status,
+                  applyLabel: tagebuchApplyResponseButton.textContent,
+                };
+
+                console.log(JSON.stringify({ empty, pasted, applied, rendered }));
+            """
+        )
+
+        # Nothing to show, and nothing to press, before a reply is pasted.
+        self.assertEqual(result["empty"]["reviewHidden"], True)
+        self.assertEqual(result["empty"]["applyDisabled"], True)
+        # With nothing to update, Back to writing is the only way out.
+        self.assertEqual(result["empty"]["backHidden"], False)
+
+        # Pasted but not asked for: the correction is still not there.
+        self.assertEqual(result["pasted"]["reviewHidden"], True)
+        self.assertEqual(result["pasted"]["applyDisabled"], False)
+        # With a reply in, Update feedback is the way back instead.
+        self.assertEqual(result["pasted"]["backHidden"], True)
+        self.assertEqual(result["pasted"]["applyLabel"], "Add feedback")
+        self.assertEqual(result["pasted"]["corrected"], "")
+        self.assertEqual(result["pasted"]["renderedCount"], 0)
+        self.assertEqual(result["pasted"]["flipped"], True)
+
+        # Asking for it splits the reply and turns the page back to the writing.
+        self.assertEqual(result["applied"]["reviewHidden"], False)
+        self.assertEqual(result["applied"]["corrected"], "Heute war es schoen.")
+        self.assertEqual(result["applied"]["notes"], "- Gut.")
+        self.assertEqual(result["applied"]["flipped"], False)
+        self.assertEqual(result["applied"]["face"], "write")
+        self.assertTrue(result["applied"]["entryFocused"])
+        self.assertEqual(result["applied"]["status"], "")
+        # Once there is a correction, the same button updates it.
+        self.assertEqual(result["applied"]["applyLabel"], "Update feedback")
+        self.assertEqual(result["rendered"], ["Heute war es schoen.", "- Gut."])
+
+    def test_the_entries_column_folds_away_and_remembers_it(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLElement {};
+                globalThis.HTMLDialogElement = class HTMLDialogElement extends HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {
+                  constructor() { super(); this.attributes = {}; this.title = ""; this.listeners = {}; }
+                  setAttribute(n, v) { this.attributes[n] = String(v); }
+                  addEventListener(n, fn) { this.listeners[n] = fn; }
+                };
+                const stored = {};
+                globalThis.window = {
+                  localStorage: {
+                    getItem: (k) => (k in stored ? stored[k] : null),
+                    setItem: (k, v) => { stored[k] = String(v); },
+                  },
+                };
+
+                const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
+
+                const tagebuchPanel = new (class extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.classList = {
+                      names: new Set(),
+                      toggle: (n, on) => { on ? this.classList.names.add(n) : this.classList.names.delete(n); },
+                    };
+                  }
+                })();
+                const tagebuchToggleEntriesButton = new HTMLButtonElement();
+                const tagebuchNotesPane = new (class extends HTMLElement {
+                  constructor() { super(); this.open = false; this.listeners = {}; }
+                  addEventListener(n, fn) { this.listeners[n] = fn; }
+                })();
+
+                const make = () => createTagebuchController({
+                  state: { tagebuch: {
+                    needsRefresh: false, entries: [], selectedDate: "", face: "write",
+                    entriesCollapsed: false,
+                    draft: { entryText: "", rawResponse: "", correctedText: "", notesMarkdown: "" },
+                    pending: false, status: "", error: "",
+                  } },
+                  api: {},
+                  refs: { tagebuchPanel, tagebuchToggleEntriesButton, tagebuchNotesPane },
+                  root: {},
+                  windowRef: {},
+                  writeClipboardText() {},
+                  renderMarkdownPreview() {},
+                });
+
+                const snap = (label) => ({
+                  label,
+                  collapsed: tagebuchPanel.classList.names.has("entries-collapsed"),
+                  expanded: tagebuchToggleEntriesButton.attributes["aria-expanded"],
+                  title: tagebuchToggleEntriesButton.title,
+                  stored: stored["sprechly-tagebuch-entries-collapsed"] ?? null,
+                  notesOpen: tagebuchNotesPane.open,
+                  notesStored: stored["sprechly-tagebuch-notes-open"] ?? null,
+                });
+
+                const first = make();
+                first.bindEvents();
+                const open = snap("open");
+
+                tagebuchToggleEntriesButton.listeners.click();
+                tagebuchNotesPane.open = true;
+                tagebuchNotesPane.listeners.toggle();
+                const folded = snap("folded");
+
+                // Reloading resets the element; the stored choice brings it back.
+                tagebuchNotesPane.open = false;
+
+                // A fresh controller, as after a reload, comes up the way it was left.
+                const second = make();
+                second.bindEvents();
+                const remembered = snap("remembered");
+
+                console.log(JSON.stringify({ open, folded, remembered }));
+            """
+        )
+
+        self.assertEqual(result["open"]["collapsed"], False)
+        self.assertEqual(result["open"]["expanded"], "true")
+        self.assertEqual(result["open"]["title"], "Hide entries")
+        self.assertIsNone(result["open"]["stored"])
+
+        self.assertEqual(result["folded"]["collapsed"], True)
+        self.assertEqual(result["folded"]["expanded"], "false")
+        self.assertEqual(result["folded"]["title"], "Show entries")
+        self.assertEqual(result["folded"]["stored"], "true")
+
+        self.assertEqual(result["remembered"]["collapsed"], True)
+        self.assertEqual(result["remembered"]["expanded"], "false")
+
+        # The remarks start folded, and come back the way they were left.
+        self.assertFalse(result["open"]["notesOpen"])
+        self.assertIsNone(result["open"]["notesStored"])
+        self.assertEqual(result["folded"]["notesStored"], "true")
+        self.assertTrue(result["remembered"]["notesOpen"])
+
+    def test_saving_never_waits_on_itself_or_guesses_a_day(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLElement {
+                  constructor() { super(); this.value = ""; this.readOnly = false; this.listeners = {}; }
+                  addEventListener(name, fn) { this.listeners[name] = fn; }
+                };
+
+                const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
+
+                const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+                const within = (promise, ms = 1500) => Promise.race([
+                  promise.then(() => "done"),
+                  sleep(ms).then(() => "stuck"),
+                ]);
+                const saves = [];
+                let releaseLoad;
+                const docListeners = {};
+                const root = {
+                  visibilityState: "visible",
+                  addEventListener(name, fn) { docListeners[name] = fn; },
+                };
+                const state = {
+                  tagebuch: {
+                    needsRefresh: false,
+                    entries: [],
+                    selectedDate: "2026-09-10",
+                    face: "write",
+                    draft: { entryText: "Heute war es schön.", rawResponse: "", correctedText: "", notesMarkdown: "" },
+                    pending: false,
+                    status: "",
+                    error: "",
+                  },
+                };
+                const tagebuchEntryInput = new HTMLTextAreaElement();
+
+                const controller = createTagebuchController({
+                  state,
+                  api: {
+                    async saveTagebuchEntry(payload, options) {
+                      saves.push({ date: payload.date, keepalive: Boolean(options?.keepalive) });
+                      // As if the day were closed while this save was out.
+                      state.tagebuch.selectedDate = "";
+                      return { entry: payload };
+                    },
+                    async listTagebuchEntries() { return { entries: [] }; },
+                    getTagebuchEntry() {
+                      return new Promise((resolve) => { releaseLoad = () => resolve({ entry: null }); });
+                    },
+                  },
+                  refs: { tagebuchEntryInput },
+                  root,
+                  windowRef: {},
+                  writeClipboardText() {},
+                  renderMarkdownPreview() {},
+                });
+                controller.bindEvents();
+
+                // A save that ends with no day open finishes, and so does the next flush.
+                const firstSave = await within(controller.saveEntry());
+                const nextFlush = await within(controller.flushAutosave());
+
+                // With no day open, nothing is written anywhere.
+                await controller.saveEntry();
+                const savesWithNoDay = saves.length;
+                const lockedWithNoDay = (controller.renderPanel(), tagebuchEntryInput.readOnly);
+
+                // Loading a day holds the box still until it is in.
+                state.tagebuch.selectedDate = "2026-09-08";
+                const opening = controller.openEntry("2026-09-10");
+                await sleep(20);
+                const lockedWhileLoading = tagebuchEntryInput.readOnly;
+                releaseLoad();
+                await opening;
+                const lockedAfterLoad = tagebuchEntryInput.readOnly;
+
+                // Hiding the page writes what is waiting, with keepalive.
+                saves.length = 0;
+                tagebuchEntryInput.value = "Noch etwas.";
+                tagebuchEntryInput.listeners.input();
+                root.visibilityState = "hidden";
+                docListeners.visibilitychange();
+                await sleep(20);
+                const onHide = saves.slice();
+
+                console.log(JSON.stringify({
+                  firstSave, nextFlush, savesWithNoDay, lockedWithNoDay,
+                  lockedWhileLoading, lockedAfterLoad, onHide,
+                }));
+            """
+        )
+
+        self.assertEqual(result["firstSave"], "done")
+        self.assertEqual(result["nextFlush"], "done")
+        self.assertEqual(result["savesWithNoDay"], 1)
+        self.assertTrue(result["lockedWithNoDay"])
+        self.assertTrue(result["lockedWhileLoading"])
+        self.assertFalse(result["lockedAfterLoad"])
+        self.assertEqual(result["onHide"], [{"date": "2026-09-10", "keepalive": True}])
+
+    def test_only_the_last_day_asked_for_is_shown(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLElement {
+                  constructor() { super(); this.value = ""; this.readOnly = false; }
+                  addEventListener() {}
+                };
+                class FakeList extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.listeners = {};
+                    this.children = [];
+                    this.dataset = {};
+                    this.classList = { toggle() {} };
+                  }
+                  addEventListener(name, fn) { this.listeners[name] = fn; }
+                  replaceChildren() { this.children = []; }
+                  append(...children) { this.children.push(...children); }
+                  setAttribute() {}
+                }
+                class FakeTarget extends HTMLElement {
+                  constructor(date) { super(); this.dataset = { tagebuchDate: date }; }
+                  closest() { return this; }
+                }
+
+                const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
+
+                const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+                const pendingLoads = {};
+                const entries = [
+                  { date: "2026-09-10", word_count: 1 },
+                  { date: "2026-09-09", word_count: 1 },
+                  { date: "2026-09-08", word_count: 1 },
+                ];
+                let listFails = false;
+                const state = {
+                  tagebuch: {
+                    needsRefresh: false,
+                    entries: entries.slice(),
+                    selectedDate: "2026-09-10",
+                    face: "write",
+                    draft: { entryText: "Zehn", rawResponse: "", correctedText: "", notesMarkdown: "" },
+                    pending: false,
+                    status: "",
+                    error: "",
+                  },
+                };
+                const tagebuchEntryList = new FakeList();
+                const tagebuchEntryInput = new HTMLTextAreaElement();
+
+                const controller = createTagebuchController({
+                  state,
+                  api: {
+                    getTagebuchEntry(date) {
+                      return new Promise((resolve) => {
+                        pendingLoads[date] = () => resolve({ entry: { date, entry_text: `Text ${date}` } });
+                      });
+                    },
+                    async saveTagebuchEntry(payload) { return { entry: payload }; },
+                    async listTagebuchEntries() {
+                      if (listFails) { throw new Error("offline"); }
+                      return { entries };
+                    },
+                  },
+                  refs: { tagebuchEntryList, tagebuchEntryInput },
+                  root: { createElement: () => new FakeList() },
+                  windowRef: {},
+                  writeClipboardText() {},
+                  renderMarkdownPreview() {},
+                });
+                controller.bindEvents();
+                const click = (date) => tagebuchEntryList.listeners.click({ target: new FakeTarget(date) });
+                const shown = () => ({
+                  date: state.tagebuch.selectedDate,
+                  text: state.tagebuch.draft.entryText,
+                  pending: state.tagebuch.pending,
+                });
+
+                // Ask for the 9th, then the 8th; the 8th lands first, the 9th late.
+                click("2026-09-09");
+                await sleep(10);
+                click("2026-09-08");
+                await sleep(10);
+                pendingLoads["2026-09-08"]();
+                await sleep(10);
+                const afterLatest = shown();
+                pendingLoads["2026-09-09"]();
+                await sleep(10);
+                const afterLate = shown();
+
+                // Ask for the 10th, then click the day already showing: stay put.
+                click("2026-09-10");
+                await sleep(10);
+                click("2026-09-08");
+                await sleep(10);
+                const afterCancel = shown();
+                pendingLoads["2026-09-10"]();
+                await sleep(10);
+                const afterCancelledLands = shown();
+
+                // A list reload that fails keeps the last list.
+                listFails = true;
+                await controller.saveEntry();
+                const afterFailedReload = {
+                  entryCount: state.tagebuch.entries.length,
+                  error: state.tagebuch.error,
+                };
+
+                console.log(JSON.stringify({
+                  afterLatest, afterLate, afterCancel, afterCancelledLands, afterFailedReload,
+                }));
+            """
+        )
+
+        on_the_8th = {"date": "2026-09-08", "text": "Text 2026-09-08", "pending": False}
+        self.assertEqual(result["afterLatest"], on_the_8th)
+        self.assertEqual(result["afterLate"], on_the_8th)
+        self.assertEqual(result["afterCancel"], on_the_8th)
+        self.assertEqual(result["afterCancelledLands"], on_the_8th)
+        self.assertEqual(result["afterFailedReload"], {"entryCount": 3, "error": "offline"})
+
+    def test_a_failed_copy_names_the_prompt(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLElement {};
+
+                const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
+
+                const state = {
+                  tagebuch: {
+                    needsRefresh: false,
+                    entries: [],
+                    selectedDate: "2026-09-10",
+                    face: "write",
+                    draft: { entryText: "Heute war es schön.", rawResponse: "", correctedText: "", notesMarkdown: "" },
+                    pending: false,
+                    status: "",
+                    error: "",
+                  },
+                };
+
+                const controller = createTagebuchController({
+                  state,
+                  api: {},
+                  refs: {},
+                  root: {},
+                  windowRef: {},
+                  async writeClipboardText() { throw new Error("Could not copy sentence"); },
+                  renderMarkdownPreview() {},
+                });
+
+                await controller.copyPrompt();
+                console.log(JSON.stringify({ error: state.tagebuch.error, face: state.tagebuch.face }));
+            """
+        )
+
+        self.assertEqual(result["error"], "Could not copy the prompt.")
+        self.assertEqual(result["face"], "write")
+
+    def test_copy_prompt_uses_the_clipboard_helper(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {
+                  constructor() {
+                    super();
+                    this.label = { textContent: "Copy prompt" };
+                    this.names = new Set();
+                    this.classList = { toggle: (n, on) => { on ? this.names.add(n) : this.names.delete(n); } };
+                  }
+                  querySelector() { return this.label; }
+                };
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLElement {};
+
+                const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
+
+                const copied = [];
+                const tagebuchCopyPromptButton = new HTMLButtonElement();
+                const button = () => ({
+                  label: tagebuchCopyPromptButton.label.textContent,
+                  copied: tagebuchCopyPromptButton.names.has("copied"),
+                });
+                const state = {
+                  tagebuch: {
+                    needsRefresh: false,
+                    entries: [],
+                    selectedDate: "2026-09-10",
+                    face: "write",
+                    draft: { entryText: "Heute war es schön.", rawResponse: "", correctedText: "", notesMarkdown: "" },
+                    pending: false,
+                    status: "",
+                    error: "",
+                  },
+                };
+
+                const controller = createTagebuchController({
+                  state,
+                  api: {},
+                  refs: { tagebuchCopyPromptButton },
+                  root: {},
+                  windowRef: {},
+                  writeClipboardText(text) { copied.push(text); },
+                  renderMarkdownPreview() {},
+                });
+
+                await controller.copyPrompt();
+                const firstTime = { face: state.tagebuch.face, status: state.tagebuch.status, button: button() };
+
+                // With a correction in, copying leaves the page where it is.
+                state.tagebuch.face = "write";
+                state.tagebuch.draft.correctedText = "Heute war es schön.";
+                state.tagebuch.draft.rawResponse = "## Korrigierter Text\\nHeute war es schön.";
+                await controller.copyPrompt();
+                const corrected = { face: state.tagebuch.face, status: state.tagebuch.status, button: button() };
+
+                // The button goes back to itself after a moment.
+                await new Promise((resolve) => setTimeout(resolve, 2100));
+                const buttonLater = button();
+
+                state.tagebuch.draft.entryText = "";
+                await controller.copyPrompt();
+
+                console.log(JSON.stringify({
+                  firstTime,
+                  corrected,
+                  buttonLater,
+                  copiedCount: copied.length,
+                  containsEntry: copied[0].includes("Heute war es schön."),
+                  status: state.tagebuch.status,
+                }));
+            """
+        )
+
+        self.assertEqual(result["firstTime"]["face"], "response")
+        self.assertEqual(result["firstTime"]["status"], "")
+        self.assertEqual(result["firstTime"]["button"], {"label": "Prompt copied", "copied": True})
+        self.assertEqual(result["corrected"]["face"], "write")
+        self.assertEqual(result["corrected"]["status"], "")
+        self.assertEqual(result["corrected"]["button"], {"label": "Prompt copied", "copied": True})
+        self.assertEqual(result["buttonLater"], {"label": "Copy prompt", "copied": False})
+        self.assertEqual(result["copiedCount"], 2)
+        self.assertTrue(result["containsEntry"])
+        self.assertEqual(result["status"], "Write something before copying the prompt.")
+
+
+if __name__ == "__main__":
+    unittest.main()

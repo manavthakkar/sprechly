@@ -22,11 +22,13 @@ class ApiContractSmokeTests(unittest.TestCase):
         self.library_dir = self.root / "library"
         self.cache_dir = self.root / "cache"
         self.vocab_dir = self.root / "vocab"
+        self.tagebuch_dir = self.root / "tagebuch"
         self.stats_path = self.root / "stats" / "stats.json"
         self.grammar_dir = self.root / "grammar"
         self.library_dir.mkdir(parents=True, exist_ok=True)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.vocab_dir.mkdir(parents=True, exist_ok=True)
+        self.tagebuch_dir.mkdir(parents=True, exist_ok=True)
         self.stats_path.parent.mkdir(parents=True, exist_ok=True)
         self.grammar_dir.mkdir(parents=True, exist_ok=True)
 
@@ -34,6 +36,7 @@ class ApiContractSmokeTests(unittest.TestCase):
             mock.patch.object(server, "LIBRARY_DIR", self.library_dir),
             mock.patch.object(server, "CACHE_DIR", self.cache_dir),
             mock.patch.object(server, "VOCAB_DECK_CARDS_DIR", self.vocab_dir),
+            mock.patch.object(server, "TAGEBUCH_ENTRIES_DIR", self.tagebuch_dir),
             mock.patch.object(server, "STATS_PATH", self.stats_path),
             mock.patch.object(server, "GERMAN_NOUNS_CSV_PATH", self.grammar_dir / "nouns.csv"),
             mock.patch.object(server, "GERMAN_NOUNS_DB_PATH", self.grammar_dir / "nouns.sqlite"),
@@ -400,6 +403,38 @@ class ApiContractSmokeTests(unittest.TestCase):
 
         deleted_vocab = self.request_json("POST", "/api/vocab/delete", {"card_key": card_key})
         self.assertTrue(deleted_vocab["ok"])
+
+        empty_tagebuch = self.request_json("GET", "/api/tagebuch/entries")
+        self.assertEqual(empty_tagebuch["entries"], [])
+
+        missing_tagebuch = self.request_json("GET", "/api/tagebuch/entry?date=2026-05-08")
+        self.assertIsNone(missing_tagebuch["entry"])
+
+        saved_tagebuch = self.request_json(
+            "POST",
+            "/api/tagebuch/save",
+            {
+                "date": "2026-05-08",
+                "entry_text": "Heute war es draußen sehr schön.",
+                "corrected_text": "Heute war es draußen sehr schön.",
+                "notes_markdown": "- Alles korrekt.",
+                "raw_response": "## Korrigierter Text\n...",
+            },
+        )
+        self.assertTrue(saved_tagebuch["ok"])
+        self.assertEqual(saved_tagebuch["entry"]["date"], "2026-05-08")
+        self.assertEqual(saved_tagebuch["entry"]["entry_text"], "Heute war es draußen sehr schön.")
+
+        tagebuch_entries = self.request_json("GET", "/api/tagebuch/entries")
+        self.assertEqual([entry["date"] for entry in tagebuch_entries["entries"]], ["2026-05-08"])
+        self.assertTrue(tagebuch_entries["entries"][0]["has_correction"])
+
+        loaded_tagebuch = self.request_json("GET", "/api/tagebuch/entry?date=2026-05-08")
+        self.assertEqual(loaded_tagebuch["entry"]["notes_markdown"], "- Alles korrekt.")
+
+        deleted_tagebuch = self.request_json("POST", "/api/tagebuch/delete", {"date": "2026-05-08"})
+        self.assertTrue(deleted_tagebuch["ok"])
+        self.assertTrue(deleted_tagebuch["deleted"])
 
         deleted_speech = self.request_json("POST", "/api/library/delete", {"slug": speech_slug})
         self.assertTrue(deleted_speech["ok"])

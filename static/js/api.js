@@ -236,3 +236,20 @@ export function deleteVocabCard(cardKey) {
 export function vocabExportUrl() {
   return "/api/vocab/export";
 }
+
+export function listTagebuchEntries() {
+  return fetchJson("/api/tagebuch/entries");
+}
+
+export function getTagebuchEntry(date) {
+  const params = new URLSearchParams({ date: String(date || "") });
+  return fetchJson(`/api/tagebuch/entry?${params.toString()}`);
+}
+
+export function saveTagebuchEntry(payload, { keepalive = false } = {}) {
+  return fetchJson("/api/tagebuch/save", payload, "POST", { keepalive: Boolean(keepalive) });
+}
+
+export function deleteTagebuchEntry(date, { keepalive = false } = {}) {
+  return fetchJson("/api/tagebuch/delete", { date }, "POST", { keepalive: Boolean(keepalive) });
+}

@@ -11,8 +11,8 @@ This root `AGENTS.md` applies to the entire repository. If a future subdirectory
 - `server.py`: executable entrypoint and runtime facade. Keep it runnable with `python3 server.py`; route modules and integration tests still use it as the runtime/patch point.
 - `sprechly/config.py`: paths, constants, voice options, and defaults.
 - `sprechly/http_handler.py`: `SprechlyHandler`, static file serving, request parsing, response helpers, and route dispatch.
-- `sprechly/routes/`: thin HTTP route handlers for system, stats, vocab, and library endpoints.
-- `sprechly/*.py`: domain services for library storage, vocab/SRS, stats, grammar, text processing, TTS, and OpenAI client helpers.
+- `sprechly/routes/`: thin HTTP route handlers for system, stats, vocab, library, and tagebuch endpoints.
+- `sprechly/*.py`: domain services for library storage, vocab/SRS, stats, tagebuch entries, grammar, text processing, TTS, and OpenAI client helpers.
 - `static/js/main.js`: frontend module entrypoint.
 - `static/js/app.js`: cross-feature startup/orchestration.
 - `static/js/**`: feature modules and shared frontend helpers.

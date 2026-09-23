@@ -8,7 +8,14 @@ from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from sprechly.routes import grammar_routes, library_routes, stats_routes, system_routes, vocab_routes
+from sprechly.routes import (
+    grammar_routes,
+    library_routes,
+    stats_routes,
+    system_routes,
+    tagebuch_routes,
+    vocab_routes,
+)
 
 
 _RUNTIME = None
@@ -294,6 +301,12 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if route == "/api/vocab/export":
             self.handle_vocab_export_request()
             return
+        if route == "/api/tagebuch/entries":
+            self.handle_tagebuch_entries_request()
+            return
+        if route == "/api/tagebuch/entry":
+            self.handle_tagebuch_entry_request(query)
+            return
 
         if route.startswith("/api/"):
             self.respond_json(HTTPStatus.NOT_FOUND, {"error": "Unknown endpoint."})
@@ -374,6 +387,12 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return
         if self.path == "/api/vocab/delete":
             self.handle_vocab_delete_request()
+            return
+        if self.path == "/api/tagebuch/save":
+            self.handle_tagebuch_save_request()
+            return
+        if self.path == "/api/tagebuch/delete":
+            self.handle_tagebuch_delete_request()
             return
 
         if self.path.startswith("/api/"):
@@ -485,6 +504,18 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_stats_streak_goal_request(self):
         stats_routes.handle_stats_streak_goal_request(self)
+
+    def handle_tagebuch_entries_request(self):
+        tagebuch_routes.handle_tagebuch_entries_request(self)
+
+    def handle_tagebuch_entry_request(self, query):
+        tagebuch_routes.handle_tagebuch_entry_request(self, query)
+
+    def handle_tagebuch_save_request(self):
+        tagebuch_routes.handle_tagebuch_save_request(self)
+
+    def handle_tagebuch_delete_request(self):
+        tagebuch_routes.handle_tagebuch_delete_request(self)
 
     def handle_voice_previews_request(self):
         system_routes.handle_voice_previews_request(self)

@@ -6,6 +6,8 @@ export const DAILY_GOAL_PROGRESS_STORAGE_KEY = "sprechly-daily-goal-progress";
 export const LISTENING_MODE_STORAGE_KEY = "sprechly-listening-mode";
 export const VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY = "sprechly-vocab-review-notifications";
 export const VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY = "sprechly-vocab-review-audio-autoplay";
+export const TAGEBUCH_ENTRIES_COLLAPSED_STORAGE_KEY = "sprechly-tagebuch-entries-collapsed";
+export const TAGEBUCH_NOTES_OPEN_STORAGE_KEY = "sprechly-tagebuch-notes-open";
 export const DEFAULT_THEME = "light";
 export const AVAILABLE_THEMES = new Set(["dark", "light"]);
 

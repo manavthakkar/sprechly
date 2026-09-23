@@ -64,6 +64,7 @@ class FrontendNavigationTests(unittest.TestCase):
                   activeTab: "vocab",
                   statsNeedsRefresh: false,
                   vocabDeck: { needsRefresh: false },
+                  tagebuch: { needsRefresh: false },
                   sessionStatus: "idle",
                   speech: { playing: false },
                 };
@@ -72,10 +73,12 @@ class FrontendNavigationTests(unittest.TestCase):
                   practiceTabButton: new FakeElement(),
                   vocabTabButton: new FakeElement(),
                   statsTabButton: new FakeElement(),
+                  tagebuchTabButton: new FakeElement(),
                   setupTabPanel: new FakeElement(),
                   practiceTabPanel: new FakeElement(),
                   vocabTabPanel: new FakeElement(),
                   statsTabPanel: new FakeElement(),
+                  tagebuchTabPanel: new FakeElement(),
                   practiceLayout: new FakeElement(),
                   practicePanel: new FakeElement(),
                 };
@@ -98,6 +101,7 @@ class FrontendNavigationTests(unittest.TestCase):
                     pauseSessionRecordingPlayback() {},
                     pauseSpeechWordPlayback() {},
                     refreshStatsSummary() {},
+                    refreshTagebuchEntries() {},
                     refreshVocabDeckData() {},
                     schedulePracticeLayoutUpdate() {},
                     scheduleSavedLibraryLayoutUpdate() {},
@@ -130,6 +134,98 @@ class FrontendNavigationTests(unittest.TestCase):
             [event["type"] for event in result["events"]],
             ["stop-vocab-audio", "scroll", "stats-layout"],
         )
+
+    def test_activating_the_tagebuch_tab_hides_the_other_panels(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+
+                class FakeClassList {
+                  toggle() {}
+                }
+
+                class FakeElement extends HTMLElement {
+                  constructor(name) {
+                    super();
+                    this.name = name;
+                    this.classList = new FakeClassList();
+                    this.disabled = false;
+                    this.hidden = false;
+                    this.style = {};
+                    this.tabIndex = 0;
+                    this.attributes = {};
+                  }
+                  focus() {}
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                }
+
+                const { createNavigationController } = await import("./static/js/navigation.js");
+
+                const state = {
+                  activeTab: "setup",
+                  statsNeedsRefresh: false,
+                  vocabDeck: { needsRefresh: false },
+                  tagebuch: { needsRefresh: true },
+                  sessionStatus: "idle",
+                  speech: { playing: false },
+                };
+                const panelNames = ["setup", "practice", "vocab", "stats", "tagebuch"];
+                const refs = {};
+                for (const name of panelNames) {
+                  refs[`${name}TabButton`] = new FakeElement(`${name}Button`);
+                  refs[`${name}TabPanel`] = new FakeElement(`${name}Panel`);
+                }
+                refs.practiceLayout = new FakeElement("practiceLayout");
+                refs.practicePanel = new FakeElement("practicePanel");
+
+                const events = [];
+                const controller = createNavigationController({
+                  state,
+                  refs,
+                  viewport: { scrollTo() {} },
+                  callbacks: {
+                    currentLines: () => [],
+                    currentSessionIsSpeech: () => false,
+                    hasActiveRepeatWindow: () => false,
+                    refreshTagebuchEntries(options) {
+                      events.push({ type: "refresh-tagebuch", silent: options.silent });
+                    },
+                    schedulePracticeLayoutUpdate() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    scheduleStatsPanelLayoutUpdate() {},
+                    scheduleTagebuchPanelLayoutUpdate() {
+                      events.push({ type: "tagebuch-layout" });
+                    },
+                    scheduleVocabDeckLayoutUpdate() {},
+                    stopVoicePreview() {},
+                  },
+                });
+
+                await controller.activateTab("tagebuch");
+
+                console.log(JSON.stringify({
+                  activeTab: state.activeTab,
+                  events,
+                  hidden: panelNames.map((name) => [name, refs[`${name}TabPanel`].hidden]),
+                  tagebuchVisible: controller.tagebuchTabIsVisible(),
+                  nameForButton: controller.activeTabButton().name,
+                }));
+            """
+        )
+
+        self.assertEqual(result["activeTab"], "tagebuch")
+        self.assertEqual(
+            result["events"],
+            [{"type": "tagebuch-layout"}, {"type": "refresh-tagebuch", "silent": False}],
+        )
+        self.assertEqual(
+            result["hidden"],
+            [["setup", True], ["practice", True], ["vocab", True], ["stats", True], ["tagebuch", False]],
+        )
+        self.assertTrue(result["tagebuchVisible"])
+        self.assertEqual(result["nameForButton"], "tagebuchButton")
 
     def test_terminating_active_practice_pauses_regular_and_speech_playback(self):
         result = self.run_node_script(

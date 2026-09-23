@@ -442,5 +442,22 @@ export function createAppState(domRefs = {}) {
         returnFocus: null,
       },
     },
+    tagebuch: {
+      needsRefresh: true,
+      entries: [],
+      selectedDate: "",
+      face: "write",
+      entriesCollapsed: false,
+      editingText: false,
+      draft: {
+        entryText: "",
+        rawResponse: "",
+        correctedText: "",
+        notesMarkdown: "",
+      },
+      pending: false,
+      status: "",
+      error: "",
+    },
   };
 }

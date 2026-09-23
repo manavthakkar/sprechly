@@ -24,6 +24,7 @@ from sprechly import easy_german_import as easy_german_import_service
 from sprechly import local_providers as local_provider_service
 from sprechly import noun_dictionary as noun_dictionary_service
 from sprechly import openai_client as openai_service
+from sprechly import tagebuch as tagebuch_service
 from sprechly import tts as tts_service
 from sprechly import vocab as vocab_service
 from sprechly import youtube_import as youtube_import_service
@@ -61,6 +62,7 @@ from sprechly.config import (
     SPEECH_FORMAT,
     STATS_PATH,
     SUPPORTED_VOICE_OPTIONS,
+    TAGEBUCH_ENTRIES_DIR,
     TEXT_MODEL,
     THORSTEN_AUDIO_FORMAT,
     THORSTEN_PIPER_BIN,
@@ -109,6 +111,7 @@ ensure_data_directories()
 STATS_LOCK = Lock()
 LIBRARY_LOCK = Lock()
 VOCAB_DECK_LOCK = Lock()
+TAGEBUCH_LOCK = Lock()
 VOCAB_REVIEW_AUDIO_PENDING_LOCK = Lock()
 VOCAB_REVIEW_AUDIO_PENDING = set()
 GRAMMAR_DICTIONARY_LOCK = Lock()
@@ -963,6 +966,40 @@ def update_stats_streak_goal(goal_minutes):
         store["streak_threshold_seconds"] = normalized_goal_minutes * 60
         save_stats_store(store)
     return normalized_goal_minutes
+
+
+def list_tagebuch_entries():
+    with TAGEBUCH_LOCK:
+        return tagebuch_service.list_tagebuch_entries(
+            entries_dir=TAGEBUCH_ENTRIES_DIR,
+            now_iso_fn=utc_now_iso,
+        )
+
+
+def load_tagebuch_entry(date_value):
+    with TAGEBUCH_LOCK:
+        return tagebuch_service.load_tagebuch_entry(
+            date_value,
+            entries_dir=TAGEBUCH_ENTRIES_DIR,
+            now_iso_fn=utc_now_iso,
+        )
+
+
+def save_tagebuch_entry(payload):
+    with TAGEBUCH_LOCK:
+        return tagebuch_service.save_tagebuch_entry(
+            payload,
+            entries_dir=TAGEBUCH_ENTRIES_DIR,
+            now_iso_fn=utc_now_iso,
+        )
+
+
+def delete_tagebuch_entry(date_value):
+    with TAGEBUCH_LOCK:
+        return tagebuch_service.delete_tagebuch_entry(
+            date_value,
+            entries_dir=TAGEBUCH_ENTRIES_DIR,
+        )
 
 
 def build_stats_summary(selected_year=None, selected_month=None, today_value=None):

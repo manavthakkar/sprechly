@@ -70,6 +70,7 @@ import {
 import { createSpeechPlaybackController } from "./speech/playback.js";
 import { createSpeechRecordingController } from "./speech/recording.js";
 import { createStatsDashboardController } from "./stats/dashboard.js";
+import { createTagebuchController } from "./tagebuch/journal.js";
 import {
   createAppState,
   emptyVocabMeaningState,
@@ -116,10 +117,38 @@ const {
   vocabTabReviewCount,
   vocabTabDailyWordWarning,
   statsTabButton,
+  tagebuchTabButton,
   setupTabPanel,
   practiceTabPanel,
   vocabTabPanel,
   statsTabPanel,
+  tagebuchTabPanel,
+  tagebuchPanel,
+  tagebuchEntryList,
+  tagebuchEntryListEmpty,
+  tagebuchEntryInput,
+  tagebuchCopyPromptButton,
+  tagebuchResponseInput,
+  tagebuchFlip,
+  tagebuchWriteFace,
+  tagebuchResponseFace,
+  tagebuchShowResponseButton,
+  tagebuchEditTextButton,
+  tagebuchBackToWritingButton,
+  tagebuchApplyResponseButton,
+  tagebuchReview,
+  tagebuchCorrectedPreview,
+  tagebuchNotesPreview,
+  tagebuchNotesPane,
+  tagebuchNewEntryButton,
+  tagebuchToggleEntriesButton,
+  tagebuchDeleteButton,
+  tagebuchStatus,
+  tagebuchError,
+  deleteTagebuchDialog,
+  deleteTagebuchDialogText,
+  cancelDeleteTagebuchButton,
+  confirmDeleteTagebuchButton,
   statsPanel,
   practicePanel,
   practiceLayout,
@@ -543,6 +572,7 @@ let practiceLayoutFrame = null;
 let savedLibraryLayoutFrame = null;
 let vocabDeckLayoutFrame = null;
 let statsPanelLayoutFrame = null;
+let tagebuchPanelLayoutFrame = null;
 let practiceModeSwitchDialogResolve = null;
 let libraryPracticeSync = Promise.resolve();
 let playbackProgressSync = Promise.resolve();
@@ -953,6 +983,45 @@ const statsDashboardController = createStatsDashboardController({
   refs: statsDashboardRefs,
   normalizeUiText,
 });
+
+const tagebuchController = createTagebuchController({
+  state,
+  api: getSprechlyApi(),
+  refs: {
+    tagebuchPanel,
+    tagebuchEntryList,
+    tagebuchEntryListEmpty,
+    tagebuchEntryInput,
+    tagebuchCopyPromptButton,
+    tagebuchResponseInput,
+    tagebuchFlip,
+    tagebuchWriteFace,
+    tagebuchResponseFace,
+    tagebuchShowResponseButton,
+    tagebuchEditTextButton,
+    tagebuchBackToWritingButton,
+    tagebuchApplyResponseButton,
+    tagebuchReview,
+    tagebuchCorrectedPreview,
+    tagebuchNotesPreview,
+    tagebuchNotesPane,
+    tagebuchNewEntryButton,
+    tagebuchToggleEntriesButton,
+    tagebuchDeleteButton,
+    tagebuchStatus,
+    tagebuchError,
+    deleteTagebuchDialog,
+    deleteTagebuchDialogText,
+    cancelDeleteTagebuchButton,
+    confirmDeleteTagebuchButton,
+  },
+  writeClipboardText,
+  renderMarkdownPreview,
+});
+
+async function refreshTagebuchEntries(options = {}) {
+  await tagebuchController.refreshEntries(options);
+}
 
 function setStatsError(message = "") {
   statsDashboardController.setError(message);
@@ -1562,10 +1631,12 @@ const navigationController = createNavigationController({
     practiceTabButton,
     vocabTabButton,
     statsTabButton,
+    tagebuchTabButton,
     setupTabPanel,
     practiceTabPanel,
     vocabTabPanel,
     statsTabPanel,
+    tagebuchTabPanel,
     practiceLayout,
     practicePanel,
   },
@@ -1578,10 +1649,12 @@ const navigationController = createNavigationController({
     pauseSessionRecordingPlayback,
     pauseSpeechWordPlayback,
     refreshStatsSummary,
+    refreshTagebuchEntries,
     refreshVocabDeckData,
     schedulePracticeLayoutUpdate,
     scheduleSavedLibraryLayoutUpdate,
     scheduleStatsPanelLayoutUpdate,
+    scheduleTagebuchPanelLayoutUpdate,
     scheduleVocabDeckLayoutUpdate,
     setPhase,
     setSessionStatus,
@@ -1601,6 +1674,7 @@ const {
   setupTabIsVisible,
   statsTabIsVisible,
   syncTabUi,
+  tagebuchTabIsVisible,
   vocabTabIsVisible,
 } = navigationController;
 
@@ -2107,6 +2181,7 @@ function scheduleAppLayoutUpdate() {
   scheduleSavedLibraryLayoutUpdate();
   scheduleVocabDeckLayoutUpdate();
   scheduleStatsPanelLayoutUpdate();
+  scheduleTagebuchPanelLayoutUpdate();
   renderDailyGoalHeaderProgress();
 }
 
@@ -3214,6 +3289,40 @@ function scheduleStatsPanelLayoutUpdate() {
   statsPanelLayoutFrame = window.requestAnimationFrame(() => {
     statsPanelLayoutFrame = null;
     updateStatsPanelHeight();
+  });
+}
+
+function updateTagebuchPanelHeight() {
+  const panel = tagebuchPanel instanceof HTMLElement ? tagebuchPanel : null;
+  if (!panel) {
+    return;
+  }
+
+  if (!tagebuchTabIsVisible()) {
+    panel.style.height = "";
+    return;
+  }
+
+  const appShellStyles = window.getComputedStyle(appShell);
+  const bottomGap = Number.parseFloat(appShellStyles.paddingBottom) || 0;
+  const panelTop = panel.getBoundingClientRect().top;
+  const availableHeight = availableViewportHeightInAppShellPx(panelTop, bottomGap);
+
+  panel.style.height = `${availableHeight}px`;
+}
+
+function scheduleTagebuchPanelLayoutUpdate() {
+  if (!(tagebuchPanel instanceof HTMLElement)) {
+    return;
+  }
+
+  if (tagebuchPanelLayoutFrame) {
+    window.cancelAnimationFrame(tagebuchPanelLayoutFrame);
+  }
+
+  tagebuchPanelLayoutFrame = window.requestAnimationFrame(() => {
+    tagebuchPanelLayoutFrame = null;
+    updateTagebuchPanelHeight();
   });
 }
 
@@ -8078,10 +8187,15 @@ statsTabButton.addEventListener("click", async () => {
   await activateTab("stats", { focus: true });
 });
 
+tagebuchTabButton.addEventListener("click", async () => {
+  await activateTab("tagebuch", { focus: true });
+});
+
 setupTabButton.addEventListener("keydown", handleTabNavigationKey);
 practiceTabButton.addEventListener("keydown", handleTabNavigationKey);
 vocabTabButton.addEventListener("keydown", handleTabNavigationKey);
 statsTabButton.addEventListener("keydown", handleTabNavigationKey);
+tagebuchTabButton.addEventListener("keydown", handleTabNavigationKey);
 
 for (const button of themeOptionButtons) {
   button.addEventListener("click", () => {
@@ -8265,6 +8379,7 @@ practiceGrammarController.bindEvents();
 practiceNotesController.bindEvents();
 speechPlaybackController.bindEvents();
 speechRecordingController.bindEvents();
+tagebuchController.bindEvents();
 if (supportsAppInfoDialogElement()) {
   appInfoDialog.addEventListener("cancel", (event) => {
     event.preventDefault();
@@ -8674,6 +8789,10 @@ window.addEventListener("beforeunload", () => {
   if (statsPanelLayoutFrame) {
     window.cancelAnimationFrame(statsPanelLayoutFrame);
     statsPanelLayoutFrame = null;
+  }
+  if (tagebuchPanelLayoutFrame) {
+    window.cancelAnimationFrame(tagebuchPanelLayoutFrame);
+    tagebuchPanelLayoutFrame = null;
   }
   clearCreatePreviewDebounce();
   stopEverything();

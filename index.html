@@ -64,7 +64,7 @@
       <div class="tab-list" role="tablist" aria-label="Main sections">
         <button id="setupTabButton" class="tab-button active" type="button" role="tab" aria-selected="true"
           aria-controls="setupTabPanel" tabindex="0">
-          Library
+          <span class="tab-button-label">Library</span>
         </button>
         <button id="practiceTabButton" class="tab-button" type="button" role="tab" aria-selected="false"
           aria-controls="practiceTabPanel" tabindex="-1">
@@ -87,7 +87,11 @@
         </button>
         <button id="statsTabButton" class="tab-button" type="button" role="tab" aria-selected="false"
           aria-controls="statsTabPanel" tabindex="-1">
-          Stats
+          <span class="tab-button-label">Stats</span>
+        </button>
+        <button id="tagebuchTabButton" class="tab-button" type="button" role="tab" aria-selected="false"
+          aria-controls="tagebuchTabPanel" tabindex="-1">
+          <span class="tab-button-label">Tagebuch</span>
         </button>
       </div>
 
@@ -1422,7 +1426,154 @@
         </section>
       </section>
     </section>
+
+    <section id="tagebuchTabPanel" class="tab-panel tagebuch-tab-panel" role="tabpanel"
+      aria-labelledby="tagebuchTabButton" hidden>
+      <section class="panel tagebuch-panel">
+        <aside class="tagebuch-entry-list-column" aria-label="Past entries">
+          <div class="tagebuch-entry-list-header">
+            <p class="field-label tagebuch-entry-list-title">Entries</p>
+            <div class="tagebuch-entry-list-buttons">
+              <button id="tagebuchDeleteButton" class="tagebuch-icon-button" type="button"
+                aria-label="Delete this entry" title="Delete this entry">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M5 7h14M10 7V5.5A1.5 1.5 0 0 1 11.5 4h1A1.5 1.5 0 0 1 14 5.5V7m-7 0 .8 11.2A1.8 1.8 0 0 0 9.6 20h4.8a1.8 1.8 0 0 0 1.8-1.8L17 7"
+                    fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                    stroke-width="1.8"></path>
+                </svg>
+              </button>
+              <button id="tagebuchNewEntryButton" class="tagebuch-icon-button" type="button"
+                aria-label="Write today's entry" title="Write today's entry">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-linecap="round"
+                    stroke-width="1.8"></path>
+                </svg>
+              </button>
+              <button id="tagebuchToggleEntriesButton" class="tagebuch-icon-button" type="button"
+                aria-expanded="true" aria-controls="tagebuchEntryList" aria-label="Hide entries"
+                title="Hide entries">
+                <svg class="tagebuch-toggle-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M14.5 6 9 12l5.5 6" fill="none" stroke="currentColor" stroke-linecap="round"
+                    stroke-linejoin="round" stroke-width="1.8"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <p id="tagebuchEntryListEmpty" class="tagebuch-entry-list-empty">
+            Nothing written yet. Today's page is open beside this.
+          </p>
+          <ul id="tagebuchEntryList" class="tagebuch-entry-list"></ul>
+        </aside>
+
+        <div class="tagebuch-detail">
+          <p id="tagebuchError" class="tagebuch-error" hidden></p>
+          <p id="tagebuchStatus" class="tagebuch-status" hidden></p>
+
+          <div class="tagebuch-workspace">
+          <!-- Your writing and the tutor's reply want the same rectangle and are
+               never wanted at once, so they share it as two sides of one page.
+               Both stay in the DOM, so neither draft is lost in a turn. -->
+          <div id="tagebuchFlip" class="tagebuch-flip">
+            <div class="tagebuch-flip-faces">
+              <section id="tagebuchWriteFace" class="tagebuch-flip-face" aria-label="Your entry">
+                <div class="tagebuch-face-header">
+                  <p class="field-label tagebuch-pane-label tagebuch-flip-label">Your text</p>
+                  <div class="tagebuch-face-actions tagebuch-face-header-actions">
+                    <button id="tagebuchCopyPromptButton" class="tagebuch-face-action" type="button">
+                      <svg class="tagebuch-copy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <rect x="8" y="7" width="10" height="12" rx="2" fill="none" stroke="currentColor"
+                          stroke-width="1.8"></rect>
+                        <path d="M6 15.5H5.8A1.8 1.8 0 0 1 4 13.7V5.8A1.8 1.8 0 0 1 5.8 4h7.9A1.8 1.8 0 0 1 15.5 5.8V6"
+                          fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
+                      </svg>
+                      <svg class="tagebuch-copied-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-linecap="round"
+                          stroke-linejoin="round" stroke-width="1.8"></path>
+                      </svg>
+                      <span class="tagebuch-copy-prompt-label" aria-live="polite">Copy prompt</span>
+                    </button>
+                    <button id="tagebuchEditTextButton" class="tagebuch-face-action" type="button"
+                      aria-controls="tagebuchEntryInput" aria-pressed="false" hidden>
+                      <svg class="tagebuch-edit-text-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M4.5 19.5h4l10-10a2.1 2.1 0 0 0-3-3l-10 10v3Zm9-11.5 3 3" fill="none"
+                          stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                          stroke-width="1.8"></path>
+                      </svg>
+                      <svg class="tagebuch-done-text-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-linecap="round"
+                          stroke-linejoin="round" stroke-width="1.8"></path>
+                      </svg>
+                      <span class="tagebuch-edit-text-label">Edit text</span>
+                    </button>
+                    <button id="tagebuchShowResponseButton" class="tagebuch-face-action tagebuch-face-action-quiet"
+                      type="button" hidden>
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M6.5 5h11A2.5 2.5 0 0 1 20 7.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3.5V17A2.5 2.5 0 0 1 4 14.5v-7A2.5 2.5 0 0 1 6.5 5Z"
+                          fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                          stroke-width="1.8"></path>
+                      </svg>
+                      Edit feedback
+                    </button>
+                  </div>
+                </div>
+                <textarea id="tagebuchEntryInput" class="tagebuch-textarea"
+                  placeholder="Schreib hier deine Gedanken auf Deutsch..."></textarea>
+              </section>
+              <section id="tagebuchResponseFace" class="tagebuch-flip-face tagebuch-flip-back"
+                aria-label="Tutor response">
+                <textarea id="tagebuchResponseInput" class="tagebuch-textarea"
+                  placeholder="Paste what the tutor sent back. The corrected text and the notes are split out below."></textarea>
+                <div class="tagebuch-face-actions">
+                  <button id="tagebuchBackToWritingButton" class="tagebuch-face-action" type="button">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="M14 6 8.5 12l5.5 6" fill="none" stroke="currentColor" stroke-linecap="round"
+                        stroke-linejoin="round" stroke-width="1.8"></path>
+                    </svg>
+                    Back to writing
+                  </button>
+                  <button id="tagebuchApplyResponseButton" class="tagebuch-face-action tagebuch-face-action-primary"
+                    type="button">Add feedback</button>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          <div id="tagebuchReview" class="tagebuch-review" hidden>
+            <section class="tagebuch-pane tagebuch-corrected-pane">
+              <p class="field-label tagebuch-pane-label tagebuch-corrected-label">Corrected</p>
+              <div id="tagebuchCorrectedPreview" class="notes-preview tagebuch-preview tagebuch-corrected-preview">
+              </div>
+            </section>
+            <details id="tagebuchNotesPane" class="tagebuch-pane tagebuch-notes-pane">
+              <summary class="field-label tagebuch-pane-label tagebuch-notes-summary">
+                Remarks
+                <svg class="tagebuch-notes-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="m6 9.5 6 6 6-6" fill="none" stroke="currentColor" stroke-linecap="round"
+                    stroke-linejoin="round" stroke-width="1.8"></path>
+                </svg>
+              </summary>
+              <div id="tagebuchNotesPreview" class="notes-preview tagebuch-preview"></div>
+            </details>
+          </div>
+          </div>
+        </div>
+      </section>
+    </section>
   </main>
+
+  <dialog id="deleteTagebuchDialog" class="app-dialog" aria-labelledby="deleteTagebuchDialogTitle"
+    aria-describedby="deleteTagebuchDialogText">
+    <section class="app-dialog-card">
+      <p class="field-label">Delete</p>
+      <h2 id="deleteTagebuchDialogTitle" class="app-dialog-title">Delete this Tagebuch entry?</h2>
+      <p id="deleteTagebuchDialogText" class="app-dialog-copy"></p>
+
+      <div class="controls app-dialog-actions">
+        <button id="cancelDeleteTagebuchButton" type="button">Cancel</button>
+        <button id="confirmDeleteTagebuchButton" type="button" class="danger">Delete</button>
+      </div>
+    </section>
+  </dialog>
 
   <dialog id="appInfoDialog" class="app-dialog app-info-dialog" aria-labelledby="appInfoDialogTitle"
     aria-describedby="appInfoDialogText">
