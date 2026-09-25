@@ -363,25 +363,31 @@ h1 {
   box-shadow: var(--theme-switch-shadow);
 }
 
-.theme-switcher {
-  display: inline-flex;
+/* One round button for the theme, showing the icon of the one in use. */
+.theme-toggle {
+  display: inline-grid;
   flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
+  place-items: center;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--theme-switch-active-border);
+  border-radius: 50%;
+  background: var(--theme-switch-active-bg);
+  box-shadow: var(--theme-switch-active-shadow);
+  color: var(--theme-switch-active-text);
+  line-height: 0;
 }
 
-.theme-option {
-  display: inline-flex;
-  width: 42px;
-  min-width: 42px;
-  height: 40px;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid var(--theme-switch-button-border);
-  background: transparent;
-  color: var(--theme-switch-text);
-  line-height: 0;
+.theme-toggle:hover:not(:disabled) {
+  border-color: var(--theme-switch-active-border);
+  background: var(--theme-switch-active-bg);
+}
+
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--tab-focus);
+  outline-offset: 2px;
 }
 
 .theme-icon {
@@ -394,27 +400,9 @@ h1 {
   stroke-linejoin: round;
 }
 
-.theme-option:hover:not(:disabled) {
-  background: var(--tab-hover-bg);
-}
-
-.theme-option.active {
-  border-color: var(--theme-switch-active-border);
-  background: var(--theme-switch-active-bg);
-  color: var(--theme-switch-active-text);
-  box-shadow: var(--theme-switch-active-shadow);
-}
-
-.theme-option.active:hover:not(:disabled) {
-  border-color: var(--theme-switch-active-border);
-  background: var(--theme-switch-active-bg);
-  color: var(--theme-switch-active-text);
-  box-shadow: var(--theme-switch-active-shadow);
-}
-
-.theme-option:focus-visible {
-  outline: 2px solid var(--tab-focus);
-  outline-offset: 2px;
+:root[data-theme="light"] .theme-toggle-icon-dark,
+:root[data-theme="dark"] .theme-toggle-icon-light {
+  display: none;
 }
 
 .app-fullscreen-button {
@@ -558,16 +546,6 @@ h1 {
     width: auto;
   }
 
-  .theme-switcher {
-    flex: 1 1 auto;
-    justify-content: space-between;
-  }
-
-  .theme-switcher .theme-option {
-    flex: 1 1 0;
-    min-width: 0;
-    width: auto;
-  }
 
   .app-fullscreen-button {
     flex-basis: 48px;

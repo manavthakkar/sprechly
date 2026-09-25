@@ -468,7 +468,7 @@ const {
   yearlyBarChart,
   statsHeatmapMonthLabels,
   statsHeatmap,
-  themeOptionButtons,
+  themeToggleButton,
 } = sprechlyDomRefs;
 
 const state = createAppState(sprechlyDomRefs);
@@ -2043,13 +2043,14 @@ function sessionUsesCompletedLayout() {
 }
 
 function syncThemeUi() {
-  for (const button of themeOptionButtons) {
-    const active = button.dataset.themeOption === state.theme;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-pressed", active ? "true" : "false");
+  if (themeToggleButton instanceof HTMLButtonElement) {
+    const dark = state.theme === "dark";
+    themeToggleButton.setAttribute("aria-checked", dark ? "true" : "false");
+    themeToggleButton.title = dark ? "Switch to light theme" : "Switch to dark theme";
   }
 }
 
+// One button: on means dark. Its icon follows the theme in CSS.
 function applyTheme(theme, { persist = true } = {}) {
   const nextTheme = normalizeTheme(theme);
   state.theme = nextTheme;
@@ -8197,9 +8198,9 @@ vocabTabButton.addEventListener("keydown", handleTabNavigationKey);
 statsTabButton.addEventListener("keydown", handleTabNavigationKey);
 tagebuchTabButton.addEventListener("keydown", handleTabNavigationKey);
 
-for (const button of themeOptionButtons) {
-  button.addEventListener("click", () => {
-    applyTheme(button.dataset.themeOption);
+if (themeToggleButton instanceof HTMLButtonElement) {
+  themeToggleButton.addEventListener("click", () => {
+    applyTheme(state.theme === "dark" ? "light" : "dark");
   });
 }
 

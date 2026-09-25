@@ -387,6 +387,6 @@ export function queryDomRefs(root = document) {
     yearlyBarChart: queryOne(root, "#yearlyBarChart"),
     statsHeatmapMonthLabels: queryOne(root, "#statsHeatmapMonthLabels"),
     statsHeatmap: queryOne(root, "#statsHeatmap"),
-    themeOptionButtons: queryAll(root, "[data-theme-option]"),
+    themeToggleButton: queryOne(root, "#themeToggleButton"),
   };
 }
