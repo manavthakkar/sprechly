@@ -318,7 +318,6 @@ export function queryDomRefs(root = document) {
     vocabStartReviewButton: queryOne(root, "#vocabStartReviewButton"),
     vocabAddButton: queryOne(root, "#vocabAddButton"),
     vocabExportButton: queryOne(root, "#vocabExportButton"),
-    vocabRefreshButton: queryOne(root, "#vocabRefreshButton"),
     vocabSummaryGrid: queryOne(root, ".vocab-summary-grid"),
     vocabTotalValue: queryOne(root, "#vocabTotalValue"),
     vocabDueValue: queryOne(root, "#vocabDueValue"),

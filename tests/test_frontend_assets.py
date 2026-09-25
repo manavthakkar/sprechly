@@ -173,11 +173,6 @@ class FrontendAssetTests(unittest.TestCase):
             index,
         )
         self.assertIn(
-            'id="vocabRefreshButton" class="vocab-deck-icon-button" type="button"\n'
-            '              aria-label="Refresh vocabulary" title="Refresh vocabulary">',
-            index,
-        )
-        self.assertIn(
             'id="vocabExportButton" class="vocab-deck-icon-button" type="button"\n'
             '              aria-label="Export vocabulary as CSV" title="Export vocabulary as CSV">',
             index,

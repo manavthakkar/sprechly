@@ -1340,7 +1340,6 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   renderer,
                   refs: {
                     vocabStartReviewButton: button(),
-                    vocabRefreshButton: button(),
                     vocabExportButton: button(),
                     vocabReviewCard: reviewCard,
                     vocabRevealButton: button(),
@@ -1998,7 +1997,6 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   renderer,
                   refs: {
                     vocabStartReviewButton: button(),
-                    vocabRefreshButton: button(),
                     vocabExportButton: button(),
                     vocabReviewCard: reviewCard,
                     vocabRevealButton: revealButton,
