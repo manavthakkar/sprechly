@@ -66,6 +66,23 @@ export function formatTagebuchShortDateLabel(dateKey) {
   }
 }
 
+// The card's badge: the day of the month over its short month name.
+export function tagebuchBadgeParts(dateKey) {
+  const key = String(dateKey || "").trim();
+  const date = tagebuchDateFromKey(key);
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(key) || Number.isNaN(date.getTime())) {
+    return { day: key, month: "" };
+  }
+
+  let month = "";
+  try {
+    month = new Intl.DateTimeFormat("de-DE", { month: "short" }).format(date).replace(/\.$/u, "");
+  } catch {
+    month = key.slice(5, 7);
+  }
+  return { day: String(date.getDate()), month };
+}
+
 export function buildTagebuchPrompt(entryText) {
   const entry = String(entryText || "").trim();
   if (!entry) {
@@ -163,6 +180,10 @@ export function createTagebuchController({
     tagebuchNotesPane,
     tagebuchNewEntryButton,
     tagebuchToggleEntriesButton,
+    tagebuchSearchInput,
+    tagebuchStatEntries,
+    tagebuchStatWords,
+    tagebuchStatMonth,
     tagebuchDeleteButton,
     tagebuchStatus,
     tagebuchError,
@@ -174,6 +195,7 @@ export function createTagebuchController({
 
   let eventsBound = false;
   let selectedWordCountNode = null;
+  let selectedPreviewNode = null;
   let autosaveTimer = null;
   let copiedFlashTimer = null;
   let latestOpenRequest = 0;
@@ -248,10 +270,21 @@ export function createTagebuchController({
     return (journal.entries || []).some((entry) => entry.date === journal.selectedDate);
   }
 
-  // The selected day is counted from the draft, so it follows the typing.
+  function renderPreview(node, text) {
+    const preview = String(text || "").split(/\s+/u).filter(Boolean).join(" ");
+    node.textContent = preview || "Nothing written yet";
+    node.classList.toggle("empty", !preview);
+  }
+
+  // The selected day is counted and previewed from the draft, so it follows
+  // the typing.
   function renderSelectedWordCount() {
+    const entryText = journalState().draft.entryText;
     if (selectedWordCountNode) {
-      selectedWordCountNode.textContent = formatWordCount(countWords(journalState().draft.entryText));
+      selectedWordCountNode.textContent = formatWordCount(countWords(entryText));
+    }
+    if (selectedPreviewNode) {
+      renderPreview(selectedPreviewNode, entryText);
     }
   }
 
@@ -274,9 +307,37 @@ export function createTagebuchController({
     }
   }
 
+  function renderStats() {
+    const entries = Array.isArray(journalState().entries) ? journalState().entries : [];
+    const words = entries.reduce((total, entry) => total + Math.max(0, Number(entry.word_count) || 0), 0);
+    const monthPrefix = tagebuchDateKey().slice(0, 8);
+    const thisMonth = entries.filter((entry) => String(entry.date || "").startsWith(monthPrefix)).length;
+    if (tagebuchStatEntries instanceof HTMLElement) {
+      tagebuchStatEntries.textContent = String(entries.length);
+    }
+    if (tagebuchStatWords instanceof HTMLElement) {
+      tagebuchStatWords.textContent = words.toLocaleString();
+    }
+    if (tagebuchStatMonth instanceof HTMLElement) {
+      tagebuchStatMonth.textContent = String(thisMonth);
+    }
+  }
+
+  // The open day is matched on what is in the box now, and always stays in
+  // the list, since its card holds the delete button.
+  function entryMatchesSearch(entry, query) {
+    const journal = journalState();
+    if (!query || entry.date === journal.selectedDate) {
+      return true;
+    }
+    const haystack = `${formatTagebuchShortDateLabel(entry.date)} ${entry.date} ${entry.search_text || ""}`;
+    return haystack.toLocaleLowerCase().includes(query);
+  }
+
   function renderEntryList() {
     let selectedActions = null;
     selectedWordCountNode = null;
+    selectedPreviewNode = null;
 
     if (tagebuchEntryList instanceof HTMLElement) {
       const journal = journalState();
@@ -294,7 +355,8 @@ export function createTagebuchController({
         : [...entries, { date: journal.selectedDate }]
           .sort((left, right) => String(right.date).localeCompare(String(left.date)));
 
-      for (const entry of rows) {
+      const query = String(journal.searchQuery || "").trim().toLocaleLowerCase();
+      for (const entry of rows.filter((row) => entryMatchesSearch(row, query))) {
         const isSelected = entry.date === journal.selectedDate;
         const item = root.createElement("li");
         item.className = "tagebuch-entry-item";
@@ -305,35 +367,46 @@ export function createTagebuchController({
         button.className = "tagebuch-entry-button";
         button.dataset.tagebuchDate = entry.date;
         button.setAttribute("aria-current", isSelected ? "true" : "false");
+        button.setAttribute("aria-label", formatTagebuchDateLabel(entry.date) || entry.date);
+        button.title = formatTagebuchShortDateLabel(entry.date);
         button.classList.toggle("active", isSelected);
 
-        const top = root.createElement("span");
-        top.className = "tagebuch-entry-top";
-        const dateNode = root.createElement("span");
-        dateNode.className = "tagebuch-entry-date";
-        dateNode.textContent = formatTagebuchShortDateLabel(entry.date);
-        top.append(dateNode);
-        button.append(top);
+        const badgeParts = tagebuchBadgeParts(entry.date);
+        const badge = root.createElement("span");
+        badge.className = "tagebuch-entry-badge";
+        badge.setAttribute("aria-hidden", "true");
+        const badgeDay = root.createElement("span");
+        badgeDay.className = "tagebuch-entry-badge-day";
+        badgeDay.textContent = badgeParts.day;
+        const badgeMonth = root.createElement("span");
+        badgeMonth.className = "tagebuch-entry-badge-month";
+        badgeMonth.textContent = badgeParts.month;
+        badge.append(badgeDay, badgeMonth);
+        button.append(badge);
 
-        // The flag rides with the count, so the date line always fits beside
-        // the selected card's buttons and every card stays two lines tall.
+        // The preview line, then the count and whether the tutor has read it.
+        const body = root.createElement("span");
+        body.className = "tagebuch-entry-body";
+        const preview = root.createElement("span");
+        preview.className = "tagebuch-entry-preview";
+        renderPreview(preview, entry.preview);
         const meta = root.createElement("span");
         meta.className = "tagebuch-entry-meta";
         const wordCount = root.createElement("span");
         wordCount.className = "tagebuch-entry-word-count";
         wordCount.textContent = formatWordCount(Math.max(0, Number(entry.word_count) || 0));
-        meta.append(wordCount);
-        if (entry.has_correction) {
-          const flag = root.createElement("span");
-          flag.className = "tagebuch-entry-flag";
-          flag.textContent = "corrected";
-          meta.append(flag);
-        }
-        button.append(meta);
+        const status = root.createElement("span");
+        status.className = "tagebuch-entry-status";
+        status.classList.toggle("corrected", Boolean(entry.has_correction));
+        status.textContent = entry.has_correction ? "Corrected" : "Draft";
+        meta.append(wordCount, status);
+        body.append(preview, meta);
+        button.append(body);
 
         item.append(button);
         if (isSelected) {
           selectedWordCountNode = wordCount;
+          selectedPreviewNode = preview;
           selectedActions = root.createElement("span");
           selectedActions.className = "tagebuch-entry-actions";
           item.append(selectedActions);
@@ -342,6 +415,7 @@ export function createTagebuchController({
       }
     }
 
+    renderStats();
     renderSelectedWordCount();
     placeEntryActions(selectedActions);
   }
@@ -930,6 +1004,13 @@ export function createTagebuchController({
     if (tagebuchNewEntryButton instanceof HTMLButtonElement) {
       tagebuchNewEntryButton.addEventListener("click", () => {
         startNewEntry();
+      });
+    }
+
+    if (tagebuchSearchInput instanceof HTMLElement) {
+      tagebuchSearchInput.addEventListener("input", () => {
+        journalState().searchQuery = tagebuchSearchInput.value;
+        renderEntryList();
       });
     }
 

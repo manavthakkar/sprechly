@@ -448,6 +448,7 @@ export function createAppState(domRefs = {}) {
       selectedDate: "",
       face: "write",
       entriesCollapsed: false,
+      searchQuery: "",
       editingText: false,
       draft: {
         entryText: "",

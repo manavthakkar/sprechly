@@ -142,6 +142,10 @@ const {
   tagebuchNotesPane,
   tagebuchNewEntryButton,
   tagebuchToggleEntriesButton,
+  tagebuchSearchInput,
+  tagebuchStatEntries,
+  tagebuchStatWords,
+  tagebuchStatMonth,
   tagebuchDeleteButton,
   tagebuchStatus,
   tagebuchError,
@@ -1007,6 +1011,10 @@ const tagebuchController = createTagebuchController({
     tagebuchNotesPane,
     tagebuchNewEntryButton,
     tagebuchToggleEntriesButton,
+    tagebuchSearchInput,
+    tagebuchStatEntries,
+    tagebuchStatWords,
+    tagebuchStatMonth,
     tagebuchDeleteButton,
     tagebuchStatus,
     tagebuchError,
@@ -2042,6 +2050,7 @@ function sessionUsesCompletedLayout() {
   return state.sessionStatus === "ended" || state.completedSessionRevision;
 }
 
+// One button: on means dark. Its icon follows the theme in CSS.
 function syncThemeUi() {
   if (themeToggleButton instanceof HTMLButtonElement) {
     const dark = state.theme === "dark";
@@ -2050,7 +2059,6 @@ function syncThemeUi() {
   }
 }
 
-// One button: on means dark. Its icon follows the theme in CSS.
 function applyTheme(theme, { persist = true } = {}) {
   const nextTheme = normalizeTheme(theme);
   state.theme = nextTheme;

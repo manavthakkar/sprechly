@@ -138,6 +138,7 @@ def tagebuch_entry_summary(entry):
         "has_correction": bool(entry.get("corrected_text") or entry.get("notes_markdown")),
         "word_count": len(entry_text.split()),
         "preview": preview,
+        "search_text": " ".join(part for part in (entry_text, entry.get("corrected_text") or "") if part),
     }
 
 

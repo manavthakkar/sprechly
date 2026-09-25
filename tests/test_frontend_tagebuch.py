@@ -221,7 +221,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                       },
                     };
                   }
-                  append(child) { this.children.push(child); }
+                  append(...nodes) { this.children.push(...nodes); }
                   replaceChildren() { this.children = []; }
                   setAttribute(name, value) { this.attributes[name] = String(value); }
                 }
@@ -276,12 +276,14 @@ class FrontendTagebuchTests(unittest.TestCase):
                 const buttons = tagebuchEntryList.children.map((item) => item.children[0]);
                 const topText = (button) => button.children[0].children
                   .map((child) => child.textContent).join("|");
-                const metaText = (button) => button.children[1].children
+                const previewText = (button) => button.children[1].children[0].textContent;
+                const metaText = (button) => button.children[1].children[1].children
                   .map((child) => child.textContent).join("|");
                 console.log(JSON.stringify({
                   dates: buttons.map((button) => button.dataset.tagebuchDate),
                   activeFlags: buttons.map((button) => button.classList.names.has("active")),
                   tops: buttons.map(topText),
+                  previews: buttons.map(previewText),
                   metas: buttons.map(metaText),
                   emptyHidden: tagebuchEntryListEmpty.hidden,
                   entryInputValue: tagebuchEntryInput.value,
@@ -293,8 +295,8 @@ class FrontendTagebuchTests(unittest.TestCase):
 
         self.assertEqual(result["dates"], ["2026-09-10", "2026-09-08"])
         self.assertEqual(result["activeFlags"], [True, False])
-        self.assertEqual(result["tops"], ["10. Sept. 2026", "08. Sept. 2026"])
-        self.assertEqual(result["metas"], ["4 words|corrected", "1 word"])
+        self.assertEqual(result["tops"], ["10|Sep", "8|Sep"])
+        self.assertEqual(result["metas"], ["4 words|Corrected", "1 word|Draft"])
         self.assertTrue(result["emptyHidden"])
         self.assertEqual(result["entryInputValue"], "Heute war es schoen.")
         self.assertEqual(result["markdownCalls"], ["Heute war es schoen.", "- Gut."])
@@ -322,7 +324,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                       },
                     };
                   }
-                  append(child) { this.children.push(child); child.parent = this; }
+                  append(...nodes) { for (const node of nodes) { this.children.push(node); node.parent = this; } }
                   replaceChildren() { this.children = []; }
                   setAttribute(name, value) { this.attributes[name] = String(value); }
                   addEventListener(name, fn) { this.listeners[name] = fn; }
@@ -399,7 +401,7 @@ class FrontendTagebuchTests(unittest.TestCase):
 
                 const cards = () => tagebuchEntryList.children;
                 const draftCard = cards()[0];
-                const countNode = draftCard.children[0].children[1].children[0];
+                const countNode = draftCard.children[0].children[1].children[1].children[0];
 
                 tagebuchEntryInput.value = "Heute war es sehr schoen";
                 tagebuchEntryInput.listeners.input();
@@ -408,7 +410,8 @@ class FrontendTagebuchTests(unittest.TestCase):
                 const actions = draftCard.children[1];
                 const beforeSave = {
                   dates: cards().map((card) => card.children[0].dataset.tagebuchDate),
-                  metaParts: draftCard.children[0].children[1].children.length,
+                  status: draftCard.children[0].children[1].children[1].children[1].textContent,
+                  preview: draftCard.children[0].children[1].children[0].textContent,
                   active: draftCard.classList.names.has("active"),
                   savesYet: saves.length,
                   deleteHidden: tagebuchDeleteButton.hidden,
@@ -425,10 +428,11 @@ class FrontendTagebuchTests(unittest.TestCase):
                 const afterSave = {
                   saves,
                   draft: state.tagebuch.draft.entryText,
-                  count: cards()[0].children[0].children[1].children[0].textContent,
-                  flags: cards()[0].children[0].children[1].children.length,
+                  count: cards()[0].children[0].children[1].children[1].children[0].textContent,
+                  status: cards()[0].children[0].children[1].children[1].children[1].textContent,
                   cardCount: cards().length,
                   topParts: savedCard.children[0].children[0].children.length,
+                  preview: savedCard.children[0].children[1].children[0].textContent,
                   deleteHidden: tagebuchDeleteButton.hidden,
                   deleteInCard: tagebuchDeleteButton.parent === savedCard.children[1],
                 };
@@ -442,7 +446,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                   deletes,
                   saveCount: saves.length,
                   dates: cards().map((card) => card.children[0].dataset.tagebuchDate),
-                  count: cards()[0].children[0].children[1].children[0].textContent,
+                  count: cards()[0].children[0].children[1].children[1].children[0].textContent,
                   deleteHidden: tagebuchDeleteButton.hidden,
                 };
 
@@ -457,7 +461,8 @@ class FrontendTagebuchTests(unittest.TestCase):
 
         self.assertEqual(result["typedCount"], "5 words")
         self.assertEqual(result["beforeSave"]["dates"], ["2026-09-10", "2026-09-08"])
-        self.assertEqual(result["beforeSave"]["metaParts"], 1)
+        self.assertEqual(result["beforeSave"]["status"], "Draft")
+        self.assertEqual(result["beforeSave"]["preview"], "Heute war es sehr schoen")
         self.assertTrue(result["beforeSave"]["active"])
         self.assertEqual(result["beforeSave"]["savesYet"], 0)
         self.assertTrue(result["beforeSave"]["deleteHidden"])
@@ -467,9 +472,10 @@ class FrontendTagebuchTests(unittest.TestCase):
         )
         self.assertEqual(result["afterSave"]["draft"], "Heute war es sehr schoen und warm")
         self.assertEqual(result["afterSave"]["count"], "7 words")
-        self.assertEqual(result["afterSave"]["flags"], 1)
+        self.assertEqual(result["afterSave"]["status"], "Draft")
         self.assertEqual(result["afterSave"]["cardCount"], 2)
-        self.assertEqual(result["afterSave"]["topParts"], 1)
+        self.assertEqual(result["afterSave"]["topParts"], 2)
+        self.assertEqual(result["afterSave"]["preview"], "Heute war es sehr schoen und warm")
         self.assertFalse(result["afterSave"]["deleteHidden"])
         self.assertTrue(result["afterSave"]["deleteInCard"])
         self.assertEqual(result["cleared"]["deletes"], ["2026-09-10"])
@@ -503,7 +509,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                       toggle: (n, on) => { on ? this.classList.names.add(n) : this.classList.names.delete(n); },
                     };
                   }
-                  append(c) { this.children.push(c); }
+                  append(...nodes) { this.children.push(...nodes); }
                   replaceChildren() { this.children = []; }
                   setAttribute() {}
                 }
@@ -648,7 +654,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                       toggle: (n, on) => { on ? this.classList.names.add(n) : this.classList.names.delete(n); },
                     };
                   }
-                  append(c) { this.children.push(c); }
+                  append(...nodes) { this.children.push(...nodes); }
                   replaceChildren() { this.children = []; }
                   setAttribute() {}
                 }

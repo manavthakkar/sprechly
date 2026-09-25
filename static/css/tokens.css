@@ -78,6 +78,8 @@
   --spinner-track: rgba(142, 170, 207, 0.22);
   --spinner-top: rgba(243, 154, 91, 0.88);
   --error: #ff9386;
+  --tagebuch-status-corrected: #5fc59a;
+  --tagebuch-status-draft: #e8c35a;
   --vocab-usage-bg: rgba(22, 35, 56, 0.9);
   --vocab-usage-border: rgba(142, 170, 207, 0.16);
   --control-panel-border: rgba(142, 170, 207, 0.2);
@@ -204,6 +206,8 @@
   --spinner-track: rgba(44, 92, 164, 0.16);
   --spinner-top: rgba(255, 130, 70, 0.86);
   --error: #c65538;
+  --tagebuch-status-corrected: #2e9d6c;
+  --tagebuch-status-draft: #c99a1c;
   --vocab-usage-bg: rgba(249, 252, 255, 0.96);
   --vocab-usage-border: rgba(44, 92, 164, 0.1);
   --control-panel-border: rgba(44, 92, 164, 0.14);
