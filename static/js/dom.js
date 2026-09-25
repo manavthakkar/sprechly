@@ -65,6 +65,8 @@ export function queryDomRefs(root = document) {
     tagebuchStatEntries: queryOne(root, "#tagebuchStatEntries"),
     tagebuchStatWords: queryOne(root, "#tagebuchStatWords"),
     tagebuchStatMonth: queryOne(root, "#tagebuchStatMonth"),
+    tagebuchWeekCount: queryOne(root, "#tagebuchWeekCount"),
+    tagebuchWeekDays: queryOne(root, "#tagebuchWeekDays"),
     tagebuchDeleteButton: queryOne(root, "#tagebuchDeleteButton"),
     tagebuchStatus: queryOne(root, "#tagebuchStatus"),
     tagebuchError: queryOne(root, "#tagebuchError"),

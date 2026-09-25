@@ -110,7 +110,10 @@
   gap: 14px;
 }
 
+/* The rail has a set width: sized from its contents, the scrolling list
+   does not count its cards and they were clipped. */
 .tagebuch-panel.entries-collapsed .tagebuch-entry-list-column {
+  width: 62px;
   padding-right: 12px;
 }
 
@@ -121,13 +124,71 @@
 
 .tagebuch-panel.entries-collapsed .tagebuch-entry-list-buttons {
   flex-direction: column-reverse;
+  align-items: center;
 }
 
 .tagebuch-panel.entries-collapsed .tagebuch-search,
 .tagebuch-panel.entries-collapsed .tagebuch-stats,
-.tagebuch-panel.entries-collapsed .tagebuch-entry-list-empty,
-.tagebuch-panel.entries-collapsed .tagebuch-entry-list {
+.tagebuch-panel.entries-collapsed .tagebuch-week,
+.tagebuch-panel.entries-collapsed .tagebuch-entry-list-empty {
   display: none;
+}
+
+/* Folded, each card is just its date badge, and the rail scrolls without a
+   visible bar so it stays narrow. */
+.tagebuch-panel.entries-collapsed .tagebuch-entry-list {
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
+}
+
+.tagebuch-panel.entries-collapsed .tagebuch-entry-body,
+.tagebuch-panel.entries-collapsed .tagebuch-entry-actions,
+.tagebuch-panel.entries-collapsed .tagebuch-entry-item.active::before {
+  display: none;
+}
+
+/* The badge is a square here, and the open day is marked on the badge
+   itself rather than with a second frame around it. */
+.tagebuch-panel.entries-collapsed .tagebuch-entry-item,
+.tagebuch-panel.entries-collapsed .tagebuch-entry-item:hover,
+.tagebuch-panel.entries-collapsed .tagebuch-entry-item.active {
+  padding-right: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+.tagebuch-panel.entries-collapsed .tagebuch-entry-button {
+  justify-content: center;
+  padding: 2px;
+}
+
+.tagebuch-panel.entries-collapsed .tagebuch-entry-badge {
+  box-sizing: border-box;
+  flex: 0 0 40px;
+  justify-content: center;
+  height: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.tagebuch-panel.entries-collapsed .tagebuch-entry-item:hover .tagebuch-entry-badge {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.tagebuch-panel.entries-collapsed .tagebuch-entry-button.active .tagebuch-entry-badge {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.tagebuch-panel.entries-collapsed .tagebuch-entry-badge-day {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.tagebuch-panel.entries-collapsed .tagebuch-entry-badge-month {
+  font-size: 0.58rem;
+  line-height: 1.2;
 }
 
 .tagebuch-panel.entries-collapsed .tagebuch-toggle-icon {
@@ -176,6 +237,60 @@
 
 .tagebuch-stat-highlight b {
   color: var(--accent);
+}
+
+/* The week at the foot of the column: a cell a day, filled once written. */
+.tagebuch-week {
+  flex: 0 0 auto;
+  padding: 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 11px;
+  background: var(--surface);
+}
+
+.tagebuch-week-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.tagebuch-week-top b {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tagebuch-week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tagebuch-week-day {
+  display: grid;
+  place-items: center;
+  height: 22px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--muted);
+  font-size: 0.62rem;
+}
+
+.tagebuch-week-day.done {
+  background: var(--accent);
+  color: var(--button-primary-text);
+  font-weight: 600;
+}
+
+.tagebuch-week-day.today {
+  outline: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
 }
 
 .tagebuch-entry-list-empty {
@@ -321,21 +436,12 @@
   white-space: nowrap;
 }
 
+/* Wide enough for "999 words", so every card's status starts in the same
+   place. */
 .tagebuch-entry-word-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  flex: 0 0 auto;
+  min-width: 9ch;
   font-variant-numeric: tabular-nums;
-}
-
-/* A dot between the count and the status. */
-.tagebuch-entry-word-count::after {
-  content: "";
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--muted);
-  opacity: 0.7;
 }
 
 .tagebuch-entry-status {
@@ -374,7 +480,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tagebuch-entry-item {
+  .tagebuch-entry-item,
+  .tagebuch-entry-badge {
     transition: none;
   }
 }
@@ -537,10 +644,22 @@
   border-top: 0;
 }
 
+/* The page's own buttons are icons alone; their names show on hover and
+   stay readable to screen readers. */
 .tagebuch-face-header-actions .tagebuch-face-action {
-  gap: 6px;
-  padding: 3px 10px;
-  font-size: 0.8rem;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+}
+
+.tagebuch-face-header-actions .tagebuch-face-action > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .tagebuch-face-header-actions .tagebuch-face-action svg {

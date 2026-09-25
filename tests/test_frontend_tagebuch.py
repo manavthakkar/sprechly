@@ -104,6 +104,29 @@ class FrontendTagebuchTests(unittest.TestCase):
         )
         self.assertTrue(result["subHeadings"]["matchedHeadings"])
 
+    def test_week_runs_monday_to_sunday_and_marks_written_days(self):
+        result = self.run_node_script(
+            """
+                const { buildTagebuchWeek } = await import("./static/js/tagebuch/journal.js");
+                // 2026-09-26 is a Saturday; its week runs 2026-09-21 to 2026-09-27.
+                const week = buildTagebuchWeek(["2026-09-23", "2026-09-20", "2026-09-26"], "2026-09-26");
+                console.log(JSON.stringify({
+                  keys: week.map((day) => day.key),
+                  letters: week.map((day) => day.letter).join(""),
+                  done: week.filter((day) => day.done).map((day) => day.key),
+                  today: week.filter((day) => day.today).map((day) => day.key),
+                  sunday: buildTagebuchWeek([], "2026-09-27")[0].key,
+                }));
+            """
+        )
+
+        self.assertEqual(result["keys"][0], "2026-09-21")
+        self.assertEqual(result["keys"][-1], "2026-09-27")
+        self.assertEqual(result["letters"], "MTWTFSS")
+        self.assertEqual(result["done"], ["2026-09-23", "2026-09-26"])
+        self.assertEqual(result["today"], ["2026-09-26"])
+        self.assertEqual(result["sunday"], "2026-09-21")
+
     def test_date_key_uses_local_calendar_fields(self):
         result = self.run_node_script(
             """
@@ -452,7 +475,7 @@ class FrontendTagebuchTests(unittest.TestCase):
 
                 controller.setEntriesCollapsed(true, { persist: false });
                 const folded = {
-                  deleteParent: tagebuchDeleteButton.parent,
+                  deleteInCard: tagebuchDeleteButton.parent === cards()[0].children[1],
                 };
 
                 console.log(JSON.stringify({ typedCount, beforeSave, afterSave, cleared, folded }));
@@ -483,7 +506,7 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(result["cleared"]["dates"], ["2026-09-10", "2026-09-08"])
         self.assertEqual(result["cleared"]["count"], "0 words")
         self.assertTrue(result["cleared"]["deleteHidden"])
-        self.assertEqual(result["folded"]["deleteParent"], "rail")
+        self.assertTrue(result["folded"]["deleteInCard"])
 
     def test_the_page_flips_to_the_reply_and_the_correction_waits_for_one(self):
         result = self.run_node_script(

@@ -1470,6 +1470,13 @@
             Nothing written yet. Today's page is open beside this.
           </p>
           <ul id="tagebuchEntryList" class="tagebuch-entry-list"></ul>
+          <section class="tagebuch-week" aria-labelledby="tagebuchWeekTitle">
+            <div class="tagebuch-week-top">
+              <span id="tagebuchWeekTitle">This week</span>
+              <b id="tagebuchWeekCount">0 / 7 days</b>
+            </div>
+            <ol id="tagebuchWeekDays" class="tagebuch-week-days"></ol>
+          </section>
         </aside>
 
         <div class="tagebuch-detail">
@@ -1486,7 +1493,8 @@
                 <div class="tagebuch-face-header">
                   <p class="field-label tagebuch-pane-label tagebuch-flip-label">Your text</p>
                   <div class="tagebuch-face-actions tagebuch-face-header-actions">
-                    <button id="tagebuchCopyPromptButton" class="tagebuch-face-action" type="button">
+                    <button id="tagebuchCopyPromptButton" class="tagebuch-face-action" type="button"
+                      title="Copy prompt">
                       <svg class="tagebuch-copy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <rect x="8" y="7" width="10" height="12" rx="2" fill="none" stroke="currentColor"
                           stroke-width="1.8"></rect>
@@ -1500,7 +1508,7 @@
                       <span class="tagebuch-copy-prompt-label" aria-live="polite">Copy prompt</span>
                     </button>
                     <button id="tagebuchEditTextButton" class="tagebuch-face-action" type="button"
-                      aria-controls="tagebuchEntryInput" aria-pressed="false" hidden>
+                      aria-controls="tagebuchEntryInput" aria-pressed="false" title="Edit text" hidden>
                       <svg class="tagebuch-edit-text-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <path d="M4.5 19.5h4l10-10a2.1 2.1 0 0 0-3-3l-10 10v3Zm9-11.5 3 3" fill="none"
                           stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
@@ -1513,13 +1521,13 @@
                       <span class="tagebuch-edit-text-label">Edit text</span>
                     </button>
                     <button id="tagebuchShowResponseButton" class="tagebuch-face-action tagebuch-face-action-quiet"
-                      type="button" hidden>
+                      type="button" title="Edit feedback" hidden>
                       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <path d="M6.5 5h11A2.5 2.5 0 0 1 20 7.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3.5V17A2.5 2.5 0 0 1 4 14.5v-7A2.5 2.5 0 0 1 6.5 5Z"
                           fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
                           stroke-width="1.8"></path>
                       </svg>
-                      Edit feedback
+                      <span class="tagebuch-show-response-label">Edit feedback</span>
                     </button>
                   </div>
                 </div>

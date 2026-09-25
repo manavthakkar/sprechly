@@ -66,6 +66,21 @@ export function formatTagebuchShortDateLabel(dateKey) {
   }
 }
 
+const WEEKDAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
+
+// The seven days of the week holding todayKey, Monday first, each marked
+// with whether a page was written that day.
+export function buildTagebuchWeek(dateKeys, todayKey = tagebuchDateKey()) {
+  const written = new Set(Array.isArray(dateKeys) ? dateKeys.map(String) : []);
+  const day = tagebuchDateFromKey(todayKey);
+  day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+  return WEEKDAY_LETTERS.map((letter) => {
+    const key = tagebuchDateKey(day);
+    day.setDate(day.getDate() + 1);
+    return { key, letter, done: written.has(key), today: key === todayKey };
+  });
+}
+
 // The card's badge: the day of the month over its short month name.
 export function tagebuchBadgeParts(dateKey) {
   const key = String(dateKey || "").trim();
@@ -184,6 +199,8 @@ export function createTagebuchController({
     tagebuchStatEntries,
     tagebuchStatWords,
     tagebuchStatMonth,
+    tagebuchWeekCount,
+    tagebuchWeekDays,
     tagebuchDeleteButton,
     tagebuchStatus,
     tagebuchError,
@@ -288,14 +305,15 @@ export function createTagebuchController({
     }
   }
 
-  // Delete belongs to the selected day's card. With the column folded to a
-  // rail there is no card to hold it, so it sits in the rail.
+  // Delete belongs to the selected day's card. Folded to a rail, the card is
+  // just its date badge, so delete stays in it out of sight. With no card to
+  // hold it, it waits by the header buttons.
   function placeEntryActions(cardActions) {
     const actionButtons = [tagebuchDeleteButton]
       .filter((button) => button instanceof HTMLElement);
     // Moving a node drops its focus, and saving re-renders the list.
     const focusedButton = actionButtons.find((button) => button === root.activeElement);
-    if (!journalState().entriesCollapsed && cardActions) {
+    if (cardActions) {
       for (const button of actionButtons) {
         cardActions.append(button);
       }
@@ -320,6 +338,24 @@ export function createTagebuchController({
     }
     if (tagebuchStatMonth instanceof HTMLElement) {
       tagebuchStatMonth.textContent = String(thisMonth);
+    }
+
+    const week = buildTagebuchWeek(entries.map((entry) => entry.date));
+    if (tagebuchWeekCount instanceof HTMLElement) {
+      tagebuchWeekCount.textContent = `${week.filter((day) => day.done).length} / 7 days`;
+    }
+    if (tagebuchWeekDays instanceof HTMLElement) {
+      tagebuchWeekDays.replaceChildren(...week.map((day) => {
+        const cell = root.createElement("li");
+        cell.className = "tagebuch-week-day";
+        cell.classList.toggle("done", day.done);
+        cell.classList.toggle("today", day.today);
+        cell.textContent = day.letter;
+        const label = formatTagebuchDateLabel(day.key) || day.key;
+        cell.title = label;
+        cell.setAttribute("aria-label", `${label}: ${day.done ? "written" : "not written"}`);
+        return cell;
+      }));
     }
   }
 
@@ -355,7 +391,10 @@ export function createTagebuchController({
         : [...entries, { date: journal.selectedDate }]
           .sort((left, right) => String(right.date).localeCompare(String(left.date)));
 
-      const query = String(journal.searchQuery || "").trim().toLocaleLowerCase();
+      // The search box is hidden in the rail, so the rail shows every day.
+      const query = journal.entriesCollapsed
+        ? ""
+        : String(journal.searchQuery || "").trim().toLocaleLowerCase();
       for (const entry of rows.filter((row) => entryMatchesSearch(row, query))) {
         const isSelected = entry.date === journal.selectedDate;
         const item = root.createElement("li");
@@ -491,10 +530,12 @@ export function createTagebuchController({
     if (tagebuchEditTextButton instanceof HTMLButtonElement) {
       tagebuchEditTextButton.hidden = !showReview;
       tagebuchEditTextButton.setAttribute("aria-pressed", journal.editingText ? "true" : "false");
+      const labelText = journal.editingText ? "Done" : "Edit text";
       const label = tagebuchEditTextButton.querySelector?.(".tagebuch-edit-text-label");
       if (label) {
-        label.textContent = journal.editingText ? "Done" : "Edit text";
+        label.textContent = labelText;
       }
+      tagebuchEditTextButton.title = labelText;
     }
     if (tagebuchApplyResponseButton instanceof HTMLButtonElement) {
       tagebuchApplyResponseButton.disabled = journal.pending || !draft.rawResponse.trim();
@@ -723,9 +764,11 @@ export function createTagebuchController({
     const label = tagebuchCopyPromptButton.querySelector?.(".tagebuch-copy-prompt-label");
     const show = (copied) => {
       tagebuchCopyPromptButton.classList?.toggle("copied", copied);
+      const labelText = copied ? "Prompt copied" : "Copy prompt";
       if (label) {
-        label.textContent = copied ? "Prompt copied" : "Copy prompt";
+        label.textContent = labelText;
       }
+      tagebuchCopyPromptButton.title = labelText;
     };
     show(true);
     if (copiedFlashTimer !== null) {
