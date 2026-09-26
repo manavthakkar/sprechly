@@ -107,14 +107,17 @@
    the chevron points the way back. */
 .tagebuch-panel.entries-collapsed {
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 14px;
+  gap: 12px;
 }
 
 /* The rail has a set width: sized from its contents, the scrolling list
-   does not count its cards and they were clipped. */
+   does not count its cards and they were clipped. It reaches into the
+   panel's left padding so the badges sit midway between the card edge and
+   the divider. */
 .tagebuch-panel.entries-collapsed .tagebuch-entry-list-column {
-  width: 62px;
-  padding-right: 12px;
+  width: 46px;
+  margin-left: -15px;
+  padding-right: 9px;
 }
 
 .tagebuch-panel.entries-collapsed .tagebuch-entry-list-header {
@@ -125,6 +128,11 @@
 .tagebuch-panel.entries-collapsed .tagebuch-entry-list-buttons {
   flex-direction: column-reverse;
   align-items: center;
+}
+
+.tagebuch-panel.entries-collapsed .tagebuch-entry-list-buttons .tagebuch-icon-button {
+  width: 32px;
+  height: 32px;
 }
 
 .tagebuch-panel.entries-collapsed .tagebuch-search,
@@ -159,14 +167,14 @@
 
 .tagebuch-panel.entries-collapsed .tagebuch-entry-button {
   justify-content: center;
-  padding: 2px;
+  padding: 0;
 }
 
 .tagebuch-panel.entries-collapsed .tagebuch-entry-badge {
   box-sizing: border-box;
-  flex: 0 0 40px;
+  flex: 0 0 34px;
   justify-content: center;
-  height: 40px;
+  height: 34px;
   padding: 0;
   border: 1px solid transparent;
   transition: background 150ms ease, border-color 150ms ease;
@@ -179,6 +187,22 @@
 .tagebuch-panel.entries-collapsed .tagebuch-entry-button.active .tagebuch-entry-badge {
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* The rail has no spare width, so the focus ring is drawn on the badge,
+   inside the scrolling list's edges, rather than around the button. */
+.tagebuch-panel.entries-collapsed .tagebuch-entry-button:focus-visible {
+  outline: none;
+}
+
+.tagebuch-panel.entries-collapsed .tagebuch-entry-button:focus-visible .tagebuch-entry-badge {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.tagebuch-panel.entries-collapsed .tagebuch-entry-list-buttons .tagebuch-icon-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .tagebuch-panel.entries-collapsed .tagebuch-entry-badge-day {
