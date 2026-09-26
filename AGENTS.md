@@ -16,6 +16,7 @@ This root `AGENTS.md` applies to the entire repository. If a future subdirectory
 - `static/js/main.js`: frontend module entrypoint.
 - `static/js/app.js`: cross-feature startup/orchestration.
 - `static/js/**`: feature modules and shared frontend helpers.
+- Tagebuch keeps pending drafts in browser localStorage until acknowledged by the server and restores them on reopening.
 - `static/css/main.css`: CSS entrypoint.
 - `static/css/**`: theme tokens, base rules, layout, shared components, and feature styles.
 

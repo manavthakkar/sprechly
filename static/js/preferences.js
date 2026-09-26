@@ -9,6 +9,7 @@ export const VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY = "sprechly-vocab-review-au
 export const TAGEBUCH_ENTRIES_COLLAPSED_STORAGE_KEY = "sprechly-tagebuch-entries-collapsed";
 export const TAGEBUCH_NOTES_OPEN_STORAGE_KEY = "sprechly-tagebuch-notes-open";
 export const TAGEBUCH_SPEECH_VOICE_STORAGE_KEY = "sprechly-tagebuch-speech-voice";
+export const TAGEBUCH_DRAFT_STORAGE_KEY = "sprechly-tagebuch-pending-draft";
 export const DEFAULT_THEME = "light";
 export const AVAILABLE_THEMES = new Set(["dark", "light"]);
 

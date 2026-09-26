@@ -30,6 +30,162 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         return json.loads(completed.stdout)
 
+    def run_persistence_script(self, script):
+        return self.run_node_script("""
+            globalThis.HTMLElement = class HTMLElement {
+              constructor() { this.listeners = {}; this.classList = { toggle() {} }; }
+              addEventListener(name, fn) { this.listeners[name] = fn; }
+              setAttribute() {}
+            };
+            globalThis.HTMLButtonElement = class extends HTMLElement {};
+            globalThis.HTMLTextAreaElement = class extends HTMLElement {};
+            const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
+            const { TAGEBUCH_DRAFT_STORAGE_KEY: key } = await import("./static/js/preferences.js");
+            const storage = new Map();
+            const localStorage = {
+              getItem(k) { return storage.get(k) ?? null; },
+              setItem(k, v) { storage.set(k, v); },
+              removeItem(k) { storage.delete(k); },
+            };
+            const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+            function make(api, selectedDate = "2026-09-10", openInSpeechMode = () => {}) {
+              const state = { tagebuch: {
+                selectedDate, entries: [], pending: false, error: "", status: "",
+                face: "write", reviewVersion: "better",
+                draft: { entryText: "Original", correctedText: "", betterText: "Besser.",
+                         notesMarkdown: "", rawResponse: "" },
+              } };
+              const root = new HTMLElement();
+              const input = new HTMLTextAreaElement();
+              const confirm = new HTMLButtonElement();
+              const controller = createTagebuchController({ state, api,
+                refs: { tagebuchEntryInput: input, confirmDeleteTagebuchButton: confirm },
+                root, windowRef: { localStorage }, openInSpeechMode,
+              });
+              controller.bindEvents();
+              return { state, root, input, confirm, controller,
+                type(text) { input.value = text; input.listeners.input(); },
+                hide() { root.visibilityState = "hidden"; root.listeners.visibilitychange(); },
+              };
+            }
+        """ + script)
+
+    def test_hidden_draft_is_recovered_without_waiting_for_in_flight_network(self):
+        result = self.run_persistence_script("""
+            const first = make({ saveTagebuchEntry() { return new Promise(() => {}); } });
+            first.type("First revision");
+            void first.controller.saveEntry();
+            await tick();
+            first.type("Latest revision");
+            first.hide();
+            // No network promise has settled, but teardown can already recover this.
+            const storedOnHide = JSON.parse(localStorage.getItem(key));
+            const saves = [];
+            const reopened = make({
+              async listTagebuchEntries() { return { entries: [] }; },
+              async getTagebuchEntry() { return { entry: { date: "2026-09-10", entry_text: "Old server text" } }; },
+              async saveTagebuchEntry(payload) { saves.push(payload); },
+            }, "");
+            await reopened.controller.refreshEntries();
+            const recovered = { ...reopened.state.tagebuch.draft };
+            await reopened.controller.flushAutosave();
+            console.log(JSON.stringify({ storedOnHide, recovered, saves, remaining: localStorage.getItem(key) }));
+        """)
+        self.assertEqual(result["storedOnHide"]["entry_text"], "Latest revision")
+        self.assertEqual(result["recovered"]["entryText"], "Latest revision")
+        self.assertEqual(result["saves"][0]["date"], "2026-09-10")
+        self.assertEqual(result["saves"][0]["entry_text"], "Latest revision")
+        self.assertIsNone(result["remaining"])
+
+    def test_older_save_cannot_clear_newer_recovery_copy_and_empty_draft_recovers(self):
+        result = self.run_persistence_script("""
+            let release;
+            const first = make({
+              saveTagebuchEntry() { return new Promise(resolve => { release = resolve; }); },
+              async listTagebuchEntries() { return { entries: [] }; },
+            });
+            first.type("First revision");
+            const saving = first.controller.saveEntry();
+            await tick();
+            first.type("");
+            release();
+            await saving;
+            const afterOlderSave = JSON.parse(localStorage.getItem(key));
+            // Simulate teardown without letting the old controller dispatch another save.
+            const deleted = [];
+            const reopened = make({
+              async listTagebuchEntries() { throw new Error("List offline"); },
+              async getTagebuchEntry() { return { entry: { date: "2026-09-10", entry_text: "First revision" } }; },
+              async deleteTagebuchEntry(date) { deleted.push(date); },
+            }, "");
+            await reopened.controller.refreshEntries();
+            const recovered = reopened.state.tagebuch.draft.entryText;
+            await reopened.controller.flushAutosave();
+            // Stop the first controller's pending timer (without another network call).
+            first.state.tagebuch.selectedDate = "";
+            await first.controller.flushAutosave();
+            console.log(JSON.stringify({ afterOlderSave, recovered, deleted, remaining: localStorage.getItem(key) }));
+        """)
+        self.assertEqual(result["afterOlderSave"]["entry_text"], "")
+        self.assertEqual(result["recovered"], "")
+        self.assertEqual(result["deleted"], ["2026-09-10"])
+        self.assertIsNone(result["remaining"])
+
+    def test_clearing_new_entry_deletes_it_after_list_refresh_failure(self):
+        result = self.run_persistence_script("""
+            const deletes = [];
+            let persisted;
+            const app = make({
+              async saveTagebuchEntry(payload) { persisted = payload; },
+              async listTagebuchEntries() { throw new Error("List offline"); },
+              async deleteTagebuchEntry(date) { deletes.push(date); persisted = null; },
+            });
+            app.type("New entry");
+            await app.controller.flushAutosave();
+            const list = app.state.tagebuch.entries;
+            app.type("");
+            await app.controller.flushAutosave();
+            console.log(JSON.stringify({ list, deletes, persisted }));
+        """)
+        self.assertEqual(result["list"], [])
+        self.assertEqual(result["deletes"], ["2026-09-10"])
+        self.assertIsNone(result["persisted"])
+
+    def test_deleting_during_speech_never_opens_the_deleted_audio(self):
+        result = self.run_persistence_script("""
+            const results = [];
+            for (const blockSave of [false, true]) {
+              let release;
+              const opened = [], deleted = [], speech = [];
+              const app = make({
+                saveTagebuchEntry() { return new Promise(resolve => { release = resolve; }); },
+                createTagebuchSpeech(payload) {
+                  speech.push(payload);
+                  return new Promise(resolve => { release = () => resolve({ slug: "deleted-audio" }); });
+                },
+                async deleteTagebuchEntry(date) { deleted.push(date); },
+                async listTagebuchEntries() { return { entries: [] }; },
+                async getTagebuchEntry() { return { entry: null }; },
+              }, "2026-09-10", item => { opened.push(item); });
+              if (blockSave) app.type("Pending save");
+              const speaking = app.controller.startSpeech("thorsten-medium");
+              await tick();
+              app.confirm.listeners.click();
+              await tick();
+              release();
+              await speaking;
+              await tick();
+              results.push({ opened, deleted, speech, error: app.state.tagebuch.error });
+            }
+            console.log(JSON.stringify(results));
+        """)
+        for case in result:
+            self.assertEqual(case["opened"], [])
+            self.assertEqual(case["deleted"], ["2026-09-10"])
+            self.assertEqual(case["error"], "")
+        self.assertEqual(len(result[0]["speech"]), 1)
+        self.assertEqual(result[1]["speech"], [])
+
     def test_prompt_pins_both_headings_and_carries_the_entry(self):
         result = self.run_node_script(
             """

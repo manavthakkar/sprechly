@@ -2,6 +2,7 @@ import {
   TAGEBUCH_ENTRIES_COLLAPSED_STORAGE_KEY,
   TAGEBUCH_NOTES_OPEN_STORAGE_KEY,
   TAGEBUCH_SPEECH_VOICE_STORAGE_KEY,
+  TAGEBUCH_DRAFT_STORAGE_KEY,
   persistBooleanPreference,
   persistStringPreference,
   storedBooleanPreference,
@@ -264,6 +265,8 @@ export function createTagebuchController({
   let openingDate = null;
   let saveInFlight = null;
   let unsavedChanges = false;
+  let latestSpeechRequest = 0;
+  const savedDates = new Map();
 
   function journalState() {
     return state.tagebuch;
@@ -329,6 +332,9 @@ export function createTagebuchController({
 
   function isSelectedEntrySaved() {
     const journal = journalState();
+    if (savedDates.has(journal.selectedDate)) {
+      return savedDates.get(journal.selectedDate);
+    }
     return (journal.entries || []).some((entry) => entry.date === journal.selectedDate);
   }
 
@@ -693,9 +699,14 @@ export function createTagebuchController({
   async function startSpeech(voice) {
     const journal = journalState();
     closeVoiceMenu();
-    if (journal.speaking || !speakAvailable()) {
+    if (journal.pending || journal.speaking || !speakAvailable()) {
       return;
     }
+
+    const request = ++latestSpeechRequest;
+    const date = journal.selectedDate;
+    const text = journal.draft.betterText;
+    const isCurrent = () => request === latestSpeechRequest && journal.selectedDate === date;
 
     persistStringPreference(TAGEBUCH_SPEECH_VOICE_STORAGE_KEY, voice);
     journal.speaking = true;
@@ -714,16 +725,21 @@ export function createTagebuchController({
     try {
       // What is on the page is what gets spoken, so it is saved first.
       await flushAutosave();
+      if (!isCurrent() || unsavedChanges) {
+        return;
+      }
       const item = await api.createTagebuchSpeech({
-        date: journal.selectedDate,
-        text: journal.draft.betterText,
+        date,
+        text,
         voice,
       });
-      if (typeof openInSpeechMode === "function") {
+      if (isCurrent() && typeof openInSpeechMode === "function") {
         await openInSpeechMode(item);
       }
     } catch (error) {
-      journal.error = error?.message || "Could not create the audio.";
+      if (isCurrent()) {
+        journal.error = error?.message || "Could not create the audio.";
+      }
     } finally {
       clearTimeout(speakLoadingTimer);
       speakLoadingTimer = null;
@@ -737,6 +753,8 @@ export function createTagebuchController({
   // The day's spoken audio is deleted with it on the server; whatever is
   // still holding that audio is told.
   function entryDeleted(date) {
+    savedDates.set(date, false);
+    latestSpeechRequest += 1;
     if (typeof onEntryDeleted === "function") {
       onEntryDeleted(date);
     }
@@ -845,7 +863,9 @@ export function createTagebuchController({
 
   function applyEntry(entry, dateKey) {
     const journal = journalState();
+    latestSpeechRequest += 1;
     journal.selectedDate = entry?.date || dateKey;
+    savedDates.set(journal.selectedDate, Boolean(entry));
     journal.editingText = false;
     journal.draft = {
       entryText: entry?.entry_text || "",
@@ -887,8 +907,9 @@ export function createTagebuchController({
     if (opensToday) {
       journal.pending = false;
     }
-    if (loaded && opensToday) {
-      await openEntry(tagebuchDateKey(), { silent });
+    const recovery = readPendingDraft();
+    if ((loaded || recovery) && opensToday) {
+      await openEntry(recovery?.date || tagebuchDateKey(), { silent });
       return;
     }
     renderPanel();
@@ -938,10 +959,17 @@ export function createTagebuchController({
       return;
     }
 
-    if (loadError) {
+    const recovery = readPendingDraft();
+    const recover = recovery?.date === key;
+    if (loadError && !recover) {
       journal.error = loadError?.message || "Could not load that entry.";
     } else {
       applyEntry(entry, key);
+      if (recover) {
+        applyEntry(recovery, key);
+        // An empty local draft is a pending deletion, too.
+        scheduleAutosave();
+      }
       journal.face = "write";
       journal.error = "";
       journal.status = "";
@@ -1094,9 +1122,59 @@ export function createTagebuchController({
     }
   }
 
+  function draftPayload() {
+    const journal = journalState();
+    return {
+      date: journal.selectedDate,
+      entry_text: journal.draft.entryText,
+      corrected_text: journal.draft.correctedText,
+      better_text: journal.draft.betterText || "",
+      notes_markdown: journal.draft.notesMarkdown,
+      raw_response: journal.draft.rawResponse,
+    };
+  }
+
+  function readPendingDraft() {
+    try {
+      const payload = JSON.parse(windowRef?.localStorage?.getItem(TAGEBUCH_DRAFT_STORAGE_KEY) || "null");
+      return payload && /^\d{4}-\d{2}-\d{2}$/u.test(payload.date)
+        && ["entry_text", "corrected_text", "better_text", "notes_markdown", "raw_response"]
+          .every((field) => typeof payload[field] === "string") ? payload : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Synchronous recovery copy: tab teardown cannot wait for an in-flight save.
+  function preserveDraft() {
+    const payload = draftPayload();
+    const snapshot = JSON.stringify(payload);
+    if (payload.date) {
+      try {
+        windowRef?.localStorage?.setItem(TAGEBUCH_DRAFT_STORAGE_KEY, snapshot);
+      } catch {
+        // Network saving remains available if browser storage is unavailable.
+      }
+    }
+    return snapshot;
+  }
+
+  function acknowledgeDraft(snapshot) {
+    try {
+      const storage = windowRef?.localStorage;
+      // An older response must not discard edits made while it was in flight.
+      if (storage?.getItem(TAGEBUCH_DRAFT_STORAGE_KEY) === snapshot) {
+        storage.removeItem(TAGEBUCH_DRAFT_STORAGE_KEY);
+      }
+    } catch {
+      // Keep the recovery copy if storage cannot be accessed.
+    }
+  }
+
   // Every change is written a moment after the typing pauses.
   function scheduleAutosave() {
     unsavedChanges = true;
+    preserveDraft();
     clearAutosaveTimer();
     autosaveTimer = setTimeout(() => {
       autosaveTimer = null;
@@ -1129,29 +1207,21 @@ export function createTagebuchController({
     // Clearing the page removes the day. The draft is left as it is, so an
     // undo brings the text back and the next save restores the entry.
     const cleared = !draft.entryText.trim();
-    if (cleared && !isSelectedEntrySaved()) {
-      unsavedChanges = false;
-      return;
-    }
-
     unsavedChanges = false;
-    const payload = {
-      date,
-      entry_text: draft.entryText,
-      corrected_text: draft.correctedText,
-      better_text: draft.betterText || "",
-      notes_markdown: draft.notesMarkdown,
-      raw_response: draft.rawResponse,
-    };
+    const snapshot = preserveDraft();
+    const payload = JSON.parse(snapshot);
 
     saveInFlight = (async () => {
       try {
         if (cleared) {
+          latestSpeechRequest += 1;
           await api.deleteTagebuchEntry(date, { keepalive });
           entryDeleted(date);
         } else {
           await api.saveTagebuchEntry(payload, { keepalive });
+          savedDates.set(date, true);
         }
+        acknowledgeDraft(snapshot);
         journal.error = "";
       } catch (error) {
         unsavedChanges = true;
@@ -1171,6 +1241,9 @@ export function createTagebuchController({
 
   async function flushAutosave({ keepalive = false } = {}) {
     clearAutosaveTimer();
+    if (keepalive && (unsavedChanges || saveInFlight)) {
+      preserveDraft();
+    }
     await waitForSaveInFlight();
     if (unsavedChanges) {
       await saveEntry({ keepalive });
@@ -1211,12 +1284,18 @@ export function createTagebuchController({
     // A save still on its way would bring the entry straight back.
     clearAutosaveTimer();
     unsavedChanges = false;
+    latestSpeechRequest += 1;
     journal.pending = true;
     renderPanel();
     await waitForSaveInFlight();
 
     try {
       await api.deleteTagebuchEntry(journal.selectedDate);
+      unsavedChanges = false;
+      const recovery = readPendingDraft();
+      if (recovery?.date === journal.selectedDate) {
+        acknowledgeDraft(JSON.stringify(recovery));
+      }
       entryDeleted(journal.selectedDate);
       journal.status = "Entry deleted";
       journal.error = "";

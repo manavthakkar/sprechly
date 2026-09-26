@@ -13,6 +13,19 @@ PREVIEW_LENGTH = 120
 TAGEBUCH_ENTRY_VERSION = 1
 
 
+def read_owned_speech_item(path, date_key):
+    """Fail closed when a diary audio path belongs to another library item."""
+    if not path.parent.exists():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        payload = None
+    if not isinstance(payload, dict) or payload.get("tagebuch_date") != date_key:
+        raise ValueError("Cannot create diary audio: its storage path is occupied by another library item.")
+    return payload
+
+
 def utc_now_iso():
     return datetime.now(timezone.utc).isoformat()
 

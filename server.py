@@ -14,7 +14,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from threading import Lock, Thread
+from threading import Lock, RLock, Thread
 from urllib.error import ContentTooShortError
 from urllib.parse import urlparse
 from urllib.request import urlopen
@@ -111,7 +111,8 @@ ensure_data_directories()
 STATS_LOCK = Lock()
 LIBRARY_LOCK = Lock()
 VOCAB_DECK_LOCK = Lock()
-TAGEBUCH_LOCK = Lock()
+TAGEBUCH_LOCK = RLock()
+TAGEBUCH_SPEECH_GENERATIONS = {}
 VOCAB_REVIEW_AUDIO_PENDING_LOCK = Lock()
 VOCAB_REVIEW_AUDIO_PENDING = set()
 GRAMMAR_DICTIONARY_LOCK = Lock()
@@ -1009,8 +1010,8 @@ def delete_tagebuch_entry(date_value):
             date_value,
             entries_dir=TAGEBUCH_ENTRIES_DIR,
         )
-    # The day's spoken audio goes with it.
-    delete_tagebuch_speech_item(date_value)
+        # Invalidate synthesis and remove audio before releasing the day lock.
+        delete_tagebuch_speech_item(date_value)
     return deleted
 
 
@@ -2670,11 +2671,10 @@ def create_tagebuch_speech_item(date_value, text, voice=None):
     voice = resolve_tagebuch_speech_voice(voice)
     slug = tagebuch_speech_slug(date_key)
     path = saved_item_path(slug)
-    if path.exists():
-        try:
-            existing = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=slug)
-        except json.JSONDecodeError:
-            existing = None
+    with TAGEBUCH_LOCK, LIBRARY_LOCK:
+        existing = tagebuch_service.read_owned_speech_item(path, date_key)
+        if existing:
+            existing = normalize_saved_item(existing, slug_hint=slug)
         if (
             existing
             and existing.get("has_audio")
@@ -2683,6 +2683,18 @@ def create_tagebuch_speech_item(date_value, text, voice=None):
         ):
             return existing
 
+        generation = object()
+        TAGEBUCH_SPEECH_GENERATIONS[date_key] = generation
+
+    try:
+        return build_tagebuch_speech_item(date_key, script, voice, slug, generation)
+    finally:
+        with TAGEBUCH_LOCK:
+            if TAGEBUCH_SPEECH_GENERATIONS.get(date_key) is generation:
+                del TAGEBUCH_SPEECH_GENERATIONS[date_key]
+
+
+def build_tagebuch_speech_item(date_key, script, voice, slug, generation):
     line_blueprints = build_line_blueprints_from_text(script, voice)["line_blueprints"]
     for blueprint in line_blueprints:
         blueprint["voice"] = voice
@@ -2698,23 +2710,35 @@ def create_tagebuch_speech_item(date_value, text, voice=None):
             audio_extension=THORSTEN_AUDIO_FORMAT,
             voice_normalize_fn=normalize_saved_voice_name,
         )
-        return save_practice_item(
-            title,
-            lines,
-            "manual",
-            voice=voice,
-            content=script,
-            audio_provider=TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE,
-            normalize_voice_name_fn=normalize_saved_voice_name,
-            slug=slug,
-            tagebuch_date=date_key,
-        )
+        with TAGEBUCH_LOCK, LIBRARY_LOCK:
+            if TAGEBUCH_SPEECH_GENERATIONS.get(date_key) is not generation:
+                raise ValueError("Diary audio generation was cancelled.")
+            # A library item may have acquired this slug during synthesis.
+            tagebuch_service.read_owned_speech_item(saved_item_path(slug), date_key)
+            return save_practice_item(
+                title,
+                lines,
+                "manual",
+                voice=voice,
+                content=script,
+                audio_provider=TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE,
+                normalize_voice_name_fn=normalize_saved_voice_name,
+                slug=slug,
+                tagebuch_date=date_key,
+            )
 
 
 def delete_tagebuch_speech_item(date_value):
-    slug = tagebuch_speech_slug(date_value)
-    if saved_item_exists(slug):
-        delete_saved_item(slug)
+    date_key = tagebuch_service.normalize_tagebuch_date(date_value)
+    slug = tagebuch_speech_slug(date_key)
+    with TAGEBUCH_LOCK, LIBRARY_LOCK:
+        TAGEBUCH_SPEECH_GENERATIONS.pop(date_key, None)
+        try:
+            existing = tagebuch_service.read_owned_speech_item(saved_item_path(slug), date_key)
+        except ValueError:
+            return
+        if existing:
+            delete_saved_item(slug)
 
 
 def create_speech_text_item(title, text, tags=None, source=None, conversation_enabled=False):

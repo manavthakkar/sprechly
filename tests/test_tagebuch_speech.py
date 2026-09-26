@@ -1,7 +1,9 @@
 import json
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 from unittest import mock
 
 import server
@@ -113,6 +115,73 @@ class TagebuchSpeechTests(unittest.TestCase):
 
         title, _slug = server.allocate_saved_item_identity(payload["title"])
         self.assertEqual(title, payload["title"])
+
+    def test_unrelated_library_item_is_not_reused_replaced_or_deleted(self):
+        item = server.create_tagebuch_speech_item("2026-09-26", "Gut.")
+        path = server.saved_item_path(item["slug"])
+        payload = json.loads(path.read_text())
+        del payload["tagebuch_date"]
+        path.write_text(json.dumps(payload))
+        before = {p.relative_to(path.parent): p.read_bytes() for p in path.parent.rglob("*") if p.is_file()}
+        for text in ("Gut.", "Anderer Text."):
+            with self.assertRaisesRegex(ValueError, "another library item"):
+                server.create_tagebuch_speech_item("2026-09-26", text)
+        server.delete_tagebuch_entry("2026-09-26")
+        after = {p.relative_to(path.parent): p.read_bytes() for p in path.parent.rglob("*") if p.is_file()}
+        self.assertEqual(after, before)
+
+    def test_unowned_or_invalid_audio_paths_are_preserved(self):
+        path = server.saved_item_path("tagebuch-2026-09-26")
+        path.parent.mkdir()
+        for body in (None, "invalid json", "[]", '{"tagebuch_date": "2026-09-25"}'):
+            with self.subTest(body=body):
+                if body is not None:
+                    path.write_text(body)
+                with self.assertRaisesRegex(ValueError, "another library item"):
+                    server.create_tagebuch_speech_item("2026-09-26", "Gut.")
+                server.delete_tagebuch_entry("2026-09-26")
+                self.assertTrue(path.parent.exists())
+                if body is not None:
+                    self.assertEqual(path.read_text(), body)
+
+    def test_library_collision_created_during_synthesis_is_preserved(self):
+        def audio(*args, **kwargs):
+            server.create_speech_text_item("Tagebuch 2026-09-26", "Library text.")
+            return b"RIFF-fake-wav"
+
+        with mock.patch.object(server, "request_thorsten_audio", audio):
+            with self.assertRaisesRegex(ValueError, "another library item"):
+                server.create_tagebuch_speech_item("2026-09-26", "Gut.")
+        self.assertEqual(server.load_saved_item("tagebuch-2026-09-26")["content"], "Library text.")
+        self.assertEqual(list(self.cache_dir.iterdir()), [])
+
+    def test_delete_cancels_in_flight_synthesis_without_waiting_for_it(self):
+        for existing_audio in (False, True):
+            with self.subTest(existing_audio=existing_audio):
+                server.save_tagebuch_entry({"date": "2026-09-26", "entry_text": "Gut."})
+                if existing_audio:
+                    server.create_tagebuch_speech_item("2026-09-26", "Gut.")
+                started, release = Event(), Event()
+
+                def audio(*args, **kwargs):
+                    started.set()
+                    if not release.wait(5):
+                        raise RuntimeError("Timed out waiting for test")
+                    return b"RIFF-fake-wav"
+
+                with mock.patch.object(server, "request_thorsten_audio", audio), ThreadPoolExecutor() as pool:
+                    generation = pool.submit(server.create_tagebuch_speech_item, "2026-09-26", "Neu.")
+                    try:
+                        self.assertTrue(started.wait(5))
+                        self.assertTrue(pool.submit(server.delete_tagebuch_entry, "2026-09-26").result(timeout=2))
+                    finally:
+                        release.set()
+                    with self.assertRaisesRegex(ValueError, "cancelled"):
+                        generation.result(timeout=5)
+                self.assertIsNone(server.load_tagebuch_entry("2026-09-26"))
+                self.assertFalse(server.saved_item_dir("tagebuch-2026-09-26").exists())
+                self.assertEqual(list(self.cache_dir.iterdir()), [])
+                self.assertEqual(server.TAGEBUCH_SPEECH_GENERATIONS, {})
 
 
 if __name__ == "__main__":
