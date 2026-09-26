@@ -160,6 +160,367 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(result["flawless"]["notesMarkdown"], "")
         self.assertTrue(result["flawless"]["matchedHeadings"])
 
+    def test_the_better_version_opens_in_speech_mode_with_a_local_voice(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {
+                  constructor() {
+                    this.hidden = false;
+                    this.attributes = {};
+                    this.children = [];
+                    this.dataset = {};
+                    this.textContent = "";
+                    this.classList = { toggle() {} };
+                  }
+                  setAttribute(name, value) { this.attributes[name] = String(value); }
+                  removeAttribute(name) { delete this.attributes[name]; }
+                  append(...nodes) { this.children.push(...nodes); }
+                  replaceChildren(...nodes) { this.children = nodes; }
+                  focus() { globalThis.focused = this; }
+                };
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {
+                  constructor() { super(); this.disabled = false; }
+                  querySelector() { return null; }
+                };
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLElement {};
+
+                const { createTagebuchController, tagebuchVoiceLabel } = await import("./static/js/tagebuch/journal.js");
+
+                const tagebuchSpeakButton = new HTMLButtonElement();
+                const tagebuchSpeakVoiceMenu = new HTMLElement();
+                tagebuchSpeakVoiceMenu.hidden = true;
+                const root = {
+                  createElement(tag) { return tag === "button" ? new HTMLButtonElement() : new HTMLElement(); },
+                };
+
+                let voices = [];
+                let createFails = false;
+                const createCalls = [];
+                const opened = [];
+                const state = {
+                  tagebuch: {
+                    needsRefresh: false,
+                    entries: [],
+                    selectedDate: "2026-09-26",
+                    face: "write",
+                    reviewVersion: "corrected",
+                    draft: {
+                      entryText: "Ich habe gekocht, dann habe ich gegessen.",
+                      rawResponse: "",
+                      correctedText: "Ich habe gekocht, dann habe ich gegessen.",
+                      betterText: "Nachdem ich gekocht hatte, habe ich gegessen.",
+                      notesMarkdown: "- Keine Fehler.",
+                    },
+                    pending: false,
+                    status: "",
+                    error: "",
+                  },
+                };
+
+                const controller = createTagebuchController({
+                  state,
+                  api: {
+                    async listTagebuchSpeechVoices() { return { voices }; },
+                    async createTagebuchSpeech(payload) {
+                      createCalls.push(payload);
+                      if (createFails) {
+                        throw new Error("Piper failed.");
+                      }
+                      return { slug: "tagebuch-2026-09-26" };
+                    },
+                  },
+                  refs: { tagebuchSpeakButton, tagebuchSpeakVoiceMenu },
+                  root,
+                  windowRef: {},
+                  writeClipboardText() {},
+                  renderMarkdownPreview() {},
+                  async openInSpeechMode(item) { opened.push(item.slug); },
+                });
+
+                controller.renderPanel();
+                const onCorrected = tagebuchSpeakButton.hidden;
+                controller.setReviewVersion("better");
+                const onBetter = tagebuchSpeakButton.hidden;
+
+                voices = [];
+                await controller.speakBetterVersion();
+                const none = { error: state.tagebuch.error, calls: createCalls.length };
+
+                state.tagebuch.error = "";
+                voices = ["thorsten-medium"];
+                await controller.speakBetterVersion();
+                const one = {
+                  call: createCalls.at(-1),
+                  opened: [...opened],
+                  speaking: state.tagebuch.speaking,
+                  menuHidden: tagebuchSpeakVoiceMenu.hidden,
+                };
+
+                voices = ["thorsten-low", "thorsten-high"];
+                await controller.speakBetterVersion();
+                const menu = {
+                  hidden: tagebuchSpeakVoiceMenu.hidden,
+                  items: tagebuchSpeakVoiceMenu.children
+                    .filter((node) => node.dataset.voice)
+                    .map((node) => node.dataset.voice),
+                  expanded: tagebuchSpeakButton.attributes["aria-expanded"],
+                  callsBeforePick: createCalls.length,
+                };
+                await controller.startSpeech("thorsten-high");
+                const picked = {
+                  call: createCalls.at(-1),
+                  menuHidden: tagebuchSpeakVoiceMenu.hidden,
+                  expanded: tagebuchSpeakButton.attributes["aria-expanded"] ?? null,
+                };
+
+                createFails = true;
+                voices = ["thorsten-medium"];
+                await controller.speakBetterVersion();
+                const failed = {
+                  error: state.tagebuch.error,
+                  speaking: state.tagebuch.speaking,
+                  disabled: tagebuchSpeakButton.disabled,
+                  opened: opened.length,
+                };
+
+                console.log(JSON.stringify({
+                  onCorrected, onBetter, none, one, menu, picked, failed,
+                  label: tagebuchVoiceLabel("thorsten-medium"),
+                }));
+            """
+        )
+
+        self.assertTrue(result["onCorrected"])
+        self.assertFalse(result["onBetter"])
+
+        self.assertIn("No local voice is installed", result["none"]["error"])
+        self.assertEqual(result["none"]["calls"], 0)
+
+        # One voice installed: no menu, straight into speech mode.
+        self.assertEqual(
+            result["one"]["call"],
+            {
+                "date": "2026-09-26",
+                "text": "Nachdem ich gekocht hatte, habe ich gegessen.",
+                "voice": "thorsten-medium",
+            },
+        )
+        self.assertEqual(result["one"]["opened"], ["tagebuch-2026-09-26"])
+        self.assertFalse(result["one"]["speaking"])
+        self.assertTrue(result["one"]["menuHidden"])
+
+        # Several installed: a menu asks first.
+        self.assertFalse(result["menu"]["hidden"])
+        self.assertEqual(result["menu"]["items"], ["thorsten-low", "thorsten-high"])
+        self.assertEqual(result["menu"]["expanded"], "true")
+        self.assertEqual(result["menu"]["callsBeforePick"], 1)
+        self.assertEqual(result["picked"]["call"]["voice"], "thorsten-high")
+        self.assertTrue(result["picked"]["menuHidden"])
+        self.assertIsNone(result["picked"]["expanded"])
+
+        self.assertEqual(result["failed"]["error"], "Piper failed.")
+        self.assertFalse(result["failed"]["speaking"])
+        self.assertFalse(result["failed"]["disabled"])
+        self.assertEqual(result["failed"]["opened"], 2)
+
+        self.assertEqual(result["label"], "Thorsten Medium")
+
+    def test_deleting_a_day_reports_it_so_its_audio_can_be_closed(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLElement {};
+
+                const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
+
+                const deletedCalls = [];
+                const reported = [];
+                const state = {
+                  tagebuch: {
+                    needsRefresh: false,
+                    entries: [{ date: "2026-09-26", preview: "Gut", word_count: 1 }],
+                    selectedDate: "2026-09-26",
+                    draft: { entryText: "", rawResponse: "", correctedText: "", betterText: "", notesMarkdown: "" },
+                    pending: false,
+                    status: "",
+                    error: "",
+                  },
+                };
+
+                const controller = createTagebuchController({
+                  state,
+                  api: {
+                    async listTagebuchEntries() { return { entries: [] }; },
+                    async deleteTagebuchEntry(date) { deletedCalls.push(date); return { ok: true }; },
+                    async saveTagebuchEntry() { throw new Error("should not save"); },
+                  },
+                  refs: {},
+                  root: {},
+                  windowRef: {},
+                  writeClipboardText() {},
+                  renderMarkdownPreview() {},
+                  onEntryDeleted(date) { reported.push(date); },
+                });
+
+                await controller.saveEntry();
+                console.log(JSON.stringify({ deletedCalls, reported }));
+            """
+        )
+
+        self.assertEqual(result["deletedCalls"], ["2026-09-26"])
+        self.assertEqual(result["reported"], ["2026-09-26"])
+
+    def test_a_corrected_day_opens_on_its_better_version(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLElement {};
+
+                const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
+
+                const entries = {
+                  "2026-09-26": {
+                    date: "2026-09-26",
+                    entry_text: "Gut.",
+                    corrected_text: "Gut.",
+                    better_text: "Sehr gut.",
+                    notes_markdown: "- Keine Fehler.",
+                  },
+                  "2026-09-01": {
+                    date: "2026-09-01",
+                    entry_text: "Alt.",
+                    corrected_text: "Alt.",
+                    notes_markdown: "- Keine Fehler.",
+                  },
+                };
+                const state = {
+                  tagebuch: {
+                    needsRefresh: false,
+                    entries: [],
+                    selectedDate: "",
+                    reviewVersion: "corrected",
+                    draft: { entryText: "", rawResponse: "", correctedText: "", betterText: "", notesMarkdown: "" },
+                    pending: false,
+                    status: "",
+                    error: "",
+                  },
+                };
+
+                const controller = createTagebuchController({
+                  state,
+                  api: {
+                    async listTagebuchEntries() { return { entries: [] }; },
+                    async getTagebuchEntry(date) { return { entry: entries[date] || null }; },
+                  },
+                  refs: {},
+                  root: {},
+                  windowRef: {},
+                  writeClipboardText() {},
+                  renderMarkdownPreview() {},
+                });
+
+                await controller.openEntry("2026-09-26");
+                const withBetter = state.tagebuch.reviewVersion;
+                controller.setReviewVersion("corrected");
+                await controller.openEntry("2026-09-01");
+                const withoutBetter = state.tagebuch.reviewVersion;
+                await controller.openEntry("2026-09-26");
+                const backAgain = state.tagebuch.reviewVersion;
+
+                state.tagebuch.draft.rawResponse = "## Korrigierter Text\\nA.\\n## Bessere Version\\nB.\\n## Anmerkungen\\n- C.";
+                controller.setReviewVersion("corrected");
+                controller.applyPastedResponse();
+                const afterFeedback = state.tagebuch.reviewVersion;
+
+                console.log(JSON.stringify({ withBetter, withoutBetter, backAgain, afterFeedback }));
+            """
+        )
+
+        self.assertEqual(result["withBetter"], "better")
+        self.assertEqual(result["withoutBetter"], "corrected")
+        self.assertEqual(result["backAgain"], "better")
+        self.assertEqual(result["afterFeedback"], "better")
+
+    def test_reused_audio_opens_without_flashing_the_loading_label(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {
+                  constructor() {
+                    this.hidden = false;
+                    this.classes = new Set();
+                    this.classList = { toggle: (name, on) => { on ? this.classes.add(name) : this.classes.delete(name); } };
+                  }
+                  setAttribute() {}
+                  removeAttribute() {}
+                };
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {
+                  constructor() { super(); this.disabled = false; }
+                  querySelector() { return null; }
+                };
+                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLElement {};
+
+                const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
+
+                const tagebuchSpeakButton = new HTMLButtonElement();
+                let createDelayMs = 0;
+                const seen = [];
+                const state = {
+                  tagebuch: {
+                    needsRefresh: false,
+                    entries: [],
+                    selectedDate: "2026-09-26",
+                    reviewVersion: "better",
+                    draft: { entryText: "Gut.", rawResponse: "", correctedText: "Gut.", betterText: "Sehr gut.", notesMarkdown: "" },
+                    pending: false,
+                    status: "",
+                    error: "",
+                  },
+                };
+                const controller = createTagebuchController({
+                  state,
+                  api: {
+                    async createTagebuchSpeech() {
+                      await new Promise((resolve) => setTimeout(resolve, createDelayMs));
+                      return { slug: "tagebuch-2026-09-26" };
+                    },
+                  },
+                  refs: { tagebuchSpeakButton },
+                  root: {},
+                  windowRef: {},
+                  writeClipboardText() {},
+                  renderMarkdownPreview() {},
+                  async openInSpeechMode() {},
+                });
+
+                const watch = async (delayMs) => {
+                  createDelayMs = delayMs;
+                  const shown = [];
+                  const pending = controller.startSpeech("thorsten-high");
+                  const disabledAtOnce = tagebuchSpeakButton.disabled;
+                  const poll = setInterval(() => shown.push(tagebuchSpeakButton.classes.has("button-loading")), 20);
+                  await pending;
+                  clearInterval(poll);
+                  return {
+                    disabledAtOnce,
+                    everShown: shown.includes(true),
+                    loadingAfter: tagebuchSpeakButton.classes.has("button-loading"),
+                  };
+                };
+
+                const quick = await watch(20);
+                const slow = await watch(600);
+                console.log(JSON.stringify({ quick, slow }));
+            """
+        )
+
+        self.assertTrue(result["quick"]["disabledAtOnce"])
+        self.assertFalse(result["quick"]["everShown"])
+        self.assertTrue(result["slow"]["disabledAtOnce"])
+        self.assertTrue(result["slow"]["everShown"])
+        self.assertFalse(result["slow"]["loadingAfter"])
+
     def test_week_runs_monday_to_sunday_and_marks_written_days(self):
         result = self.run_node_script(
             """

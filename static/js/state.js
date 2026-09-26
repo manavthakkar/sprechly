@@ -451,6 +451,7 @@ export function createAppState(domRefs = {}) {
       searchQuery: "",
       editingText: false,
       reviewVersion: "corrected",
+      speaking: false,
       draft: {
         entryText: "",
         rawResponse: "",

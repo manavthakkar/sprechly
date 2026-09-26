@@ -78,8 +78,12 @@ class ApiContractSmokeTests(unittest.TestCase):
         staging_audio_dir,
         instructions=None,
         progress_callback=None,
+        audio_request_fn=None,
+        audio_extension=None,
+        voice_normalize_fn=None,
     ):
         staging_audio_dir.mkdir(parents=True, exist_ok=True)
+        normalize_line_voice = voice_normalize_fn or server.normalize_voice_name
         lines = []
         for index, blueprint in enumerate(line_blueprints, start=1):
             filename = server.saved_item_audio_filename(index)
@@ -89,7 +93,7 @@ class ApiContractSmokeTests(unittest.TestCase):
                 "id": index,
                 "german": server.clean_text(blueprint.get("german")),
                 "english": server.normalize_translation_text(blueprint.get("english")) or f"English {index}",
-                "voice": server.normalize_voice_name(blueprint.get("voice")),
+                "voice": normalize_line_voice(blueprint.get("voice")),
                 "audio_url": server.saved_item_audio_url(slug, filename),
                 "staged_audio_path": str(staged_audio_path),
             }
@@ -431,6 +435,23 @@ class ApiContractSmokeTests(unittest.TestCase):
 
         loaded_tagebuch = self.request_json("GET", "/api/tagebuch/entry?date=2026-05-08")
         self.assertEqual(loaded_tagebuch["entry"]["notes_markdown"], "- Alles korrekt.")
+
+        with mock.patch.object(server, "thorsten_model_status", lambda voice: {"voice": voice, "ready": True}):
+            speech_voices = self.request_json("GET", "/api/tagebuch/speech-voices")
+            self.assertEqual(speech_voices["voices"], list(server.THORSTEN_VOICE_OPTIONS))
+
+            tagebuch_speech = self.request_json(
+                "POST",
+                "/api/tagebuch/speech",
+                {"date": "2026-05-08", "text": "Heute war es draußen wunderschön.", "voice": speech_voices["voices"][0]},
+            )
+        self.assertEqual(tagebuch_speech["slug"], "tagebuch-2026-05-08")
+        self.assertTrue(tagebuch_speech["has_audio"])
+        library_after_speech = self.request_json("GET", "/api/library/list")
+        self.assertNotIn(
+            "tagebuch-2026-05-08",
+            [item["slug"] for item in library_after_speech["items"]],
+        )
 
         deleted_tagebuch = self.request_json("POST", "/api/tagebuch/delete", {"date": "2026-05-08"})
         self.assertTrue(deleted_tagebuch["ok"])

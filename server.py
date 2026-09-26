@@ -624,12 +624,21 @@ def saved_item_exists(slug):
     return library_service.saved_item_exists(slug, library_dir=LIBRARY_DIR)
 
 
+def saved_item_is_hidden(item):
+    # Tagebuch audio lives in the library folder but is not a library item.
+    return bool(clean_text((item or {}).get("tagebuch_date")))
+
+
+def tagebuch_speech_slug(date_value):
+    return f"tagebuch-{tagebuch_service.normalize_tagebuch_date(date_value)}"
+
+
 def allocate_saved_item_identity(title):
     base_title = clean_text(title) or "Practice"
     existing_titles = {
         clean_text(item.get("title")).casefold()
         for item in load_saved_library_entries()
-        if clean_text(item.get("title"))
+        if clean_text(item.get("title")) and not saved_item_is_hidden(item)
     }
 
     suffix = 0
@@ -647,7 +656,7 @@ def reserve_saved_item_identity(title):
         existing_titles = {
             clean_text(item.get("title")).casefold()
             for item in load_saved_library_entries()
-            if clean_text(item.get("title"))
+            if clean_text(item.get("title")) and not saved_item_is_hidden(item)
         }
 
         suffix = 0
@@ -996,10 +1005,13 @@ def save_tagebuch_entry(payload):
 
 def delete_tagebuch_entry(date_value):
     with TAGEBUCH_LOCK:
-        return tagebuch_service.delete_tagebuch_entry(
+        deleted = tagebuch_service.delete_tagebuch_entry(
             date_value,
             entries_dir=TAGEBUCH_ENTRIES_DIR,
         )
+    # The day's spoken audio goes with it.
+    delete_tagebuch_speech_item(date_value)
+    return deleted
 
 
 def build_stats_summary(selected_year=None, selected_month=None, today_value=None):
@@ -2299,8 +2311,10 @@ def save_practice_item(
     source=None,
     audio_provider=None,
     normalize_voice_name_fn=None,
+    slug=None,
+    tagebuch_date=None,
 ):
-    slug = slugify_title(title)
+    slug = clean_text(slug) or slugify_title(title)
     now = utc_now_iso()
     resolved_instructions = resolve_voice_instructions(instructions)
     preserved_content = clean_multiline_text(content)
@@ -2333,6 +2347,9 @@ def save_practice_item(
     resolved_audio_provider = clean_text(audio_provider)
     if resolved_audio_provider:
         item["audio_provider"] = resolved_audio_provider
+    resolved_tagebuch_date = clean_text(tagebuch_date)
+    if resolved_tagebuch_date:
+        item["tagebuch_date"] = resolved_tagebuch_date
 
     path = saved_item_path(slug)
     if path.exists():
@@ -2609,6 +2626,95 @@ def create_item_from_text(
             audio_provider=text_provider if local_provider else "",
             normalize_voice_name_fn=normalize_saved_voice_name if local_provider else normalize_voice_name,
         )
+
+
+def ready_thorsten_voices():
+    return [voice for voice in THORSTEN_VOICE_OPTIONS if thorsten_model_status(voice)["ready"]]
+
+
+def resolve_tagebuch_speech_voice(voice=None):
+    """The installed local voice to speak with: the one asked for, else the
+    default, else any installed one."""
+    ready = ready_thorsten_voices()
+    if not ready:
+        raise ValueError("No local voice is installed. Download a Thorsten voice in Library > Create first.")
+
+    requested = clean_text(voice).lower()
+    if requested:
+        if requested not in THORSTEN_VOICE_OPTIONS:
+            raise ValueError("That local voice is not available.")
+        if requested not in ready:
+            label = requested.replace("thorsten-", "Thorsten ").title()
+            raise ValueError(f"{label} is not installed.")
+        return requested
+    if DEFAULT_THORSTEN_VOICE_NAME in ready:
+        return DEFAULT_THORSTEN_VOICE_NAME
+    return ready[0]
+
+
+def create_tagebuch_speech_item(date_value, text, voice=None):
+    """Speak a Tagebuch text with a local voice, kept out of the library.
+
+    Each day has one item, so asking again for the same text and voice
+    reuses its audio, and a changed text or voice replaces it. Only the voice
+    is needed, not the translation service, so no English is generated.
+    """
+    try:
+        date_key = tagebuch_service.normalize_tagebuch_date(date_value)
+    except RuntimeError as exc:
+        raise ValueError(str(exc)) from exc
+    script = clean_multiline_text(text)
+    if not script:
+        raise ValueError("There is no text to speak.")
+
+    voice = resolve_tagebuch_speech_voice(voice)
+    slug = tagebuch_speech_slug(date_key)
+    path = saved_item_path(slug)
+    if path.exists():
+        try:
+            existing = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=slug)
+        except json.JSONDecodeError:
+            existing = None
+        if (
+            existing
+            and existing.get("has_audio")
+            and clean_multiline_text(existing.get("content")) == script
+            and all(line.get("voice") == voice for line in existing.get("lines") or [])
+        ):
+            return existing
+
+    line_blueprints = build_line_blueprints_from_text(script, voice)["line_blueprints"]
+    for blueprint in line_blueprints:
+        blueprint["voice"] = voice
+        blueprint["english"] = ""
+
+    title = f"Tagebuch {date_key[8:10]}.{date_key[5:7]}.{date_key[0:4]}"
+    with tempfile.TemporaryDirectory(prefix=f"sprechly-{slug}-", dir=str(CACHE_DIR)) as staging_dir:
+        lines = build_lines_with_staged_audio(
+            line_blueprints,
+            slug,
+            Path(staging_dir) / "audio",
+            audio_request_fn=request_thorsten_audio,
+            audio_extension=THORSTEN_AUDIO_FORMAT,
+            voice_normalize_fn=normalize_saved_voice_name,
+        )
+        return save_practice_item(
+            title,
+            lines,
+            "manual",
+            voice=voice,
+            content=script,
+            audio_provider=TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE,
+            normalize_voice_name_fn=normalize_saved_voice_name,
+            slug=slug,
+            tagebuch_date=date_key,
+        )
+
+
+def delete_tagebuch_speech_item(date_value):
+    slug = tagebuch_speech_slug(date_value)
+    if saved_item_exists(slug):
+        delete_saved_item(slug)
 
 
 def create_speech_text_item(title, text, tags=None, source=None, conversation_enabled=False):
@@ -2997,6 +3103,8 @@ def list_saved_items():
     entries = load_saved_library_entries()
     catalog = build_library_tag_catalog(entries)
     for payload in entries:
+        if saved_item_is_hidden(payload):
+            continue
         audio_voices = saved_item_audio_voices(payload)
         items.append(
             {

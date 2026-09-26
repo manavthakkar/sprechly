@@ -139,6 +139,8 @@ const {
   tagebuchReview,
   tagebuchCorrectedTab,
   tagebuchBetterTab,
+  tagebuchSpeakButton,
+  tagebuchSpeakVoiceMenu,
   tagebuchCorrectedPreview,
   tagebuchNotesPreview,
   tagebuchNotesPane,
@@ -1011,6 +1013,8 @@ const tagebuchController = createTagebuchController({
     tagebuchReview,
     tagebuchCorrectedTab,
     tagebuchBetterTab,
+    tagebuchSpeakButton,
+    tagebuchSpeakVoiceMenu,
     tagebuchCorrectedPreview,
     tagebuchNotesPreview,
     tagebuchNotesPane,
@@ -1032,7 +1036,26 @@ const tagebuchController = createTagebuchController({
   },
   writeClipboardText,
   renderMarkdownPreview,
+  openInSpeechMode: openTagebuchSpeechItem,
+  onEntryDeleted: closeDeletedTagebuchSpeechItem,
 });
+
+// A Tagebuch text spoken by a local voice opens in speech mode the same way
+// a library text does, though it is never listed in the library.
+async function openTagebuchSpeechItem(item) {
+  const speechItem = normalizeSavedPreviewItem(item);
+  resetSpeechPlaybackState();
+  loadItemIntoPractice(speechItem, { sessionType: "speech" });
+  await activateTab("practice", { focus: true });
+}
+
+// Deleting a day deletes its audio, so a practice still playing it is
+// closed the way a deleted library text is.
+function closeDeletedTagebuchSpeechItem(date) {
+  if (date && state.currentItem?.slug === `tagebuch-${date}`) {
+    resetLoadedPracticeItem("This Tagebuch entry was deleted.");
+  }
+}
 
 async function refreshTagebuchEntries(options = {}) {
   await tagebuchController.refreshEntries(options);
@@ -4323,6 +4346,17 @@ function setAudioPracticeContextHidden(hidden) {
   schedulePracticeLayoutUpdate();
 }
 
+// Texts spoken only for practice, such as a Tagebuch entry, come without
+// English; the translation box is left out rather than shown empty. With
+// nothing loaded yet it stays, holding its placeholder.
+function currentItemHasTranslations() {
+  const lines = state.currentItem?.lines;
+  if (!Array.isArray(lines) || !lines.length) {
+    return true;
+  }
+  return lines.some((line) => String(line?.english || "").trim());
+}
+
 function renderPracticeReadingLayout() {
   const speechSession = currentSessionIsSpeech();
   const contextHidden = audioPracticeContextHidden();
@@ -4334,7 +4368,7 @@ function renderPracticeReadingLayout() {
   }
   sentenceCard.classList.toggle("speech-session", speechSession);
   if (translationCard instanceof HTMLElement) {
-    translationCard.hidden = speechSession;
+    translationCard.hidden = speechSession || !currentItemHasTranslations();
   }
   if (turnProgress instanceof HTMLElement) {
     turnProgress.hidden = speechSession;

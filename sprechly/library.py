@@ -351,6 +351,11 @@ def normalize_saved_item(
         normalized_item["transcript_kind"] = transcript_kind
     if speaker_voices:
         normalized_item["speaker_voices"] = speaker_voices
+    # Audio made from a Tagebuch entry is stored like any practice but is
+    # kept out of the library; the day it belongs to marks it.
+    tagebuch_date = clean_text(raw.get("tagebuch_date"))
+    if tagebuch_date:
+        normalized_item["tagebuch_date"] = tagebuch_date
     return normalized_item
 
 

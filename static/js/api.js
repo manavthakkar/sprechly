@@ -253,3 +253,11 @@ export function saveTagebuchEntry(payload, { keepalive = false } = {}) {
 export function deleteTagebuchEntry(date, { keepalive = false } = {}) {
   return fetchJson("/api/tagebuch/delete", { date }, "POST", { keepalive: Boolean(keepalive) });
 }
+
+export function listTagebuchSpeechVoices() {
+  return fetchJson("/api/tagebuch/speech-voices");
+}
+
+export function createTagebuchSpeech({ date, text, voice = "" }) {
+  return fetchJson("/api/tagebuch/speech", { date, text, voice }, "POST");
+}

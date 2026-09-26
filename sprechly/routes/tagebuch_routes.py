@@ -53,3 +53,35 @@ def handle_tagebuch_delete_request(handler):
         return
 
     handler.respond_json(HTTPStatus.OK, {"ok": True, "deleted": deleted})
+
+
+def handle_tagebuch_speech_voices_request(handler):
+    handler.respond_json(HTTPStatus.OK, {
+        "voices": handler.app.ready_thorsten_voices(),
+        "default_voice": handler.app.DEFAULT_THORSTEN_VOICE_NAME,
+    })
+
+
+def handle_tagebuch_speech_request(handler):
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+    if not isinstance(payload, dict):
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Request body must be a JSON object."})
+        return
+
+    try:
+        item = handler.app.create_tagebuch_speech_item(
+            payload.get("date"),
+            str(payload.get("text") or ""),
+            voice=str(payload.get("voice") or ""),
+        )
+    except ValueError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+        return
+
+    handler.respond_json(HTTPStatus.OK, item)

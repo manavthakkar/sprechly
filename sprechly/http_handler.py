@@ -307,6 +307,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if route == "/api/tagebuch/entry":
             self.handle_tagebuch_entry_request(query)
             return
+        if route == "/api/tagebuch/speech-voices":
+            self.handle_tagebuch_speech_voices_request()
+            return
 
         if route.startswith("/api/"):
             self.respond_json(HTTPStatus.NOT_FOUND, {"error": "Unknown endpoint."})
@@ -393,6 +396,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return
         if self.path == "/api/tagebuch/delete":
             self.handle_tagebuch_delete_request()
+            return
+        if self.path == "/api/tagebuch/speech":
+            self.handle_tagebuch_speech_request()
             return
 
         if self.path.startswith("/api/"):
@@ -516,6 +522,12 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_tagebuch_delete_request(self):
         tagebuch_routes.handle_tagebuch_delete_request(self)
+
+    def handle_tagebuch_speech_voices_request(self):
+        tagebuch_routes.handle_tagebuch_speech_voices_request(self)
+
+    def handle_tagebuch_speech_request(self):
+        tagebuch_routes.handle_tagebuch_speech_request(self)
 
     def handle_voice_previews_request(self):
         system_routes.handle_voice_previews_request(self)

@@ -8,6 +8,7 @@ export const VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY = "sprechly-vocab-review-not
 export const VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY = "sprechly-vocab-review-audio-autoplay";
 export const TAGEBUCH_ENTRIES_COLLAPSED_STORAGE_KEY = "sprechly-tagebuch-entries-collapsed";
 export const TAGEBUCH_NOTES_OPEN_STORAGE_KEY = "sprechly-tagebuch-notes-open";
+export const TAGEBUCH_SPEECH_VOICE_STORAGE_KEY = "sprechly-tagebuch-speech-voice";
 export const DEFAULT_THEME = "light";
 export const AVAILABLE_THEMES = new Set(["dark", "light"]);
 
@@ -45,6 +46,23 @@ export function storedBooleanPreference(key, fallback = true) {
 export function persistBooleanPreference(key, value) {
   try {
     window.localStorage.setItem(key, value ? "true" : "false");
+  } catch (_error) {
+    // Ignore storage failures and keep the selected setting for this session.
+  }
+}
+
+export function storedStringPreference(key, fallback = "") {
+  try {
+    const value = window.localStorage.getItem(key);
+    return value === null ? fallback : value;
+  } catch (_error) {
+    return fallback;
+  }
+}
+
+export function persistStringPreference(key, value) {
+  try {
+    window.localStorage.setItem(key, String(value));
   } catch (_error) {
     // Ignore storage failures and keep the selected setting for this session.
   }
