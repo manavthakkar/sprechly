@@ -866,6 +866,54 @@
   overscroll-behavior: contain;
 }
 
+/* The corrected text and the better version share the box; its strip
+   holds the two names, and the one shown is underlined along the edge. */
+.tagebuch-version-tabs {
+  gap: 18px;
+  align-items: stretch;
+}
+
+.tagebuch-version-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+.tagebuch-version-tab:hover:not(:disabled) {
+  transform: none;
+  background: none;
+  color: var(--accent-dark);
+}
+
+.tagebuch-version-tab.active {
+  color: var(--accent-dark);
+}
+
+.tagebuch-version-tab.active::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+}
+
+.tagebuch-version-tab:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 /* Same line height as your page, so the two read across line for line. */
 .tagebuch-corrected-preview {
   max-height: 480px;

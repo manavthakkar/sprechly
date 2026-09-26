@@ -450,10 +450,12 @@ export function createAppState(domRefs = {}) {
       entriesCollapsed: false,
       searchQuery: "",
       editingText: false,
+      reviewVersion: "corrected",
       draft: {
         entryText: "",
         rawResponse: "",
         correctedText: "",
+        betterText: "",
         notesMarkdown: "",
       },
       pending: false,

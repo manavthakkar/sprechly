@@ -6,6 +6,7 @@ import {
 } from "../preferences.js";
 
 const CORRECTED_HEADING_RE = /^\s{0,3}#{1,6}\s+korrigierter\s+text\s*#*\s*$/iu;
+const BETTER_HEADING_RE = /^\s{0,3}#{1,6}\s+bessere\s+version\s*#*\s*$/iu;
 const NOTES_HEADING_RE = /^\s{0,3}#{1,6}\s+anmerkungen\s*#*\s*$/iu;
 const AUTOSAVE_DELAY_MS = 800;
 const COPIED_FLASH_MS = 2000;
@@ -107,19 +108,32 @@ export function buildTagebuchPrompt(entryText) {
   return [
     "You are a German tutor correcting a learner's diary entry (Tagebuch).",
     "",
-    "Respond with Markdown only, using exactly these two headings and nothing else:",
+    "Respond with Markdown only, using exactly these three headings and nothing else.",
+    "Always include all three headings, even if the entry has no mistakes:",
     "",
     "## Korrigierter Text",
     "The full entry rewritten in correct, natural German. No commentary in this section.",
+    "If there are no mistakes, repeat my entry here unchanged.",
+    "",
+    "## Bessere Version",
+    "The full entry as a fluent native speaker would write it. Correct German can still",
+    "read like a list (\"Ich habe ... gemacht, dann habe ich ... gemacht, dann ...\"):",
+    "vary sentence openings and connectors, join short sentences where it reads",
+    "naturally, and prefer idiomatic phrasing and precise words. Keep my content and",
+    "add no new ideas; aim one step above my level, not far beyond it. No commentary",
+    "in this section. Write this section even if my entry has no mistakes: correct",
+    "is not the same as natural, so there is almost always a better way to say it.",
     "",
     "## Anmerkungen",
     "One bullet per mistake. For each bullet give the original phrase, the correction,",
     "and a one-line explanation in English of the rule behind it (case, gender, word",
-    "order, tense, preposition, word choice, spelling).",
+    "order, tense, preposition, word choice, spelling). If there are no mistakes, write",
+    "the single bullet \"- Keine Fehler.\"",
     "",
     "Rules:",
-    "- Keep my voice, my content and my level; do not add new ideas.",
+    "- In Korrigierter Text, keep my voice, my content and my level; do not add new ideas.",
     "- Fix grammar, spelling, word order and unnatural word choice.",
+    "- Anmerkungen covers the mistakes in Korrigierter Text, not the changes in Bessere Version.",
     "- Do not translate the entry into English.",
     "- If a sentence is already correct, leave it untouched and do not comment on it.",
     "",
@@ -131,19 +145,22 @@ export function buildTagebuchPrompt(entryText) {
 export function tagebuchCorrectionFromMarkdown(markdown) {
   const source = String(markdown || "").trim();
   if (!source) {
-    return { correctedText: "", notesMarkdown: "", matchedHeadings: false };
+    return { correctedText: "", betterText: "", notesMarkdown: "", matchedHeadings: false };
   }
 
   const lines = source.split(/\r?\n/u);
   const correctedIndex = lines.findIndex((line) => CORRECTED_HEADING_RE.test(line));
+  const betterIndex = lines.findIndex((line) => BETTER_HEADING_RE.test(line));
   const notesIndex = lines.findIndex((line) => NOTES_HEADING_RE.test(line));
-  if (correctedIndex < 0 && notesIndex < 0) {
-    return { correctedText: "", notesMarkdown: source, matchedHeadings: false };
+  if (correctedIndex < 0 && betterIndex < 0 && notesIndex < 0) {
+    return { correctedText: "", betterText: "", notesMarkdown: source, matchedHeadings: false };
   }
 
-  // A section runs to the other known heading, so sub-headings the tutor
+  // A section runs to the next known heading, so sub-headings the tutor
   // puts inside it (### Grammatik) stay part of it.
-  const isSectionHeading = (line) => CORRECTED_HEADING_RE.test(line) || NOTES_HEADING_RE.test(line);
+  const isSectionHeading = (line) => (
+    CORRECTED_HEADING_RE.test(line) || BETTER_HEADING_RE.test(line) || NOTES_HEADING_RE.test(line)
+  );
   const sectionEnd = (startIndex) => {
     for (let index = startIndex + 1; index < lines.length; index += 1) {
       if (isSectionHeading(lines[index])) {
@@ -161,8 +178,12 @@ export function tagebuchCorrectionFromMarkdown(markdown) {
 
   return {
     correctedText: sectionText(correctedIndex),
+    betterText: sectionText(betterIndex),
     notesMarkdown: sectionText(notesIndex),
-    matchedHeadings: correctedIndex >= 0 && notesIndex >= 0,
+    // The correction is required. A reply from before the better version was
+    // asked for is still whole, and so is one that dropped the notes because
+    // there were no mistakes to list.
+    matchedHeadings: correctedIndex >= 0 && (notesIndex >= 0 || betterIndex >= 0),
   };
 }
 
@@ -190,6 +211,8 @@ export function createTagebuchController({
     tagebuchBackToWritingButton,
     tagebuchApplyResponseButton,
     tagebuchReview,
+    tagebuchCorrectedTab,
+    tagebuchBetterTab,
     tagebuchCorrectedPreview,
     tagebuchNotesPreview,
     tagebuchNotesPane,
@@ -494,7 +517,44 @@ export function createTagebuchController({
   // happens when asked for. A pasted reply on its own shows nothing.
   function hasCorrection() {
     const { draft } = journalState();
-    return Boolean(draft.correctedText.trim() || draft.notesMarkdown.trim());
+    return Boolean(draft.correctedText.trim() || draft.betterText?.trim() || draft.notesMarkdown.trim());
+  }
+
+  // The corrected text and the better version share one box; the strip
+  // along its top switches between them.
+  function reviewVersion() {
+    return journalState().reviewVersion === "better" ? "better" : "corrected";
+  }
+
+  function renderReviewVersion() {
+    const version = reviewVersion();
+    const tabs = [
+      [tagebuchCorrectedTab, version === "corrected"],
+      [tagebuchBetterTab, version === "better"],
+    ];
+    for (const [tab, selected] of tabs) {
+      if (tab instanceof HTMLButtonElement) {
+        tab.setAttribute("aria-selected", selected ? "true" : "false");
+        tab.tabIndex = selected ? 0 : -1;
+        tab.classList?.toggle("active", selected);
+      }
+    }
+    const activeTab = version === "better" ? tagebuchBetterTab : tagebuchCorrectedTab;
+    if (tagebuchCorrectedPreview instanceof HTMLElement && activeTab instanceof HTMLElement && activeTab.id) {
+      tagebuchCorrectedPreview.setAttribute("aria-labelledby", activeTab.id);
+    }
+  }
+
+  function setReviewVersion(version, { focus = false } = {}) {
+    journalState().reviewVersion = version === "better" ? "better" : "corrected";
+    renderDraft();
+    const tab = reviewVersion() === "better" ? tagebuchBetterTab : tagebuchCorrectedTab;
+    if (focus && tab instanceof HTMLElement) {
+      tab.focus();
+    }
+    if (tagebuchCorrectedPreview instanceof HTMLElement) {
+      tagebuchCorrectedPreview.scrollTop = 0;
+    }
   }
 
   function renderDraft() {
@@ -547,10 +607,19 @@ export function createTagebuchController({
     if (tagebuchBackToWritingButton instanceof HTMLButtonElement) {
       tagebuchBackToWritingButton.hidden = Boolean(draft.rawResponse.trim());
     }
+    if (showReview) {
+      renderReviewVersion();
+    }
     if (showReview && typeof renderMarkdownPreview === "function") {
-      renderMarkdownPreview(tagebuchCorrectedPreview, draft.correctedText, {
-        emptyMessage: "The tutor's reply had no corrected text in it.",
-      });
+      if (reviewVersion() === "better") {
+        renderMarkdownPreview(tagebuchCorrectedPreview, draft.betterText || "", {
+          emptyMessage: "The tutor's reply had no better version in it. Copy the prompt again to ask for one.",
+        });
+      } else {
+        renderMarkdownPreview(tagebuchCorrectedPreview, draft.correctedText, {
+          emptyMessage: "The tutor's reply had no corrected text in it.",
+        });
+      }
       renderMarkdownPreview(tagebuchNotesPreview, draft.notesMarkdown, {
         emptyMessage: "The tutor's reply had no notes in it.",
       });
@@ -584,6 +653,7 @@ export function createTagebuchController({
       entryText: entry?.entry_text || "",
       rawResponse: entry?.raw_response || "",
       correctedText: entry?.corrected_text || "",
+      betterText: entry?.better_text || "",
       notesMarkdown: entry?.notes_markdown || "",
     };
   }
@@ -738,12 +808,16 @@ export function createTagebuchController({
       return;
     }
 
-    const { correctedText, notesMarkdown, matchedHeadings } = tagebuchCorrectionFromMarkdown(raw);
+    const { correctedText, betterText, notesMarkdown, matchedHeadings } = tagebuchCorrectionFromMarkdown(raw);
     journal.draft.correctedText = correctedText;
+    journal.draft.betterText = betterText;
     journal.draft.notesMarkdown = notesMarkdown;
+    const foundAnyHeading = Boolean(correctedText || betterText) || notesMarkdown !== raw;
     journal.status = matchedHeadings
       ? ""
-      : "Could not find both headings - kept the whole reply as notes.";
+      : foundAnyHeading
+        ? "Some headings were missing from the reply - check what was split out."
+        : "Could not find the headings - kept the whole reply as notes.";
     journal.face = "write";
     journal.editingText = false;
     renderPanel();
@@ -865,6 +939,7 @@ export function createTagebuchController({
       date,
       entry_text: draft.entryText,
       corrected_text: draft.correctedText,
+      better_text: draft.betterText || "",
       notes_markdown: draft.notesMarkdown,
       raw_response: draft.rawResponse,
     };
@@ -976,6 +1051,26 @@ export function createTagebuchController({
         if (root.visibilityState === "hidden") {
           // keepalive lets the save finish even if the tab is closing.
           void flushAutosave({ keepalive: true });
+        }
+      });
+    }
+
+    // The two versions are tabs: a click picks one, and the arrow keys move
+    // between them.
+    for (const [tab, version] of [[tagebuchCorrectedTab, "corrected"], [tagebuchBetterTab, "better"]]) {
+      if (!(tab instanceof HTMLButtonElement)) {
+        continue;
+      }
+      tab.addEventListener("click", () => {
+        setReviewVersion(version);
+      });
+      tab.addEventListener("keydown", (event) => {
+        if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+          event.preventDefault();
+          const next = event.key === "Home" ? "corrected"
+            : event.key === "End" ? "better"
+              : (reviewVersion() === "better" ? "corrected" : "better");
+          setReviewVersion(next, { focus: true });
         }
       });
     }
@@ -1119,6 +1214,7 @@ export function createTagebuchController({
     flushAutosave,
     setEntriesCollapsed,
     setError,
+    setReviewVersion,
     setStatus,
     showFace,
     toggleEditingText,

@@ -114,6 +114,23 @@ class TagebuchModuleTests(unittest.TestCase):
         self.assertFalse(tagebuch.delete_tagebuch_entry("2026-09-10", entries_dir=self.entries_dir))
         self.assertEqual(tagebuch.list_tagebuch_entries(entries_dir=self.entries_dir), [])
 
+    def test_better_text_round_trips_and_older_entries_load_without_it(self):
+        self.save({"date": "2026-09-10", "entry_text": "Gut.", "better_text": "Sehr gut."})
+        loaded = tagebuch.load_tagebuch_entry("2026-09-10", entries_dir=self.entries_dir)
+        self.assertEqual(loaded["better_text"], "Sehr gut.")
+
+        summary = tagebuch.list_tagebuch_entries(entries_dir=self.entries_dir)[0]
+        self.assertTrue(summary["has_correction"])
+        self.assertIn("Sehr gut.", summary["search_text"])
+
+        # A file saved before the field existed loads with it empty.
+        older = self.entries_dir / "2026-09-09.json"
+        older.write_text(json.dumps({"version": 1, "date": "2026-09-09", "entry_text": "Alt."}), encoding="utf-8")
+        self.assertEqual(
+            tagebuch.load_tagebuch_entry("2026-09-09", entries_dir=self.entries_dir)["better_text"],
+            "",
+        )
+
     def test_saved_payload_uses_the_documented_schema(self):
         self.save({"date": "2026-09-10", "entry_text": "Gut."})
         path = tagebuch.tagebuch_entry_path("2026-09-10", entries_dir=self.entries_dir)
@@ -122,6 +139,7 @@ class TagebuchModuleTests(unittest.TestCase):
         self.assertEqual(
             sorted(payload),
             [
+                "better_text",
                 "corrected_text",
                 "created_at",
                 "date",

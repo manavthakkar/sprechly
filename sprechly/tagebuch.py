@@ -73,6 +73,7 @@ def normalize_tagebuch_entry(payload, fallback_date=None, now_iso_fn=None):
         "date": date_key,
         "entry_text": entry_text,
         "corrected_text": normalize_tagebuch_text(payload.get("corrected_text")),
+        "better_text": normalize_tagebuch_text(payload.get("better_text")),
         "notes_markdown": normalize_tagebuch_text(payload.get("notes_markdown")),
         "raw_response": normalize_tagebuch_text(payload.get("raw_response")),
         "created_at": created_at,
@@ -135,10 +136,16 @@ def tagebuch_entry_summary(entry):
     return {
         "date": entry["date"],
         "updated_at": entry.get("updated_at") or "",
-        "has_correction": bool(entry.get("corrected_text") or entry.get("notes_markdown")),
+        "has_correction": bool(
+            entry.get("corrected_text") or entry.get("better_text") or entry.get("notes_markdown")
+        ),
         "word_count": len(entry_text.split()),
         "preview": preview,
-        "search_text": " ".join(part for part in (entry_text, entry.get("corrected_text") or "") if part),
+        "search_text": " ".join(
+            part
+            for part in (entry_text, entry.get("corrected_text") or "", entry.get("better_text") or "")
+            if part
+        ),
     }
 
 

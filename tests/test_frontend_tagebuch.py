@@ -43,7 +43,14 @@ class FrontendTagebuchTests(unittest.TestCase):
         )
 
         self.assertIn("## Korrigierter Text", result["prompt"])
+        self.assertIn("## Bessere Version", result["prompt"])
         self.assertIn("## Anmerkungen", result["prompt"])
+        self.assertLess(result["prompt"].index("## Korrigierter Text"), result["prompt"].index("## Bessere Version"))
+        self.assertLess(result["prompt"].index("## Bessere Version"), result["prompt"].index("## Anmerkungen"))
+        # A flawless entry still gets all three sections.
+        self.assertIn("Always include all three headings, even if the entry has no mistakes", result["prompt"])
+        self.assertIn("If there are no mistakes, repeat my entry here unchanged.", result["prompt"])
+        self.assertIn("- Keine Fehler.", result["prompt"])
         self.assertIn("Heute war es draußen sehr schön.", result["prompt"])
         self.assertNotIn("  Heute", result["prompt"])
         self.assertEqual(result["empty"], "")
@@ -94,7 +101,10 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(result["onlyCorrected"]["notesMarkdown"], "")
         self.assertFalse(result["onlyCorrected"]["matchedHeadings"])
 
-        self.assertEqual(result["blank"], {"correctedText": "", "notesMarkdown": "", "matchedHeadings": False})
+        self.assertEqual(
+            result["blank"],
+            {"correctedText": "", "betterText": "", "notesMarkdown": "", "matchedHeadings": False},
+        )
 
         # Sub-headings inside a section belong to it.
         self.assertEqual(result["subHeadings"]["correctedText"], "Heute war es schön.")
@@ -103,6 +113,52 @@ class FrontendTagebuchTests(unittest.TestCase):
             "### Grammatik\n- Kasus.\n### Wortschatz\n- Wortwahl.",
         )
         self.assertTrue(result["subHeadings"]["matchedHeadings"])
+
+    def test_correction_parser_splits_out_the_better_version(self):
+        result = self.run_node_script(
+            """
+                const { tagebuchCorrectionFromMarkdown } = await import("./static/js/tagebuch/journal.js");
+
+                const withBetter = tagebuchCorrectionFromMarkdown([
+                  "## Korrigierter Text",
+                  "Ich habe gekocht, dann habe ich gegessen.",
+                  "## Bessere Version",
+                  "Nachdem ich gekocht hatte, habe ich gegessen.",
+                  "## Anmerkungen",
+                  "- Gut.",
+                ].join("\\n"));
+                const withoutBetter = tagebuchCorrectionFromMarkdown(
+                  "## Korrigierter Text\\nHeute war es schön.\\n## Anmerkungen\\n- Gut.",
+                );
+                const noHeadings = tagebuchCorrectionFromMarkdown("Alles gut.");
+                const flawless = tagebuchCorrectionFromMarkdown([
+                  "## Korrigierter Text",
+                  "Heute war es schön.",
+                  "## Bessere Version",
+                  "Heute war ein wunderschöner Tag.",
+                ].join("\\n"));
+
+                console.log(JSON.stringify({ withBetter, withoutBetter, noHeadings, flawless }));
+            """
+        )
+
+        self.assertEqual(result["withBetter"]["correctedText"], "Ich habe gekocht, dann habe ich gegessen.")
+        self.assertEqual(result["withBetter"]["betterText"], "Nachdem ich gekocht hatte, habe ich gegessen.")
+        self.assertEqual(result["withBetter"]["notesMarkdown"], "- Gut.")
+        self.assertTrue(result["withBetter"]["matchedHeadings"])
+
+        # A reply from before the better version was asked for is still whole.
+        self.assertEqual(result["withoutBetter"]["betterText"], "")
+        self.assertTrue(result["withoutBetter"]["matchedHeadings"])
+
+        self.assertEqual(result["noHeadings"]["betterText"], "")
+
+        # A flawless entry may come back without notes; that is not a
+        # malformed reply.
+        self.assertEqual(result["flawless"]["correctedText"], "Heute war es schön.")
+        self.assertEqual(result["flawless"]["betterText"], "Heute war ein wunderschöner Tag.")
+        self.assertEqual(result["flawless"]["notesMarkdown"], "")
+        self.assertTrue(result["flawless"]["matchedHeadings"])
 
     def test_week_runs_monday_to_sunday_and_marks_written_days(self):
         result = self.run_node_script(
@@ -209,6 +265,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                 "date": "2026-09-10",
                 "entry_text": "Heute war es schön.",
                 "corrected_text": "Heute war es schön.",
+                "better_text": "",
                 "notes_markdown": "- Gut.",
                 "raw_response": "## Korrigierter Text\nHeute war es schön.\n\n## Anmerkungen\n- Gut.",
             },

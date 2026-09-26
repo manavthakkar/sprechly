@@ -1555,8 +1555,15 @@
 
           <div id="tagebuchReview" class="tagebuch-review" hidden>
             <section class="tagebuch-pane tagebuch-corrected-pane">
-              <p class="field-label tagebuch-pane-label tagebuch-corrected-label">Corrected</p>
-              <div id="tagebuchCorrectedPreview" class="notes-preview tagebuch-preview tagebuch-corrected-preview">
+              <div class="field-label tagebuch-pane-label tagebuch-corrected-label tagebuch-version-tabs"
+                role="tablist" aria-label="Version">
+                <button id="tagebuchCorrectedTab" class="tagebuch-version-tab active" type="button" role="tab"
+                  aria-selected="true" aria-controls="tagebuchCorrectedPreview">Corrected</button>
+                <button id="tagebuchBetterTab" class="tagebuch-version-tab" type="button" role="tab"
+                  aria-selected="false" aria-controls="tagebuchCorrectedPreview" tabindex="-1">Better</button>
+              </div>
+              <div id="tagebuchCorrectedPreview" class="notes-preview tagebuch-preview tagebuch-corrected-preview"
+                role="tabpanel" aria-labelledby="tagebuchCorrectedTab">
               </div>
             </section>
             <details id="tagebuchNotesPane" class="tagebuch-pane tagebuch-notes-pane">
