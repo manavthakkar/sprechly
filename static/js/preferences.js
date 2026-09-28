@@ -2,6 +2,7 @@ export const THEME_STORAGE_KEY = "sprechly-theme";
 export const GRAMMAR_HINTS_MAIN_STORAGE_KEY = "sprechly-grammar-hints-main";
 export const GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY = "sprechly-grammar-hints-transcript";
 export const SPEECH_SCROLL_SENSITIVITY_STORAGE_KEY = "sprechly-speech-scroll-sensitivity";
+export const SPEECH_CHECKPOINTS_STORAGE_KEY = "sprechly-speech-checkpoints";
 export const DAILY_GOAL_PROGRESS_STORAGE_KEY = "sprechly-daily-goal-progress";
 export const LISTENING_MODE_STORAGE_KEY = "sprechly-listening-mode";
 export const VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY = "sprechly-vocab-review-notifications";

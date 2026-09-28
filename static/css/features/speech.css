@@ -595,3 +595,48 @@
     height: 46px;
   }
 }
+
+/* Sits in the sentence card's existing left padding, so the text keeps its width. */
+.speech-checkpoint-gutter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -24px;
+  width: 24px;
+  cursor: pointer;
+}
+
+.speech-checkpoint-dot {
+  position: absolute;
+  left: 50%;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--speech-checkpoint);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.speech-checkpoint-dot[hidden] {
+  display: none;
+}
+
+.speech-checkpoint-dot.is-hover {
+  opacity: 0.35;
+}
+
+.speech-checkpoint-dot.is-set {
+  pointer-events: auto;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--speech-checkpoint) 25%, transparent);
+}
+
+.speech-checkpoint-button {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  aspect-ratio: 1 / 1;
+  border-radius: 999px;
+  color: var(--text);
+  background: var(--transport-button-bg);
+}

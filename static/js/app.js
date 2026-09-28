@@ -67,6 +67,7 @@ import {
   createSpeechMeaningHelpers,
   createSpeechMeaningsController,
 } from "./speech/meanings.js";
+import { createSpeechCheckpointController } from "./speech/checkpoint.js";
 import { createSpeechPlaybackController } from "./speech/playback.js";
 import { createSpeechRecordingController } from "./speech/recording.js";
 import { createStatsDashboardController } from "./stats/dashboard.js";
@@ -333,6 +334,7 @@ const {
   copySentencePromptButton,
   sentenceCard,
   speechFullscreenButton,
+  speechCheckpointButton,
   grammarLegendButton,
   grammarLegendDialog,
   grammarLegendDialogTitle,
@@ -1393,6 +1395,25 @@ const speechPlaybackController = createSpeechPlaybackController({
     syncSpeechRecordingPreview,
     tokenizePracticeGerman,
     updateProgress,
+  },
+});
+
+const speechCheckpointController = createSpeechCheckpointController({
+  refs: {
+    sentenceCard,
+    speechCheckpointButton,
+  },
+  callbacks: {
+    currentCheckpointSlug: () => String(currentPracticeSourceItem()?.slug || "").trim(),
+    currentSessionIsSpeech,
+    currentWordIndex: () => state.speech.wordIndex,
+    jumpToWord: async (wordIndex) => {
+      await pausePlaybackForVocabLookup();
+      moveSpeechCursorToWord(wordIndex);
+      centerSpeechFocusWord({ behavior: "smooth", force: true });
+    },
+    speechWordCount: () => speechWordCount(),
+    speechWordElements: () => speechPlaybackController.speechWordElements(),
   },
 });
 
@@ -3743,6 +3764,19 @@ function seekSpeechSourceAudioToWord(wordIndex) {
   return speechPlaybackController.seekSpeechSourceAudioToWord(wordIndex);
 }
 
+// Moves the speech cursor so the next Play resumes from `wordIndex`.
+function moveSpeechCursorToWord(wordIndex) {
+  state.speech.wordIndex = wordIndex;
+  state.speech.pendingResumeWordIndex = wordIndex;
+  state.speechTickStartedAt = 0;
+  seekSpeechSourceAudioToWord(wordIndex);
+  applySpeechWordHighlight();
+  syncSpeechPlayPauseButtonState();
+  setSpeechPracticePhase();
+  updateProgress();
+  void persistTimedPlaybackProgress({ force: true });
+}
+
 function syncSpeechRecordingToggle() {
   speechRecordingController.syncSpeechRecordingToggle();
 }
@@ -4370,6 +4404,7 @@ function renderPracticeReadingLayout() {
     practiceReadingColumn.classList.toggle("audio-context-hidden", contextHidden);
   }
   sentenceCard.classList.toggle("speech-session", speechSession);
+  speechCheckpointController.render();
   if (translationCard instanceof HTMLElement) {
     translationCard.hidden = speechSession || !currentItemHasTranslations();
   }
@@ -6529,6 +6564,7 @@ function setSentenceCard(german, english, muted = false, line = null, { preserve
   renderGrammarLegendButton(line, muted);
   renderSentenceCompareControl();
   syncSelectedSentenceWord();
+  speechCheckpointController.render();
   schedulePracticeLayoutUpdate();
 }
 
@@ -8431,6 +8467,7 @@ statsDashboardController.bindEvents();
 practiceGrammarController.bindEvents();
 practiceNotesController.bindEvents();
 speechPlaybackController.bindEvents();
+speechCheckpointController.bindEvents();
 speechRecordingController.bindEvents();
 tagebuchController.bindEvents();
 if (supportsAppInfoDialogElement()) {
@@ -8627,15 +8664,7 @@ sentenceCard.addEventListener("click", async (event) => {
     ) {
       event.preventDefault();
       await pausePlaybackForVocabLookup();
-      state.speech.wordIndex = turnStartWordIndex;
-      state.speech.pendingResumeWordIndex = turnStartWordIndex;
-      state.speechTickStartedAt = 0;
-      seekSpeechSourceAudioToWord(turnStartWordIndex);
-      applySpeechWordHighlight();
-      syncSpeechPlayPauseButtonState();
-      setSpeechPracticePhase();
-      updateProgress();
-      void persistTimedPlaybackProgress({ force: true });
+      moveSpeechCursorToWord(turnStartWordIndex);
     }
     return;
   }
@@ -8653,15 +8682,7 @@ sentenceCard.addEventListener("click", async (event) => {
   if (currentSessionIsSpeech()) {
     const clickedWordIndex = Number.parseInt(tokenIndex, 10);
     if (Number.isInteger(clickedWordIndex) && clickedWordIndex >= 0) {
-      state.speech.wordIndex = clickedWordIndex;
-      state.speech.pendingResumeWordIndex = clickedWordIndex;
-      state.speechTickStartedAt = 0;
-      seekSpeechSourceAudioToWord(clickedWordIndex);
-      applySpeechWordHighlight();
-      syncSpeechPlayPauseButtonState();
-      setSpeechPracticePhase();
-      updateProgress();
-      void persistTimedPlaybackProgress({ force: true });
+      moveSpeechCursorToWord(clickedWordIndex);
     }
     await activateSpeechMeaningWord(surfaceWord, tokenIndex, normalizedWord, context, {
       contextHidden,
@@ -8804,6 +8825,12 @@ window.addEventListener("keydown", async (event) => {
   }
 
   if (!currentLines().length && !state.sessionRecordingMode) {
+    return;
+  }
+
+  if (event.key === "F9" && currentSessionIsSpeech()) {
+    event.preventDefault();
+    speechCheckpointController.toggleAtCursor();
     return;
   }
 

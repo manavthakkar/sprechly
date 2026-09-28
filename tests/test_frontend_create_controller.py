@@ -397,8 +397,12 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertIn("start_word_index: Math.max(0, Number(turn?.start_word_index) || 0)", renderer)
         self.assertIn("turnElement.dataset.startWordIndex = String(turn.start_word_index);", renderer)
         self.assertIn('target.closest(".speech-conversation-turn")', click_handler)
-        self.assertIn("state.speech.pendingResumeWordIndex = turnStartWordIndex;", click_handler)
-        self.assertIn("seekSpeechSourceAudioToWord(turnStartWordIndex);", click_handler)
+        self.assertIn("moveSpeechCursorToWord(turnStartWordIndex);", click_handler)
+        move_start = source.index("function moveSpeechCursorToWord(")
+        move_end = source.index("\n}\n", move_start)
+        move_cursor = source[move_start:move_end]
+        self.assertIn("state.speech.pendingResumeWordIndex = wordIndex;", move_cursor)
+        self.assertIn("seekSpeechSourceAudioToWord(wordIndex);", move_cursor)
 
     def test_loading_saved_audio_does_not_reset_speech_speed(self):
         source = (ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")

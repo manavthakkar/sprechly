@@ -2250,8 +2250,12 @@ export function createSpeechMeaningsController({
     });
 
     speechPlayPauseButton.after(createSpeechMeaningTransportDivider());
-    if (isHTMLElement(endSpeechButton) && speechControlActions.contains(endSpeechButton)) {
-      endSpeechButton.after(askButton, createSpeechMeaningTransportDivider(), previousButton, nextButton);
+    const checkpointButton = typeof speechControlActions.querySelector === "function"
+      ? speechControlActions.querySelector("#speechCheckpointButton")
+      : null;
+    const transportAnchor = isHTMLElement(checkpointButton) ? checkpointButton : endSpeechButton;
+    if (isHTMLElement(transportAnchor) && speechControlActions.contains(transportAnchor)) {
+      transportAnchor.after(askButton, createSpeechMeaningTransportDivider(), previousButton, nextButton);
       return;
     }
 
