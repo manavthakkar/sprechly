@@ -198,12 +198,16 @@ function formatStatsUpdatedAt(value) {
   }).format(parsed)}`;
 }
 
+// Called for every heatmap day; building an Intl formatter each time is slow.
+let statsDateLabelFormatter = null;
+
 function formatStatsDateLabel(dateKey) {
   const parsed = statsDateFromKey(dateKey);
-  return new Intl.DateTimeFormat(undefined, {
+  statsDateLabelFormatter ||= new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "numeric",
-  }).format(parsed);
+  });
+  return statsDateLabelFormatter.format(parsed);
 }
 
 function formatStatsRange(startDateKey, endDateKey) {

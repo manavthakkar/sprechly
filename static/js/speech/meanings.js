@@ -147,6 +147,24 @@ export function createSpeechMeaningHelpers({
     return JSON.stringify([normalizedContext, surface]);
   }
 
+  // Long transcripts have hundreds of source lines and this runs once per
+  // sentence while rendering, so each line's normalized text is cached.
+  const normalizedSourceLineGermanCache = new WeakMap();
+
+  function normalizedSourceLineGerman(sourceLine) {
+    const german = String(sourceLine?.german || "");
+    if (!sourceLine || typeof sourceLine !== "object") {
+      return normalizedSpeechMeaningContext(german);
+    }
+    const cached = normalizedSourceLineGermanCache.get(sourceLine);
+    if (cached?.german === german) {
+      return cached.normalized;
+    }
+    const normalized = normalizedSpeechMeaningContext(german);
+    normalizedSourceLineGermanCache.set(sourceLine, { german, normalized });
+    return normalized;
+  }
+
   function speechMeaningSourceLineIdForLineContext(line, context = "") {
     const fallbackLineId = Math.max(0, Number(line?.id) || 0);
     const normalizedContext = normalizedSpeechMeaningContext(context);
@@ -159,7 +177,7 @@ export function createSpeechMeaningHelpers({
 
     const sourceLine = sourceLines.find((sourceLineItem) => (
       Math.max(0, Number(sourceLineItem?.id) || 0)
-      && normalizedSpeechMeaningContext(sourceLineItem?.german).includes(normalizedContext)
+      && normalizedSourceLineGerman(sourceLineItem).includes(normalizedContext)
     ));
     return Math.max(0, Number(sourceLine?.id) || fallbackLineId);
   }

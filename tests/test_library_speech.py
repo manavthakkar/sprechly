@@ -36,6 +36,31 @@ class LibrarySpeechTextTests(unittest.TestCase):
             self.assertEqual(listed[0]["word_count"], 9)
             self.assertEqual(listed[0]["practice_seconds"], 0)
 
+    def test_library_listing_cache_follows_item_file_changes(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            library_dir.mkdir(parents=True, exist_ok=True)
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                item = server.create_speech_text_item(title="Alpha", text="Ich spreche Deutsch.")
+                first = server.list_saved_items()
+                item_path = library_dir / item["slug"] / "item.json"
+                payload = json.loads(item_path.read_text(encoding="utf-8"))
+                payload["title"] = "Omega"
+                # Same byte length as before, so only the content hash can tell.
+                item_path.write_text(json.dumps(payload), encoding="utf-8")
+                renamed = server.list_saved_items()
+                renamed_title = renamed[0]["title"]
+                renamed[0]["title"] = "mutated by caller"
+                after_mutation = server.list_saved_items()
+                item_path.unlink()
+                removed = server.list_saved_items()
+
+            self.assertEqual(first[0]["title"], "Alpha")
+            self.assertEqual(renamed_title, "Omega")
+            self.assertEqual(after_mutation[0]["title"], "Omega")
+            self.assertEqual(removed, [])
+
     def test_create_speech_text_item_saves_conversation_lines_without_audio(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             library_dir = Path(tmpdir) / "library"

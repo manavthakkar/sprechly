@@ -274,8 +274,6 @@ function abbreviationHasWordBoundary(value, start, end) {
 }
 
 function abbreviationMatchForPeriod(value, periodIndex) {
-  const lowerValue = value.toLocaleLowerCase();
-
   for (const abbreviation of ABBREVIATION_VARIANTS) {
     const lowerAbbreviation = abbreviation.value.toLocaleLowerCase();
     for (let dotIndex = lowerAbbreviation.indexOf("."); dotIndex >= 0; dotIndex = lowerAbbreviation.indexOf(".", dotIndex + 1)) {
@@ -284,7 +282,7 @@ function abbreviationMatchForPeriod(value, periodIndex) {
       if (
         start >= 0
         && end <= value.length
-        && lowerValue.slice(start, end) === lowerAbbreviation
+        && value.slice(start, end).toLocaleLowerCase() === lowerAbbreviation
         && abbreviationHasWordBoundary(value, start, end)
       ) {
         return {

@@ -1,5 +1,6 @@
 import argparse
 import atexit
+import hashlib
 import io
 import json
 import os
@@ -725,19 +726,51 @@ def normalize_library_tags(value):
     return library_service.normalize_library_tags(value)
 
 
+# Normalizing every item (including all word timings) dominates library
+# listing, so results are reused while an item file's bytes are unchanged.
+SAVED_LIBRARY_ENTRY_CACHE = {}
+SAVED_LIBRARY_ENTRY_CACHE_LOCK = Lock()
+
+
 def load_saved_library_entries():
     items = []
+    seen_paths = set()
     for path in sorted(LIBRARY_DIR.glob("*/item.json")):
+        cache_key = str(path)
+        seen_paths.add(cache_key)
         try:
-            payload = normalize_saved_item(
-                json.loads(path.read_text(encoding="utf-8")),
-                slug_hint=path.parent.name,
-            )
-        except json.JSONDecodeError:
+            raw = path.read_bytes()
+        except OSError:
             continue
-        items.append(payload)
+        digest = hashlib.blake2b(raw, digest_size=16).digest()
+        with SAVED_LIBRARY_ENTRY_CACHE_LOCK:
+            cached = SAVED_LIBRARY_ENTRY_CACHE.get(cache_key)
+        if cached and cached[0] == digest:
+            payload = cached[1]
+        else:
+            try:
+                payload = normalize_saved_item(
+                    json.loads(raw.decode("utf-8")),
+                    slug_hint=path.parent.name,
+                )
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                continue
+            with SAVED_LIBRARY_ENTRY_CACHE_LOCK:
+                SAVED_LIBRARY_ENTRY_CACHE[cache_key] = (digest, payload)
+        # Shallow copy so callers can't change the cached entry's top-level fields.
+        items.append(dict(payload))
+    with SAVED_LIBRARY_ENTRY_CACHE_LOCK:
+        for stale_key in [key for key in SAVED_LIBRARY_ENTRY_CACHE if key not in seen_paths and key.startswith(str(LIBRARY_DIR))]:
+            SAVED_LIBRARY_ENTRY_CACHE.pop(stale_key, None)
     items.sort(key=lambda item: item.get("updated_at") or item.get("created_at") or "", reverse=True)
     return items
+
+
+def warm_saved_library_entry_cache():
+    try:
+        load_saved_library_entries()
+    except Exception:
+        pass
 
 
 def build_library_tag_catalog(items):
@@ -4014,6 +4047,8 @@ def main(argv=None):
     print(f"Data directory: {DATA_DIR}")
     print(f"Voice preview directory: {VOICE_PREVIEW_DIR}")
     print(f"Library directory: {LIBRARY_DIR}")
+    # Warm the library entry cache so the first page load doesn't pay for it.
+    Thread(target=warm_saved_library_entry_cache, daemon=True).start()
     server.serve_forever()
 
 
