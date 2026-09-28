@@ -1065,7 +1065,7 @@
 .vocab-search-field input {
   width: 100%;
   min-height: 56px;
-  padding: 14px 18px 14px 52px;
+  padding: 14px 48px 14px 52px;
   border-radius: 18px;
   border-color: var(--border);
   background: var(--surface-strong);

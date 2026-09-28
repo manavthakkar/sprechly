@@ -1490,6 +1490,7 @@ export function createVocabDeckController({
     vocabEndReviewButton,
     vocabRatingButtonList,
     vocabSearchInput,
+    vocabSearchClearButton,
     vocabCardList,
     vocabFilterButtons,
     deleteVocabDialog,
@@ -2667,6 +2668,14 @@ export function createVocabDeckController({
         void loadDeck({ silent: true });
       }, 180);
     });
+
+    if (vocabSearchClearButton instanceof HTMLButtonElement) {
+      vocabSearchClearButton.addEventListener("click", () => {
+        vocabSearchInput.value = "";
+        vocabSearchInput.dispatchEvent(new Event("input", { bubbles: true }));
+        vocabSearchInput.focus();
+      });
+    }
 
     for (const button of vocabFilterButtons) {
       button.addEventListener("click", async () => {

@@ -88,6 +88,7 @@ export function createSavedLibraryController({
 } = {}) {
   const {
     savedSearchInput,
+    savedSearchClearButton,
     savedTagPicker,
     savedTagPickerButton,
     savedTagPickerMenu,
@@ -1919,6 +1920,14 @@ export function createSavedLibraryController({
       savedSearchInput.addEventListener("input", () => {
         state.savedLibrary.query = savedSearchInput.value;
         renderSavedLibraryList();
+      });
+    }
+
+    if (savedSearchInput instanceof HTMLInputElement && savedSearchClearButton instanceof HTMLButtonElement) {
+      savedSearchClearButton.addEventListener("click", () => {
+        savedSearchInput.value = "";
+        savedSearchInput.dispatchEvent(new Event("input", { bubbles: true }));
+        savedSearchInput.focus();
       });
     }
 

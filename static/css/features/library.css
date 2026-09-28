@@ -27,6 +27,14 @@
   flex-direction: column;
 }
 
+.saved-search-field {
+  position: relative;
+}
+
+.saved-search-field input {
+  padding-right: 48px;
+}
+
 .saved-library-toolbar-controls {
   display: grid;
   grid-column: 2 / 4;

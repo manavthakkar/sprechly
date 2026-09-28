@@ -183,3 +183,33 @@ button.button-loading::before {
     width: 100%;
   }
 }
+
+.search-clear-button {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.3rem;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+
+.search-clear-button:hover:not(:disabled) {
+  transform: translateY(-50%);
+  background: var(--button-hover-bg);
+  color: var(--text);
+}
+
+input:placeholder-shown ~ .search-clear-button,
+input:disabled ~ .search-clear-button {
+  display: none;
+}
