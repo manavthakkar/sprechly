@@ -1056,7 +1056,7 @@ async function openTagebuchSpeechItem(item) {
 // Deleting a day deletes its audio, so a practice still playing it is
 // closed the way a deleted library text is.
 function closeDeletedTagebuchSpeechItem(date) {
-  if (date && state.currentItem?.slug === `tagebuch-${date}`) {
+  if (date && state.currentItem?.tagebuch_date === date) {
     resetLoadedPracticeItem("This Tagebuch entry was deleted.");
   }
 }

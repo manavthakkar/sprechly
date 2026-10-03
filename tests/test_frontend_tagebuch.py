@@ -36,6 +36,7 @@ class FrontendTagebuchTests(unittest.TestCase):
               constructor() { this.listeners = {}; this.classList = { toggle() {} }; }
               addEventListener(name, fn) { this.listeners[name] = fn; }
               setAttribute() {}
+              focus() {}
             };
             globalThis.HTMLButtonElement = class extends HTMLElement {};
             globalThis.HTMLTextAreaElement = class extends HTMLElement {};
@@ -96,6 +97,214 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(result["saves"][0]["date"], "2026-09-10")
         self.assertEqual(result["saves"][0]["entry_text"], "Latest revision")
         self.assertIsNone(result["remaining"])
+
+    def test_switching_days_waits_for_queued_saves_and_keeps_failed_drafts(self):
+        result = self.run_persistence_script("""
+            const results = [];
+            for (const failLatest of [false, true]) {
+              const writes = [], reads = [];
+              let releaseFirst, releaseLatest;
+              const app = make({
+                saveTagebuchEntry(payload) {
+                  writes.push(payload);
+                  if (writes.length === 1) {
+                    return new Promise(resolve => { releaseFirst = resolve; });
+                  }
+                  if (writes.length === 2) {
+                    return new Promise((resolve, reject) => {
+                      releaseLatest = () => failLatest ? reject(new Error("Save offline")) : resolve();
+                    });
+                  }
+                  throw new Error("Save offline");
+                },
+                async listTagebuchEntries() { return { entries: [] }; },
+                async getTagebuchEntry(date) { reads.push(date); return { entry: null }; },
+              });
+              app.type("First revision");
+              const first = app.controller.saveEntry();
+              await tick();
+              app.type("Latest revision");
+              // The same queue position as an autosave whose timer fired during the first write.
+              const queued = app.controller.saveEntry();
+              const switching = app.controller.openEntry("2026-09-11");
+              releaseFirst();
+              await tick();
+              const whileQueued = {
+                date: app.state.tagebuch.selectedDate, pending: app.state.tagebuch.pending,
+                reads: [...reads], recovery: JSON.parse(localStorage.getItem(key)),
+              };
+              releaseLatest();
+              await Promise.all([first, queued, switching]);
+              const afterSwitch = {
+                date: app.state.tagebuch.selectedDate, error: app.state.tagebuch.error,
+                recovery: JSON.parse(localStorage.getItem(key)),
+              };
+              // Stop timers without retrying the failed draft again.
+              app.state.tagebuch.selectedDate = "";
+              await app.controller.flushAutosave();
+              results.push({ failLatest, whileQueued, afterSwitch, writes });
+            }
+            console.log(JSON.stringify(results));
+        """)
+        for case in result:
+            self.assertEqual(case["whileQueued"]["date"], "2026-09-10")
+            self.assertTrue(case["whileQueued"]["pending"])
+            self.assertEqual(case["whileQueued"]["reads"], [])
+            self.assertEqual(case["whileQueued"]["recovery"]["entry_text"], "Latest revision")
+            self.assertTrue(all(write["date"] == "2026-09-10" for write in case["writes"]))
+        self.assertEqual(result[0]["afterSwitch"]["date"], "2026-09-11")
+        self.assertIsNone(result[0]["afterSwitch"]["recovery"])
+        self.assertEqual(result[1]["afterSwitch"]["date"], "2026-09-10")
+        self.assertEqual(result[1]["afterSwitch"]["error"], "Save offline")
+        self.assertEqual(result[1]["afterSwitch"]["recovery"]["entry_text"], "Latest revision")
+
+    def test_failed_deletion_saves_dirty_edits_before_switching_days(self):
+        result = self.run_persistence_script("""
+            const results = [];
+            for (const inFlight of [false, true]) {
+              const writes = [];
+              let release, failDelete;
+              const app = make({
+                saveTagebuchEntry(payload) {
+                  writes.push(payload);
+                  if (inFlight && writes.length === 1) {
+                    return new Promise(resolve => { release = resolve; });
+                  }
+                },
+                deleteTagebuchEntry() {
+                  return new Promise((resolve, reject) => {
+                    failDelete = () => reject(new Error("Delete offline"));
+                  });
+                },
+                async listTagebuchEntries() { return { entries: [] }; },
+                async getTagebuchEntry() { return { entry: null }; },
+              });
+              let saving;
+              if (inFlight) {
+                app.type("Earlier revision");
+                saving = app.controller.saveEntry();
+                await tick();
+              }
+              app.type("Edits before deletion");
+              app.confirm.listeners.click();
+              if (inFlight) { release(); await saving; }
+              await tick();
+              app.hide();
+              await tick();
+              const writesDuringDelete = writes.length;
+              failDelete();
+              await tick();
+              const afterDelete = {
+                date: app.state.tagebuch.selectedDate, error: app.state.tagebuch.error,
+                recovery: JSON.parse(localStorage.getItem(key)),
+              };
+              await app.controller.openEntry("2026-09-11");
+              const afterSwitch = app.state.tagebuch.selectedDate;
+              app.type("Next day");
+              await app.controller.flushAutosave();
+              results.push({ afterDelete, afterSwitch, writes, writesDuringDelete, inFlight });
+            }
+            console.log(JSON.stringify(results));
+        """)
+        for case in result:
+            self.assertEqual(case["writesDuringDelete"], 1 if case["inFlight"] else 0)
+            self.assertEqual(case["afterDelete"]["date"], "2026-09-10")
+            self.assertEqual(case["afterDelete"]["error"], "Delete offline")
+            self.assertEqual(case["afterDelete"]["recovery"]["entry_text"], "Edits before deletion")
+            self.assertEqual(case["afterSwitch"], "2026-09-11")
+            self.assertGreaterEqual(len(case["writes"]), 2)
+            self.assertEqual(case["writes"][-2]["date"], "2026-09-10")
+            self.assertEqual(case["writes"][-2]["entry_text"], "Edits before deletion")
+            self.assertEqual(case["writes"][-1]["date"], "2026-09-11")
+
+    def test_updated_feedback_invalidates_pending_speech(self):
+        result = self.run_persistence_script("""
+            const results = [];
+            for (const blockSave of [false, true]) {
+              const opened = [], speech = [], writes = [];
+              let release;
+              const app = make({
+                saveTagebuchEntry(payload) {
+                  writes.push(payload);
+                  if (blockSave && writes.length === 1) {
+                    return new Promise(resolve => { release = resolve; });
+                  }
+                },
+                createTagebuchSpeech(payload) {
+                  speech.push(payload);
+                  return new Promise(resolve => { release = () => resolve({ slug: "old-audio" }); });
+                },
+                async listTagebuchEntries() { return { entries: [] }; },
+              }, "2026-09-10", item => { opened.push(item); });
+              if (blockSave) app.type("Pending save");
+              const speaking = app.controller.startSpeech("thorsten-medium");
+              await tick();
+              app.state.tagebuch.draft.rawResponse = [
+                "## Korrigierter Text", "Korrigiert.", "## Bessere Version", "Neue Version.",
+                "## Anmerkungen", "- Keine Fehler.",
+              ].join("\\n");
+              app.controller.applyPastedResponse();
+              if (!blockSave) await app.controller.flushAutosave();
+              release();
+              await speaking;
+              await app.controller.flushAutosave();
+              results.push({ opened, speech, writes, speaking: app.state.tagebuch.speaking,
+                             error: app.state.tagebuch.error });
+            }
+            console.log(JSON.stringify(results));
+        """)
+        for case in result:
+            self.assertEqual(case["opened"], [])
+            self.assertFalse(case["speaking"])
+            self.assertEqual(case["error"], "")
+            self.assertEqual(case["writes"][-1]["better_text"], "Neue Version.")
+        self.assertEqual(result[0]["speech"][0]["text"], "Besser.")
+        self.assertEqual(result[1]["speech"], [])
+
+    def test_deleting_a_day_only_resets_practice_owned_by_that_day(self):
+        result = self.run_node_script(r"""
+            const { readFileSync } = await import("node:fs");
+            const { runInNewContext } = await import("node:vm");
+            const { createSavedLibraryController } = await import("./static/js/library/saved.js");
+            const saved = createSavedLibraryController({
+              state: { savedLibrary: { items: [] } }, root: {}, viewport: {},
+              callbacks: {
+                buildLibraryTagCatalog() { return []; },
+                canonicalizeLibraryTags(tags) { return tags; },
+                legacyLibraryTagFromItem() { return ""; },
+                normalizeLibraryTags(tags) { return tags; },
+                normalizePracticeLines(lines) { return lines || []; },
+                normalizeSourceText(source) { return source || ""; },
+              },
+            });
+            const source = readFileSync("./static/js/app.js", "utf8");
+            const callback = source.match(/^function closeDeletedTagebuchSpeechItem\(date\) \{[\s\S]*?^\}/m)[0];
+            const results = [];
+            for (const owner of [undefined, "2026-09-09", "2026-09-10"]) {
+              const item = saved.normalizeSavedPreviewItem({
+                slug: "tagebuch-2026-09-10", title: "Tagebuch 2026-09-10", tagebuch_date: owner,
+              });
+              // Practice normalizes the item again before loading it.
+              const state = { currentItem: saved.normalizeSavedPreviewItem(item), recordings: ["session"] };
+              const messages = [];
+              runInNewContext(callback + '; closeDeletedTagebuchSpeechItem("2026-09-10");', {
+                state, resetLoadedPracticeItem(message) {
+                  messages.push(message); state.currentItem = null; state.recordings = [];
+                },
+              });
+              results.push({ owner: owner || "", item, state, messages });
+            }
+            console.log(JSON.stringify(results));
+        """)
+        for case in result[:2]:
+            self.assertIsNotNone(case["state"]["currentItem"])
+            self.assertEqual(case["state"]["recordings"], ["session"])
+            self.assertEqual(case["messages"], [])
+        self.assertEqual(result[1]["item"]["tagebuch_date"], "2026-09-09")
+        self.assertEqual(result[2]["item"]["tagebuch_date"], "2026-09-10")
+        self.assertIsNone(result[2]["state"]["currentItem"])
+        self.assertEqual(result[2]["state"]["recordings"], [])
+        self.assertEqual(result[2]["messages"], ["This Tagebuch entry was deleted."])
 
     def test_older_save_cannot_clear_newer_recovery_copy_and_empty_draft_recovers(self):
         result = self.run_persistence_script("""

@@ -1036,6 +1036,7 @@ export function createTagebuchController({
     }
 
     const { correctedText, betterText, notesMarkdown, matchedHeadings } = tagebuchCorrectionFromMarkdown(raw);
+    latestSpeechRequest += 1;
     journal.draft.correctedText = correctedText;
     journal.draft.betterText = betterText;
     journal.reviewVersion = defaultReviewVersion();
@@ -1191,10 +1192,22 @@ export function createTagebuchController({
   // Writes the draft as it stands. Saves run one at a time, and the draft is
   // never replaced by the server's copy, so typing during a save is kept and
   // goes out with the next one.
-  async function saveEntry({ keepalive = false } = {}) {
+  function saveEntry({ keepalive = false } = {}) {
     clearAutosaveTimer();
-    await waitForSaveInFlight();
+    // Register the whole queue before yielding, so a flush also waits for
+    // saves that have not started their network request yet.
+    const saving = Promise.resolve(saveInFlight)
+      .then(() => saveDraft({ keepalive }))
+      .finally(() => {
+        if (saveInFlight === saving) {
+          saveInFlight = null;
+        }
+      });
+    saveInFlight = saving;
+    return saving;
+  }
 
+  async function saveDraft({ keepalive }) {
     const journal = journalState();
     const { draft } = journal;
     // A draft belongs to the day it was opened for. With no day open there
@@ -1211,32 +1224,27 @@ export function createTagebuchController({
     const snapshot = preserveDraft();
     const payload = JSON.parse(snapshot);
 
-    saveInFlight = (async () => {
-      try {
-        if (cleared) {
-          latestSpeechRequest += 1;
-          await api.deleteTagebuchEntry(date, { keepalive });
-          entryDeleted(date);
-        } else {
-          await api.saveTagebuchEntry(payload, { keepalive });
-          savedDates.set(date, true);
-        }
-        acknowledgeDraft(snapshot);
-        journal.error = "";
-      } catch (error) {
-        unsavedChanges = true;
-        journal.error = error?.message || "Could not save the entry.";
-        renderStatus();
-        return;
+    try {
+      if (cleared) {
+        latestSpeechRequest += 1;
+        await api.deleteTagebuchEntry(date, { keepalive });
+        entryDeleted(date);
+      } else {
+        await api.saveTagebuchEntry(payload, { keepalive });
+        savedDates.set(date, true);
       }
-      // The list carries each day's count and correction flag. Only the list:
-      // opening a day waits for this save, so it must not be started here.
-      await loadEntryList();
-      renderPanel();
-    })().finally(() => {
-      saveInFlight = null;
-    });
-    await saveInFlight;
+      acknowledgeDraft(snapshot);
+      journal.error = "";
+    } catch (error) {
+      unsavedChanges = true;
+      journal.error = error?.message || "Could not save the entry.";
+      renderStatus();
+      return;
+    }
+    // The list carries each day's count and correction flag. Only the list:
+    // opening a day waits for this save, so it must not be started here.
+    await loadEntryList();
+    renderPanel();
   }
 
   async function flushAutosave({ keepalive = false } = {}) {
@@ -1283,6 +1291,7 @@ export function createTagebuchController({
 
     // A save still on its way would bring the entry straight back.
     clearAutosaveTimer();
+    const hadUnsavedChanges = unsavedChanges;
     unsavedChanges = false;
     latestSpeechRequest += 1;
     journal.pending = true;
@@ -1300,6 +1309,7 @@ export function createTagebuchController({
       journal.status = "Entry deleted";
       journal.error = "";
     } catch (error) {
+      unsavedChanges = unsavedChanges || hadUnsavedChanges;
       journal.error = error?.message || "Could not delete the entry.";
     } finally {
       journal.pending = false;

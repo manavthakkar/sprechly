@@ -461,6 +461,7 @@ export function createSavedLibraryController({
     const computedWordCount = wordCountForLines(lines);
     return {
       slug: String(item?.slug || "").trim(),
+      tagebuch_date: String(item?.tagebuch_date || "").trim(),
       title: String(item?.title || "").trim() || "Untitled text",
       line_count: Math.max(0, Number(item?.line_count) || lines.length),
       word_count: Number.isFinite(rawWordCount) && rawWordCount > 0
