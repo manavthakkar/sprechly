@@ -127,10 +127,10 @@ python3 -m pip install sprechly
 
 ## Development
 
-Run the test suite with:
+Run the test suite in the synced dependency environment (or an activated virtual environment) with:
 
 ```bash
-python3 -m unittest discover -s tests
+uv run python -m unittest discover -s tests
 ```
 
 The test suite includes frontend asset checks that verify `index.html` points at
@@ -256,6 +256,20 @@ There you can:
 - search cards
 - filter by `All`, `Due`, `New`, `Learning`, or `Review`
 - export your saved deck as CSV
+
+Vocabulary reviews use FSRS-6 via the `fsrs` Python package, with its default
+model parameters and a 90% desired retention target. New words use short learning
+steps (1 and 10 minutes); forgotten learned words are scheduled on later days.
+`Hard` means you remembered with difficulty, and `Again` means you forgot.
+The button intervals come from the same server scheduler that saves your rating.
+
+Existing cards keep their due dates, review counts, and history until their next
+rating. At that point, FSRS initializes memory from complete recorded history, or
+uses the saved interval as an estimate when history is incomplete. The original
+card file is backed up once in `fsrs-backup-v1` beside the `cards` directory
+(normally `.data/vocab_deck/fsrs-backup-v1` in a checkout). Reading the deck does
+not migrate it or reschedule cards. Future review history is retained without the
+previous 60-entry limit. Model parameter optimization is not currently exposed.
 
 ### 6. Track Your Speaking
 

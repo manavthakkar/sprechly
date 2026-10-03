@@ -7,8 +7,6 @@ export const VOCAB_BUCKET_LABELS = {
   learning: "Learning",
   review: "Review",
 };
-const VOCAB_REVIEW_LEARNING_STEP_MINUTES = [1, 10];
-const VOCAB_REVIEW_HARD_LEARNING_MINUTES = 5;
 const VOCAB_REVIEW_RATING_TITLES = {
   again: "I don't know",
   hard: "Hard",
@@ -272,51 +270,23 @@ function formatVocabReviewDayDelay(days) {
   return `${String(rounded).replace(/\.0$/, "")}d`;
 }
 
-function vocabReviewMinuteDelay(minutes) {
-  return `<${Math.max(1, Math.round(Number(minutes) || 1))}m`;
-}
-
 export function vocabReviewDelayLabel(card, rating) {
   const normalizedRating = String(rating || "").trim().toLowerCase();
   if (!card || !Object.prototype.hasOwnProperty.call(VOCAB_REVIEW_RATING_TITLES, normalizedRating)) {
     return "";
   }
 
-  const srs = card?.srs && typeof card.srs === "object" ? card.srs : {};
-  const rawStatus = String(srs.status || "").trim().toLowerCase();
-  const previousStatus = ["new", "learning", "review", "relearning"].includes(rawStatus)
-    ? rawStatus
-    : "new";
-  const baseInterval = Math.max(1, Number(srs.interval_days) || 1);
-  const ease = Math.min(3, Math.max(1.3, Number(srs.ease) || 2.5));
-  const stepIndex = Math.max(0, Math.trunc(Number(srs.step_index) || 0));
-
-  if (["new", "learning", "relearning"].includes(previousStatus)) {
-    if (normalizedRating === "again") {
-      return vocabReviewMinuteDelay(VOCAB_REVIEW_LEARNING_STEP_MINUTES[0]);
-    }
-    if (normalizedRating === "hard") {
-      return vocabReviewMinuteDelay(VOCAB_REVIEW_HARD_LEARNING_MINUTES);
-    }
-    if (normalizedRating === "good") {
-      if (stepIndex >= VOCAB_REVIEW_LEARNING_STEP_MINUTES.length - 1) {
-        return "1d";
-      }
-      return vocabReviewMinuteDelay(VOCAB_REVIEW_LEARNING_STEP_MINUTES[stepIndex + 1]);
-    }
-    return "4d";
+  const seconds = card.review_delays_seconds?.[normalizedRating];
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) {
+    return "";
   }
-
-  if (normalizedRating === "again") {
-    return vocabReviewMinuteDelay(VOCAB_REVIEW_LEARNING_STEP_MINUTES[0]);
+  if (seconds < 3600) {
+    return `${Math.round(seconds / 60 * 10) / 10}m`;
   }
-  if (normalizedRating === "hard") {
-    return formatVocabReviewDayDelay(baseInterval * 1.2);
+  if (seconds < 86400) {
+    return `${Math.round(seconds / 3600 * 10) / 10}h`;
   }
-  if (normalizedRating === "good") {
-    return formatVocabReviewDayDelay(baseInterval * ease);
-  }
-  return formatVocabReviewDayDelay(baseInterval * ease * 1.35);
+  return formatVocabReviewDayDelay(seconds / 86400);
 }
 
 export function vocabReviewRatingTitle(card, rating) {
@@ -410,6 +380,7 @@ export function createVocabDeckHelpers({
       created_at: String(card?.created_at || "").trim(),
       updated_at: String(card?.updated_at || "").trim(),
       is_due: Boolean(card?.is_due),
+      review_delays_seconds: { ...card?.review_delays_seconds },
       bucket,
       srs: {
         status,
@@ -421,6 +392,7 @@ export function createVocabDeckHelpers({
         lapse_count: Math.max(0, Number(srs.lapse_count) || 0),
         last_reviewed_at: String(srs.last_reviewed_at || "").trim(),
         last_rating: String(srs.last_rating || "").trim(),
+        ...(srs.fsrs ? { fsrs: { ...srs.fsrs } } : {}),
       },
     };
   }

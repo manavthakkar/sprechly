@@ -6,11 +6,12 @@ import os
 import re
 import tempfile
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 from sprechly.config import CACHE_DIR, THORSTEN_AUDIO_FORMAT, VOCAB_DECK_CARDS_DIR
 from sprechly.text_processing import clean_multiline_text, clean_text
+from sprechly import vocab_fsrs
 
 
 VOCAB_CARD_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{7,127}$")
@@ -38,8 +39,6 @@ VOCAB_REVIEW_AUDIO_CONTENT_TYPES = {
 VOCAB_REVIEW_RATINGS = {"again", "hard", "good", "easy"}
 VOCAB_BROWSE_BUCKETS = {"all", "due", "new", "learning", "review"}
 VOCAB_SRS_STATES = {"new", "learning", "review", "relearning"}
-VOCAB_LEARNING_STEP_MINUTES = [1, 10]
-VOCAB_HARD_LEARNING_MINUTES = 5
 VOCAB_LEMMA_STRIP_CHARS = "`*_\"' .,;:()[]"
 VOCAB_MARKDOWN_LEMMA_RE = re.compile(
     r"^\s*(?:[-*]\s*)?(?:\*\*)?\s*(?:dictionary form|lemma|base form|infinitive)"
@@ -326,8 +325,6 @@ def normalize_vocab_review_history(items, allow_empty=False, now_iso_fn=None):
                 "interval_days": float(item.get("interval_days") or 0),
             }
         )
-        if len(history) >= 60:
-            break
 
     if history:
         return history
@@ -374,7 +371,7 @@ def normalize_vocab_srs_state(value, created_at, now_iso_fn=None):
     if rating and rating not in VOCAB_REVIEW_RATINGS:
         rating = ""
 
-    return {
+    normalized = {
         "status": status,
         "due_at": _clean_response_copy(value.get("due_at")) or defaults["due_at"],
         "interval_days": max(0, round(interval_days, 2)),
@@ -385,6 +382,9 @@ def normalize_vocab_srs_state(value, created_at, now_iso_fn=None):
         "last_reviewed_at": _clean_response_copy(value.get("last_reviewed_at")),
         "last_rating": rating,
     }
+    if "fsrs" in value:
+        normalized["fsrs"] = vocab_fsrs.normalize_fsrs_state(value["fsrs"])
+    return normalized
 
 
 def default_vocab_card(word, surface_word, card_id="", now_iso_fn=None):
@@ -527,6 +527,33 @@ def save_vocab_deck_card(card, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None):
         if temp_path and temp_path.exists():
             temp_path.unlink()
     return normalized
+
+
+def backup_vocab_card_before_fsrs(card, cards_dir):
+    """Keep the exact original file once, before its first FSRS review write."""
+    if card["srs"].get("fsrs"):
+        return
+    path = vocab_deck_card_path(card["id"], cards_dir=cards_dir)
+    if not path.is_file():
+        return
+    backup_dir = cards_dir.parent / "fsrs-backup-v1"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    backup_path = backup_dir / path.name
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile("wb", dir=backup_dir, suffix=".tmp", delete=False) as handle:
+            handle.write(path.read_bytes())
+            handle.flush()
+            os.fsync(handle.fileno())
+            temp_path = Path(handle.name)
+        # Linking is atomic and cannot overwrite an earlier backup.
+        try:
+            os.link(temp_path, backup_path)
+        except FileExistsError:
+            pass
+    finally:
+        if temp_path and temp_path.exists():
+            temp_path.unlink()
 
 
 def load_vocab_deck_store(cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None):
@@ -689,6 +716,8 @@ def find_vocab_card_for_surface_context(cards, selected_word, surface_word, cont
 
 def serialize_vocab_card(card, utc_now_fn=None):
     normalized = normalize_vocab_card(card, now_iso_fn=None)
+    now = (utc_now_fn or utc_now)()
+    review_delays = vocab_fsrs.review_delays_seconds(normalized, now)
     return {
         "id": normalized["id"],
         "key": normalized["key"],
@@ -711,6 +740,7 @@ def serialize_vocab_card(card, utc_now_fn=None):
         "bucket": vocab_card_bucket(normalized),
         "is_due": vocab_card_is_due(normalized, utc_now_fn=utc_now_fn),
         "srs": normalized["srs"],
+        "review_delays_seconds": review_delays,
     }
 
 
@@ -951,72 +981,14 @@ def schedule_reviewed_vocab_card(card, rating, now_iso_fn=None, utc_now_fn=None)
     now_iso = now.isoformat()
     srs = normalize_vocab_srs_state(normalized.get("srs"), normalized["created_at"], now_iso_fn=now_iso_fn)
     previous_status = srs["status"]
-    base_interval = max(1.0, float(srs.get("interval_days") or 1.0))
-    ease = min(3.0, max(1.3, float(srs.get("ease") or 2.5)))
-    step_index = max(0, int(srs.get("step_index") or 0))
-
-    next_status = previous_status
-    next_interval_days = 0
-    next_step_index = 0
-    next_due = now
-
-    if previous_status in {"new", "learning", "relearning"}:
-        learning_status = "relearning" if previous_status == "relearning" else "learning"
-
-        if normalized_rating == "again":
-            next_status = learning_status
-            next_step_index = 0
-            next_due = now + timedelta(minutes=VOCAB_LEARNING_STEP_MINUTES[0])
-        elif normalized_rating == "hard":
-            next_status = learning_status
-            next_step_index = min(step_index, len(VOCAB_LEARNING_STEP_MINUTES) - 1)
-            next_due = now + timedelta(minutes=VOCAB_HARD_LEARNING_MINUTES)
-        elif normalized_rating == "good":
-            if step_index >= len(VOCAB_LEARNING_STEP_MINUTES) - 1:
-                next_status = "review"
-                next_interval_days = 1
-                next_due = now + timedelta(days=next_interval_days)
-            else:
-                next_status = learning_status
-                next_step_index = step_index + 1
-                next_due = now + timedelta(minutes=VOCAB_LEARNING_STEP_MINUTES[next_step_index])
-        else:
-            next_status = "review"
-            next_interval_days = 4
-            next_due = now + timedelta(days=next_interval_days)
-            ease = min(3.0, ease + 0.15)
-    else:
-        if normalized_rating == "again":
-            next_status = "relearning"
-            next_step_index = 0
-            next_interval_days = round(max(1.0, base_interval * 0.5), 2)
-            next_due = now + timedelta(minutes=VOCAB_LEARNING_STEP_MINUTES[0])
-            ease = max(1.3, ease - 0.2)
-        elif normalized_rating == "hard":
-            next_status = "review"
-            next_interval_days = round(max(1.0, base_interval * 1.2), 2)
-            next_due = now + timedelta(days=next_interval_days)
-            ease = max(1.3, ease - 0.05)
-        elif normalized_rating == "good":
-            next_status = "review"
-            next_interval_days = round(max(1.0, base_interval * ease), 2)
-            next_due = now + timedelta(days=next_interval_days)
-        else:
-            next_status = "review"
-            next_interval_days = round(max(1.0, base_interval * ease * 1.35), 2)
-            next_due = now + timedelta(days=next_interval_days)
-            ease = min(3.0, ease + 0.15)
+    next_schedule = vocab_fsrs.schedule_card(normalized, normalized_rating, now)
 
     if normalized_rating == "again" and previous_status == "review":
         srs["lapse_count"] = int(srs.get("lapse_count") or 0) + 1
 
     srs.update(
         {
-            "status": next_status,
-            "due_at": next_due.isoformat(),
-            "interval_days": next_interval_days,
-            "ease": round(ease, 2),
-            "step_index": next_step_index,
+            **next_schedule,
             "review_count": int(srs.get("review_count") or 0) + 1,
             "last_reviewed_at": now_iso,
             "last_rating": normalized_rating,
@@ -1030,16 +1002,15 @@ def schedule_reviewed_vocab_card(card, rating, now_iso_fn=None, utc_now_fn=None)
         "reviewed_at": now_iso,
         "rating": normalized_rating,
         "from_status": previous_status,
-        "to_status": next_status,
-        "due_at": next_due.isoformat(),
-        "interval_days": next_interval_days,
+        "to_status": srs["status"],
+        "due_at": srs["due_at"],
+        "interval_days": srs["interval_days"],
     }
     normalized["review_history"] = [history_entry] + normalize_vocab_review_history(
         normalized.get("review_history"),
         allow_empty=True,
         now_iso_fn=now_iso_fn,
     )
-    normalized["review_history"] = normalized["review_history"][:60]
     return normalized
 
 
@@ -1050,6 +1021,7 @@ def submit_vocab_review(card_key, rating, cards_dir=VOCAB_DECK_CARDS_DIR, now_is
     if not card:
         raise RuntimeError("Vocabulary card not found.")
     updated_card = schedule_reviewed_vocab_card(card, rating, now_iso_fn=now_iso_fn, utc_now_fn=utc_now_fn)
+    backup_vocab_card_before_fsrs(card, cards_dir)
     saved_card = save_vocab_deck_card(updated_card, cards_dir=cards_dir, now_iso_fn=now_iso_fn)
     store["cards"][normalized_key] = saved_card
 

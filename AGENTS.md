@@ -13,6 +13,7 @@ This root `AGENTS.md` applies to the entire repository. If a future subdirectory
 - `sprechly/http_handler.py`: `SprechlyHandler`, static file serving, request parsing, response helpers, and route dispatch.
 - `sprechly/routes/`: thin HTTP route handlers for system, stats, vocab, library, and tagebuch endpoints.
 - `sprechly/*.py`: domain services for library storage, vocab/SRS, stats, tagebuch entries, grammar, text processing, TTS, and OpenAI client helpers.
+- `sprechly/vocab_fsrs.py`: FSRS-6 scheduling at 90% retention. Legacy cards migrate on rating, with original-file backups; deck reads preserve existing schedules. Server-provided `review_delays_seconds` drives button labels.
 - `static/js/main.js`: frontend module entrypoint.
 - `static/js/app.js`: cross-feature startup/orchestration.
 - `static/js/**`: feature modules and shared frontend helpers.
@@ -21,6 +22,8 @@ This root `AGENTS.md` applies to the entire repository. If a future subdirectory
 - `static/css/**`: theme tokens, base rules, layout, shared components, and feature styles.
 
 ## Commands
+
+Run `uv sync` first and use `uv run python` in place of `python3` below, or activate the synced virtual environment. Vocabulary scheduling requires the `fsrs` dependency.
 
 Run the full test suite:
 

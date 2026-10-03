@@ -2,6 +2,7 @@ import json
 import tempfile
 import threading
 import unittest
+from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
@@ -9,6 +10,7 @@ from urllib.request import Request, urlopen
 from unittest import mock
 
 import server
+from sprechly import vocab
 
 
 class QuietThreadingHTTPServer(ThreadingHTTPServer):
@@ -16,6 +18,32 @@ class QuietThreadingHTTPServer(ThreadingHTTPServer):
 
 
 class ApiContractSmokeTests(unittest.TestCase):
+    def test_vocab_fsrs_previews_migration_and_saved_progress(self):
+        now = datetime(2026, 3, 1, 12, tzinfo=timezone.utc)
+        card = vocab.default_vocab_card("schreien", "schrie", card_id="smokefsrs", now_iso_fn=lambda: now.isoformat())
+        card["srs"].update({
+            "status": "review", "interval_days": 22, "review_count": 10,
+            "lapse_count": 2, "last_reviewed_at": (now - timedelta(days=22)).isoformat(),
+        })
+        saved = vocab.save_vocab_deck_card(card, cards_dir=self.vocab_dir)
+        path = vocab.vocab_deck_card_path(saved["id"], self.vocab_dir)
+        original_bytes = path.read_bytes()
+        with mock.patch.object(server, "utc_now", return_value=now):
+            queue = self.request_json("GET", "/api/vocab/review?limit=all")
+            self.assertEqual(queue["cards"][0]["srs"], saved["srs"])
+            self.assertEqual(path.read_bytes(), original_bytes)
+            delay = queue["cards"][0]["review_delays_seconds"]["hard"]
+            reviewed = self.request_json("POST", "/api/vocab/review", {"card_key": saved["key"], "rating": "hard"})
+            srs = reviewed["card"]["srs"]
+            self.assertEqual(srs["due_at"], (now + timedelta(seconds=delay)).isoformat())
+            self.assertEqual(srs["review_count"], 11)
+            self.assertEqual(srs["lapse_count"], 2)
+            self.assertEqual(srs["fsrs"]["version"], 1)
+            self.assertGreater(srs["interval_days"], 3)
+            self.assertEqual((self.vocab_dir.parent / "fsrs-backup-v1" / path.name).read_bytes(), original_bytes)
+            deck = self.request_json("GET", "/api/vocab/deck")
+            self.assertEqual(deck["cards"][0]["srs"], srs)
+
     def setUp(self):
         self.tmpdir = tempfile.TemporaryDirectory()
         self.root = Path(self.tmpdir.name)

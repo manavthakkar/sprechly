@@ -2365,6 +2365,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 } = await import("./static/js/vocab/deck.js");
 
                 const newCard = {
+                  review_delays_seconds: { again: 60, hard: 330, good: 600, easy: 691200 },
                   srs: {
                     status: "new",
                     interval_days: 0,
@@ -2373,6 +2374,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   },
                 };
                 const graduatingLearningCard = {
+                  review_delays_seconds: { good: 345600 },
                   srs: {
                     status: "learning",
                     interval_days: 0,
@@ -2381,6 +2383,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   },
                 };
                 const reviewCard = {
+                  review_delays_seconds: { again: 86400, hard: 172800, good: 432000, easy: 691200 },
                   srs: {
                     status: "review",
                     interval_days: 2,
@@ -2404,16 +2407,43 @@ class FrontendVocabDeckTests(unittest.TestCase):
             """
         )
 
-        self.assertEqual(result["newAgain"], "I don't know (<1m)")
-        self.assertEqual(result["newHard"], "Hard (<5m)")
-        self.assertEqual(result["newGood"], "Good (<10m)")
-        self.assertEqual(result["newEasy"], "Easy (4d)")
-        self.assertEqual(result["learningGood"], "Good (1d)")
-        self.assertEqual(result["reviewAgain"], "I don't know (<1m)")
-        self.assertEqual(result["reviewHard"], "Hard (2.4d)")
-        self.assertEqual(result["reviewGood"], "Good (4d)")
-        self.assertEqual(result["reviewEasy"], "Easy (5.4d)")
+        self.assertEqual(result["newAgain"], "I don't know (1m)")
+        self.assertEqual(result["newHard"], "Hard (5.5m)")
+        self.assertEqual(result["newGood"], "Good (10m)")
+        self.assertEqual(result["newEasy"], "Easy (8d)")
+        self.assertEqual(result["learningGood"], "Good (4d)")
+        self.assertEqual(result["reviewAgain"], "I don't know (1d)")
+        self.assertEqual(result["reviewHard"], "Hard (2d)")
+        self.assertEqual(result["reviewGood"], "Good (5d)")
+        self.assertEqual(result["reviewEasy"], "Easy (8d)")
         self.assertEqual(result["empty"], "Good")
+
+    def test_review_titles_preserve_server_previews_through_card_normalization(self):
+        result = self.run_node_script(
+            """
+                const { vocabReviewRatingTitle, createVocabDeckHelpers } = await import("./static/js/vocab/deck.js");
+                const helpers = createVocabDeckHelpers({ root: {} });
+                const card = helpers.normalizeSavedVocabCard({
+                  word: "schreien",
+                  srs: { status: "review", interval_days: 22, ease: 2.5, fsrs: { version: 1, stability: 22, difficulty: 5 } },
+                  review_delays_seconds: { again: 172800, hard: 4147200, good: 5529600, easy: 8812800 },
+                });
+                console.log(JSON.stringify({
+                  titles: ["again", "hard", "good", "easy"].map(
+                    rating => vocabReviewRatingTitle(card, rating),
+                  ),
+                  memory: card.srs.fsrs,
+                  missing: vocabReviewRatingTitle({ srs: { status: "review", interval_days: 22 } }, "hard"),
+                  invalid: [null, -1, "3", Infinity].map(hard => vocabReviewRatingTitle({ review_delays_seconds: { hard } }, "hard")),
+                  hours: vocabReviewRatingTitle({ review_delays_seconds: { hard: 5400 } }, "hard"),
+                }));
+            """
+        )
+        self.assertEqual(result["titles"], ["I don't know (2d)", "Hard (48d)", "Good (64d)", "Easy (102d)"])
+        self.assertEqual(result["memory"], {"version": 1, "stability": 22, "difficulty": 5})
+        self.assertEqual(result["missing"], "Hard")
+        self.assertEqual(result["invalid"], ["Hard"] * 4)
+        self.assertEqual(result["hours"], "Hard (1.5h)")
 
     def test_revealed_review_preserves_hidden_context_meaning_without_sentence(self):
         result = self.run_node_script(
@@ -2512,6 +2542,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   key: "gehen",
                   word: "gehen",
                   surface_word: "ginge",
+                  review_delays_seconds: { good: 600 },
                   contexts: [{
                     context: "This transcript sentence should stay hidden.",
                     source_title: "Imported YouTube clip",
@@ -2572,7 +2603,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
         )
 
         self.assertEqual(result["heading"], "gehen")
-        self.assertEqual(result["ratingTitle"], "Good (<10m)")
+        self.assertEqual(result["ratingTitle"], "Good (10m)")
         self.assertIn("Seen as ginge", result["text"])
         self.assertNotIn("gehen", result["text"])
         self.assertIn("A saved hidden answer.", result["text"])

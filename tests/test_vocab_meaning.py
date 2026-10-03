@@ -272,7 +272,7 @@ class VocabModuleTests(unittest.TestCase):
             utc_now_fn=lambda: now,
         )
 
-        self.assertEqual(hard["srs"]["due_at"], (now + timedelta(minutes=5)).isoformat())
+        self.assertEqual(hard["srs"]["due_at"], (now + timedelta(minutes=5, seconds=30)).isoformat())
         self.assertEqual(good["srs"]["due_at"], (now + timedelta(minutes=10)).isoformat())
         self.assertNotEqual(hard["srs"]["due_at"], good["srs"]["due_at"])
 
