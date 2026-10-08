@@ -1160,7 +1160,8 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  padding: 0 0 10px;
+  margin-right: -12px;
+  padding: 0 12px 10px 0;
 }
 
 .vocab-card-list > .vocab-empty-copy {

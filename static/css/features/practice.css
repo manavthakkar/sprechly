@@ -265,10 +265,18 @@
   display: block;
 }
 
+.practice-reading-column.speech-mode {
+  max-width: none;
+  margin-right: -12px;
+  padding-right: 12px;
+}
+
 .practice-reading-column .sentence-card.speech-session {
   flex: 1 1 auto;
   height: auto;
   max-height: none;
+  margin-right: -12px;
+  padding-right: 36px;
   overflow: auto;
 }
 
