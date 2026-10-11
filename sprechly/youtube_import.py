@@ -448,11 +448,18 @@ def download_youtube_video(url, output_dir, filename_base="source", ydl_factory=
         "bestvideo[ext=mp4][vcodec^=avc1][height<=480]/best[ext=mp4][vcodec^=avc1][height<=480]/"
         "bestvideo[ext=webm][vcodec^=vp9][height<=480]/bestvideo[ext=webm][vcodec^=vp09][height<=480]"
     )
-    try:
-        with ydl_factory(options) as ydl:
-            ydl.download([url])
-    except Exception as exc:
-        raise YouTubeVideoImportError(_youtube_download_error("video", exc, logger)) from exc
+    for attempt in range(2):
+        try:
+            with ydl_factory(options) as ydl:
+                ydl.download([url])
+            break
+        except Exception as exc:
+            if attempt == 0 and "HTTP Error 403" in str(exc):
+                # Re-extract fresh stream URLs instead of reusing a rejected link.
+                # The new stream may differ, so discard partial download progress.
+                options = {**options, "continuedl": False}
+                continue
+            raise YouTubeVideoImportError(_youtube_download_error("video", exc, logger)) from exc
     for extension in ("mp4", "webm"):
         candidate = output_path / f"{filename_base}.{extension}"
         if candidate.is_file() and candidate.stat().st_size:

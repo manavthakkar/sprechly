@@ -219,6 +219,71 @@ class YouTubeImportTests(unittest.TestCase):
         self.assertNotIn("postprocessors", captured)
         self.assertTrue(captured["noplaylist"])
 
+    def test_video_download_reextracts_after_403_without_resuming_a_different_stream(self):
+        attempts = []
+        url = "https://www.youtube.com/watch?v=c4nE091F970"
+
+        class FakeYoutubeDL:
+            def __init__(self, options):
+                self.options = options
+                attempts.append(self)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def download(self, urls):
+                self.urls = urls
+                target = Path(self.options["outtmpl"].replace("%(ext)s", "mp4"))
+                partial = target.with_suffix(".mp4.part")
+                if len(attempts) == 1:
+                    partial.write_bytes(b"rejected stream")
+                    raise RuntimeError("ERROR: unable to download video data: HTTP Error 403: Forbidden")
+                previous = partial.read_bytes() if self.options.get("continuedl", True) else b""
+                target.write_bytes(previous + b"fresh video")
+                partial.unlink()
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = youtube_import.download_youtube_video(url, tmpdir, ydl_factory=FakeYoutubeDL)
+            self.assertEqual(path.read_bytes(), b"fresh video")
+            self.assertFalse(path.with_suffix(".mp4.part").exists())
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual([attempt.urls for attempt in attempts], [[url], [url]])
+
+    def test_video_download_retry_is_bounded_and_skips_permanent_errors(self):
+        for reason, expected_attempts in (
+            ("unable to download video data: HTTP Error 403: Forbidden", 2),
+            ("unable to download video data: HTTP Error 404: Not Found", 1),
+            ("Requested format is not available", 1),
+            ("This video is private", 1),
+        ):
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as tmpdir:
+                attempts = []
+                error = RuntimeError(f"ERROR: {reason}")
+
+                class FailingYoutubeDL:
+                    def __init__(self, _options):
+                        attempts.append(self)
+
+                    def __enter__(self):
+                        return self
+
+                    def __exit__(self, *_args):
+                        return False
+
+                    def download(self, _urls):
+                        raise error
+
+                with self.assertRaises(youtube_import.YouTubeVideoImportError) as raised:
+                    youtube_import.download_youtube_video(
+                        "https://www.youtube.com/watch?v=c4nE091F970", tmpdir, ydl_factory=FailingYoutubeDL,
+                    )
+                self.assertEqual(len(attempts), expected_attempts)
+                self.assertIn(reason, str(raised.exception))
+                self.assertIs(raised.exception.__cause__, error)
+
     def test_extracts_video_id_from_common_urls(self):
         cases = {
             "https://www.youtube.com/watch?v=nGFZAe2az9Q": "nGFZAe2az9Q",
