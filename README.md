@@ -172,6 +172,10 @@ playback falls back to YouTube with a notice.
 Opening word help hides the video until you return to the controls.
 The arrow button beside the dictionary button swaps the script and controls
 columns on desktop and remembers your layout choice.
+For YouTube texts on desktop, drag the divider between the columns to widen
+the control panel and video from their original width up to an equal 50/50 split.
+Double-click the divider or focus it and press End for equal widths; arrow keys adjust it.
+The chosen width is remembered and applies only to YouTube texts.
 
 You can:
 

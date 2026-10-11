@@ -1419,6 +1419,7 @@ const speechLayoutController = createSpeechLayoutController({
   refs: sprechlyDomRefs,
   callbacks: {
     currentSessionIsSpeech,
+    currentItem: currentPracticeSourceItem,
     onLayoutChange: schedulePracticeLayoutUpdate,
   },
 });
@@ -1727,7 +1728,10 @@ const navigationController = createNavigationController({
     practicePanel,
   },
   callbacks: {
-    onTabChange: () => youtubeVideoController.render(),
+    onTabChange: () => {
+      speechLayoutController.render();
+      youtubeVideoController.render();
+    },
     cancelCompareSourceAudioPlayback,
     currentLines,
     currentSessionIsSpeech,

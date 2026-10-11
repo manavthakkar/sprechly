@@ -40,6 +40,14 @@ export function youtubeVideoIdForItem(item) {
   return "";
 }
 
+export function youtubeVideoIdForImportedItem(item) {
+  const sourceKind = String(item?.source_kind || "").trim().toLowerCase();
+  const youtubeImport = sourceKind
+    ? sourceKind === "youtube"
+    : Boolean(String(item?.youtube_video_id || "").trim() || String(item?.youtube_url || "").trim());
+  return youtubeImport ? youtubeVideoIdForItem(item) : "";
+}
+
 export function nearestYouTubePlaybackRate(rates, requestedRate) {
   const available = Array.isArray(rates) ? rates.filter((rate) => Number.isFinite(rate) && rate > 0) : [];
   const target = Number(requestedRate) || 1;
@@ -369,11 +377,7 @@ export function createYouTubeVideoController({
       return;
     }
     const item = currentItem();
-    const sourceKind = String(item?.source_kind || "").trim().toLowerCase();
-    const youtubeImport = sourceKind
-      ? sourceKind === "youtube"
-      : Boolean(String(item?.youtube_video_id || "").trim() || String(item?.youtube_url || "").trim());
-    const videoId = currentSessionIsSpeech() && youtubeImport ? youtubeVideoIdForItem(item) : "";
+    const videoId = currentSessionIsSpeech() ? youtubeVideoIdForImportedItem(item) : "";
     const videoUrl = localVideoUrlForItem(item, windowRef.location.origin);
     const meaningActive = speechMeaningActive();
     const showVideo = Boolean(videoId && visiblePreference && !meaningActive);

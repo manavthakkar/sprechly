@@ -14,6 +14,45 @@
   overflow: hidden;
 }
 
+.youtube-columns-resize-handle {
+  display: none;
+}
+
+.youtube-columns-resize-handle[hidden] {
+  display: none !important;
+}
+
+.youtube-columns-resize-handle::before {
+  content: "";
+  width: 3px;
+  height: 48px;
+  border-radius: 999px;
+  background: var(--muted);
+  opacity: 0.45;
+}
+
+.youtube-columns-resize-handle:hover::before,
+.youtube-columns-resize-handle:focus-visible::before {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.youtube-columns-resize-handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+body.youtube-columns-is-resizing,
+body.youtube-columns-is-resizing * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
+.practice-layout.is-resizing-columns iframe,
+.practice-layout.is-resizing-columns video {
+  pointer-events: none;
+}
+
 .practice-reading-column,
 .practice-controls-column {
   min-width: 0;
@@ -996,4 +1035,60 @@
     min-height: calc(100dvh - 260px);
   }
 
+}
+
+@media (min-width: 721px) {
+  .practice-layout.youtube-columns-resizable {
+    --youtube-control-default-width: 360px;
+    grid-template-columns: minmax(0, var(--youtube-script-track, 1fr)) 12px
+      minmax(0, var(--youtube-controls-track, min(var(--youtube-control-default-width), calc((100% - 28px) / 2))));
+    column-gap: 8px;
+  }
+
+  .practice-layout.youtube-columns-resizable > .practice-reading-column {
+    grid-column: 1;
+    grid-row: 1;
+    max-width: none;
+    margin-right: 0;
+  }
+
+  .practice-layout.youtube-columns-resizable > .practice-controls-column {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .practice-layout.youtube-columns-resizable > .youtube-columns-resize-handle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    grid-column: 2;
+    grid-row: 1;
+    border-radius: 5px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .practice-layout.youtube-columns-resizable.speech-columns-swapped {
+    grid-template-columns:
+      minmax(0, var(--youtube-controls-track, min(var(--youtube-control-default-width), calc((100% - 28px) / 2))))
+      12px minmax(0, var(--youtube-script-track, 1fr));
+  }
+
+  .practice-layout.youtube-columns-resizable.speech-columns-swapped > .practice-reading-column {
+    grid-column: 3;
+  }
+
+  .practice-layout.youtube-columns-resizable.speech-columns-swapped > .practice-controls-column {
+    grid-column: 1;
+  }
+
+  .practice-layout.youtube-columns-resizable .youtube-video-panel {
+    width: 100%;
+  }
+}
+
+@media (min-width: 1100px) {
+  .practice-layout.youtube-columns-resizable {
+    --youtube-control-default-width: 400px;
+  }
 }

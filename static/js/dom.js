@@ -82,6 +82,8 @@ export function queryDomRefs(root = document) {
     practicePanel: queryOne(root, ".practice-panel"),
     practiceLayout: queryOne(root, ".practice-layout"),
     practiceReadingColumn: queryOne(root, ".practice-reading-column"),
+    practiceControlsColumn: queryOne(root, ".practice-controls-column"),
+    youtubeColumnsResizeHandle: queryOne(root, "#youtubeColumnsResizeHandle"),
     createProviderLabel: queryOne(root, "#createProviderLabel"),
     createProviderDescription: queryOne(root, "#createProviderDescription"),
     createVoiceField: queryOne(root, "#createVoiceField"),

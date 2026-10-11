@@ -5,6 +5,7 @@ export const SPEECH_SCROLL_SENSITIVITY_STORAGE_KEY = "sprechly-speech-scroll-sen
 export const SPEECH_CHECKPOINTS_STORAGE_KEY = "sprechly-speech-checkpoints";
 export const SPEECH_COLUMNS_SWAPPED_STORAGE_KEY = "sprechly-speech-columns-swapped";
 export const YOUTUBE_VIDEO_VISIBLE_STORAGE_KEY = "sprechly-youtube-video-visible";
+export const YOUTUBE_CONTROL_COLUMN_RATIO_STORAGE_KEY = "sprechly-youtube-control-column-ratio";
 export const DAILY_GOAL_PROGRESS_STORAGE_KEY = "sprechly-daily-goal-progress";
 export const LISTENING_MODE_STORAGE_KEY = "sprechly-listening-mode";
 export const VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY = "sprechly-vocab-review-notifications";
