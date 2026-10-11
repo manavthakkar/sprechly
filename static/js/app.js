@@ -1409,6 +1409,7 @@ youtubeVideoController = createYouTubeVideoController({
   callbacks: {
     currentItem: currentPracticeSourceItem,
     currentSessionIsSpeech,
+    speechMeaningActive,
     practiceVisible: () => state.activeTab === "practice",
     playbackSnapshot: () => speechPlaybackController.speechVideoPlaybackSnapshot(),
   },

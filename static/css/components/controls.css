@@ -218,6 +218,10 @@
   line-height: 1;
 }
 
+.toggle-card-info-button[hidden] {
+  display: none !important;
+}
+
 .toggle-card-info-button:hover:not(:disabled) {
   background: transparent;
 }

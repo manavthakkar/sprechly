@@ -133,6 +133,7 @@ export function createYouTubeVideoController({
   const {
     currentItem = () => null,
     currentSessionIsSpeech = () => false,
+    speechMeaningActive = () => false,
     practiceVisible = () => false,
     playbackSnapshot = () => null,
   } = callbacks;
@@ -194,7 +195,7 @@ export function createYouTubeVideoController({
     if (!ready || !player || failed) {
       return;
     }
-    if (!practiceVisible()) {
+    if (!practiceVisible() || speechMeaningActive()) {
       render();
       return;
     }
@@ -368,14 +369,21 @@ export function createYouTubeVideoController({
       return;
     }
     const item = currentItem();
-    const videoId = currentSessionIsSpeech() ? youtubeVideoIdForItem(item) : "";
+    const sourceKind = String(item?.source_kind || "").trim().toLowerCase();
+    const youtubeImport = sourceKind
+      ? sourceKind === "youtube"
+      : Boolean(String(item?.youtube_video_id || "").trim() || String(item?.youtube_url || "").trim());
+    const videoId = currentSessionIsSpeech() && youtubeImport ? youtubeVideoIdForItem(item) : "";
     const videoUrl = localVideoUrlForItem(item, windowRef.location.origin);
+    const meaningActive = speechMeaningActive();
+    const showVideo = Boolean(videoId && visiblePreference && !meaningActive);
     toggle.hidden = !videoId;
-    toggle.setAttribute("aria-pressed", videoId && visiblePreference ? "true" : "false");
-    const label = visiblePreference ? "Hide YouTube video" : "Show YouTube video";
+    toggle.disabled = meaningActive;
+    toggle.setAttribute("aria-pressed", showVideo ? "true" : "false");
+    const label = showVideo ? "Hide YouTube video" : "Show YouTube video";
     toggle.setAttribute("aria-label", label);
     toggle.title = label;
-    panel.hidden = !videoId || !visiblePreference || !practiceVisible();
+    panel.hidden = !showVideo || !practiceVisible();
     const key = panel.hidden ? "" : `${item?.slug || ""}:${videoId}:${videoUrl}`;
     if (key !== activeKey) {
       destroyPlayer();
@@ -398,6 +406,9 @@ export function createYouTubeVideoController({
 
   function bindEvents() {
     toggle?.addEventListener("click", () => {
+      if (speechMeaningActive()) {
+        return;
+      }
       visiblePreference = !visiblePreference;
       try {
         windowRef.localStorage.setItem(YOUTUBE_VIDEO_VISIBLE_STORAGE_KEY, String(visiblePreference));

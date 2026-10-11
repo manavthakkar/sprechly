@@ -1047,6 +1047,15 @@
               </div>
 
               <div id="speechControlPanel" class="speech-control-panel" hidden>
+                <div id="youtubeVideoPanel" class="youtube-video-panel" aria-label="YouTube video" hidden>
+                  <div id="youtubeVideoHost" class="youtube-video-host"></div>
+                  <p id="youtubeVideoStatus" class="youtube-video-status" role="status" hidden></p>
+                  <div id="youtubeVideoErrorActions" class="youtube-video-error-actions" hidden>
+                    <button id="youtubeVideoRetryButton" type="button">Retry video</button>
+                    <a id="youtubeVideoSourceLink" target="_blank" rel="noopener noreferrer">Open on YouTube</a>
+                  </div>
+                </div>
+
                 <div class="speech-control-actions">
                   <button id="speechPlayPauseButton"
                     class="transport-button transport-button-primary speech-transport-button" type="button"
@@ -1128,15 +1137,6 @@
                     <strong id="speechSpeedValue" class="speech-speed-value">1.00x</strong>
                     <button id="speechSpeedIncreaseButton" class="transport-button speech-speed-button" type="button"
                       aria-label="Increase highlight speed" title="Increase highlight speed">+</button>
-                  </div>
-                </div>
-
-                <div id="youtubeVideoPanel" class="youtube-video-panel" aria-label="YouTube video" hidden>
-                  <div id="youtubeVideoHost" class="youtube-video-host"></div>
-                  <p id="youtubeVideoStatus" class="youtube-video-status" role="status" hidden></p>
-                  <div id="youtubeVideoErrorActions" class="youtube-video-error-actions" hidden>
-                    <button id="youtubeVideoRetryButton" type="button">Retry video</button>
-                    <a id="youtubeVideoSourceLink" target="_blank" rel="noopener noreferrer">Open on YouTube</a>
                   </div>
                 </div>
 

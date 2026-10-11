@@ -255,6 +255,10 @@
   gap: 16px;
 }
 
+.control-panel.speech-mode:has(#youtubeVideoPanel:not([hidden])) #practiceSidebarLabel {
+  display: none;
+}
+
 .youtube-video-panel {
   width: min(100%, 400px);
   flex: 0 0 auto;

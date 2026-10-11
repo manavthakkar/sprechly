@@ -39,6 +39,7 @@ function setup({ saved = 'false', loadApi, storageFails = false } = {}) {
   let item = { slug: 'video', title: 'Demo', youtube_video_id: 'nGFZAe2az9Q' };
   let visible = true;
   let speech = true;
+  let meaningActive = false;
   let snapshot = { timeSeconds: 8, playbackRate: 1, playing: false };
   let nextTimer = 0;
   const intervals = new Map(), timeouts = new Map(), storage = new Map();
@@ -83,6 +84,7 @@ function setup({ saved = 'false', loadApi, storageFails = false } = {}) {
     refs, windowRef,
     callbacks: {
       currentItem: () => item, currentSessionIsSpeech: () => speech,
+      speechMeaningActive: () => meaningActive,
       practiceVisible: () => visible, playbackSnapshot: () => snapshot,
     },
     loadApi: () => { loads++; return loadApi ? loadApi(api) : Promise.resolve(api); },
@@ -92,6 +94,7 @@ function setup({ saved = 'false', loadApi, storageFails = false } = {}) {
     controller, refs, players, intervals, timeouts, storage, windowRef, api,
     setItem(value) { item = value; }, setVisible(value) { visible = value; },
     setSpeech(value) { speech = value; }, setSnapshot(value) { snapshot = value; },
+    setMeaningActive(value) { meaningActive = value; },
     get loads() { return loads; },
   };
 }
@@ -270,8 +273,9 @@ class FrontendYouTubeVideoTests(unittest.TestCase):
         panel = parser.nodes["youtubeVideoPanel"]
         self.assertIs(panel["parent"], parser.nodes["speechControlPanel"])
         siblings = panel["parent"]["children"]
-        self.assertIn("speech-control-actions", siblings[siblings.index(panel) - 1]["attrs"]["class"])
-        self.assertIn("speech-control-settings", siblings[siblings.index(panel) + 1]["attrs"]["class"])
+        self.assertIs(siblings[0], panel)
+        self.assertIn("speech-control-actions", siblings[1]["attrs"]["class"])
+        self.assertIn("speech-control-settings", siblings[2]["attrs"]["class"])
 
     def run_node_script(self, script):
         if shutil.which("node") is None:
@@ -326,6 +330,98 @@ class FrontendYouTubeVideoTests(unittest.TestCase):
           blockedStorage.controller.render(); blockedStorage.refs.youtubeVideoToggleButton.click();
           await flush();
           assert.equal(blockedStorage.refs.youtubeVideoPanel.hidden, false);
+        """)
+
+    def test_non_youtube_imports_hide_video_even_with_a_youtube_source_link(self):
+        self.run_node_script("""
+          const h = setup({ saved: 'true' });
+          h.controller.render(); await flush();
+          const originalPlayer = h.players[0];
+          const source = 'https://www.youtube.com/watch?v=nGFZAe2az9Q';
+          for (const item of [
+            { slug: 'regular', source_type: 'speech', source },
+            { slug: 'regular', source_type: 'openai', source },
+            { slug: 'podcast', source_kind: 'easy_german_podcast', source },
+            { source_kind: 'easy_german_podcast', youtube_video_id: 'nGFZAe2az9Q', youtube_url: source },
+            null,
+          ]) {
+            h.setItem(item); h.controller.render(); await flush();
+            assert.equal(h.refs.youtubeVideoToggleButton.hidden, true);
+            assert.equal(h.refs.youtubeVideoToggleButton.attributes['aria-pressed'], 'false');
+            assert.equal(h.refs.youtubeVideoPanel.hidden, true);
+            assert.equal(h.refs.youtubeVideoHost.children.length, 0);
+            assert.equal(h.loads, 1);
+          }
+          assert.equal(originalPlayer.destroyed, true);
+          assert.equal(h.storage.get('sprechly-youtube-video-visible'), 'true');
+          for (const item of [
+            { slug: 'imported', source_kind: 'youtube', source },
+            { slug: 'legacy', youtube_video_id: 'nGFZAe2az9Q' },
+            { slug: 'legacy-url', youtube_url: source },
+          ]) {
+            h.setItem(item); h.controller.render(); await flush();
+            assert.equal(h.refs.youtubeVideoToggleButton.hidden, false);
+            assert.equal(h.refs.youtubeVideoPanel.hidden, false);
+          }
+        """)
+
+    def test_word_help_hides_local_and_youtube_video_and_restores_visibility(self):
+        self.run_node_script("""
+          for (const video_url of ['', '/library/video/video/source.mp4']) {
+            const h = setup({ saved: 'true' });
+            h.setItem({ slug: 'video', source_kind: 'youtube', youtube_video_id: 'nGFZAe2az9Q', video_url });
+            h.setSnapshot({ timeSeconds: 8, playbackRate: 1, playing: true });
+            h.controller.render(); await flush();
+            const oldPlayer = video_url ? h.refs.youtubeVideoHost.children[0] : h.players[0];
+            if (video_url) oldPlayer.events.loadedmetadata(); else oldPlayer.events.onReady();
+            assert.equal(h.intervals.size, 1);
+            h.setMeaningActive(true); h.controller.syncPlayback();
+            assert.equal(h.refs.youtubeVideoPanel.hidden, true);
+            assert.equal(h.refs.youtubeVideoHost.children.length, 0);
+            assert.equal(h.intervals.size, 0);
+            assert.equal(h.refs.youtubeVideoToggleButton.attributes['aria-pressed'], 'false');
+            assert.equal(h.refs.youtubeVideoToggleButton.disabled, true);
+            if (video_url) {
+              assert.equal(oldPlayer.paused, true); assert.equal(oldPlayer.src, '');
+            } else {
+              assert.equal(oldPlayer.destroyed, true);
+            }
+            h.refs.youtubeVideoToggleButton.click();
+            assert.equal(h.storage.get('sprechly-youtube-video-visible'), 'true');
+            h.setSnapshot({ timeSeconds: 23, playbackRate: 1, playing: false });
+            h.setMeaningActive(false); h.controller.render(); await flush();
+            assert.equal(h.refs.youtubeVideoPanel.hidden, false);
+            assert.equal(h.refs.youtubeVideoToggleButton.disabled, false);
+            assert.equal(h.refs.youtubeVideoToggleButton.attributes['aria-pressed'], 'true');
+            if (video_url) {
+              const video = h.refs.youtubeVideoHost.children[0]; video.events.loadedmetadata();
+              assert.notEqual(video, oldPlayer); assert.equal(video.currentTime, 23);
+              assert.equal(video.paused, true);
+            } else {
+              const player = h.players[1]; player.events.onReady();
+              assert.equal(player.time, 23);
+              assert(!player.calls.some(call => call[0] === 'play'));
+            }
+            assert.equal(h.intervals.size, 0);
+          }
+        """)
+
+    def test_word_help_cancels_pending_video_load_without_enabling_hidden_video(self):
+        self.run_node_script("""
+          let resolveApi;
+          const h = setup({ saved: 'true', loadApi: api => new Promise(resolve => { resolveApi = () => resolve(api); }) });
+          h.controller.render();
+          h.setMeaningActive(true); h.controller.render();
+          resolveApi(); await flush();
+          assert.equal(h.players.length, 0);
+          assert.equal(h.refs.youtubeVideoHost.children.length, 0);
+          assert.equal(h.refs.youtubeVideoPanel.hidden, true);
+          const hidden = setup({ saved: 'false' });
+          hidden.setMeaningActive(true); hidden.controller.render();
+          hidden.setMeaningActive(false); hidden.controller.render(); await flush();
+          assert.equal(hidden.refs.youtubeVideoPanel.hidden, true);
+          assert.equal(hidden.storage.get('sprechly-youtube-video-visible'), 'false');
+          assert.equal(hidden.loads, 0);
         """)
 
     def test_video_follows_source_clock_and_corrects_drift_and_unsupported_speed(self):
