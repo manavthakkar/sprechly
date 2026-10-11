@@ -366,6 +366,7 @@ export function createSpeechPlaybackController({
     stopSpeechTurnRecording = async () => false,
     stopVoicePreview = () => {},
     syncSpeechRecordingPreview = () => {},
+    syncSpeechVideo = () => {},
     tokenizePracticeGerman,
     updateProgress = () => {},
   } = callbacks;
@@ -634,6 +635,31 @@ export function createSpeechPlaybackController({
   function speechSourceAudioRangeIndexForWord(wordIndex, ranges = speechSourceAudioRangesForCurrent()) {
     const range = speechSourceAudioRangeForWord(wordIndex, ranges);
     return range ? ranges.indexOf(range) : -1;
+  }
+
+  // Source audio and imported word timings both use the original video's clock.
+  // Pausing speech may reset the audio element, so use the selected word then.
+  function speechVideoPlaybackSnapshot() {
+    if (!currentSessionIsSpeech()) {
+      return null;
+    }
+    const range = speechSourceAudioRangeForWord(state.speech.wordIndex);
+    if (!range) {
+      return null;
+    }
+    const audio = state.audio;
+    const playing = Boolean(state.speech.playing && speechSourceAudioEnabled()
+      && !state.sessionRecordingMode && !state.compareSourceAudioPlaying
+      && audio && !audio.paused && !audio.seeking && audio.readyState >= 3
+      && !speechSourceAudioResumePending() && audioSourceMatches(audio, range.audioUrl));
+    const completed = speechPlaybackCompleteForCurrent();
+    const wordTime = speechSourceAudioSeekTimeForWord(range, Math.max(0, state.speech.wordIndex));
+    const progress = Math.max(0, Math.min(1,
+      (state.speech.wordIndex - range.startWordIndex) / Math.max(1, range.wordCount)));
+    const endTime = range.audioEnd || (range.audioStart + range.audioDuration);
+    const timeSeconds = playing ? Math.max(0, Number(audio.currentTime) || 0)
+      : (completed ? endTime : (wordTime ?? (range.audioStart + progress * (endTime - range.audioStart))));
+    return { timeSeconds, playbackRate: speechSourceAudioPlaybackRate(), playing };
   }
 
   function interpolatedSpeechSourceWordIndex(
@@ -1274,6 +1300,7 @@ export function createSpeechPlaybackController({
   }
 
   function applySpeechWordHighlight({ active = true } = {}) {
+    syncSpeechVideo();
     const words = speechWordElements();
     const totalWords = words.length;
     const completed = totalWords > 0 && state.speech.wordIndex >= totalWords;
@@ -1672,6 +1699,7 @@ export function createSpeechPlaybackController({
     const rate = speechSourceAudioPlaybackRate();
     state.audio.defaultPlaybackRate = rate;
     state.audio.playbackRate = rate;
+    syncSpeechVideo();
   }
 
   function handleSpeechSourceAudioPlaybackError(error) {
@@ -2025,6 +2053,7 @@ export function createSpeechPlaybackController({
     applySpeechWordHighlight();
     ensureSpeechContinuousScroll();
     updateProgress();
+    syncSpeechVideo({ forceSeek: true });
     return true;
   }
 
@@ -2318,6 +2347,7 @@ export function createSpeechPlaybackController({
   }
 
   function syncSpeechPlayPauseButtonState() {
+    syncSpeechVideo();
     if (!isHTMLButtonElement(speechPlayPauseButton)) {
       return;
     }
@@ -2391,6 +2421,11 @@ export function createSpeechPlaybackController({
   }
 
   function bindEvents() {
+    if (state.audio?.addEventListener) {
+      for (const event of ["playing", "pause", "waiting", "seeking", "seeked", "ended", "ratechange"]) {
+        state.audio.addEventListener(event, () => syncSpeechVideo());
+      }
+    }
     if (isHTMLButtonElement(speechSpeedDecreaseButton)) {
       speechSpeedDecreaseButton.addEventListener("click", () => {
         adjustSpeechSpeed(-SPEECH_SPEED_STEP);
@@ -2458,6 +2493,7 @@ export function createSpeechPlaybackController({
     setSpeechPracticePhase,
     seekSpeechSourceAudioToWord,
     speechSourceAudioAvailable,
+    speechVideoPlaybackSnapshot,
     speechAutoscrollEnabled,
     speechHighlightIntervalMs: speechHighlightIntervalMsForCurrent,
     speechPlaybackComplete: speechPlaybackCompleteForCurrent,

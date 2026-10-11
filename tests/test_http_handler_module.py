@@ -62,6 +62,17 @@ def fake_handler(path="/"):
 
 
 class HttpHandlerModuleTests(unittest.TestCase):
+    def test_media_routes_use_directory_even_when_slug_is_audio_or_video(self):
+        for slug in ("demo", "audio", "video"):
+            for media_kind, filename in (("audio", "001.mp3"), ("video", "source.mp4")):
+                with self.subTest(slug=slug, media_kind=media_kind):
+                    route = f"/library/{slug}/{media_kind}/{filename}"
+                    handler, _calls = fake_handler(f"{route}?v=1")
+                    self.assertEqual(handler.static_library_audio_route(route), media_kind == "audio")
+                    self.assertEqual(handler.static_library_video_route(route), media_kind == "video")
+                    self.assertEqual(handler.static_library_audio_request(), media_kind == "audio")
+                    self.assertTrue(handler.static_library_media_request())
+
     def test_parses_single_http_byte_ranges(self):
         self.assertEqual(http_handler.parse_single_byte_range("bytes=100-199", 1000), (100, 199))
         self.assertEqual(http_handler.parse_single_byte_range("bytes=900-", 1000), (900, 999))
@@ -100,6 +111,27 @@ class HttpHandlerModuleTests(unittest.TestCase):
     def test_server_configures_extracted_handler_runtime(self):
         self.assertIs(server.SprechlyHandler, http_handler.SprechlyHandler)
         self.assertIs(http_handler.get_handler_runtime(), server)
+
+    def test_video_paths_are_confined_to_library_and_reject_traversal_and_symlinks(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            library_dir = root / "library"
+            video_dir = library_dir / "demo" / "video"
+            video_dir.mkdir(parents=True)
+            path = video_dir / "source.mp4"
+            path.write_bytes(b"video")
+            outside = root / "outside.mp4"
+            outside.write_bytes(b"outside")
+            (video_dir / "escape.mp4").symlink_to(outside)
+            handler = http_handler.SprechlyHandler.__new__(http_handler.SprechlyHandler)
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                self.assertEqual(handler.static_library_video_path("/library/demo/video/source.mp4"), path)
+                for route in (
+                    "/library/demo/video/escape.mp4", "/library/demo/video/missing.mp4",
+                    "/library/demo/video/%2e%2e/source.mp4", "/library/demo/video/..%2fsource.mp4",
+                    "/library/de%5Cmo/video/source.mp4", "/library/demo/video/item.json",
+                ):
+                    self.assertIsNone(handler.static_library_video_path(route), route)
 
     def test_get_routes_dispatch_to_expected_handlers(self):
         route_expectations = {

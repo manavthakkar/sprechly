@@ -17,6 +17,8 @@ This root `AGENTS.md` applies to the entire repository. If a future subdirectory
 - `static/js/main.js`: frontend module entrypoint.
 - `static/js/app.js`: cross-feature startup/orchestration.
 - `static/js/**`: feature modules and shared frontend helpers.
+- YouTube imports offer an optional video download, saved under the item's `video/` directory with `video_url` in item JSON. Practice prefers that local video and falls back to YouTube; videos stay muted and synchronized to source audio. Visibility is stored in browser localStorage.
+- YouTube downloads use `yt-dlp[default]` with its matching JavaScript challenge solver and the packaged Deno runtime, resolved from the active Python environment.
 - Tagebuch keeps pending drafts in browser localStorage until acknowledged by the server and restores them on reopening.
 - `static/css/main.css`: CSS entrypoint.
 - `static/css/**`: theme tokens, base rules, layout, shared components, and feature styles.

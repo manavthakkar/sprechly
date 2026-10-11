@@ -9,6 +9,7 @@ const YOUTUBE_IMPORT_PHASE_LABELS = {
   validating_url: "Validating URL",
   fetching_transcript: "Fetching German transcript",
   downloading_audio: "Downloading source audio",
+  downloading_video: "Downloading video",
   processing_timing: "Processing transcript timing",
   creating_library_item: "Creating library item",
   complete: "Complete",
@@ -25,6 +26,7 @@ export function createLibraryYoutubeCreateController({
   const {
     youtubeTitleInput,
     youtubeUrlInput,
+    youtubeDownloadVideoSelect,
     youtubeTagsList,
     youtubeTagSuggestionSelect,
     youtubeAddSuggestedTagButton,
@@ -107,6 +109,9 @@ export function createLibraryYoutubeCreateController({
     if (youtubeUrlInput instanceof HTMLInputElement) {
       youtubeUrlInput.disabled = loading;
     }
+    if (youtubeDownloadVideoSelect) {
+      youtubeDownloadVideoSelect.disabled = loading;
+    }
     if (youtubeImportStatus instanceof HTMLElement) {
       youtubeImportStatus.textContent = state.youtubeImport.status;
       youtubeImportStatus.classList.toggle("is-error", state.youtubeImport.error);
@@ -147,6 +152,9 @@ export function createLibraryYoutubeCreateController({
     if (youtubeUrlInput instanceof HTMLInputElement) {
       youtubeUrlInput.value = "";
     }
+    if (youtubeDownloadVideoSelect) {
+      youtubeDownloadVideoSelect.value = "no";
+    }
     if (youtubeTagsInput instanceof HTMLInputElement) {
       youtubeTagsInput.value = "";
     }
@@ -180,7 +188,9 @@ export function createLibraryYoutubeCreateController({
     resetSpeechPlaybackState();
     loadItemIntoPractice(speechItem, { sessionType: "speech" });
     resetYouTubeImportComposer();
-    setYouTubeStatus("YouTube speech session ready.");
+    setYouTubeStatus(item.video_download_error
+      ? "YouTube speech session ready. Video download failed; playback will use YouTube."
+      : "YouTube speech session ready.");
     setSetupView("library");
     setActiveTab("practice");
   }
@@ -231,6 +241,7 @@ export function createLibraryYoutubeCreateController({
   async function startYouTubeImport() {
     const title = String(youtubeTitleInput?.value || "").trim();
     const youtubeUrl = String(youtubeUrlInput?.value || "").trim();
+    const downloadVideo = youtubeDownloadVideoSelect?.value === "yes";
     if (!title) {
       setYouTubeStatus("Add a title first.", { error: true });
       syncYouTubeComposer();
@@ -248,7 +259,7 @@ export function createLibraryYoutubeCreateController({
     state.youtubeImport.operationId = "";
     state.youtubeImport.phase = "queued";
     state.youtubeImport.current = 0;
-    state.youtubeImport.total = 6;
+    state.youtubeImport.total = downloadVideo ? 7 : 6;
     setYouTubeStatus("Starting YouTube import...");
     syncYouTubeComposer();
     syncSetupViewButtons();
@@ -258,6 +269,7 @@ export function createLibraryYoutubeCreateController({
       const status = await api.startLibraryYoutubeImport({
         title,
         youtube_url: youtubeUrl,
+        download_video: downloadVideo,
         ...(requestedTags.length ? { tags: requestedTags } : {}),
       });
       if (requestId !== state.youtubeImport.requestId) {

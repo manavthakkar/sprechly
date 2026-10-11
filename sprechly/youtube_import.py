@@ -32,6 +32,10 @@ class YouTubeAudioImportError(YouTubeImportError):
     pass
 
 
+class YouTubeVideoImportError(YouTubeImportError):
+    pass
+
+
 def _youtube_host(hostname):
     host = clean_text(hostname).lower()
     if host.startswith("www."):
@@ -373,6 +377,89 @@ def build_transcript_payload(snippets):
     }
 
 
+def _youtube_js_runtimes():
+    runtimes = {"deno": {}, "node": {}}
+    try:
+        from deno import find_deno_bin
+
+        # Use the installed environment even when its scripts directory is not on PATH.
+        runtimes["deno"] = {"path": str(find_deno_bin())}
+    except (ImportError, FileNotFoundError, RuntimeError):
+        pass
+    return runtimes
+
+
+class _YouTubeDownloadLogger:
+    def __init__(self):
+        self.warnings = []
+
+    def debug(self, _message):
+        pass
+
+    def warning(self, message):
+        self.warnings.append(str(message))
+
+    def error(self, _message):
+        # yt-dlp includes this message in the exception handled below.
+        pass
+
+
+def _youtube_download_options(output_path, filename_base, logger):
+    return {
+        "outtmpl": str(output_path / f"{filename_base}.%(ext)s"),
+        "noplaylist": True,
+        "quiet": True,
+        "noprogress": True,
+        "logger": logger,
+        "js_runtimes": _youtube_js_runtimes(),
+    }
+
+
+def _youtube_download_error(media, exc, logger):
+    reason = re.sub(r"\x1b\[[0-9;]*m", "", str(exc))
+    reason = re.sub(r"^ERROR:\s*(?:\[youtube\]\s*)?(?:[A-Za-z0-9_-]{11}:\s*)?", "", reason)
+    # Signed media URLs can contain tokens; keep only the readable failure reason.
+    reason = clean_text(re.sub(r"https?://\S+", "[URL omitted]", reason))[:500]
+    message = f"Could not download {media} from YouTube."
+    if reason:
+        message += f" {reason}"
+    warnings = " ".join(logger.warnings).lower()
+    if "javascript runtime" in warnings or "challenge solver" in warnings:
+        message += f" YouTube JavaScript support is missing or unavailable. {YOUTUBE_DEPENDENCY_HINT}"
+    return message
+
+
+def download_youtube_video(url, output_dir, filename_base="source", ydl_factory=None):
+    """Download a small browser-playable video stream; practice supplies the audio."""
+    output_path = Path(output_dir)
+    output_path.mkdir(parents=True, exist_ok=True)
+    if ydl_factory is None:
+        try:
+            import yt_dlp
+        except ImportError as exc:
+            raise YouTubeVideoImportError(
+                f"YouTube video support is not installed in this Python environment. {YOUTUBE_DEPENDENCY_HINT}"
+            ) from exc
+        ydl_factory = yt_dlp.YoutubeDL
+    logger = _YouTubeDownloadLogger()
+    options = _youtube_download_options(output_path, filename_base, logger)
+    # Single streams avoid an ffmpeg dependency. Prefer H.264 MP4, then VP9 WebM.
+    options["format"] = (
+        "bestvideo[ext=mp4][vcodec^=avc1][height<=480]/best[ext=mp4][vcodec^=avc1][height<=480]/"
+        "bestvideo[ext=webm][vcodec^=vp9][height<=480]/bestvideo[ext=webm][vcodec^=vp09][height<=480]"
+    )
+    try:
+        with ydl_factory(options) as ydl:
+            ydl.download([url])
+    except Exception as exc:
+        raise YouTubeVideoImportError(_youtube_download_error("video", exc, logger)) from exc
+    for extension in ("mp4", "webm"):
+        candidate = output_path / f"{filename_base}.{extension}"
+        if candidate.is_file() and candidate.stat().st_size:
+            return candidate
+    raise YouTubeVideoImportError("The downloaded video file could not be found.")
+
+
 def download_youtube_audio(url, output_dir, filename_base="source", ydl_factory=None):
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
@@ -386,23 +473,15 @@ def download_youtube_audio(url, output_dir, filename_base="source", ydl_factory=
             ) from exc
         ydl_factory = yt_dlp.YoutubeDL
 
-    outtmpl = str(output_path / f"{filename_base}.%(ext)s")
-    ydl_opts = {
-        "format": "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio[ext=webm]/bestaudio/best",
-        "outtmpl": outtmpl,
-        "noplaylist": True,
-        "quiet": True,
-        "no_warnings": True,
-    }
+    logger = _YouTubeDownloadLogger()
+    ydl_opts = _youtube_download_options(output_path, filename_base, logger)
+    ydl_opts["format"] = "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio[ext=webm]/bestaudio/best"
 
     try:
         with ydl_factory(ydl_opts) as ydl:
             ydl.download([url])
     except Exception as exc:
-        raise YouTubeAudioImportError(
-            "YouTube/audio access failed for this video. The video may be unavailable, private, "
-            "region-restricted, blocked by YouTube, or its audio may not be downloadable."
-        ) from exc
+        raise YouTubeAudioImportError(_youtube_download_error("audio", exc, logger)) from exc
 
     preferred = output_path / f"{filename_base}.mp3"
     if preferred.is_file():

@@ -145,10 +145,14 @@ def handle_youtube_import_request(handler):
         return
 
     try:
+        download_video = payload.get("download_video", False)
+        if not isinstance(download_video, bool):
+            raise ValueError("download_video must be a boolean.")
         status = app.start_youtube_import_job(
             title=str(payload.get("title") or ""),
             youtube_url=str(payload.get("youtube_url") or payload.get("url") or ""),
             tags=_merge_tags_from_payload(app, payload),
+            download_video=download_video,
         )
     except ValueError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

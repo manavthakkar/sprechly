@@ -138,11 +138,23 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         super().__init__(*args, directory=str(self.app.ASSET_ROOT), **kwargs)
 
     def static_library_audio_route(self, route):
-        return route.startswith("/library/") and "/audio/" in route
+        return self._static_library_media_route(route, "audio")
 
     def static_library_audio_request(self):
         route = urlparse(self.path).path
         return self.static_library_audio_route(route)
+
+    def static_library_video_route(self, route):
+        return self._static_library_media_route(route, "video")
+
+    def _static_library_media_route(self, route, media_kind):
+        path = urlparse(route).path
+        segments = [segment for segment in path.split("/") if segment]
+        return path.startswith("/library/") and len(segments) > 2 and segments[2] == media_kind
+
+    def static_library_media_request(self):
+        route = urlparse(self.path).path
+        return self.static_library_audio_route(route) or self.static_library_video_route(route)
 
     def unsafe_static_library_audio_segment(self, segment):
         return (
@@ -154,9 +166,12 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         )
 
     def static_library_audio_segments(self, route):
+        return self._static_library_media_segments(route, "audio")
+
+    def _static_library_media_segments(self, route, media_kind):
         parsed_path = unquote(urlparse(route).path or "")
         segments = [segment for segment in parsed_path.split("/") if segment]
-        if len(segments) != 4 or segments[0] != "library" or segments[2] != "audio":
+        if len(segments) != 4 or segments[0] != "library" or segments[2] != media_kind:
             return None
 
         slug, filename = segments[1], segments[3]
@@ -174,10 +189,23 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if audio_path is None:
             return None
 
-        expected_audio_dir = Path(self.app.LIBRARY_DIR) / slug / "audio"
+        return self._confined_library_media_path(audio_path, slug, "audio")
+
+    def static_library_video_path(self, route):
+        segments = self._static_library_media_segments(route, "video")
+        if segments is None:
+            return None
+        slug, filename = segments
+        if Path(filename).suffix.lower() not in {".mp4", ".webm"}:
+            return None
+        path = Path(self.app.LIBRARY_DIR) / slug / "video" / filename
+        return self._confined_library_media_path(path, slug, "video")
+
+    def _confined_library_media_path(self, media_path, slug, media_kind):
+        expected_audio_dir = Path(self.app.LIBRARY_DIR) / slug / media_kind
         try:
             resolved_library_dir = Path(self.app.LIBRARY_DIR).resolve(strict=True)
-            resolved_audio_path = Path(audio_path).resolve(strict=True)
+            resolved_audio_path = Path(media_path).resolve(strict=True)
             resolved_audio_dir = expected_audio_dir.resolve(strict=True)
         except (OSError, RuntimeError):
             return None
@@ -198,20 +226,25 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             audio_path = self.static_library_audio_path(route)
             if audio_path is not None:
                 return str(audio_path)
+        if self.static_library_video_route(route):
+            video_path = self.static_library_video_path(route)
+            if video_path is not None:
+                return str(video_path)
         return super().translate_path(path)
 
     def end_headers(self):
-        if self.static_library_audio_request():
+        if self.static_library_media_request():
             self.send_header("Cache-Control", "no-store, max-age=0")
             self.send_header("Pragma", "no-cache")
             self.send_header("Expires", "0")
         super().end_headers()
 
     def send_head(self):
-        if not self.static_library_audio_request():
+        if not self.static_library_media_request():
             return super().send_head()
 
-        audio_path = self.static_library_audio_path(self.path)
+        audio_path = (self.static_library_audio_path(self.path) if self.static_library_audio_request()
+                      else self.static_library_video_path(self.path))
         if audio_path is None:
             self.send_error(HTTPStatus.NOT_FOUND, "File not found")
             return None

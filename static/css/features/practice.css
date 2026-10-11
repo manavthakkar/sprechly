@@ -297,6 +297,8 @@
 
 .practice-reading-column.speech-fullscreen #practiceTitle,
 .practice-reading-column.speech-fullscreen #recordingIndicator,
+.practice-reading-column.speech-fullscreen #speechColumnsSwapButton,
+.practice-reading-column.speech-fullscreen #youtubeVideoToggleButton,
 .practice-reading-column.speech-fullscreen #grammarLegendButton,
 .practice-reading-column.speech-fullscreen #progressPill {
   display: none !important;
@@ -922,15 +924,38 @@
   .practice-controls-column {
     align-self: stretch;
   }
+
+  .practice-layout.speech-columns-swapped {
+    grid-template-columns: 360px minmax(0, 920px);
+  }
+
+  .practice-layout.speech-columns-swapped > .practice-reading-column {
+    grid-column: 2;
+    grid-row: 1;
+    margin-right: 0;
+  }
+
+  .practice-layout.speech-columns-swapped > .practice-controls-column {
+    grid-column: 1;
+    grid-row: 1;
+  }
 }
 
 @media (min-width: 1100px) {
   .practice-layout {
     grid-template-columns: minmax(0, 920px) 400px;
   }
+
+  .practice-layout.speech-columns-swapped {
+    grid-template-columns: 400px minmax(0, 920px);
+  }
 }
 
 @media (max-width: 720px) {
+  #speechColumnsSwapButton {
+    display: none;
+  }
+
   .practice-panel {
     overflow: auto;
   }

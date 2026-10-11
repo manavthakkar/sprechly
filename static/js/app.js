@@ -68,7 +68,9 @@ import {
   createSpeechMeaningsController,
 } from "./speech/meanings.js";
 import { createSpeechCheckpointController } from "./speech/checkpoint.js";
+import { createSpeechLayoutController } from "./speech/layout.js";
 import { createSpeechPlaybackController } from "./speech/playback.js";
+import { createYouTubeVideoController } from "./speech/youtube-video.js";
 import { createSpeechRecordingController } from "./speech/recording.js";
 import { createStatsDashboardController } from "./stats/dashboard.js";
 import { createTagebuchController } from "./tagebuch/journal.js";
@@ -224,6 +226,7 @@ const {
   speechStatus,
   youtubeTitleInput,
   youtubeUrlInput,
+  youtubeDownloadVideoSelect,
   youtubeTagsList,
   youtubeTagSuggestionSelect,
   youtubeAddSuggestedTagButton,
@@ -1343,6 +1346,8 @@ function addLoggedSpeakingToStatsSummary(speakingSeconds, sessionIncrement = 0) 
     + speakingSeconds;
 }
 
+let youtubeVideoController = null;
+
 const speechPlaybackController = createSpeechPlaybackController({
   state,
   refs: {
@@ -1393,8 +1398,27 @@ const speechPlaybackController = createSpeechPlaybackController({
     stopSpeechTurnRecording,
     stopVoicePreview,
     syncSpeechRecordingPreview,
+    syncSpeechVideo: (options) => youtubeVideoController?.syncPlayback(options),
     tokenizePracticeGerman,
     updateProgress,
+  },
+});
+
+youtubeVideoController = createYouTubeVideoController({
+  refs: sprechlyDomRefs,
+  callbacks: {
+    currentItem: currentPracticeSourceItem,
+    currentSessionIsSpeech,
+    practiceVisible: () => state.activeTab === "practice",
+    playbackSnapshot: () => speechPlaybackController.speechVideoPlaybackSnapshot(),
+  },
+});
+
+const speechLayoutController = createSpeechLayoutController({
+  refs: sprechlyDomRefs,
+  callbacks: {
+    currentSessionIsSpeech,
+    onLayoutChange: schedulePracticeLayoutUpdate,
   },
 });
 
@@ -1702,6 +1726,7 @@ const navigationController = createNavigationController({
     practicePanel,
   },
   callbacks: {
+    onTabChange: () => youtubeVideoController.render(),
     cancelCompareSourceAudioPlayback,
     currentLines,
     currentSessionIsSpeech,
@@ -2029,6 +2054,7 @@ libraryYoutubeCreateController = createLibraryYoutubeCreateController({
   refs: {
     youtubeTitleInput,
     youtubeUrlInput,
+    youtubeDownloadVideoSelect,
     youtubeTagsList,
     youtubeTagSuggestionSelect,
     youtubeAddSuggestedTagButton,
@@ -4243,6 +4269,7 @@ function syncSpeechPlayPauseButtonState() {
 }
 
 function renderSpeechControls() {
+  youtubeVideoController.render();
   speechPlaybackController.syncSpeechTransportControls();
   syncSpeechAutoscrollToggle();
   syncSpeechSpeedControl();
@@ -4399,6 +4426,7 @@ function renderPracticeReadingLayout() {
   const contextHidden = audioPracticeContextHidden();
   const showTranscriptPanel = !speechSession && !contextHidden;
 
+  speechLayoutController.render();
   if (practiceReadingColumn instanceof HTMLElement) {
     practiceReadingColumn.classList.toggle("speech-mode", speechSession);
     practiceReadingColumn.classList.toggle("audio-context-hidden", contextHidden);
@@ -8467,6 +8495,8 @@ statsDashboardController.bindEvents();
 practiceGrammarController.bindEvents();
 practiceNotesController.bindEvents();
 speechPlaybackController.bindEvents();
+youtubeVideoController.bindEvents();
+speechLayoutController.bindEvents();
 speechCheckpointController.bindEvents();
 speechRecordingController.bindEvents();
 tagebuchController.bindEvents();

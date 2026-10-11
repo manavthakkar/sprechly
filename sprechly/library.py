@@ -1,5 +1,7 @@
 import re
+import shutil
 from datetime import datetime, timezone
+from pathlib import Path
 from urllib.parse import quote, unquote, urlparse
 
 from sprechly.config import (
@@ -53,6 +55,26 @@ def saved_item_audio_path(slug, filename, library_dir=LIBRARY_DIR):
 
 def saved_item_audio_url(slug, filename):
     return f"/library/{quote(slug)}/audio/{quote(filename)}"
+
+
+def saved_item_video_url(slug, filename):
+    return f"/library/{quote(slug)}/video/{quote(filename)}"
+
+
+def store_saved_item_video(slug, source_path, library_dir=LIBRARY_DIR):
+    source_path = Path(source_path)
+    extension = source_path.suffix.lower()
+    if extension not in {".mp4", ".webm"}:
+        raise ValueError("Unsupported downloaded video format.")
+    filename = f"source{extension}"
+    destination = saved_item_dir(slug, library_dir=library_dir) / "video" / filename
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        shutil.copy2(source_path, destination)
+    except OSError:
+        destination.unlink(missing_ok=True)
+        raise
+    return saved_item_video_url(slug, filename)
 
 
 def saved_item_exists(slug, library_dir=LIBRARY_DIR):
@@ -343,6 +365,10 @@ def normalize_saved_item(
     youtube_url = clean_text(raw.get("youtube_url"))
     if youtube_url:
         normalized_item["youtube_url"] = youtube_url
+    for field in ("video_url", "video_download_error"):
+        value = clean_text(raw.get(field))
+        if value:
+            normalized_item[field] = value
     transcript_language_code = clean_text(raw.get("transcript_language_code"))
     if transcript_language_code:
         normalized_item["transcript_language_code"] = transcript_language_code

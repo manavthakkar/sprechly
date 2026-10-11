@@ -49,9 +49,12 @@ python3 server.py
 ```
 
 The `From YouTube` creator uses the Python packages installed by `uv sync` or
-`pip install -e .`, including `youtube-transcript-api` and `yt-dlp`. If you
-start Sprechly from a source checkout, run it with `uv run python server.py` or
+`pip install -e .`, including `youtube-transcript-api`, `yt-dlp[default]` (with
+YouTube's JavaScript challenge solver), and Deno. No separate JavaScript runtime
+installation is needed. From a source checkout, run it with `uv run python server.py` or
 activate the same virtual environment before running `python3 server.py`.
+After updating the app, run `uv sync` and restart the server to use the updated
+YouTube downloader and its dependencies.
 
 Then open:
 
@@ -159,6 +162,14 @@ tokens live in `static/css/tokens.css`, and feature styles live in
 ### 1. Create or Open a Text
 
 Go to `Library`.
+
+When creating a text `From YouTube`, choose whether to download the video.
+`Yes` saves a small video with the text for local playback; `No` uses the
+YouTube embed. The video button beside the dictionary button shows or hides
+a muted video synchronized with speech playback. If a download or local
+video fails, playback falls back to YouTube with a notice.
+The arrow button to the left of the video button swaps the script and controls
+columns on desktop and remembers your layout choice.
 
 You can:
 

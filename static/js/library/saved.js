@@ -473,6 +473,8 @@ export function createSavedLibraryController({
       source_kind: String(item?.source_kind || "").trim(),
       youtube_video_id: String(item?.youtube_video_id || "").trim(),
       youtube_url: normalizeSourceText(item?.youtube_url),
+      video_url: String(item?.video_url || "").trim(),
+      video_download_error: String(item?.video_download_error || "").trim(),
       transcript_language_code: String(item?.transcript_language_code || "").trim(),
       transcript_kind: String(item?.transcript_kind || "").trim(),
       tags: catalog ? canonicalizeLibraryTags(rawTags, { catalog }) : rawTags,

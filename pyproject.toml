@@ -22,9 +22,10 @@ classifiers = [
     "Topic :: Education",
 ]
 dependencies = [
+    "deno>=2.3.0",
     "fsrs==6.3.2",
     "youtube-transcript-api",
-    "yt-dlp",
+    "yt-dlp[default]>=2026.8.19",
 ]
 
 [project.scripts]

@@ -37,6 +37,188 @@ class FakeTranscript:
 
 
 class YouTubeImportTests(unittest.TestCase):
+    def test_audio_and_video_use_packaged_javascript_runtime(self):
+        packaged_deno = mock.Mock(find_deno_bin=mock.Mock(return_value="/env/deno/deno"))
+        for download, extension in (
+            (youtube_import.download_youtube_audio, "m4a"),
+            (youtube_import.download_youtube_video, "mp4"),
+        ):
+            with self.subTest(extension=extension), tempfile.TemporaryDirectory() as tmpdir:
+                captured = {}
+
+                class FakeYoutubeDL:
+                    def __init__(self, options):
+                        captured.update(options)
+
+                    def __enter__(self):
+                        return self
+
+                    def __exit__(self, *_args):
+                        return False
+
+                    def download(self, _urls):
+                        Path(captured["outtmpl"].replace("%(ext)s", extension)).write_bytes(b"media")
+
+                with mock.patch.dict("sys.modules", {"deno": packaged_deno}):
+                    path = download("https://youtu.be/sBK-YRFu9CI", tmpdir, ydl_factory=FakeYoutubeDL)
+
+                self.assertEqual(path.suffix, f".{extension}")
+                self.assertEqual(captured["js_runtimes"]["deno"]["path"], "/env/deno/deno")
+                self.assertFalse(captured.get("no_warnings", False))
+
+    def test_audio_and_video_report_real_error_without_signed_urls(self):
+        error = RuntimeError(
+            "\x1b[0;31mERROR:\x1b[0m unable to download video data: HTTP Error 403: Forbidden "
+            "https://example.com/audio?token=private-token"
+        )
+
+        class FailingYoutubeDL:
+            def __init__(self, _options):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def download(self, _urls):
+                raise error
+
+        for download, error_type in (
+            (youtube_import.download_youtube_audio, youtube_import.YouTubeAudioImportError),
+            (youtube_import.download_youtube_video, youtube_import.YouTubeVideoImportError),
+        ):
+            with self.subTest(download=download.__name__), tempfile.TemporaryDirectory() as tmpdir:
+                with self.assertRaises(error_type) as raised:
+                    download("https://youtu.be/sBK-YRFu9CI", tmpdir, ydl_factory=FailingYoutubeDL)
+                message = str(raised.exception)
+                self.assertIn("HTTP Error 403: Forbidden", message)
+                self.assertNotIn("private-token", message)
+                self.assertNotIn("\x1b", message)
+                self.assertIs(raised.exception.__cause__, error)
+
+    def test_missing_javascript_support_explains_environment_setup(self):
+        for warning in ("No supported JavaScript runtime could be found", "JavaScript challenge solver unavailable"):
+            with self.subTest(warning=warning), tempfile.TemporaryDirectory() as tmpdir:
+                class FailingYoutubeDL:
+                    def __init__(self, options):
+                        self.logger = options["logger"]
+
+                    def __enter__(self):
+                        return self
+
+                    def __exit__(self, *_args):
+                        return False
+
+                    def download(self, _urls):
+                        self.logger.warning(warning)
+                        raise RuntimeError("ERROR: Requested format is not available")
+
+                with self.assertRaises(youtube_import.YouTubeAudioImportError) as raised:
+                    youtube_import.download_youtube_audio(
+                        "https://youtu.be/sBK-YRFu9CI", tmpdir, ydl_factory=FailingYoutubeDL,
+                    )
+                self.assertIn("Requested format is not available", str(raised.exception))
+                self.assertIn("uv sync", str(raised.exception))
+                self.assertIn("uv run python server.py", str(raised.exception))
+
+    def test_optional_video_download_is_saved_preserved_or_falls_back(self):
+        for choice, fails in ((False, False), (True, False), (True, True)):
+            with self.subTest(choice=choice, fails=fails), tempfile.TemporaryDirectory() as tmpdir:
+                root = Path(tmpdir)
+                library_dir, cache_dir = root / "library", root / "cache"
+                library_dir.mkdir()
+                cache_dir.mkdir()
+
+                def fake_download(_url, output_dir, filename_base="source", extension="mp3"):
+                    path = Path(output_dir) / f"{filename_base}.{extension}"
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(b"test media")
+                    return path
+
+                def fake_video(*args, **kwargs):
+                    if fails:
+                        raise youtube_import.YouTubeVideoImportError("Video unavailable")
+                    return fake_download(*args, **kwargs, extension="mp4")
+
+                progress = []
+                with (
+                    mock.patch.object(server, "LIBRARY_DIR", library_dir),
+                    mock.patch.object(server, "CACHE_DIR", cache_dir),
+                    mock.patch.object(youtube_import, "fetch_german_transcript", return_value={
+                        "snippets": [{"text": "Hallo Welt", "start": 4, "duration": 6}], "language_code": "de",
+                    }),
+                    mock.patch.object(youtube_import, "download_youtube_audio", side_effect=fake_download),
+                    mock.patch.object(youtube_import, "download_youtube_video", side_effect=fake_video) as download,
+                ):
+                    item = server.create_youtube_library_item("Video demo", "https://youtu.be/nGFZAe2az9Q",
+                                                              download_video=choice, progress_callback=progress.append)
+                    self.assertEqual(download.call_count, int(choice))
+                    self.assertEqual(progress[-1]["total"], 7 if choice else 6)
+                    self.assertEqual("downloading_video" in [p["phase"] for p in progress], choice)
+                    self.assertTrue((library_dir / item["slug"] / "audio" / "001.mp3").is_file())
+                    if choice and not fails:
+                        self.assertEqual(item["video_url"], f"/library/{item['slug']}/video/source.mp4")
+                        path = library_dir / item["slug"] / "video" / "source.mp4"
+                        self.assertEqual(path.read_bytes(), b"test media")
+                        item["favorite"] = True
+                        server.write_saved_item(item)
+                        self.assertEqual(server.load_saved_item(item["slug"])["video_url"], item["video_url"])
+                        self.assertTrue(path.is_file())
+                        server.delete_saved_item(item["slug"])
+                        self.assertFalse(path.exists())
+                    else:
+                        self.assertNotIn("video_url", item)
+                        self.assertEqual("video_download_error" in item, fails)
+
+    def test_video_import_job_forwards_choice_and_progress_total(self):
+        class ImmediateThread:
+            def __init__(self, target, **_kwargs):
+                self.target = target
+
+            def start(self):
+                self.target()
+
+        with (
+            mock.patch.object(server, "Thread", ImmediateThread),
+            mock.patch.object(server, "YOUTUBE_IMPORT_JOBS", {}),
+            mock.patch.object(server, "create_youtube_library_item", return_value={"slug": "demo"}) as create,
+        ):
+            status = server.start_youtube_import_job("Demo", "https://youtu.be/nGFZAe2az9Q", download_video=True)
+        self.assertTrue(create.call_args.kwargs["download_video"])
+        self.assertEqual(status["phase"], "complete")
+        self.assertEqual(status["current"], 7)
+        self.assertEqual(status["total"], 7)
+
+    def test_video_download_uses_single_browser_compatible_stream_and_ignores_partial_files(self):
+        captured = {}
+
+        class FakeYoutubeDL:
+            def __init__(self, options):
+                captured.update(options)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def download(self, _urls):
+                Path(captured["outtmpl"].replace("%(ext)s", "mp4.part")).write_bytes(b"partial")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with self.assertRaises(youtube_import.YouTubeVideoImportError):
+                youtube_import.download_youtube_video("https://youtu.be/nGFZAe2az9Q", tmpdir, ydl_factory=FakeYoutubeDL)
+            (Path(tmpdir) / "source.mp4").write_bytes(b"video")
+            path = youtube_import.download_youtube_video("https://youtu.be/nGFZAe2az9Q", tmpdir, ydl_factory=FakeYoutubeDL)
+            self.assertEqual(path.name, "source.mp4")
+        self.assertIn("[height<=480]", captured["format"])
+        self.assertIn("[vcodec^=avc1]", captured["format"])
+        self.assertNotIn("+", captured["format"])
+        self.assertNotIn("postprocessors", captured)
+        self.assertTrue(captured["noplaylist"])
+
     def test_extracts_video_id_from_common_urls(self):
         cases = {
             "https://www.youtube.com/watch?v=nGFZAe2az9Q": "nGFZAe2az9Q",

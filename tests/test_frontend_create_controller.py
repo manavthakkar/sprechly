@@ -335,6 +335,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
             {
                 "title": "YouTube Demo",
                 "youtube_url": "https://youtu.be/nGFZAe2az9Q",
+                "download_video": False,
                 "tags": ["Existing", "Neu"],
             },
         ])

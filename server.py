@@ -310,14 +310,15 @@ def update_youtube_import_status(operation_id, **payload):
     return youtube_import_status(progress_id)
 
 
-def start_youtube_import_job(title, youtube_url, tags=None):
+def start_youtube_import_job(title, youtube_url, tags=None, download_video=False):
+    total_steps = 7 if download_video else 6
     operation_id = f"yt-{uuid.uuid4().hex}"
     update_youtube_import_status(
         operation_id,
         active=True,
         phase="queued",
         current=0,
-        total=6,
+        total=total_steps,
     )
 
     def update_progress(progress):
@@ -331,6 +332,7 @@ def start_youtube_import_job(title, youtube_url, tags=None):
                 youtube_url=youtube_url,
                 tags=tags,
                 progress_callback=update_progress,
+                download_video=download_video,
             )
         except (ValueError, youtube_import_service.YouTubeImportError, RuntimeError) as exc:
             update_youtube_import_status(
@@ -353,8 +355,8 @@ def start_youtube_import_job(title, youtube_url, tags=None):
             operation_id,
             active=False,
             phase="complete",
-            current=6,
-            total=6,
+            current=total_steps,
+            total=total_steps,
             item=item,
         )
 
@@ -2823,7 +2825,8 @@ def create_speech_text_item(title, text, tags=None, source=None, conversation_en
     )
 
 
-def create_youtube_library_item(title, youtube_url, tags=None, progress_callback=None):
+def create_youtube_library_item(title, youtube_url, tags=None, progress_callback=None, download_video=False):
+    total_steps = 7 if download_video else 6
     requested_title = clean_text(title)
     if not requested_title:
         raise ValueError("Add a title first.")
@@ -2836,8 +2839,8 @@ def create_youtube_library_item(title, youtube_url, tags=None, progress_callback
             "active": True,
             "phase": "validating_url",
             "current": 1,
-            "total": 6,
-    })
+            "total": total_steps,
+        })
     video_id = youtube_import_service.extract_youtube_video_id(requested_url)
     canonical_url = youtube_import_service.youtube_url_for_video_id(video_id)
     resolved_title, slug = reserve_saved_item_identity(requested_title)
@@ -2849,7 +2852,7 @@ def create_youtube_library_item(title, youtube_url, tags=None, progress_callback
                 "active": True,
                 "phase": "fetching_transcript",
                 "current": 2,
-                "total": 6,
+                "total": total_steps,
             })
         transcript = youtube_import_service.fetch_german_transcript(video_id)
 
@@ -2860,7 +2863,7 @@ def create_youtube_library_item(title, youtube_url, tags=None, progress_callback
                     "active": True,
                     "phase": "downloading_audio",
                     "current": 3,
-                    "total": 6,
+                    "total": total_steps,
                 })
             staged_audio_path = youtube_import_service.download_youtube_audio(
                 canonical_url,
@@ -2868,12 +2871,29 @@ def create_youtube_library_item(title, youtube_url, tags=None, progress_callback
                 filename_base="source",
             )
 
+            staged_video_path = None
+            video_download_error = ""
+            if download_video:
+                if progress_callback:
+                    progress_callback({
+                        "active": True,
+                        "phase": "downloading_video",
+                        "current": 4,
+                        "total": total_steps,
+                    })
+                try:
+                    staged_video_path = youtube_import_service.download_youtube_video(
+                        canonical_url, staging_path / "video", filename_base="source",
+                    )
+                except (youtube_import_service.YouTubeVideoImportError, OSError) as exc:
+                    video_download_error = str(exc) or "Video download failed."
+
             if progress_callback:
                 progress_callback({
                     "active": True,
                     "phase": "processing_timing",
-                    "current": 4,
-                    "total": 6,
+                    "current": total_steps - 2,
+                    "total": total_steps,
                 })
             transcript_payload = youtube_import_service.build_transcript_payload(transcript["snippets"])
 
@@ -2881,8 +2901,8 @@ def create_youtube_library_item(title, youtube_url, tags=None, progress_callback
                 progress_callback({
                     "active": True,
                     "phase": "creating_library_item",
-                    "current": 5,
-                    "total": 6,
+                    "current": total_steps - 1,
+                    "total": total_steps,
                 })
 
             audio_filename = saved_item_audio_filename_with_extension(1, staged_audio_path.suffix)
@@ -2929,6 +2949,15 @@ def create_youtube_library_item(title, youtube_url, tags=None, progress_callback
                 "content": transcript_payload["text"],
                 "lines": [line],
             }
+            if staged_video_path:
+                try:
+                    item["video_url"] = library_service.store_saved_item_video(
+                        slug, staged_video_path, library_dir=LIBRARY_DIR,
+                    )
+                except (ValueError, OSError):
+                    video_download_error = "Could not save the downloaded video."
+            if video_download_error:
+                item["video_download_error"] = video_download_error
             saved = write_saved_item(item)
             item_saved = True
             clear_saved_item_reservation(slug)

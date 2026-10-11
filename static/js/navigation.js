@@ -47,6 +47,7 @@ export function createNavigationController({
     stopVoicePreview,
     updateTransportControls,
     updateTransportMetadata,
+    onTabChange = () => {},
   } = callbacks || {};
 
   function practiceTabIsEnabled() {
@@ -125,6 +126,7 @@ export function createNavigationController({
 
     state.activeTab = normalizedTab;
     syncTabUi();
+    onTabChange();
 
     const button = activeTabButton();
     if (focus) {

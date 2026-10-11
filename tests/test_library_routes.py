@@ -399,6 +399,7 @@ class LibraryRoutesTests(unittest.TestCase):
                     {
                         "title": "YT",
                         "youtube_url": "https://youtu.be/nGFZAe2az9Q",
+                        "download_video": False,
                         "tags": {
                             "merged_tags": {
                                 "tags": ["tag"],
@@ -418,6 +419,18 @@ class LibraryRoutesTests(unittest.TestCase):
         library_routes.handle_youtube_import_status_request(handler, {"operation_id": ["yt-1"]})
         self.assertEqual(app.calls[-1], ("youtube_import_status", {"operation_id": "yt-1"}))
         self.assertEqual(handler.responses, [(HTTPStatus.OK, {"operation_id": "yt-1", "active": False, "phase": "complete"})])
+
+    def test_youtube_import_download_choice_is_forwarded_and_validated(self):
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(app, body={"title": "YT", "url": "https://youtu.be/nGFZAe2az9Q", "download_video": True})
+        library_routes.handle_youtube_import_request(handler)
+        self.assertTrue(app.calls[-1][1]["download_video"])
+        self.assertEqual(handler.responses[0][0], HTTPStatus.ACCEPTED)
+        for value in ("false", 1, None):
+            with self.subTest(value=value):
+                handler = FakeLibraryHandler(app, body={"download_video": value})
+                library_routes.handle_youtube_import_request(handler)
+                self.assertEqual(handler.responses[0][0], HTTPStatus.BAD_REQUEST)
 
     def test_easy_german_import_route_forwards_files_title_and_tags(self):
         app = FakeLibraryApp()

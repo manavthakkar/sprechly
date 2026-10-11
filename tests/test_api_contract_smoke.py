@@ -194,6 +194,32 @@ class ApiContractSmokeTests(unittest.TestCase):
             raw = exc.read().decode("utf-8")
             self.fail(f"POST {path} returned {exc.code}: {raw}")
 
+    def test_downloaded_video_serves_head_and_seek_ranges_from_temporary_library(self):
+        content = bytes(range(100))
+        for slug in ("video-demo", "audio", "video"):
+            with self.subTest(slug=slug):
+                video_dir = self.library_dir / slug / "video"
+                video_dir.mkdir(parents=True)
+                (video_dir / "source.mp4").write_bytes(content)
+                url = f"{self.base_url}/library/{slug}/video/source.mp4"
+                with urlopen(Request(url, method="HEAD"), timeout=5) as response:
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.headers["Content-Type"], "video/mp4")
+                    self.assertEqual(response.headers["Content-Length"], "100")
+                    self.assertEqual(response.read(), b"")
+                with urlopen(Request(url), timeout=5) as response:
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.headers["Content-Type"], "video/mp4")
+                    self.assertEqual(response.read(), content)
+                with urlopen(Request(url, headers={"Range": "bytes=40-49"}), timeout=5) as response:
+                    self.assertEqual(response.status, 206)
+                    self.assertEqual(response.headers["Content-Range"], "bytes 40-49/100")
+                    self.assertEqual(response.headers["Accept-Ranges"], "bytes")
+                    self.assertEqual(response.read(), content[40:50])
+                with self.assertRaises(HTTPError) as invalid_range:
+                    urlopen(Request(url, headers={"Range": "bytes=200-"}), timeout=5)
+                self.assertEqual(invalid_range.exception.code, 416)
+
     def test_live_http_api_contracts_with_temporary_data(self):
         status = self.request_json("GET", "/api/status")
         self.assertTrue(status["ready"])
