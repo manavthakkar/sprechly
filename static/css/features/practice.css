@@ -298,7 +298,6 @@
 .practice-reading-column.speech-fullscreen #practiceTitle,
 .practice-reading-column.speech-fullscreen #recordingIndicator,
 .practice-reading-column.speech-fullscreen #speechColumnsSwapButton,
-.practice-reading-column.speech-fullscreen #youtubeVideoToggleButton,
 .practice-reading-column.speech-fullscreen #grammarLegendButton,
 .practice-reading-column.speech-fullscreen #progressPill {
   display: none !important;

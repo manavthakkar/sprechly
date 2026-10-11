@@ -165,11 +165,12 @@ Go to `Library`.
 
 When creating a text `From YouTube`, choose whether to download the video.
 `Yes` saves a small video with the text for local playback; `No` uses the
-YouTube embed. The video button beside the dictionary button shows or hides
-a muted video synchronized with speech playback. If a download or local
-video fails, playback falls back to YouTube with a notice.
+YouTube embed. The video button in the control panel's top-right corner shows
+a muted video synchronized with speech playback and becomes a small downward
+triangle to hide the video. If a download or local video fails,
+playback falls back to YouTube with a notice.
 Opening word help hides the video until you return to the controls.
-The arrow button to the left of the video button swaps the script and controls
+The arrow button beside the dictionary button swaps the script and controls
 columns on desktop and remembers your layout choice.
 
 You can:
