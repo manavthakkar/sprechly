@@ -361,6 +361,7 @@ export function createSpeechPlaybackController({
     speechRecordingStatusText = () => "",
     speechSourceAudioUnavailableActionAvailable = () => false,
     speechTakeFinalizing = () => false,
+    speechWordNavigationBlocked = () => false,
     startSpeechStatsTimer = () => {},
     startSpeechTurnRecording = async () => {},
     stopSpeechTurnRecording = async () => false,
@@ -373,6 +374,15 @@ export function createSpeechPlaybackController({
   const HTMLElementClass = windowRef.HTMLElement || globalThis.HTMLElement;
   const HTMLButtonElementClass = windowRef.HTMLButtonElement || globalThis.HTMLButtonElement;
   const SVGElementClass = windowRef.SVGElement || globalThis.SVGElement;
+  let speechPlaybackStarting = false;
+  let speechPlaybackStartId = 0;
+
+  // Invalidates a start that is still waiting on recording setup, so a later
+  // stop, pause, reset, or item change wins over it.
+  function cancelPendingSpeechPlaybackStart() {
+    speechPlaybackStartId += 1;
+    speechPlaybackStarting = false;
+  }
   let speechSourceAudioRangesCache = null;
   let speechSourceAudioResumePending = () => false;
   let speechWordElementsCacheContainer = null;
@@ -2050,10 +2060,63 @@ export function createSpeechPlaybackController({
       range.startWordIndex,
       Math.min(range.endWordIndex - 1, wordIndex),
     );
+    // Force-sync first so the highlight's own video sync sees the new time
+    // and does not seek a second time.
+    syncSpeechVideo({ forceSeek: true });
     applySpeechWordHighlight();
     ensureSpeechContinuousScroll();
     updateProgress();
-    syncSpeechVideo({ forceSeek: true });
+    return true;
+  }
+
+  function moveSpeechCursorToWord(wordIndex, { persistProgress = true } = {}) {
+    state.speechTickStartedAt = 0;
+    // A successful seek already places the cursor (clamped to its audio range)
+    // and syncs highlight, progress, and video; otherwise move the cursor here
+    // and let the next Play load the right source from pendingResumeWordIndex.
+    if (!seekSpeechSourceAudioToWord(wordIndex)) {
+      state.speech.wordIndex = wordIndex;
+      state.speech.pendingResumeWordIndex = wordIndex;
+      syncSpeechVideo({ forceSeek: true });
+      applySpeechWordHighlight();
+      updateProgress();
+    }
+    syncSpeechPlayPauseButtonState();
+    setSpeechPracticePhase();
+    if (persistProgress) {
+      void persistSpeechPlaybackProgress({ force: true });
+    }
+  }
+
+  // Returns true when the key press belongs to word navigation (even if it is
+  // blocked or already at a boundary), false when it should fall through.
+  function moveSpeechCursorByWord(direction, { repeat = false } = {}) {
+    if (!currentSessionIsSpeech() || state.speech.playing || speechPlaybackStarting
+      || state.sessionRecordingMode || state.compareSourceAudioPlaying) {
+      return false;
+    }
+    const totalWords = speechWordCountForCurrent();
+    if (!totalWords || ![-1, 1].includes(direction)) {
+      return false;
+    }
+    if (speechTakeFinalizing()) {
+      setRecordingStatus("Finishing your speech recording...");
+      return true;
+    }
+    if (speechWordNavigationBlocked()) {
+      return true;
+    }
+    // -1 (reset) and totalWords (completed) sit just outside the text, so the
+    // first step from either lands on the nearest word instead of jumping.
+    const currentIndex = Math.max(-1, Math.min(totalWords, state.speech.wordIndex));
+    const wordIndex = currentIndex + direction;
+    if (wordIndex < 0 || wordIndex >= totalWords) {
+      return true;
+    }
+    clearActiveVocabHelp();
+    // Key-repeat saves progress once on keyup instead of on every step.
+    moveSpeechCursorToWord(wordIndex, { persistProgress: !repeat });
+    centerSpeechFocusWord({ behavior: "auto", force: true });
     return true;
   }
 
@@ -2085,6 +2148,7 @@ export function createSpeechPlaybackController({
   }
 
   function resetSpeechPlaybackState({ resetSpeed = false } = {}) {
+    cancelPendingSpeechPlaybackStart();
     clearSpeechHighlightTimer();
     stopSpeechSourceAudioPlayback();
     cancelSpeechScrollAnimation();
@@ -2107,6 +2171,7 @@ export function createSpeechPlaybackController({
   }
 
   function stopSpeechPlaybackUi({ markComplete = false, focusBehavior = "auto", resetAudio = true } = {}) {
+    cancelPendingSpeechPlaybackStart();
     clearSpeechHighlightTimer();
     stopSpeechSourceAudioPlayback({ resetAudio });
     cancelSpeechScrollAnimation();
@@ -2238,6 +2303,10 @@ export function createSpeechPlaybackController({
       return;
     }
 
+    if (speechPlaybackStarting) {
+      return;
+    }
+
     const totalWords = speechWordCountForCurrent();
     if (!totalWords) {
       setSpeechPracticePhase();
@@ -2259,7 +2328,21 @@ export function createSpeechPlaybackController({
     }
 
     clearActiveVocabHelp();
-    await startSpeechTurnRecording({ restartTake: restartingTake });
+    const startId = ++speechPlaybackStartId;
+    const startIsCurrent = () => startId === speechPlaybackStartId && currentSessionIsSpeech();
+    speechPlaybackStarting = true;
+    try {
+      // Recording setup checks startIsCurrent before creating a recorder, so a
+      // cancelled start never leaves one running.
+      await startSpeechTurnRecording({ restartTake: restartingTake, shouldStart: startIsCurrent });
+    } finally {
+      if (startId === speechPlaybackStartId) {
+        speechPlaybackStarting = false;
+      }
+    }
+    if (!startIsCurrent()) {
+      return;
+    }
     state.speech.playing = true;
     setBrandLogoSpeaking(true);
     state.speechTickStartedAt = currentTimestamp();
@@ -2306,6 +2389,7 @@ export function createSpeechPlaybackController({
       return;
     }
 
+    cancelPendingSpeechPlaybackStart();
     flushSpeechStatsTime();
     await stopSpeechTurnRecording({ persist: false });
     clearSpeechRecordingDraft();
@@ -2481,6 +2565,9 @@ export function createSpeechPlaybackController({
     centerSpeechFocusWord,
     clearWordHighlightClasses,
     completeSpeechTakeAfterPlayback,
+    moveSpeechCursorByWord,
+    moveSpeechCursorToWord,
+    speechPlaybackStarting: () => speechPlaybackStarting,
     pauseSpeechPlaybackForBackground,
     pauseSpeechWordPlayback,
     resetSpeechPlaybackState,

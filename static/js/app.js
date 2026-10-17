@@ -613,6 +613,8 @@ let dailyGoalHeaderProgressFrame = null;
 let dailyGoalPendingSpeakingSeconds = 0;
 let speechStatsRolloverTimer = null;
 let appFullscreenClockTimer = null;
+let captureStreamRequest = null;
+let captureStreamRequestId = 0;
 let practiceModeSwitchAnimationToken = 0;
 
 const APP_INFO_LOGO_INTENSITY = 1.2;
@@ -1402,6 +1404,7 @@ const speechPlaybackController = createSpeechPlaybackController({
     speechRecordingStatusText,
     speechSourceAudioUnavailableActionAvailable: speechAudioGenerationAvailable,
     speechTakeFinalizing,
+    speechWordNavigationBlocked,
     startSpeechStatsTimer,
     startSpeechTurnRecording,
     stopSpeechTurnRecording,
@@ -1477,6 +1480,7 @@ const speechRecordingController = createSpeechRecordingController({
     setRecordingStatus,
     speechMeaningActive,
     speechPlaybackComplete,
+    speechPlaybackStarting,
     speechTakeFinalizing,
     speechWordCount,
     startTurnRecording,
@@ -3758,6 +3762,10 @@ function speechPlaybackComplete(totalWords = speechWordCount()) {
   return speechPlaybackController.speechPlaybackComplete(totalWords);
 }
 
+function speechPlaybackStarting() {
+  return speechPlaybackController.speechPlaybackStarting();
+}
+
 function setSpeechPracticePhase() {
   speechPlaybackController.setSpeechPracticePhase();
 }
@@ -3812,15 +3820,7 @@ function seekSpeechSourceAudioToWord(wordIndex) {
 
 // Moves the speech cursor so the next Play resumes from `wordIndex`.
 function moveSpeechCursorToWord(wordIndex) {
-  state.speech.wordIndex = wordIndex;
-  state.speech.pendingResumeWordIndex = wordIndex;
-  state.speechTickStartedAt = 0;
-  seekSpeechSourceAudioToWord(wordIndex);
-  applySpeechWordHighlight();
-  syncSpeechPlayPauseButtonState();
-  setSpeechPracticePhase();
-  updateProgress();
-  void persistTimedPlaybackProgress({ force: true });
+  speechPlaybackController.moveSpeechCursorToWord(wordIndex);
 }
 
 function syncSpeechRecordingToggle() {
@@ -6786,6 +6786,8 @@ function setCompletedSessionRevision(active) {
 }
 
 function releaseMicStream() {
+  captureStreamRequestId += 1;
+  captureStreamRequest = null;
   if (speechRecordingPreviewVideo instanceof HTMLVideoElement) {
     speechRecordingPreviewVideo.pause();
     speechRecordingPreviewVideo.srcObject = null;
@@ -7484,7 +7486,13 @@ async function ensureCaptureStream({ video = false } = {}) {
       : "This browser does not support microphone recording.");
   }
 
-  state.micStream = await navigator.mediaDevices.getUserMedia(
+  // Concurrent callers share one pending request; releaseMicStream() or a
+  // request for another mode invalidates it, and its late stream is stopped.
+  if (captureStreamRequest?.video === video) {
+    return captureStreamRequest.promise;
+  }
+  const requestId = ++captureStreamRequestId;
+  const promise = navigator.mediaDevices.getUserMedia(
     video
       ? {
         audio: true,
@@ -7493,10 +7501,22 @@ async function ensureCaptureStream({ video = false } = {}) {
         },
       }
       : { audio: true },
-  );
-  state.captureStreamMode = video ? "video" : "audio";
-  syncSpeechRecordingPreview();
-  return state.micStream;
+  ).then((stream) => {
+    if (requestId !== captureStreamRequestId) {
+      stream.getTracks().forEach((track) => track.stop());
+      throw new Error("Recording setup was cancelled.");
+    }
+    state.micStream = stream;
+    state.captureStreamMode = video ? "video" : "audio";
+    syncSpeechRecordingPreview();
+    return stream;
+  }).finally(() => {
+    if (captureStreamRequest?.promise === promise) {
+      captureStreamRequest = null;
+    }
+  });
+  captureStreamRequest = { video, promise };
+  return promise;
 }
 
 async function ensureMicStream() {
@@ -7568,6 +7588,7 @@ async function startTurnRecording(lineIndex, {
   enabled = state.recordingEnabled,
   video = false,
   statusText = `Recording your turn for line ${lineIndex + 1}...`,
+  shouldStart = () => true,
 } = {}) {
   if (!enabled) {
     setRecordingIndicator(false);
@@ -7582,6 +7603,10 @@ async function startTurnRecording(lineIndex, {
 
   try {
     const stream = await ensureCaptureStream({ video });
+    // The caller may have been cancelled while capture setup was pending.
+    if (!shouldStart()) {
+      return false;
+    }
     state.currentRecordingChunks = [];
     state.recordingLineIndex = lineIndex;
     state.mediaRecorder = new MediaRecorder(stream, mediaRecorderOptions({ video }));
@@ -7595,6 +7620,9 @@ async function startTurnRecording(lineIndex, {
     setRecordingStatus(statusText);
     return true;
   } catch (error) {
+    if (!shouldStart()) {
+      return false;
+    }
     setRecordingIndicator(false);
     setRecordingStatus(error?.message || (video ? "Camera and microphone access failed." : "Microphone access failed."));
     return false;
@@ -8358,6 +8386,36 @@ function isTextEntryShortcutTarget(target) {
     || Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
 }
 
+// Paused word navigation works from the page itself, the speech text, or the
+// speech transport row (e.g. after pausing with Play); any other focused
+// control, including meaning-mode buttons added to that row, keeps its arrows.
+function shouldIgnoreSpeechWordNavigationShortcut(target) {
+  if (isTextEntryShortcutTarget(target) || document.querySelector("dialog[open]")) {
+    return true;
+  }
+  if (!(target instanceof Element) || target === document.body || target === document.documentElement) {
+    return false;
+  }
+  if (target.closest("[data-speech-meaning-control='true']")) {
+    return true;
+  }
+  return !target.closest(".speech-control-actions, #sentenceCard");
+}
+
+// Unsaved or in-flight meaning/card edits stay anchored to their word.
+function speechWordNavigationBlocked() {
+  if (state.vocab.meaning.saving || state.vocab.savingCard) {
+    return true;
+  }
+  if (!speechMeaningHasSavableChange()) {
+    return false;
+  }
+  state.vocab.meaning.status = "Save or discard this meaning before moving to another word.";
+  state.vocab.meaning.error = true;
+  renderContextPanel();
+  return true;
+}
+
 function shouldIgnoreTransportShortcuts(target) {
   if (!(target instanceof Element)) {
     return false;
@@ -8933,11 +8991,28 @@ window.addEventListener("keydown", (event) => {
 });
 
 window.addEventListener("keydown", async (event) => {
-  if (event.defaultPrevented || event.repeat) {
+  if (event.defaultPrevented) {
     return;
   }
 
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+    return;
+  }
+
+  if (
+    ["ArrowLeft", "ArrowRight"].includes(event.key)
+    && practiceTabIsVisible()
+    && !shouldIgnoreSpeechWordNavigationShortcut(event.target)
+    && speechPlaybackController.moveSpeechCursorByWord(
+      event.key === "ArrowRight" ? 1 : -1,
+      { repeat: event.repeat },
+    )
+  ) {
+    event.preventDefault();
+    return;
+  }
+
+  if (event.repeat) {
     return;
   }
 
@@ -8985,6 +9060,17 @@ window.addEventListener("keydown", async (event) => {
   if (event.key === "ArrowRight") {
     event.preventDefault();
     await handleNextAction();
+  }
+});
+
+// Held arrows skip per-step progress saves; save the final word on release.
+window.addEventListener("keyup", (event) => {
+  if (
+    ["ArrowLeft", "ArrowRight"].includes(event.key)
+    && currentSessionIsSpeech()
+    && !state.speech.playing
+  ) {
+    void persistTimedPlaybackProgress();
   }
 });
 

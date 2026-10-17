@@ -550,6 +550,39 @@ class FrontendYouTubeVideoTests(unittest.TestCase):
           assert.equal(await loadYouTubeIframeApi(w), h.api);
         """)
 
+    def test_paused_word_steps_seek_local_and_youtube_video_even_below_drift_tolerance(self):
+        self.run_node_script("""
+          import { createSpeechPlaybackController } from './static/js/speech/playback.js';
+          for (const local of [false, true]) {
+            const h = setup({ saved: 'true' });
+            if (local) h.setItem({ slug: 'video', youtube_video_id: 'nGFZAe2az9Q',
+              video_url: '/library/video/video/source.mp4' });
+            const state = { speech: { wordIndex: 0, playing: false, audioEnabled: false, speed: 1 } };
+            const line = { german: 'eins zwei drei', audio_url: '/source.wav', audio_end: 0.9,
+              word_timings: [
+                { word_index: 0, start: 0, end: 0.3 }, { word_index: 1, start: 0.3, end: 0.6 },
+                { word_index: 2, start: 0.6, end: 0.9 },
+              ] };
+            const c = createSpeechPlaybackController({ state, windowRef: h.windowRef,
+              callbacks: { currentLine: () => line, currentSessionIsSpeech: () => true,
+                syncSpeechVideo(options) {
+                  h.setSnapshot(c.speechVideoPlaybackSnapshot()); h.controller.syncPlayback(options);
+                },
+              } });
+            h.setSnapshot(c.speechVideoPlaybackSnapshot()); h.controller.render(); await flush();
+            const video = local ? h.refs.youtubeVideoHost.children[0] : h.players[0];
+            if (local) video.events.loadedmetadata(); else video.events.onReady();
+            const position = () => local ? video.currentTime : video.time;
+            const paused = () => local ? video.paused : video.state !== 1;
+            c.moveSpeechCursorByWord(1);
+            assert.equal(position(), 0.3); assert.equal(paused(), true);
+            c.moveSpeechCursorByWord(1);
+            assert.equal(position(), 0.6); assert.equal(paused(), true);
+            c.moveSpeechCursorByWord(-1);
+            assert.equal(position(), 0.3); assert.equal(paused(), true);
+          }
+        """)
+
     def test_playback_snapshot_uses_absolute_audio_time_and_word_time_after_pause(self):
         self.run_node_script("""
           import { createSpeechPlaybackController } from './static/js/speech/playback.js';

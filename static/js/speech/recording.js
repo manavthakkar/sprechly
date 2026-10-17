@@ -71,6 +71,7 @@ export function createSpeechRecordingController({
     setRecordingStatus = () => {},
     speechMeaningActive = () => false,
     speechPlaybackComplete = () => false,
+    speechPlaybackStarting = () => false,
     speechTakeFinalizing = () => false,
     speechWordCount = () => 0,
     startTurnRecording = async () => false,
@@ -492,7 +493,7 @@ export function createSpeechRecordingController({
     return finalizeSpeechDraftRecording({ blobs: recordedBlobs, kind: draftKind });
   }
 
-  async function startSpeechTurnRecording({ restartTake = false } = {}) {
+  async function startSpeechTurnRecording({ restartTake = false, shouldStart = () => true } = {}) {
     if (!currentSessionIsSpeech() || !speechRecordingEnabled()) {
       return false;
     }
@@ -515,6 +516,7 @@ export function createSpeechRecordingController({
       enabled: true,
       video: recordingMode === "video",
       statusText: "Recording your speech take...",
+      shouldStart,
     });
     if (!started) {
       return false;
@@ -555,6 +557,13 @@ export function createSpeechRecordingController({
 
     if (speechTakeFinalizing()) {
       setRecordingStatus("Finishing your speech recording...");
+      return false;
+    }
+
+    // A pending start is setting up capture for the current mode; switching
+    // now would cancel that setup while playback still starts.
+    if (speechPlaybackStarting()) {
+      setRecordingStatus("Wait for playback to start before changing recording.");
       return false;
     }
 
