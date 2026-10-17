@@ -20,6 +20,8 @@ const VOCAB_REVIEW_RATING_TITLES = {
 };
 const VOCAB_REVIEW_AUDIO_AUTOPLAY_DELAY_MS = 1000;
 const VOCAB_CARD_AUDIO_AUTOPLAY_DELAY_MS = 500;
+const ADD_VOCAB_SENTENCE_PLACEHOLDER = "Sentence where you saw the word (optional)";
+const ADD_VOCAB_SENTENCE_UNAVAILABLE_PLACEHOLDER = "Only available for a single word";
 
 export function parseManualVocabWords(value) {
   const words = [];
@@ -36,16 +38,18 @@ export function parseManualVocabWords(value) {
   return words;
 }
 
-export function buildManualVocabPrompt(value) {
+export function buildManualVocabPrompt(value, { context = "" } = {}) {
   const words = parseManualVocabWords(value);
   if (!words.length) {
     return "";
   }
   if (words.length === 1) {
+    const sentence = String(context || "").trim();
     return buildSpeechMeaningPrompt({
       word: words[0],
       surfaceWord: words[0],
-      generateExampleSentence: true,
+      context: sentence,
+      generateExampleSentence: !sentence,
     });
   }
 
@@ -1525,6 +1529,8 @@ export function createVocabDeckController({
     addVocabDialog,
     addVocabForm,
     addVocabWordInput,
+    addVocabSentenceField,
+    addVocabSentenceInput,
     addVocabMeaningInput,
     addVocabMeaningPreview,
     addVocabCopyPromptButton,
@@ -1778,6 +1784,9 @@ export function createVocabDeckController({
         batchTotalEntries: 0,
         batchSavedEntryCount: 0,
         batchSavedKeys: [],
+        sentenceWordKey: "",
+        sentenceWasUnavailable: false,
+        sentenceConflictConfirmed: false,
       };
     }
     return state.vocabDeck.addDialog;
@@ -1803,6 +1812,20 @@ export function createVocabDeckController({
 
     if (addVocabWordInput instanceof HTMLElement) {
       addVocabWordInput.disabled = dialogState.pending;
+    }
+    syncAddVocabSentenceWord();
+    const sentenceUnavailable = addVocabSentenceUnavailable();
+    if (addVocabSentenceField instanceof HTMLElement) {
+      addVocabSentenceField.classList.toggle("is-disabled", sentenceUnavailable);
+      addVocabSentenceField.title = sentenceUnavailable
+        ? ADD_VOCAB_SENTENCE_UNAVAILABLE_PLACEHOLDER
+        : "";
+    }
+    if (addVocabSentenceInput instanceof HTMLElement) {
+      addVocabSentenceInput.disabled = dialogState.pending || sentenceUnavailable;
+      addVocabSentenceInput.placeholder = sentenceUnavailable
+        ? ADD_VOCAB_SENTENCE_UNAVAILABLE_PLACEHOLDER
+        : ADD_VOCAB_SENTENCE_PLACEHOLDER;
     }
     if (addVocabMeaningInput instanceof HTMLElement) {
       addVocabMeaningInput.disabled = dialogState.pending;
@@ -1847,11 +1870,51 @@ export function createVocabDeckController({
   }
 
   function resetAddVocabFields() {
-    for (const input of [addVocabWordInput, addVocabMeaningInput]) {
+    for (const input of [addVocabWordInput, addVocabSentenceInput, addVocabMeaningInput]) {
       if (input instanceof HTMLElement) {
         input.value = "";
       }
     }
+  }
+
+  function addVocabSentenceUnavailable() {
+    return String(addVocabWordInput?.value || "").includes(",");
+  }
+
+  function addVocabSentenceValue(words) {
+    if (
+      words.length !== 1
+      || addVocabSentenceUnavailable()
+      || !(addVocabSentenceInput instanceof HTMLElement)
+    ) {
+      return "";
+    }
+    return normalizeAddVocabSentence(addVocabSentenceInput.value);
+  }
+
+  function normalizeAddVocabSentence(value) {
+    return String(value || "").replace(/\s+/gu, " ").trim();
+  }
+
+  // The sentence belongs to the single word it was written for. While the field is
+  // enabled it follows edits to that word; if the word changes while the field is
+  // disabled (several words entered), the sentence is dropped when it re-enables.
+  function syncAddVocabSentenceWord() {
+    const dialogState = addVocabDialogState();
+    const unavailable = addVocabSentenceUnavailable();
+    if (!unavailable) {
+      const words = parseManualVocabWords(addVocabWordInput?.value);
+      const wordKey = words.length === 1 ? words[0].toLocaleLowerCase() : "";
+      if (
+        dialogState.sentenceWasUnavailable
+        && wordKey !== dialogState.sentenceWordKey
+        && addVocabSentenceInput instanceof HTMLElement
+      ) {
+        addVocabSentenceInput.value = "";
+      }
+      dialogState.sentenceWordKey = wordKey;
+    }
+    dialogState.sentenceWasUnavailable = unavailable;
   }
 
   function focusAddVocabWordInput() {
@@ -1881,6 +1944,9 @@ export function createVocabDeckController({
     dialogState.batchTotalEntries = 0;
     dialogState.batchSavedEntryCount = 0;
     dialogState.batchSavedKeys = [];
+    dialogState.sentenceWordKey = "";
+    dialogState.sentenceWasUnavailable = false;
+    dialogState.sentenceConflictConfirmed = false;
     resetAddVocabFields();
     renderAddVocabDialog();
 
@@ -1905,6 +1971,9 @@ export function createVocabDeckController({
     dialogState.batchTotalEntries = 0;
     dialogState.batchSavedEntryCount = 0;
     dialogState.batchSavedKeys = [];
+    dialogState.sentenceWordKey = "";
+    dialogState.sentenceWasUnavailable = false;
+    dialogState.sentenceConflictConfirmed = false;
     resetAddVocabFields();
     renderAddVocabDialog();
 
@@ -1954,7 +2023,9 @@ export function createVocabDeckController({
     }
 
     try {
-      await writeClipboardText(buildManualVocabPrompt(words.join(", ")));
+      await writeClipboardText(buildManualVocabPrompt(words.join(", "), {
+        context: addVocabSentenceValue(words),
+      }));
       dialogState.status = "Prompt copied";
     } catch (error) {
       dialogState.status = error?.message || "Could not copy prompt.";
@@ -2004,8 +2075,9 @@ export function createVocabDeckController({
       return;
     }
 
-    const cards = manualVocabCardsFromMarkdown(draftMarkdown, words.join(", "));
-    if (cards.length !== words.length) {
+    const sentence = addVocabSentenceValue(words);
+    const parsedCards = manualVocabCardsFromMarkdown(draftMarkdown, words.join(", "));
+    if (parsedCards.length !== words.length) {
       dialogState.status = words.length > 1
         ? "Paste one complete AI card section for each German word."
         : "Add a meaning or translation.";
@@ -2013,6 +2085,24 @@ export function createVocabDeckController({
       focusInvalidAddVocabField(addVocabMeaningInput);
       return;
     }
+    const pastedSentence = normalizeAddVocabSentence(parsedCards[0]?.exampleSentence);
+    if (
+      sentence
+      && pastedSentence
+      && pastedSentence.toLocaleLowerCase() !== sentence.toLocaleLowerCase()
+      && !dialogState.sentenceConflictConfirmed
+    ) {
+      dialogState.sentenceConflictConfirmed = true;
+      dialogState.status = [
+        "The pasted meaning explains a different example sentence.",
+        "Copy the prompt again to explain your sentence, or press Create again to save it anyway.",
+      ].join(" ");
+      renderAddVocabDialog();
+      return;
+    }
+    const cards = sentence
+      ? parsedCards.map((card) => ({ ...card, exampleSentence: sentence }))
+      : parsedCards;
 
     dialogState.pending = true;
     dialogState.status = "";
@@ -2830,12 +2920,13 @@ export function createVocabDeckController({
       });
     }
 
-    for (const input of [addVocabWordInput, addVocabMeaningInput]) {
+    for (const input of [addVocabWordInput, addVocabSentenceInput, addVocabMeaningInput]) {
       if (!(input instanceof HTMLElement)) {
         continue;
       }
       input.addEventListener("input", () => {
         const dialogState = addVocabDialogState();
+        dialogState.sentenceConflictConfirmed = false;
         if (input === addVocabWordInput && dialogState.batchSavedEntryCount) {
           dialogState.batchTotalEntries = 0;
           dialogState.batchSavedEntryCount = 0;

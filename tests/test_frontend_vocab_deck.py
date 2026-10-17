@@ -140,6 +140,8 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 const addButton = new FakeButton();
                 const dialog = new FakeDialog();
                 const wordInput = new FakeElement();
+                const sentenceField = new FakeElement();
+                const sentenceInput = new FakeElement();
                 const meaningInput = new FakeElement();
                 const meaningPreview = new FakeElement();
                 const copyPromptButton = new FakeButton();
@@ -200,6 +202,8 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     vocabAddButton: addButton,
                     addVocabDialog: dialog,
                     addVocabWordInput: wordInput,
+                    addVocabSentenceField: sentenceField,
+                    addVocabSentenceInput: sentenceInput,
                     addVocabMeaningInput: meaningInput,
                     addVocabMeaningPreview: meaningPreview,
                     addVocabCopyPromptButton: copyPromptButton,
@@ -340,7 +344,63 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   .reverse()
                   .find((entry) => entry.text.includes("matching dictionary forms were merged")) || null;
 
+                const priorSaveCount = saveCalls.length;
+                const priorCopiedCount = copiedPrompts.length;
+                sentenceInput.value = "stale sentence";
+                controller.openAddVocabDialog();
+                const sentenceSnapshot = () => ({
+                  grayed: sentenceField.classList.values.has("is-disabled"),
+                  disabled: sentenceInput.disabled,
+                  placeholder: sentenceInput.placeholder,
+                  value: sentenceInput.value,
+                });
+                const sentenceOpenSnapshot = sentenceSnapshot();
+                wordInput.value = "Weg";
+                controller.renderAddVocabDialog();
+                sentenceInput.value = "Der Weg ist weit.";
+                wordInput.value = "Weg,";
+                controller.renderAddVocabDialog();
+                const sentenceCommaSnapshot = sentenceSnapshot();
+                wordInput.value = "Weg";
+                controller.renderAddVocabDialog();
+                const sentenceSameWordSnapshot = sentenceSnapshot();
+                wordInput.value = "Weg, Baum";
+                controller.renderAddVocabDialog();
+                wordInput.value = "Baum";
+                controller.renderAddVocabDialog();
+                const sentenceChangedWordSnapshot = sentenceSnapshot();
+                wordInput.value = "Weg";
+                controller.renderAddVocabDialog();
+                sentenceInput.value = "  Wir sind auf dem\\n  Weg nach Hause.  ";
+                await controller.copyAddVocabPrompt();
+                const sentencePrompt = copiedPrompts[priorCopiedCount] || "";
+                meaningInput.value = [
+                  "## Example sentence",
+                  "Der Weg ist lang.",
+                  "",
+                  "**Dictionary form:** der Weg",
+                  "",
+                  "## Meaning in this sentence",
+                  "Way.",
+                ].join("\\n");
+                await controller.submitAddVocabCard();
+                const sentenceConflictSnapshot = {
+                  dialogOpen: dialog.open,
+                  status: status.textContent,
+                  saveCount: saveCalls.length - priorSaveCount,
+                };
+                await controller.submitAddVocabCard();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                const sentenceSaveCalls = saveCalls.splice(priorSaveCount);
+
                 console.log(JSON.stringify({
+                  sentenceOpenSnapshot,
+                  sentenceCommaSnapshot,
+                  sentenceSameWordSnapshot,
+                  sentenceChangedWordSnapshot,
+                  sentenceConflictSnapshot,
+                  sentencePrompt,
+                  sentenceSaveCalls,
                   openedSnapshot,
                   previewSnapshot,
                   previewCalls,
@@ -473,7 +533,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
         )
         self.assertEqual(
             result["attemptedWords"],
-            ["Haus", "Baum", "laufen", "laufen", "läuft", "laufen"],
+            ["Haus", "Baum", "laufen", "laufen", "läuft", "laufen", "Weg"],
         )
         self.assertEqual(result["multiStatus"], {"text": "Added 2 cards to Vocab.", "tone": ""})
         self.assertEqual(
@@ -486,8 +546,8 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 "tone": "",
             },
         )
-        self.assertEqual(result["savedCount"], 5)
-        self.assertEqual(result["deckCalls"], 4)
+        self.assertEqual(result["savedCount"], 6)
+        self.assertEqual(result["deckCalls"], 5)
         self.assertEqual(result["finalSummary"]["total"], 2)
         self.assertEqual(
             result["normalizedHiddenContext"],
@@ -503,8 +563,66 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 "saved_at": "",
             },
         )
-        self.assertEqual(result["dialogShowCount"], 3)
-        self.assertEqual(result["dialogCloseCount"], 3)
+        self.assertEqual(result["dialogShowCount"], 4)
+        self.assertEqual(result["dialogCloseCount"], 4)
+        enabled_placeholder = "Sentence where you saw the word (optional)"
+        unavailable_placeholder = "Only available for a single word"
+        self.assertEqual(
+            result["sentenceOpenSnapshot"],
+            {"grayed": False, "disabled": False, "placeholder": enabled_placeholder, "value": ""},
+        )
+        self.assertEqual(
+            result["sentenceCommaSnapshot"],
+            {
+                "grayed": True,
+                "disabled": True,
+                "placeholder": unavailable_placeholder,
+                "value": "Der Weg ist weit.",
+            },
+        )
+        self.assertEqual(
+            result["sentenceSameWordSnapshot"],
+            {
+                "grayed": False,
+                "disabled": False,
+                "placeholder": enabled_placeholder,
+                "value": "Der Weg ist weit.",
+            },
+        )
+        self.assertEqual(
+            result["sentenceChangedWordSnapshot"],
+            {"grayed": False, "disabled": False, "placeholder": enabled_placeholder, "value": ""},
+        )
+        self.assertEqual(
+            result["sentenceConflictSnapshot"],
+            {
+                "dialogOpen": True,
+                "status": (
+                    "The pasted meaning explains a different example sentence. "
+                    "Copy the prompt again to explain your sentence, "
+                    "or press Create again to save it anyway."
+                ),
+                "saveCount": 0,
+            },
+        )
+        self.assertIn('Sentence: "Wir sind auf dem Weg nach Hause."', result["sentencePrompt"])
+        self.assertNotIn("## Example sentence", result["sentencePrompt"])
+        self.assertEqual(
+            result["sentenceSaveCalls"],
+            [
+                {
+                    "word": "Weg",
+                    "surface_word": "Weg",
+                    "context": "Wir sind auf dem Weg nach Hause.",
+                    "context_hidden": False,
+                    "source_title": "",
+                    "meaning_markdown": (
+                        "**Dictionary form:** der Weg\n\n"
+                        "## Meaning in this sentence\nWay."
+                    ),
+                },
+            ],
+        )
 
     def test_manual_card_dialog_validates_and_retains_failed_draft(self):
         result = self.run_node_script(

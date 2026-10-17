@@ -457,6 +457,19 @@
   height: 18px;
 }
 
+.add-vocab-sentence-input {
+  min-height: 3.2em;
+  resize: vertical;
+}
+
+.add-vocab-field.is-disabled {
+  opacity: 0.5;
+}
+
+.add-vocab-field.is-disabled .add-vocab-sentence-input {
+  cursor: not-allowed;
+}
+
 .add-vocab-meaning-input {
   min-height: 150px;
 }
