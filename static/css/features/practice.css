@@ -110,8 +110,14 @@ body.youtube-columns-is-resizing * {
   overflow: hidden;
 }
 
-.practice-reading-column > :not(.transcript-panel) {
+.practice-reading-column > :not(.transcript-panel),
+.practice-text-panel > .practice-status-row,
+.practice-text-panel > .sentence-card {
   flex: 0 0 auto;
+}
+
+.practice-text-panel {
+  display: contents;
 }
 
 .practice-reading-column.audio-context-hidden .sentence-card,
@@ -202,8 +208,10 @@ body.youtube-columns-is-resizing * {
   display: block;
 }
 
-.practice-reading-column > .speech-fullscreen-button {
+.practice-text-panel > .speech-fullscreen-button {
   position: absolute;
+  top: 12px;
+  right: 8px;
   z-index: 4;
 }
 
@@ -386,45 +394,64 @@ body.youtube-columns-is-resizing * {
 
 .practice-reading-column.speech-mode {
   max-width: none;
-  margin-right: -12px;
-  padding-right: 12px;
+}
+
+.practice-reading-column.speech-mode .practice-text-panel {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--card-border);
+  border-radius: 20px;
+  background: var(--sentence-bg);
+  overflow: hidden;
+}
+
+.practice-reading-column.speech-mode .practice-status-row {
+  flex-direction: row;
+  align-items: center;
+  padding: 14px 50px 0 24px;
+}
+
+.practice-reading-column.speech-mode .practice-status-copy {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  margin-top: 0;
+}
+
+.practice-reading-column.speech-mode .session-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.practice-reading-column.speech-mode .pending-meanings-button {
+  flex-shrink: 0;
+  width: auto;
+  white-space: nowrap;
 }
 
 .practice-reading-column .sentence-card.speech-session {
   flex: 1 1 auto;
   height: auto;
   max-height: none;
-  margin-right: -12px;
-  padding-right: 36px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   overflow: auto;
 }
 
 .practice-reading-column.speech-fullscreen .practice-status-row {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 3;
-  justify-content: flex-end;
-  margin: 0;
-  pointer-events: none;
-}
-
-.practice-reading-column.speech-fullscreen .status-meta {
-  gap: 0;
-  pointer-events: auto;
-}
-
-.practice-reading-column.speech-fullscreen #practiceTitle,
-.practice-reading-column.speech-fullscreen .practice-status-copy,
-.practice-reading-column.speech-fullscreen #recordingIndicator,
-.practice-reading-column.speech-fullscreen #speechColumnsSwapButton,
-.practice-reading-column.speech-fullscreen #grammarLegendButton,
-.practice-reading-column.speech-fullscreen #progressPill {
   display: none !important;
 }
 
-.practice-reading-column.speech-fullscreen .sentence-card.speech-session {
-  margin-top: 0;
+.practice-reading-column.speech-fullscreen .practice-text-panel > .speech-fullscreen-button {
+  top: 4px;
+  right: 4px;
 }
 
 .sentence-card.speech-session .sentence-card-copy {

@@ -4370,15 +4370,13 @@ function syncSpeechFullscreenUi() {
   const available = Boolean(mode);
 
   if (speechFullscreenButton instanceof HTMLButtonElement) {
-    if (speechSession && practiceReadingColumn instanceof HTMLElement && sentenceCard instanceof HTMLElement) {
-      if (speechFullscreenButton.parentElement !== practiceReadingColumn) {
-        practiceReadingColumn.append(speechFullscreenButton);
+    if (speechSession && sentenceCard instanceof HTMLElement && sentenceCard.parentElement instanceof HTMLElement) {
+      const textPanel = sentenceCard.parentElement;
+      if (speechFullscreenButton.parentElement !== textPanel) {
+        textPanel.append(speechFullscreenButton);
       }
-      const columnRect = practiceReadingColumn.getBoundingClientRect();
-      const cardRect = sentenceCard.getBoundingClientRect();
-      const zoom = appShellZoomFactor();
-      speechFullscreenButton.style.top = `${Math.max(0, ((cardRect.top - columnRect.top) / zoom) + 2)}px`;
-      speechFullscreenButton.style.right = `${Math.max(0, ((columnRect.right - cardRect.right) / zoom) + 2)}px`;
+      speechFullscreenButton.style.top = "";
+      speechFullscreenButton.style.right = "";
     } else if (audioCardsSession && sentenceCard instanceof HTMLElement) {
       if (speechFullscreenButton.parentElement !== sentenceCard) {
         sentenceCard.append(speechFullscreenButton);
