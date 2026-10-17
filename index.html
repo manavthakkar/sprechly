@@ -1288,17 +1288,6 @@
                 <p id="vocabReviewMeta" class="vocab-review-meta">No cards due right now.</p>
               </div>
               <div class="vocab-review-session-actions">
-                <button id="appInfoVocabReviewAudioAutoplayToggle"
-                  class="vocab-deck-icon-button vocab-review-autoplay-button" type="button"
-                  aria-label="Vocab review audio autoplay" aria-pressed="true"
-                  title="Audio autoplay on">
-                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8" />
-                    <path d="m10 8 6 4-6 4Z" fill="currentColor" />
-                    <path class="vocab-review-autoplay-off" d="m4 4 16 16" fill="none" stroke="currentColor"
-                      stroke-width="1.8" stroke-linecap="round" />
-                  </svg>
-                </button>
                 <button id="vocabEndReviewButton" class="vocab-review-exit-button" type="button" hidden>
                   Exit Review
                 </button>
@@ -1317,7 +1306,21 @@
               <div id="vocabReviewCardContent" class="vocab-review-card-content">
                 <p class="vocab-empty-copy">Save a few words in Practice to start your review deck.</p>
               </div>
+            </div>
+
+            <div class="vocab-review-controls">
               <div class="vocab-review-reveal-actions">
+                <button id="appInfoVocabReviewAudioAutoplayToggle"
+                  class="vocab-deck-icon-button vocab-review-autoplay-button" type="button"
+                  aria-label="Vocab review audio autoplay" aria-pressed="true"
+                  title="Audio autoplay on">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+                    <path d="m10 8 6 4-6 4Z" fill="currentColor" />
+                    <path class="vocab-review-autoplay-off" d="m4 4 16 16" fill="none" stroke="currentColor"
+                      stroke-width="1.8" stroke-linecap="round" />
+                  </svg>
+                </button>
                 <button id="vocabRevealButton" class="primary vocab-review-reveal-button" type="button" disabled>
                   Reveal Answer
                 </button>
@@ -1325,9 +1328,6 @@
                   <span class="vocab-loading-spinner" aria-hidden="true"></span>
                 </button>
               </div>
-            </div>
-
-            <div class="vocab-review-controls">
               <div id="vocabRatingButtons" class="vocab-rating-buttons" hidden>
                 <button type="button" data-vocab-rating="again">
                   <span class="vocab-rating-title">I don't know</span>

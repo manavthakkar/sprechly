@@ -752,6 +752,17 @@ export function createVocabDeckRenderer({
     path.setAttribute("fill", "currentColor");
     svg.append(path);
 
+    if (mode === "speaker") {
+      path.setAttribute("d", "M4 9.5h3.5L12 6v12l-4.5-3.5H4z");
+      const waves = root.createElementNS("http://www.w3.org/2000/svg", "path");
+      waves.setAttribute("d", "M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10");
+      waves.setAttribute("fill", "none");
+      waves.setAttribute("stroke", "currentColor");
+      waves.setAttribute("stroke-width", "1.8");
+      waves.setAttribute("stroke-linecap", "round");
+      svg.append(waves);
+    }
+
     return svg;
   }
 
@@ -781,7 +792,7 @@ export function createVocabDeckRenderer({
       spinner.setAttribute("aria-hidden", "true");
       vocabReviewAudioButton.append(spinner);
     } else {
-      vocabReviewAudioButton.append(createVocabPlaybackIcon(playing ? "stop" : "play"));
+      vocabReviewAudioButton.append(createVocabPlaybackIcon(playing ? "stop" : "speaker"));
     }
   }
 
@@ -1245,7 +1256,7 @@ export function createVocabDeckRenderer({
       promptAudioSentenceText,
       !backendBlocked && review.active && Boolean(card) && !review.loading && !review.revealed,
     );
-    vocabRatingButtons.hidden = backendBlocked || !review.active || !card;
+    vocabRatingButtons.hidden = backendBlocked || !review.active || !card || !review.revealed;
     for (const button of vocabRatingButtonList) {
       button.disabled = backendBlocked || !review.active || !card || review.loading || !review.revealed;
     }
@@ -1457,8 +1468,8 @@ export function createVocabDeckController({
     vocabStartReviewButton,
     vocabAddButton,
     vocabExportButton,
-    vocabReviewCard,
     vocabRevealButton,
+    vocabReviewAudioButton,
     vocabEndReviewButton,
     vocabRatingButtonList,
     vocabSearchInput,
@@ -2590,15 +2601,11 @@ export function createVocabDeckController({
       render();
     });
 
-    if (vocabReviewCard instanceof HTMLElement) {
-      vocabReviewCard.addEventListener("click", (event) => {
-        const audioButton = event.target?.closest?.("[data-vocab-review-audio='sentence']");
-        if (!(audioButton instanceof HTMLButtonElement)) {
-          return;
-        }
+    if (vocabReviewAudioButton instanceof HTMLButtonElement) {
+      vocabReviewAudioButton.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        void playReviewSentenceAudio(audioButton.dataset.vocabReviewAudioText || "");
+        void playReviewSentenceAudio(vocabReviewAudioButton.dataset.vocabReviewAudioText || "");
       });
     }
 

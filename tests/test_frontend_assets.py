@@ -98,8 +98,7 @@ class FrontendAssetTests(unittest.TestCase):
         self.assertIn("sentenceLength > 240", vocab_js)
         self.assertIn("sentenceLength > 140", vocab_js)
         self.assertIn("overflow: auto;", vocab_css)
-        self.assertIn("justify-content: flex-start;\n  margin-top: auto;", vocab_css)
-        self.assertIn("margin-top: 0;\n  margin-bottom: auto;", vocab_css)
+        self.assertIn("justify-content: flex-start;\n  margin-block: auto;", vocab_css)
         self.assertIn(".vocab-review-prompt-sentence.is-long", vocab_css)
         self.assertIn(".vocab-review-prompt-sentence.is-very-long", vocab_css)
 

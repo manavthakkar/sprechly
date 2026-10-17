@@ -1343,6 +1343,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     vocabExportButton: button(),
                     vocabReviewCard: reviewCard,
                     vocabRevealButton: button(),
+                    vocabReviewAudioButton: audioButton,
                     vocabEndReviewButton: button(),
                     vocabRatingButtonList: [],
                     vocabSearchInput: new FakeElement(),
@@ -1379,7 +1380,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 });
 
                 controller.bindEvents();
-                reviewCard.listeners.click({
+                audioButton.listeners.click({
                   target: audioButton,
                   preventDefault() {},
                   stopPropagation() {},
@@ -1392,7 +1393,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   objectUrl: state.vocabDeck.review.audio.objectUrl,
                 };
 
-                reviewCard.listeners.click({
+                audioButton.listeners.click({
                   target: audioButton,
                   preventDefault() {},
                   stopPropagation() {},
@@ -2000,6 +2001,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     vocabExportButton: button(),
                     vocabReviewCard: reviewCard,
                     vocabRevealButton: revealButton,
+                    vocabReviewAudioButton: audioButton,
                     vocabEndReviewButton: button(),
                     vocabRatingButtonList: [],
                     vocabSearchInput: new FakeElement(),
@@ -2035,7 +2037,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 });
 
                 controller.bindEvents();
-                reviewCard.listeners.click({
+                audioButton.listeners.click({
                   target: audioButton,
                   preventDefault() {},
                   stopPropagation() {},

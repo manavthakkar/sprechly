@@ -710,7 +710,7 @@
 .vocab-deck-panel.is-review-active .vocab-review-card.is-review-prompt .vocab-review-card-content {
   flex: 0 0 auto;
   justify-content: flex-start;
-  margin-top: auto;
+  margin-block: auto;
 }
 
 .vocab-review-card-empty {
@@ -943,41 +943,67 @@
   gap: 10px;
 }
 
+/* Full-width reveal bar shown before the answer; the rating buttons replace it after reveal. */
 .vocab-review-reveal-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  flex: 0 0 auto;
-  align-items: center;
-  justify-items: center;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 56px;
+  border-radius: 14px;
+  overflow: hidden;
 }
 
-.vocab-deck-panel.is-review-active .vocab-review-card.is-review-prompt .vocab-review-reveal-actions {
-  margin-top: 0;
-  margin-bottom: auto;
+.vocab-review-reveal-actions:has(> #vocabRevealButton[hidden]) {
+  display: none;
+}
+
+.vocab-review-reveal-actions {
+  border: 1px solid var(--button-border);
+}
+
+.vocab-review-reveal-actions > button {
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--button-bg) 88%, transparent), color-mix(in srgb, var(--surface) 92%, transparent));
+  color: var(--text);
+  box-shadow: none;
+  transform: none;
 }
 
 .vocab-review-reveal-button {
-  grid-column: 2;
-  justify-self: center;
-  min-width: 190px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 10px 20px;
+  font-weight: 650;
+}
+
+.vocab-review-reveal-actions > .vocab-review-audio-button,
+.vocab-review-reveal-actions > .vocab-review-autoplay-button {
+  flex: 0 0 64px;
+  width: 64px;
+  height: auto;
+  min-width: 64px;
+  color: var(--muted);
 }
 
 .vocab-review-reveal-actions > .vocab-review-audio-button {
-  grid-column: 3;
-  justify-self: start;
-  margin-left: 10px;
+  border-left: 1px solid var(--button-border);
 }
 
-.vocab-deck-panel.is-review-active .vocab-review-reveal-button {
-  padding: 14px 24px;
-  border-color: var(--border);
-  background: color-mix(in srgb, var(--button-bg) 86%, transparent);
+.vocab-review-reveal-actions > .vocab-review-autoplay-button {
+  border-right: 1px solid var(--button-border);
+}
+
+.vocab-review-reveal-actions > button:hover:not(:disabled) {
+  background: var(--button-hover-bg);
   color: var(--text);
-  box-shadow: var(--tab-active-shadow);
+  transform: none;
 }
 
-:root[data-theme="light"] .vocab-deck-panel.is-review-active .vocab-review-reveal-button {
-  box-shadow: none;
+.vocab-review-reveal-actions > .vocab-review-audio-button.is-playing {
+  color: var(--accent-dark);
 }
 
 #vocabRevealButton[hidden],
@@ -990,23 +1016,23 @@
 .vocab-rating-buttons {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 22px;
+  gap: 14px;
 }
 
-.vocab-rating-buttons button {
+.vocab-rating-buttons > button {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 3px;
   min-width: 0;
-  min-height: 72px;
-  padding: 12px 14px;
+  min-height: 56px;
+  padding: 8px 12px;
   border-radius: 14px;
   background: linear-gradient(145deg, color-mix(in srgb, var(--button-bg) 88%, transparent), color-mix(in srgb, var(--surface) 92%, transparent));
 }
 
-.vocab-rating-buttons button:disabled {
+.vocab-rating-buttons > button:disabled {
   opacity: 0.72;
 }
 
@@ -1480,14 +1506,11 @@
     padding: 24px 18px;
   }
 
-  .vocab-deck-panel.is-review-active .vocab-review-card.is-review-prompt .vocab-review-reveal-actions {
-    margin-top: 0;
-  }
-
   .vocab-rating-buttons {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
+
 
   .vocab-card-head {
     flex-direction: column;
@@ -1536,10 +1559,6 @@
     padding-block: 16px;
   }
 
-  .vocab-deck-panel.is-review-active .vocab-review-card.is-review-prompt .vocab-review-reveal-actions {
-    margin-top: 0;
-  }
-
   .vocab-deck-panel.is-review-active .vocab-review-word {
     font-size: clamp(1.75rem, 3.4vw, 2.2rem);
   }
@@ -1563,7 +1582,8 @@
     gap: 10px;
   }
 
-  .vocab-rating-buttons button {
-    min-height: 64px;
+  .vocab-rating-buttons > button,
+  .vocab-review-reveal-actions {
+    min-height: 50px;
   }
 }
