@@ -8907,6 +8907,7 @@ window.addEventListener("keydown", async (event) => {
   // the play button), so it only skips text entry fields.
   if (
     event.key.toLowerCase() === "m"
+    && practiceTabIsVisible()
     && currentSessionIsSpeech()
     && currentLines().length
     && !isTextEntryShortcutTarget(event.target)
