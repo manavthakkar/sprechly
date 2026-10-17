@@ -811,7 +811,12 @@
         <div class="practice-layout">
           <div class="practice-reading-column">
             <div class="status-row practice-status-row">
-              <p id="practiceTitle" class="session-title">Idle</p>
+              <div class="practice-status-copy">
+                <p id="practiceTitle" class="session-title">Idle</p>
+                <span class="pending-meanings-separator" aria-hidden="true">•</span>
+                <button id="pendingMeaningsButton" class="pending-meanings-button" type="button"
+                  title="Go to next marked word without a meaning" hidden></button>
+              </div>
               <div class="status-meta">
                 <span id="recordingIndicator" class="recording-indicator" aria-label="Recording in progress"
                   title="Recording in progress">

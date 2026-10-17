@@ -366,12 +366,29 @@ class ApiContractSmokeTests(unittest.TestCase):
             },
         )
         self.assertEqual(marked["lines"][0]["speech_marks"][0]["key"], "laeuft-2")
+        self.assertEqual(marked["pending_meaning_count"], 1)
+        self.assertEqual(marked["speech_word_state"]["pending"][0]["token_index"], 2)
+        listed = self.request_json("GET", "/api/library/list")
+        self.assertEqual(next(item for item in listed["items"] if item["slug"] == speech_slug)["pending_meaning_count"], 1)
         unmarked = self.request_json(
             "POST",
             "/api/library/speech-mark",
             {"slug": speech_slug, "line_id": 1, "key": "laeuft-2", "marked": False},
         )
         self.assertNotIn("speech_marks", unmarked["lines"][0])
+        self.assertEqual(unmarked["speech_word_state"]["pending"], [])
+        stale = self.request_json("POST", "/api/library/speech-mark", {
+            "slug": speech_slug, "line_id": 1, "key": "removed-word", "token_index": "2",
+            "surface_word": "fehlte", "context": "Der Rauchtest fehlte.",
+        })
+        self.assertEqual(stale["pending_meaning_count"], 0)
+        self.assertEqual(len(stale["speech_word_state"]["stale_marks"]), 1)
+        cleared = self.request_json("POST", "/api/library/speech-mark", {
+            "slug": speech_slug, "line_id": 1, "key": "removed-word", "marked": False,
+        })
+        self.assertEqual(cleared["speech_word_state"]["stale_marks"], [])
+        listed = self.request_json("GET", "/api/library/list")
+        self.assertEqual(next(item for item in listed["items"] if item["slug"] == speech_slug)["pending_meaning_count"], 0)
 
         youtube_item = server.write_saved_item({
             "slug": "api-contract-youtube-smoke",

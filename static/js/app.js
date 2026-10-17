@@ -361,6 +361,7 @@ const {
   progressPill,
   sourceStatus,
   practiceTitle,
+  pendingMeaningsButton,
   transcriptList,
   transcriptPanel,
   contextPanelLabel,
@@ -542,6 +543,7 @@ const speechMeaningsController = createSpeechMeaningsController({
     endSpeechButton,
     notesEditModeButton,
     notesPreviewModeButton,
+    pendingMeaningsButton,
     sentenceCard,
     speechControlActions,
     speechControlPanel,
@@ -558,6 +560,7 @@ const speechMeaningsController = createSpeechMeaningsController({
     currentPracticeSourceItem,
     currentSessionIsSpeech,
     emptyVocabMeaningState,
+    ensureSpeechMode: async () => currentSessionIsSpeech() || await switchCurrentPracticeMode(),
     flashSpeechStatus,
     getApi: getSprechlyApi,
     normalizePracticeLineNote,
@@ -4063,6 +4066,7 @@ function speechPracticeItemFromSavedItem(item) {
     speech_source_lines: existingSourceLines.length
       ? existingSourceLines
       : speechSourceLinesForSavedItem(normalized),
+    speech_word_state: normalized.speech_word_state,
   };
   if (speechMeanings.length) {
     speechLine.speech_meanings = speechMeanings;
@@ -4207,6 +4211,9 @@ function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
   const speechMarks = normalizePracticeLineSpeechMarks(line.speech_marks);
   if (speechMarks.length) {
     normalizedLine.speech_marks = speechMarks;
+  }
+  if (line.speech_word_state) {
+    normalizedLine.speech_word_state = line.speech_word_state;
   }
 
   return normalizedLine;
@@ -4655,6 +4662,10 @@ function applyUpdatedSavedItem(item, { rerenderPractice = false } = {}) {
   renderSavedLibraryList();
   renderSavedPreview();
 
+  speechMeaningsController.renderPendingMeaningsIndicator();
+  if (state.currentItem?.slug === updatedItem.slug) {
+    speechMeaningsController.syncResolvedSpeechWordClasses();
+  }
   if (!rerenderPractice || state.currentItem?.slug !== updatedItem.slug) {
     return updatedItem;
   }
@@ -6633,6 +6644,7 @@ function setSentenceCard(german, english, muted = false, line = null, { preserve
   renderSentenceCompareControl();
   syncSelectedSentenceWord();
   speechCheckpointController.render();
+  speechMeaningsController.renderPendingMeaningsIndicator();
   schedulePracticeLayoutUpdate();
 }
 
@@ -7942,27 +7954,30 @@ function animatePracticeModeSwitchButton() {
 async function switchCurrentPracticeMode() {
   const sourceItem = currentPracticeSourceItem();
   if (!sourceItem || !currentLine() || speechTakeFinalizing()) {
-    return;
+    return false;
   }
 
   const switchingFromSpeech = currentSessionIsSpeech();
+  const sourceIsCurrent = () => currentPracticeSourceItem()?.slug === sourceItem.slug
+    && currentSessionIsSpeech() === switchingFromSpeech;
   const audioRecordingWasEnabled = state.recordingEnabled;
   const speechRecordingModeBeforeSwitch = speechRecordingModeValue();
 
   if (practiceModeSwitchBlockedByRecording()) {
     const confirmed = await confirmPracticeModeSwitchRecordingLoss();
     if (!confirmed) {
-      return;
+      return false;
     }
-    if (speechTakeFinalizing() || currentSessionIsSpeech() !== switchingFromSpeech) {
-      return;
+    if (speechTakeFinalizing() || !sourceIsCurrent()) {
+      return false;
     }
     await stopTurnRecording({ persist: false, suppressStatus: true });
+    if (!sourceIsCurrent()) return false;
   }
 
   if (switchingFromSpeech) {
     if (!practiceItemHasAudio(sourceItem) || practiceItemIsYouTubeSource(sourceItem)) {
-      return;
+      return false;
     }
     state.speechPracticeWordState = {
       slug: String(sourceItem.slug || "").trim(),
@@ -7995,6 +8010,8 @@ async function switchCurrentPracticeMode() {
     }
     await setSpeechRecordingMode(audioRecordingWasEnabled ? "audio" : "off");
   }
+  return currentPracticeSourceItem()?.slug === sourceItem.slug
+    && currentSessionIsSpeech() !== switchingFromSpeech;
 }
 
 function sessionRecordingSegmentAtTime(seconds) {
@@ -8362,6 +8379,10 @@ practiceTabButton.addEventListener("click", async () => {
 practiceOpenLibraryButton.addEventListener("click", async () => {
   await activateTab("setup");
   setSetupView("library", { focus: true });
+});
+
+pendingMeaningsButton.addEventListener("click", async () => {
+  await speechMeaningsController.navigatePendingSpeechMeaning();
 });
 
 vocabTabButton.addEventListener("click", async () => {

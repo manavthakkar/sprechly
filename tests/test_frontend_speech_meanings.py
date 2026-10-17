@@ -5,6 +5,8 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from sprechly import library
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -30,6 +32,178 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         return json.loads(completed.stdout)
+
+    def test_pending_indicator_uses_server_state_and_hides_after_reset(self):
+        result = self.run_node_script(
+            """
+                const { createSpeechMeaningHelpers, createSpeechMeaningsController } =
+                  await import('./static/js/speech/meanings.js');
+                class HTMLButtonElement { setAttribute(name, value) { this[name] = value; } }
+                const button = new HTMLButtonElement();
+                const state = { currentItem: null };
+                const controller = createSpeechMeaningsController({
+                  state, helpers: createSpeechMeaningHelpers(),
+                  refs: { pendingMeaningsButton: button },
+                  windowRef: { HTMLButtonElement },
+                });
+                const snapshots = [];
+                for (const count of [2, 1, 0, null]) {
+                  state.currentItem = count === null ? null : {
+                    speech_word_state: {
+                      pending: Array.from({ length: count }),
+                      stale_marks: count === 0 ? [{ key: 'old', surface_word: 'Haus' }] : [],
+                    },
+                    get lines() { throw Error('Counter must not scan item lines'); },
+                  };
+                  controller.renderPendingMeaningsIndicator();
+                  snapshots.push({ hidden: button.hidden, label: button.textContent });
+                  for (let render = 0; render < 1000; render++) controller.renderPendingMeaningsIndicator();
+                }
+                console.log(JSON.stringify(snapshots));
+            """
+        )
+        self.assertEqual(result, [
+            {"hidden": False, "label": "2 meanings pending"},
+            {"hidden": False, "label": "1 meaning pending"},
+            {"hidden": True, "label": "0 meanings pending"},
+            {"hidden": True, "label": "0 meanings pending"},
+        ])
+
+    def test_pending_meanings_match_legacy_rendering_and_library_summaries(self):
+        result = self.run_node_script(
+            """
+                const { createSpeechMeaningHelpers } = await import('./static/js/speech/meanings.js');
+                const text = await import('./static/js/practice/text-context.js');
+                const helpers = createSpeechMeaningHelpers({
+                  tokenizePracticeGerman: text.tokenizePracticeGerman,
+                  sentenceContextForSegment: text.sentenceContextForSegment,
+                  sentenceContextRangeForSegment: text.sentenceContextRangeForSegment,
+                });
+                const word = (key, surface_word, context, token_index, occurrence_index) => ({
+                  key, surface_word, context, token_index, occurrence_index,
+                });
+                const meaning = (...args) => ({ ...word(...args), meaning_markdown: 'saved meaning' });
+                const line = (id, german, speech_marks = [], speech_meanings = []) => ({
+                  id, german, speech_marks, speech_meanings,
+                });
+                const cases = [
+                  {
+                    name: 'meaning stored on earlier line with same key', expected: 0,
+                    lines: [
+                      line(1, 'Hallo Welt.', [], [meaning('zweite', 'Zweite', 'Zweite Zeile.', '0', '0')]),
+                      line(2, 'Zweite Zeile.', [word('zweite', 'Zweite', 'Zweite Zeile.', '0', '0')]),
+                    ],
+                  },
+                  {
+                    name: 'meaning stored on later line with an older key', expected: 0,
+                    lines: [
+                      line(1, 'Zweite Zeile.', [word('new', 'Zweite', 'Zweite Zeile.', '0', '0')]),
+                      line(2, 'Hallo Welt.', [], [meaning('old', 'Zweite', 'Zweite Zeile.', '9', '0')]),
+                    ],
+                  },
+                  {
+                    name: 'unique word with stale token and no occurrence index', expected: 0,
+                    lines: [line(1, 'Er hat gesagt.',
+                      [word('new', 'gesagt', 'Er hat gesagt.', '2', '0')],
+                      [meaning('old', 'gesagt', 'Er hat gesagt.', '20')])],
+                  },
+                  {
+                    name: 'unique word without old indices', expected: 0,
+                    lines: [line(1, 'Wort.', [word('new', 'Wort', 'Wort.', '0', '0')],
+                      [meaning('old', 'Wort', 'Wort.')])],
+                  },
+                  {
+                    name: 'repeated word stays unresolved with stale token', expected: 1,
+                    lines: [line(1, 'Wort und Wort.', [word('new', 'Wort', 'Wort und Wort.', '0', '0')],
+                      [meaning('old', 'Wort', 'Wort und Wort.', '20')])],
+                  },
+                  {
+                    name: 'multiple saved candidates stay ambiguous', expected: 1,
+                    lines: [line(1, 'Wort.', [word('new', 'Wort', 'Wort.', '0', '0')],
+                      [meaning('old-a', 'Wort', 'Wort.', '20'), meaning('old-b', 'Wort', 'Wort.', '21')])],
+                  },
+                  {
+                    name: 'only matching repeated occurrence is resolved', expected: 1,
+                    lines: [line(1, 'Wort und Wort.',
+                      [word('first', 'Wort', 'Wort und Wort.', '0', '0'), word('second', 'Wort', 'Wort und Wort.', '2', '1')],
+                      [meaning('old', 'Wort', 'Wort und Wort.', '20', '1')])],
+                  },
+                  {
+                    name: 'empty saved meaning is still pending', expected: 1,
+                    lines: [line(1, 'Wort.', [word('same', 'Wort', 'Wort.', '0', '0')],
+                      [{ ...meaning('same', 'Wort', 'Wort.', '0', '0'), meaning_markdown: ' ' }])],
+                  },
+                  {
+                    name: 'hyphenated unique word with stale token', expected: 0,
+                    lines: [line(1, 'Eine E-Mail bleibt.', [word('new', 'E-Mail', 'Eine E-Mail bleibt.', '1', '0')],
+                      [meaning('old', 'E-Mail', 'Eine E-Mail bleibt.', '20')])],
+                  },
+                  {
+                    name: 'unrelated context does not resolve the mark', expected: 1,
+                    lines: [line(1, 'Ein Wort.', [word('new', 'Wort', 'Ein Wort.', '1', '0')],
+                      [meaning('old', 'Wort', 'Anderes Wort.', '1', '0')])],
+                  },
+                ];
+                console.log(JSON.stringify(cases));
+            """
+        )
+        result.extend([
+            {"name": "canonical punctuation and casefold", "expected": 0, "lines": [{
+                "id": 1, "german": "Die Straße bleibt.",
+                "speech_marks": [{"key": "new", "token_index": "1", "surface_word": "Straße,", "context": "Die Straße bleibt."}],
+                "speech_meanings": [{"key": "old", "token_index": "1", "surface_word": "STRASSE", "context": "Die Straße bleibt.", "meaning_markdown": "street"}],
+            }]},
+            {"name": "stale mark is excluded", "expected": 0, "lines": [{
+                "id": 1, "german": "Er geht.",
+                "speech_marks": [{"key": "removed", "token_index": "2", "surface_word": "gesagt", "context": "Er hat gesagt."}],
+            }]},
+        ])
+        items = []
+        for case in result:
+            with self.subTest(case=case["name"]):
+                item = library.normalize_saved_item({"slug": "test", "lines": case["lines"]})
+                self.assertEqual(item["pending_meaning_count"], case["expected"])
+                items.append(item)
+        rendered = self.run_node_script(
+            """
+                const { createSpeechMeaningHelpers } = await import('./static/js/speech/meanings.js');
+                const text = await import('./static/js/practice/text-context.js');
+                const items = __ITEMS__;
+                const helpers = createSpeechMeaningHelpers();
+                const counts = items.map((item) => {
+                  const tokens = text.tokenizePracticeGerman(item.content);
+                  const line = { speech_word_state: item.speech_word_state };
+                  const lookup = helpers.createSpeechMeaningRenderLookup(line, item.content, tokens);
+                  return tokens.segments.filter((word) => word.kind === 'word'
+                    && lookup.hasMarkForSegment(word) && !lookup.hasMeaningForSegment(word)).length;
+                });
+                console.log(JSON.stringify(counts));
+            """.replace("__ITEMS__", json.dumps(items))
+        )
+        self.assertEqual(rendered, [case["expected"] for case in result])
+
+    def test_server_meaning_keys_restore_canonical_and_audio_line_matches(self):
+        result = self.run_node_script(
+            """
+                const { createSpeechMeaningsController, createSpeechMeaningHelpers } = await import('./static/js/speech/meanings.js');
+                const meaning = { key: 'old', surface_word: 'STRASSE,', meaning_markdown: 'street' };
+                const line = { speech_meanings: [meaning], speech_word_state: { meaning_keys: { '1': 'old' } } };
+                const state = {
+                  currentItem: { lines: [line], speech_word_state: { meaning_keys: { '4': 'old' } } },
+                  vocab: { mode: 'vocab', word: 'Straße', context: 'Die Straße bleibt.', tokenIndex: '4' },
+                };
+                let speech = true;
+                const controller = createSpeechMeaningsController({
+                  state, helpers: createSpeechMeaningHelpers(), windowRef: {},
+                  callbacks: { currentSessionIsSpeech: () => speech, currentLine: () => line },
+                });
+                const global = controller.persistedSpeechMeaningForActiveWord()?.meaning_markdown;
+                speech = false; state.vocab.tokenIndex = '1';
+                const local = controller.persistedSpeechMeaningForActiveWord()?.meaning_markdown;
+                console.log(JSON.stringify({ global, local }));
+            """
+        )
+        self.assertEqual(result, {"global": "street", "local": "street"})
 
     def test_speech_meaning_prompt_places_synonyms_after_word_details(self):
         result = self.run_node_script(
@@ -1080,16 +1254,29 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                   context: "Eins zwei drei vier.",
                 });
                 state.speech.wordIndex = 0;
+                let speechMode = true, switchAllowed = false, switchChangesItem = false;
+                let visibleWords = words, repairs = 0;
+                const statuses = [];
                 const controller = createSpeechMeaningsController({
                   state,
                   helpers: createSpeechMeaningHelpers(),
                   refs: { sentenceCard: new HTMLElement() },
                   callbacks: {
                     currentLine: () => line,
-                    currentSessionIsSpeech: () => true,
+                    currentSessionIsSpeech: () => speechMode,
+                    async ensureSpeechMode() {
+                      if (!switchAllowed) return false;
+                      await Promise.resolve();
+                      speechMode = true;
+                      if (switchChangesItem) state.currentItem = { slug: 'another' };
+                      visibleWords = words.filter((word) => word.dataset.tokenIndex !== '1');
+                      return true;
+                    },
+                    flashSpeechStatus: (message) => statuses.push(message),
+                    setSentenceCardFromLine() { repairs++; visibleWords = words; },
                     emptyVocabMeaningState: emptyMeaning,
                     normalizeVocabWord: (word) => String(word || "").trim().toLocaleLowerCase(),
-                    speechWordElements: () => words,
+                    speechWordElements: () => visibleWords,
                   },
                   windowRef,
                 });
@@ -1100,12 +1287,56 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                   visited.push(state.vocab.tokenIndex);
                 }
 
-                console.log(JSON.stringify({ visited, wordIndex: state.speech.wordIndex }));
+                state.currentItem.speech_word_state = {
+                  pending: [{ token_index: 1, surface_word: "zwei" }, { token_index: 3, surface_word: "vier" }],
+                };
+                // Navigation follows server targets even if DOM flags are stale.
+                words[1].className = words[3].className = "sentence-word has-meaning";
+                const pendingVisited = [];
+                for (let index = 0; index < 3; index += 1) {
+                  await controller.navigatePendingSpeechMeaning();
+                  pendingVisited.push(state.vocab.tokenIndex);
+                }
+                state.vocab.meaning.draftMarkdown = "An unsaved meaning";
+                await controller.navigatePendingSpeechMeaning();
+                const wordIndex = state.speech.wordIndex, unsavedStatus = state.vocab.meaning.status;
+                state.vocab.meaning.draftMarkdown = '';
+                const unsetVisited = [];
+                for (const position of [undefined, -1]) {
+                  Object.assign(state.vocab, { mode: '', word: '', context: '', tokenIndex: '' });
+                  state.speech.wordIndex = position;
+                  await controller.navigatePendingSpeechMeaning();
+                  unsetVisited.push(state.vocab.tokenIndex);
+                }
+                speechMode = false;
+                const cancelled = await controller.navigatePendingSpeechMeaning();
+                const afterCancelled = state.speech.wordIndex;
+                switchAllowed = true;
+                Object.assign(state.vocab, { mode: '', word: '', context: '', tokenIndex: '' });
+                state.speech.wordIndex = -1;
+                const accepted = await controller.navigatePendingSpeechMeaning();
+                const afterAccepted = state.speech.wordIndex;
+                speechMode = false; switchChangesItem = true;
+                const changedItem = await controller.navigatePendingSpeechMeaning();
+                console.log(JSON.stringify({
+                  visited, pendingVisited, wordIndex, unsavedStatus, unsetVisited,
+                  cancelled, afterCancelled, accepted, afterAccepted, repairs, statuses, changedItem,
+                }));
             """
         )
 
         self.assertEqual(result["visited"], ["1", "2", "3", "2"])
-        self.assertEqual(result["wordIndex"], 2)
+        self.assertEqual(result["pendingVisited"], ["3", "1", "3"])
+        self.assertEqual(result["wordIndex"], 3)
+        self.assertEqual(result["unsavedStatus"], "Unsaved changes")
+        self.assertEqual(result["unsetVisited"], ["1", "3"])
+        self.assertFalse(result["cancelled"])
+        self.assertEqual(result["afterCancelled"], 3)
+        self.assertTrue(result["accepted"])
+        self.assertEqual(result["afterAccepted"], 1)
+        self.assertEqual(result["repairs"], 1)
+        self.assertIn("cancelled", result["statuses"][0])
+        self.assertFalse(result["changedItem"])
 
     def test_toggle_speech_mark_at_cursor_saves_and_unmarks(self):
         result = self.run_node_script(
@@ -1719,6 +1950,29 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
         self.assertEqual(result["results"], [False, True, True])
         self.assertTrue(result["wordMarked"])
         self.assertNotIn("Slow save failed", result["statuses"])
+
+    def test_mark_response_reconciles_from_resolved_word_state(self):
+        # A legacy mark saved at another line's index loosely matches token 2;
+        # the server's resolved indices decide whether this word stays marked.
+        result = self.run_node_script(
+            self.MARK_CONTROLLER_PREAMBLE
+            + """
+                const results = [];
+                for (const resolved of [[], [2]]) {
+                  words[2].classList.remove("is-marked");
+                  const controller = makeController({
+                    async saveLibrarySpeechMark() {
+                      return { ...savedItemWithMark(true), speech_word_state: { marked_token_indices: resolved } };
+                    },
+                  });
+                  await controller.toggleSpeechMark();
+                  results.push(words[2].classList.contains("is-marked"));
+                }
+                console.log(JSON.stringify(results));
+            """
+        )
+
+        self.assertEqual(result, [False, True])
 
     def test_meaning_response_keeps_pending_mark_and_mark_response_reconciles(self):
         result = self.run_node_script(

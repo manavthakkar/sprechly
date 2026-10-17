@@ -454,6 +454,13 @@ export function createSavedLibraryController({
       normalizePracticeLines(item?.lines, defaultVoice),
       updatedAt || createdAt,
     );
+    const wordState = item?.speech_word_state || null;
+    if (wordState) {
+      const byLine = new Map((wordState.lines || []).map((line) => [Number(line.line_id), line]));
+      for (const line of lines) {
+        line.speech_word_state = byLine.get(Number(line.id)) || { marked_token_indices: [], meaning_token_indices: [] };
+      }
+    }
     const hasAudio = Object.prototype.hasOwnProperty.call(item || {}, "has_audio")
       ? Boolean(item?.has_audio)
       : lines.some((line) => Boolean(String(line.audio_url || "").trim()));
@@ -467,6 +474,8 @@ export function createSavedLibraryController({
       word_count: Number.isFinite(rawWordCount) && rawWordCount > 0
         ? Math.round(rawWordCount)
         : computedWordCount,
+      pending_meaning_count: wordState ? wordState.pending.length : Math.max(0, Math.trunc(Number(item?.pending_meaning_count) || 0)),
+      speech_word_state: wordState,
       updated_at: updatedAt,
       source_type: String(item?.source_type || "").trim() || "manual",
       source: normalizeSourceText(item?.source),
@@ -1253,12 +1262,22 @@ export function createSavedLibraryController({
       const wordCount = Math.max(0, Number(item.word_count) || 0);
       const wordCountBadge = root.createElement("span");
       wordCountBadge.className = "saved-library-count";
-      wordCountBadge.textContent = `${wordCount} word${wordCount === 1 ? "" : "s"}`;
+      const wordCountText = root.createElement("span");
+      wordCountText.className = "saved-library-word-count";
+      wordCountText.textContent = `${wordCount} word${wordCount === 1 ? "" : "s"}`;
+      wordCountBadge.append(wordCountText);
+      const pendingCount = Math.max(0, Number(item.pending_meaning_count) || 0);
+      if (pendingCount > 0) {
+        const pendingBadge = root.createElement("span");
+        pendingBadge.className = "saved-library-pending-meanings";
+        pendingBadge.textContent = `⚑ ${pendingCount} meaning${pendingCount === 1 ? "" : "s"} pending`;
+        wordCountBadge.append(root.createTextNode(" • "), pendingBadge);
+      }
 
       const mediaBadge = createSavedAudioModeBadge(item);
 
       titleGroup.append(title);
-      if (wordCount > 0) {
+      if (wordCount > 0 || pendingCount > 0) {
         titleGroup.append(wordCountBadge);
       }
 

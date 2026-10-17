@@ -19,6 +19,7 @@ from sprechly.text_processing import (
     normalize_translation_text,
     slugify_title,
 )
+from sprechly.speech_words import clear_resolved_speech_marks, resolve_speech_words, speech_script_for_item
 
 
 LIBRARY_TAG_KEY_RE = re.compile(r"[_\W]+", re.UNICODE)
@@ -382,6 +383,9 @@ def normalize_saved_item(
     tagebuch_date = clean_text(raw.get("tagebuch_date"))
     if tagebuch_date:
         normalized_item["tagebuch_date"] = tagebuch_date
+    word_state = resolve_speech_words(normalized_lines, script=speech_script_for_item(normalized_item))
+    normalized_item["speech_word_state"] = word_state
+    normalized_item["pending_meaning_count"] = len(word_state["pending"])
     return normalized_item
 
 

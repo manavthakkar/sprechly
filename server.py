@@ -909,7 +909,8 @@ def write_saved_item(item):
     normalized["line_count"] = len(normalized["lines"])
     path = saved_item_path(normalized["slug"])
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(normalized, ensure_ascii=False, indent=2), encoding="utf-8")
+    stored = {key: value for key, value in normalized.items() if key not in {"speech_word_state", "pending_meaning_count"}}
+    path.write_text(json.dumps(stored, ensure_ascii=False, indent=2), encoding="utf-8")
     return normalized
 
 
@@ -3228,6 +3229,7 @@ def list_saved_items():
                 "practice_count": coerce_non_negative_int_default(payload.get("practice_count"), 0),
                 "practice_seconds": coerce_non_negative_int_default(payload.get("practice_seconds"), 0),
                 "word_count": coerce_non_negative_int_default(payload.get("word_count"), 0),
+                "pending_meaning_count": payload.get("pending_meaning_count", 0),
             }
         )
     return items
@@ -4079,17 +4081,29 @@ def update_saved_item_speech_meaning(
         target_line.pop("speech_meanings", None)
 
     if cleaned_meaning:
-        clear_speech_marks_for_word(
-            target_line,
-            normalized_key,
-            token_index=token_index,
-            occurrence_index=occurrence_index,
-            surface_word=normalized_surface_word,
-            context=normalized_context,
+        clear_marks_for_speech_word(
+            item, target_line, line_id, normalized_key, token_index, occurrence_index,
+            normalized_surface_word, normalized_context,
         )
 
     item["updated_at"] = utc_now_iso()
     return write_saved_item(item)
+
+
+def clear_marks_for_speech_word(
+    item, line, line_id, key, token_index, occurrence_index, surface_word, context, replace_key=True,
+):
+    """Remove marks on the word the client acted on, plus any mark stored under the key being written."""
+    if library_service.clear_resolved_speech_marks(item, line_id, token_index, occurrence_index, surface_word, context):
+        if replace_key:
+            clear_speech_marks_for_word(line, key)
+        return
+    # The word no longer resolves: match it loosely, like the client does, so a
+    # mark stored under an older key is replaced or removed instead of duplicated.
+    clear_speech_marks_for_word(
+        line, key, token_index=token_index, occurrence_index=occurrence_index,
+        surface_word=surface_word, context=context,
+    )
 
 
 def clear_speech_marks_for_word(line, key, token_index="", occurrence_index="", surface_word="", context=""):
@@ -4136,15 +4150,10 @@ def update_saved_item_speech_mark(
         load_saved_item_speech_word_target(slug, line_id, key, token_index, word, surface_word, context)
     )
 
-    # Match the same word loosely, like the client does, so a mark stored
-    # under an older key is replaced or removed instead of duplicated.
-    clear_speech_marks_for_word(
-        target_line,
-        normalized_key,
-        token_index=token_index,
-        occurrence_index=occurrence_index,
-        surface_word=normalized_surface_word,
-        context=normalized_context,
+    # An unmark's key comes from a client-side lookup, so trust the resolver instead.
+    clear_marks_for_speech_word(
+        item, target_line, line_id, normalized_key, token_index, occurrence_index,
+        normalized_surface_word, normalized_context, replace_key=bool(marked),
     )
     marks = library_service.normalize_line_speech_marks(target_line.get("speech_marks"))
     if marked:

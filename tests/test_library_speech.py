@@ -9,6 +9,48 @@ from sprechly import library
 
 
 class LibrarySpeechTextTests(unittest.TestCase):
+    def test_pending_meaning_count_excludes_saved_occurrences_and_duplicate_marks(self):
+        context = "Wort Wort Wort Wort Wort."
+        marks = [
+            {"key": f"mark-{index}", "token_index": str(index),
+             "occurrence_index": str(index), "surface_word": "Wort", "context": context}
+            for index in range(5)
+        ]
+        meanings = [
+            {"key": "MARK-0", "meaning_markdown": "word", "context": context},
+            {"key": "token-alias", "token_index": "1", "surface_word": "wort",
+             "meaning_markdown": "word", "context": context},
+            {"key": "occurrence-alias", "occurrence_index": "2", "surface_word": "Wort",
+             "meaning_markdown": "word", "context": context},
+            {**marks[3], "meaning_markdown": "  "},
+        ]
+        line = {"id": 1, "german": context, "speech_marks": marks + [None, {}], "speech_meanings": meanings}
+        item = library.normalize_saved_item({"slug": "test", "lines": [line, line, None]})
+        self.assertEqual(item["pending_meaning_count"], 2)
+        self.assertEqual(library.normalize_saved_item({"slug": "test", "lines": None})["pending_meaning_count"], 0)
+
+    def test_library_summary_resolves_legacy_meaning_on_another_line_without_rewriting(self):
+        meaning = {
+            "key": "old", "token_index": "20", "surface_word": "Zweite",
+            "context": "Zweite Zeile.", "meaning_markdown": "second",
+        }
+        mark = {**meaning, "key": "new", "token_index": "0", "occurrence_index": "0"}
+        mark.pop("meaning_markdown")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
+                item = server.write_saved_item({
+                    "slug": "legacy-pending", "title": "Legacy pending",
+                    "lines": [
+                        {"id": 1, "german": "Hallo Welt.", "speech_meanings": [meaning]},
+                        {"id": 2, "german": "Zweite Zeile.", "speech_marks": [mark]},
+                    ],
+                })
+                path = server.saved_item_path(item["slug"])
+                original = path.read_bytes()
+                self.assertEqual(server.list_saved_items()[0]["pending_meaning_count"], 0)
+                self.assertEqual(server.list_saved_items()[0]["pending_meaning_count"], 0)
+                self.assertEqual(path.read_bytes(), original)
+
     def test_create_speech_text_item_saves_without_audio(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             library_dir = Path(tmpdir) / "library"
@@ -371,6 +413,7 @@ class LibrarySpeechTextTests(unittest.TestCase):
                     meaning_markdown="",
                 )
                 self.assertEqual(len(cleared_meaning["lines"][0]["speech_marks"]), 2)
+                self.assertEqual(server.list_saved_items()[0]["pending_meaning_count"], 2)
 
                 saved = server.update_saved_item_speech_meaning(
                     slug=item["slug"],
@@ -383,6 +426,7 @@ class LibrarySpeechTextTests(unittest.TestCase):
                     context=context,
                     meaning_markdown="said",
                 )
+                self.assertEqual(server.list_saved_items()[0]["pending_meaning_count"], 1)
 
             self.assertEqual(
                 [mark["surface_word"] for mark in saved["lines"][0]["speech_marks"]],

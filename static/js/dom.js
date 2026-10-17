@@ -278,6 +278,7 @@ export function queryDomRefs(root = document) {
     progressPill: queryOne(root, "#progressPill"),
     sourceStatus: queryOne(root, "#sourceStatus"),
     practiceTitle: queryOne(root, "#practiceTitle"),
+    pendingMeaningsButton: queryOne(root, "#pendingMeaningsButton"),
     transcriptList: queryOne(root, "#transcriptList"),
     transcriptPanel: queryOne(root, ".transcript-panel"),
     contextPanelLabel: queryOne(root, "#contextPanelLabel"),

@@ -22,6 +22,8 @@ This root `AGENTS.md` applies to the entire repository. If a future subdirectory
 - YouTube imports offer an optional video download, saved under the item's `video/` directory with `video_url` in item JSON. Practice prefers that local video and falls back to YouTube; videos stay muted and synchronized to source audio. Visibility is stored in browser localStorage.
 - YouTube downloads use `yt-dlp[default]` with its matching JavaScript challenge solver and the packaged Deno runtime, resolved from the active Python environment.
 - Speech mode can mark words for later (M key or the meaning-panel flag). Marks persist as optional per-line `speech_marks` next to `speech_meanings`, keyed the same way, via `POST /api/library/speech-mark`; saving a meaning for the word clears its mark.
+- Full item responses include server-derived `speech_word_state` with pending targets, stale marks, and resolved word flags; Library summaries expose its `pending_meaning_count`. These fields are cached for unchanged items and never persisted. Practice uses the same targets for its inline count, highlighting, and navigation; marks that no longer match the text are left out silently.
+- Shared transcript tokenization lives in `sprechly/text_processing.py`; `sprechly/speech_words.py` resolves stored annotations against the current script.
 - Tagebuch keeps pending drafts in browser localStorage until acknowledged by the server and restores them on reopening.
 - `static/css/main.css`: CSS entrypoint.
 - `static/css/**`: theme tokens, base rules, layout, shared components, and feature styles.

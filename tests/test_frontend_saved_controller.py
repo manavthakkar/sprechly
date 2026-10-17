@@ -53,15 +53,24 @@ class FrontendSavedControllerTests(unittest.TestCase):
                   title: "Local Demo",
                   audio_provider: " thorsten_libretranslate ",
                   lines: [],
+                  pending_meaning_count: 3,
                 });
 
                 console.log(JSON.stringify({
                   audioProvider: item.audio_provider,
+                  pendingCount: controller.normalizeSavedLibraryItem(item).pending_meaning_count,
+                  resolvedCount: controller.normalizeSavedLibraryItem({
+                    ...item,
+                    lines: [{ speech_marks: [], speech_meanings: [] }],
+                    speech_word_state: { pending: [], lines: [] },
+                  }).pending_meaning_count,
                 }));
             """
         )
 
         self.assertEqual(result["audioProvider"], "thorsten_libretranslate")
+        self.assertEqual(result["pendingCount"], 3)
+        self.assertEqual(result["resolvedCount"], 0)
 
     def test_local_tts_saved_item_defaults_to_slower_playback(self):
         result = self.run_node_script(
@@ -84,6 +93,60 @@ class FrontendSavedControllerTests(unittest.TestCase):
         self.assertEqual(result["openai"], 1)
         self.assertEqual(result["legacy"], 1)
         self.assertTrue(result["localMatch"])
+
+    def test_library_pending_meanings_follow_word_count_and_disappear_at_zero(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {
+                  constructor() { this.children = []; this.dataset = {}; this.className = ""; this.copy = ""; }
+                  set textContent(value) { this.copy = String(value); this.children = []; }
+                  get textContent() { return this.copy + this.children.map((child) => child.textContent).join(""); }
+                  set innerHTML(value) { this.copy = ""; this.children = []; }
+                  get childElementCount() { return this.children.length; }
+                  append(...children) { this.children.push(...children); }
+                  setAttribute() {}
+                };
+                globalThis.HTMLInputElement = class extends HTMLElement {};
+                globalThis.HTMLSelectElement = class extends HTMLElement {};
+                globalThis.HTMLButtonElement = class extends HTMLElement {};
+                const { createSavedLibraryController } = await import("./static/js/library/saved.js");
+                const item = {
+                  slug: "demo", title: "Demo", word_count: 120, pending_meaning_count: 4,
+                  tags: [], has_audio: false,
+                };
+                const list = new HTMLElement();
+                const controller = createSavedLibraryController({
+                  state: {
+                    savedLibrary: { items: [item], query: "", tag: "", sort: "title", selectedSlug: "" },
+                    savedPreviewEdit: {},
+                  },
+                  refs: { savedLibraryList: list },
+                  callbacks: {
+                    buildLibraryTagCatalog: () => [], libraryTagKey: (value) => String(value || ""),
+                    scheduleSavedLibraryLayoutUpdate() {},
+                  },
+                  root: {
+                    createElement: () => new HTMLElement(),
+                    createTextNode: (textContent) => ({ textContent }),
+                  },
+                  viewport: {},
+                });
+                const findCount = (element) => element.className === "saved-library-count"
+                  ? element : (element.children || []).map(findCount).find(Boolean);
+                const labels = [];
+                for (const count of [4, 1, 0]) {
+                  item.pending_meaning_count = count;
+                  controller.renderSavedLibraryList();
+                  labels.push(findCount(list).textContent);
+                }
+                console.log(JSON.stringify({ labels }));
+            """
+        )
+        self.assertEqual(result["labels"], [
+            "120 words • ⚑ 4 meanings pending",
+            "120 words • ⚑ 1 meaning pending",
+            "120 words",
+        ])
 
     def test_saved_conversation_preview_turns_support_line_and_ranged_conversations(self):
         result = self.run_node_script(

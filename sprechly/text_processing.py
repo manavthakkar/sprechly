@@ -1,5 +1,29 @@
 import ast
 import re
+import sys
+
+# Match the browser tokenizer (PRACTICE_TEXT_SEGMENT_RE): words are \p{L} letter
+# runs or ASCII digit runs. Python's \w also accepts numeric symbols such as
+# "½" and "²", so those are excluded to keep word indices aligned.
+_NUMERIC_SYMBOLS = re.escape("".join(
+    char for char in map(chr, range(sys.maxunicode + 1))
+    if char.isnumeric() and not char.isalpha() and not char.isdecimal()
+))
+_LETTER = rf"[^\W\d_{_NUMERIC_SYMBOLS}]"
+TRANSCRIPT_WORD_RE = re.compile(rf"[0-9]+(?:[.,:/-][0-9]+)*|{_LETTER}+(?:[-’']{_LETTER}+)*")
+
+
+def transcript_word_matches(text):
+    return list(TRANSCRIPT_WORD_RE.finditer(str(text or "")))
+
+
+def speech_word_key(value):
+    value = str(value or "").strip()
+    while value and not value[0].isalnum():
+        value = value[1:]
+    while value and not value[-1].isalnum():
+        value = value[:-1]
+    return value.casefold() if any(char.isalpha() for char in value) else ""
 
 
 SENTENCE_SPLIT_RE = re.compile(

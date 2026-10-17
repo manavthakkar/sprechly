@@ -218,13 +218,49 @@ body.youtube-columns-is-resizing * {
   z-index: 4;
 }
 
-.session-title {
+.practice-status-copy {
   flex: 1;
   min-width: 0;
-  margin: 4px 0 0;
-  color: var(--muted);
+  margin-top: 4px;
   font-size: 0.95rem;
   line-height: 1.3;
+}
+
+.session-title {
+  display: inline;
+  margin: 0;
+  color: var(--muted);
+  font: inherit;
+}
+
+.pending-meanings-button {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent);
+  box-shadow: none;
+  font: inherit;
+  text-align: left;
+}
+
+.pending-meanings-separator {
+  display: none;
+  color: var(--muted);
+}
+
+.pending-meanings-separator:has(+ .pending-meanings-button:not([hidden])) {
+  display: inline;
+}
+
+.pending-meanings-button:hover:not(:disabled) {
+  background: transparent;
+  transform: none;
+  text-decoration: underline;
+}
+
+.pending-meanings-button[hidden] {
+  display: none;
 }
 
 .recording-indicator {
@@ -379,6 +415,7 @@ body.youtube-columns-is-resizing * {
 }
 
 .practice-reading-column.speech-fullscreen #practiceTitle,
+.practice-reading-column.speech-fullscreen .practice-status-copy,
 .practice-reading-column.speech-fullscreen #recordingIndicator,
 .practice-reading-column.speech-fullscreen #speechColumnsSwapButton,
 .practice-reading-column.speech-fullscreen #grammarLegendButton,

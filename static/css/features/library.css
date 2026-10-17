@@ -833,6 +833,15 @@
 }
 
 .saved-library-count {
+  white-space: normal;
+}
+
+.saved-library-word-count {
+  white-space: nowrap;
+}
+
+.saved-library-pending-meanings {
+  color: var(--accent);
   white-space: nowrap;
 }
 

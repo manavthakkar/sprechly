@@ -467,14 +467,22 @@ export function createSpeechMeaningHelpers({
     };
   }
 
+  const resolvedWordIndexCache = new WeakMap();
+
   function createSpeechMeaningRenderLookup(line, german, tokenized) {
     const wordMetaByIndex = new Map();
     const occurrenceCounts = new Map();
     const sourceLineIdByContext = new Map();
     let previousRange = null;
 
-    const meaningIndex = indexStoredSpeechWords(line?.speech_meanings);
-    const markIndex = indexStoredSpeechWords(line?.speech_marks);
+    const resolved = line?.speech_word_state;
+    let resolvedIndices = resolved && resolvedWordIndexCache.get(resolved);
+    if (resolved && !resolvedIndices) {
+      resolvedIndices = { meanings: new Set(resolved.meaning_token_indices), marks: new Set(resolved.marked_token_indices) };
+      resolvedWordIndexCache.set(resolved, resolvedIndices);
+    }
+    const meaningIndex = indexStoredSpeechWords(resolved ? [] : line?.speech_meanings);
+    const markIndex = indexStoredSpeechWords(resolved ? [] : line?.speech_marks);
     const hasStoredMeanings = !meaningIndex.empty || !markIndex.empty;
 
     const contextForSegment = (segment) => {
@@ -546,10 +554,10 @@ export function createSpeechMeaningHelpers({
         return wordMetaByIndex.get(segment.wordIndex)?.context || contextForSegment(segment);
       },
       hasMeaningForSegment(segment) {
-        return storedWordMatchesSegment(meaningIndex, segment);
+        return resolvedIndices ? resolvedIndices.meanings.has(segment.wordIndex) : storedWordMatchesSegment(meaningIndex, segment);
       },
       hasMarkForSegment(segment) {
-        return storedWordMatchesSegment(markIndex, segment);
+        return resolvedIndices ? resolvedIndices.marks.has(segment.wordIndex) : storedWordMatchesSegment(markIndex, segment);
       },
     };
 
@@ -638,6 +646,7 @@ export function createSpeechMeaningsController({
     endSpeechButton,
     notesEditModeButton,
     notesPreviewModeButton,
+    pendingMeaningsButton,
     sentenceCard,
     speechControlActions,
     speechControlPanel,
@@ -654,6 +663,7 @@ export function createSpeechMeaningsController({
     currentPracticeSourceItem = () => null,
     currentSessionIsSpeech = () => false,
     emptyVocabMeaningState = () => ({}),
+    ensureSpeechMode = async () => false,
     flashSpeechStatus = noop,
     getApi = () => {
       throw new Error("Sprechly API module is not loaded.");
@@ -691,6 +701,9 @@ export function createSpeechMeaningsController({
   const timerByKey = new Map();
   let transientStatusTimer = null;
   let transcriptCorrectionStatusTimer = null;
+  let lastPendingSlug = "";
+  let lastPendingIndex = -1;
+  let lastIndicatorState = Symbol();
 
   function isHTMLElement(value) {
     return typeof HTMLElementClass === "function" && value instanceof HTMLElementClass;
@@ -1144,6 +1157,17 @@ export function createSpeechMeaningsController({
   }
 
   function persistedSpeechMeaningForActiveWord() {
+    const resolved = currentSessionIsSpeech() ? state.currentItem?.speech_word_state : currentLine()?.speech_word_state;
+    if (resolved) {
+      const key = resolved.meaning_keys?.[state.vocab.tokenIndex];
+      if (!key) return null;
+      const source = currentPracticeSourceItem() || state.currentItem;
+      for (const line of source?.lines || []) {
+        const match = line.speech_meanings?.find((meaning) => meaning.key === key);
+        if (match) return match;
+      }
+      return null;
+    }
     const candidateLines = candidateLinesForPersistedSpeechMeaning();
     if (!candidateLines.some((line) => Array.isArray(line?.speech_meanings) && line.speech_meanings.length)) {
       return null;
@@ -1346,6 +1370,90 @@ export function createSpeechMeaningsController({
     return sentenceWordElements().filter((element) => (
       element.classList.contains("has-meaning") || element.classList.contains("is-marked")
     ));
+  }
+
+  function renderPendingMeaningsIndicator() {
+    const wordState = state.currentItem?.speech_word_state || null;
+    if (!state.currentItem) {
+      lastPendingSlug = "";
+      lastPendingIndex = -1;
+    }
+    if (lastIndicatorState === wordState) return;
+    lastIndicatorState = wordState;
+    const count = wordState?.pending?.length || 0;
+    if (isHTMLButtonElement(pendingMeaningsButton)) {
+      pendingMeaningsButton.hidden = count === 0;
+      pendingMeaningsButton.textContent = `${count} meaning${count === 1 ? "" : "s"} pending`;
+      pendingMeaningsButton.setAttribute("aria-label", `${count} meaning${count === 1 ? "" : "s"} pending. Go to next marked word without a meaning`);
+    }
+  }
+
+  function syncResolvedSpeechWordClasses() {
+    const resolved = currentLine()?.speech_word_state;
+    if (!resolved) return;
+    const meanings = new Set(resolved.meaning_token_indices);
+    const marks = new Set(resolved.marked_token_indices);
+    const slug = state.currentItem?.slug || "";
+    for (const element of sentenceWordElements()) {
+      const index = Number(element.dataset.tokenIndex);
+      element.classList[meanings.has(index) ? "add" : "remove"]("has-meaning");
+      if (!pendingSpeechMarks.has(pendingSpeechMarkKey(slug, index))) {
+        element.classList[marks.has(index) ? "add" : "remove"]("is-marked");
+      }
+    }
+  }
+
+  async function navigatePendingSpeechMeaning() {
+    const slug = state.currentItem?.slug;
+    if (!slug) return false;
+    if (!currentSessionIsSpeech()) {
+      const switched = await ensureSpeechMode();
+      if (!switched || !currentSessionIsSpeech()) {
+        flashSpeechStatus("Pending-word navigation cancelled; still in audio practice.");
+        return false;
+      }
+    }
+    if (state.currentItem?.slug !== slug) return false;
+    if (speechMeaningHasSavableChange()) {
+      state.vocab.meaning.status = "Unsaved changes";
+      state.vocab.meaning.error = false;
+      renderContextPanel();
+      return false;
+    }
+    if (state.vocab.meaning.saving || state.vocab.savingCard) {
+      flashSpeechStatus("Wait for the current meaning to finish saving.");
+      return false;
+    }
+    const pending = state.currentItem?.speech_word_state?.pending || [];
+    if (!pending.length) {
+      renderPendingMeaningsIndicator();
+      return false;
+    }
+    if (lastPendingSlug !== slug) {
+      lastPendingSlug = slug;
+      lastPendingIndex = -1;
+    }
+    const activeWord = sentenceWordElements().find(wordElementMatchesActiveSpeechMeaning);
+    const position = activeWord ? Number.parseInt(activeWord.dataset.tokenIndex, 10)
+      : state.speech.wordIndex == null ? NaN : Number(state.speech.wordIndex);
+    const cursorIndex = Number.isInteger(position) && position >= 0 ? position : lastPendingIndex;
+    const next = pending.find((word) => word.token_index > cursorIndex) || pending[0];
+    const findTarget = () => sentenceWordElements().find((element) => (
+      Number(element.dataset.tokenIndex) === next.token_index
+      && (element.dataset.surfaceWord || element.textContent || "") === next.surface_word
+    ));
+    let target = findTarget();
+    if (!target) {
+      setSentenceCardFromLine(currentLine(), false, { preserveVocabHelp: true });
+      target = findTarget();
+    }
+    if (!target) {
+      flashSpeechStatus("Pending word unavailable. Reopen this text to refresh it.");
+      return false;
+    }
+    await jumpToSpeechWordElement(target);
+    lastPendingIndex = next.token_index;
+    return true;
   }
 
   function wordElementMatchesActiveSpeechMeaning(element) {
@@ -2663,6 +2771,16 @@ export function createSpeechMeaningsController({
     }
   }
 
+  // Marks are toggled in Speech mode, whose word indices match the server's
+  // item-level resolution; older responses without it fall back to loose matching.
+  function savedItemMarksSpeechWord(item, payload, tokenIndex) {
+    const marked = item?.speech_word_state?.marked_token_indices;
+    if (!Array.isArray(marked)) {
+      return savedItemHasSpeechMark(item, payload);
+    }
+    return marked.includes(Number(tokenIndex));
+  }
+
   function savedItemHasSpeechMark(item, payload) {
     const lineId = Math.max(0, Number(payload?.line_id) || 0);
     const line = (Array.isArray(item?.lines) ? item.lines : [])
@@ -2765,7 +2883,9 @@ export function createSpeechMeaningsController({
           applyUpdatedSavedItem(updatedItem, { rerenderPractice: false });
         }
         // Reconcile the word with what the server saved, without re-rendering.
-        settleWord(Array.isArray(updatedItem?.lines) ? savedItemHasSpeechMark(updatedItem, payload) : marked);
+        settleWord(Array.isArray(updatedItem?.lines)
+          ? savedItemMarksSpeechWord(updatedItem, payload, target.tokenIndex)
+          : marked);
         return true;
       } catch (requestError) {
         // Only roll back if no newer toggle of this word is waiting to save.
@@ -3502,9 +3622,12 @@ export function createSpeechMeaningsController({
     findPersistedSpeechMeaningInLine,
     handleMeaningInput,
     navigateSpeechMeaning,
+    navigatePendingSpeechMeaning,
+    syncResolvedSpeechWordClasses,
     persistedSpeechMeaningForActiveWord,
     persistSpeechMeaningPayload,
     renderSpeechMeaningHeaderControls,
+    renderPendingMeaningsIndicator,
     renderSpeechMeaningPanel,
     renderSpeechMeaningTransportControls,
     renderVocabHeaderActions,

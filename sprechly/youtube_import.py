@@ -3,11 +3,10 @@ import re
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from sprechly.text_processing import clean_text
+from sprechly.text_processing import clean_text, TRANSCRIPT_WORD_RE, transcript_word_matches
 
 
 YOUTUBE_VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,32}$")
-TRANSCRIPT_WORD_RE = re.compile(r"\d+(?:[.,:/-]\d+)*|[^\W\d_]+(?:[-’'][^\W\d_]+)*", re.UNICODE)
 WORD_TIMING_MIN_STEP_FALLBACK_SECONDS = 0.16
 WORD_TIMING_MIN_STEP_FACTOR = 0.6
 WORD_TIMING_MIN_STEP_MIN_SECONDS = 0.08
@@ -211,10 +210,6 @@ def fetch_german_transcript(video_id, api_factory=None):
         "is_generated": bool(getattr(transcript, "is_generated", False)),
         "is_translated": translated,
     }
-
-
-def transcript_word_matches(text):
-    return list(TRANSCRIPT_WORD_RE.finditer(str(text or "")))
 
 
 def transcript_words(text):
