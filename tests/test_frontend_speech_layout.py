@@ -223,7 +223,8 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
           for (const swapped of [false, true]) {
             for (const ratio of [0.5, 0.45, 0.2]) {
               const h = setup({ ratio, swapped, visible: false });
-              const item = { slug: 'youtube-demo', source_kind: 'youtube', youtube_video_id: 'c4nE091F970' };
+              const item = { slug: 'youtube-demo', source_kind: 'youtube', youtube_video_id: 'c4nE091F970',
+                lines: [{ id: 1, german: 'Hallo.' }] };
               const state = { activeTab: 'setup', savedLibrary: { selectedSlug: item.slug },
                 savedPreview: { item, loading: false } };
               h.windowRef.scrollTo = () => {};
@@ -241,6 +242,7 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
               });
               context.practiceLayout = h.layout;
               context.practicePanel = new Element();
+              context.practiceEmptyState = new Element();
               const expected = Math.max(360, 972 * ratio);
               let videoRenders = 0, heightUpdates = 0;
               context.youtubeVideoController = { render() { videoRenders++; } };
@@ -252,6 +254,7 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
                 'scheduleTagebuchPanelLayoutUpdate', 'scheduleVocabDeckLayoutUpdate', 'setPhase',
                 'setSessionStatus', 'stopVocabReviewAudio', 'stopVoicePreview',
                 'updateTransportControls', 'updateTransportMetadata']) context[name] = () => {};
+              context.currentLines = () => state.currentItem?.lines || [];
               context.schedulePracticeLayoutUpdate = () => {
                 assert.equal(practice.hidden, false);
                 near(h.controlWidth, expected); heightUpdates++;
@@ -263,6 +266,7 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
                   loadItemIntoPractice(loaded, options) {
                     assert.equal(loaded, item); assert.equal(options.sessionType, 'speech');
                     assert.equal(practice.hidden, true);
+                    state.currentItem = loaded;
                     h.setItem(loaded); h.controller.render();
                     assert.equal(h.layout.properties.has('--youtube-controls-track'), false);
                   },
@@ -271,6 +275,8 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
               });
               library.loadPreviewedItemIntoSpeechPractice();
               assert.equal(state.activeTab, 'practice'); assert.equal(practice.hidden, false);
+              assert.equal(context.practicePanel.hidden, false);
+              assert.equal(context.practiceEmptyState.hidden, true);
               near(h.controlWidth, expected);
               assert.equal(h.layout.classList.contains('speech-columns-swapped'), swapped);
               assert.equal(h.handle.attributes['aria-valuenow'], String(Math.round(expected / 972 * 100)));

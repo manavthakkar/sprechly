@@ -210,6 +210,9 @@ opened in Speech Mode.
 
 Go to `Practice`.
 
+If no text is loaded, choose `Open Library` to select or create one. Once a text is loaded,
+returning to `Practice` keeps its current mode and position.
+
 For each line, you can:
 
 - listen to the German line

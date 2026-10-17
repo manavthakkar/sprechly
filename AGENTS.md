@@ -17,6 +17,7 @@ This root `AGENTS.md` applies to the entire repository. If a future subdirectory
 - `static/js/main.js`: frontend module entrypoint.
 - `static/js/app.js`: cross-feature startup/orchestration.
 - `static/js/**`: feature modules and shared frontend helpers.
+- Practice shows a neutral empty state with an Open Library action until a text is loaded; returning to a loaded session preserves its mode and position.
 - YouTube imports offer an optional video download, saved under the item's `video/` directory with `video_url` in item JSON. Practice prefers that local video and falls back to YouTube; videos stay muted and synchronized to source audio. Visibility is stored in browser localStorage.
 - YouTube downloads use `yt-dlp[default]` with its matching JavaScript challenge solver and the packaged Deno runtime, resolved from the active Python environment.
 - Speech mode can mark words for later (M key or the meaning-panel flag). Marks persist as optional per-line `speech_marks` next to `speech_meanings`, keyed the same way, via `POST /api/library/speech-mark`; saving a meaning for the word clears its mark.

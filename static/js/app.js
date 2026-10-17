@@ -163,6 +163,8 @@ const {
   cancelDeleteTagebuchButton,
   confirmDeleteTagebuchButton,
   statsPanel,
+  practiceEmptyState,
+  practiceOpenLibraryButton,
   practicePanel,
   practiceLayout,
   practiceReadingColumn,
@@ -1725,6 +1727,7 @@ const navigationController = createNavigationController({
     vocabTabPanel,
     statsTabPanel,
     tagebuchTabPanel,
+    practiceEmptyState,
     practiceLayout,
     practicePanel,
   },
@@ -2353,14 +2356,17 @@ function fitSentenceCardText() {
 }
 
 function updatePracticePanelHeight() {
-  const panel = practicePanel instanceof HTMLElement ? practicePanel : null;
+  const emptyPanel = practiceEmptyState instanceof HTMLElement ? practiceEmptyState : null;
+  const panel = emptyPanel && !emptyPanel.hidden
+    ? emptyPanel
+    : (practicePanel instanceof HTMLElement ? practicePanel : null);
   const layout = practiceLayout instanceof HTMLElement ? practiceLayout : null;
 
   if (!panel || !layout) {
     return;
   }
 
-  if (!practiceTabIsVisible()) {
+  if (!practiceTabIsVisible() || panel.hidden) {
     layout.style.height = "";
     panel.style.height = "";
     return;
@@ -2373,6 +2379,9 @@ function updatePracticePanelHeight() {
 
   layout.style.height = "";
   panel.style.height = `${availableHeight}px`;
+  if (panel === emptyPanel) {
+    return;
+  }
   fitSentenceCardText();
   syncSpeechFullscreenUi();
   centerSpeechFocusWord({
@@ -8347,6 +8356,11 @@ setupTabButton.addEventListener("click", async () => {
 
 practiceTabButton.addEventListener("click", async () => {
   await activateTab("practice", { focus: true });
+});
+
+practiceOpenLibraryButton.addEventListener("click", async () => {
+  await activateTab("setup");
+  setSetupView("library", { focus: true });
 });
 
 vocabTabButton.addEventListener("click", async () => {

@@ -30,6 +30,102 @@ class FrontendNavigationTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         return json.loads(completed.stdout)
 
+    def test_practice_empty_state_and_loaded_sessions_survive_tab_switches(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {
+                  constructor() {
+                    this.classList = { toggle() {} };
+                    this.style = {};
+                  }
+                  setAttribute() {}
+                  focus() {}
+                };
+                const { createNavigationController } = await import("./static/js/navigation.js");
+                const state = {
+                  activeTab: "setup",
+                  currentItem: null,
+                  practiceSessionType: "saved",
+                  currentIndex: 0,
+                  sessionStatus: "paused",
+                  speech: { playing: false, wordIndex: 0 },
+                };
+                const refs = {};
+                for (const name of ["setup", "practice", "vocab", "stats", "tagebuch"]) {
+                  refs[`${name}TabButton`] = new HTMLElement();
+                  refs[`${name}TabPanel`] = new HTMLElement();
+                }
+                refs.practiceEmptyState = new HTMLElement();
+                refs.practicePanel = new HTMLElement();
+                refs.practiceLayout = new HTMLElement();
+                const controller = createNavigationController({
+                  state,
+                  refs,
+                  viewport: { scrollTo() {} },
+                  callbacks: {
+                    currentLines: () => state.currentItem?.lines || [],
+                    currentSessionIsSpeech: () => state.practiceSessionType === "speech",
+                    hasActiveRepeatWindow: () => false,
+                    stopVoicePreview() {},
+                    schedulePracticeLayoutUpdate() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                  },
+                });
+                const snapshots = [];
+                function snapshot() {
+                  snapshots.push({
+                    empty: !refs.practiceEmptyState.hidden,
+                    player: !refs.practicePanel.hidden,
+                    practiceEnabled: !refs.practiceTabButton.disabled,
+                    practiceVisible: controller.practiceTabIsVisible(),
+                  });
+                }
+
+                controller.syncTabUi();
+                snapshot();
+                await controller.activateTab("practice");
+                snapshot();
+                state.currentItem = { lines: [] };
+                controller.syncTabUi();
+                snapshot();
+
+                const sessions = [];
+                for (const mode of ["saved", "speech"]) {
+                  state.currentItem = { slug: mode, lines: [{ id: 1 }, { id: 2 }] };
+                  state.practiceSessionType = mode;
+                  state.currentIndex = 1;
+                  state.speech.wordIndex = 7;
+                  controller.syncTabUi();
+                  snapshot();
+                  await controller.activateTab("setup");
+                  await controller.activateTab("practice");
+                  snapshot();
+                  sessions.push({
+                    slug: state.currentItem.slug,
+                    mode: state.practiceSessionType,
+                    line: state.currentIndex,
+                    word: state.speech.wordIndex,
+                  });
+                }
+
+                state.currentItem = null;
+                controller.syncTabUi();
+                snapshot();
+                console.log(JSON.stringify({ snapshots, sessions }));
+            """
+        )
+
+        empty = {"empty": True, "player": False, "practiceEnabled": True, "practiceVisible": True}
+        loaded = {**empty, "empty": False, "player": True}
+        self.assertEqual(result["snapshots"], [
+            {**empty, "practiceVisible": False}, empty, empty,
+            loaded, loaded, loaded, loaded, empty,
+        ])
+        self.assertEqual(result["sessions"], [
+            {"slug": "saved", "mode": "saved", "line": 1, "word": 7},
+            {"slug": "speech", "mode": "speech", "line": 1, "word": 7},
+        ])
+
     def test_leaving_vocab_tab_stops_vocab_review_audio(self):
         result = self.run_node_script(
             """

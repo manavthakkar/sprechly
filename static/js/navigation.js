@@ -21,6 +21,7 @@ export function createNavigationController({
     vocabTabPanel,
     statsTabPanel,
     tagebuchTabPanel,
+    practiceEmptyState,
     practiceLayout,
     practicePanel,
   } = refs || {};
@@ -111,6 +112,14 @@ export function createNavigationController({
       tab.button.setAttribute("aria-selected", active ? "true" : "false");
       tab.button.tabIndex = active ? 0 : -1;
       tab.panel.hidden = !active;
+    }
+
+    const hasPracticeLines = currentLines().length > 0;
+    if (practiceEmptyState instanceof HTMLElement) {
+      practiceEmptyState.hidden = hasPracticeLines;
+    }
+    if (practicePanel instanceof HTMLElement) {
+      practicePanel.hidden = !hasPracticeLines;
     }
   }
 

@@ -79,6 +79,8 @@ export function queryDomRefs(root = document) {
     cancelDeleteTagebuchButton: queryOne(root, "#cancelDeleteTagebuchButton"),
     confirmDeleteTagebuchButton: queryOne(root, "#confirmDeleteTagebuchButton"),
     statsPanel: queryOne(root, ".stats-panel"),
+    practiceEmptyState: queryOne(root, "#practiceEmptyState"),
+    practiceOpenLibraryButton: queryOne(root, "#practiceOpenLibraryButton"),
     practicePanel: queryOne(root, ".practice-panel"),
     practiceLayout: queryOne(root, ".practice-layout"),
     practiceReadingColumn: queryOne(root, ".practice-reading-column"),
