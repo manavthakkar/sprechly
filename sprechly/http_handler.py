@@ -388,6 +388,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/library/speech-meaning":
             self.handle_library_speech_meaning_request()
             return
+        if self.path == "/api/library/speech-mark":
+            self.handle_library_speech_mark_request()
+            return
         if self.path == "/api/grammar/download":
             self.handle_grammar_download_request()
             return
@@ -600,6 +603,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_library_speech_meaning_request(self):
         library_routes.handle_library_speech_meaning_request(self)
+
+    def handle_library_speech_mark_request(self):
+        library_routes.handle_library_speech_mark_request(self)
 
     def handle_grammar_status_request(self):
         grammar_routes.handle_grammar_status_request(self)

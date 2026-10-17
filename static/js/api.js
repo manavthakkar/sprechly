@@ -172,6 +172,10 @@ export function saveLibrarySpeechMeaning(payload) {
   return fetchJson("/api/library/speech-meaning", payload, "POST");
 }
 
+export function saveLibrarySpeechMark(payload) {
+  return fetchJson("/api/library/speech-mark", payload, "POST");
+}
+
 export function deleteLibraryItem(slug) {
   return fetchJson("/api/library/delete", { slug }, "POST");
 }

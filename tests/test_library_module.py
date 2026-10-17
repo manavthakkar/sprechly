@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -267,6 +268,47 @@ class LibraryModuleTests(unittest.TestCase):
                 server.speech_meaning_storage_key(1, "1", "schöne", "Hallo schöne Welt."),
             )
 
+    def test_transcript_correction_updates_marks_and_removes_replaced_words(self):
+        for replacement in ("Welt", "weite Welt", ""):
+            with self.subTest(replacement=replacement), tempfile.TemporaryDirectory() as tmpdir:
+                with mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir) / "library"):
+                    context = "Hallo Walt heute."
+                    marks = [
+                        {
+                            "key": server.speech_meaning_storage_key(1, str(index), word, context),
+                            "token_index": str(index),
+                            "occurrence_index": "0",
+                            "word": word,
+                            "surface_word": word,
+                            "context": context,
+                            "marked_at": "2026-01-01T00:00:00Z",
+                        }
+                        for index, word in enumerate(("Hallo", "Walt", "heute"))
+                    ]
+                    item = server.write_saved_item({
+                        "slug": "marked-correction",
+                        "title": "Marked correction",
+                        "source_type": "speech",
+                        "source_kind": "youtube",
+                        "youtube_video_id": "nGFZAe2az9Q",
+                        "lines": [{"id": 1, "german": context, "speech_marks": marks}],
+                    })
+                    updated = server.update_saved_item_transcript_word(
+                        item["slug"], 1, 1, replacement, expected_word="Walt",
+                    )
+                    line = updated["lines"][0]
+                    self.assertEqual({mark["surface_word"] for mark in line["speech_marks"]}, {"Hallo", "heute"})
+                    for mark in line["speech_marks"]:
+                        index = 0 if mark["surface_word"] == "Hallo" else 1 + len(replacement.split())
+                        self.assertEqual(mark["context"], line["german"])
+                        self.assertEqual(mark["token_index"], str(index))
+                        self.assertEqual(mark["key"], server.speech_meaning_storage_key(
+                            1, str(index), mark["surface_word"], line["german"],
+                        ))
+                        self.assertEqual(mark["marked_at"], "2026-01-01T00:00:00Z")
+                    stored = json.loads(server.saved_item_path(item["slug"]).read_text())
+                    self.assertEqual(stored["lines"][0]["speech_marks"], line["speech_marks"])
+
     def test_server_transcript_word_update_removes_first_word_meaning(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             library_dir = Path(tmpdir) / "library"
@@ -522,6 +564,13 @@ class LibraryModuleTests(unittest.TestCase):
                     ],
                 })
 
+                for source_item in (item, local_item):
+                    source_item["lines"][1]["speech_marks"] = [
+                        {**meaning, "marked_at": "2026-01-01T00:00:00Z"}
+                        for meaning in source_item["lines"][1]["speech_meanings"]
+                    ]
+                    server.write_saved_item(source_item)
+
                 updated = server.update_saved_item_transcript_word(
                     item["slug"],
                     line_id=1,
@@ -554,6 +603,18 @@ class LibraryModuleTests(unittest.TestCase):
                 local_meaning["key"],
                 server.speech_meaning_storage_key(2, "1", "zwei", "eins zwei drei."),
             )
+
+            for corrected in (updated, local_updated):
+                later_line = corrected["lines"][1]
+                expected = {
+                    meaning["word"]: (meaning["token_index"], meaning["key"])
+                    for meaning in later_line["speech_meanings"]
+                }
+                actual = {
+                    mark["word"]: (mark["token_index"], mark["key"])
+                    for mark in later_line["speech_marks"]
+                }
+                self.assertEqual(actual, expected)
 
     def test_server_transcript_word_update_uses_token_position_for_repeated_contexts(self):
         with tempfile.TemporaryDirectory() as tmpdir:

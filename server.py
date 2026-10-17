@@ -2424,26 +2424,32 @@ def replacement_audio_generation_target(replace_slug):
     return item
 
 
-def speech_meanings_safe_for_replacement(item, script):
+def speech_word_entries_safe_for_replacement(item, script, field, normalize_entries):
     script_text = clean_text(script)
     if not script_text:
         return []
 
-    meanings = []
+    entries = []
     seen = set()
     for line in item.get("lines") or []:
         if not isinstance(line, dict):
             continue
-        for meaning in normalize_line_speech_meanings(line.get("speech_meanings")):
-            key = clean_text(meaning.get("key"))
-            context = clean_text(meaning.get("context"))
+        for entry in normalize_entries(line.get(field)):
+            key = clean_text(entry.get("key"))
+            context = clean_text(entry.get("context"))
             if not key or not context or key.casefold() in seen:
                 continue
             if context not in script_text:
                 continue
             seen.add(key.casefold())
-            meanings.append(meaning)
-    return meanings
+            entries.append(entry)
+    return entries
+
+
+def speech_meanings_safe_for_replacement(item, script):
+    return speech_word_entries_safe_for_replacement(
+        item, script, "speech_meanings", normalize_line_speech_meanings
+    )
 
 
 def speech_meaning_matches_replacement_line(meaning, line):
@@ -2463,26 +2469,30 @@ def speech_meaning_matches_replacement_line(meaning, line):
 
 
 def attach_speech_meanings_to_replacement_lines(existing, lines, script):
-    speech_meanings = speech_meanings_safe_for_replacement(existing, script)
-    if not speech_meanings or not lines:
+    if not lines:
         return
 
-    for meaning in speech_meanings:
-        target_line = next(
-            (line for line in lines if speech_meaning_matches_replacement_line(meaning, line)),
-            lines[0] if len(lines) == 1 else None,
-        )
-        if target_line is None:
-            continue
+    # Marks ride along with meanings so a regenerated script keeps both.
+    for field, normalize_entries in (
+        ("speech_meanings", normalize_line_speech_meanings),
+        ("speech_marks", library_service.normalize_line_speech_marks),
+    ):
+        for entry in speech_word_entries_safe_for_replacement(existing, script, field, normalize_entries):
+            target_line = next(
+                (line for line in lines if speech_meaning_matches_replacement_line(entry, line)),
+                lines[0] if len(lines) == 1 else None,
+            )
+            if target_line is None:
+                continue
 
-        existing_meanings = normalize_line_speech_meanings(target_line.get("speech_meanings"))
-        existing_keys = {
-            clean_text(existing_meaning.get("key")).casefold()
-            for existing_meaning in existing_meanings
-        }
-        meaning_key = clean_text(meaning.get("key")).casefold()
-        if meaning_key and meaning_key not in existing_keys:
-            target_line["speech_meanings"] = existing_meanings + [meaning]
+            existing_entries = normalize_entries(target_line.get(field))
+            existing_keys = {
+                clean_text(existing_entry.get("key")).casefold()
+                for existing_entry in existing_entries
+            }
+            entry_key = clean_text(entry.get("key")).casefold()
+            if entry_key and entry_key not in existing_keys:
+                target_line[field] = existing_entries + [entry]
 
 
 def save_replacement_practice_item(
@@ -3508,44 +3518,48 @@ def shift_later_global_transcript_meanings(item, target_line, old_word_offset, d
                 found_target = True
             continue
 
-        line_word_count = len(transcript_word_spans(line.get("german")))
+        spans = transcript_word_spans(line.get("german"))
+        line_word_count = len(spans)
         if line_word_count <= 0:
             continue
 
-        shifted_meanings = []
         line_id = coerce_non_negative_int_default(line.get("id"), 0)
-        spans = transcript_word_spans(line.get("german"))
-        for meaning in normalize_line_speech_meanings(line.get("speech_meanings")):
-            next_meaning = dict(meaning)
-            token_index = coerce_optional_transcript_index(next_meaning.get("token_index"))
-            token_index_is_clear_global = False
-            if token_index is not None and line_word_offset <= token_index < line_word_offset + line_word_count:
-                local_index = token_index - line_word_offset
-                if token_index >= line_word_count:
-                    token_index_is_clear_global = True
-                elif 0 <= local_index < len(spans):
-                    surface = transcript_word_key(next_meaning.get("surface_word") or next_meaning.get("word"))
-                    local_surface_matches = transcript_word_key(spans[token_index].group(0)) == surface
-                    global_surface_matches = transcript_word_key(spans[local_index].group(0)) == surface
-                    token_index_is_clear_global = global_surface_matches and not local_surface_matches
-            if (
-                token_index is not None
-                and token_index_is_clear_global
-            ):
-                next_meaning["token_index"] = str(max(0, token_index + delta))
-                if speech_meaning_key_tracks_context(next_meaning.get("key")):
-                    next_meaning["key"] = speech_meaning_storage_key(
-                        line_id,
-                        next_meaning.get("token_index"),
-                        next_meaning.get("surface_word") or next_meaning.get("word"),
-                        next_meaning.get("context"),
-                    )
-            shifted_meanings.append(next_meaning)
+        for field, normalize_entries in (
+            ("speech_meanings", normalize_line_speech_meanings),
+            ("speech_marks", library_service.normalize_line_speech_marks),
+        ):
+            shifted_entries = []
+            for entry in normalize_entries(line.get(field)):
+                next_entry = dict(entry)
+                token_index = coerce_optional_transcript_index(next_entry.get("token_index"))
+                token_index_is_clear_global = False
+                if token_index is not None and line_word_offset <= token_index < line_word_offset + line_word_count:
+                    local_index = token_index - line_word_offset
+                    if token_index >= line_word_count:
+                        token_index_is_clear_global = True
+                    elif 0 <= local_index < len(spans):
+                        surface = transcript_word_key(next_entry.get("surface_word") or next_entry.get("word"))
+                        local_surface_matches = transcript_word_key(spans[token_index].group(0)) == surface
+                        global_surface_matches = transcript_word_key(spans[local_index].group(0)) == surface
+                        token_index_is_clear_global = global_surface_matches and not local_surface_matches
+                if (
+                    token_index is not None
+                    and token_index_is_clear_global
+                ):
+                    next_entry["token_index"] = str(max(0, token_index + delta))
+                    if speech_meaning_key_tracks_context(next_entry.get("key")):
+                        next_entry["key"] = speech_meaning_storage_key(
+                            line_id,
+                            next_entry.get("token_index"),
+                            next_entry.get("surface_word") or next_entry.get("word"),
+                            next_entry.get("context"),
+                        )
+                shifted_entries.append(next_entry)
 
-        if shifted_meanings:
-            line["speech_meanings"] = shifted_meanings
-        else:
-            line.pop("speech_meanings", None)
+            if shifted_entries:
+                line[field] = shifted_entries
+            else:
+                line.pop(field, None)
         line_word_offset += line_word_count
 
 
@@ -3873,63 +3887,67 @@ def update_saved_item_transcript_word(slug, line_id, word_index, replacement, ex
     else:
         target_line.pop("word_timings", None)
 
-    meanings = []
-    for meaning in normalize_line_speech_meanings(target_line.get("speech_meanings")):
-        next_meaning = dict(meaning)
-        context_ranges = transcript_context_occurrences(german, clean_text(next_meaning.get("context")))
-        meaning_word_index = transcript_local_word_index_from_meaning(
-            next_meaning,
-            spans,
-            context_ranges,
-            line_word_offset,
-        )
-        if (
-            meaning_word_index is not None
-            and resolved_word_index <= meaning_word_index <= replacement_end_word_index
-        ):
-            replacement_offset = meaning_word_index - resolved_word_index
-            replacement_word = replacement_words[replacement_offset] if replacement_offset < replacement_word_count else ""
-            old_word = spans[meaning_word_index].group(0)
-            if transcript_word_key(replacement_word) != transcript_word_key(old_word):
-                continue
-
-        old_token_index = clean_text(next_meaning.get("token_index"))
-        if meaning_word_index is not None and meaning_word_index > replacement_end_word_index:
-            next_meaning["token_index"] = shift_transcript_token_index(
-                next_meaning.get("token_index"),
+    for field, normalize_entries in (
+        ("speech_meanings", normalize_line_speech_meanings),
+        ("speech_marks", library_service.normalize_line_speech_marks),
+    ):
+        entries = []
+        for entry in normalize_entries(target_line.get(field)):
+            next_entry = dict(entry)
+            context_ranges = transcript_context_occurrences(german, clean_text(next_entry.get("context")))
+            entry_word_index = transcript_local_word_index_from_meaning(
+                next_entry,
+                spans,
+                context_ranges,
                 line_word_offset,
-                len(spans),
-                word_index_delta,
             )
-        token_index_changed = clean_text(next_meaning.get("token_index")) != old_token_index
-        meaning_span = spans[meaning_word_index] if meaning_word_index is not None else None
-        next_context = transcript_context_after_word_replacement(
-            next_meaning.get("context"),
-            german,
-            word_start,
-            word_end,
-            normalized_replacement,
-            meaning_word_start=meaning_span.start() if meaning_span else None,
-            meaning_word_end=meaning_span.end() if meaning_span else None,
-        )
-        context_changed = next_context and next_context != clean_text(next_meaning.get("context"))
-        if context_changed:
-            next_meaning["context"] = next_context
-        if (
-            (token_index_changed or context_changed)
-            and speech_meaning_key_tracks_context(next_meaning.get("key"))
-        ):
-            next_meaning["key"] = speech_meaning_storage_key(
-                resolved_line_id,
-                next_meaning.get("token_index"),
-                next_meaning.get("surface_word") or next_meaning.get("word"),
-                next_meaning.get("context"),
+            if (
+                entry_word_index is not None
+                and resolved_word_index <= entry_word_index <= replacement_end_word_index
+            ):
+                replacement_offset = entry_word_index - resolved_word_index
+                replacement_word = replacement_words[replacement_offset] if replacement_offset < replacement_word_count else ""
+                old_word = spans[entry_word_index].group(0)
+                if transcript_word_key(replacement_word) != transcript_word_key(old_word):
+                    continue
+
+            old_token_index = clean_text(next_entry.get("token_index"))
+            if entry_word_index is not None and entry_word_index > replacement_end_word_index:
+                next_entry["token_index"] = shift_transcript_token_index(
+                    next_entry.get("token_index"),
+                    line_word_offset,
+                    len(spans),
+                    word_index_delta,
+                )
+            token_index_changed = clean_text(next_entry.get("token_index")) != old_token_index
+            entry_span = spans[entry_word_index] if entry_word_index is not None else None
+            next_context = transcript_context_after_word_replacement(
+                next_entry.get("context"),
+                german,
+                word_start,
+                word_end,
+                normalized_replacement,
+                meaning_word_start=entry_span.start() if entry_span else None,
+                meaning_word_end=entry_span.end() if entry_span else None,
             )
-        meanings.append(next_meaning)
-    if meanings:
-        target_line["speech_meanings"] = meanings
-    else:
-        target_line.pop("speech_meanings", None)
+            context_changed = next_context and next_context != clean_text(next_entry.get("context"))
+            if context_changed:
+                next_entry["context"] = next_context
+            if (
+                (token_index_changed or context_changed)
+                and speech_meaning_key_tracks_context(next_entry.get("key"))
+            ):
+                next_entry["key"] = speech_meaning_storage_key(
+                    resolved_line_id,
+                    next_entry.get("token_index"),
+                    next_entry.get("surface_word") or next_entry.get("word"),
+                    next_entry.get("context"),
+                )
+            entries.append(next_entry)
+        if entries:
+            target_line[field] = entries
+        else:
+            target_line.pop(field, None)
 
     shift_later_global_transcript_meanings(
         item,
@@ -3976,18 +3994,7 @@ def speech_meaning_storage_key(line_id, token_index, surface_word, context):
     )
 
 
-def update_saved_item_speech_meaning(
-    slug,
-    line_id,
-    key="",
-    token_index="",
-    occurrence_index="",
-    word="",
-    surface_word="",
-    context="",
-    lemma="",
-    meaning_markdown="",
-):
+def load_saved_item_speech_word_target(slug, line_id, key, token_index, word, surface_word, context):
     candidate = clean_text(slug)
     if not candidate:
         raise RuntimeError("Saved practice slug is required.")
@@ -4024,6 +4031,25 @@ def update_saved_item_speech_meaning(
     if target_line is None:
         raise RuntimeError("Saved practice line not found.")
 
+    return item, target_line, normalized_key, normalized_surface_word, normalized_context
+
+
+def update_saved_item_speech_meaning(
+    slug,
+    line_id,
+    key="",
+    token_index="",
+    occurrence_index="",
+    word="",
+    surface_word="",
+    context="",
+    lemma="",
+    meaning_markdown="",
+):
+    item, target_line, normalized_key, normalized_surface_word, normalized_context = (
+        load_saved_item_speech_word_target(slug, line_id, key, token_index, word, surface_word, context)
+    )
+
     meanings = [
         meaning
         for meaning in normalize_line_speech_meanings(target_line.get("speech_meanings"))
@@ -4051,6 +4077,96 @@ def update_saved_item_speech_meaning(
         target_line["speech_meanings"] = meanings
     else:
         target_line.pop("speech_meanings", None)
+
+    if cleaned_meaning:
+        clear_speech_marks_for_word(
+            target_line,
+            normalized_key,
+            token_index=token_index,
+            occurrence_index=occurrence_index,
+            surface_word=normalized_surface_word,
+            context=normalized_context,
+        )
+
+    item["updated_at"] = utc_now_iso()
+    return write_saved_item(item)
+
+
+def clear_speech_marks_for_word(line, key, token_index="", occurrence_index="", surface_word="", context=""):
+    """Drop marks for a word whose meaning was just saved."""
+    surface = clean_text(surface_word).casefold()
+    token = clean_text(token_index)
+    occurrence = clean_text(occurrence_index)
+
+    def same_word(mark):
+        if clean_text(mark.get("key")).casefold() == clean_text(key).casefold():
+            return True
+        if clean_text(mark.get("context")) != clean_text(context):
+            return False
+        if clean_text(mark.get("surface_word") or mark.get("word")).casefold() != surface:
+            return False
+        return bool(
+            (token and clean_text(mark.get("token_index")) == token)
+            or (occurrence and clean_text(mark.get("occurrence_index")) == occurrence)
+        )
+
+    marks = [
+        mark
+        for mark in library_service.normalize_line_speech_marks(line.get("speech_marks"))
+        if not same_word(mark)
+    ]
+    if marks:
+        line["speech_marks"] = marks
+    else:
+        line.pop("speech_marks", None)
+
+
+def update_saved_item_speech_mark(
+    slug,
+    line_id,
+    key="",
+    token_index="",
+    occurrence_index="",
+    word="",
+    surface_word="",
+    context="",
+    marked=True,
+):
+    item, target_line, normalized_key, normalized_surface_word, normalized_context = (
+        load_saved_item_speech_word_target(slug, line_id, key, token_index, word, surface_word, context)
+    )
+
+    # Match the same word loosely, like the client does, so a mark stored
+    # under an older key is replaced or removed instead of duplicated.
+    clear_speech_marks_for_word(
+        target_line,
+        normalized_key,
+        token_index=token_index,
+        occurrence_index=occurrence_index,
+        surface_word=normalized_surface_word,
+        context=normalized_context,
+    )
+    marks = library_service.normalize_line_speech_marks(target_line.get("speech_marks"))
+    if marked:
+        if not normalized_context:
+            raise RuntimeError("Speech mark context is required.")
+        marks.insert(
+            0,
+            {
+                "key": normalized_key,
+                "token_index": clean_text(token_index),
+                "occurrence_index": clean_text(occurrence_index),
+                "word": clean_text(word),
+                "surface_word": normalized_surface_word,
+                "context": normalized_context,
+                "marked_at": utc_now_iso(),
+            },
+        )
+
+    if marks:
+        target_line["speech_marks"] = marks
+    else:
+        target_line.pop("speech_marks", None)
 
     item["updated_at"] = utc_now_iso()
     return write_saved_item(item)

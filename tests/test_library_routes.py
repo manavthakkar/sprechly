@@ -88,6 +88,11 @@ class FakeLibraryApp:
         self._maybe_raise("update_saved_item_speech_meaning")
         return {"speech_meaning": kwargs}
 
+    def update_saved_item_speech_mark(self, **kwargs):
+        self.calls.append(("update_saved_item_speech_mark", kwargs))
+        self._maybe_raise("update_saved_item_speech_mark")
+        return {"speech_mark": kwargs}
+
     def coerce_bool_default(self, value, default):
         self.calls.append(("coerce_bool_default", {"value": value, "default": default}))
         return bool(value)
@@ -711,6 +716,62 @@ class LibraryRoutesTests(unittest.TestCase):
             ],
         )
         self.assertEqual(handler.responses[0][0], HTTPStatus.OK)
+
+    def test_speech_mark_route_forwards_payload_and_marked_flag(self):
+        speech_body = {
+            "slug": "eins",
+            "line_id": 1,
+            "key": "word-1",
+            "token_index": 2,
+            "occurrence_index": "0",
+            "word": "Haus",
+            "surface_word": "Haus",
+            "context": "Das Haus.",
+        }
+        app = FakeLibraryApp()
+        library_routes.handle_library_speech_mark_request(FakeLibraryHandler(app, speech_body))
+        library_routes.handle_library_speech_mark_request(
+            FakeLibraryHandler(app, {**speech_body, "marked": False})
+        )
+
+        expected = {
+            "slug": "eins",
+            "line_id": 1,
+            "key": "word-1",
+            "token_index": "2",
+            "occurrence_index": "0",
+            "word": "Haus",
+            "surface_word": "Haus",
+            "context": "Das Haus.",
+        }
+        self.assertEqual(
+            app.calls,
+            [
+                ("update_saved_item_speech_mark", {**expected, "marked": True}),
+                ("update_saved_item_speech_mark", {**expected, "marked": False}),
+            ],
+        )
+
+    def test_speech_word_routes_keep_numeric_zero_indices(self):
+        body = {
+            "slug": "eins",
+            "line_id": 1,
+            "token_index": 0,
+            "occurrence_index": 0,
+            "word": "ja",
+            "surface_word": "ja",
+            "context": "ja ja",
+            "meaning_markdown": "yes",
+        }
+        app = FakeLibraryApp()
+        library_routes.handle_library_speech_mark_request(FakeLibraryHandler(app, body))
+        library_routes.handle_library_speech_meaning_request(FakeLibraryHandler(app, body))
+        library_routes.handle_library_speech_mark_request(
+            FakeLibraryHandler(app, {**body, "token_index": None, "occurrence_index": None})
+        )
+
+        indices = [(kwargs["token_index"], kwargs["occurrence_index"]) for _name, kwargs in app.calls]
+        self.assertEqual(indices, [("0", "0"), ("0", "0"), ("", "")])
 
     def test_delete_and_practice_routes_preserve_status_mapping(self):
         handler = FakeLibraryHandler(body={"slug": "   "})

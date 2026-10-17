@@ -555,6 +555,7 @@ const speechMeaningsController = createSpeechMeaningsController({
     currentPracticeSourceItem,
     currentSessionIsSpeech,
     emptyVocabMeaningState,
+    flashSpeechStatus,
     getApi: getSprechlyApi,
     normalizePracticeLineNote,
     normalizePracticeNoteDraftValue,
@@ -3848,24 +3849,32 @@ function buildSpeechPracticeItem(text) {
   };
 }
 
-function flattenedSpeechMeaningsForSavedItem(item) {
+function flattenedSpeechWordEntriesForSavedItem(item, field, normalizeEntries) {
   if (!Array.isArray(item?.lines)) {
     return [];
   }
 
-  const meanings = [];
+  const entries = [];
   const seen = new Set();
   for (const line of item.lines) {
-    for (const meaning of normalizePracticeLineSpeechMeanings(line?.speech_meanings)) {
-      const key = String(meaning.key || "").trim();
+    for (const entry of normalizeEntries(line?.[field])) {
+      const key = String(entry.key || "").trim();
       if (!key || seen.has(key)) {
         continue;
       }
       seen.add(key);
-      meanings.push(meaning);
+      entries.push(entry);
     }
   }
-  return meanings;
+  return entries;
+}
+
+function flattenedSpeechMarksForSavedItem(item) {
+  return flattenedSpeechWordEntriesForSavedItem(item, "speech_marks", normalizePracticeLineSpeechMarks);
+}
+
+function flattenedSpeechMeaningsForSavedItem(item) {
+  return flattenedSpeechWordEntriesForSavedItem(item, "speech_meanings", normalizePracticeLineSpeechMeanings);
 }
 
 function normalizeSpeechSourceLine(line) {
@@ -3874,6 +3883,7 @@ function normalizeSpeechSourceLine(line) {
     german: normalizeSpeechScriptText(line?.german || "").trim(),
     audio_url: String(line?.audio_url || "").trim(),
     speech_meanings: normalizePracticeLineSpeechMeanings(line?.speech_meanings),
+    speech_marks: normalizePracticeLineSpeechMarks(line?.speech_marks),
   };
   const audioCacheKey = String(line?.audio_cache_key || "").trim();
   if (audioCacheKey) {
@@ -4034,6 +4044,7 @@ function speechPracticeItemFromSavedItem(item) {
   const normalized = normalizeSavedPreviewItem(item);
   const script = speechScriptFromSavedItem(normalized);
   const speechMeanings = flattenedSpeechMeaningsForSavedItem(normalized);
+  const speechMarks = flattenedSpeechMarksForSavedItem(normalized);
   const speechLine = {
     id: 1,
     german: script,
@@ -4046,6 +4057,9 @@ function speechPracticeItemFromSavedItem(item) {
   };
   if (speechMeanings.length) {
     speechLine.speech_meanings = speechMeanings;
+  }
+  if (speechMarks.length) {
+    speechLine.speech_marks = speechMarks;
   }
   const speechConversationTurns = speechConversationTurnsForSavedItem(normalized, script);
   if (speechConversationTurns.length) {
@@ -4083,6 +4097,10 @@ function sentenceContextRangeForSegment(text, segment, tokenized = null) {
 
 function sentenceContextForSegment(text, segment) {
   return sentenceContextRangeForSegment(text, segment).context;
+}
+
+function normalizePracticeLineSpeechMarks(items) {
+  return speechMeaningHelpers.normalizePracticeLineSpeechMarks(items);
 }
 
 function normalizePracticeLineSpeechMeanings(items) {
@@ -4176,6 +4194,10 @@ function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
   const speechMeanings = normalizePracticeLineSpeechMeanings(line.speech_meanings);
   if (speechMeanings.length) {
     normalizedLine.speech_meanings = speechMeanings;
+  }
+  const speechMarks = normalizePracticeLineSpeechMarks(line.speech_marks);
+  if (speechMarks.length) {
+    normalizedLine.speech_marks = speechMarks;
   }
 
   return normalizedLine;
@@ -5577,6 +5599,9 @@ function createPracticeGermanFragment(
       if (speechMeaningLookup.hasMeaningForSegment(segment)) {
         span.classList.add("has-meaning");
       }
+      if (speechMeaningLookup.hasMarkForSegment(segment)) {
+        span.classList.add("is-marked");
+      }
       span.append(createAnnotatedTokenContent(segment.text, highlightMap.get(segment.tokenIndex)));
       target.append(span);
       return;
@@ -6607,6 +6632,21 @@ function setSentenceCardFromLine(line, muted = false, options = {}) {
     return;
   }
   setSentenceCard(line.german, line.english, muted, line, options);
+}
+
+let speechStatusFlashTimer = null;
+
+function flashSpeechStatus(text) {
+  if (speechStatusFlashTimer) {
+    window.clearTimeout(speechStatusFlashTimer);
+  }
+  setPhase(state.statusPhase, text);
+  speechStatusFlashTimer = window.setTimeout(() => {
+    speechStatusFlashTimer = null;
+    if (state.statusDetail === normalizeUiText(text) && currentSessionIsSpeech()) {
+      setSpeechPracticePhase();
+    }
+  }, 2500);
 }
 
 function setPhase(text, detail = "") {
@@ -8281,6 +8321,14 @@ async function loadServerStatus() {
   }
 }
 
+function isTextEntryShortcutTarget(target) {
+  if (!(target instanceof Element)) {
+    return false;
+  }
+  return target.isContentEditable
+    || Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
+}
+
 function shouldIgnoreTransportShortcuts(target) {
   if (!(target instanceof Element)) {
     return false;
@@ -8855,6 +8903,19 @@ window.addEventListener("keydown", async (event) => {
     return;
   }
 
+  // M also works while a transport button has focus (e.g. after pausing with
+  // the play button), so it only skips text entry fields.
+  if (
+    event.key.toLowerCase() === "m"
+    && currentSessionIsSpeech()
+    && currentLines().length
+    && !isTextEntryShortcutTarget(event.target)
+  ) {
+    event.preventDefault();
+    await speechMeaningsController.toggleSpeechMark();
+    return;
+  }
+
   if (shouldIgnoreTransportShortcuts(event.target)) {
     return;
   }
@@ -8868,6 +8929,7 @@ window.addEventListener("keydown", async (event) => {
     speechCheckpointController.toggleAtCursor();
     return;
   }
+
 
   if (event.code === "Space") {
     event.preventDefault();

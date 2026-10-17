@@ -25,6 +25,7 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                 text=True,
                 capture_output=True,
                 check=False,
+                timeout=60,
             )
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
@@ -978,6 +979,858 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
             {"wordIndex": 0, "pendingResumeWordIndex": 0, "selectedTokenIndex": "0"},
         )
         self.assertEqual(result["soughtWordIndexes"], [2, 0])
+
+    def test_saved_meaning_navigation_also_stops_on_marked_words(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {
+                  constructor() {
+                    this.className = "";
+                    this.dataset = {};
+                    this.textContent = "";
+                    this.offsetWidth = 0;
+                    this.attributes = {};
+                  }
+                  get classList() {
+                    const element = this;
+                    const names = () => String(element.className || "").split(/\\s+/u).filter(Boolean);
+                    return {
+                      contains: (name) => names().includes(name),
+                      add: (name) => {
+                        if (!names().includes(name)) element.className = [...names(), name].join(" ");
+                      },
+                      remove: (name) => {
+                        element.className = names().filter((item) => item !== name).join(" ");
+                      },
+                    };
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                }
+                class HTMLButtonElement extends HTMLElement {}
+                const createWord = (tokenIndex, surfaceWord, marked) => {
+                  const word = new HTMLElement();
+                  word.className = `sentence-word${marked ? " is-marked" : ""}`;
+                  word.dataset.tokenIndex = String(tokenIndex);
+                  word.dataset.surfaceWord = surfaceWord;
+                  word.dataset.contextSentence = "Eins zwei drei vier.";
+                  word.textContent = surfaceWord;
+                  return word;
+                };
+                const emptyMeaning = () => ({
+                  asking: false,
+                  saving: false,
+                  draftMarkdown: "",
+                  lemma: "",
+                  viewMode: "edit",
+                  status: "",
+                  error: false,
+                });
+                const state = {
+                  currentItem: { slug: "demo" },
+                  savedPreview: { item: null },
+                  savedLibrary: { items: [] },
+                  speech: { wordIndex: 2, pendingResumeWordIndex: 2 },
+                  speechTickStartedAt: 0,
+                  vocab: {
+                    requestId: 0,
+                    mode: "",
+                    word: "",
+                    surfaceWord: "",
+                    tokenIndex: "",
+                    context: "",
+                    savingCard: false,
+                    meaningDrafts: new Map(),
+                    meaningRequests: new Map(),
+                    meaning: emptyMeaning(),
+                  },
+                };
+                const windowRef = {
+                  document: {},
+                  HTMLElement,
+                  HTMLButtonElement,
+                  HTMLTextAreaElement: class extends HTMLElement {},
+                  setTimeout: () => 0,
+                  clearTimeout() {},
+                };
+                const {
+                  createSpeechMeaningHelpers,
+                  createSpeechMeaningsController,
+                } = await import("./static/js/speech/meanings.js");
+
+                const words = [
+                  createWord(0, "Eins", false),
+                  createWord(1, "zwei", true),
+                  createWord(2, "drei", false),
+                  createWord(3, "vier", true),
+                ];
+                words[2].className = "sentence-word has-meaning";
+                const line = {
+                  id: 1,
+                  german: "Eins zwei drei vier.",
+                  speech_meanings: [{ key: "meaning" }],
+                  speech_marks: [{ key: "mark" }],
+                };
+                Object.assign(state.vocab, {
+                  mode: "vocab",
+                  word: "eins",
+                  surfaceWord: "Eins",
+                  tokenIndex: "0",
+                  context: "Eins zwei drei vier.",
+                });
+                state.speech.wordIndex = 0;
+                const controller = createSpeechMeaningsController({
+                  state,
+                  helpers: createSpeechMeaningHelpers(),
+                  refs: { sentenceCard: new HTMLElement() },
+                  callbacks: {
+                    currentLine: () => line,
+                    currentSessionIsSpeech: () => true,
+                    emptyVocabMeaningState: emptyMeaning,
+                    normalizeVocabWord: (word) => String(word || "").trim().toLocaleLowerCase(),
+                    speechWordElements: () => words,
+                  },
+                  windowRef,
+                });
+
+                const visited = [];
+                for (const direction of ["next", "next", "next", "previous"]) {
+                  await controller.navigateSpeechMeaning(direction);
+                  visited.push(state.vocab.tokenIndex);
+                }
+
+                console.log(JSON.stringify({ visited, wordIndex: state.speech.wordIndex }));
+            """
+        )
+
+        self.assertEqual(result["visited"], ["1", "2", "3", "2"])
+        self.assertEqual(result["wordIndex"], 2)
+
+    def test_toggle_speech_mark_at_cursor_saves_and_unmarks(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {
+                  constructor() {
+                    this.className = "";
+                    this.dataset = {};
+                    this.textContent = "";
+                    this.offsetWidth = 0;
+                    this.attributes = {};
+                  }
+                  get classList() {
+                    const element = this;
+                    const names = () => String(element.className || "").split(/\\s+/u).filter(Boolean);
+                    return {
+                      contains: (name) => names().includes(name),
+                      add: (name) => {
+                        if (!names().includes(name)) element.className = [...names(), name].join(" ");
+                      },
+                      remove: (name) => {
+                        element.className = names().filter((item) => item !== name).join(" ");
+                      },
+                    };
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                }
+                class HTMLButtonElement extends HTMLElement {}
+                const createWord = (tokenIndex, surfaceWord, marked) => {
+                  const word = new HTMLElement();
+                  word.className = `sentence-word${marked ? " is-marked" : ""}`;
+                  word.dataset.tokenIndex = String(tokenIndex);
+                  word.dataset.surfaceWord = surfaceWord;
+                  word.dataset.contextSentence = "Eins zwei drei vier.";
+                  word.textContent = surfaceWord;
+                  return word;
+                };
+                const emptyMeaning = () => ({
+                  asking: false,
+                  saving: false,
+                  draftMarkdown: "",
+                  lemma: "",
+                  viewMode: "edit",
+                  status: "",
+                  error: false,
+                });
+                const state = {
+                  currentItem: { slug: "demo" },
+                  savedPreview: { item: null },
+                  savedLibrary: { items: [] },
+                  speech: { wordIndex: 2, pendingResumeWordIndex: 2 },
+                  speechTickStartedAt: 0,
+                  vocab: {
+                    requestId: 0,
+                    mode: "",
+                    word: "",
+                    surfaceWord: "",
+                    tokenIndex: "",
+                    context: "",
+                    savingCard: false,
+                    meaningDrafts: new Map(),
+                    meaningRequests: new Map(),
+                    meaning: emptyMeaning(),
+                  },
+                };
+                const windowRef = {
+                  document: {},
+                  HTMLElement,
+                  HTMLButtonElement,
+                  HTMLTextAreaElement: class extends HTMLElement {},
+                  setTimeout: () => 0,
+                  clearTimeout() {},
+                };
+                const {
+                  createSpeechMeaningHelpers,
+                  createSpeechMeaningsController,
+                } = await import("./static/js/speech/meanings.js");
+
+                let words = [
+                  createWord(0, "Eins", false),
+                  createWord(1, "zwei", false),
+                  createWord(2, "drei", false),
+                  createWord(3, "vier", false),
+                ];
+                const line = { id: 1, german: "Eins zwei drei vier." };
+                const apiCalls = [];
+                const statuses = [];
+                let paused = 0;
+                let applied = 0;
+                const controller = createSpeechMeaningsController({
+                  state,
+                  helpers: createSpeechMeaningHelpers(),
+                  refs: { sentenceCard: new HTMLElement() },
+                  callbacks: {
+                    applyUpdatedSavedItem() {
+                      applied += 1;
+                    },
+                    currentLine: () => line,
+                    currentSessionIsSpeech: () => true,
+                    emptyVocabMeaningState: emptyMeaning,
+                    flashSpeechStatus(text) {
+                      statuses.push(text);
+                    },
+                    getApi: () => ({
+                      async saveLibrarySpeechMark(payload) {
+                        apiCalls.push(payload);
+                        return { slug: "demo" };
+                      },
+                    }),
+                    normalizeVocabWord: (word) => String(word || "").trim().toLocaleLowerCase(),
+                    async pausePlaybackForVocabLookup() {
+                      paused += 1;
+                    },
+                    setSentenceCardFromLine(renderedLine) {
+                      const markedKeys = new Set((renderedLine.speech_marks || []).map((mark) => mark.token_index));
+                      words = words.map((word) => createWord(
+                        Number(word.dataset.tokenIndex),
+                        word.dataset.surfaceWord,
+                        markedKeys.has(word.dataset.tokenIndex),
+                      ));
+                    },
+                    speechWordElements: () => words,
+                  },
+                  windowRef,
+                });
+
+                await controller.toggleSpeechMark();
+                const afterMark = {
+                  marks: line.speech_marks.map((mark) => [mark.token_index, mark.surface_word]),
+                  wordMarked: words[2].classList.contains("is-marked"),
+                };
+                await controller.toggleSpeechMark();
+
+                console.log(JSON.stringify({
+                  afterMark,
+                  apiCalls,
+                  statuses,
+                  paused,
+                  applied,
+                  marksAfterUnmark: line.speech_marks || null,
+                }));
+            """
+        )
+
+        first, second = result["apiCalls"]
+        self.assertEqual(first["slug"], "demo")
+        self.assertEqual(first["line_id"], 1)
+        self.assertEqual(first["token_index"], "2")
+        self.assertEqual(first["surface_word"], "drei")
+        self.assertEqual(first["context"], "Eins zwei drei vier.")
+        self.assertTrue(first["marked"])
+        self.assertFalse(second["marked"])
+        self.assertEqual(second["key"], first["key"])
+        self.assertEqual(result["afterMark"], {"marks": [["2", "drei"]], "wordMarked": True})
+        self.assertEqual(result["statuses"], ['Marked "drei" for later', 'Removed mark from "drei"'])
+        self.assertEqual(result["paused"], 2)
+        self.assertEqual(result["applied"], 2)
+        self.assertIsNone(result["marksAfterUnmark"])
+
+    def test_toggle_speech_mark_updates_word_before_save_and_reverts_on_failure(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {
+                  constructor() {
+                    this.className = "";
+                    this.dataset = {};
+                    this.textContent = "";
+                    this.offsetWidth = 0;
+                    this.attributes = {};
+                  }
+                  get classList() {
+                    const element = this;
+                    const names = () => String(element.className || "").split(/\\s+/u).filter(Boolean);
+                    return {
+                      contains: (name) => names().includes(name),
+                      add: (name) => {
+                        if (!names().includes(name)) element.className = [...names(), name].join(" ");
+                      },
+                      remove: (name) => {
+                        element.className = names().filter((item) => item !== name).join(" ");
+                      },
+                    };
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                }
+                class HTMLButtonElement extends HTMLElement {}
+                const createWord = (tokenIndex, surfaceWord, marked) => {
+                  const word = new HTMLElement();
+                  word.className = `sentence-word${marked ? " is-marked" : ""}`;
+                  word.dataset.tokenIndex = String(tokenIndex);
+                  word.dataset.surfaceWord = surfaceWord;
+                  word.dataset.contextSentence = "Eins zwei drei vier.";
+                  word.textContent = surfaceWord;
+                  return word;
+                };
+                const emptyMeaning = () => ({
+                  asking: false,
+                  saving: false,
+                  draftMarkdown: "",
+                  lemma: "",
+                  viewMode: "edit",
+                  status: "",
+                  error: false,
+                });
+                const state = {
+                  currentItem: { slug: "demo" },
+                  savedPreview: { item: null },
+                  savedLibrary: { items: [] },
+                  speech: { wordIndex: 2, pendingResumeWordIndex: 2 },
+                  speechTickStartedAt: 0,
+                  vocab: {
+                    requestId: 0,
+                    mode: "",
+                    word: "",
+                    surfaceWord: "",
+                    tokenIndex: "",
+                    context: "",
+                    savingCard: false,
+                    meaningDrafts: new Map(),
+                    meaningRequests: new Map(),
+                    meaning: emptyMeaning(),
+                  },
+                };
+                const windowRef = {
+                  document: {},
+                  HTMLElement,
+                  HTMLButtonElement,
+                  HTMLTextAreaElement: class extends HTMLElement {},
+                  setTimeout: () => 0,
+                  clearTimeout() {},
+                };
+                const {
+                  createSpeechMeaningHelpers,
+                  createSpeechMeaningsController,
+                } = await import("./static/js/speech/meanings.js");
+
+                const words = [
+                  createWord(0, "Eins", false),
+                  createWord(1, "zwei", false),
+                  createWord(2, "drei", false),
+                ];
+                const line = { id: 1, german: "Eins zwei drei." };
+                const statuses = [];
+                let rejectSave;
+                let rerenders = 0;
+                const controller = createSpeechMeaningsController({
+                  state,
+                  helpers: createSpeechMeaningHelpers(),
+                  refs: { sentenceCard: new HTMLElement() },
+                  callbacks: {
+                    currentLine: () => line,
+                    currentSessionIsSpeech: () => true,
+                    emptyVocabMeaningState: emptyMeaning,
+                    flashSpeechStatus(text) {
+                      statuses.push(text);
+                    },
+                    getApi: () => ({
+                      saveLibrarySpeechMark: () => new Promise((_resolve, reject) => {
+                        rejectSave = reject;
+                      }),
+                    }),
+                    normalizeVocabWord: (word) => String(word || "").trim().toLocaleLowerCase(),
+                    setSentenceCardFromLine() {
+                      rerenders += 1;
+                    },
+                    speechWordElements: () => words,
+                  },
+                  windowRef,
+                });
+
+                const pending = controller.toggleSpeechMark();
+                // Only the playback pause is awaited; no timer has run yet.
+                await Promise.resolve();
+                await Promise.resolve();
+                const markedImmediately = words[2].classList.contains("is-marked");
+                while (!rejectSave) {
+                  await new Promise((resolve) => setTimeout(resolve, 0));
+                }
+                const beforeSave = {
+                  marked: words[2].classList.contains("is-marked"),
+                  marks: (line.speech_marks || []).length,
+                };
+                rejectSave(new Error("Server offline"));
+                const saved = await pending;
+
+                console.log(JSON.stringify({
+                  markedImmediately,
+                  beforeSave,
+                  saved,
+                  markedAfterFailure: words[2].classList.contains("is-marked"),
+                  marksAfterFailure: line.speech_marks || null,
+                  statuses,
+                  rerenders,
+                }));
+            """
+        )
+
+        self.assertTrue(result["markedImmediately"])
+        self.assertEqual(result["beforeSave"], {"marked": True, "marks": 1})
+        self.assertFalse(result["saved"])
+        self.assertFalse(result["markedAfterFailure"])
+        self.assertIsNone(result["marksAfterFailure"])
+        self.assertEqual(result["statuses"], ['Marked "drei" for later', "Server offline"])
+        self.assertEqual(result["rerenders"], 0)
+
+    def test_queued_marks_keep_origin_and_ignore_stale_failure_and_response(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {
+                  constructor() {
+                    this.className = "";
+                    this.dataset = {};
+                    this.textContent = "";
+                    this.offsetWidth = 0;
+                    this.attributes = {};
+                  }
+                  get classList() {
+                    const element = this;
+                    const names = () => String(element.className || "").split(/\\s+/u).filter(Boolean);
+                    return {
+                      contains: (name) => names().includes(name),
+                      add: (name) => {
+                        if (!names().includes(name)) element.className = [...names(), name].join(" ");
+                      },
+                      remove: (name) => {
+                        element.className = names().filter((item) => item !== name).join(" ");
+                      },
+                    };
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                }
+                class HTMLButtonElement extends HTMLElement {}
+                const createWord = (tokenIndex, surfaceWord, marked) => {
+                  const word = new HTMLElement();
+                  word.className = `sentence-word${marked ? " is-marked" : ""}`;
+                  word.dataset.tokenIndex = String(tokenIndex);
+                  word.dataset.surfaceWord = surfaceWord;
+                  word.dataset.contextSentence = "Eins zwei drei vier.";
+                  word.textContent = surfaceWord;
+                  return word;
+                };
+                const emptyMeaning = () => ({
+                  asking: false,
+                  saving: false,
+                  draftMarkdown: "",
+                  lemma: "",
+                  viewMode: "edit",
+                  status: "",
+                  error: false,
+                });
+                const state = {
+                  currentItem: { slug: "demo" },
+                  savedPreview: { item: null },
+                  savedLibrary: { items: [] },
+                  speech: { wordIndex: 2, pendingResumeWordIndex: 2 },
+                  speechTickStartedAt: 0,
+                  vocab: {
+                    requestId: 0,
+                    mode: "",
+                    word: "",
+                    surfaceWord: "",
+                    tokenIndex: "",
+                    context: "",
+                    savingCard: false,
+                    meaningDrafts: new Map(),
+                    meaningRequests: new Map(),
+                    meaning: emptyMeaning(),
+                  },
+                };
+                const windowRef = {
+                  document: {},
+                  HTMLElement,
+                  HTMLButtonElement,
+                  HTMLTextAreaElement: class extends HTMLElement {},
+                  setTimeout: () => 0,
+                  clearTimeout() {},
+                };
+                const {
+                  createSpeechMeaningHelpers,
+                  createSpeechMeaningsController,
+                } = await import("./static/js/speech/meanings.js");
+
+                const words = [
+                  createWord(0, "Eins", false),
+                  createWord(1, "zwei", false),
+                  createWord(2, "drei", false),
+                ];
+                let line = { id: 1, german: "Eins zwei drei." };
+                const originLine = line;
+                const calls = [];
+                let applied = 0;
+                const statuses = [];
+                let rejectSave;
+                let rerenders = 0;
+                const controller = createSpeechMeaningsController({
+                  state,
+                  helpers: createSpeechMeaningHelpers(),
+                  refs: { sentenceCard: new HTMLElement() },
+                  callbacks: {
+                    currentLine: () => line,
+                    applyUpdatedSavedItem() { applied += 1; },
+                    currentSessionIsSpeech: () => true,
+                    emptyVocabMeaningState: emptyMeaning,
+                    flashSpeechStatus(text) {
+                      statuses.push(text);
+                    },
+                    getApi: () => ({
+                      saveLibrarySpeechMark: (payload) => {
+                        calls.push(payload);
+                        if (calls.length === 1) {
+                          return new Promise((_resolve, reject) => { rejectSave = reject; });
+                        }
+                        return Promise.resolve({ slug: payload.slug });
+                      },
+                    }),
+                    normalizeVocabWord: (word) => String(word || "").trim().toLocaleLowerCase(),
+                    setSentenceCardFromLine() {
+                      rerenders += 1;
+                    },
+                    speechWordElements: () => words,
+                  },
+                  windowRef,
+                });
+
+                const pending = controller.toggleSpeechMark();
+                while (!rejectSave) {
+                  await new Promise((resolve) => setTimeout(resolve, 0));
+                }
+                const queued = controller.toggleSpeechMark();
+                await Promise.resolve();
+                await Promise.resolve();
+                // Open a different item before the queued save builds its payload.
+                state.currentItem = { slug: "other" };
+                line = { id: 99, german: "Ein anderer Satz." };
+                words[2].classList.add("is-marked");
+                rejectSave(new Error("Old item failed"));
+                await pending;
+                await queued;
+                console.log(JSON.stringify({
+                  calls: calls.map(({slug, line_id, marked}) => ({slug, line_id, marked})),
+                  newMarks: line.speech_marks || null,
+                  newWordMarked: words[2].classList.contains("is-marked"),
+                  statuses,
+                  applied,
+                  rerenders,
+                }));
+            """
+        )
+        self.assertEqual(result["calls"], [
+            {"slug": "demo", "line_id": 1, "marked": True},
+            {"slug": "demo", "line_id": 1, "marked": False},
+        ])
+        self.assertIsNone(result["newMarks"])
+        self.assertTrue(result["newWordMarked"])
+        self.assertNotIn("Old item failed", result["statuses"])
+        self.assertEqual(result["applied"], 0)
+        self.assertEqual(result["rerenders"], 0)
+
+    MARK_CONTROLLER_PREAMBLE = """
+                class HTMLElement {
+                  constructor() {
+                    this.className = "";
+                    this.dataset = {};
+                    this.textContent = "";
+                    this.offsetWidth = 0;
+                    this.attributes = {};
+                  }
+                  get classList() {
+                    const element = this;
+                    const names = () => String(element.className || "").split(/\\s+/u).filter(Boolean);
+                    return {
+                      contains: (name) => names().includes(name),
+                      add: (name) => {
+                        if (!names().includes(name)) element.className = [...names(), name].join(" ");
+                      },
+                      remove: (name) => {
+                        element.className = names().filter((item) => item !== name).join(" ");
+                      },
+                    };
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                }
+                class HTMLButtonElement extends HTMLElement {}
+                const context = "Eins zwei drei.";
+                const createWord = (tokenIndex, surfaceWord) => {
+                  const word = new HTMLElement();
+                  word.className = "sentence-word";
+                  word.dataset.tokenIndex = String(tokenIndex);
+                  word.dataset.surfaceWord = surfaceWord;
+                  word.dataset.contextSentence = context;
+                  word.textContent = surfaceWord;
+                  return word;
+                };
+                const emptyMeaning = () => ({
+                  asking: false,
+                  saving: false,
+                  draftMarkdown: "",
+                  lemma: "",
+                  viewMode: "edit",
+                  status: "",
+                  error: false,
+                });
+                const state = {
+                  currentItem: { slug: "demo" },
+                  savedPreview: { item: null },
+                  savedLibrary: { items: [] },
+                  speech: { wordIndex: 2, pendingResumeWordIndex: 2 },
+                  speechTickStartedAt: 0,
+                  vocab: {
+                    requestId: 0,
+                    mode: "",
+                    word: "",
+                    surfaceWord: "",
+                    tokenIndex: "",
+                    context: "",
+                    savingCard: false,
+                    meaningDrafts: new Map(),
+                    meaningRequests: new Map(),
+                    meaning: emptyMeaning(),
+                  },
+                };
+                // requestAnimationFrame never runs, like in a background tab.
+                const windowRef = {
+                  document: { hidden: false },
+                  HTMLElement,
+                  HTMLButtonElement,
+                  HTMLTextAreaElement: class extends HTMLElement {},
+                  requestAnimationFrame() {},
+                  setTimeout: () => 0,
+                  clearTimeout() {},
+                };
+                const {
+                  createSpeechMeaningHelpers,
+                  createSpeechMeaningsController,
+                } = await import("./static/js/speech/meanings.js");
+                const words = [createWord(0, "Eins"), createWord(1, "zwei"), createWord(2, "drei")];
+                const line = { id: 1, german: context };
+                const savedItemWithMark = (marked) => ({
+                  slug: "demo",
+                  lines: [{
+                    id: 1,
+                    german: context,
+                    ...(marked
+                      ? { speech_marks: [{ key: "k", token_index: "2", surface_word: "drei", context }] }
+                      : {}),
+                  }],
+                });
+                const statuses = [];
+                const makeController = (api) => createSpeechMeaningsController({
+                  state,
+                  helpers: createSpeechMeaningHelpers(),
+                  refs: { sentenceCard: new HTMLElement() },
+                  callbacks: {
+                    applyUpdatedSavedItem() {},
+                    currentLine: () => line,
+                    currentSessionIsSpeech: () => true,
+                    emptyVocabMeaningState: emptyMeaning,
+                    flashSpeechStatus(text) {
+                      statuses.push(text);
+                    },
+                    getApi: () => api,
+                    normalizeVocabWord: (word) => String(word || "").trim().toLocaleLowerCase(),
+                    speechWordElements: () => words,
+                  },
+                  windowRef,
+                });
+    """
+
+    def test_failed_older_mark_save_does_not_undo_newer_toggles(self):
+        result = self.run_node_script(
+            self.MARK_CONTROLLER_PREAMBLE
+            + """
+                const calls = [];
+                let rejectFirst;
+                const controller = makeController({
+                  saveLibrarySpeechMark(payload) {
+                    calls.push(payload.marked);
+                    if (calls.length === 1) {
+                      return new Promise((_resolve, reject) => { rejectFirst = reject; });
+                    }
+                    return Promise.resolve(savedItemWithMark(payload.marked));
+                  },
+                });
+
+                const first = controller.toggleSpeechMark();
+                const second = controller.toggleSpeechMark();
+                const third = controller.toggleSpeechMark();
+                while (!rejectFirst) {
+                  await new Promise((resolve) => setTimeout(resolve, 5));
+                }
+                rejectFirst(new Error("Slow save failed"));
+                const results = await Promise.all([first, second, third]);
+                console.log(JSON.stringify({
+                  calls,
+                  results,
+                  wordMarked: words[2].classList.contains("is-marked"),
+                  statuses,
+                }));
+            """
+        )
+
+        self.assertEqual(result["calls"], [True, False, True])
+        self.assertEqual(result["results"], [False, True, True])
+        self.assertTrue(result["wordMarked"])
+        self.assertNotIn("Slow save failed", result["statuses"])
+
+    def test_meaning_response_keeps_pending_mark_and_mark_response_reconciles(self):
+        result = self.run_node_script(
+            self.MARK_CONTROLLER_PREAMBLE
+            + """
+                let resolveMark;
+                const controller = makeController({
+                  saveLibrarySpeechMark() {
+                    return new Promise((resolve) => { resolveMark = resolve; });
+                  },
+                  async saveLibrarySpeechMeaning() {
+                    // Processed before the mark, so the server copy has no mark yet.
+                    return savedItemWithMark(false);
+                  },
+                });
+
+                const marking = controller.toggleSpeechMark();
+                while (!resolveMark) {
+                  await new Promise((resolve) => setTimeout(resolve, 5));
+                }
+                await controller.persistSpeechMeaningPayload({
+                  slug: "demo",
+                  line_id: 1,
+                  key: "m",
+                  token_index: "2",
+                  word: "drei",
+                  surface_word: "drei",
+                  context,
+                  meaning_markdown: "three",
+                });
+                const afterMeaning = words[2].classList.contains("is-marked");
+                resolveMark(savedItemWithMark(true));
+                await marking;
+                console.log(JSON.stringify({
+                  afterMeaning,
+                  afterMark: words[2].classList.contains("is-marked"),
+                }));
+            """
+        )
+
+        self.assertEqual(result, {"afterMeaning": True, "afterMark": True})
+
+    def test_render_lookup_flags_marked_words_separately_from_meanings(self):
+        result = self.run_node_script(
+            """
+                const { createSpeechMeaningHelpers } = await import("./static/js/speech/meanings.js");
+                const helpers = createSpeechMeaningHelpers();
+                const german = "Er hat nichts gesagt";
+                const tokenized = helpers.tokenizePracticeGerman(german);
+                const line = {
+                  id: 1,
+                  german,
+                  speech_marks: [{
+                    key: helpers.speechMeaningPersistenceKey({
+                      lineId: 1,
+                      tokenIndex: 3,
+                      surfaceWord: "gesagt",
+                      context: german,
+                    }),
+                    token_index: "3",
+                    surface_word: "gesagt",
+                    context: german,
+                  }],
+                };
+                const lookup = helpers.createSpeechMeaningRenderLookup(line, german, tokenized);
+                const words = tokenized.segments.filter((segment) => segment.kind === "word");
+                console.log(JSON.stringify({
+                  marked: words.filter((segment) => lookup.hasMarkForSegment(segment)).map((segment) => segment.text),
+                  withMeaning: words.filter((segment) => lookup.hasMeaningForSegment(segment)).length,
+                }));
+            """
+        )
+
+        self.assertEqual(result, {"marked": ["gesagt"], "withMeaning": 0})
+
+    def test_marks_distribute_to_matching_lines_like_meanings(self):
+        result = self.run_node_script(
+            """
+                const { createSpeechMeaningHelpers } = await import("./static/js/speech/meanings.js");
+                const helpers = createSpeechMeaningHelpers();
+                const lines = helpers.distributeSpeechMeaningsToMatchingLines([
+                  {
+                    id: 1,
+                    german: "Hallo Welt.",
+                    speech_marks: [{ key: "zweite", token_index: "0", surface_word: "Zweite", context: "Zweite Zeile." }],
+                  },
+                  { id: 2, german: "Zweite Zeile." },
+                ]);
+                console.log(JSON.stringify({
+                  secondLineMarks: (lines[1].speech_marks || []).map((item) => item.key),
+                }));
+            """
+        )
+
+        self.assertEqual(result, {"secondLineMarks": ["zweite"]})
+
+    def test_stored_speech_word_same_word_matches_older_key_by_context_and_index(self):
+        result = self.run_node_script(
+            """
+                const { createSpeechMeaningHelpers } = await import("./static/js/speech/meanings.js");
+                const helpers = createSpeechMeaningHelpers();
+                const mark = { key: "old", token_index: "3", occurrence_index: "0", surface_word: "gesagt", context: "Er hat nichts gesagt." };
+                const word = { key: "new", tokenIndex: "3", surfaceWord: "gesagt", context: "Er hat nichts gesagt." };
+                console.log(JSON.stringify({
+                  sameToken: helpers.storedSpeechWordIsSameWord(mark, word),
+                  otherWord: helpers.storedSpeechWordIsSameWord(mark, { ...word, surfaceWord: "nichts" }),
+                  otherToken: helpers.storedSpeechWordIsSameWord(mark, { ...word, tokenIndex: "5" }),
+                }));
+            """
+        )
+
+        self.assertEqual(result, {"sameToken": True, "otherWord": False, "otherToken": False})
 
     def test_youtube_speech_meaning_panel_saves_word_correction(self):
         result = self.run_node_script(

@@ -501,6 +501,41 @@ def normalize_line_speech_meanings(
     return meanings
 
 
+def normalize_line_speech_marks(items, utc_now_iso_fn=None):
+    if not isinstance(items, list):
+        return []
+
+    now_iso = utc_now_iso_fn or (lambda: "")
+    marks = []
+    seen = set()
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        key = clean_text(item.get("key"))
+        context = clean_text(item.get("context"))
+        if not key or not context:
+            continue
+        dedupe_key = key.casefold()
+        if dedupe_key in seen:
+            continue
+        seen.add(dedupe_key)
+        word = clean_text(item.get("word"))
+        marks.append(
+            {
+                "key": key,
+                "token_index": clean_text(item.get("token_index")),
+                "occurrence_index": clean_text(item.get("occurrence_index")),
+                "word": word,
+                "surface_word": clean_text(item.get("surface_word")) or word,
+                "context": context,
+                "marked_at": clean_text(item.get("marked_at")) or now_iso(),
+            }
+        )
+
+    marks.sort(key=lambda item: (item.get("marked_at") or "", item.get("key") or ""), reverse=True)
+    return marks
+
+
 def normalize_line_word_timings(items):
     if not isinstance(items, list):
         return []
@@ -622,6 +657,9 @@ def normalize_saved_item_lines(
             speech_meanings = normalize_line_speech_meanings_fn(line.get("speech_meanings"))
             if speech_meanings:
                 normalized_line["speech_meanings"] = speech_meanings
+        speech_marks = normalize_line_speech_marks(line.get("speech_marks"))
+        if speech_marks:
+            normalized_line["speech_marks"] = speech_marks
         normalized_lines.append(normalized_line)
     return normalized_lines
 

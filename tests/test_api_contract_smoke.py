@@ -351,6 +351,28 @@ class ApiContractSmokeTests(unittest.TestCase):
         )
         self.assertEqual(meaning["lines"][0]["speech_meanings"][0]["key"], "rauchtest-1")
 
+        marked = self.request_json(
+            "POST",
+            "/api/library/speech-mark",
+            {
+                "slug": speech_slug,
+                "line_id": 1,
+                "key": "laeuft-2",
+                "token_index": 2,
+                "occurrence_index": 0,
+                "word": "läuft",
+                "surface_word": "läuft",
+                "context": "Der Rauchtest läuft.",
+            },
+        )
+        self.assertEqual(marked["lines"][0]["speech_marks"][0]["key"], "laeuft-2")
+        unmarked = self.request_json(
+            "POST",
+            "/api/library/speech-mark",
+            {"slug": speech_slug, "line_id": 1, "key": "laeuft-2", "marked": False},
+        )
+        self.assertNotIn("speech_marks", unmarked["lines"][0])
+
         youtube_item = server.write_saved_item({
             "slug": "api-contract-youtube-smoke",
             "title": "API Contract YouTube Smoke",

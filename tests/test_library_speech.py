@@ -286,6 +286,182 @@ class LibrarySpeechTextTests(unittest.TestCase):
 
             self.assertNotIn("speech_meanings", cleared["lines"][0])
 
+    def test_update_speech_mark_adds_and_removes_mark_without_touching_meanings(self):
+        key = '[1,"3","gesagt","Er hat nichts gesagt."]'
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            library_dir.mkdir(parents=True, exist_ok=True)
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                item = server.create_speech_text_item(
+                    title="Mark Demo",
+                    text="Er hat nichts gesagt.",
+                )
+                self.assertNotIn("speech_marks", item["lines"][0])
+                server.update_saved_item_speech_meaning(
+                    slug=item["slug"],
+                    line_id=1,
+                    key='[1,"2","nichts","Er hat nichts gesagt."]',
+                    token_index="2",
+                    word="nichts",
+                    surface_word="nichts",
+                    context="Er hat nichts gesagt.",
+                    meaning_markdown="nothing",
+                )
+                marked = server.update_saved_item_speech_mark(
+                    slug=item["slug"],
+                    line_id=1,
+                    key=key,
+                    token_index="3",
+                    occurrence_index="0",
+                    word="gesagt",
+                    surface_word="gesagt",
+                    context="Er hat nichts gesagt.",
+                    marked=True,
+                )
+
+                mark = marked["lines"][0]["speech_marks"][0]
+                self.assertEqual(mark["key"], key)
+                self.assertEqual(mark["token_index"], "3")
+                self.assertEqual(mark["surface_word"], "gesagt")
+                self.assertTrue(mark["marked_at"])
+                self.assertEqual(len(marked["lines"][0]["speech_meanings"]), 1)
+
+                reloaded = server.load_saved_item(item["slug"])
+                self.assertEqual(reloaded["lines"][0]["speech_marks"][0]["key"], key)
+
+                unmarked = server.update_saved_item_speech_mark(
+                    slug=item["slug"],
+                    line_id=1,
+                    key=key,
+                    marked=False,
+                )
+
+            self.assertNotIn("speech_marks", unmarked["lines"][0])
+            self.assertEqual(len(unmarked["lines"][0]["speech_meanings"]), 1)
+
+    def test_saving_meaning_clears_still_to_look_up_mark_for_that_word_only(self):
+        context = "Er hat nichts gesagt."
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            library_dir.mkdir(parents=True, exist_ok=True)
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                item = server.create_speech_text_item(title="Lookup Demo", text=context)
+                for token_index, word in (("2", "nichts"), ("3", "gesagt")):
+                    server.update_saved_item_speech_mark(
+                        slug=item["slug"],
+                        line_id=1,
+                        key=f"mark-{word}",
+                        token_index=token_index,
+                        occurrence_index="0",
+                        word=word,
+                        surface_word=word,
+                        context=context,
+                    )
+
+                cleared_meaning = server.update_saved_item_speech_meaning(
+                    slug=item["slug"],
+                    line_id=1,
+                    key="meaning-gesagt",
+                    token_index="3",
+                    word="gesagt",
+                    surface_word="gesagt",
+                    context=context,
+                    meaning_markdown="",
+                )
+                self.assertEqual(len(cleared_meaning["lines"][0]["speech_marks"]), 2)
+
+                saved = server.update_saved_item_speech_meaning(
+                    slug=item["slug"],
+                    line_id=1,
+                    key="meaning-gesagt",
+                    token_index="3",
+                    occurrence_index="0",
+                    word="gesagt",
+                    surface_word="gesagt",
+                    context=context,
+                    meaning_markdown="said",
+                )
+
+            self.assertEqual(
+                [mark["surface_word"] for mark in saved["lines"][0]["speech_marks"]],
+                ["nichts"],
+            )
+
+    def test_update_speech_mark_replaces_same_word_stored_under_older_key(self):
+        context = "Er hat nichts gesagt."
+        with tempfile.TemporaryDirectory() as tmpdir:
+            library_dir = Path(tmpdir) / "library"
+            library_dir.mkdir(parents=True, exist_ok=True)
+
+            with mock.patch.object(server, "LIBRARY_DIR", library_dir):
+                item = server.create_speech_text_item(title="Rekey Demo", text=context)
+                for key in ("old-key", "new-key"):
+                    marked = server.update_saved_item_speech_mark(
+                        slug=item["slug"],
+                        line_id=1,
+                        key=key,
+                        token_index="3",
+                        occurrence_index="0",
+                        word="gesagt",
+                        surface_word="gesagt",
+                        context=context,
+                    )
+                self.assertEqual([mark["key"] for mark in marked["lines"][0]["speech_marks"]], ["new-key"])
+
+                unmarked = server.update_saved_item_speech_mark(
+                    slug=item["slug"],
+                    line_id=1,
+                    key="some-other-key",
+                    token_index="3",
+                    word="gesagt",
+                    surface_word="gesagt",
+                    context=context,
+                    marked=False,
+                )
+
+            self.assertNotIn("speech_marks", unmarked["lines"][0])
+
+    def test_replacement_lines_keep_marks_alongside_meanings(self):
+        context = "Er hat nichts gesagt."
+        existing = {
+            "lines": [
+                {
+                    "id": 1,
+                    "german": context,
+                    "speech_meanings": [
+                        {"key": "m", "context": context, "word": "nichts", "meaning_markdown": "nothing"},
+                    ],
+                    "speech_marks": [
+                        {"key": "k", "context": context, "word": "gesagt", "token_index": "3"},
+                        {"key": "gone", "context": "Nicht mehr da.", "word": "da"},
+                    ],
+                }
+            ]
+        }
+        lines = [{"id": 1, "german": context}]
+
+        server.attach_speech_meanings_to_replacement_lines(existing, lines, context)
+
+        self.assertEqual([meaning["key"] for meaning in lines[0]["speech_meanings"]], ["m"])
+        self.assertEqual([mark["key"] for mark in lines[0]["speech_marks"]], ["k"])
+
+    def test_normalize_line_speech_marks_drops_invalid_and_duplicate_entries(self):
+        marks = library.normalize_line_speech_marks(
+            [
+                {"key": "a", "context": "Satz eins.", "word": "eins", "marked_at": "2026-01-01T00:00:00Z"},
+                {"key": "A", "context": "Satz eins.", "word": "eins"},
+                {"key": "b", "context": ""},
+                "nonsense",
+                {"key": "c", "context": "Satz zwei.", "surface_word": "zwei", "marked_at": "2026-02-01T00:00:00Z"},
+            ]
+        )
+
+        self.assertEqual([mark["key"] for mark in marks], ["c", "a"])
+        self.assertEqual(marks[1]["surface_word"], "eins")
+        self.assertEqual(library.normalize_line_speech_marks(None), [])
+
 
 if __name__ == "__main__":
     unittest.main()

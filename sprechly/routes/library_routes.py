@@ -17,6 +17,13 @@ def _merge_tags_from_payload(app, payload):
     return None
 
 
+def _optional_index_text(value):
+    # Numeric 0 is a real word position, so only None/False count as missing.
+    if value is None or value is False:
+        return ""
+    return str(value)
+
+
 def handle_library_list_request(handler):
     handler.respond_json(HTTPStatus.OK, {"items": handler.app.list_saved_items()})
 
@@ -295,13 +302,38 @@ def handle_library_speech_meaning_request(handler):
             slug=str(payload.get("slug") or ""),
             line_id=payload.get("line_id"),
             key=str(payload.get("key") or ""),
-            token_index=str(payload.get("token_index") or ""),
-            occurrence_index=str(payload.get("occurrence_index") or ""),
+            token_index=_optional_index_text(payload.get("token_index")),
+            occurrence_index=_optional_index_text(payload.get("occurrence_index")),
             word=str(payload.get("word") or ""),
             surface_word=str(payload.get("surface_word") or ""),
             context=str(payload.get("context") or ""),
             lemma=str(payload.get("lemma") or ""),
             meaning_markdown=str(payload.get("meaning_markdown") or ""),
+        )
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+
+    handler.respond_json(HTTPStatus.OK, item)
+
+
+def handle_library_speech_mark_request(handler):
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+
+    try:
+        item = handler.app.update_saved_item_speech_mark(
+            slug=str(payload.get("slug") or ""),
+            line_id=payload.get("line_id"),
+            key=str(payload.get("key") or ""),
+            token_index=_optional_index_text(payload.get("token_index")),
+            occurrence_index=_optional_index_text(payload.get("occurrence_index")),
+            word=str(payload.get("word") or ""),
+            surface_word=str(payload.get("surface_word") or ""),
+            context=str(payload.get("context") or ""),
+            marked=payload.get("marked") is not False,
         )
     except RuntimeError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
