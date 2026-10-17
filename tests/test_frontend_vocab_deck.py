@@ -1201,8 +1201,31 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertIn("Ein anderes Haus ist neu.", result["legacyFreeformText"])
 
     def test_review_audio_button_click_fetches_and_plays_sentence_audio(self):
+        self.check_sentence_audio_button_playback(detail_preview=False)
+
+    def test_card_dialog_audio_button_fetches_plays_and_stops_sentence_audio(self):
+        self.check_sentence_audio_button_playback(detail_preview=True)
+
+    def test_card_dialog_audio_stops_on_close(self):
+        self.check_sentence_audio_button_playback(detail_preview=True, finish="close")
+
+    def test_card_dialog_audio_resets_when_playback_ends(self):
+        self.check_sentence_audio_button_playback(detail_preview=True, finish="ended")
+
+    def test_card_dialog_audio_can_retry_after_error(self):
+        self.check_sentence_audio_button_playback(detail_preview=True, fail_first=True)
+
+    def test_card_dialog_audio_stops_on_backdrop_click_and_escape(self):
+        for finish in ("backdrop", "escape"):
+            with self.subTest(finish=finish):
+                self.check_sentence_audio_button_playback(detail_preview=True, finish=finish)
+
+    def check_sentence_audio_button_playback(self, detail_preview, finish="stop", fail_first=False):
         result = self.run_node_script(
             """
+                const detailPreview = DETAIL_PREVIEW;
+                const finish = FINISH;
+                const failFirst = FAIL_FIRST;
                 globalThis.HTMLElement = class HTMLElement {};
                 globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
 
@@ -1226,6 +1249,9 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   closest() {
                     return null;
                   }
+                  querySelectorAll() {
+                    return [];
+                  }
                 }
 
                 class FakeButton extends HTMLButtonElement {
@@ -1243,7 +1269,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     this.listeners[name] = callback;
                   }
                   closest(selector) {
-                    return selector === "[data-vocab-review-audio='sentence']" ? this : null;
+                    return ["[data-vocab-review-audio='sentence']", "[data-vocab-card-audio-key]"].includes(selector) ? this : null;
                   }
                 }
 
@@ -1252,10 +1278,21 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   createVocabDeckHelpers,
                 } = await import("./static/js/vocab/deck.js");
 
+                class FakeDialog extends FakeElement {
+                  constructor() {
+                    super();
+                    this.open = true;
+                  }
+                  close() {
+                    this.open = false;
+                  }
+                }
+                const dialog = new FakeDialog();
                 const button = () => new FakeButton();
                 const reviewCard = new FakeElement();
                 const audioButton = new FakeButton();
                 audioButton.dataset.vocabReviewAudioText = "Das Haus ist alt.";
+                audioButton.dataset.vocabCardAudioKey = detailPreview ? "haus" : "";
                 const renderSnapshots = [];
                 const statuses = [];
                 const audioCalls = [];
@@ -1267,7 +1304,9 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   constructor(url) {
                     this.url = url;
                   }
-                  addEventListener() {}
+                  addEventListener(name, callback) {
+                    this[name] = callback;
+                  }
                   pause() {}
                   async play() {
                     playedUrls.push(this.url);
@@ -1284,7 +1323,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 const state = {
                   vocabDeck: {
                     summary: { total: 1, due: 1, new: 1, learning: 0, review: 0 },
-                    cards: [],
+                    cards: detailPreview ? [card] : [],
                     loading: false,
                     error: "",
                     needsRefresh: false,
@@ -1292,19 +1331,19 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     query: "",
                     bucket: "all",
                     review: {
-                      cards: [card],
+                      cards: detailPreview ? [] : [card],
                       loading: false,
                       error: "",
                       requestId: 0,
-                      active: true,
-                      revealed: false,
+                      active: !detailPreview,
+                      revealed: detailPreview,
                       currentIndex: 0,
                       completedCount: 0,
                       sessionTotal: 1,
                       audio: { loading: false, playing: false, text: "", objectUrl: "" },
                     },
                     deleteDialog: {},
-                    detailDialog: {},
+                    detailDialog: { open: detailPreview, key: detailPreview ? "haus" : "" },
                   },
                 };
 
@@ -1330,6 +1369,9 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   api: {
                     async getVocabReviewAudio(payload) {
                       audioCalls.push(payload);
+                      if (failFirst && audioCalls.length === 1) {
+                        throw new Error("Sentence audio failed. Please retry.");
+                      }
                       return { type: "audio/wav" };
                     },
                     vocabExportUrl() {
@@ -1343,7 +1385,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     vocabExportButton: button(),
                     vocabReviewCard: reviewCard,
                     vocabRevealButton: button(),
-                    vocabReviewAudioButton: audioButton,
+                    vocabReviewAudioButton: detailPreview ? button() : audioButton,
                     vocabEndReviewButton: button(),
                     vocabRatingButtonList: [],
                     vocabSearchInput: new FakeElement(),
@@ -1355,13 +1397,13 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     deleteVocabDialogStatus: new FakeElement(),
                     cancelDeleteVocabButton: button(),
                     confirmDeleteVocabButton: button(),
-                    vocabCardDialog: new FakeElement(),
-                    closeVocabCardDialogButton: button(),
+                    vocabCardDialog: dialog,
+                    vocabCardAudioButton: detailPreview ? audioButton : button(),
                   },
-                  root: { createElement: () => new FakeElement() },
+                  root: { createElement: () => new FakeElement(), contains: () => false },
                   windowRef: {
                     Audio: FakeAudio,
-                    HTMLDialogElement: class HTMLDialogElement {},
+                    HTMLDialogElement: FakeDialog,
                     URL: {
                       createObjectURL() {
                         return "blob:sentence";
@@ -1380,12 +1422,18 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 });
 
                 controller.bindEvents();
-                audioButton.listeners.click({
+                const clickAudio = audioButton.listeners.click;
+                clickAudio({
                   target: audioButton,
                   preventDefault() {},
                   stopPropagation() {},
                 });
                 await new Promise((resolve) => setTimeout(resolve, 0));
+                const failureMessage = state.vocabDeck.detailDialog.audioError || "";
+                if (failFirst) {
+                  clickAudio({ target: audioButton, preventDefault() {}, stopPropagation() {} });
+                  await new Promise((resolve) => setTimeout(resolve, 0));
+                }
                 const afterPlayState = {
                   loading: state.vocabDeck.review.audio.loading,
                   playing: state.vocabDeck.review.audio.playing,
@@ -1393,14 +1441,27 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   objectUrl: state.vocabDeck.review.audio.objectUrl,
                 };
 
-                audioButton.listeners.click({
-                  target: audioButton,
-                  preventDefault() {},
-                  stopPropagation() {},
-                });
+                if (finish === "close") {
+                  controller.closeVocabCardDialog({ restoreFocus: false });
+                } else if (finish === "backdrop") {
+                  dialog.listeners.click({ target: dialog });
+                } else if (finish === "escape") {
+                  dialog.listeners.cancel({ preventDefault() {} });
+                } else if (finish === "ended") {
+                  state.vocabDeck.review.audio.element.ended();
+                } else {
+                  clickAudio({
+                    target: audioButton,
+                    preventDefault() {},
+                    stopPropagation() {},
+                  });
+                }
                 await new Promise((resolve) => setTimeout(resolve, 0));
 
                 console.log(JSON.stringify({
+                  dialogOpen: dialog.open,
+                  failureMessage,
+                  remainingError: state.vocabDeck.detailDialog.audioError || "",
                   audioCalls,
                   playedUrls,
                   playbackRates,
@@ -1410,10 +1471,12 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   finalAudioState: state.vocabDeck.review.audio,
                   statuses,
                 }));
-            """
+            """.replace("DETAIL_PREVIEW", json.dumps(detail_preview))
+            .replace("FINISH", json.dumps(finish))
+            .replace("FAIL_FIRST", json.dumps(fail_first))
         )
 
-        self.assertEqual(result["audioCalls"], [{"text": "Das Haus ist alt."}])
+        self.assertEqual(result["audioCalls"], [{"text": "Das Haus ist alt."}] * (2 if fail_first else 1))
         self.assertEqual(result["playedUrls"], ["blob:sentence"])
         self.assertEqual(result["playbackRates"], [0.8])
         self.assertTrue(result["loadingSeen"])
@@ -1426,6 +1489,12 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertEqual(result["finalAudioState"]["text"], "")
         self.assertEqual(result["revokedUrls"], ["blob:sentence"])
         self.assertEqual(result["statuses"][-1], {"text": "", "tone": ""})
+
+        if finish in ("close", "backdrop", "escape"):
+            self.assertFalse(result["dialogOpen"])
+        if fail_first:
+            self.assertEqual(result["failureMessage"], "Sentence audio failed. Please retry.")
+            self.assertEqual(result["remainingError"], "")
 
     def test_review_queue_load_autoplays_sentence_audio(self):
         result = self.run_node_script(
@@ -1850,8 +1919,15 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertEqual(result["finalAudioState"]["text"], "")
 
     def test_review_audio_ignores_stale_response_after_reveal(self):
+        self.check_stale_sentence_audio_response(detail_preview=False)
+
+    def test_card_dialog_audio_ignores_stale_response_after_close(self):
+        self.check_stale_sentence_audio_response(detail_preview=True)
+
+    def check_stale_sentence_audio_response(self, detail_preview):
         result = self.run_node_script(
             """
+                const detailPreview = DETAIL_PREVIEW;
                 globalThis.HTMLElement = class HTMLElement {};
                 globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
 
@@ -1892,7 +1968,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     this.listeners[name] = callback;
                   }
                   closest(selector) {
-                    return selector === "[data-vocab-review-audio='sentence']" ? this : null;
+                    return ["[data-vocab-review-audio='sentence']", "[data-vocab-card-audio-key]"].includes(selector) ? this : null;
                   }
                 }
 
@@ -1906,6 +1982,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 const revealButton = button();
                 const audioButton = new FakeButton();
                 audioButton.dataset.vocabReviewAudioText = "Das Haus ist alt.";
+                audioButton.dataset.vocabCardAudioKey = detailPreview ? "haus" : "";
                 const renderSnapshots = [];
                 const statuses = [];
                 const audioCalls = [];
@@ -1938,7 +2015,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 const state = {
                   vocabDeck: {
                     summary: { total: 1, due: 1, new: 1, learning: 0, review: 0 },
-                    cards: [],
+                    cards: detailPreview ? [card] : [],
                     loading: false,
                     error: "",
                     needsRefresh: false,
@@ -1946,19 +2023,19 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     query: "",
                     bucket: "all",
                     review: {
-                      cards: [card],
+                      cards: detailPreview ? [] : [card],
                       loading: false,
                       error: "",
                       requestId: 0,
-                      active: true,
-                      revealed: false,
+                      active: !detailPreview,
+                      revealed: detailPreview,
                       currentIndex: 0,
                       completedCount: 0,
                       sessionTotal: 1,
                       audio: { loading: false, playing: false, text: "", objectUrl: "" },
                     },
                     deleteDialog: {},
-                    detailDialog: {},
+                    detailDialog: { open: detailPreview, key: detailPreview ? "haus" : "" },
                   },
                 };
 
@@ -2001,7 +2078,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     vocabExportButton: button(),
                     vocabReviewCard: reviewCard,
                     vocabRevealButton: revealButton,
-                    vocabReviewAudioButton: audioButton,
+                    vocabReviewAudioButton: detailPreview ? button() : audioButton,
                     vocabEndReviewButton: button(),
                     vocabRatingButtonList: [],
                     vocabSearchInput: new FakeElement(),
@@ -2014,9 +2091,9 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     cancelDeleteVocabButton: button(),
                     confirmDeleteVocabButton: button(),
                     vocabCardDialog: new FakeElement(),
-                    closeVocabCardDialogButton: button(),
+                    vocabCardAudioButton: detailPreview ? audioButton : button(),
                   },
-                  root: { createElement: () => new FakeElement() },
+                  root: { createElement: () => new FakeElement(), contains: () => false },
                   windowRef: {
                     Audio: FakeAudio,
                     HTMLDialogElement: class HTMLDialogElement {},
@@ -2037,12 +2114,17 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 });
 
                 controller.bindEvents();
-                audioButton.listeners.click({
+                const clickAudio = audioButton.listeners.click;
+                clickAudio({
                   target: audioButton,
                   preventDefault() {},
                   stopPropagation() {},
                 });
-                revealButton.listeners.click();
+                if (detailPreview) {
+                  controller.closeVocabCardDialog({ restoreFocus: false });
+                } else {
+                  revealButton.listeners.click();
+                }
                 resolveAudio({ type: "audio/wav" });
                 await new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -2056,7 +2138,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   revealed: state.vocabDeck.review.revealed,
                   statuses,
                 }));
-            """
+            """.replace("DETAIL_PREVIEW", json.dumps(detail_preview))
         )
 
         self.assertEqual(result["audioCalls"], [{"text": "Das Haus ist alt."}])
@@ -2622,6 +2704,9 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   constructor() {
                     super();
                     this.children = [];
+                    this.dataset = {};
+                    this.attributes = {};
+                    this.classList = { toggle() {} };
                     this.className = "";
                     this._textContent = "";
                     this._innerHTML = "";
@@ -2644,8 +2729,14 @@ class FrontendVocabDeckTests(unittest.TestCase):
                       ...this.children.map((child) => child.textContent || ""),
                     ].join("");
                   }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
                   append(...nodes) {
                     this.children.push(...nodes);
+                  }
+                  focus() {
+                    root.activeElement = this;
                   }
                 }
 
@@ -2654,8 +2745,10 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   createVocabDeckRenderer,
                 } = await import("./static/js/vocab/deck.js");
 
+                class FakeButton extends FakeElement {}
+                globalThis.HTMLButtonElement = FakeButton;
                 const element = () => new FakeElement();
-                const root = { createElement: element };
+                const root = { createElement: (tag) => tag === "button" ? new FakeButton() : element() };
                 const card = {
                   key: "aufladen",
                   word: "aufladen",
@@ -2677,18 +2770,21 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   srs: { status: "new", due_at: "2026-01-01T00:00:00+00:00" },
                 };
                 const content = element();
-                const renderer = createVocabDeckRenderer({
-                  state: {
-                    vocabDeck: {
-                      cards: [card],
-                      review: { cards: [] },
-                      detailDialog: { key: "aufladen" },
-                    },
+                const audioButton = new FakeButton();
+                const state = {
+                  vocabDeck: {
+                    cards: [card],
+                    review: { cards: [] },
+                    detailDialog: { key: "aufladen" },
                   },
+                };
+                const renderer = createVocabDeckRenderer({
+                  state,
                   helpers: createVocabDeckHelpers({ root }),
                   root,
                   refs: {
                     vocabCardDialogContent: content,
+                    vocabCardAudioButton: audioButton,
                   },
                 });
 
@@ -2702,6 +2798,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 }
 
                 const nodes = walk(content);
+                const originalText = content.textContent;
                 const sourceMeta = nodes
                   .filter((node) => String(node.className || "").split(/\\s+/).includes("vocab-review-context-source"))
                   .map((node) => node.textContent);
@@ -2725,8 +2822,67 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   .filter((node) => String(node.className || "").split(/\\s+/).includes("vocab-review-section-attached"))
                   .length;
 
+                const inlineButtonCount = nodes.filter((node) => node instanceof FakeButton).length;
+                const audioButtonDetails = {
+                  key: audioButton.dataset.vocabCardAudioKey,
+                  text: audioButton.dataset.vocabReviewAudioText,
+                  label: audioButton.attributes["aria-label"],
+                  hidden: audioButton.hidden,
+                };
+                audioButton.focus();
+                state.vocabDeck.review.audio = {
+                  loading: true,
+                  text: card.contexts[0].context,
+                  detailCardKey: card.key,
+                };
+                renderer.renderVocabCardDialog();
+                const loadingState = {
+                  disabled: audioButton.disabled,
+                  busy: audioButton.attributes["aria-busy"],
+                  label: audioButton.attributes["aria-label"],
+                };
+                const loadingFocusPreserved = root.activeElement === audioButton;
+                state.vocabDeck.review.audio.loading = false;
+                state.vocabDeck.review.audio.playing = true;
+                renderer.renderVocabCardDialog();
+                const playingLabel = audioButton.attributes["aria-label"];
+                const playingFocusPreserved = root.activeElement === audioButton;
+                root.activeElement = null;
+                state.vocabDeck.detailDialog.audioError = "Could not play sentence audio.";
+                renderer.renderVocabCardDialog();
+                const errorVisible = walk(content).some((node) => node.attributes?.role === "status"
+                  && node.textContent === "Could not play sentence audio.");
+                card.contexts = [{
+                  context_hidden: true,
+                  context: "Do not expose this hidden sentence.",
+                  meaning_markdown: "## Meaning\\nA saved meaning without a sentence.",
+                }];
+                renderer.renderVocabCardDialog();
+                const noSentenceHidden = audioButton.hidden && audioButton.disabled;
+                card.contexts = [{
+                  context_hidden: true,
+                  meaning_markdown: "## Example sentence\\nDas Haus ist alt.\\n\\n## Meaning\\nThe house is old.",
+                }];
+                renderer.renderVocabCardDialog();
+                const generatedSentence = audioButton.dataset.vocabReviewAudioText;
+                const generatedSentenceVisible = !audioButton.hidden;
+                state.vocabDeck.detailDialog.key = "missing-card";
+                renderer.renderVocabCardDialog();
+                const missingCardHidden = audioButton.hidden && audioButton.disabled;
+
                 console.log(JSON.stringify({
-                  text: content.textContent,
+                  audioButtonDetails,
+                  inlineButtonCount,
+                  loadingState,
+                  loadingFocusPreserved,
+                  playingFocusPreserved,
+                  playingLabel,
+                  errorVisible,
+                  noSentenceHidden,
+                  generatedSentenceVisible,
+                  missingCardHidden,
+                  generatedSentence,
+                  text: originalText,
                   sourceMeta,
                   sourceLabels,
                   meaningLabels,
@@ -2737,6 +2893,24 @@ class FrontendVocabDeckTests(unittest.TestCase):
             """
         )
 
+        self.assertEqual(result["inlineButtonCount"], 0)
+        self.assertEqual(result["audioButtonDetails"], {
+            "key": "aufladen",
+            "text": "You should top up your ticket online before the trip.",
+            "label": "Play sentence audio",
+            "hidden": False,
+        })
+        self.assertEqual(result["loadingState"], {
+            "disabled": False, "busy": "true", "label": "Loading sentence audio",
+        })
+        self.assertTrue(result["loadingFocusPreserved"])
+        self.assertTrue(result["playingFocusPreserved"])
+        self.assertEqual(result["playingLabel"], "Stop sentence audio")
+        self.assertTrue(result["errorVisible"])
+        self.assertTrue(result["noSentenceHidden"])
+        self.assertTrue(result["generatedSentenceVisible"])
+        self.assertTrue(result["missingCardHidden"])
+        self.assertEqual(result["generatedSentence"], "Das Haus ist alt.")
         self.assertEqual(result["sourceLabels"], 0)
         self.assertEqual(result["meaningLabels"], 0)
         self.assertEqual(result["contextLabels"], 0)

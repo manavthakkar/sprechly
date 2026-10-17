@@ -1318,38 +1318,30 @@
   padding: clamp(24px, 4vw, 44px);
 }
 
-.vocab-card-dialog-close-button {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: color-mix(in srgb, var(--muted) 74%, transparent);
-}
-
-.vocab-card-dialog-close-button:hover:not(:disabled) {
-  color: color-mix(in srgb, var(--muted) 90%, var(--text));
-  background: transparent;
-}
-
-.vocab-card-dialog-close-button svg {
-  display: block;
-  width: 15px;
-  height: 15px;
-}
-
 .vocab-card-dialog-content {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.vocab-card-audio-button {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+}
+
+.vocab-card-audio-button[hidden] {
+  display: none;
+}
+
+.vocab-card-audio-button svg {
+  width: 14px;
+  height: 14px;
+  flex-basis: 14px;
 }
 
 .vocab-card-dialog-content .vocab-review-prompt {

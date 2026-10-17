@@ -573,6 +573,7 @@ export function createVocabDeckRenderer({
     vocabFilterButtons,
     vocabRatingButtonList,
     vocabCardDialogContent,
+    vocabCardAudioButton,
   } = refs;
 
   function setStatus(text, tone = "") {
@@ -766,8 +767,8 @@ export function createVocabDeckRenderer({
     return svg;
   }
 
-  function renderVocabReviewAudioButton(sentenceText, showButton) {
-    if (!(vocabReviewAudioButton instanceof HTMLButtonElement)) {
+  function renderVocabSentenceAudioButton(button, sentenceText, showButton, detailCardKey = "") {
+    if (!(button instanceof HTMLButtonElement)) {
       return;
     }
 
@@ -775,24 +776,29 @@ export function createVocabDeckRenderer({
       ? state.vocabDeck.review.audio
       : {};
     const normalizedText = String(sentenceText || "").trim();
-    const loading = Boolean(audioState.loading) && audioState.text === normalizedText;
-    const playing = Boolean(audioState.playing) && audioState.text === normalizedText;
-    vocabReviewAudioButton.hidden = !showButton || !normalizedText;
-    vocabReviewAudioButton.disabled = !showButton || !normalizedText || loading;
-    vocabReviewAudioButton.dataset.vocabReviewAudio = "sentence";
-    vocabReviewAudioButton.dataset.vocabReviewAudioText = normalizedText;
-    vocabReviewAudioButton.setAttribute("aria-label", playing ? "Stop sentence audio" : "Play sentence audio");
-    vocabReviewAudioButton.title = playing ? "Stop sentence audio" : "Play sentence audio";
-    vocabReviewAudioButton.classList.toggle("is-loading", loading);
-    vocabReviewAudioButton.classList.toggle("is-playing", playing);
-    vocabReviewAudioButton.innerHTML = "";
+    const matchesAudio = audioState.text === normalizedText
+      && String(audioState.detailCardKey || "") === detailCardKey;
+    const loading = Boolean(audioState.loading) && matchesAudio;
+    const playing = Boolean(audioState.playing) && matchesAudio;
+    button.hidden = !showButton || !normalizedText;
+    button.disabled = !showButton || !normalizedText || (loading && !detailCardKey);
+    button.dataset.vocabReviewAudio = "sentence";
+    button.dataset.vocabReviewAudioText = normalizedText;
+    button.dataset.vocabCardAudioKey = detailCardKey;
+    const label = loading ? "Loading sentence audio" : playing ? "Stop sentence audio" : "Play sentence audio";
+    button.setAttribute("aria-label", label);
+    button.setAttribute("aria-busy", loading ? "true" : "false");
+    button.title = label;
+    button.classList.toggle("is-loading", loading);
+    button.classList.toggle("is-playing", playing);
+    button.innerHTML = "";
     if (loading) {
       const spinner = root.createElement("span");
       spinner.className = "vocab-loading-spinner";
       spinner.setAttribute("aria-hidden", "true");
-      vocabReviewAudioButton.append(spinner);
+      button.append(spinner);
     } else {
-      vocabReviewAudioButton.append(createVocabPlaybackIcon(playing ? "stop" : "speaker"));
+      button.append(createVocabPlaybackIcon(playing ? "stop" : "speaker"));
     }
   }
 
@@ -939,35 +945,32 @@ export function createVocabDeckRenderer({
       container.append(markdownMeaningSection);
     }
 
-    if (reviewContexts.length) {
+    for (const context of reviewContexts) {
+      const sentenceText = vocabContextSentenceText(context);
       const contextSection = createVocabReviewSection("Sentence");
+      const block = root.createElement("div");
+      block.className = "vocab-review-context";
 
-      for (const context of reviewContexts) {
-        const block = root.createElement("div");
-        block.className = "vocab-review-context";
+      const sentence = root.createElement("p");
+      sentence.className = "vocab-review-context-text";
+      sentence.textContent = sentenceText;
+      block.append(sentence);
+      appendVocabContextSourceMeta(block, formatVocabContextMeta(context));
 
-        const sentence = root.createElement("p");
-        sentence.className = "vocab-review-context-text";
-        sentence.textContent = context.context;
-        block.append(sentence);
-        appendVocabContextSourceMeta(block, formatVocabContextMeta(context));
-
-        const meaningMarkdown = reviewMeaningMarkdown(context);
-        if (meaningMarkdown) {
-          const contextMeaningBlock = root.createElement("div");
-          contextMeaningBlock.className = "vocab-review-context-meaning";
-          const contextMeaningPreview = root.createElement("div");
-          contextMeaningPreview.className = "notes-preview vocab-review-markdown";
-          renderMarkdownPreview(contextMeaningPreview, meaningMarkdown, {
-            emptyMessage: "No meaning saved for this context.",
-          });
-          contextMeaningBlock.append(contextMeaningPreview);
-          block.append(contextMeaningBlock);
-        }
-
-        contextSection.append(block);
+      const meaningMarkdown = reviewMeaningMarkdown(context);
+      if (meaningMarkdown) {
+        const contextMeaningBlock = root.createElement("div");
+        contextMeaningBlock.className = "vocab-review-context-meaning";
+        const contextMeaningPreview = root.createElement("div");
+        contextMeaningPreview.className = "notes-preview vocab-review-markdown";
+        renderMarkdownPreview(contextMeaningPreview, meaningMarkdown, {
+          emptyMessage: "No meaning saved for this context.",
+        });
+        contextMeaningBlock.append(contextMeaningPreview);
+        block.append(contextMeaningBlock);
       }
 
+      contextSection.append(block);
       container.append(contextSection);
     }
 
@@ -986,6 +989,15 @@ export function createVocabDeckRenderer({
 
     vocabCardDialogContent.innerHTML = "";
     const card = currentDetailCard();
+    const sentenceText = vocabContextSentenceText(firstVocabMarkdownMeaningContext(card?.contexts))
+      || visibleVocabContexts(card?.contexts).map(vocabContextSentenceText).find(Boolean)
+      || "";
+    renderVocabSentenceAudioButton(
+      vocabCardAudioButton,
+      sentenceText,
+      Boolean(card) && !vocabBackendBlocked(),
+      card?.key || "",
+    );
     if (!card) {
       const copy = root.createElement("p");
       copy.className = "vocab-empty-copy";
@@ -995,6 +1007,14 @@ export function createVocabDeckRenderer({
     }
 
     appendVocabCardDetailContent(vocabCardDialogContent, card);
+    if (state.vocabDeck.detailDialog?.audioError) {
+      const error = root.createElement("p");
+      error.className = "vocab-deck-status";
+      error.dataset.tone = "error";
+      error.setAttribute("role", "status");
+      error.textContent = state.vocabDeck.detailDialog.audioError;
+      vocabCardDialogContent.append(error);
+    }
   }
 
   function renderReviewProgress(review, card) {
@@ -1252,7 +1272,8 @@ export function createVocabDeckRenderer({
 
     vocabRevealButton.hidden = backendBlocked || !review.active || !card || review.loading || review.revealed;
     vocabRevealButton.disabled = backendBlocked || !review.active || !card || review.loading || review.revealed;
-    renderVocabReviewAudioButton(
+    renderVocabSentenceAudioButton(
+      vocabReviewAudioButton,
       promptAudioSentenceText,
       !backendBlocked && review.active && Boolean(card) && !review.loading && !review.revealed,
     );
@@ -1493,7 +1514,7 @@ export function createVocabDeckController({
     cancelAddVocabButton,
     confirmAddVocabButton,
     vocabCardDialog,
-    closeVocabCardDialogButton,
+    vocabCardAudioButton,
   } = refs;
   let searchDebounceTimer = null;
   let eventsBound = false;
@@ -1555,6 +1576,7 @@ export function createVocabDeckController({
     audio.loading = false;
     audio.playing = false;
     audio.text = "";
+    audio.detailCardKey = "";
   }
 
   function stopReviewSentenceAudio({ renderAfter = true } = {}) {
@@ -1565,6 +1587,7 @@ export function createVocabDeckController({
     audio.loading = false;
     audio.playing = false;
     audio.text = "";
+    audio.detailCardKey = "";
     if (renderAfter) {
       render();
     }
@@ -1663,9 +1686,13 @@ export function createVocabDeckController({
     scheduleReviewSentenceAudioAutoplay(target);
   }
 
-  function reviewAudioRequestIsCurrent(audioState, requestId, text, cardKey) {
+  function reviewAudioRequestIsCurrent(audioState, requestId, text, cardKey, detailCardKey = "") {
     if (audioState.requestId !== requestId || audioState.text !== text) {
       return false;
+    }
+    if (detailCardKey) {
+      const dialogState = vocabCardDetailDialogState();
+      return dialogState.open && dialogState.key === detailCardKey;
     }
     if (!state.vocabDeck.review.active || state.vocabDeck.review.revealed) {
       return false;
@@ -2115,6 +2142,8 @@ export function createVocabDeckController({
     dialogState.open = false;
     dialogState.key = "";
     dialogState.returnFocus = null;
+    dialogState.audioError = "";
+    resetReviewAudioState();
 
     if (supportsVocabCardDialogElement() && vocabCardDialog.open) {
       vocabCardDialog.close();
@@ -2150,9 +2179,11 @@ export function createVocabDeckController({
     }
 
     const dialogState = vocabCardDetailDialogState();
+    resetReviewAudioState();
     dialogState.open = true;
     dialogState.key = key;
     dialogState.returnFocus = cardElement instanceof HTMLElement ? cardElement : vocabSearchInput;
+    dialogState.audioError = "";
     render();
 
     if (!supportsVocabCardDialogElement()) {
@@ -2163,8 +2194,8 @@ export function createVocabDeckController({
       vocabCardDialog.showModal();
     }
     windowRef.requestAnimationFrame(() => {
-      if (closeVocabCardDialogButton instanceof HTMLButtonElement) {
-        closeVocabCardDialogButton.focus();
+      if (vocabCardAudioButton instanceof HTMLButtonElement && !vocabCardAudioButton.hidden) {
+        vocabCardAudioButton.focus();
       }
     });
   }
@@ -2395,7 +2426,7 @@ export function createVocabDeckController({
     render();
   }
 
-  async function playReviewSentenceAudio(sentenceText, { autoplay = false } = {}) {
+  async function playReviewSentenceAudio(sentenceText, { autoplay = false, detailCardKey = "" } = {}) {
     if (!autoplay) {
       clearReviewAudioAutoplayTimer();
     }
@@ -2404,24 +2435,34 @@ export function createVocabDeckController({
     if (!text) {
       return;
     }
-    const card = currentReviewCard();
-    if (!card || state.vocabDeck.review.revealed) {
+    const dialogState = vocabCardDetailDialogState();
+    const card = detailCardKey
+      ? [...state.vocabDeck.cards, ...state.vocabDeck.review.cards].find((item) => item.key === detailCardKey)
+      : currentReviewCard();
+    if (!card || (detailCardKey
+      ? !dialogState.open || dialogState.key !== detailCardKey
+      : state.vocabDeck.review.revealed)) {
       return;
     }
     const cardKey = String(card.key || "").trim();
-    if (vocabBackendBlocked()) {
-      setStatus(vocabBackendUnavailableMessage(), "error");
+    const showError = (message) => {
+      if (detailCardKey) {
+        dialogState.audioError = message;
+      }
+      setStatus(message, "error");
       render();
+    };
+    if (vocabBackendBlocked()) {
+      showError(vocabBackendUnavailableMessage());
       return;
     }
     if (!api || typeof api.getVocabReviewAudio !== "function") {
-      setStatus("Sentence audio is unavailable.", "error");
-      render();
+      showError("Sentence audio is unavailable.");
       return;
     }
 
     const audioState = reviewAudioState();
-    if (audioState.playing && audioState.text === text) {
+    if (audioState.playing && audioState.text === text && String(audioState.detailCardKey || "") === detailCardKey) {
       stopReviewSentenceAudio();
       return;
     }
@@ -2434,11 +2475,13 @@ export function createVocabDeckController({
     audioState.loading = true;
     audioState.playing = false;
     audioState.text = text;
+    audioState.detailCardKey = detailCardKey;
+    dialogState.audioError = "";
     render();
 
     let audioUrl = "";
     let audio = null;
-    const requestIsCurrent = () => reviewAudioRequestIsCurrent(audioState, requestId, text, cardKey);
+    const requestIsCurrent = () => reviewAudioRequestIsCurrent(audioState, requestId, text, cardKey, detailCardKey);
 
     try {
       const blob = await api.getVocabReviewAudio({ text });
@@ -2506,8 +2549,7 @@ export function createVocabDeckController({
       audioState.loading = false;
       audioState.playing = false;
       audioState.text = "";
-      setStatus(error?.message || "Could not play sentence audio.", "error");
-      render();
+      showError(error?.message || "Could not play sentence audio.");
     }
   }
 
@@ -2606,6 +2648,16 @@ export function createVocabDeckController({
         event.preventDefault();
         event.stopPropagation();
         void playReviewSentenceAudio(vocabReviewAudioButton.dataset.vocabReviewAudioText || "");
+      });
+    }
+
+    if (vocabCardAudioButton instanceof HTMLButtonElement) {
+      vocabCardAudioButton.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        void playReviewSentenceAudio(vocabCardAudioButton.dataset.vocabReviewAudioText || "", {
+          detailCardKey: vocabCardAudioButton.dataset.vocabCardAudioKey || "",
+        });
       });
     }
 
@@ -2725,12 +2777,6 @@ export function createVocabDeckController({
         } else if (input === addVocabWordInput) {
           renderAddVocabDialog();
         }
-      });
-    }
-
-    if (closeVocabCardDialogButton instanceof HTMLButtonElement) {
-      closeVocabCardDialogButton.addEventListener("click", () => {
-        closeVocabCardDialog();
       });
     }
 

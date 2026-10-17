@@ -2003,13 +2003,12 @@
 
   <dialog id="vocabCardDialog" class="app-dialog vocab-card-dialog" aria-label="Vocabulary card">
     <section class="app-dialog-card vocab-card-dialog-card">
-      <button id="closeVocabCardDialogButton" class="vocab-card-dialog-close-button" type="button"
-        aria-label="Close vocabulary card" title="Close">
+      <button id="vocabCardAudioButton" class="vocab-review-audio-button vocab-card-audio-button" type="button"
+        aria-label="Play sentence audio" title="Play sentence audio" hidden disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M6 6l12 12" fill="none" stroke="currentColor" stroke-linecap="round"
-            stroke-linejoin="round" stroke-width="1.8"></path>
-          <path d="M18 6 6 18" fill="none" stroke="currentColor" stroke-linecap="round"
-            stroke-linejoin="round" stroke-width="1.8"></path>
+          <path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor"></path>
+          <path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10" fill="none"
+            stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path>
         </svg>
       </button>
       <div id="vocabCardDialogContent" class="vocab-card-dialog-content"></div>

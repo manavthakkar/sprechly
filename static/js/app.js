@@ -458,7 +458,7 @@ const {
   confirmAddVocabButton,
   vocabCardDialog,
   vocabCardDialogContent,
-  closeVocabCardDialogButton,
+  vocabCardAudioButton,
   statsUpdatedAt,
   statsError,
   statsEmpty,
@@ -5026,7 +5026,7 @@ const vocabDeckRefs = {
   confirmAddVocabButton,
   vocabCardDialog,
   vocabCardDialogContent,
-  closeVocabCardDialogButton,
+  vocabCardAudioButton,
 };
 
 const vocabDeckRenderer = createVocabDeckRenderer({
