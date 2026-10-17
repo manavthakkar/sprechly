@@ -2003,6 +2003,15 @@
 
   <dialog id="vocabCardDialog" class="app-dialog vocab-card-dialog" aria-label="Vocabulary card">
     <section class="app-dialog-card vocab-card-dialog-card">
+      <button id="vocabCardAutoplayButton" class="vocab-review-audio-button vocab-card-autoplay-button" type="button"
+        aria-label="Card preview audio autoplay" aria-pressed="false" title="Audio autoplay off">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <path d="m10 8 6 4-6 4Z" fill="currentColor" />
+          <path class="vocab-review-autoplay-off" d="m4 4 16 16" fill="none" stroke="currentColor"
+            stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+      </button>
       <button id="vocabCardAudioButton" class="vocab-review-audio-button vocab-card-audio-button" type="button"
         aria-label="Play sentence audio" title="Play sentence audio" hidden disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true">

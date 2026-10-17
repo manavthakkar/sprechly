@@ -1,4 +1,9 @@
 import { buildSpeechMeaningPrompt } from "../speech/meanings.js";
+import {
+  VOCAB_CARD_AUDIO_AUTOPLAY_STORAGE_KEY,
+  persistBooleanPreference,
+  storedBooleanPreference,
+} from "../preferences.js";
 
 export const VOCAB_BUCKET_LABELS = {
   all: "All",
@@ -14,6 +19,7 @@ const VOCAB_REVIEW_RATING_TITLES = {
   easy: "Easy",
 };
 const VOCAB_REVIEW_AUDIO_AUTOPLAY_DELAY_MS = 1000;
+const VOCAB_CARD_AUDIO_AUTOPLAY_DELAY_MS = 500;
 
 export function parseManualVocabWords(value) {
   const words = [];
@@ -474,6 +480,12 @@ export function createVocabDeckHelpers({
       || manualVocabContentFromMarkdown(context.meaning_markdown).exampleSentence;
   }
 
+  function vocabCardSentenceText(card) {
+    return vocabContextSentenceText(firstVocabMarkdownMeaningContext(card?.contexts))
+      || visibleVocabContexts(card?.contexts).map(vocabContextSentenceText).find(Boolean)
+      || "";
+  }
+
   function formatVocabMeaningPreview(card) {
     return markdownPreviewText(firstVocabMarkdownMeaning(card?.contexts));
   }
@@ -502,6 +514,7 @@ export function createVocabDeckHelpers({
     firstVocabMarkdownMeaningContext,
     visibleVocabContexts,
     vocabContextSentenceText,
+    vocabCardSentenceText,
     formatVocabMeaningPreview,
     createVocabReviewSection,
   };
@@ -538,6 +551,7 @@ export function createVocabDeckRenderer({
     vocabContextSentenceText = (context) => (
       !context || context.context_hidden ? "" : String(context.context || "").trim()
     ),
+    vocabCardSentenceText,
     createVocabReviewSection,
   } = deckHelpers;
   const {
@@ -574,6 +588,7 @@ export function createVocabDeckRenderer({
     vocabRatingButtonList,
     vocabCardDialogContent,
     vocabCardAudioButton,
+    vocabCardAutoplayButton,
   } = refs;
 
   function setStatus(text, tone = "") {
@@ -989,9 +1004,12 @@ export function createVocabDeckRenderer({
 
     vocabCardDialogContent.innerHTML = "";
     const card = currentDetailCard();
-    const sentenceText = vocabContextSentenceText(firstVocabMarkdownMeaningContext(card?.contexts))
-      || visibleVocabContexts(card?.contexts).map(vocabContextSentenceText).find(Boolean)
-      || "";
+    const sentenceText = vocabCardSentenceText(card);
+    if (vocabCardAutoplayButton instanceof HTMLButtonElement) {
+      const enabled = Boolean(state.vocabDeck.detailDialog?.autoplayEnabled);
+      vocabCardAutoplayButton.setAttribute("aria-pressed", enabled ? "true" : "false");
+      vocabCardAutoplayButton.title = enabled ? "Audio autoplay on" : "Audio autoplay off";
+    }
     renderVocabSentenceAudioButton(
       vocabCardAudioButton,
       sentenceText,
@@ -1484,6 +1502,7 @@ export function createVocabDeckController({
     vocabContextSentenceText = (context) => (
       !context || context.context_hidden ? "" : String(context.context || "").trim()
     ),
+    vocabCardSentenceText,
   } = deckHelpers;
   const {
     vocabStartReviewButton,
@@ -1515,6 +1534,7 @@ export function createVocabDeckController({
     confirmAddVocabButton,
     vocabCardDialog,
     vocabCardAudioButton,
+    vocabCardAutoplayButton,
   } = refs;
   let searchDebounceTimer = null;
   let eventsBound = false;
@@ -1741,6 +1761,7 @@ export function createVocabDeckController({
         open: false,
         key: "",
         returnFocus: null,
+        autoplayEnabled: false,
       };
     }
     return state.vocabDeck.detailDialog;
@@ -2198,6 +2219,41 @@ export function createVocabDeckController({
         vocabCardAudioButton.focus();
       }
     });
+    autoplayVocabCardSentenceAudio();
+  }
+
+  function autoplayVocabCardSentenceAudio() {
+    clearReviewAudioAutoplayTimer();
+    const dialogState = vocabCardDetailDialogState();
+    if (!dialogState.open || !dialogState.autoplayEnabled || vocabBackendBlocked()) {
+      return;
+    }
+    const card = state.vocabDeck.cards.find((item) => item.key === dialogState.key)
+      || state.vocabDeck.review.cards.find((item) => item.key === dialogState.key);
+    const text = vocabCardSentenceText(card);
+    if (!text) {
+      return;
+    }
+    const audio = reviewAudioState();
+    if ((audio.loading || audio.playing) && audio.text === text && audio.detailCardKey === dialogState.key) {
+      return;
+    }
+    const cardKey = dialogState.key;
+    const setTimeoutFn = typeof windowRef.setTimeout === "function"
+      ? windowRef.setTimeout.bind(windowRef)
+      : globalThis.setTimeout;
+    reviewAudioAutoplayTimer = setTimeoutFn(() => {
+      reviewAudioAutoplayTimer = null;
+      const currentDialog = vocabCardDetailDialogState();
+      if (!currentDialog.open || !currentDialog.autoplayEnabled || currentDialog.key !== cardKey) {
+        return;
+      }
+      const currentAudio = reviewAudioState();
+      if ((currentAudio.loading || currentAudio.playing) && currentAudio.text === text && currentAudio.detailCardKey === cardKey) {
+        return;
+      }
+      void playReviewSentenceAudio(text, { autoplay: true, detailCardKey: cardKey });
+    }, VOCAB_CARD_AUDIO_AUTOPLAY_DELAY_MS);
   }
 
   function openDeleteVocabDialog(button) {
@@ -2611,6 +2667,7 @@ export function createVocabDeckController({
       return;
     }
     eventsBound = true;
+    vocabCardDetailDialogState().autoplayEnabled = storedBooleanPreference(VOCAB_CARD_AUDIO_AUTOPLAY_STORAGE_KEY, false);
 
     vocabStartReviewButton.addEventListener("click", async () => {
       state.vocabDeck.review.active = true;
@@ -2658,6 +2715,21 @@ export function createVocabDeckController({
         void playReviewSentenceAudio(vocabCardAudioButton.dataset.vocabReviewAudioText || "", {
           detailCardKey: vocabCardAudioButton.dataset.vocabCardAudioKey || "",
         });
+      });
+    }
+
+    if (vocabCardAutoplayButton instanceof HTMLButtonElement) {
+      vocabCardAutoplayButton.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const dialogState = vocabCardDetailDialogState();
+        dialogState.autoplayEnabled = !dialogState.autoplayEnabled;
+        persistBooleanPreference(VOCAB_CARD_AUDIO_AUTOPLAY_STORAGE_KEY, dialogState.autoplayEnabled);
+        if (!dialogState.autoplayEnabled && dialogState.open && reviewAudioState().detailCardKey === dialogState.key) {
+          stopReviewSentenceAudio({ renderAfter: false });
+        }
+        render();
+        autoplayVocabCardSentenceAudio();
       });
     }
 

@@ -600,7 +600,8 @@
   height: 24px;
 }
 
-.vocab-review-autoplay-button[aria-pressed="true"] .vocab-review-autoplay-off {
+.vocab-review-autoplay-button[aria-pressed="true"] .vocab-review-autoplay-off,
+.vocab-card-autoplay-button[aria-pressed="true"] .vocab-review-autoplay-off {
   display: none;
 }
 
@@ -1324,14 +1325,23 @@
   gap: 16px;
 }
 
-.vocab-card-audio-button {
+.vocab-card-audio-button,
+.vocab-card-autoplay-button {
   position: absolute;
   top: 14px;
-  right: 14px;
   width: 28px;
   height: 28px;
   min-width: 28px;
   min-height: 28px;
+}
+
+.vocab-card-audio-button {
+  right: 14px;
+}
+
+.vocab-card-autoplay-button {
+  left: 14px;
+  color: var(--muted);
 }
 
 .vocab-card-audio-button[hidden] {
@@ -1342,6 +1352,12 @@
   width: 14px;
   height: 14px;
   flex-basis: 14px;
+}
+
+.vocab-card-autoplay-button svg {
+  width: 20px;
+  height: 20px;
+  flex-basis: 20px;
 }
 
 .vocab-card-dialog-content .vocab-review-prompt {

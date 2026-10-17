@@ -440,6 +440,7 @@ export function createAppState(domRefs = {}) {
         open: false,
         key: "",
         returnFocus: null,
+        autoplayEnabled: false,
       },
     },
     tagebuch: {

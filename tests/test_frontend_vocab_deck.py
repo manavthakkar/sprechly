@@ -1220,6 +1220,311 @@ class FrontendVocabDeckTests(unittest.TestCase):
             with self.subTest(finish=finish):
                 self.check_sentence_audio_button_playback(detail_preview=True, finish=finish)
 
+    def run_card_preview_autoplay_script(self, script):
+        return self.run_node_script(
+            """
+                class Element {
+                  constructor() {
+                    this.dataset = {};
+                    this.attributes = {};
+                    this.listeners = {};
+                    this.children = [];
+                    this.classList = { toggle() {} };
+                    this.hidden = false;
+                    this.disabled = false;
+                  }
+                  set innerHTML(value) { this.children = []; }
+                  append(...nodes) { this.children.push(...nodes); }
+                  setAttribute(name, value) { this.attributes[name] = String(value); }
+                  addEventListener(name, callback) { this.listeners[name] = callback; }
+                  querySelectorAll() { return []; }
+                  closest(selector) {
+                    return selector === "[data-vocab-card-key]" && this.dataset.vocabCardKey ? this : null;
+                  }
+                  focus() {}
+                }
+                globalThis.HTMLElement = Element;
+                globalThis.HTMLButtonElement = class Button extends Element {};
+                class Dialog extends Element {
+                  showModal() { this.open = true; }
+                  close() { this.open = false; }
+                }
+                const {
+                  createVocabDeckController,
+                  createVocabDeckHelpers,
+                  createVocabDeckRenderer,
+                } = await import("./static/js/vocab/deck.js");
+                const {
+                  VOCAB_CARD_AUDIO_AUTOPLAY_STORAGE_KEY: storageKey,
+                  VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY: reviewStorageKey,
+                } = await import("./static/js/preferences.js");
+                const storage = new Map([[reviewStorageKey, "false"]]);
+                const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+                function click(element) {
+                  element.listeners.click({ target: element, preventDefault() {}, stopPropagation() {} });
+                }
+                function setup({ delayed = false, contexts, storageBlocked = false } = {}) {
+                  const button = () => new HTMLButtonElement();
+                  const root = {
+                    createElement: (tag) => tag === "button" ? button() : new Element(),
+                    contains: () => false,
+                  };
+                  const refs = {
+                    vocabStartReviewButton: button(),
+                    vocabExportButton: button(),
+                    vocabRevealButton: button(),
+                    vocabEndReviewButton: button(),
+                    vocabRatingButtonList: [],
+                    vocabFilterButtons: [],
+                    vocabSearchInput: new Element(),
+                    vocabCardList: new Element(),
+                    vocabCardDialog: new Dialog(),
+                    vocabCardDialogContent: new Element(),
+                    vocabCardAudioButton: button(),
+                    vocabCardAutoplayButton: button(),
+                  };
+                  const card = {
+                    key: "haus", word: "Haus",
+                    contexts: contexts || [{ context: "Das Haus ist alt." }],
+                  };
+                  const state = {
+                    vocabDeck: {
+                      cards: [card],
+                      review: { cards: [], active: false },
+                      detailDialog: { open: false, key: "" },
+                    },
+                  };
+                  const calls = [];
+                  const played = [];
+                  const pending = [];
+                  const timers = new Map();
+                  let currentTime = 0;
+                  let nextTimerId = 0;
+                  const windowRef = {
+                    HTMLDialogElement: Dialog,
+                    localStorage: {
+                      getItem(key) {
+                        if (storageBlocked) { throw new Error("Storage blocked"); }
+                        return storage.get(key) ?? null;
+                      },
+                      setItem(key, value) {
+                        if (storageBlocked) { throw new Error("Storage blocked"); }
+                        storage.set(key, value);
+                      },
+                    },
+                    requestAnimationFrame: (callback) => callback(),
+                    setTimeout(callback, delay) {
+                      const id = ++nextTimerId;
+                      timers.set(id, { callback, at: currentTime + delay });
+                      return id;
+                    },
+                    clearTimeout: (id) => timers.delete(id),
+                    Audio: class {
+                      addEventListener() {}
+                      pause() {}
+                      async play() { played.push(state.vocabDeck.review.audio.text); }
+                    },
+                    URL: { createObjectURL: () => "blob:preview", revokeObjectURL() {} },
+                  };
+                  globalThis.window = windowRef;
+                  const helpers = createVocabDeckHelpers({ root });
+                  const previewRenderer = createVocabDeckRenderer({ state, refs, helpers, root });
+                  const controller = createVocabDeckController({
+                    state, refs, helpers, root, windowRef,
+                    api: {
+                      getVocabReviewAudio(payload) {
+                        calls.push(payload);
+                        return delayed ? new Promise((resolve) => pending.push(resolve)) : Promise.resolve({});
+                      },
+                    },
+                    renderer: {
+                      currentReviewCard: () => null,
+                      setStatus() {},
+                      render: () => previewRenderer.renderVocabCardDialog(),
+                    },
+                  });
+                  controller.bindEvents();
+                  function open(key = "haus") {
+                    const element = new Element();
+                    element.dataset.vocabCardKey = key;
+                    refs.vocabCardList.listeners.click({ target: element, preventDefault() {} });
+                  }
+                  function advance(ms) {
+                    currentTime += ms;
+                    for (const [id, timer] of Array.from(timers)) {
+                      if (timers.has(id) && timer.at <= currentTime) {
+                        timers.delete(id);
+                        timer.callback();
+                      }
+                    }
+                  }
+                  return { state, refs, controller, open, advance, calls, played, pending };
+                }
+            """ + script
+        )
+
+    def test_card_preview_autoplay_remembers_setting_and_plays_on_each_open(self):
+        result = self.run_card_preview_autoplay_script(
+            """
+                const preview = setup();
+                preview.open();
+                const initiallyOff = preview.calls.length === 0
+                  && preview.refs.vocabCardAutoplayButton.attributes["aria-pressed"] === "false";
+                click(preview.refs.vocabCardAutoplayButton);
+                preview.advance(500);
+                await tick();
+                const enabled = preview.refs.vocabCardAutoplayButton.attributes["aria-pressed"] === "true"
+                  && preview.refs.vocabCardAutoplayButton.title === "Audio autoplay on"
+                  && storage.get(storageKey) === "true";
+                preview.controller.render();
+                preview.controller.render();
+                const noReplayOnRender = preview.calls.length === 1;
+                preview.controller.closeVocabCardDialog();
+                preview.open();
+                preview.advance(500);
+                await tick();
+                const reopensWithAudio = preview.calls.length === 2;
+                const restored = setup();
+                restored.open();
+                restored.advance(500);
+                await tick();
+                const remembered = restored.calls.length === 1;
+                restored.controller.closeVocabCardDialog();
+                click(preview.refs.vocabCardAutoplayButton);
+                const stopped = !preview.state.vocabDeck.review.audio.playing
+                  && storage.get(storageKey) === "false"
+                  && preview.refs.vocabCardAutoplayButton.attributes["aria-pressed"] === "false";
+                preview.controller.closeVocabCardDialog();
+                preview.open();
+                preview.advance(500);
+                await tick();
+                const offOnReopen = preview.calls.length === 2;
+                click(preview.refs.vocabCardAudioButton);
+                await tick();
+                const manualStillWorks = preview.calls.length === 3 && preview.state.vocabDeck.review.audio.playing;
+                const reviewUnchanged = storage.get(reviewStorageKey) === "false";
+                const offRestored = setup();
+                offRestored.open();
+                offRestored.advance(500);
+                const rememberedOff = offRestored.calls.length === 0;
+                storage.set(storageKey, "true");
+                const noSentence = setup({ contexts: [] });
+                noSentence.open();
+                noSentence.advance(500);
+                const skipsMissingSentence = noSentence.calls.length === 0 && noSentence.refs.vocabCardAudioButton.hidden;
+                const blockedStorage = setup({ storageBlocked: true });
+                blockedStorage.open();
+                click(blockedStorage.refs.vocabCardAutoplayButton);
+                blockedStorage.advance(500);
+                await tick();
+                blockedStorage.controller.closeVocabCardDialog();
+                blockedStorage.open();
+                blockedStorage.advance(500);
+                await tick();
+                const worksWithoutStorage = blockedStorage.calls.length === 2;
+                console.log(JSON.stringify({
+                  initiallyOff, enabled, noReplayOnRender, reopensWithAudio, remembered,
+                  stopped, offOnReopen, manualStillWorks, reviewUnchanged, rememberedOff,
+                  skipsMissingSentence, worksWithoutStorage,
+                }));
+            """
+        )
+        for behavior, passed in result.items():
+            with self.subTest(behavior=behavior):
+                self.assertTrue(passed)
+
+    def test_card_preview_autoplay_cancels_pending_audio_when_disabled_closed_or_switched(self):
+        result = self.run_card_preview_autoplay_script(
+            """
+                storage.set(storageKey, "true");
+                const preview = setup({ delayed: true });
+                preview.open();
+                const waitsOnOpen = preview.calls.length === 0;
+                preview.advance(499);
+                const waitsFullDelay = preview.calls.length === 0;
+                preview.advance(1);
+                const startsAfterDelay = preview.calls.length === 1 && preview.state.vocabDeck.review.audio.loading;
+                click(preview.refs.vocabCardAutoplayButton);
+                preview.pending.shift()({});
+                await tick();
+                const canceledOnDisable = preview.played.length === 0 && !preview.state.vocabDeck.review.audio.loading;
+                click(preview.refs.vocabCardAutoplayButton);
+                preview.advance(500);
+                preview.controller.closeVocabCardDialog();
+                preview.pending.shift()({});
+                await tick();
+                const canceledOnClose = preview.played.length === 0 && !preview.state.vocabDeck.review.audio.loading;
+                preview.open();
+                preview.advance(500);
+                preview.state.vocabDeck.cards.push({
+                  key: "weg", word: "Weg", contexts: [{ context: "Der Weg ist lang." }],
+                });
+                preview.open("weg");
+                preview.advance(500);
+                preview.pending.shift()({});
+                await tick();
+                const ignoredOldCard = preview.played.length === 0;
+                preview.pending.shift()({});
+                await tick();
+                console.log(JSON.stringify({
+                  waitsOnOpen, waitsFullDelay, startsAfterDelay, canceledOnDisable, canceledOnClose, ignoredOldCard,
+                  played: preview.played,
+                  key: preview.state.vocabDeck.review.audio.detailCardKey,
+                }));
+            """
+        )
+        for behavior in ("waitsOnOpen", "waitsFullDelay", "startsAfterDelay", "canceledOnDisable", "canceledOnClose", "ignoredOldCard"):
+            with self.subTest(behavior=behavior):
+                self.assertTrue(result[behavior])
+        self.assertEqual(result["played"], ["Der Weg ist lang."])
+        self.assertEqual(result["key"], "weg")
+
+    def test_card_preview_autoplay_delay_is_canceled_by_close_disable_switch_and_manual_play(self):
+        result = self.run_card_preview_autoplay_script(
+            """
+                storage.set(storageKey, "true");
+                const preview = setup();
+                preview.open();
+                preview.advance(250);
+                click(preview.refs.vocabCardAutoplayButton);
+                preview.advance(500);
+                const canceledOnDisable = preview.calls.length === 0;
+                click(preview.refs.vocabCardAutoplayButton);
+                preview.advance(250);
+                preview.controller.closeVocabCardDialog();
+                preview.advance(500);
+                const canceledOnClose = preview.calls.length === 0;
+                preview.state.vocabDeck.cards.push({
+                  key: "weg", word: "Weg", contexts: [{ context: "Der Weg ist lang." }],
+                });
+                preview.open();
+                preview.advance(250);
+                preview.open("weg");
+                preview.advance(499);
+                const restartsDelayOnSwitch = preview.calls.length === 0;
+                preview.advance(1);
+                await tick();
+                const playsCurrentCard = preview.calls.length === 1
+                  && preview.played[0] === "Der Weg ist lang.";
+                preview.controller.closeVocabCardDialog();
+                preview.open();
+                click(preview.refs.vocabCardAudioButton);
+                const manualStartsImmediately = preview.calls.length === 2;
+                await tick();
+                preview.advance(500);
+                await tick();
+                const noAutoplayAfterManualPlay = preview.calls.length === 2
+                  && preview.state.vocabDeck.review.audio.playing;
+                console.log(JSON.stringify({
+                  canceledOnDisable, canceledOnClose, restartsDelayOnSwitch,
+                  playsCurrentCard, manualStartsImmediately, noAutoplayAfterManualPlay,
+                }));
+            """
+        )
+        for behavior, passed in result.items():
+            with self.subTest(behavior=behavior):
+                self.assertTrue(passed)
+
     def check_sentence_audio_button_playback(self, detail_preview, finish="stop", fail_first=False):
         result = self.run_node_script(
             """
