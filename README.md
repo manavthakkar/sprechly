@@ -270,6 +270,7 @@ Go to `Vocab`.
 There you can:
 
 - start a review session
+- toggle audio autoplay with the icon beside `Exit Review`
 - reveal the answer
 - rate each card with `Again`, `Hard`, `Good`, or `Easy`
 - browse saved cards

@@ -293,7 +293,6 @@
 .app-info-daily-goal-progress,
 .app-info-listening-mode,
 .app-info-vocab-review-notifications,
-.app-info-vocab-review-audio-autoplay,
 .app-info-scroll-sensitivity {
   width: 100%;
   display: grid;
@@ -316,7 +315,6 @@
 :root:not([data-theme="dark"]) .app-info-daily-goal-progress,
 :root:not([data-theme="dark"]) .app-info-listening-mode,
 :root:not([data-theme="dark"]) .app-info-vocab-review-notifications,
-:root:not([data-theme="dark"]) .app-info-vocab-review-audio-autoplay,
 :root:not([data-theme="dark"]) .app-info-scroll-sensitivity {
   border-color: rgba(44, 92, 164, 0.12);
   background:
@@ -687,7 +685,6 @@
   .app-info-daily-goal-progress,
   .app-info-listening-mode,
   .app-info-vocab-review-notifications,
-  .app-info-vocab-review-audio-autoplay,
   .app-info-scroll-sensitivity {
     grid-template-columns: 42px minmax(0, 1fr);
     gap: 12px 14px;

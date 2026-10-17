@@ -1287,9 +1287,22 @@
                 <h2 id="vocabReviewHeading" class="vocab-review-heading">Review in progress</h2>
                 <p id="vocabReviewMeta" class="vocab-review-meta">No cards due right now.</p>
               </div>
-              <button id="vocabEndReviewButton" class="vocab-review-exit-button" type="button" hidden>
-                Exit Review
-              </button>
+              <div class="vocab-review-session-actions">
+                <button id="appInfoVocabReviewAudioAutoplayToggle"
+                  class="vocab-deck-icon-button vocab-review-autoplay-button" type="button"
+                  aria-label="Vocab review audio autoplay" aria-pressed="true"
+                  title="Audio autoplay on">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+                    <path d="m10 8 6 4-6 4Z" fill="currentColor" />
+                    <path class="vocab-review-autoplay-off" d="m4 4 16 16" fill="none" stroke="currentColor"
+                      stroke-width="1.8" stroke-linecap="round" />
+                  </svg>
+                </button>
+                <button id="vocabEndReviewButton" class="vocab-review-exit-button" type="button" hidden>
+                  Exit Review
+                </button>
+              </div>
             </div>
 
             <div id="vocabReviewProgress" class="vocab-review-progress" hidden>
@@ -1834,22 +1847,6 @@
         <div class="app-info-toggle-row">
           <button id="appInfoVocabReviewNotificationsToggle" class="app-info-toggle-button" type="button"
             aria-labelledby="appInfoVocabReviewNotificationsLabel" aria-pressed="true">On</button>
-        </div>
-      </section>
-
-      <section class="app-info-vocab-review-audio-autoplay" aria-labelledby="appInfoVocabReviewAudioAutoplayLabel">
-        <span class="app-info-control-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" focusable="false">
-            <path class="app-info-icon-fill" d="M8 5.8v12.4L18.4 12Z" />
-            <path class="app-info-icon-stroke" d="M4 7.5v9" />
-          </svg>
-        </span>
-        <div class="app-info-control-main">
-          <span id="appInfoVocabReviewAudioAutoplayLabel" class="field-label">Vocab review audio autoplay</span>
-        </div>
-        <div class="app-info-toggle-row">
-          <button id="appInfoVocabReviewAudioAutoplayToggle" class="app-info-toggle-button" type="button"
-            aria-labelledby="appInfoVocabReviewAudioAutoplayLabel" aria-pressed="true">On</button>
         </div>
       </section>
 

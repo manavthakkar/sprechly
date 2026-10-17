@@ -2829,14 +2829,14 @@ function setVocabReviewNotificationsEnabled(enabled, { persist = true } = {}) {
   renderVocabTabIndicators();
 }
 
-function renderAppInfoVocabReviewAudioAutoplayControl() {
+function renderVocabReviewAudioAutoplayControl() {
   if (!(appInfoVocabReviewAudioAutoplayToggle instanceof HTMLButtonElement)) {
     return;
   }
 
   const enabled = state.vocabReviewAudioAutoplayEnabled !== false;
-  appInfoVocabReviewAudioAutoplayToggle.textContent = enabled ? "On" : "Off";
   appInfoVocabReviewAudioAutoplayToggle.setAttribute("aria-pressed", enabled ? "true" : "false");
+  appInfoVocabReviewAudioAutoplayToggle.title = enabled ? "Audio autoplay on" : "Audio autoplay off";
 }
 
 function setVocabReviewAudioAutoplayEnabled(enabled, { persist = true } = {}) {
@@ -2844,7 +2844,7 @@ function setVocabReviewAudioAutoplayEnabled(enabled, { persist = true } = {}) {
   if (persist) {
     persistBooleanPreference(VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY, state.vocabReviewAudioAutoplayEnabled);
   }
-  renderAppInfoVocabReviewAudioAutoplayControl();
+  renderVocabReviewAudioAutoplayControl();
 }
 
 function renderAppInfoScrollSensitivityControl() {
@@ -2945,7 +2945,6 @@ function openAppInfoDialog() {
   renderAppInfoDailyGoalProgressControl();
   renderListeningModeControl();
   renderAppInfoVocabReviewNotificationsControl();
-  renderAppInfoVocabReviewAudioAutoplayControl();
   renderAppInfoScrollSensitivityControl();
 
   if (!supportsAppInfoDialogElement()) {
@@ -9029,7 +9028,7 @@ async function init() {
   renderAppInfoDailyGoalProgressControl();
   renderListeningModeControl();
   renderAppInfoVocabReviewNotificationsControl();
-  renderAppInfoVocabReviewAudioAutoplayControl();
+  renderVocabReviewAudioAutoplayControl();
   renderAppInfoScrollSensitivityControl();
   await loadServerStatus();
   if (state.serverStatus?.api_key_present) {
@@ -9051,7 +9050,7 @@ async function init() {
   renderAppInfoDailyGoalProgressControl();
   renderListeningModeControl();
   renderAppInfoVocabReviewNotificationsControl();
-  renderAppInfoVocabReviewAudioAutoplayControl();
+  renderVocabReviewAudioAutoplayControl();
   renderAppInfoScrollSensitivityControl();
   syncCreateButtonState();
   scheduleSavedLibraryLayoutUpdate();

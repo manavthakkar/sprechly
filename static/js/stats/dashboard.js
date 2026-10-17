@@ -799,10 +799,10 @@ export function createStatsDashboardController({
     }
 
     todayPeriodMeta.textContent = todayBucket?.date
-      ? `${formatStatsDateLabel(todayBucket.date)}${todaySpeakingSeconds > 0 ? ` • ${todayBucket.session_count} session${todayBucket.session_count === 1 ? "" : "s"}` : ""}`
+      ? formatStatsDateLabel(todayBucket.date)
       : "Today";
     yesterdayPeriodMeta.textContent = yesterdayBucket?.date
-      ? `${formatStatsDateLabel(yesterdayBucket.date)}${yesterdaySpeakingSeconds > 0 ? ` • ${yesterdayBucket.session_count} session${yesterdayBucket.session_count === 1 ? "" : "s"}` : ""}`
+      ? formatStatsDateLabel(yesterdayBucket.date)
       : "Yesterday";
     weeklyPeriodMeta.textContent = formatStatsRange(week.start_date, week.end_date) || "Calendar week";
     monthlyPeriodMeta.textContent = `${month.year || currentCalendarYear()}${month.active_days ? ` • ${month.active_days} active days` : ""}`;

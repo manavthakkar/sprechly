@@ -584,8 +584,29 @@
   margin-top: 8px;
 }
 
+.vocab-review-session-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.vocab-review-autoplay-button {
+  color: var(--muted);
+}
+
+.vocab-review-autoplay-button svg {
+  width: 24px;
+  height: 24px;
+}
+
+.vocab-review-autoplay-button[aria-pressed="true"] .vocab-review-autoplay-off {
+  display: none;
+}
+
 .vocab-review-exit-button {
   flex: 0 0 auto;
+  width: auto;
   min-width: 116px;
   padding: 10px 16px;
   border-radius: 999px;
