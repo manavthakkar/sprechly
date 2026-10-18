@@ -299,6 +299,110 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
         self.assertNotIn("also dass ihr", result["trimmedPrompt"])
         self.assertTrue(result["fullContextKept"])
 
+    def test_meaning_answer_corrects_transcript_errors_only_when_minor(self):
+        result = self.run_node_script(
+            """
+                const {
+                  buildSpeechMeaningPrompt, createSpeechMeaningHelpers, CORRECTED_SENTENCE_LINE_RE,
+                  withoutCorrectedSentence,
+                } = await import('./static/js/speech/meanings.js');
+                const text = await import('./static/js/practice/text-context.js');
+                const helpers = createSpeechMeaningHelpers({
+                  tokenizePracticeGerman: text.tokenizePracticeGerman,
+                });
+                const source = "weil ich kann mich nicht so gut ausdrucken";
+                const markdown = [
+                  "**Corrected sentence:** weil ich kann mich nicht so gut ausdrücken",
+                  "",
+                  "**Dictionary form:** ausdrücken",
+                ].join("\\n");
+                const parsed = helpers.correctedSentenceFromMeaningMarkdown(markdown);
+                const full = "Ähm, ich fühle mich manchmal frustriert, weil ich kann mich nicht so gut ausdrücken.";
+                console.log(JSON.stringify({
+                  parsed,
+                  loose: helpers.correctedSentenceFromMeaningMarkdown("- Corrected sentence: Das ist gut."),
+                  missing: helpers.correctedSentenceFromMeaningMarkdown("**Dictionary form:** gut"),
+                  nextLine: helpers.correctedSentenceFromMeaningMarkdown(
+                    "**Corrected sentence:**\\n\\nDas ist gut.\\n\\n**Dictionary form:** gut",
+                  ),
+                  emptyLabel: helpers.correctedSentenceFromMeaningMarkdown(
+                    "**Corrected sentence:**\\n**Dictionary form:** gut",
+                  ),
+                  stripped: withoutCorrectedSentence(
+                    "**Corrected sentence:**\\nDas ist gut.\\n\\n**Dictionary form:** gut",
+                  ),
+                  swapped: helpers.minorSentenceCorrection("Hallo Welt", "Tschüss Leute", 0),
+                  split: helpers.minorSentenceCorrection(
+                    "das ist garnicht schlimm", "das ist gar nicht schlimm", 2,
+                  ),
+                  innerQuotes: helpers.minorSentenceCorrection(
+                    "Ja sagte er gut", '"Ja", sagte er, "gut".', 0,
+                  ),
+                  plainLabelAfterEmpty: helpers.correctedSentenceFromMeaningMarkdown(
+                    "**Corrected sentence:**\\nDictionary form: gehen",
+                  ),
+                  sentenceWithColon: helpers.correctedSentenceFromMeaningMarkdown(
+                    "**Corrected sentence:**\\nIch sage: gut.",
+                  ),
+                  filterMatchesLoose: CORRECTED_SENTENCE_LINE_RE.test("**Corrected sentence**: Das ist gut."),
+                  umlaut: helpers.minorSentenceCorrection(source, parsed, 7),
+                  shortSubstitution: helpers.minorSentenceCorrection("das er kommt", "dass er kommt", 0),
+                  merged: helpers.minorSentenceCorrection(
+                    "ich hab es auf geschrieben", "ich hab es aufgeschrieben", 4,
+                  ),
+                  unchanged: helpers.minorSentenceCorrection(source, source, 7),
+                  rewrite: helpers.minorSentenceCorrection(
+                    source, "Ich kann mich leider nicht gut auf Deutsch artikulieren.", 7,
+                  ),
+                  widerRange: helpers.minorSentenceCorrection(source, full, 7),
+                  addedQuotes: helpers.minorSentenceCorrection("Ich komme morgen.", "„Ich komme morgen.“", 0),
+                  keptQuotes: helpers.minorSentenceCorrection("„Ich komme morgen.“", "„Ich komme morgen.“", 0),
+                  plainPrompt: buildSpeechMeaningPrompt({ word: "x", context: "Satz." }),
+                  transcriptPrompt: buildSpeechMeaningPrompt({ word: "x", context: "Satz.", correctTranscript: true }),
+                  examplePrompt: buildSpeechMeaningPrompt({
+                    word: "x", generateExampleSentence: true, correctTranscript: true,
+                  }),
+                }));
+            """
+        )
+
+        self.assertEqual(result["parsed"], "weil ich kann mich nicht so gut ausdrücken")
+        self.assertEqual(result["loose"], "Das ist gut.")
+        self.assertEqual(result["missing"], "")
+        self.assertEqual(result["nextLine"], "Das ist gut.")
+        self.assertEqual(result["emptyLabel"], "")
+        self.assertEqual(result["stripped"], "**Dictionary form:** gut")
+        self.assertEqual(result["swapped"], {"applied": False})
+        self.assertTrue(result["split"]["applied"])
+        self.assertEqual(result["split"]["surfaceWord"], "gar nicht")
+        self.assertEqual(result["innerQuotes"]["sentence"], '"Ja", sagte er, "gut".')
+        self.assertEqual(result["plainLabelAfterEmpty"], "")
+        self.assertEqual(result["sentenceWithColon"], "Ich sage: gut.")
+        self.assertTrue(result["filterMatchesLoose"])
+        self.assertEqual(result["umlaut"], {
+            "applied": True,
+            "sentence": "weil ich kann mich nicht so gut ausdrücken",
+            "surfaceWord": "ausdrücken",
+            "changedWordIndexes": [7],
+        })
+        self.assertTrue(result["shortSubstitution"]["applied"])
+        self.assertEqual(result["shortSubstitution"]["surfaceWord"], "dass")
+        self.assertTrue(result["merged"]["applied"])
+        self.assertEqual(result["merged"]["surfaceWord"], "aufgeschrieben")
+        self.assertIsNone(result["unchanged"])
+        self.assertEqual(result["rewrite"], {"applied": False})
+        self.assertEqual(result["widerRange"], {"applied": False})
+        self.assertIsNone(result["addedQuotes"])
+        self.assertIsNone(result["keptQuotes"])
+        self.assertNotIn("Corrected sentence", result["plainPrompt"])
+        self.assertIn("**Corrected sentence:**", result["transcriptPrompt"])
+        self.assertIn("Keep the speaker's own wording", result["transcriptPrompt"])
+        self.assertLess(
+            result["transcriptPrompt"].index("**Corrected sentence:**"),
+            result["transcriptPrompt"].index("**Dictionary form:**"),
+        )
+        self.assertNotIn("Corrected sentence", result["examplePrompt"])
+
     def test_long_transcript_render_lookup_reuses_prepared_tokens_without_meanings(self):
         result = self.run_node_script(
             """

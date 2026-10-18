@@ -73,6 +73,32 @@
   opacity: 0.38;
 }
 
+.speech-meaning-corrected-sentence {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.speech-meaning-corrected-label {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.speech-meaning-corrected-sentence.is-unmatched {
+  color: var(--muted);
+}
+
+.speech-meaning-corrected-word {
+  padding: 0 2px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: inherit;
+}
+
 .speech-meaning-sentence-header {
   display: flex;
   align-items: center;

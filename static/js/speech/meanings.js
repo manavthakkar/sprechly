@@ -1,5 +1,50 @@
 // Sentences longer than this many words get the trim slider in the meaning panel.
 const SENTENCE_TRIM_MIN_WORDS = 12;
+// Matches the "Corrected sentence" line of a meaning answer, bold or not.
+export const CORRECTED_SENTENCE_LINE_RE =
+  /^\s*(?:[-*]\s*)?(?:\*\*)?\s*corrected sentence\s*(?:\*\*)?\s*[:：]\s*(?:\*\*\s*)?(.*?)\s*$/imu;
+
+const MEANING_LABEL_LINE_RE =
+  /^(?:[-*]\s*)?(?:\*\*)?\s*(?:dictionary form|meaning in this sentence|other common meanings|word details|synonyms|useful notes|examples?|example sentence)\s*(?:\*\*)?\s*[:：]/iu;
+
+// Finds the "Corrected sentence" label line and the sentence it carries, which
+// the model sometimes puts on the next non-empty line instead.
+function correctedSentenceLines(lines) {
+  const labelIndex = lines.findIndex((line) => CORRECTED_SENTENCE_LINE_RE.test(line));
+  if (labelIndex < 0) {
+    return null;
+  }
+  const inline = String(lines[labelIndex].match(CORRECTED_SENTENCE_LINE_RE)?.[1] || "").trim();
+  if (inline) {
+    return { labelIndex, sentenceIndex: labelIndex, sentence: inline };
+  }
+  for (let index = labelIndex + 1; index < lines.length; index += 1) {
+    const line = String(lines[index] || "").trim();
+    if (!line) {
+      continue;
+    }
+    // A heading or another of the answer's labels ("**Dictionary form:** ...",
+    // "Dictionary form: ...") means the sentence is missing.
+    return /^#{1,6}\s/u.test(line) || MEANING_LABEL_LINE_RE.test(line)
+      ? { labelIndex, sentenceIndex: labelIndex, sentence: "" }
+      : { labelIndex, sentenceIndex: index, sentence: line };
+  }
+  return { labelIndex, sentenceIndex: labelIndex, sentence: "" };
+}
+
+// Removes the "Corrected sentence" label and its sentence from a meaning so
+// previews and review cards do not repeat it.
+export function withoutCorrectedSentence(markdown) {
+  const lines = String(markdown || "").split(/\r?\n/u);
+  const found = correctedSentenceLines(lines);
+  if (!found) {
+    return String(markdown || "");
+  }
+  return lines
+    .filter((_line, index) => index < found.labelIndex || index > found.sentenceIndex)
+    .join("\n")
+    .replace(/^\s*\n/u, "");
+}
 
 export function buildSpeechMeaningPrompt({
   word = "",
@@ -7,11 +52,14 @@ export function buildSpeechMeaningPrompt({
   context = "",
   generateExampleSentence = false,
   includeCardHeading = false,
+  correctTranscript = false,
 } = {}) {
   const displayWord = String(surfaceWord || word || "").trim();
   const normalizedWord = String(word || displayWord).trim();
   const sentence = String(context || "").trim();
   const shouldGenerateExample = Boolean(generateExampleSentence);
+  // Only YouTube transcripts ask for a corrected sentence.
+  const shouldCorrectSentence = Boolean(correctTranscript) && !shouldGenerateExample;
   return [
     "You are a German tutor helping an English-speaking learner create a useful vocabulary flash card.",
     "",
@@ -36,6 +84,10 @@ export function buildSpeechMeaningPrompt({
       "Write the German sentence as plain text on the next line.",
       "",
     ] : []),
+    ...(!shouldCorrectSentence ? [] : [
+      "**Corrected sentence:** <the sentence with only transcription errors fixed>",
+      "",
+    ]),
     "**Dictionary form:** <the dictionary form of the target German word>",
     "",
     "## Meaning in this sentence",
@@ -72,6 +124,15 @@ export function buildSpeechMeaningPrompt({
     "- For reflexive verbs, include \"sich\" when it belongs to the dictionary form, for example \"sich erinnern\".",
     "- Include an article in the Dictionary form line only for nouns. Do not include an article for verbs, adjectives, adverbs, pronouns, prepositions, or other non-noun word types.",
     "",
+    ...(!shouldCorrectSentence ? [] : [
+      "Corrected sentence rules:",
+      "- The sentence may come from an automatically generated transcript of spoken German.",
+      "- Fix only speech-recognition errors: similar-sounding wrong words (for example \"ausdrucken\" where \"ausdrücken\" was said), missing umlauts or ß, capitalization, and punctuation.",
+      "- Keep the speaker's own wording, word order, and grammar, even when it is not standard German. Do not rephrase, shorten, or complete the sentence.",
+      "- If nothing needs fixing, repeat the sentence unchanged.",
+      "- If the target word itself was misrecognized, explain the corrected word everywhere in your answer, including the Dictionary form line.",
+      "",
+    ]),
     `Target word as shown: "${displayWord}"`,
     `Normalized word: "${normalizedWord}"`,
     ...(shouldGenerateExample ? [] : [`Sentence: "${sentence}"`]),
@@ -128,6 +189,158 @@ export function createSpeechMeaningHelpers({
 
     const match = source.match(/^\s*(?:[-*]\s*)?(?:\*\*)?\s*(?:dictionary form|lemma|base form|infinitive)\s*(?:\*\*)?\s*[:：]\s*(.+?)\s*$/imu);
     return normalizeVocabLemma(match?.[1] || "");
+  }
+
+  function correctedSentenceFromMeaningMarkdown(markdown) {
+    const found = correctedSentenceLines(normalizePracticeLineNote(markdown).split(/\r?\n/u));
+    return String(found?.sentence || "")
+      .replace(/^\*{1,2}(.+?)\*{1,2}$/u, "$1")
+      .trim();
+  }
+
+  function foldedCorrectionWord(value) {
+    return String(value || "")
+      .toLocaleLowerCase()
+      .replace(/ß/gu, "ss")
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "");
+  }
+
+  // Checks an LLM-corrected transcript sentence against the sentence it should
+  // fix. Returns null when there is nothing to change, { applied: false } when
+  // the correction looks like a rewrite or belongs to a different part of the
+  // text, and otherwise the corrected sentence, the corrected form of the
+  // selected word, and which corrected words changed.
+  function minorSentenceCorrection(source, corrected, selectedWordIndex = -1) {
+    const sourceText = String(source || "").trim();
+    let correctedText = String(corrected || "").trim();
+    // Strip quotes the model wrapped around the whole sentence, but never
+    // quotes that belong inside it ("Ja", sagte er, "gut").
+    const wrappingQuotes = { "\"": "\"", "„": "“", "“": "”", "‚": "‘", "»": "«", "«": "»", "'": "'" };
+    const wraps = (text) => {
+      const close = wrappingQuotes[text[0]];
+      const inner = text.slice(1, -1);
+      return Boolean(close) && text.length > 2 && text.endsWith(close)
+        && !inner.includes(text[0]) && !inner.includes(close);
+    };
+    if (wraps(correctedText) && !wraps(sourceText)) {
+      correctedText = correctedText.slice(1, -1).trim();
+    }
+    if (!sourceText || !correctedText || correctedText === sourceText) {
+      return null;
+    }
+
+    const sourceWords = speechMeaningContextWordSegments(sourceText);
+    const correctedWords = speechMeaningContextWordSegments(correctedText);
+    if (!sourceWords.length || !correctedWords.length) {
+      return { applied: false };
+    }
+
+    const sourceFolded = sourceWords.map((word) => foldedCorrectionWord(word.text));
+    const correctedFolded = correctedWords.map((word) => foldedCorrectionWord(word.text));
+    const lengths = Array.from(
+      { length: sourceWords.length + 1 },
+      () => new Array(correctedWords.length + 1).fill(0),
+    );
+    for (let i = sourceWords.length - 1; i >= 0; i -= 1) {
+      for (let j = correctedWords.length - 1; j >= 0; j -= 1) {
+        lengths[i][j] = sourceFolded[i] === correctedFolded[j]
+          ? lengths[i + 1][j + 1] + 1
+          : Math.max(lengths[i + 1][j], lengths[i][j + 1]);
+      }
+    }
+
+    // Align matching words, then pair the gaps between them: equal-length
+    // gaps word by word (das -> dass), and several source words merged into
+    // one corrected word (auf geschrieben -> aufgeschrieben) all to that word.
+    const alignment = new Map();
+    const splitCorrectedSources = new Map();
+    const splitSpans = new Map();
+    let gapStart = [0, 0];
+    const pairGap = (sourceEnd, correctedEnd) => {
+      const [sourceStart, correctedStart] = gapStart;
+      const sourceCount = sourceEnd - sourceStart;
+      const correctedCount = correctedEnd - correctedStart;
+      if (sourceCount === correctedCount) {
+        for (let offset = 0; offset < sourceCount; offset += 1) {
+          alignment.set(sourceStart + offset, correctedStart + offset);
+        }
+      } else if (correctedCount === 1 && sourceCount > 1) {
+        for (let index = sourceStart; index < sourceEnd; index += 1) {
+          alignment.set(index, correctedStart);
+        }
+      } else if (sourceCount === 1 && correctedCount > 1) {
+        // garnicht -> gar nicht: every corrected word comes from the one
+        // source word, which maps to the first of them.
+        alignment.set(sourceStart, correctedStart);
+        splitSpans.set(sourceStart, [correctedStart, correctedEnd]);
+        for (let index = correctedStart + 1; index < correctedEnd; index += 1) {
+          splitCorrectedSources.set(index, sourceStart);
+        }
+      }
+    };
+    let i = 0;
+    let j = 0;
+    while (i < sourceWords.length && j < correctedWords.length) {
+      if (sourceFolded[i] === correctedFolded[j]) {
+        pairGap(i, j);
+        alignment.set(i, j);
+        i += 1;
+        j += 1;
+        gapStart = [i, j];
+      } else if (lengths[i + 1][j] >= lengths[i][j + 1]) {
+        i += 1;
+      } else {
+        j += 1;
+      }
+    }
+    pairGap(sourceWords.length, correctedWords.length);
+
+    const sourceIndexByCorrected = new Map(splitCorrectedSources);
+    for (const [sourceIndex, correctedIndex] of alignment) {
+      if (!sourceIndexByCorrected.has(correctedIndex)) {
+        sourceIndexByCorrected.set(correctedIndex, sourceIndex);
+      }
+    }
+    // A correction for a wider or narrower part of the text leaves words
+    // unaligned at an edge; a rewrite changes too many words.
+    const edgesAligned = alignment.has(0)
+      && alignment.has(sourceWords.length - 1)
+      && sourceIndexByCorrected.has(0)
+      && sourceIndexByCorrected.has(correctedWords.length - 1);
+    const editedWordCount = correctedWords.filter((_word, index) => {
+      const sourceIndex = sourceIndexByCorrected.get(index);
+      return sourceIndex === undefined || sourceFolded[sourceIndex] !== correctedFolded[index];
+    }).length + sourceWords.filter((_word, index) => !alignment.has(index)).length;
+    const longest = Math.max(sourceWords.length, correctedWords.length);
+    // At least half the words must survive (ignoring case and umlauts), so a
+    // short sentence cannot be swapped for a different one.
+    if (
+      lengths[0][0] < Math.ceil(longest / 2)
+      || !edgesAligned
+      || Math.abs(sourceWords.length - correctedWords.length) > 2
+      || editedWordCount > Math.max(2, Math.ceil(longest * 0.25))
+    ) {
+      return { applied: false };
+    }
+
+    const changedWordIndexes = correctedWords
+      .map((word, index) => {
+        const sourceIndex = sourceIndexByCorrected.get(index);
+        return sourceIndex === undefined || sourceWords[sourceIndex].text !== word.text ? index : -1;
+      })
+      .filter((index) => index >= 0);
+    const correctedIndex = alignment.get(selectedWordIndex);
+    const [spanStart, spanEnd] = splitSpans.get(selectedWordIndex)
+      || (correctedIndex === undefined ? [] : [correctedIndex, correctedIndex + 1]);
+    return {
+      applied: true,
+      sentence: correctedText,
+      surfaceWord: spanStart === undefined
+        ? ""
+        : correctedText.slice(correctedWords[spanStart].start, correctedWords[spanEnd - 1].end),
+      changedWordIndexes,
+    };
   }
 
   function normalizeSpeechMeaningTokenIndex(value) {
@@ -619,13 +832,13 @@ export function createSpeechMeaningHelpers({
   function speechMeaningContextTrimRange(context, trim, cachedWords = null) {
     const text = String(context || "");
     if (!trim) {
-      return { start: 0, end: text.length, context: text.trim(), trimmed: false };
+      return { start: 0, end: text.length, context: text.trim(), trimmed: false, startWord: 0 };
     }
     const words = cachedWords || speechMeaningContextWordSegments(text);
     const start = Math.max(0, Math.min(Number(trim?.start) || 0, words.length - 1));
     const end = Math.max(start + 1, Math.min(Number(trim?.end) || words.length, words.length));
     if (!words.length || (start === 0 && end === words.length)) {
-      return { start: 0, end: text.length, context: text.trim(), trimmed: false };
+      return { start: 0, end: text.length, context: text.trim(), trimmed: false, startWord: 0 };
     }
 
     // Keep opening quotes or brackets attached to the first kept word so they
@@ -648,14 +861,17 @@ export function createSpeechMeaningHelpers({
       end: endChar,
       context: text.slice(startChar, endChar).trim(),
       trimmed: true,
+      startWord: start,
     };
   }
 
   return {
     buildSpeechMeaningPrompt,
+    correctedSentenceFromMeaningMarkdown,
     createSpeechMeaningRenderLookup,
     distributeSpeechMeaningsToMatchingLines,
     lemmaFromMeaningMarkdown,
+    minorSentenceCorrection,
     normalizePracticeLineSpeechMarks,
     normalizePracticeLineSpeechMeanings,
     normalizeSpeechMeaningOccurrenceIndex,
@@ -964,6 +1180,7 @@ export function createSpeechMeaningsController({
       word: state.vocab.word,
       surfaceWord: state.vocab.surfaceWord,
       context: effectiveVocabContext(),
+      correctTranscript: currentItemIsTranscript(),
     });
   }
 
@@ -989,6 +1206,65 @@ export function createSpeechMeaningsController({
   // state.vocab.context stays whole because it keys persisted meanings.
   function effectiveVocabContext() {
     return helpers.speechMeaningContextTrimRange(state.vocab.context, state.vocab.contextTrim).context;
+  }
+
+  // The preview hides the "Corrected sentence" line: the LLM repeats the
+  // sentence there even when nothing changed, and an applied correction is
+  // already shown under the sentence as "Card uses".
+  function meaningPreviewMarkdown(markdown) {
+    return withoutCorrectedSentence(markdown);
+  }
+
+  // Only YouTube transcripts get corrected. Captions marked as manual are
+  // included because creators often upload auto-generated ones; Easy German
+  // transcripts are accurate.
+  function currentItemIsTranscript() {
+    const item = currentPracticeSourceItem();
+    const sourceKind = String(item?.source_kind || "").trim().toLowerCase();
+    return sourceKind === "youtube"
+      || (sourceKind !== "easy_german_podcast" && Boolean(String(item?.youtube_video_id || "").trim()));
+  }
+
+  // The meaning answer may carry a "Corrected sentence" line that fixes
+  // auto-transcript errors in the (trimmed) sentence; the saved card and its
+  // audio use it, and the selected word maps to its corrected form. The result
+  // is cached because save-state checks ask for it several times per render.
+  let sentenceCorrectionCache = { key: "", value: null };
+
+  function currentSentenceCorrection() {
+    const draftMarkdown = state.vocab.meaning?.draftMarkdown || "";
+    if (state.vocab.meaning?.asking || !currentItemIsTranscript()) {
+      return null;
+    }
+    const corrected = helpers.correctedSentenceFromMeaningMarkdown(draftMarkdown);
+    if (!corrected) {
+      return null;
+    }
+    const context = String(state.vocab.context || "");
+    const cacheKey = JSON.stringify([
+      corrected,
+      currentLine()?.id ?? "",
+      context,
+      state.vocab.contextTrim,
+      state.vocab.tokenIndex,
+      state.vocab.surfaceWord,
+    ]);
+    if (sentenceCorrectionCache.key === cacheKey) {
+      return sentenceCorrectionCache.value;
+    }
+    const trimRange = helpers.speechMeaningContextTrimRange(context, state.vocab.contextTrim);
+    const range = selectedWordRangeInContext(context);
+    const selectedOffset = range
+      ? helpers.speechMeaningContextWordSegments(context)
+        .findIndex((word) => word.start <= range.start && range.end <= word.end)
+      : -1;
+    const value = helpers.minorSentenceCorrection(
+      trimRange.context,
+      corrected,
+      selectedOffset < 0 ? -1 : selectedOffset - trimRange.startWord,
+    );
+    sentenceCorrectionCache = { key: cacheKey, value };
+    return value;
   }
 
   function speechMeaningSourceLineIdForContext(context = state.vocab.context) {
@@ -1764,6 +2040,8 @@ export function createSpeechMeaningsController({
         state.vocab.meaning.status = payload.meaning_markdown ? "Meaning saved" : "Meaning cleared";
         state.vocab.meaning.error = false;
         scheduleSpeechMeaningTransientStatusClear(state.vocab.meaning.status);
+        // The saved meaning may change the card's word or corrected sentence.
+        syncActiveVocabSaveState();
         renderContextPanel();
       }
       return true;
@@ -2012,6 +2290,12 @@ export function createSpeechMeaningsController({
       .catch(() => null)
       .finally(() => {
         if (syncSpeechMeaningRequestEntry(entry, key, vocabRequestId, requestId)) {
+          if (entry.status === "fulfilled") {
+            // A new answer can change the card's corrected sentence, so an
+            // earlier "saved" state may no longer apply.
+            clearVocabSaveState();
+            syncActiveVocabSaveState();
+          }
           renderContextPanel();
         }
       });
@@ -2154,7 +2438,7 @@ export function createSpeechMeaningsController({
     const actionRoot = root;
     const preview = root?.querySelector("[data-role='speech-meaning-preview']");
     if (isHTMLElement(preview)) {
-      renderMarkdownPreview(preview, state.vocab.meaning.draftMarkdown, {
+      renderMarkdownPreview(preview, meaningPreviewMarkdown(state.vocab.meaning.draftMarkdown), {
         emptyMessage: "Meaning preview will appear here.",
       });
     }
@@ -2563,6 +2847,9 @@ export function createSpeechMeaningsController({
       correctionStatus.textContent = correction.status;
     }
 
+    const sentenceCorrection = currentSentenceCorrection();
+    const correctedValue = sentenceCorrection ? createCorrectedSentence(sentenceCorrection) : null;
+
     if (sentenceTrim) {
       const sentenceHeader = createElement("div");
       sentenceHeader.className = "speech-meaning-sentence-header";
@@ -2570,6 +2857,9 @@ export function createSpeechMeaningsController({
       sentenceGroup.append(sentenceHeader, sentenceValue);
     } else {
       sentenceGroup.append(sentenceLabel, sentenceValue);
+    }
+    if (correctedValue) {
+      sentenceGroup.append(correctedValue);
     }
     contextCard.append(actions, wordLabel, wordValue);
     if (correctionStatus) {
@@ -2613,6 +2903,38 @@ export function createSpeechMeaningsController({
       }
     }
     return range;
+  }
+
+  // Shows the transcript-corrected sentence the card will use, marking the
+  // words the correction changed.
+  function createCorrectedSentence(correction) {
+    const container = createElement("p");
+    container.className = "speech-meaning-corrected-sentence";
+    const label = createElement("span");
+    label.className = "speech-meaning-corrected-label";
+    label.textContent = "Card uses";
+    container.append(label, " ");
+    if (!correction.applied) {
+      // Usually the answer was written for a different trim of the sentence.
+      container.classList.add("is-unmatched");
+      container.append("the sentence above: the answer's corrected sentence changes too much or covers a different part.");
+      return container;
+    }
+    const changed = new Set(correction.changedWordIndexes);
+    const text = correction.sentence;
+    let cursor = 0;
+    helpers.speechMeaningContextWordSegments(text).forEach((word, index) => {
+      if (!changed.has(index)) {
+        return;
+      }
+      const mark = createElement("mark");
+      mark.className = "speech-meaning-corrected-word";
+      mark.textContent = text.slice(word.start, word.end);
+      container.append(text.slice(cursor, word.start), mark);
+      cursor = word.end;
+    });
+    container.append(text.slice(cursor));
+    return container;
   }
 
   // `cached` lets the trim slider pass its precomputed selected-word range and
@@ -3387,7 +3709,7 @@ export function createSpeechMeaningsController({
       const preview = createElement("div");
       preview.className = "notes-preview speech-meaning-preview";
       preview.dataset.role = "speech-meaning-preview";
-      renderMarkdownPreview(preview, meaningState.draftMarkdown, {
+      renderMarkdownPreview(preview, meaningPreviewMarkdown(meaningState.draftMarkdown), {
         emptyMessage: "Meaning preview will appear here.",
       });
       previewSection.append(preview);
@@ -3549,7 +3871,7 @@ export function createSpeechMeaningsController({
       const preview = createElement("div");
       preview.className = "notes-preview speech-meaning-preview";
       preview.dataset.role = "speech-meaning-preview";
-      renderMarkdownPreview(preview, meaningState.draftMarkdown, {
+      renderMarkdownPreview(preview, meaningPreviewMarkdown(meaningState.draftMarkdown), {
         emptyMessage: "Meaning preview will appear here.",
       });
       previewSection.append(preview);
@@ -3638,7 +3960,7 @@ export function createSpeechMeaningsController({
       const preview = createElement("div");
       preview.className = "notes-preview speech-meaning-preview";
       preview.dataset.role = "speech-meaning-preview";
-      renderMarkdownPreview(preview, meaningState.draftMarkdown, {
+      renderMarkdownPreview(preview, meaningPreviewMarkdown(meaningState.draftMarkdown), {
         emptyMessage: "Meaning preview will appear here.",
       });
 
@@ -3956,6 +4278,7 @@ export function createSpeechMeaningsController({
     currentSpeechMeaningPrompt,
     currentSpeechMeaningRequestKey,
     currentSpeechMeaningSavedMarkdown,
+    currentSentenceCorrection,
     currentSpeechMeaningStillMatchesPersistPayload,
     effectiveVocabContext,
     findPersistedSpeechMeaningInLine,

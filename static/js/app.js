@@ -5218,7 +5218,7 @@ async function saveCurrentVocabCard() {
   try {
     const payload = await getSprechlyApi().saveVocabCard({
       word: saveWord,
-      surface_word: surfaceWord,
+      surface_word: saveCandidate.surfaceWord,
       context: saveCandidate.context,
       context_hidden: saveCandidate.contextHidden,
       source_title: state.currentItem?.title || "",
@@ -5930,12 +5930,21 @@ function normalizeVocabSaveSourceTitle(value) {
 
 function currentVocabSaveCandidate() {
   const meaningMarkdown = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
+  // A meaning answer may fix auto-transcript errors; the card (and so its
+  // audio) then uses the corrected sentence and word form.
+  const sentenceCorrection = speechMeaningsController.currentSentenceCorrection();
+  const correction = sentenceCorrection?.applied ? sentenceCorrection : null;
+  const sourceContext = speechMeaningsController.effectiveVocabContext();
   return {
     word: normalizeVocabLemma(
       state.vocab.meaning.lemma || lemmaFromMeaningMarkdown(meaningMarkdown),
     ) || state.vocab.word,
-    surfaceWord: state.vocab.surfaceWord || state.vocab.word,
-    context: speechMeaningsController.effectiveVocabContext(),
+    surfaceWord: correction?.surfaceWord || state.vocab.surfaceWord || state.vocab.word,
+    context: correction?.sentence || sourceContext,
+    // Cards saved before the correction keep the transcript sentence and
+    // should still read as saved.
+    sourceContext: correction ? sourceContext : "",
+    sourceSurfaceWord: correction ? state.vocab.surfaceWord || state.vocab.word : "",
     // A user-trimmed sentence was picked on purpose, so the card shows it.
     contextHidden: Boolean(state.vocab.contextHidden) && !state.vocab.contextTrim,
     sourceTitle: state.currentItem?.title || "",
@@ -5999,15 +6008,22 @@ function vocabCardMatchesSaveCandidate(card, candidate = currentVocabSaveCandida
     return false;
   }
 
+  const candidateSourceContext = normalizedSpeechMeaningContext(candidate.sourceContext).toLocaleLowerCase();
+
   return normalizedCard.contexts.some((contextItem) => {
-    const contextMatches = normalizedSpeechMeaningContext(contextItem.context).toLocaleLowerCase() === candidateContext;
+    const savedContext = normalizedSpeechMeaningContext(contextItem.context).toLocaleLowerCase();
+    const sourceContextMatches = Boolean(candidateSourceContext && savedContext === candidateSourceContext);
+    const contextMatches = savedContext === candidateContext || sourceContextMatches;
     const sourceTitleMatches = normalizeVocabSaveSourceTitle(contextItem.source_title) === candidateSourceTitle;
     if (!contextMatches || !sourceTitleMatches) {
       return false;
     }
 
     const savedSurface = normalizeSpeechMeaningSurface(contextItem.surface_word || normalizedCard.surface_word);
-    return !savedSurface || !candidateSurface || savedSurface === candidateSurface;
+    const expectedSurface = sourceContextMatches
+      ? normalizeSpeechMeaningSurface(candidate.sourceSurfaceWord)
+      : candidateSurface;
+    return !savedSurface || !expectedSurface || savedSurface === expectedSurface;
   });
 }
 
@@ -6137,7 +6153,7 @@ async function lookupSavedVocabCardForActiveCandidate(candidate, requestId, look
       requestId !== state.vocab.requestId
       || lookupId !== state.vocab.saveStateLookupId
       || state.vocab.mode !== "vocab"
-      || speechMeaningsController.effectiveVocabContext() !== candidate.context
+      || currentVocabSaveCandidate().context !== candidate.context
       || normalizeVocabSaveSourceTitle(state.currentItem?.title) !== normalizeVocabSaveSourceTitle(candidate.sourceTitle)
     ) {
       return;

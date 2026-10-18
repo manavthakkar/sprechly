@@ -1,4 +1,4 @@
-import { buildSpeechMeaningPrompt } from "../speech/meanings.js";
+import { buildSpeechMeaningPrompt, withoutCorrectedSentence } from "../speech/meanings.js";
 import {
   VOCAB_CARD_AUDIO_AUTOPLAY_STORAGE_KEY,
   persistBooleanPreference,
@@ -434,7 +434,7 @@ export function createVocabDeckHelpers({
   }
 
   function markdownPreviewText(markdown, limit = 180) {
-    const source = normalizePracticeLineNote(markdown);
+    const source = normalizePracticeLineNote(withoutCorrectedSentence(markdown));
     if (!source) {
       return "";
     }
@@ -707,7 +707,7 @@ export function createVocabDeckRenderer({
     const markdown = !storedContext && parsed.exampleSentence
       ? parsed.meaningMarkdown
       : source;
-    return normalizePracticeLineNote(markdown)
+    return withoutCorrectedSentence(normalizePracticeLineNote(markdown))
       .split(/\r?\n/u)
       .filter((line) => !/^\s*(?:[-*]\s*)?\*\*Dictionary form:\*\*/iu.test(line))
       .join("\n")
