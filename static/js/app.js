@@ -1450,7 +1450,6 @@ const speechCheckpointController = createSpeechCheckpointController({
   callbacks: {
     currentCheckpointSlug: () => String(currentPracticeSourceItem()?.slug || "").trim(),
     currentSessionIsSpeech,
-    currentWordIndex: () => state.speech.wordIndex,
     jumpToWord: async (wordIndex) => {
       await pausePlaybackForVocabLookup();
       moveSpeechCursorToWord(wordIndex);
@@ -9088,19 +9087,13 @@ window.addEventListener("keydown", async (event) => {
     return;
   }
 
-  // Transport keys (Space, Left/Right, F9 checkpoint) control practice
-  // playback, so other tabs (e.g. a Vocab review) must not trigger them.
+  // Transport keys (Space, Left/Right) control practice playback, so other
+  // tabs (e.g. a Vocab review) must not trigger them.
   if (!practiceTabIsVisible() || shouldIgnoreTransportShortcuts(event.target)) {
     return;
   }
 
   if (!currentLines().length && !state.sessionRecordingMode) {
-    return;
-  }
-
-  if (event.key === "F9" && currentSessionIsSpeech()) {
-    event.preventDefault();
-    speechCheckpointController.toggleAtCursor();
     return;
   }
 

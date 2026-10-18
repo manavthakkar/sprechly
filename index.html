@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 
 <head>
   <meta charset="UTF-8" />
@@ -8,13 +8,14 @@
   <script>
     (() => {
       try {
+        // Dark is the default; only a saved light choice ("sky" is its old name) overrides it.
         const storedTheme = window.localStorage.getItem("sprechly-theme");
-        const theme = storedTheme === "dark"
-          ? "dark"
-          : "light";
+        const theme = storedTheme === "light" || storedTheme === "sky"
+          ? "light"
+          : "dark";
         document.documentElement.dataset.theme = theme;
       } catch (_error) {
-        document.documentElement.dataset.theme = "light";
+        document.documentElement.dataset.theme = "dark";
       }
     })();
   </script>

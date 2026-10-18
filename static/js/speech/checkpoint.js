@@ -109,7 +109,6 @@ export function createSpeechCheckpointController({
   const {
     currentCheckpointSlug = () => "",
     currentSessionIsSpeech = () => false,
-    currentWordIndex = () => -1,
     jumpToWord = async () => {},
     speechWordCount = () => 0,
     speechWordElements = () => [],
@@ -214,7 +213,7 @@ export function createSpeechCheckpointController({
     speechCheckpointButton.disabled = !hasCheckpoint;
     speechCheckpointButton.title = hasCheckpoint
       ? "Go to checkpoint"
-      : "No checkpoint set (click left of a line or press F9)";
+      : "No checkpoint set (click left of a line)";
   }
 
   function positionCheckpointDot() {
@@ -306,7 +305,7 @@ export function createSpeechCheckpointController({
       gutter = windowRef.document.createElement("div");
       gutter.className = "speech-checkpoint-gutter";
       gutter.setAttribute("aria-hidden", "true");
-      gutter.title = "Click to set a checkpoint (F9)";
+      gutter.title = "Click to set a checkpoint";
       hoverDot = windowRef.document.createElement("span");
       hoverDot.className = "speech-checkpoint-dot is-hover";
       hoverDot.hidden = true;
@@ -356,23 +355,6 @@ export function createSpeechCheckpointController({
     syncButton(null);
   }
 
-  // F9: toggle a checkpoint on the line of the current cursor word.
-  function toggleAtCursor() {
-    const copy = speechCopy();
-    const words = speechWordElements();
-    if (!available() || !copy || !words.length) {
-      return false;
-    }
-    const cursor = Math.max(0, Math.min(words.length - 1, Number(currentWordIndex()) || 0));
-    const lineWord = lineStartForWord(cursor, boxReader(words, geometry(copy)));
-    if (checkpointWordIndex() === lineWord) {
-      clear();
-    } else {
-      setAt(lineWord);
-    }
-    return true;
-  }
-
   async function goTo() {
     const wordIndex = checkpointWordIndex();
     if (wordIndex === null) {
@@ -397,6 +379,5 @@ export function createSpeechCheckpointController({
     goTo,
     render,
     setAt,
-    toggleAtCursor,
   };
 }

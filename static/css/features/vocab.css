@@ -711,6 +711,11 @@
   box-shadow: none;
 }
 
+/* The roomy padding frames the prompt; a revealed answer starts near the top. */
+.vocab-deck-panel.is-review-active .vocab-review-card.is-revealed {
+  padding-top: clamp(16px, 2vw, 24px);
+}
+
 .vocab-deck-panel.is-review-active .vocab-review-card.is-review-prompt {
   gap: clamp(20px, 2.4vh, 28px);
   justify-content: flex-start;
@@ -1334,23 +1339,62 @@
   max-width: 880px;
 }
 
+/* Only the content scrolls, so the corner audio buttons stay put and the
+   title block (word, "Seen as", divider) can stick to the top. */
 .vocab-card-dialog-card {
+  --vocab-card-dialog-pad: clamp(24px, 4vw, 44px);
   position: relative;
+  display: flex;
+  flex-direction: column;
   max-height: min(86dvh, 820px);
-  overflow: auto;
-  padding: clamp(24px, 4vw, 44px);
+  overflow: hidden;
+  padding: 0;
 }
 
 .vocab-card-dialog-content {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  /* Thin, so the audio button in the top-right corner stays clear of it. */
+  scrollbar-width: thin;
+  padding: var(--vocab-card-dialog-pad);
+}
+
+.vocab-card-dialog-content > .vocab-review-prompt {
+  position: sticky;
+  /* Sticky offsets start inside the scroller's padding; pull back over it. */
+  top: calc(-1 * var(--vocab-card-dialog-pad));
+  z-index: 1;
+  width: auto;
+  margin: calc(-1 * var(--vocab-card-dialog-pad)) calc(-1 * var(--vocab-card-dialog-pad)) 0;
+  padding: var(--vocab-card-dialog-pad) var(--vocab-card-dialog-pad) 20px;
+  background: var(--surface-strong);
+}
+
+/* The divider moves from the first section onto the sticky title block. */
+.vocab-card-dialog-content > .vocab-review-prompt:not(:last-child)::after {
+  position: absolute;
+  right: var(--vocab-card-dialog-pad);
+  bottom: 0;
+  left: var(--vocab-card-dialog-pad);
+  border-top: 1px solid var(--border);
+  content: "";
+}
+
+.vocab-card-dialog-content > .vocab-review-prompt + .vocab-review-section {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .vocab-card-audio-button,
 .vocab-card-autoplay-button {
   position: absolute;
   top: 14px;
+  /* Above the sticky title block. */
+  z-index: 2;
   width: 28px;
   height: 28px;
   min-width: 28px;
@@ -1358,7 +1402,7 @@
 }
 
 .vocab-card-audio-button {
-  right: 14px;
+  right: 20px;
 }
 
 .vocab-card-autoplay-button {
@@ -1380,10 +1424,6 @@
   width: 20px;
   height: 20px;
   flex-basis: 20px;
-}
-
-.vocab-card-dialog-content .vocab-review-prompt {
-  margin: 0 auto 6px;
 }
 
 .vocab-card-head {
@@ -1585,8 +1625,22 @@
     margin-top: 6px;
   }
 
-  .vocab-deck-panel.is-review-active .vocab-review-card {
+  .vocab-deck-panel.is-review-active .vocab-review-card,
+  .vocab-deck-panel.is-review-active .vocab-review-card.is-revealed {
     padding-block: 16px;
+  }
+
+  /* Keep the pinned title of the card preview compact on short windows. */
+  .vocab-card-dialog-card {
+    --vocab-card-dialog-pad: 18px;
+  }
+
+  .vocab-card-dialog-content > .vocab-review-prompt {
+    padding-bottom: 12px;
+  }
+
+  .vocab-card-dialog-content .vocab-review-word {
+    font-size: clamp(1.6rem, 3.4vw, 2.2rem);
   }
 
   .vocab-deck-panel.is-review-active .vocab-review-word {
