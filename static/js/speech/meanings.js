@@ -1,3 +1,6 @@
+// Sentences longer than this many words get the trim slider in the meaning panel.
+const SENTENCE_TRIM_MIN_WORDS = 12;
+
 export function buildSpeechMeaningPrompt({
   word = "",
   surfaceWord = "",
@@ -605,6 +608,49 @@ export function createSpeechMeaningHelpers({
     }
   }
 
+  function speechMeaningContextWordSegments(context) {
+    return (tokenizePracticeGerman(String(context || "")).segments || [])
+      .filter((segment) => segment.kind === "word");
+  }
+
+  // Maps a word-boundary trim ({ start, end }) onto the context text. The kept
+  // text runs from the first kept word through any punctuation before the next
+  // word, minus a dangling comma-like separator so prompts and audio end cleanly.
+  function speechMeaningContextTrimRange(context, trim, cachedWords = null) {
+    const text = String(context || "");
+    if (!trim) {
+      return { start: 0, end: text.length, context: text.trim(), trimmed: false };
+    }
+    const words = cachedWords || speechMeaningContextWordSegments(text);
+    const start = Math.max(0, Math.min(Number(trim?.start) || 0, words.length - 1));
+    const end = Math.max(start + 1, Math.min(Number(trim?.end) || words.length, words.length));
+    if (!words.length || (start === 0 && end === words.length)) {
+      return { start: 0, end: text.length, context: text.trim(), trimmed: false };
+    }
+
+    // Keep opening quotes or brackets attached to the first kept word so they
+    // stay paired with the closing marks kept at the end.
+    let startChar = start === 0 ? 0 : words[start].start;
+    while (startChar > 0 && start > 0 && /["'„“‚‘»«(\[]/u.test(text[startChar - 1])) {
+      startChar -= 1;
+    }
+    let endChar = end >= words.length ? text.length : words[end].start;
+    const kept = text.slice(startChar, endChar);
+    // Drop an opening quote or bracket that belonged to the next word, then
+    // any dangling separator.
+    const keptEnd = kept
+      .replace(/\s+["'„“‚‘»«(\[]+$/u, "")
+      .replace(/[\s,;:\-–—]+$/u, "")
+      .length;
+    endChar = startChar + Math.max(keptEnd, words[end - 1].end - startChar);
+    return {
+      start: startChar,
+      end: endChar,
+      context: text.slice(startChar, endChar).trim(),
+      trimmed: true,
+    };
+  }
+
   return {
     buildSpeechMeaningPrompt,
     createSpeechMeaningRenderLookup,
@@ -616,6 +662,8 @@ export function createSpeechMeaningHelpers({
     normalizeSpeechMeaningSurface,
     normalizeSpeechMeaningTokenIndex,
     normalizedSpeechMeaningContext,
+    speechMeaningContextTrimRange,
+    speechMeaningContextWordSegments,
     speechMeaningOccurrenceStatsForLine,
     speechMeaningPersistenceKey,
     speechMeaningRenderLookupKey,
@@ -704,6 +752,17 @@ export function createSpeechMeaningsController({
   let lastPendingSlug = "";
   let lastPendingIndex = -1;
   let lastIndicatorState = Symbol();
+  // Set while a sentence-trim thumb is held, so a panel rebuild cannot cut
+  // the drag short; the deferred render runs on release.
+  let trimDrag = null;
+
+  function deferRenderForTrimDrag() {
+    if (!trimDrag) {
+      return false;
+    }
+    trimDrag.renderPending = true;
+    return true;
+  }
 
   function isHTMLElement(value) {
     return typeof HTMLElementClass === "function" && value instanceof HTMLElementClass;
@@ -904,8 +963,32 @@ export function createSpeechMeaningsController({
     return helpers.buildSpeechMeaningPrompt({
       word: state.vocab.word,
       surfaceWord: state.vocab.surfaceWord,
-      context: state.vocab.context,
+      context: effectiveVocabContext(),
     });
+  }
+
+  // Trims are remembered per word for the session (never persisted), so
+  // reopening a word restores the same prompt, AI request, and saved state.
+  function rememberedContextTrim() {
+    return state.vocab.contextTrims?.get(currentSpeechMeaningPersistenceKey()) || null;
+  }
+
+  function rememberContextTrim() {
+    const key = currentSpeechMeaningPersistenceKey();
+    if (!state.vocab.contextTrims || !key) {
+      return;
+    }
+    if (state.vocab.contextTrim) {
+      state.vocab.contextTrims.set(key, { ...state.vocab.contextTrim });
+    } else {
+      state.vocab.contextTrims.delete(key);
+    }
+  }
+
+  // The prompt, AI request, and saved card read the user-trimmed sentence;
+  // state.vocab.context stays whole because it keys persisted meanings.
+  function effectiveVocabContext() {
+    return helpers.speechMeaningContextTrimRange(state.vocab.context, state.vocab.contextTrim).context;
   }
 
   function speechMeaningSourceLineIdForContext(context = state.vocab.context) {
@@ -2188,6 +2271,14 @@ export function createSpeechMeaningsController({
     `;
   }
 
+  function resetTrimIcon() {
+    return `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 12a8 8 0 1 0 2.34-5.66M4 4v4h4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+      </svg>
+    `;
+  }
+
   function editWordIcon() {
     return `
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -2296,10 +2387,12 @@ export function createSpeechMeaningsController({
       state.vocab.tokenIndex = "";
       state.vocab.context = "";
       state.vocab.contextHidden = false;
+      state.vocab.contextTrim = null;
     }
     if (isHTMLElement(correctedWordElement)) {
       state.vocab.context = correctedWordElement.dataset.contextSentence || state.vocab.context;
       state.vocab.contextHidden = correctedWordElement.dataset.contextHidden === "true";
+      state.vocab.contextTrim = rememberedContextTrim();
     }
     state.vocab.meaning = emptyVocabMeaningState();
     clearVocabSaveState();
@@ -2459,6 +2552,7 @@ export function createSpeechMeaningsController({
     const sentenceValue = createElement("p");
     sentenceValue.className = "vocab-ask-sentence";
     appendSentenceWithSelectedWord(sentenceValue, state.vocab.context);
+    const sentenceTrim = createSentenceTrimControl(sentenceValue);
 
     const correctionStatus = correction.status ? createElement("p") : null;
     if (correctionStatus) {
@@ -2469,7 +2563,14 @@ export function createSpeechMeaningsController({
       correctionStatus.textContent = correction.status;
     }
 
-    sentenceGroup.append(sentenceLabel, sentenceValue);
+    if (sentenceTrim) {
+      const sentenceHeader = createElement("div");
+      sentenceHeader.className = "speech-meaning-sentence-header";
+      sentenceHeader.append(sentenceLabel, sentenceTrim);
+      sentenceGroup.append(sentenceHeader, sentenceValue);
+    } else {
+      sentenceGroup.append(sentenceLabel, sentenceValue);
+    }
     contextCard.append(actions, wordLabel, wordValue);
     if (correctionStatus) {
       contextCard.append(correctionStatus);
@@ -2514,18 +2615,198 @@ export function createSpeechMeaningsController({
     return range;
   }
 
-  function appendSentenceWithSelectedWord(container, context) {
+  // `cached` lets the trim slider pass its precomputed selected-word range and
+  // word segments so dragging does not re-tokenize the line on every step.
+  function appendSentenceWithSelectedWord(container, context, cached = {}) {
     const text = String(context || "");
-    const range = selectedWordRangeInContext(text);
+    const range = cached.range !== undefined ? cached.range : selectedWordRangeInContext(text);
+    const trimRange = helpers.speechMeaningContextTrimRange(text, state.vocab.contextTrim, cached.words);
+    container.textContent = "";
+    const appendText = (start, end) => {
+      if (end <= start) {
+        return;
+      }
+      if (!trimRange.trimmed) {
+        container.append(text.slice(start, end));
+        return;
+      }
+      // Dim whatever falls outside the kept range; it is left out of the
+      // prompt, AI request, and saved card.
+      const keptStart = Math.max(start, Math.min(end, trimRange.start));
+      const keptEnd = Math.max(keptStart, Math.min(end, trimRange.end));
+      const appendTrimmedOut = (from, to) => {
+        if (to > from) {
+          const span = createElement("span");
+          span.className = "is-trimmed-out";
+          span.textContent = text.slice(from, to);
+          container.append(span);
+        }
+      };
+      appendTrimmedOut(start, keptStart);
+      if (keptEnd > keptStart) {
+        container.append(text.slice(keptStart, keptEnd));
+      }
+      appendTrimmedOut(keptEnd, end);
+    };
+
     if (!range) {
-      container.textContent = text;
+      appendText(0, text.length);
       return;
     }
 
     const highlight = createElement("mark");
     highlight.className = "vocab-ask-sentence-word";
     highlight.textContent = text.slice(range.start, range.end);
-    container.append(text.slice(0, range.start), highlight, text.slice(range.end));
+    appendText(0, range.start);
+    container.append(highlight);
+    appendText(range.end, text.length);
+  }
+
+  // Long sentences (often cut-off YouTube transcript windows) get a compact
+  // two-thumb word slider beside the "Sentence" label, so the prompt and the
+  // saved card's audio use only the part the user picks. The selected word
+  // always stays inside the kept range.
+  function createSentenceTrimControl(sentenceValue) {
+    const context = String(state.vocab.context || "");
+    const words = helpers.speechMeaningContextWordSegments(context);
+    const range = selectedWordRangeInContext(context);
+    const selectedOffset = range
+      ? words.findIndex((word) => word.start <= range.start && range.end <= word.end)
+      : -1;
+    if (words.length <= SENTENCE_TRIM_MIN_WORDS || selectedOffset < 0) {
+      return null;
+    }
+
+    const wordCount = words.length;
+    const current = () => ({
+      start: Math.max(0, Math.min(Number(state.vocab.contextTrim?.start) || 0, selectedOffset)),
+      end: Math.max(
+        selectedOffset + 1,
+        Math.min(Number(state.vocab.contextTrim?.end) || wordCount, wordCount),
+      ),
+    });
+    const disabled = Boolean(
+      state.vocab.meaning.asking || state.vocab.meaning.saving || state.vocab.savingCard,
+    );
+
+    const control = createElement("div");
+    control.className = "speech-meaning-sentence-trim";
+
+    const resetButton = createElement("button");
+    resetButton.type = "button";
+    resetButton.className = "speech-meaning-sentence-trim-reset";
+    resetButton.dataset.sentenceTrim = "reset";
+    resetButton.setAttribute("aria-label", "Use the whole sentence");
+    resetButton.title = "Use the whole sentence";
+    resetButton.innerHTML = resetTrimIcon();
+    resetButton.disabled = disabled;
+
+    const track = createElement("div");
+    track.className = "speech-meaning-sentence-trim-track";
+    const fill = createElement("div");
+    fill.className = "speech-meaning-sentence-trim-fill";
+    track.append(fill);
+
+    const createThumb = (edge) => {
+      const input = createElement("input");
+      input.type = "range";
+      input.min = "0";
+      input.max = String(wordCount);
+      input.step = "1";
+      input.disabled = disabled;
+      input.dataset.sentenceTrim = edge;
+      input.setAttribute("aria-label", edge === "start" ? "Sentence start" : "Sentence end");
+      track.append(input);
+      return input;
+    };
+    const startInput = createThumb("start");
+    const endInput = createThumb("end");
+
+    const sync = () => {
+      const { start, end } = current();
+      startInput.value = String(start);
+      endInput.value = String(end);
+      fill.style.left = `${(start / wordCount) * 100}%`;
+      fill.style.right = `${100 - (end / wordCount) * 100}%`;
+      resetButton.hidden = start === 0 && end === wordCount;
+      control.title = `Using words ${start + 1}–${end} of ${wordCount}`;
+    };
+
+    const setTrim = (start, end) => {
+      const next = {
+        start: Math.max(0, Math.min(start, selectedOffset)),
+        end: Math.max(selectedOffset + 1, Math.min(end, wordCount)),
+      };
+      state.vocab.contextTrim = next.start === 0 && next.end === wordCount ? null : next;
+      rememberContextTrim();
+      sync();
+      appendSentenceWithSelectedWord(sentenceValue, context, { range, words });
+    };
+
+    // Commits the trim to the rest of the panel (prompt, Ask AI, Save state)
+    // and keeps keyboard focus on the control that was used. The save state is
+    // cleared first because "saved" applies to one exact sentence.
+    const commit = (id) => {
+      trimDrag = null;
+      clearVocabSaveState();
+      syncActiveVocabSaveState();
+      renderContextPanel();
+      const target = Array.from(documentRef.querySelectorAll?.(`[data-sentence-trim="${id}"]`) || [])
+        .find((element) => !element.disabled && element.getClientRects?.().length);
+      target?.focus?.();
+    };
+
+    // While a thumb is held, meaning-panel renders wait (deferRenderForTrimDrag).
+    // Capturing the pointer makes the release arrive here even over the video
+    // iframe; losing capture for any reason also ends the drag.
+    const startDrag = (input, id, event) => {
+      const drag = { renderPending: false };
+      trimDrag = drag;
+      try {
+        input.setPointerCapture?.(event.pointerId);
+      } catch (_error) {
+        // Synthetic or already-released pointers cannot be captured.
+      }
+      const finish = () => {
+        input.removeEventListener("pointerup", finish);
+        input.removeEventListener("pointercancel", finish);
+        input.removeEventListener("lostpointercapture", finish);
+        windowRef.removeEventListener?.("blur", finish);
+        if (trimDrag !== drag) {
+          return;
+        }
+        trimDrag = null;
+        if (drag.renderPending) {
+          commit(id);
+        }
+      };
+      input.addEventListener("pointerup", finish);
+      input.addEventListener("pointercancel", finish);
+      input.addEventListener("lostpointercapture", finish);
+      windowRef.addEventListener?.("blur", finish);
+    };
+
+    startInput.addEventListener("pointerdown", (event) => startDrag(startInput, "start", event));
+    endInput.addEventListener("pointerdown", (event) => startDrag(endInput, "end", event));
+    startInput.addEventListener("input", () => {
+      setTrim(Number(startInput.value), current().end);
+    });
+    endInput.addEventListener("input", () => {
+      setTrim(current().start, Number(endInput.value));
+    });
+    startInput.addEventListener("change", () => commit("start"));
+    endInput.addEventListener("change", () => commit("end"));
+    resetButton.addEventListener("click", () => {
+      state.vocab.contextTrim = null;
+      rememberContextTrim();
+      // The reset button hides once the whole sentence is back, so keep
+      // keyboard focus on the slider instead.
+      commit("end");
+    });
+
+    sync();
+    control.append(resetButton, track);
+    return control;
   }
 
   function renderSpeechMeaningTransportControls() {
@@ -2995,7 +3276,7 @@ export function createSpeechMeaningsController({
   }
 
   function renderSpeechMeaningPanel() {
-    if (!isHTMLElement(speechControlPanel)) {
+    if (!isHTMLElement(speechControlPanel) || deferRenderForTrimDrag()) {
       return;
     }
 
@@ -3147,7 +3428,7 @@ export function createSpeechMeaningsController({
   }
 
   function renderAudioMeaningPanel() {
-    if (!isHTMLElement(controlPanel)) {
+    if (!isHTMLElement(controlPanel) || deferRenderForTrimDrag()) {
       return;
     }
 
@@ -3530,6 +3811,7 @@ export function createSpeechMeaningsController({
     state.vocab.tokenIndex = "";
     state.vocab.context = "";
     state.vocab.contextHidden = false;
+    state.vocab.contextTrim = null;
     state.vocab.savingCard = false;
     clearVocabSaveState();
     resetTranscriptCorrectionState();
@@ -3578,6 +3860,7 @@ export function createSpeechMeaningsController({
     state.vocab.tokenIndex = tokenIndex;
     state.vocab.context = context;
     state.vocab.contextHidden = Boolean(contextHidden);
+    state.vocab.contextTrim = rememberedContextTrim();
     state.vocab.savingCard = false;
     clearVocabSaveState();
     resetTranscriptCorrectionState();
@@ -3623,6 +3906,7 @@ export function createSpeechMeaningsController({
     state.vocab.tokenIndex = tokenIndex;
     state.vocab.context = context;
     state.vocab.contextHidden = Boolean(contextHidden);
+    state.vocab.contextTrim = rememberedContextTrim();
     state.vocab.savingCard = false;
     clearVocabSaveState();
     resetTranscriptCorrectionState();
@@ -3673,6 +3957,7 @@ export function createSpeechMeaningsController({
     currentSpeechMeaningRequestKey,
     currentSpeechMeaningSavedMarkdown,
     currentSpeechMeaningStillMatchesPersistPayload,
+    effectiveVocabContext,
     findPersistedSpeechMeaningInLine,
     handleMeaningInput,
     navigateSpeechMeaning,

@@ -5219,8 +5219,8 @@ async function saveCurrentVocabCard() {
     const payload = await getSprechlyApi().saveVocabCard({
       word: saveWord,
       surface_word: surfaceWord,
-      context: state.vocab.context,
-      context_hidden: Boolean(state.vocab.contextHidden),
+      context: saveCandidate.context,
+      context_hidden: saveCandidate.contextHidden,
       source_title: state.currentItem?.title || "",
       meaning_markdown: meaningMarkdown,
     });
@@ -5935,8 +5935,9 @@ function currentVocabSaveCandidate() {
       state.vocab.meaning.lemma || lemmaFromMeaningMarkdown(meaningMarkdown),
     ) || state.vocab.word,
     surfaceWord: state.vocab.surfaceWord || state.vocab.word,
-    context: state.vocab.context,
-    contextHidden: Boolean(state.vocab.contextHidden),
+    context: speechMeaningsController.effectiveVocabContext(),
+    // A user-trimmed sentence was picked on purpose, so the card shows it.
+    contextHidden: Boolean(state.vocab.contextHidden) && !state.vocab.contextTrim,
     sourceTitle: state.currentItem?.title || "",
   };
 }
@@ -6136,7 +6137,7 @@ async function lookupSavedVocabCardForActiveCandidate(candidate, requestId, look
       requestId !== state.vocab.requestId
       || lookupId !== state.vocab.saveStateLookupId
       || state.vocab.mode !== "vocab"
-      || state.vocab.context !== candidate.context
+      || speechMeaningsController.effectiveVocabContext() !== candidate.context
       || normalizeVocabSaveSourceTitle(state.currentItem?.title) !== normalizeVocabSaveSourceTitle(candidate.sourceTitle)
     ) {
       return;

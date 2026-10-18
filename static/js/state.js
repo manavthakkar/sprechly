@@ -371,6 +371,8 @@ export function createAppState(domRefs = {}) {
       tokenIndex: "",
       context: "",
       contextHidden: false,
+      contextTrim: null,
+      contextTrims: new Map(),
       requestId: 0,
       meaningRequests: new Map(),
       meaningDrafts: new Map(),

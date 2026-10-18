@@ -69,6 +69,155 @@
   display: none;
 }
 
+.vocab-ask-sentence .is-trimmed-out {
+  opacity: 0.38;
+}
+
+.speech-meaning-sentence-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 22px;
+}
+
+.speech-meaning-sentence-trim {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+
+.speech-meaning-sentence-trim-reset {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  line-height: 0;
+}
+
+.speech-meaning-sentence-trim-reset:hover:not(:disabled) {
+  background: transparent;
+  color: var(--text);
+  transform: none;
+}
+
+.speech-meaning-sentence-trim-reset:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 65%, white 35%);
+  outline-offset: 1px;
+}
+
+.speech-meaning-sentence-trim-reset svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Keep the reset slot reserved so showing it never moves the slider thumbs. */
+.speech-meaning-sentence-trim-reset[hidden] {
+  display: inline-flex;
+  visibility: hidden;
+}
+
+/* Two overlaid range inputs make one two-thumb slider: the tracks ignore the
+   pointer so each thumb stays grabbable. */
+.speech-meaning-sentence-trim-track {
+  position: relative;
+  flex: 1;
+  min-width: 80px;
+  height: 16px;
+}
+
+.speech-meaning-sentence-trim-track::before,
+.speech-meaning-sentence-trim-fill {
+  position: absolute;
+  top: 6px;
+  height: 4px;
+  border-radius: 999px;
+  content: "";
+}
+
+.speech-meaning-sentence-trim-track::before {
+  right: 0;
+  left: 0;
+  background: color-mix(in srgb, var(--muted) 22%, transparent);
+}
+
+.speech-meaning-sentence-trim-fill {
+  background: var(--accent);
+}
+
+.speech-meaning-sentence-trim-track input[type="range"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  appearance: none;
+  background: transparent;
+  pointer-events: none;
+}
+
+.speech-meaning-sentence-trim-track input[type="range"]::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--accent-contrast);
+  border-radius: 999px;
+  appearance: none;
+  background: var(--accent-bright);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.speech-meaning-sentence-trim-track input[type="range"]::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--accent-contrast);
+  border-radius: 999px;
+  background: var(--accent-bright);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.speech-meaning-sentence-trim-track input[type="range"]::-moz-range-track {
+  background: transparent;
+}
+
+.speech-meaning-sentence-trim-track input[type="range"]:focus-visible {
+  outline: none;
+}
+
+.speech-meaning-sentence-trim-track input[type="range"]:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid color-mix(in srgb, var(--accent) 65%, white 35%);
+  outline-offset: 2px;
+}
+
+.speech-meaning-sentence-trim-track input[type="range"]:focus-visible::-moz-range-thumb {
+  outline: 2px solid color-mix(in srgb, var(--accent) 65%, white 35%);
+  outline-offset: 2px;
+}
+
+.speech-meaning-sentence-trim-track input[type="range"]:disabled::-webkit-slider-thumb {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.speech-meaning-sentence-trim-track input[type="range"]:disabled::-moz-range-thumb {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .speech-transcript-correction-input {
   width: 100%;
   margin: 0;

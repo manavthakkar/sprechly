@@ -24,6 +24,7 @@ This root `AGENTS.md` applies to the entire repository. If a future subdirectory
 - Speech mode can mark words for later (M key or the meaning-panel flag). Marks persist as optional per-line `speech_marks` next to `speech_meanings`, keyed the same way, via `POST /api/library/speech-mark`; saving a meaning for the word clears its mark.
 - Paused speech practice uses Left/Right to select adjacent words and M to mark or unmark the selection; playback resumes from that word with source audio and video synchronized.
 - Full item responses include server-derived `speech_word_state` with pending targets, stale marks, and resolved word flags; Library summaries expose its `pending_meaning_count`. These fields are cached for unchanged items and never persisted. Practice uses the same targets for its inline count, highlighting, and navigation; marks that no longer match the text are left out silently.
+- Meaning-panel sentences over 12 words get a two-thumb word-range slider beside the Sentence label. The trim feeds the meaning prompt, AI request, and saved card context (and so its audio); it is remembered per word for the session only, never persisted; `state.vocab.context` stays whole for meaning keys.
 - Shared transcript tokenization lives in `sprechly/text_processing.py`; `sprechly/speech_words.py` resolves stored annotations against the current script.
 - Tagebuch keeps pending drafts in browser localStorage until acknowledged by the server and restores them on reopening.
 - `static/css/main.css`: CSS entrypoint.

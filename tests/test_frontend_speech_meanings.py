@@ -232,6 +232,73 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
         self.assertLess(prompt.index("## Word details"), prompt.index("## Synonyms"))
         self.assertLess(prompt.index("## Synonyms"), prompt.index("## Useful notes"))
 
+    def test_trimmed_context_feeds_prompt_but_keeps_full_context_for_keys(self):
+        result = self.run_node_script(
+            """
+                const { createSpeechMeaningHelpers, createSpeechMeaningsController } =
+                  await import('./static/js/speech/meanings.js');
+                const text = await import('./static/js/practice/text-context.js');
+                const helpers = createSpeechMeaningHelpers({
+                  tokenizePracticeGerman: text.tokenizePracticeGerman,
+                });
+                const context = "Und dann bin ich über Easy German gestolpert und ähm genau das war, "
+                  + "glaube ich, für mich der Vorteil beim Easy German war, dass da ein unter also dass ihr";
+                const state = {
+                  vocab: {
+                    word: "stolpern",
+                    surfaceWord: "gestolpert",
+                    tokenIndex: "6",
+                    context,
+                    contextTrim: { start: 0, end: 23 },
+                    contextTrims: new Map(),
+                    meaning: {},
+                    meaningDrafts: new Map(),
+                    meaningRequests: new Map(),
+                  },
+                };
+                const controller = createSpeechMeaningsController({ state, helpers, windowRef: {} });
+                const trimmedPrompt = controller.currentSpeechMeaningPrompt();
+                const trimmed = controller.effectiveVocabContext();
+                const trimmedKey = controller.currentSpeechMeaningRequestKey();
+                const middle = helpers.speechMeaningContextTrimRange(context, { start: 2, end: 9 }).context;
+                const quoteText = "Er sagte „Ich komme morgen“ und ging dann nach Hause.";
+                const quoted = helpers.speechMeaningContextTrimRange(quoteText, { start: 2, end: 5 }).context;
+                const danglingOpener = helpers.speechMeaningContextTrimRange(quoteText, { start: 0, end: 2 }).context;
+                const remembered = { start: 0, end: 23 };
+                state.vocab.contextTrims.set(controller.currentSpeechMeaningPersistenceKey(), remembered);
+                await controller.activateSpeechMeaningWord("Und", "0", "und", context);
+                await controller.activateSpeechMeaningWord("gestolpert", "6", "stolpern", context);
+                const restoredTrim = state.vocab.contextTrim;
+                state.vocab.contextTrim = null;
+                console.log(JSON.stringify({
+                  trimmed,
+                  middle,
+                  quoted,
+                  full: controller.effectiveVocabContext(),
+                  trimmedPrompt,
+                  keyFollowsTrim: trimmedKey !== controller.currentSpeechMeaningRequestKey(),
+                  danglingOpener,
+                  restoredTrim,
+                  fullContextKept: state.vocab.context === context,
+                }));
+            """
+        )
+
+        self.assertEqual(
+            result["trimmed"],
+            "Und dann bin ich über Easy German gestolpert und ähm genau das war, "
+            "glaube ich, für mich der Vorteil beim Easy German war",
+        )
+        self.assertEqual(result["middle"], "bin ich über Easy German gestolpert und")
+        self.assertEqual(result["quoted"], "„Ich komme morgen“")
+        self.assertEqual(result["danglingOpener"], "Er sagte")
+        self.assertTrue(result["keyFollowsTrim"])
+        self.assertEqual(result["restoredTrim"], {"start": 0, "end": 23})
+        self.assertTrue(result["full"].endswith("also dass ihr"))
+        self.assertIn('Sentence: "Und dann bin ich', result["trimmedPrompt"])
+        self.assertNotIn("also dass ihr", result["trimmedPrompt"])
+        self.assertTrue(result["fullContextKept"])
+
     def test_long_transcript_render_lookup_reuses_prepared_tokens_without_meanings(self):
         result = self.run_node_script(
             """
