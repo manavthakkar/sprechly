@@ -9088,7 +9088,9 @@ window.addEventListener("keydown", async (event) => {
     return;
   }
 
-  if (shouldIgnoreTransportShortcuts(event.target)) {
+  // Transport keys (Space, Left/Right, F9 checkpoint) control practice
+  // playback, so other tabs (e.g. a Vocab review) must not trigger them.
+  if (!practiceTabIsVisible() || shouldIgnoreTransportShortcuts(event.target)) {
     return;
   }
 
@@ -9125,6 +9127,7 @@ window.addEventListener("keydown", async (event) => {
 window.addEventListener("keyup", (event) => {
   if (
     ["ArrowLeft", "ArrowRight"].includes(event.key)
+    && practiceTabIsVisible()
     && currentSessionIsSpeech()
     && !state.speech.playing
   ) {
