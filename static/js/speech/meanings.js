@@ -1451,7 +1451,8 @@ export function createSpeechMeaningsController({
       flashSpeechStatus("Pending word unavailable. Reopen this text to refresh it.");
       return false;
     }
-    await jumpToSpeechWordElement(target);
+    // Copy without moving focus so repeated Enter keeps stepping through pending words.
+    await jumpToSpeechWordElement(target, { autoCopyPrompt: true, focusPlaybackAfterCopy: false });
     lastPendingIndex = next.token_index;
     return true;
   }
@@ -1537,7 +1538,7 @@ export function createSpeechMeaningsController({
     await jumpToSpeechWordElement(direction === "previous" ? navigation.previous : navigation.next);
   }
 
-  async function jumpToSpeechWordElement(target) {
+  async function jumpToSpeechWordElement(target, { autoCopyPrompt = false, focusPlaybackAfterCopy = true } = {}) {
     if (!isHTMLElement(target) || state.vocab.meaning.saving || state.vocab.savingCard) {
       return;
     }
@@ -1563,7 +1564,10 @@ export function createSpeechMeaningsController({
       updateProgress();
       centerSpeechFocusWord({ behavior: "smooth", force: true });
     }
-    activateSpeechMeaningWord(surfaceWord, tokenIndex, normalizedWord, context);
+    await activateSpeechMeaningWord(surfaceWord, tokenIndex, normalizedWord, context, {
+      autoCopyPrompt,
+      focusPlaybackAfterCopy,
+    });
   }
 
   function currentSpeechMeaningPersistPayload() {
@@ -2454,7 +2458,7 @@ export function createSpeechMeaningsController({
 
     const sentenceValue = createElement("p");
     sentenceValue.className = "vocab-ask-sentence";
-    sentenceValue.textContent = state.vocab.context;
+    appendSentenceWithSelectedWord(sentenceValue, state.vocab.context);
 
     const correctionStatus = correction.status ? createElement("p") : null;
     if (correctionStatus) {
@@ -2472,6 +2476,56 @@ export function createSpeechMeaningsController({
     }
     contextCard.append(sentenceToggle, sentenceGroup);
     return contextCard;
+  }
+
+  // Locates the selected token by its position in the line, then maps it into
+  // the context string so repeated words and sentences highlight correctly.
+  function selectedWordRangeInContext(context) {
+    const german = String(currentLine()?.german || "");
+    const tokenIndex = helpers.normalizeSpeechMeaningTokenIndex(state.vocab.tokenIndex);
+    const surface = helpers.normalizeSpeechMeaningSurface(state.vocab.surfaceWord || state.vocab.word);
+    let range = null;
+    const tokenized = german && tokenIndex && surface && context
+      ? helpers.tokenizePracticeGerman?.(german) || { segments: [] }
+      : { segments: [] };
+    const segment = tokenized.segments.find((item) => (
+      item.kind === "word"
+      && helpers.normalizeSpeechMeaningTokenIndex(item.wordIndex) === tokenIndex
+      && helpers.normalizeSpeechMeaningSurface(item.text) === surface
+    ));
+    if (segment) {
+      for (let start = german.indexOf(context); start !== -1; start = german.indexOf(context, start + 1)) {
+        if (start <= segment.start && segment.end <= start + context.length) {
+          range = { start: segment.start - start, end: segment.end - start };
+          break;
+        }
+      }
+    }
+    if (!range && surface && context) {
+      // The context may be normalized, corrected, or from another line; only
+      // highlight a word it contains exactly once so the choice is unambiguous.
+      const matches = (helpers.tokenizePracticeGerman?.(context) || { segments: [] }).segments.filter((item) => (
+        item.kind === "word" && helpers.normalizeSpeechMeaningSurface(item.text) === surface
+      ));
+      if (matches.length === 1) {
+        range = { start: matches[0].start, end: matches[0].end };
+      }
+    }
+    return range;
+  }
+
+  function appendSentenceWithSelectedWord(container, context) {
+    const text = String(context || "");
+    const range = selectedWordRangeInContext(text);
+    if (!range) {
+      container.textContent = text;
+      return;
+    }
+
+    const highlight = createElement("mark");
+    highlight.className = "vocab-ask-sentence-word";
+    highlight.textContent = text.slice(range.start, range.end);
+    container.append(text.slice(0, range.start), highlight, text.slice(range.end));
   }
 
   function renderSpeechMeaningTransportControls() {
@@ -3545,7 +3599,7 @@ export function createSpeechMeaningsController({
     tokenIndex,
     word,
     context,
-    { contextHidden = false, autoCopyPrompt = false } = {},
+    { contextHidden = false, autoCopyPrompt = false, focusPlaybackAfterCopy = true } = {},
   ) {
     if (
       state.vocab.mode === "vocab"
@@ -3557,7 +3611,7 @@ export function createSpeechMeaningsController({
       syncActiveVocabSaveState();
       renderContextPanel();
       if (autoCopyPrompt) {
-        await copySpeechMeaningPrompt({ focusPlayback: true });
+        await copySpeechMeaningPrompt({ focusPlayback: focusPlaybackAfterCopy });
       }
       return;
     }
@@ -3580,7 +3634,7 @@ export function createSpeechMeaningsController({
       renderContextPanel();
     }
     if (autoCopyPrompt) {
-      await copySpeechMeaningPrompt({ focusPlayback: true });
+      await copySpeechMeaningPrompt({ focusPlayback: focusPlaybackAfterCopy });
     }
   }
 

@@ -910,7 +910,7 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                     if (node === this) {
                       return true;
                     }
-                    return this.children.some((child) => child.contains(node));
+                    return this.children.some((child) => typeof child !== "string" && child.contains(node));
                   }
                   querySelectorAll(selector) {
                     const matches = [];
@@ -1257,10 +1257,14 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                 let speechMode = true, switchAllowed = false, switchChangesItem = false;
                 let visibleWords = words, repairs = 0;
                 const statuses = [];
+                const copied = [];
+                let playbackFocusCount = 0;
+                const speechPlayPauseButton = new HTMLButtonElement();
+                speechPlayPauseButton.focus = () => { playbackFocusCount += 1; };
                 const controller = createSpeechMeaningsController({
                   state,
                   helpers: createSpeechMeaningHelpers(),
-                  refs: { sentenceCard: new HTMLElement() },
+                  refs: { sentenceCard: new HTMLElement(), speechPlayPauseButton },
                   callbacks: {
                     currentLine: () => line,
                     currentSessionIsSpeech: () => speechMode,
@@ -1277,6 +1281,7 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                     emptyVocabMeaningState: emptyMeaning,
                     normalizeVocabWord: (word) => String(word || "").trim().toLocaleLowerCase(),
                     speechWordElements: () => visibleWords,
+                    writeClipboardText: async (prompt) => { copied.push(prompt); },
                   },
                   windowRef,
                 });
@@ -1292,11 +1297,15 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                 };
                 // Navigation follows server targets even if DOM flags are stale.
                 words[1].className = words[3].className = "sentence-word has-meaning";
+                const savedNavigationCopies = copied.length;
                 const pendingVisited = [];
+                const pendingCopies = [];
                 for (let index = 0; index < 3; index += 1) {
                   await controller.navigatePendingSpeechMeaning();
                   pendingVisited.push(state.vocab.tokenIndex);
+                  pendingCopies.push(copied.at(-1) || "");
                 }
+                const pendingCopyStatus = state.vocab.meaning.status;
                 state.vocab.meaning.draftMarkdown = "An unsaved meaning";
                 await controller.navigatePendingSpeechMeaning();
                 const wordIndex = state.speech.wordIndex, unsavedStatus = state.vocab.meaning.status;
@@ -1319,7 +1328,10 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                 speechMode = false; switchChangesItem = true;
                 const changedItem = await controller.navigatePendingSpeechMeaning();
                 console.log(JSON.stringify({
-                  visited, pendingVisited, wordIndex, unsavedStatus, unsetVisited,
+                  visited, pendingVisited, savedNavigationCopies, pendingCopyStatus, playbackFocusCount,
+                  pendingCopyCount: pendingCopies.length,
+                  pendingCopiedWords: pendingCopies.map((prompt) => prompt.match(/Target word as shown: "([^"]+)"/u)?.[1] || ""),
+                  wordIndex, unsavedStatus, unsetVisited,
                   cancelled, afterCancelled, accepted, afterAccepted, repairs, statuses, changedItem,
                 }));
             """
@@ -1327,6 +1339,10 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
 
         self.assertEqual(result["visited"], ["1", "2", "3", "2"])
         self.assertEqual(result["pendingVisited"], ["3", "1", "3"])
+        self.assertEqual(result["savedNavigationCopies"], 0)
+        self.assertEqual(result["pendingCopiedWords"], ["vier", "zwei", "vier"])
+        self.assertEqual(result["pendingCopyStatus"], "Prompt copied")
+        self.assertEqual(result["playbackFocusCount"], 0)
         self.assertEqual(result["wordIndex"], 3)
         self.assertEqual(result["unsavedStatus"], "Unsaved changes")
         self.assertEqual(result["unsetVisited"], ["1", "3"])
@@ -2132,7 +2148,9 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                   }
                   append(...nodes) {
                     for (const node of nodes.filter(Boolean)) {
-                      node.parentNode = this;
+                      if (typeof node !== "string") {
+                        node.parentNode = this;
+                      }
                       this.children.push(node);
                     }
                   }
@@ -2151,7 +2169,7 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                     if (node === this) {
                       return true;
                     }
-                    return this.children.some((child) => child.contains(node));
+                    return this.children.some((child) => typeof child !== "string" && child.contains(node));
                   }
                   matches(selector) {
                     const classAttribute = selector.match(/^\\.([\\w-]+)(?:\\[data-([\\w-]+)="([^"]*)"\\])?$/u);
@@ -2180,6 +2198,9 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                   querySelectorAll(selector) {
                     const matches = [];
                     const visit = (node) => {
+                      if (typeof node === "string") {
+                        return;
+                      }
                       if (node.matches(selector)) {
                         matches.push(node);
                       }
@@ -2263,6 +2284,7 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                 const speechControlPanel = new HTMLElement("div");
                 const apiCalls = [];
                 const applied = [];
+                let lineOverride = null;
                 const state = {
                   vocab: {
                     mode: "vocab",
@@ -2325,7 +2347,7 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                     },
                     clearVocabSaveState() {},
                     currentLine() {
-                      return {
+                      return lineOverride || {
                         id: 1,
                         german: "Erste Zeile. Ich liebe berlin, heute.",
                         speech_source_lines: [
@@ -2389,6 +2411,30 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                 });
 
                 controller.renderSpeechMeaningPanel();
+                const highlightedSentence = () => {
+                  const sentence = speechControlPanel.querySelector(".vocab-ask-sentence");
+                  return sentence.children.length
+                    ? sentence.children.map((child) => (child.tagName === "MARK" ? `[${child.textContent}]` : child)).join("")
+                    : sentence.textContent;
+                };
+                // The context is not a substring of the line, so the unique surface match is used.
+                const fallbackHighlight = highlightedSentence();
+                const selectedVocab = { ...state.vocab };
+                lineOverride = { id: 1, german: "Die Frau und die Kinder. Die Frau und die Kinder." };
+                Object.assign(state.vocab, {
+                  word: "die",
+                  surfaceWord: "die",
+                  tokenIndex: "8",
+                  context: "Die Frau und die Kinder.",
+                });
+                controller.renderSpeechMeaningPanel();
+                const repeatedHighlight = highlightedSentence();
+                state.vocab.tokenIndex = "99";
+                controller.renderSpeechMeaningPanel();
+                const ambiguousHighlight = highlightedSentence();
+                lineOverride = null;
+                Object.assign(state.vocab, selectedVocab);
+                controller.renderSpeechMeaningPanel();
                 const correctionButton = speechControlPanel.querySelector("[data-action='correct-transcript-word']");
                 const actionOrder = speechControlPanel
                   .querySelectorAll(".speech-meaning-card-action-button")
@@ -2406,6 +2452,9 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                 timeouts.forEach((callback) => callback());
 
                 console.log(JSON.stringify({
+                  fallbackHighlight,
+                  repeatedHighlight,
+                  ambiguousHighlight,
                   correctionButtonVisible: Boolean(correctionButton),
                   actionOrder,
                   inputClassName: input.className,
@@ -2420,6 +2469,9 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
             """
         )
 
+        self.assertEqual(result["fallbackHighlight"], "Ich liebe [berlin].")
+        self.assertEqual(result["repeatedHighlight"], "Die Frau und [die] Kinder.")
+        self.assertEqual(result["ambiguousHighlight"], "Die Frau und die Kinder.")
         self.assertTrue(result["correctionButtonVisible"])
         self.assertEqual(
             result["actionOrder"][:2],
@@ -2491,7 +2543,9 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                   }
                   append(...nodes) {
                     for (const node of nodes.filter(Boolean)) {
-                      node.parentNode = this;
+                      if (typeof node !== "string") {
+                        node.parentNode = this;
+                      }
                       this.children.push(node);
                     }
                   }
@@ -2510,7 +2564,7 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                     if (node === this) {
                       return true;
                     }
-                    return this.children.some((child) => child.contains(node));
+                    return this.children.some((child) => typeof child !== "string" && child.contains(node));
                   }
                   matches(selector) {
                     const classAttribute = selector.match(/^\\.([\\w-]+)(?:\\[data-([\\w-]+)="([^"]*)"\\])?$/u);
@@ -2539,6 +2593,9 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                   querySelectorAll(selector) {
                     const matches = [];
                     const visit = (node) => {
+                      if (typeof node === "string") {
+                        return;
+                      }
                       if (node.matches(selector)) {
                         matches.push(node);
                       }
@@ -2797,7 +2854,9 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                   }
                   append(...nodes) {
                     for (const node of nodes.filter(Boolean)) {
-                      node.parentNode = this;
+                      if (typeof node !== "string") {
+                        node.parentNode = this;
+                      }
                       this.children.push(node);
                     }
                   }
@@ -2816,7 +2875,7 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                     if (node === this) {
                       return true;
                     }
-                    return this.children.some((child) => child.contains(node));
+                    return this.children.some((child) => typeof child !== "string" && child.contains(node));
                   }
                   matches(selector) {
                     const classAttribute = selector.match(/^\\.([\\w-]+)(?:\\[data-([\\w-]+)="([^"]*)"\\])?$/u);
@@ -2845,6 +2904,9 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                   querySelectorAll(selector) {
                     const matches = [];
                     const visit = (node) => {
+                      if (typeof node === "string") {
+                        return;
+                      }
                       if (node.matches(selector)) {
                         matches.push(node);
                       }

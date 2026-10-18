@@ -866,6 +866,7 @@ async function writeClipboardText(text) {
     }
   }
 
+  const previouslyFocused = document.activeElement;
   const input = document.createElement("textarea");
   input.value = value;
   input.setAttribute("readonly", "readonly");
@@ -881,7 +882,12 @@ async function writeClipboardText(text) {
       throw new Error("Could not copy sentence");
     }
   } finally {
+    // Only hand focus back if the temporary textarea still holds it.
+    const restoreFocus = document.activeElement === input;
     input.remove();
+    if (restoreFocus && previouslyFocused instanceof HTMLElement && previouslyFocused.isConnected) {
+      previouslyFocused.focus({ preventScroll: true });
+    }
   }
 }
 

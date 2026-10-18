@@ -197,6 +197,15 @@
   white-space: pre-line;
 }
 
+.vocab-ask-sentence-word {
+  padding: 0 2px;
+  border-radius: 4px;
+  background: var(--word-selected-bg);
+  box-shadow: var(--word-selected-shadow);
+  color: var(--accent-dark);
+  font-weight: 700;
+}
+
 .vocab-review-markdown {
   padding: 12px 14px;
   border-radius: 14px;
