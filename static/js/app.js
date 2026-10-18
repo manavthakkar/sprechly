@@ -68,6 +68,7 @@ import {
   createSpeechMeaningsController,
 } from "./speech/meanings.js";
 import { createSpeechCheckpointController } from "./speech/checkpoint.js";
+import { createSpeechEnglishPaneController } from "./speech/english-pane.js";
 import { createSpeechLayoutController } from "./speech/layout.js";
 import { createSpeechPlaybackController } from "./speech/playback.js";
 import { createYouTubeVideoController } from "./speech/youtube-video.js";
@@ -1364,6 +1365,7 @@ function addLoggedSpeakingToStatsSummary(speakingSeconds, sessionIncrement = 0) 
 }
 
 let youtubeVideoController = null;
+let speechEnglishPaneController = null;
 
 const speechPlaybackController = createSpeechPlaybackController({
   state,
@@ -1416,7 +1418,10 @@ const speechPlaybackController = createSpeechPlaybackController({
     stopSpeechTurnRecording,
     stopVoicePreview,
     syncSpeechRecordingPreview,
-    syncSpeechVideo: (options) => youtubeVideoController?.syncPlayback(options),
+    syncSpeechVideo: (options) => {
+      youtubeVideoController?.syncPlayback(options);
+      speechEnglishPaneController?.sync();
+    },
     tokenizePracticeGerman,
     updateProgress,
   },
@@ -1441,6 +1446,24 @@ const speechLayoutController = createSpeechLayoutController({
     onLayoutChange: schedulePracticeLayoutUpdate,
   },
 });
+
+speechEnglishPaneController = createSpeechEnglishPaneController({
+  refs: sprechlyDomRefs,
+  callbacks: {
+    currentSessionIsSpeech,
+    currentItem: currentPracticeSourceItem,
+    speechWordIndex: () => state.speech.wordIndex,
+    apiKeyPresent: () => Boolean(state.serverStatus?.api_key_present),
+    translateEnglish: (slug, progressId) => getSprechlyApi().translateLibraryItemEnglish(slug, progressId),
+    getProgress: (progressId) => getSprechlyApi().getLibraryTextCreateProgress(progressId),
+    onItemUpdated: (item) => applyUpdatedSavedItem(item, { rerenderPractice: false }),
+    onLayoutChange: schedulePracticeLayoutUpdate,
+  },
+});
+
+function renderSpeechEnglishPane() {
+  speechEnglishPaneController?.render();
+}
 
 const speechCheckpointController = createSpeechCheckpointController({
   refs: {
@@ -4178,6 +4201,18 @@ function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
       })
       .sort((left, right) => left.word_index - right.word_index);
   }
+  if (Array.isArray(line.english_snippets)) {
+    normalizedLine.english_snippets = line.english_snippets
+      .map((snippet) => {
+        const start = Math.max(0, Number(snippet?.start) || 0);
+        return {
+          start,
+          end: Math.max(start, Number(snippet?.end) || start),
+          text: String(snippet?.text || "").trim(),
+        };
+      })
+      .filter((snippet) => snippet.text);
+  }
   if (Array.isArray(line.speech_conversation_turns)) {
     normalizedLine.speech_conversation_turns = line.speech_conversation_turns
       .map((turn) => {
@@ -4475,6 +4510,7 @@ function renderPracticeReadingLayout() {
   const showTranscriptPanel = !speechSession && !contextHidden;
 
   speechLayoutController.render();
+  renderSpeechEnglishPane();
   if (practiceReadingColumn instanceof HTMLElement) {
     practiceReadingColumn.classList.toggle("speech-mode", speechSession);
     practiceReadingColumn.classList.toggle("audio-context-hidden", contextHidden);
@@ -6669,6 +6705,7 @@ function setSentenceCard(german, english, muted = false, line = null, { preserve
   renderSentenceCompareControl();
   syncSelectedSentenceWord();
   speechCheckpointController.render();
+  renderSpeechEnglishPane();
   speechMeaningsController.renderPendingMeaningsIndicator();
   schedulePracticeLayoutUpdate();
 }
@@ -8390,6 +8427,7 @@ async function loadServerStatus() {
     }
     setVocabDeckStatus("");
     renderVocabDeck();
+    speechEnglishPaneController?.render();
   } catch (_error) {
     state.serverStatus = { api_key_present: false, unreachable: true };
     setSourceStatus("Could not reach the local server.");
@@ -8671,6 +8709,7 @@ practiceNotesController.bindEvents();
 speechPlaybackController.bindEvents();
 youtubeVideoController.bindEvents();
 speechLayoutController.bindEvents();
+speechEnglishPaneController.bindEvents();
 speechCheckpointController.bindEvents();
 speechRecordingController.bindEvents();
 tagebuchController.bindEvents();

@@ -1,0 +1,135 @@
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import server
+from sprechly import speech_translation
+from sprechly.text_processing import transcript_word_matches
+
+
+def timed(text, step=1.0):
+    words = list(transcript_word_matches(text))
+    return [
+        {"word_index": index, "word": match.group(0), "start": index * step, "end": index * step + 0.5}
+        for index, match in enumerate(words)
+    ]
+
+
+class SpeechTranslationSegmentTests(unittest.TestCase):
+    def test_splits_sentences_with_word_timings(self):
+        text = "Hallo Welt. Wie geht es dir? Gut!"
+        segments = speech_translation.translation_segments(text, timed(text))
+
+        self.assertEqual(segments, [
+            {"start": 0.0, "end": 1.5, "german": "Hallo Welt."},
+            {"start": 2.0, "end": 5.5, "german": "Wie geht es dir?"},
+            {"start": 6.0, "end": 6.5, "german": "Gut!"},
+        ])
+
+    def test_keeps_numbers_abbreviations_and_lowercase_continuations_together(self):
+        text = "Es sank im 20. Jahrhundert. Mehr Geld, z. B. Renten. Probiere ground. news/kurz aus."
+        segments = speech_translation.translation_segments(text, timed(text))
+
+        self.assertEqual([segment["german"] for segment in segments], [
+            "Es sank im 20. Jahrhundert.",
+            "Mehr Geld, z. B. Renten.",
+            "Probiere ground. news/kurz aus.",
+        ])
+
+    def test_long_sentences_are_split_into_even_parts(self):
+        text = " ".join(["Wort"] * 29 + ["Ende"]) + "."
+        segments = speech_translation.translation_segments(text, timed(text), max_words=25)
+
+        self.assertEqual([len(segment["german"].split()) for segment in segments], [15, 15])
+        self.assertEqual(segments[1]["start"], 15.0)
+        self.assertTrue(segments[1]["german"].endswith("Ende."))
+
+    def test_snippets_skip_empty_translations(self):
+        segments = [{"start": 0.0, "end": 1.0, "german": "Hallo."}, {"start": 1.0, "end": 2.0, "german": "Tschüss."}]
+
+        self.assertEqual(
+            speech_translation.english_snippets_from_translations(segments, ["Hello.", "  "]),
+            [{"start": 0.0, "end": 1.0, "text": "Hello."}],
+        )
+
+
+class TranslateSavedItemEnglishTests(unittest.TestCase):
+    def write_item(self, slug, **overrides):
+        german = "Hallo Welt. Wie geht es dir?"
+        item = {
+            "slug": slug,
+            "title": slug,
+            "source_type": "speech",
+            "source_kind": "youtube",
+            "youtube_video_id": "nGFZAe2az9Q",
+            "lines": [{"id": 1, "german": german, "english": "", "word_timings": timed(german)}],
+        }
+        item.update(overrides)
+        return server.write_saved_item(item)
+
+    def test_translates_sentences_and_saves_snippets(self):
+        with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
+            self.write_item("demo")
+            progress = []
+            with mock.patch.object(
+                server, "translate_sentences", return_value=["Hello world.", "How are you?"],
+            ) as translate:
+                item = server.translate_saved_item_english("demo", progress_callback=progress.append)
+
+            translate.assert_called_once()
+            self.assertEqual(translate.call_args.args[0], ["Hallo Welt.", "Wie geht es dir?"])
+            self.assertEqual(progress[0], {"active": True, "phase": "translating", "current": 0, "total": 2})
+            self.assertEqual(item["lines"][0]["english_snippets"], [
+                {"start": 0.0, "end": 1.5, "text": "Hello world."},
+                {"start": 2.0, "end": 5.5, "text": "How are you?"},
+            ])
+            self.assertEqual(item["english_transcript_kind"], "openai")
+            saved = json.loads((Path(tmpdir) / "demo" / "item.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(saved["lines"][0]["english_snippets"]), 2)
+
+    def test_failures_save_nothing(self):
+        with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
+            self.write_item("demo")
+            self.write_item("manual", source_kind="", youtube_video_id="")
+            with mock.patch.object(server, "translate_sentences", side_effect=RuntimeError("OPENAI_API_KEY is not set.")):
+                with self.assertRaisesRegex(RuntimeError, "OPENAI_API_KEY"):
+                    server.translate_saved_item_english("demo")
+            with self.assertRaisesRegex(ValueError, "imported video transcripts"):
+                server.translate_saved_item_english("manual")
+            self.assertNotIn("english_snippets", server.load_saved_item("demo")["lines"][0])
+
+    def test_missing_text_is_a_bad_request(self):
+        with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
+            for slug in ("missing", ""):
+                with self.subTest(slug=slug), self.assertRaisesRegex(ValueError, "not found"):
+                    server.translate_saved_item_english(slug)
+
+    def test_item_updates_wait_for_a_running_translation_save(self):
+        with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
+            self.write_item("demo")
+            done = threading.Event()
+
+            def save_note():
+                server.update_saved_item_line_note("demo", 1, "Notiz")
+                done.set()
+
+            # The translation's final save holds the update lock; other item updates must wait for it.
+            with server.SAVED_ITEM_UPDATE_LOCK:
+                worker = threading.Thread(target=save_note)
+                worker.start()
+                self.assertFalse(done.wait(0.2))
+            self.assertTrue(done.wait(5))
+            worker.join()
+            for update in (
+                server.update_saved_item_speech_mark,
+                server.update_saved_item_speech_meaning,
+                server.update_saved_item_transcript_word,
+            ):
+                self.assertTrue(hasattr(update, "__wrapped__"), update.__name__)
+
+
+if __name__ == "__main__":
+    unittest.main()

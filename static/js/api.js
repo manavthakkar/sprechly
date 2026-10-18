@@ -176,6 +176,10 @@ export function saveLibrarySpeechMark(payload) {
   return fetchJson("/api/library/speech-mark", payload, "POST");
 }
 
+export function translateLibraryItemEnglish(slug, progressId = "") {
+  return fetchJson("/api/library/english-translation", { slug, progress_id: progressId }, "POST");
+}
+
 export function deleteLibraryItem(slug) {
   return fetchJson("/api/library/delete", { slug }, "POST");
 }

@@ -1,5 +1,6 @@
 import argparse
 import atexit
+import functools
 import hashlib
 import io
 import json
@@ -24,6 +25,7 @@ from sprechly import library as library_service
 from sprechly import easy_german_import as easy_german_import_service
 from sprechly import local_providers as local_provider_service
 from sprechly import noun_dictionary as noun_dictionary_service
+from sprechly import speech_translation as speech_translation_service
 from sprechly import openai_client as openai_service
 from sprechly import tagebuch as tagebuch_service
 from sprechly import tts as tts_service
@@ -111,6 +113,8 @@ from sprechly.text_processing import (
 ensure_data_directories()
 STATS_LOCK = Lock()
 LIBRARY_LOCK = Lock()
+# Serializes read-modify-write updates of saved items so concurrent saves don't overwrite each other.
+SAVED_ITEM_UPDATE_LOCK = RLock()
 VOCAB_DECK_LOCK = Lock()
 TAGEBUCH_LOCK = RLock()
 TAGEBUCH_SPEECH_GENERATIONS = {}
@@ -145,6 +149,14 @@ def utc_now():
 
 def utc_now_iso():
     return utc_now().isoformat()
+
+
+def serialized_saved_item_update(update):
+    @functools.wraps(update)
+    def locked_update(*args, **kwargs):
+        with SAVED_ITEM_UPDATE_LOCK:
+            return update(*args, **kwargs)
+    return locked_update
 
 
 def normalize_text_create_progress_id(value):
@@ -2836,6 +2848,41 @@ def create_speech_text_item(title, text, tags=None, source=None, conversation_en
     )
 
 
+def translate_saved_item_english(slug, progress_callback=None):
+    """Translates a timed transcript sentence by sentence with OpenAI and saves it as english_snippets."""
+    try:
+        item = load_saved_item(slug)
+    except RuntimeError as exc:
+        # A missing text is a bad request, not an upstream failure.
+        raise ValueError(str(exc)) from exc
+    lines = item.get("lines") or []
+    if not saved_item_is_timed_external_transcript(item) or len(lines) != 1:
+        raise ValueError("English translation is only available for imported video transcripts.")
+    segments = speech_translation_service.translation_segments(lines[0].get("german"), lines[0].get("word_timings"))
+    if not segments:
+        raise ValueError("This transcript has no timed sentences to translate.")
+    if progress_callback:
+        progress_callback({"active": True, "phase": "translating", "current": 0, "total": len(segments)})
+    translate_kwargs = {"progress_callback": progress_callback} if progress_callback else {}
+    translations = translate_sentences([segment["german"] for segment in segments], **translate_kwargs)
+
+    # Reread after the slow translation, under the update lock, so edits made meanwhile are kept.
+    with SAVED_ITEM_UPDATE_LOCK:
+        stored = normalize_saved_item(
+            json.loads(saved_item_path(item["slug"]).read_text(encoding="utf-8")),
+            slug_hint=item["slug"],
+        )
+        stored_lines = stored.get("lines") or []
+        if len(stored_lines) != 1 or stored_lines[0].get("german") != lines[0].get("german"):
+            raise ValueError("The transcript changed during translation. Try again.")
+        stored_lines[0]["english_snippets"] = speech_translation_service.english_snippets_from_translations(
+            segments, translations,
+        )
+        stored["english_transcript_kind"] = "openai"
+        write_saved_item(stored)
+    return load_saved_item(item["slug"])
+
+
 def create_youtube_library_item(title, youtube_url, tags=None, progress_callback=None, download_video=False):
     total_steps = 7 if download_video else 6
     requested_title = clean_text(title)
@@ -3317,6 +3364,7 @@ def update_saved_item_metadata(slug, tags=None, favorite=None, source=None, titl
     return write_saved_item(item)
 
 
+@serialized_saved_item_update
 def update_saved_item_line_note(slug, line_id, note_markdown):
     candidate = clean_text(slug)
     if not candidate:
@@ -3788,6 +3836,7 @@ def transcript_text_changed_range(previous, updated):
     }
 
 
+@serialized_saved_item_update
 def update_saved_item_transcript_word(slug, line_id, word_index, replacement, expected_word=""):
     candidate = clean_text(slug)
     if not candidate:
@@ -4036,6 +4085,7 @@ def load_saved_item_speech_word_target(slug, line_id, key, token_index, word, su
     return item, target_line, normalized_key, normalized_surface_word, normalized_context
 
 
+@serialized_saved_item_update
 def update_saved_item_speech_meaning(
     slug,
     line_id,
@@ -4135,6 +4185,7 @@ def clear_speech_marks_for_word(line, key, token_index="", occurrence_index="", 
         line.pop("speech_marks", None)
 
 
+@serialized_saved_item_update
 def update_saved_item_speech_mark(
     slug,
     line_id,

@@ -376,6 +376,9 @@ def normalize_saved_item(
     transcript_kind = clean_text(raw.get("transcript_kind"))
     if transcript_kind:
         normalized_item["transcript_kind"] = transcript_kind
+    english_transcript_kind = clean_text(raw.get("english_transcript_kind"))
+    if english_transcript_kind:
+        normalized_item["english_transcript_kind"] = english_transcript_kind
     if speaker_voices:
         normalized_item["speaker_voices"] = speaker_voices
     # Audio made from a Tagebuch entry is stored like any practice but is
@@ -570,6 +573,26 @@ def normalize_line_word_timings(items):
     return timings
 
 
+def normalize_line_english_snippets(items):
+    if not isinstance(items, list):
+        return []
+
+    snippets = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        text = clean_text(item.get("text"))
+        if not text:
+            continue
+        start = coerce_non_negative_float_default(item.get("start"), 0.0)
+        end = coerce_non_negative_float_default(item.get("end"), start)
+        if end < start:
+            end = start
+        snippets.append({"start": round(start, 3), "end": round(end, 3), "text": text})
+    snippets.sort(key=lambda item: item["start"])
+    return snippets
+
+
 def normalize_line_speech_conversation_turns(items):
     if not isinstance(items, list):
         return []
@@ -649,6 +672,9 @@ def normalize_saved_item_lines(
         word_timings = normalize_line_word_timings(line.get("word_timings"))
         if word_timings:
             normalized_line["word_timings"] = word_timings
+        english_snippets = normalize_line_english_snippets(line.get("english_snippets"))
+        if english_snippets:
+            normalized_line["english_snippets"] = english_snippets
         speech_conversation_turns = normalize_line_speech_conversation_turns(
             line.get("speech_conversation_turns")
         )

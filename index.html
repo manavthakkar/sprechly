@@ -832,6 +832,16 @@
                       </path>
                     </svg>
                   </span>
+                  <button id="speechEnglishToggleButton" class="toggle-card-info-button speech-english-toggle-button"
+                    type="button" hidden disabled aria-pressed="false" aria-label="Show English script"
+                    title="Show English script">
+                    <svg class="toggle-card-info-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                        stroke-width="1.8" d="M3.5 5.5h9M8 3.5v2M10.5 5.5c-.6 3.6-3.2 6.4-6.5 7.8M6 8.5c1 1.9 2.6 3.4 4.6 4.3"></path>
+                      <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                        stroke-width="1.8" d="m12.5 20.5 4-9.5 4 9.5M14 17h5"></path>
+                    </svg>
+                  </button>
                   <button id="speechColumnsSwapButton" class="toggle-card-info-button" type="button" hidden
                     aria-label="Move script to the right" title="Move script to the right" aria-pressed="false">
                     <svg class="toggle-card-info-icon" viewBox="0 0 384.962 384.962" aria-hidden="true" focusable="false">
@@ -867,6 +877,7 @@
               <div id="sentenceCard" class="sentence-card muted">
                 Select a text from the library or create a new one
               </div>
+              <div id="speechEnglishPane" class="speech-english-pane" hidden aria-label="English translation"></div>
             </div>
             <div id="translationCard" class="translation-card muted">
               English translation will appear here
@@ -2111,6 +2122,21 @@
       <div class="controls app-dialog-actions">
         <button id="cancelGenerateAudioButton" type="button">Cancel</button>
         <button id="confirmGenerateAudioButton" type="button" class="primary">Proceed</button>
+      </div>
+    </section>
+  </dialog>
+
+  <dialog id="englishTranslationDialog" class="app-dialog" aria-labelledby="englishTranslationDialogTitle"
+    aria-describedby="englishTranslationDialogText">
+    <section class="app-dialog-card">
+      <p class="field-label">English Translation</p>
+      <h2 id="englishTranslationDialogTitle" class="app-dialog-title">Translate this text to English?</h2>
+      <p id="englishTranslationDialogText" class="app-dialog-copy">
+        Sprechly will send it to OpenAI sentence by sentence and save the English translation.
+      </p>
+      <div class="controls app-dialog-actions">
+        <button id="cancelEnglishTranslationButton" type="button">Cancel</button>
+        <button id="confirmEnglishTranslationButton" type="button" class="primary">Translate</button>
       </div>
     </section>
   </dialog>

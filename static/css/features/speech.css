@@ -525,6 +525,50 @@
   color: var(--accent);
 }
 
+#speechEnglishToggleButton[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+#speechEnglishToggleButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.speech-english-pane[hidden] {
+  display: none !important;
+}
+
+.practice-text-panel.speech-english-split > .sentence-card.speech-session {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* Fixed at three lines so the German area keeps its size as sentences change. */
+.practice-text-panel.speech-english-split > .speech-english-pane {
+  flex: 0 0 auto;
+  height: calc(3 * 1.5em + 32px);
+}
+
+.speech-english-pane {
+  position: relative;
+  padding: 16px 24px;
+  border-top: 2px solid var(--speech-english-divider);
+  background: var(--speech-english-bg);
+  font-size: clamp(1.05rem, 1.9vw, 1.45rem);
+  line-height: 1.5;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.speech-english-snippet {
+  margin: 0;
+  color: var(--text);
+}
+
+.speech-english-snippet.speech-english-progress {
+  color: var(--muted);
+}
+
 .speech-recording-preview-card {
   width: 100%;
   margin-top: auto;

@@ -1,0 +1,69 @@
+import re
+
+from sprechly.text_processing import clean_text, transcript_word_matches
+
+
+SEGMENT_MAX_WORDS = 25
+SENTENCE_RE = re.compile(r"[^.!?]+(?:[.!?]+[\"'»“”)\]]*|$)")
+# A full stop after a number ("20. Jahrhundert") or a single letter ("z. B.") rarely ends a sentence.
+NON_SENTENCE_END_RE = re.compile(r"(?:\b\d+|\b[^\W\d_])\.$")
+
+
+def _sentence_spans(text):
+    spans = []
+    for match in SENTENCE_RE.finditer(text):
+        start, end = match.span()
+        if not text[start:end].strip():
+            continue
+        previous = text[spans[-1][0]:spans[-1][1]].strip() if spans else ""
+        following = text[start:end].lstrip()
+        if spans and (NON_SENTENCE_END_RE.search(previous) or following[:1].islower()):
+            spans[-1] = (spans[-1][0], end)
+        else:
+            spans.append((start, end))
+    return spans
+
+
+def translation_segments(german, word_timings, max_words=SEGMENT_MAX_WORDS):
+    """Splits a timed transcript into sentence segments with the start and end of their words."""
+    text = str(german or "")
+    words = list(transcript_word_matches(text))
+    timings = {}
+    for timing in word_timings or []:
+        if isinstance(timing, dict) and isinstance(timing.get("word_index"), int):
+            timings[timing["word_index"]] = timing
+
+    segments = []
+    word_index = 0
+    for span_start, span_end in _sentence_spans(text):
+        indexes = []
+        while word_index < len(words) and words[word_index].end() <= span_end:
+            if words[word_index].start() >= span_start:
+                indexes.append(word_index)
+            word_index += 1
+        if not indexes:
+            continue
+        parts = -(-len(indexes) // max_words)
+        size = -(-len(indexes) // parts)
+        for part_number in range(parts):
+            part = indexes[part_number * size:(part_number + 1) * size]
+            first, last = timings.get(part[0]), timings.get(part[-1])
+            if not part or first is None or last is None:
+                continue
+            start_char = span_start if part_number == 0 else words[part[0]].start()
+            end_char = span_end if part_number == parts - 1 else words[part[-1]].end()
+            german_text = clean_text(text[start_char:end_char])
+            if german_text:
+                start = float(first.get("start") or 0)
+                end = max(start, float(last.get("end") or start))
+                segments.append({"start": round(start, 3), "end": round(end, 3), "german": german_text})
+    return segments
+
+
+def english_snippets_from_translations(segments, translations):
+    snippets = []
+    for segment, english in zip(segments, translations):
+        text = clean_text(english)
+        if text:
+            snippets.append({"start": segment["start"], "end": segment["end"], "text": text})
+    return snippets

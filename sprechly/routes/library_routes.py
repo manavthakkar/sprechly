@@ -342,6 +342,49 @@ def handle_library_speech_mark_request(handler):
     handler.respond_json(HTTPStatus.OK, item)
 
 
+def handle_library_english_translation_request(handler):
+    app = handler.app
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+
+    progress_id = str(payload.get("progress_id") or "")
+    if progress_id:
+        app.update_text_create_progress(progress_id, active=True, phase="starting", current=0, total=0)
+
+    def update_progress(progress):
+        if progress_id and isinstance(progress, dict):
+            app.update_text_create_progress(progress_id, **progress)
+
+    try:
+        item = app.translate_saved_item_english(
+            str(payload.get("slug") or ""),
+            progress_callback=update_progress if progress_id else None,
+        )
+    except ValueError as exc:
+        if progress_id:
+            app.update_text_create_progress(progress_id, active=False, phase="error", error=str(exc))
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+    except RuntimeError as exc:
+        if progress_id:
+            app.update_text_create_progress(progress_id, active=False, phase="error", error=str(exc))
+        handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+        return
+    except Exception as exc:
+        # Never leave the progress entry stuck at "translating".
+        message = "Could not save the English translation."
+        if progress_id:
+            app.update_text_create_progress(progress_id, active=False, phase="error", error=message)
+        handler.respond_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"{message} {exc}".strip()})
+        return
+
+    if progress_id:
+        app.update_text_create_progress(progress_id, active=False, phase="complete")
+    handler.respond_json(HTTPStatus.OK, item)
+
+
 def handle_library_delete_request(handler):
     app = handler.app
     payload, parse_error = handler.read_json_body()

@@ -4,6 +4,7 @@ export const GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY = "sprechly-grammar-hints-tran
 export const SPEECH_SCROLL_SENSITIVITY_STORAGE_KEY = "sprechly-speech-scroll-sensitivity";
 export const SPEECH_CHECKPOINTS_STORAGE_KEY = "sprechly-speech-checkpoints";
 export const SPEECH_COLUMNS_SWAPPED_STORAGE_KEY = "sprechly-speech-columns-swapped";
+export const SPEECH_ENGLISH_VISIBLE_STORAGE_KEY = "sprechly-speech-english-visible";
 export const YOUTUBE_VIDEO_VISIBLE_STORAGE_KEY = "sprechly-youtube-video-visible";
 export const YOUTUBE_CONTROL_COLUMN_RATIO_STORAGE_KEY = "sprechly-youtube-control-column-ratio";
 export const DAILY_GOAL_PROGRESS_STORAGE_KEY = "sprechly-daily-goal-progress";

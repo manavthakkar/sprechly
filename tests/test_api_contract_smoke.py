@@ -426,6 +426,21 @@ class ApiContractSmokeTests(unittest.TestCase):
         )
         self.assertEqual(corrected["lines"][0]["german"], "Hallo Welt.")
         self.assertEqual(corrected["lines"][0]["word_timings"][1]["word"], "Welt")
+        with mock.patch.object(server, "translate_sentences", return_value=["Hello world."]):
+            translated = self.request_json(
+                "POST",
+                "/api/library/english-translation",
+                {"slug": youtube_item["slug"], "progress_id": "english-smoke"},
+            )
+        self.assertEqual(
+            translated["lines"][0]["english_snippets"],
+            [{"start": 0.0, "end": 2.0, "text": "Hello world."}],
+        )
+        self.assertEqual(translated["english_transcript_kind"], "openai")
+        translation_progress = self.request_json(
+            "GET", "/api/library/from-text/progress?operation_id=english-smoke",
+        )
+        self.assertEqual(translation_progress["phase"], "complete")
 
         grammar_lookup = self.request_json(
             "POST",

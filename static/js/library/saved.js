@@ -486,6 +486,7 @@ export function createSavedLibraryController({
       video_download_error: String(item?.video_download_error || "").trim(),
       transcript_language_code: String(item?.transcript_language_code || "").trim(),
       transcript_kind: String(item?.transcript_kind || "").trim(),
+      english_transcript_kind: String(item?.english_transcript_kind || "").trim(),
       tags: catalog ? canonicalizeLibraryTags(rawTags, { catalog }) : rawTags,
       has_audio: hasAudio,
       favorite: Boolean(item?.favorite),
