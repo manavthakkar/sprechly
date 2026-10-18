@@ -117,8 +117,8 @@
             </svg>
           </button>
           <time id="appFullscreenClock" class="app-fullscreen-clock" aria-label="Current time" hidden></time>
-          <button id="appFullscreenButton" class="app-fullscreen-button" type="button" aria-label="Enter full screen"
-            title="Enter full screen" data-fullscreen-active="false">
+          <button id="appFullscreenButton" class="app-fullscreen-button" type="button" aria-label="Enter full screen" aria-keyshortcuts="F"
+            title="Enter full screen (F)" data-fullscreen-active="false">
             <svg class="app-fullscreen-icon app-fullscreen-icon-enter" viewBox="0 0 24 24" aria-hidden="true"
               focusable="false">
               <path d="M8 3H5a2 2 0 0 0-2 2v3" />
@@ -924,7 +924,7 @@
                     <button id="notesEditModeButton" type="button" role="tab" aria-selected="true">Edit</button>
                     <button id="notesPreviewModeButton" type="button" role="tab" aria-selected="false">Preview</button>
                   </div>
-                  <button id="backToControlsButton" type="button" hidden>Back to Control Panel</button>
+                  <button id="backToControlsButton" type="button" aria-keyshortcuts="B" title="Back to Control Panel (B)" hidden>Back to Control Panel</button>
                 </div>
                 <button id="youtubeVideoToggleButton" class="toggle-card-info-button" type="button" hidden
                   aria-label="Show YouTube video" title="Show YouTube video" aria-pressed="false"

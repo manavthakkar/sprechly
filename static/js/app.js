@@ -2238,7 +2238,7 @@ function syncAppFullscreenUi() {
   appFullscreenButton.dataset.fullscreenActive = active ? "true" : "false";
   appFullscreenButton.setAttribute("aria-label", label);
   appFullscreenButton.setAttribute("aria-pressed", active ? "true" : "false");
-  appFullscreenButton.title = label;
+  appFullscreenButton.title = enabled || active ? `${label} (F)` : label;
   appFullscreenButton.disabled = !enabled && !active;
   syncAppFullscreenClock(active);
 }
@@ -4574,6 +4574,7 @@ function renderPracticeSidebar() {
     backToControlsButton.hidden = !notesMode && !meaningMode;
     backToControlsButton.disabled = false;
     backToControlsButton.textContent = meaningMode ? "Back to controls" : "Back to Control Panel";
+    backToControlsButton.title = `${backToControlsButton.textContent} (B)`;
   }
   if (transportBar instanceof HTMLElement) {
     transportBar.hidden = speechSession;
@@ -8403,14 +8404,16 @@ function shouldIgnoreSpeechWordNavigationShortcut(target) {
 }
 
 // Unsaved or in-flight meaning/card edits stay anchored to their word.
-function speechWordNavigationBlocked() {
+function speechWordNavigationBlocked(
+  message = "Save or discard this meaning before moving to another word.",
+) {
   if (state.vocab.meaning.saving || state.vocab.savingCard) {
     return true;
   }
   if (!speechMeaningHasSavableChange()) {
     return false;
   }
-  state.vocab.meaning.status = "Save or discard this meaning before moving to another word.";
+  state.vocab.meaning.status = message;
   state.vocab.meaning.error = true;
   renderContextPanel();
   return true;
@@ -9027,6 +9030,38 @@ window.addEventListener("keydown", async (event) => {
   ) {
     event.preventDefault();
     await speechMeaningsController.toggleSpeechMark();
+    return;
+  }
+
+  if (
+    event.key.toLowerCase() === "b"
+    && practiceTabIsVisible()
+    && backToControlsButton instanceof HTMLButtonElement
+    && !backToControlsButton.hidden
+    && !backToControlsButton.disabled
+    && !isTextEntryShortcutTarget(event.target)
+    && !document.querySelector("dialog[open]")
+  ) {
+    event.preventDefault();
+    // A stray B must not drop an unsaved meaning the way a deliberate click can.
+    if (
+      (vocabMeaningActive() || speechMeaningActive())
+      && speechWordNavigationBlocked("Save or discard this meaning before going back to controls.")
+    ) {
+      return;
+    }
+    backToControlsButton.click();
+    return;
+  }
+
+  if (
+    event.key.toLowerCase() === "f"
+    && (fullscreenEnabled() || currentFullscreenElement())
+    && !isTextEntryShortcutTarget(event.target)
+    && !document.querySelector("dialog[open]")
+  ) {
+    event.preventDefault();
+    await toggleAppFullscreen();
     return;
   }
 
