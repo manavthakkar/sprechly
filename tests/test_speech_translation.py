@@ -50,6 +50,18 @@ class SpeechTranslationSegmentTests(unittest.TestCase):
             "Danach nichts.",
         ])
 
+    def test_dotted_numbers_stay_whole_and_can_end_a_sentence(self):
+        text = "123.456 Menschen kamen. Es waren 100.000. Es kostet 3.50. Ich habe 1.500 Euro."
+        segments = speech_translation.translation_segments(text, timed(text))
+
+        self.assertEqual([segment["german"] for segment in segments], [
+            "123.456 Menschen kamen.",
+            "Es waren 100.000.",
+            "Es kostet 3.50.",
+            "Ich habe 1.500 Euro.",
+        ])
+        self.assertEqual(segments[0]["start"], 0.0)
+
     def test_long_sentences_are_split_into_even_parts(self):
         text = " ".join(["Wort"] * 29 + ["Ende"]) + "."
         segments = speech_translation.translation_segments(text, timed(text), max_words=25)
