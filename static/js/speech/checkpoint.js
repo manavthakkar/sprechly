@@ -213,12 +213,11 @@ export function createSpeechCheckpointController({
     speechCheckpointButton.disabled = !hasCheckpoint;
     speechCheckpointButton.title = hasCheckpoint
       ? "Go to checkpoint"
-      : "No checkpoint set (click left of a line)";
+      : "No checkpoint set (click left of a line, or press C)";
   }
 
-  function positionCheckpointDot() {
+  function positionCheckpointDot(wordIndex = checkpointWordIndex()) {
     const copy = speechCopy();
-    const wordIndex = checkpointWordIndex();
     const words = speechWordElements();
     if (!checkpointDot || !copy || wordIndex === null || !words[wordIndex]) {
       if (checkpointDot) {
@@ -341,8 +340,8 @@ export function createSpeechCheckpointController({
       new Date().toISOString(),
     ));
     hideHover();
-    positionCheckpointDot();
-    syncButton();
+    positionCheckpointDot(wordIndex);
+    syncButton(wordIndex);
   }
 
   function clear() {
@@ -351,8 +350,26 @@ export function createSpeechCheckpointController({
       return;
     }
     persistCheckpoints(writeSpeechCheckpoint(storedCheckpoints(), slug, -1, 0));
-    positionCheckpointDot();
+    positionCheckpointDot(null);
     syncButton(null);
+  }
+
+  // Toggles the checkpoint on the visual line holding `wordIndex` (the C key).
+  function toggleAtLineOfWord(wordIndex) {
+    const copy = speechCopy();
+    const words = speechWordElements();
+    const word = Number.isInteger(wordIndex) ? words[wordIndex] : null;
+    // A word without layout boxes (the text is hidden) has no line to put the checkpoint on.
+    if (!available() || !copy || !word || !word.getClientRects().length) {
+      return false;
+    }
+    const lineWord = lineStartForWord(wordIndex, boxReader(words, geometry(copy)));
+    if (lineWord === checkpointWordIndex()) {
+      clear();
+    } else {
+      setAt(lineWord);
+    }
+    return true;
   }
 
   async function goTo() {
@@ -379,5 +396,6 @@ export function createSpeechCheckpointController({
     goTo,
     render,
     setAt,
+    toggleAtLineOfWord,
   };
 }

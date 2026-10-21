@@ -29,6 +29,7 @@ class Element {
   append(child) { child.offsetTop = this.children.length * 20; this.children.push(child); }
   replaceChildren(...children) { this.children = children; }
   setAttribute(name, value) { this.attributes[name] = value; }
+  removeAttribute(name) { delete this.attributes[name]; }
   addEventListener(name, callback) {
     const listeners = this.events.get(name) || []; listeners.push(callback); this.events.set(name, listeners);
   }
@@ -163,6 +164,16 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           assert.equal(h.pane.children[0], line); assert.deepEqual(h.shown(), ['Four']);
         """)
 
+    def test_words_without_english_leave_the_pane_blank(self):
+        self.run_script("""
+          // Words start at 0, 2, 4, 6; nothing covers the word at 4.
+          const h = setup({ snippets: [{ start: 0, end: 2.5, text: 'One two' }, { start: 6, end: 7, text: 'Four' }] });
+          h.controller.render();
+          h.setWord(1); h.controller.sync(); assert.deepEqual(h.shown(), ['One two']);
+          h.setWord(2); h.controller.sync(); assert.deepEqual(h.shown(), ['']);
+          h.setWord(3); h.controller.sync(); assert.deepEqual(h.shown(), ['Four']);
+        """)
+
     def test_long_sentences_shrink_to_fit_without_scrolling(self):
         self.run_script("""
           const h = setup({ snippets: SNIPPETS });
@@ -191,10 +202,29 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           assert.equal(h.pane.hidden, true);
           assert.equal(h.panel.classList.contains('speech-english-split'), false);
           assert.equal(h.button.attributes['aria-pressed'], 'false');
-          assert.equal(h.button.title, 'Show English script');
+          assert.equal(h.button.title, 'Show English script (E)');
           assert.equal(h.storage.get('sprechly-speech-english-visible'), 'false');
           const again = setup({ snippets: SNIPPETS, stored: false }); again.controller.render();
           assert.equal(again.pane.hidden, true); assert.equal(again.button.disabled, false);
+        """)
+
+    def test_e_key_toggles_saved_english_but_never_starts_a_translation(self):
+        self.run_script("""
+          const h = setup({ snippets: SNIPPETS });
+          h.controller.render();
+          assert.equal(h.button.attributes['aria-keyshortcuts'], 'E');
+          assert.equal(h.controller.toggleVisibility(), true);
+          assert.equal(h.pane.hidden, true);
+          assert.equal(h.storage.get('sprechly-speech-english-visible'), 'false');
+          assert.equal(h.controller.toggleVisibility(), true);
+          assert.equal(h.pane.hidden, false);
+          const untranslated = setup(); untranslated.controller.render();
+          assert.equal(untranslated.button.attributes['aria-keyshortcuts'], undefined);
+          assert.equal(untranslated.controller.toggleVisibility(), false); await untranslated.flush();
+          assert.equal(untranslated.refs.englishTranslationDialog.open, false);
+          assert.equal(untranslated.requests.length, 0);
+          h.setSpeech(false);
+          assert.equal(h.controller.toggleVisibility(), false);
         """)
 
     def test_button_is_hidden_outside_youtube_speech_and_greyed_out_without_api_key(self):

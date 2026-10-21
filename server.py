@@ -2007,7 +2007,7 @@ def notify_text_create_translation_progress(progress_callback, current, total):
         })
 
 
-def translate_sentences(sentences, progress_callback=None):
+def translate_sentences(sentences, progress_callback=None, speech_transcript=False):
     if not sentences:
         return []
 
@@ -2016,6 +2016,17 @@ def translate_sentences(sentences, progress_callback=None):
         "Return JSON only. Preserve one output item per input item. "
         "Do not merge, split, omit, or reorder items."
     )
+    transcript_requirements = []
+    if speech_transcript:
+        system_prompt += (
+            " The German comes from an automatic speech-recognition transcript and may contain misheard words, "
+            "missing spaces, or wrong punctuation. Translate what the speaker most plausibly said, using the "
+            "surrounding sentences as context."
+        )
+        transcript_requirements = [
+            "Fix obvious speech-recognition errors silently; do not mention them in the translation.",
+            "If an item is only noise with no recoverable meaning, return an empty string for it.",
+        ]
 
     def parse_translation_batch(payload, batch_items):
         if isinstance(payload, list):
@@ -2040,7 +2051,9 @@ def translate_sentences(sentences, progress_callback=None):
                 return None
 
             english = normalize_translation_text(item.get("english"))
-            if not english:
+            # Transcripts may mark a noise item with an explicit empty string; a missing or null
+            # value is still a malformed response that gets retried.
+            if not english and not (speech_transcript and item.get("english") == ""):
                 return None
             translated_by_id[item_id] = english
 
@@ -2062,6 +2075,7 @@ def translate_sentences(sentences, progress_callback=None):
                         f"Return exactly {len(batch_items)} translations.",
                         "Include every id exactly once.",
                         "Keep each translation aligned to the matching German sentence.",
+                        *transcript_requirements,
                     ],
                     "items": batch_items,
                     "output_format": {
@@ -2864,7 +2878,9 @@ def translate_saved_item_english(slug, progress_callback=None):
     if progress_callback:
         progress_callback({"active": True, "phase": "translating", "current": 0, "total": len(segments)})
     translate_kwargs = {"progress_callback": progress_callback} if progress_callback else {}
-    translations = translate_sentences([segment["german"] for segment in segments], **translate_kwargs)
+    translations = translate_sentences(
+        [segment["german"] for segment in segments], speech_transcript=True, **translate_kwargs,
+    )
 
     # Reread after the slow translation, under the update lock, so edits made meanwhile are kept.
     with SAVED_ITEM_UPDATE_LOCK:

@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { createSpeechPlaybackController } from './static/js/speech/playback.js';
 import { createSpeechMeaningHelpers, createSpeechMeaningsController } from './static/js/speech/meanings.js';
+import { createSpeechShortcutHandler } from './static/js/speech/shortcuts.js';
 import { tokenizePracticeGerman } from './static/js/practice/text-context.js';
 
 class Element {
@@ -106,7 +107,12 @@ const keyboardSource = app.slice(app.indexOf('window.addEventListener("keydown",
 runInNewContext(keyboardSource, {
   window: { addEventListener(name, listener) { listeners[name] = listener; } }, state,
   practiceTabIsVisible: () => visible, currentSessionIsSpeech, currentLines: () => [line],
-  isTextEntryShortcutTarget: target => target === 'input',
+  letterShortcutBlocked: target => target === 'input',
+  speechShortcutHandler: createSpeechShortcutHandler({ callbacks: {
+    speechSessionActive: () => visible && speech, speechTextLoaded: () => true,
+    currentWordIndex: () => state.speech.wordIndex, speechWordCount: () => words.length,
+    toggleSpeechMark: () => meanings.toggleSpeechMark(),
+  } }),
   shouldIgnoreSpeechWordNavigationShortcut: target => ['input', 'dialog'].includes(target),
   persistTimedPlaybackProgress() { savedProgress.push(state.speech.wordIndex); },
   shouldIgnoreTransportShortcuts: target => ['input', 'button'].includes(target),

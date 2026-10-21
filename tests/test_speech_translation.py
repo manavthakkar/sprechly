@@ -47,6 +47,12 @@ class SpeechTranslationSegmentTests(unittest.TestCase):
         self.assertEqual(segments[1]["start"], 15.0)
         self.assertTrue(segments[1]["german"].endswith("Ende."))
 
+    def test_skips_segments_without_latin_letters_or_digits(self):
+        text = "Hallo Welt. 2026 war gut. อ"
+        segments = speech_translation.translation_segments(text, timed(text))
+
+        self.assertEqual([segment["german"] for segment in segments], ["Hallo Welt.", "2026 war gut."])
+
     def test_snippets_skip_empty_translations(self):
         segments = [{"start": 0.0, "end": 1.0, "german": "Hallo."}, {"start": 1.0, "end": 2.0, "german": "Tschüss."}]
 
@@ -81,6 +87,7 @@ class TranslateSavedItemEnglishTests(unittest.TestCase):
 
             translate.assert_called_once()
             self.assertEqual(translate.call_args.args[0], ["Hallo Welt.", "Wie geht es dir?"])
+            self.assertTrue(translate.call_args.kwargs["speech_transcript"])
             self.assertEqual(progress[0], {"active": True, "phase": "translating", "current": 0, "total": 2})
             self.assertEqual(item["lines"][0]["english_snippets"], [
                 {"start": 0.0, "end": 1.5, "text": "Hello world."},
@@ -89,6 +96,33 @@ class TranslateSavedItemEnglishTests(unittest.TestCase):
             self.assertEqual(item["english_transcript_kind"], "openai")
             saved = json.loads((Path(tmpdir) / "demo" / "item.json").read_text(encoding="utf-8"))
             self.assertEqual(len(saved["lines"][0]["english_snippets"]), 2)
+
+    def test_speech_transcript_translation_allows_empty_items(self):
+        payload = {"translations": [{"id": 1, "english": "Hello world."}, {"id": 2, "english": ""}]}
+        with mock.patch.object(server, "call_responses_json", return_value=payload) as call:
+            self.assertEqual(
+                server.translate_sentences(["Hallo Welt.", "Ähm."], speech_transcript=True),
+                ["Hello world.", ""],
+            )
+
+        call.assert_called_once()
+        self.assertIn("speech-recognition", call.call_args.args[0])
+
+    def test_speech_transcript_translation_retries_missing_items(self):
+        for missing in ({"id": 2}, {"id": 2, "english": None}):
+            with self.subTest(missing=missing):
+                payload = {"translations": [{"id": 1, "english": "Hello world."}, missing]}
+                with mock.patch.object(server, "call_responses_json", return_value=payload) as call:
+                    with self.assertRaisesRegex(RuntimeError, "sentence count"):
+                        server.translate_sentences(["Hallo Welt.", "Ähm."], speech_transcript=True)
+                # Two batch attempts, then one-by-one recovery fails on the second item.
+                self.assertGreater(call.call_count, 1)
+
+    def test_plain_translation_still_rejects_empty_items(self):
+        payload = {"translations": [{"id": 1, "english": ""}]}
+        with mock.patch.object(server, "call_responses_json", return_value=payload):
+            with self.assertRaisesRegex(RuntimeError, "sentence count"):
+                server.translate_sentences(["Hallo."])
 
     def test_failures_save_nothing(self):
         with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):

@@ -120,6 +120,7 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     toggleButton.hidden = !item;
     if (!item) {
       toggleButton.disabled = true;
+      toggleButton.removeAttribute("aria-keyshortcuts");
       return;
     }
     const hasEnglish = englishSnippetsForItem(item).length > 0;
@@ -129,7 +130,7 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
       label = translatingLabel(translating);
       disabled = true;
     } else if (hasEnglish) {
-      label = visible ? "Hide English script" : "Show English script";
+      label = visible ? "Hide English script (E)" : "Show English script (E)";
     } else if (!apiKeyPresent()) {
       label = NO_API_KEY_LABEL;
       disabled = true;
@@ -140,6 +141,12 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
       disabled = Boolean(translating);
     }
     toggleButton.disabled = disabled;
+    // E only shows or hides saved English, so it is not announced for the translate action.
+    if (hasEnglish && !translatingItem(item)) {
+      toggleButton.setAttribute("aria-keyshortcuts", "E");
+    } else {
+      toggleButton.removeAttribute("aria-keyshortcuts");
+    }
     toggleButton.setAttribute("aria-pressed", hasEnglish && visible ? "true" : "false");
     toggleButton.setAttribute("aria-label", label);
     toggleButton.title = label;
@@ -227,9 +234,16 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
       return;
     }
     const wordIndex = Number(speechWordIndex());
-    const nextIndex = Math.max(0, wordIndex < 0
-      ? 0
-      : englishSnippetIndexAtTime(renderedSnippets, timeForWord(wordIndex)));
+    let nextIndex = 0;
+    if (wordIndex >= 0) {
+      const time = timeForWord(wordIndex);
+      nextIndex = Math.max(0, englishSnippetIndexAtTime(renderedSnippets, time));
+      // A word past the sentence's last word belongs to a stretch without English
+      // (noise, or a sentence left untranslated), so the pane goes blank.
+      if (time > renderedSnippets[nextIndex].end) {
+        nextIndex = -1;
+      }
+    }
     if (nextIndex === activeIndex && !force) {
       return;
     }
@@ -335,15 +349,24 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     }
   }
 
+  // The E key only shows or hides existing English; it never starts a paid translation.
+  function toggleVisibility() {
+    const item = youtubeItem();
+    if (!item || translatingItem(item) || !englishSnippetsForItem(item).length) {
+      return false;
+    }
+    visible = !visible;
+    persistBooleanPreference(SPEECH_ENGLISH_VISIBLE_STORAGE_KEY, visible);
+    render();
+    return true;
+  }
+
   async function handleToggleClick() {
     const item = youtubeItem();
     if (!item) {
       return;
     }
-    if (englishSnippetsForItem(item).length) {
-      visible = !visible;
-      persistBooleanPreference(SPEECH_ENGLISH_VISIBLE_STORAGE_KEY, visible);
-      render();
+    if (toggleVisibility()) {
       return;
     }
     // Only one translation runs at a time.
@@ -377,5 +400,5 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     }
   }
 
-  return { render, sync, bindEvents };
+  return { render, sync, bindEvents, toggleVisibility };
 }

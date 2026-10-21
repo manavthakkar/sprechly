@@ -7,6 +7,8 @@ SEGMENT_MAX_WORDS = 25
 SENTENCE_RE = re.compile(r"[^.!?]+(?:[.!?]+[\"'»“”)\]]*|$)")
 # A full stop after a number ("20. Jahrhundert") or a single letter ("z. B.") rarely ends a sentence.
 NON_SENTENCE_END_RE = re.compile(r"(?:\b\d+|\b[^\W\d_])\.$")
+# Speech recognition sometimes emits stray non-Latin characters; a segment without a Latin letter or digit is noise.
+READABLE_RE = re.compile(r"[0-9A-Za-zÀ-ÖØ-öø-ÿ]")
 
 
 def _sentence_spans(text):
@@ -53,7 +55,7 @@ def translation_segments(german, word_timings, max_words=SEGMENT_MAX_WORDS):
             start_char = span_start if part_number == 0 else words[part[0]].start()
             end_char = span_end if part_number == parts - 1 else words[part[-1]].end()
             german_text = clean_text(text[start_char:end_char])
-            if german_text:
+            if german_text and READABLE_RE.search(german_text):
                 start = float(first.get("start") or 0)
                 end = max(start, float(last.get("end") or start))
                 segments.append({"start": round(start, 3), "end": round(end, 3), "german": german_text})
