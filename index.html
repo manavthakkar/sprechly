@@ -2028,10 +2028,11 @@
       </div>
 
       <p id="addVocabDialogStatus" class="app-dialog-status" role="status" aria-live="polite" hidden></p>
+      <p id="addVocabSaveLaterHint" class="app-dialog-copy add-vocab-save-later-hint" hidden></p>
 
       <div class="controls app-dialog-actions">
         <button id="cancelAddVocabButton" type="button">Cancel</button>
-        <button id="addVocabSaveLaterButton" type="button"
+        <button id="addVocabSaveLaterButton" type="button" aria-describedby="addVocabSaveLaterHint"
           title="Keep the word(s) in the basket and add the meaning later">Save for later</button>
         <button id="confirmAddVocabButton" type="submit" class="primary">Create</button>
       </div>

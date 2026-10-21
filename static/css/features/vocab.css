@@ -600,6 +600,11 @@
   max-height: 280px;
 }
 
+.add-vocab-save-later-hint {
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
 .add-vocab-meaning-input[hidden],
 .add-vocab-meaning-preview[hidden] {
   display: none;

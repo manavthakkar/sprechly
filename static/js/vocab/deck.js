@@ -53,6 +53,9 @@ export function pastedVocabWordsInsertion(before, pasted, after) {
   ].join("");
 }
 
+const ADD_VOCAB_SAVE_LATER_MEANING_HINT =
+  "Save for later is off while a meaning is typed: press Create to make a card, or clear the meaning.";
+
 export function vocabBasketSavedMessage(words, added) {
   const count = Array.isArray(words) ? words.length : 0;
   if (count === 1) {
@@ -1583,6 +1586,7 @@ export function createVocabDeckController({
     cancelAddVocabButton,
     confirmAddVocabButton,
     addVocabSaveLaterButton,
+    addVocabSaveLaterHint,
     vocabCardDialog,
     vocabCardAudioButton,
     vocabCardAutoplayButton,
@@ -1915,11 +1919,30 @@ export function createVocabDeckController({
       confirmAddVocabButton.classList.toggle("button-loading", dialogState.pending && !savingForLater);
       confirmAddVocabButton.textContent = dialogState.pending && !savingForLater ? "Creating" : "Create";
     }
-    if (addVocabSaveLaterButton instanceof HTMLButtonElement) {
-      addVocabSaveLaterButton.hidden = typeof saveToBasket !== "function";
-      addVocabSaveLaterButton.disabled = dialogState.pending;
-      addVocabSaveLaterButton.classList.toggle("button-loading", savingForLater);
-      addVocabSaveLaterButton.textContent = savingForLater ? "Saving" : "Save for later";
+    renderAddVocabSaveLaterButton();
+  }
+
+  function addVocabHasMeaning() {
+    return Boolean(normalizePracticeLineNote(addVocabMeaningInput?.value || ""));
+  }
+
+  // A typed meaning belongs on a card, so Save for later is greyed out rather
+  // than risk dropping it by a mis-click; the hint beside it says why.
+  function renderAddVocabSaveLaterButton() {
+    if (!(addVocabSaveLaterButton instanceof HTMLButtonElement)) {
+      return;
+    }
+    const dialogState = addVocabDialogState();
+    const available = typeof saveToBasket === "function";
+    const blockedByMeaning = available && addVocabHasMeaning();
+    const savingForLater = dialogState.pending && dialogState.pendingAction === "basket";
+    addVocabSaveLaterButton.hidden = !available;
+    addVocabSaveLaterButton.disabled = dialogState.pending || blockedByMeaning;
+    addVocabSaveLaterButton.classList.toggle("button-loading", savingForLater);
+    addVocabSaveLaterButton.textContent = savingForLater ? "Saving" : "Save for later";
+    if (addVocabSaveLaterHint instanceof HTMLElement) {
+      addVocabSaveLaterHint.textContent = blockedByMeaning ? ADD_VOCAB_SAVE_LATER_MEANING_HINT : "";
+      addVocabSaveLaterHint.hidden = !blockedByMeaning;
     }
   }
 
@@ -2328,8 +2351,9 @@ export function createVocabDeckController({
       focusInvalidAddVocabField(addVocabWordInput);
       return;
     }
-    if (normalizePracticeLineNote(addVocabMeaningInput?.value || "")) {
-      dialogState.status = "Press Create to save this meaning as a card, or clear the meaning to save the word for later.";
+    // The button is greyed out with a meaning; this guards direct calls.
+    if (addVocabHasMeaning()) {
+      dialogState.status = ADD_VOCAB_SAVE_LATER_MEANING_HINT;
       renderAddVocabDialog();
       return;
     }
@@ -3140,10 +3164,11 @@ export function createVocabDeckController({
         if (dialogState.status) {
           dialogState.status = "";
           renderAddVocabDialog();
-        } else if (dialogState.previewMode && input === addVocabMeaningInput) {
-          renderAddVocabDialog();
         } else if (input === addVocabWordInput) {
           renderAddVocabDialog();
+        } else if (input === addVocabMeaningInput) {
+          // Only Save for later depends on the meaning while typing.
+          renderAddVocabSaveLaterButton();
         }
       });
     }

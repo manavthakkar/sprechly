@@ -73,7 +73,7 @@ class FrontendVocabBasketTests(unittest.TestCase):
             addVocabWordInput: new FakeElement('input'), addVocabSentenceInput: new FakeElement('textarea'),
             addVocabMeaningInput: new FakeElement('textarea'), addVocabDialogStatus: new FakeElement('p'),
             cancelAddVocabButton: new FakeButton(), confirmAddVocabButton: new FakeButton(),
-            addVocabSaveLaterButton: new FakeButton(),
+            addVocabSaveLaterButton: new FakeButton(), addVocabSaveLaterHint: new FakeElement('p'),
           };
           const state = { vocabDeck: { summary: {}, cards: [], review: { cards: [], active: false },
             deleteDialog: {}, detailDialog: {} } };
@@ -96,11 +96,15 @@ class FrontendVocabBasketTests(unittest.TestCase):
           await controller.saveAddVocabForLater();
           assert.equal(refs.addVocabDialogStatus.textContent, 'Enter at least one German word.');
 
+          // A typed meaning greys out Save for later; clearing it brings it back.
           refs.addVocabWordInput.value = 'priorisieren';
           refs.addVocabMeaningInput.value = 'to prioritise';
           await controller.saveAddVocabForLater();
           assert.match(refs.addVocabDialogStatus.textContent, /clear the meaning/);
           assert.equal(saved.length, 0);
+          assert.equal(refs.addVocabSaveLaterButton.disabled, true);
+          assert.match(refs.addVocabSaveLaterHint.textContent, /press Create/);
+          assert.equal(refs.addVocabSaveLaterHint.hidden, false);
 
           refs.addVocabMeaningInput.value = '';
           refs.addVocabSentenceInput.value = '  das müssen wir   priorisieren ';
@@ -109,6 +113,7 @@ class FrontendVocabBasketTests(unittest.TestCase):
           assert.equal(refs.addVocabDialogStatus.textContent, 'Disk full.');
           assert.equal(state.vocabDeck.addDialog.open, true);
           assert.equal(refs.addVocabSaveLaterButton.disabled, false);
+          assert.equal(refs.addVocabSaveLaterHint.hidden, true);
 
           failNext = false;
           await controller.saveAddVocabForLater();

@@ -392,6 +392,7 @@ export function queryDomRefs(root = document) {
     cancelAddVocabButton: queryOne(root, "#cancelAddVocabButton"),
     confirmAddVocabButton: queryOne(root, "#confirmAddVocabButton"),
     addVocabSaveLaterButton: queryOne(root, "#addVocabSaveLaterButton"),
+    addVocabSaveLaterHint: queryOne(root, "#addVocabSaveLaterHint"),
     vocabBasketButton: queryOne(root, "#vocabBasketButton"),
     vocabBasketCount: queryOne(root, "#vocabBasketCount"),
     vocabBasketDialog: queryOne(root, "#vocabBasketDialog"),
