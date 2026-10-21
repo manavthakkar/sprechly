@@ -2562,7 +2562,13 @@ def save_replacement_practice_item(
     source=None,
     audio_provider=None,
     normalize_voice_name_fn=None,
+    script=None,
 ):
+    # Audio generation takes minutes, so reread the item under the update lock: favorite,
+    # practice stats, meanings and marks changed meanwhile are kept, and a deleted item is not revived.
+    existing = replacement_audio_generation_target(existing["slug"])
+    if script is not None:
+        attach_speech_meanings_to_replacement_lines(existing, lines, script)
     now = utc_now_iso()
     resolved_instructions = resolve_voice_instructions(instructions)
     preserved_content = clean_multiline_text(content)
@@ -2694,7 +2700,6 @@ def create_item_from_text(
                 if resolved_input["conversation_enabled"]
                 else resolved_input["content"]
             )
-            attach_speech_meanings_to_replacement_lines(replacement_target, lines, replacement_script)
             return save_replacement_practice_item(
                 replacement_target,
                 resolved_title,
@@ -2709,6 +2714,7 @@ def create_item_from_text(
                 source=source,
                 audio_provider=text_provider if local_provider else "",
                 normalize_voice_name_fn=normalize_saved_voice_name if local_provider else normalize_voice_name,
+                script=replacement_script,
             )
         return save_practice_item(
             resolved_title,
