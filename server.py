@@ -2914,10 +2914,14 @@ def translate_saved_item_english(slug, progress_callback=None):
         [segment["german"] for segment in segments], speech_transcript=True, **translate_kwargs,
     )
 
-    # Reread after the slow translation, under the update lock, so edits made meanwhile are kept.
+    # Reread after the slow translation, under the update lock, so edits made meanwhile are kept
+    # and a text deleted meanwhile is not recreated.
     with SAVED_ITEM_UPDATE_LOCK:
+        stored_path = saved_item_path(item["slug"])
+        if not stored_path.exists():
+            raise ValueError("The text was deleted during translation.")
         stored = normalize_saved_item(
-            json.loads(saved_item_path(item["slug"]).read_text(encoding="utf-8")),
+            json.loads(stored_path.read_text(encoding="utf-8")),
             slug_hint=item["slug"],
         )
         stored_lines = stored.get("lines") or []
@@ -3265,6 +3269,7 @@ def save_saved_item_playback_progress(slug, word_index=0, total_words=0, positio
     return progress
 
 
+@serialized_saved_item_update
 def delete_saved_item(slug):
     candidate = validated_saved_delete_slug(slug)
 

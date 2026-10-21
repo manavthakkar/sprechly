@@ -157,6 +157,19 @@ class TranslateSavedItemEnglishTests(unittest.TestCase):
                 server.translate_saved_item_english("manual")
             self.assertNotIn("english_snippets", server.load_saved_item("demo")["lines"][0])
 
+    def test_text_deleted_during_translation_is_not_recreated(self):
+        with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
+            self.write_item("demo")
+
+            def delete_then_translate(sentences, **kwargs):
+                server.delete_saved_item("demo")
+                return ["Hello world.", "How are you?"]
+
+            with mock.patch.object(server, "translate_sentences", side_effect=delete_then_translate):
+                with self.assertRaisesRegex(ValueError, "deleted during translation"):
+                    server.translate_saved_item_english("demo")
+            self.assertFalse((Path(tmpdir) / "demo").exists())
+
     def test_missing_text_is_a_bad_request(self):
         with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
             for slug in ("missing", ""):
@@ -186,6 +199,7 @@ class TranslateSavedItemEnglishTests(unittest.TestCase):
                 server.update_saved_item_metadata,
                 server.mark_saved_item_practiced,
                 server.save_replacement_practice_item,
+                server.delete_saved_item,
             ):
                 self.assertTrue(hasattr(update, "__wrapped__"), update.__name__)
 
