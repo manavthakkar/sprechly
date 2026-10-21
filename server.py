@@ -2945,7 +2945,13 @@ def save_english_translation(item, lines, segments, progress_callback=None):
             slug_hint=item["slug"],
         )
         stored_lines = stored.get("lines") or []
-        if len(stored_lines) != 1 or stored_lines[0].get("german") != lines[0].get("german"):
+        # The English follows the audio clock, so word corrections made meanwhile keep it valid.
+        if len(stored_lines) != 1 or (
+            stored_lines[0].get("german") != lines[0].get("german")
+            and not speech_translation_service.word_times_preserved(
+                lines[0].get("word_timings"), stored_lines[0].get("word_timings"),
+            )
+        ):
             raise ValueError("The transcript changed during translation. Try again.")
         stored_lines[0]["english_snippets"] = snippets
         stored["english_transcript_kind"] = "openai"

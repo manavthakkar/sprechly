@@ -190,6 +190,33 @@ class TranslateSavedItemEnglishTests(unittest.TestCase):
             self.assertNotIn("english_snippets", stored["lines"][0])
             self.assertNotIn("english_transcript_kind", stored)
 
+    def test_a_word_corrected_during_translation_keeps_the_english(self):
+        with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
+            self.write_item("demo")
+
+            def correct_then_translate(sentences, **kwargs):
+                server.update_saved_item_transcript_word("demo", 1, 1, "Erde", expected_word="Welt")
+                return ["Hello world.", "How are you?"]
+
+            with mock.patch.object(server, "translate_sentences", side_effect=correct_then_translate):
+                item = server.translate_saved_item_english("demo")
+            self.assertEqual(item["lines"][0]["german"], "Hallo Erde. Wie geht es dir?")
+            self.assertEqual(len(item["lines"][0]["english_snippets"]), 2)
+
+    def test_a_transcript_rewritten_during_translation_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
+            self.write_item("demo")
+            other = "Ganz anderer Text hier. Mit neuen Zeiten."
+
+            def rewrite_then_translate(sentences, **kwargs):
+                self.write_item("demo", lines=[{"id": 1, "german": other, "word_timings": timed(other, step=1.3)}])
+                return ["Hello world.", "How are you?"]
+
+            with mock.patch.object(server, "translate_sentences", side_effect=rewrite_then_translate):
+                with self.assertRaisesRegex(ValueError, "changed during translation"):
+                    server.translate_saved_item_english("demo")
+            self.assertNotIn("english_snippets", server.load_saved_item("demo")["lines"][0])
+
     def test_text_deleted_during_translation_is_not_recreated(self):
         with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
             self.write_item("demo")

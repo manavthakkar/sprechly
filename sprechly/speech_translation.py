@@ -65,6 +65,25 @@ def translation_segments(german, word_timings, max_words=SEGMENT_MAX_WORDS):
     return segments
 
 
+def _word_times(word_timings):
+    return {
+        (timing.get("start"), timing.get("end"))
+        for timing in word_timings or []
+        if isinstance(timing, dict)
+    }
+
+
+def word_times_preserved(before, after):
+    """True when `after` keeps only word times that `before` had.
+
+    A transcript word correction keeps the corrected words' times (and drops the times of removed
+    words), so English snippets, which follow the audio clock, stay valid. A rewritten or re-imported
+    transcript brings times of its own.
+    """
+    after_times = _word_times(after)
+    return bool(after_times) and after_times <= _word_times(before)
+
+
 def english_snippets_from_translations(segments, translations):
     snippets = []
     for segment, english in zip(segments, translations):
