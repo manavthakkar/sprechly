@@ -228,7 +228,7 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
   }
 
   // Cheap enough for every word change: it only touches the DOM when the sentence changes.
-  // Before the first word it shows the first sentence.
+  // Before playback reaches the first word it shows the first sentence.
   function sync({ force = false } = {}) {
     if (!split || !pane || pane.hidden || !snippetElement) {
       return;
@@ -237,10 +237,10 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     let nextIndex = 0;
     if (wordIndex >= 0) {
       const time = timeForWord(wordIndex);
-      nextIndex = Math.max(0, englishSnippetIndexAtTime(renderedSnippets, time));
-      // A word past the sentence's last word belongs to a stretch without English
-      // (noise, or a sentence left untranslated), so the pane goes blank.
-      if (time > renderedSnippets[nextIndex].end) {
+      // A word before the first sentence or past its sentence's last word belongs to a stretch
+      // without English (noise, or a sentence left untranslated), so the pane goes blank.
+      nextIndex = englishSnippetIndexAtTime(renderedSnippets, time);
+      if (nextIndex >= 0 && time > renderedSnippets[nextIndex].end) {
         nextIndex = -1;
       }
     }

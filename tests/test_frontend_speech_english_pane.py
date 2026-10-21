@@ -174,6 +174,18 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           h.setWord(3); h.controller.sync(); assert.deepEqual(h.shown(), ['Four']);
         """)
 
+    def test_words_before_the_first_english_leave_the_pane_blank(self):
+        self.run_script("""
+          // Words start at 0, 2, 4, 6; the opening words (noise or untranslated) have no English.
+          const h = setup({ snippets: [{ start: 4, end: 7, text: 'Three four' }] });
+          h.controller.render();
+          // Before playback reaches a word, the first sentence is shown.
+          assert.deepEqual(h.shown(), ['Three four']);
+          h.setWord(0); h.controller.sync(); assert.deepEqual(h.shown(), ['']);
+          h.setWord(1); h.controller.sync(); assert.deepEqual(h.shown(), ['']);
+          h.setWord(2); h.controller.sync(); assert.deepEqual(h.shown(), ['Three four']);
+        """)
+
     def test_long_sentences_shrink_to_fit_without_scrolling(self):
         self.run_script("""
           const h = setup({ snippets: SNIPPETS });
