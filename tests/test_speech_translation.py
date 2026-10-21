@@ -174,6 +174,7 @@ class TranslateSavedItemEnglishTests(unittest.TestCase):
                 server.update_saved_item_transcript_word,
                 server.update_saved_item_metadata,
                 server.mark_saved_item_practiced,
+                server.save_replacement_practice_item,
             ):
                 self.assertTrue(hasattr(update, "__wrapped__"), update.__name__)
 

@@ -2547,6 +2547,7 @@ def attach_speech_meanings_to_replacement_lines(existing, lines, script):
                 target_line[field] = existing_entries + [entry]
 
 
+@serialized_saved_item_update
 def save_replacement_practice_item(
     existing,
     title,
