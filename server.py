@@ -117,6 +117,7 @@ ensure_data_directories()
 STATS_LOCK = Lock()
 LIBRARY_LOCK = Lock()
 # Serializes read-modify-write updates of saved items so concurrent saves don't overwrite each other.
+# Lock order, to avoid deadlocks: TAGEBUCH_LOCK, then SAVED_ITEM_UPDATE_LOCK, then LIBRARY_LOCK.
 SAVED_ITEM_UPDATE_LOCK = RLock()
 # Slugs with an English translation running, so a second tab cannot start (and pay for) another.
 ENGLISH_TRANSLATIONS_RUNNING = set()
@@ -2818,7 +2819,7 @@ def build_tagebuch_speech_item(date_key, script, voice, slug, generation):
             audio_extension=THORSTEN_AUDIO_FORMAT,
             voice_normalize_fn=normalize_saved_voice_name,
         )
-        with TAGEBUCH_LOCK, LIBRARY_LOCK:
+        with TAGEBUCH_LOCK, SAVED_ITEM_UPDATE_LOCK, LIBRARY_LOCK:
             if TAGEBUCH_SPEECH_GENERATIONS.get(date_key) is not generation:
                 raise ValueError("Diary audio generation was cancelled.")
             # A library item may have acquired this slug during synthesis.
@@ -2839,7 +2840,7 @@ def build_tagebuch_speech_item(date_key, script, voice, slug, generation):
 def delete_tagebuch_speech_item(date_value):
     date_key = tagebuch_service.normalize_tagebuch_date(date_value)
     slug = tagebuch_speech_slug(date_key)
-    with TAGEBUCH_LOCK, LIBRARY_LOCK:
+    with TAGEBUCH_LOCK, SAVED_ITEM_UPDATE_LOCK, LIBRARY_LOCK:
         TAGEBUCH_SPEECH_GENERATIONS.pop(date_key, None)
         try:
             existing = tagebuch_service.read_owned_speech_item(saved_item_path(slug), date_key)
