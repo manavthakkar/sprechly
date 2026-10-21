@@ -648,6 +648,7 @@ export function createSpeechRecordingController({
       || state.compareSourceAudioPlaying
       || speechTakeFinalizing();
     speechRecordingToggleButton.textContent = modeLabel;
+    speechRecordingToggleButton.dataset.recordingMode = mode;
     speechRecordingToggleButton.title = `Speech recording mode: ${modeLabel}. Click to switch to ${nextLabel}.`;
     speechRecordingToggleButton.setAttribute("aria-label", `Speech recording mode ${modeLabel}. Click to switch to ${nextLabel}.`);
     speechRecordingToggleButton.removeAttribute("aria-pressed");
