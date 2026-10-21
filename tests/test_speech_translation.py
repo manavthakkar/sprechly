@@ -39,6 +39,17 @@ class SpeechTranslationSegmentTests(unittest.TestCase):
             "Probiere ground. news/kurz aus.",
         ])
 
+    def test_years_and_long_numbers_still_end_sentences(self):
+        text = "Das war im Jahr 2020. Dann kam am 3. Oktober die Wende. Es kostete 1500. Danach nichts."
+        segments = speech_translation.translation_segments(text, timed(text))
+
+        self.assertEqual([segment["german"] for segment in segments], [
+            "Das war im Jahr 2020.",
+            "Dann kam am 3. Oktober die Wende.",
+            "Es kostete 1500.",
+            "Danach nichts.",
+        ])
+
     def test_long_sentences_are_split_into_even_parts(self):
         text = " ".join(["Wort"] * 29 + ["Ende"]) + "."
         segments = speech_translation.translation_segments(text, timed(text), max_words=25)

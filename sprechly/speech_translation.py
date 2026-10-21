@@ -5,8 +5,9 @@ from sprechly.text_processing import clean_text, transcript_word_matches
 
 SEGMENT_MAX_WORDS = 25
 SENTENCE_RE = re.compile(r"[^.!?]+(?:[.!?]+[\"'»“”)\]]*|$)")
-# A full stop after a number ("20. Jahrhundert") or a single letter ("z. B.") rarely ends a sentence.
-NON_SENTENCE_END_RE = re.compile(r"(?:\b\d+|\b[^\W\d_])\.$")
+# A full stop after a one- or two-digit ordinal ("20. Jahrhundert", "3. Oktober") or a single letter
+# ("z. B.") rarely ends a sentence; after a longer number such as a year ("im Jahr 2020.") it usually does.
+NON_SENTENCE_END_RE = re.compile(r"(?:\b\d{1,2}|\b[^\W\d_])\.$")
 # Speech recognition sometimes emits stray non-Latin characters; a segment without a Latin letter or digit is noise.
 READABLE_RE = re.compile(r"[0-9A-Za-zÀ-ÖØ-öø-ÿ]")
 
