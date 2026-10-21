@@ -118,6 +118,9 @@ STATS_LOCK = Lock()
 LIBRARY_LOCK = Lock()
 # Serializes read-modify-write updates of saved items so concurrent saves don't overwrite each other.
 SAVED_ITEM_UPDATE_LOCK = RLock()
+# Slugs with an English translation running, so a second tab cannot start (and pay for) another.
+ENGLISH_TRANSLATIONS_RUNNING = set()
+ENGLISH_TRANSLATIONS_LOCK = Lock()
 VOCAB_DECK_LOCK = Lock()
 TAGEBUCH_LOCK = RLock()
 VOCAB_BASKET_LOCK = Lock()
@@ -2908,6 +2911,18 @@ def translate_saved_item_english(slug, progress_callback=None):
     segments = speech_translation_service.translation_segments(lines[0].get("german"), lines[0].get("word_timings"))
     if not segments:
         raise ValueError("This transcript has no timed sentences to translate.")
+    with ENGLISH_TRANSLATIONS_LOCK:
+        if item["slug"] in ENGLISH_TRANSLATIONS_RUNNING:
+            raise ValueError("This text is already being translated.")
+        ENGLISH_TRANSLATIONS_RUNNING.add(item["slug"])
+    try:
+        return save_english_translation(item, lines, segments, progress_callback)
+    finally:
+        with ENGLISH_TRANSLATIONS_LOCK:
+            ENGLISH_TRANSLATIONS_RUNNING.discard(item["slug"])
+
+
+def save_english_translation(item, lines, segments, progress_callback=None):
     if progress_callback:
         progress_callback({"active": True, "phase": "translating", "current": 0, "total": len(segments)})
     translate_kwargs = {"progress_callback": progress_callback} if progress_callback else {}

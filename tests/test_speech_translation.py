@@ -157,6 +157,29 @@ class TranslateSavedItemEnglishTests(unittest.TestCase):
                 server.translate_saved_item_english("manual")
             self.assertNotIn("english_snippets", server.load_saved_item("demo")["lines"][0])
 
+    def test_a_second_translation_of_the_same_text_is_refused_while_one_runs(self):
+        with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
+            self.write_item("demo")
+            started, release = threading.Event(), threading.Event()
+
+            def slow_translate(sentences, **kwargs):
+                started.set()
+                release.wait(5)
+                return ["Hello world.", "How are you?"]
+
+            with mock.patch.object(server, "translate_sentences", side_effect=slow_translate) as translate:
+                worker = threading.Thread(target=server.translate_saved_item_english, args=("demo",))
+                worker.start()
+                self.assertTrue(started.wait(5))
+                with self.assertRaisesRegex(ValueError, "already being translated"):
+                    server.translate_saved_item_english("demo")
+                release.set()
+                worker.join(5)
+                self.assertEqual(translate.call_count, 1)
+                # Once it finishes, the text can be translated again.
+                server.translate_saved_item_english("demo")
+                self.assertEqual(translate.call_count, 2)
+
     def test_text_deleted_during_translation_is_not_recreated(self):
         with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
             self.write_item("demo")
