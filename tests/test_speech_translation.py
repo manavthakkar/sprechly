@@ -53,6 +53,17 @@ class SpeechTranslationSegmentTests(unittest.TestCase):
 
         self.assertEqual([segment["german"] for segment in segments], ["Hallo Welt.", "2026 war gut."])
 
+    def test_untimed_edge_words_use_the_nearest_timed_words(self):
+        text = "Hallo Welt. Wie geht es dir? Gut!"
+        # "Wie" and "dir" are untimed; "Gut" has no timed word at all.
+        timings = [timing for timing in timed(text) if timing["word_index"] not in (2, 5, 6)]
+        segments = speech_translation.translation_segments(text, timings)
+
+        self.assertEqual(segments, [
+            {"start": 0.0, "end": 1.5, "german": "Hallo Welt."},
+            {"start": 3.0, "end": 4.5, "german": "Wie geht es dir?"},
+        ])
+
     def test_snippets_skip_empty_translations(self):
         segments = [{"start": 0.0, "end": 1.0, "german": "Hallo."}, {"start": 1.0, "end": 2.0, "german": "Tschüss."}]
 
@@ -161,6 +172,8 @@ class TranslateSavedItemEnglishTests(unittest.TestCase):
                 server.update_saved_item_speech_mark,
                 server.update_saved_item_speech_meaning,
                 server.update_saved_item_transcript_word,
+                server.update_saved_item_metadata,
+                server.mark_saved_item_practiced,
             ):
                 self.assertTrue(hasattr(update, "__wrapped__"), update.__name__)
 

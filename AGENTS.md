@@ -12,11 +12,12 @@ This root `AGENTS.md` applies to the entire repository. If a future subdirectory
 - `sprechly/config.py`: paths, constants, voice options, and defaults.
 - `sprechly/http_handler.py`: `SprechlyHandler`, static file serving, request parsing, response helpers, and route dispatch.
 - `sprechly/routes/`: thin HTTP route handlers for system, stats, vocab, library, and tagebuch endpoints.
-- `sprechly/*.py`: domain services for library storage, vocab/SRS, stats, tagebuch entries, grammar, text processing, TTS, and OpenAI client helpers.
+- `sprechly/*.py`: domain services for library storage, vocab/SRS, stats, tagebuch entries, grammar, text processing, TTS, and OpenAI client helpers. `sprechly/file_storage.py` holds the shared atomic file write.
 - `sprechly/vocab_fsrs.py`: FSRS-6 scheduling at 90% retention. Legacy cards migrate on rating, with original-file backups; deck reads preserve existing schedules. Server-provided `review_delays_seconds` drives button labels.
 - `static/js/main.js`: frontend module entrypoint.
 - `static/js/app.js`: cross-feature startup/orchestration.
 - `static/js/**`: feature modules and shared frontend helpers.
+- The vocabulary basket (`sprechly/vocab_basket.py`, `static/js/vocab/basket.js`) holds words saved for later without a meaning, in `vocab_deck/basket.json` (`{version, items: [{id, word, sentence, created_at}]}`, newest first) via `GET /api/vocab/basket` and `POST /api/vocab/basket/add|delete`; `add` takes `replace_ids`, the items the dialog was opened from, and drops any whose word was edited away in the same write, plus optional `sentences` paired with `words`; `delete` takes `ids` (or a single `id`). The frontend sends basket writes one at a time. "Save for later" in the add-card dialog fills it. "Add card" (one word) or ticking several and "Add selected as cards" reopens that dialog prefilled and copies the AI prompt; with several words each saved sentence goes into the copied prompt and onto its card, and every created card removes its item.
 - Vocabulary card previews remember their autoplay setting in browser localStorage (off by default); enabling it plays sentence audio half a second after a preview opens, and closing the preview cancels playback.
 - Practice shows a neutral empty state with an Open Library action until a text is loaded; returning to a loaded session preserves its mode and position.
 - YouTube imports offer an optional video download, saved under the item's `video/` directory with `video_url` in item JSON. Practice prefers that local video and falls back to YouTube; videos stay muted and synchronized to source audio. Visibility is stored in browser localStorage.

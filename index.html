@@ -1285,6 +1285,16 @@
                   stroke-width="1.8"></path>
               </svg>
             </button>
+            <button id="vocabBasketButton" class="vocab-deck-icon-button vocab-basket-button" type="button"
+              aria-label="Basket: no words saved for later" title="Basket: no words saved for later">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M4 10h16l-1.6 8.4a1.8 1.8 0 0 1-1.8 1.6H7.4a1.8 1.8 0 0 1-1.8-1.6Z" fill="none"
+                  stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"></path>
+                <path d="m8.5 10 3.5-6 3.5 6M10 14v2.5M14 14v2.5" fill="none" stroke="currentColor"
+                  stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
+              </svg>
+              <span id="vocabBasketCount" class="vocab-basket-count" aria-hidden="true" hidden>0</span>
+            </button>
             <button id="vocabExportButton" class="vocab-deck-icon-button" type="button"
               aria-label="Export vocabulary as CSV" title="Export vocabulary as CSV">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1971,7 +1981,7 @@
       <p class="field-label">New Card</p>
       <h2 id="addVocabDialogTitle" class="app-dialog-title">Add vocabulary card</h2>
       <p id="addVocabDialogText" class="app-dialog-copy">
-        Add one or more German words directly to your review deck.
+        Add one or more German words directly to your review deck, or save them for later without a meaning.
       </p>
 
       <label class="add-vocab-field" for="addVocabWordInput">
@@ -2021,9 +2031,33 @@
 
       <div class="controls app-dialog-actions">
         <button id="cancelAddVocabButton" type="button">Cancel</button>
+        <button id="addVocabSaveLaterButton" type="button"
+          title="Keep the word(s) in the basket and add the meaning later">Save for later</button>
         <button id="confirmAddVocabButton" type="submit" class="primary">Create</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="vocabBasketDialog" class="app-dialog vocab-basket-dialog" aria-labelledby="vocabBasketDialogTitle"
+    aria-describedby="vocabBasketDialogText">
+    <section class="app-dialog-card vocab-basket-dialog-card">
+      <p class="field-label">Later</p>
+      <h2 id="vocabBasketDialogTitle" class="app-dialog-title">Basket</h2>
+      <p id="vocabBasketDialogText" class="app-dialog-copy">
+        Words you saved for later. Add a meaning to turn one into a card, or tick several to create their cards
+        together.
+      </p>
+      <label class="vocab-basket-select-all">
+        <input id="vocabBasketSelectAll" type="checkbox" />
+        <span>Select all</span>
+      </label>
+      <ul id="vocabBasketList" class="vocab-basket-list"></ul>
+      <p id="vocabBasketDialogStatus" class="app-dialog-status" role="status" aria-live="polite" hidden></p>
+      <div class="controls app-dialog-actions">
+        <button id="closeVocabBasketButton" type="button">Close</button>
+        <button id="vocabBasketAddSelectedButton" type="button" class="primary" disabled>Add selected as cards</button>
+      </div>
+    </section>
   </dialog>
 
   <dialog id="vocabCardDialog" class="app-dialog vocab-card-dialog" aria-label="Vocabulary card">

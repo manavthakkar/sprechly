@@ -64,6 +64,7 @@ class ApiContractSmokeTests(unittest.TestCase):
             mock.patch.object(server, "LIBRARY_DIR", self.library_dir),
             mock.patch.object(server, "CACHE_DIR", self.cache_dir),
             mock.patch.object(server, "VOCAB_DECK_CARDS_DIR", self.vocab_dir),
+            mock.patch.object(server, "VOCAB_BASKET_PATH", self.root / "vocab-basket" / "basket.json"),
             mock.patch.object(server, "TAGEBUCH_ENTRIES_DIR", self.tagebuch_dir),
             mock.patch.object(server, "STATS_PATH", self.stats_path),
             mock.patch.object(server, "GERMAN_NOUNS_CSV_PATH", self.grammar_dir / "nouns.csv"),
@@ -515,6 +516,30 @@ class ApiContractSmokeTests(unittest.TestCase):
 
         deleted_vocab = self.request_json("POST", "/api/vocab/delete", {"card_key": card_key})
         self.assertTrue(deleted_vocab["ok"])
+
+        self.assertEqual(self.request_json("GET", "/api/vocab/basket")["items"], [])
+        basket = self.request_json(
+            "POST", "/api/vocab/basket/add", {"words": ["Feierabend"], "sentence": "Schönen Feierabend!"},
+        )
+        self.assertEqual(basket["added"], 1)
+        self.assertEqual(basket["items"][0]["sentence"], "Schönen Feierabend!")
+        self.assertEqual(self.request_json("GET", "/api/vocab/basket")["items"], basket["items"])
+        replaced = self.request_json(
+            "POST", "/api/vocab/basket/add", {"words": ["Feierabende"], "replace_ids": [basket["items"][0]["id"]]},
+        )
+        self.assertEqual([item["word"] for item in replaced["items"]], ["Feierabende"])
+        paired = self.request_json("POST", "/api/vocab/basket/add", {
+            "words": ["Haus", "Feierabend"], "sentences": ["Das Haus.", "Schönen Feierabend!"],
+            "replace_ids": [replaced["items"][0]["id"]],
+        })
+        self.assertEqual(
+            [(item["word"], item["sentence"]) for item in paired["items"]],
+            [("Haus", "Das Haus."), ("Feierabend", "Schönen Feierabend!")],
+        )
+        one = self.request_json("POST", "/api/vocab/basket/delete", {"id": paired["items"][0]["id"]})
+        self.assertEqual((one["deleted"], len(one["items"])), (1, 1))
+        emptied = self.request_json("POST", "/api/vocab/basket/delete", {"ids": [one["items"][0]["id"], "gone"]})
+        self.assertEqual((emptied["deleted"], emptied["items"]), (1, []))
 
         empty_tagebuch = self.request_json("GET", "/api/tagebuch/entries")
         self.assertEqual(empty_tagebuch["entries"], [])

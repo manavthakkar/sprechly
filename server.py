@@ -28,6 +28,7 @@ from sprechly import noun_dictionary as noun_dictionary_service
 from sprechly import speech_translation as speech_translation_service
 from sprechly import openai_client as openai_service
 from sprechly import tagebuch as tagebuch_service
+from sprechly import vocab_basket as vocab_basket_service
 from sprechly import tts as tts_service
 from sprechly import vocab as vocab_service
 from sprechly import youtube_import as youtube_import_service
@@ -79,6 +80,7 @@ from sprechly.config import (
     THORSTEN_VOICE_OPTIONS,
     TRANSLATION_BATCH_SIZE,
     TRANSLATION_MAX_ATTEMPTS,
+    VOCAB_BASKET_PATH,
     VOCAB_DECK_CARDS_DIR,
     VOICE_MODEL,
     VOICE_PREVIEW_DIR,
@@ -117,6 +119,7 @@ LIBRARY_LOCK = Lock()
 SAVED_ITEM_UPDATE_LOCK = RLock()
 VOCAB_DECK_LOCK = Lock()
 TAGEBUCH_LOCK = RLock()
+VOCAB_BASKET_LOCK = Lock()
 TAGEBUCH_SPEECH_GENERATIONS = {}
 VOCAB_REVIEW_AUDIO_PENDING_LOCK = Lock()
 VOCAB_REVIEW_AUDIO_PENDING = set()
@@ -1024,6 +1027,28 @@ def update_stats_streak_goal(goal_minutes):
         store["streak_threshold_seconds"] = normalized_goal_minutes * 60
         save_stats_store(store)
     return normalized_goal_minutes
+
+
+def list_vocab_basket():
+    with VOCAB_BASKET_LOCK:
+        return vocab_basket_service.read_basket_items(VOCAB_BASKET_PATH)
+
+
+def add_vocab_basket_items(words, sentence="", replace_ids=None, sentences=None):
+    with VOCAB_BASKET_LOCK:
+        return vocab_basket_service.add_basket_items(
+            words,
+            sentence,
+            replace_ids,
+            path=VOCAB_BASKET_PATH,
+            now_iso_fn=utc_now_iso,
+            sentences=sentences,
+        )
+
+
+def delete_vocab_basket_items(item_ids):
+    with VOCAB_BASKET_LOCK:
+        return vocab_basket_service.delete_basket_items(item_ids, path=VOCAB_BASKET_PATH)
 
 
 def list_tagebuch_entries():
@@ -3336,6 +3361,7 @@ def saved_item_has_conversation_audio(item, audio_voices=None):
     return len(speaker_slots) > 1 or len(voices) > 1
 
 
+@serialized_saved_item_update
 def mark_saved_item_practiced(slug, practice_seconds=0, count_session=True):
     candidate = clean_text(slug)
     if not candidate:
@@ -3356,6 +3382,7 @@ def mark_saved_item_practiced(slug, practice_seconds=0, count_session=True):
     return write_saved_item(item)
 
 
+@serialized_saved_item_update
 def update_saved_item_metadata(slug, tags=None, favorite=None, source=None, title=None):
     candidate = clean_text(slug)
     if not candidate:

@@ -70,6 +70,7 @@ import {
 import { createSpeechCheckpointController } from "./speech/checkpoint.js";
 import { createSpeechEnglishPaneController } from "./speech/english-pane.js";
 import { createSpeechShortcutHandler } from "./speech/shortcuts.js";
+import { createVocabBasketController } from "./vocab/basket.js";
 import { createSpeechLayoutController } from "./speech/layout.js";
 import { createSpeechPlaybackController } from "./speech/playback.js";
 import { createYouTubeVideoController } from "./speech/youtube-video.js";
@@ -461,6 +462,7 @@ const {
   addVocabDialogStatus,
   cancelAddVocabButton,
   confirmAddVocabButton,
+  addVocabSaveLaterButton,
   vocabCardDialog,
   vocabCardDialogContent,
   vocabCardAudioButton,
@@ -5100,6 +5102,7 @@ const vocabDeckRefs = {
   addVocabDialogStatus,
   cancelAddVocabButton,
   confirmAddVocabButton,
+  addVocabSaveLaterButton,
   vocabCardDialog,
   vocabCardDialogContent,
   vocabCardAudioButton,
@@ -5128,12 +5131,29 @@ const vocabDeckController = createVocabDeckController({
   vocabBackendUnavailableMessage,
   onCardDeleted: clearDeletedVocabCardSaveState,
   onCardSaved: upsertSavedVocabDeckCard,
+  saveToBasket: (words, sentence, options) => vocabBasketController.add(words, sentence, options),
+  onBasketItemsCarded: (ids) => vocabBasketController.remove(ids),
   vocabReviewAudioAutoplayEnabled: vocabReviewAudioAutoplayReady,
   normalizePracticeLineNote,
   renderMarkdownPreview,
   writeClipboardText,
   root: document,
   windowRef: window,
+});
+
+const vocabBasketController = createVocabBasketController({
+  api: getSprechlyApi(),
+  refs: sprechlyDomRefs,
+  callbacks: {
+    // Basket words only lack a meaning, so the AI prompt is copied right away.
+    openAddCards: (basketItems) => {
+      if (!vocabDeckController.openAddVocabDialog({ basketItems })) {
+        return false;
+      }
+      void vocabDeckController.copyAddVocabPrompt();
+      return true;
+    },
+  },
 });
 
 function setVocabDeckStatus(text, tone = "") {
@@ -8852,6 +8872,8 @@ discardSessionRecordingButton.addEventListener("click", () => {
 });
 
 vocabDeckController.bindEvents();
+vocabBasketController.bindEvents();
+void vocabBasketController.load();
 
 rateDecreaseButton.addEventListener("click", () => {
   adjustPracticeStepperInput(rateInput, -1);

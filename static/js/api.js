@@ -241,6 +241,23 @@ export function deleteVocabCard(cardKey) {
   return fetchJson("/api/vocab/delete", { card_key: cardKey }, "POST");
 }
 
+export function getVocabBasket() {
+  return fetchJson("/api/vocab/basket");
+}
+
+// `sentences`, when given, pairs one sentence with each word instead of `sentence`.
+export function addVocabBasketItems(words, sentence = "", replaceIds = [], sentences = null) {
+  const body = { words, sentence, replace_ids: replaceIds };
+  if (Array.isArray(sentences)) {
+    body.sentences = sentences;
+  }
+  return fetchJson("/api/vocab/basket/add", body, "POST");
+}
+
+export function deleteVocabBasketItems(ids) {
+  return fetchJson("/api/vocab/basket/delete", { ids }, "POST");
+}
+
 export function vocabExportUrl() {
   return "/api/vocab/export";
 }

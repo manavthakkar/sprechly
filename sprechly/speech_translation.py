@@ -49,9 +49,11 @@ def translation_segments(german, word_timings, max_words=SEGMENT_MAX_WORDS):
         size = -(-len(indexes) // parts)
         for part_number in range(parts):
             part = indexes[part_number * size:(part_number + 1) * size]
-            first, last = timings.get(part[0]), timings.get(part[-1])
-            if not part or first is None or last is None:
+            # Speech recognition can leave a word untimed; the nearest timed words inside the part stand in.
+            timed = [timings[index] for index in part if index in timings]
+            if not timed:
                 continue
+            first, last = timed[0], timed[-1]
             start_char = span_start if part_number == 0 else words[part[0]].start()
             end_char = span_end if part_number == parts - 1 else words[part[-1]].end()
             german_text = clean_text(text[start_char:end_char])

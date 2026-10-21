@@ -334,6 +334,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if route == "/api/vocab/export":
             self.handle_vocab_export_request()
             return
+        if route == "/api/vocab/basket":
+            self.handle_vocab_basket_request()
+            return
         if route == "/api/tagebuch/entries":
             self.handle_tagebuch_entries_request()
             return
@@ -429,6 +432,12 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return
         if self.path == "/api/vocab/delete":
             self.handle_vocab_delete_request()
+            return
+        if self.path == "/api/vocab/basket/add":
+            self.handle_vocab_basket_add_request()
+            return
+        if self.path == "/api/vocab/basket/delete":
+            self.handle_vocab_basket_delete_request()
             return
         if self.path == "/api/tagebuch/save":
             self.handle_tagebuch_save_request()
@@ -657,6 +666,15 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_vocab_delete_request(self):
         vocab_routes.handle_vocab_delete_request(self)
+
+    def handle_vocab_basket_request(self):
+        vocab_routes.handle_vocab_basket_request(self)
+
+    def handle_vocab_basket_add_request(self):
+        vocab_routes.handle_vocab_basket_add_request(self)
+
+    def handle_vocab_basket_delete_request(self):
+        vocab_routes.handle_vocab_basket_delete_request(self)
 
     def respond_json(self, status, payload):
         body = json.dumps(payload).encode("utf-8")

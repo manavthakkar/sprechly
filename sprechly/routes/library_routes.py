@@ -348,6 +348,9 @@ def handle_library_english_translation_request(handler):
     if parse_error:
         handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
         return
+    if not isinstance(payload, dict):
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Request body must be a JSON object."})
+        return
 
     progress_id = str(payload.get("progress_id") or "")
     if progress_id:

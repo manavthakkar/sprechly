@@ -1,11 +1,9 @@
 import json
-import os
 import re
-import tempfile
 from datetime import datetime, timezone
-from pathlib import Path
 
 from sprechly.config import TAGEBUCH_ENTRIES_DIR
+from sprechly.file_storage import write_file_atomic
 
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -118,25 +116,7 @@ def save_tagebuch_entry(payload, entries_dir=TAGEBUCH_ENTRIES_DIR, now_iso_fn=No
 
     entries_dir.mkdir(parents=True, exist_ok=True)
     path = tagebuch_entry_path(normalized["date"], entries_dir=entries_dir)
-    body = json.dumps(normalized, ensure_ascii=False, indent=2)
-    temp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
-            dir=entries_dir,
-            prefix=f"{path.stem}.",
-            suffix=".tmp",
-            delete=False,
-        ) as handle:
-            handle.write(body)
-            handle.flush()
-            os.fsync(handle.fileno())
-            temp_path = Path(handle.name)
-        os.replace(temp_path, path)
-    finally:
-        if temp_path and temp_path.exists():
-            temp_path.unlink()
+    write_file_atomic(path, json.dumps(normalized, ensure_ascii=False, indent=2))
     return normalized
 
 
