@@ -68,6 +68,9 @@ import {
   createSpeechMeaningsController,
 } from "./speech/meanings.js";
 import { createSpeechCheckpointController } from "./speech/checkpoint.js";
+import { createSpeechEnglishPaneController } from "./speech/english-pane.js";
+import { createSpeechShortcutHandler } from "./speech/shortcuts.js";
+import { createVocabBasketController } from "./vocab/basket.js";
 import { createSpeechLayoutController } from "./speech/layout.js";
 import { createSpeechPlaybackController } from "./speech/playback.js";
 import { createYouTubeVideoController } from "./speech/youtube-video.js";
@@ -459,6 +462,8 @@ const {
   addVocabDialogStatus,
   cancelAddVocabButton,
   confirmAddVocabButton,
+  addVocabSaveLaterButton,
+  addVocabSaveLaterHint,
   vocabCardDialog,
   vocabCardDialogContent,
   vocabCardAudioButton,
@@ -1364,6 +1369,7 @@ function addLoggedSpeakingToStatsSummary(speakingSeconds, sessionIncrement = 0) 
 }
 
 let youtubeVideoController = null;
+let speechEnglishPaneController = null;
 
 const speechPlaybackController = createSpeechPlaybackController({
   state,
@@ -1416,7 +1422,10 @@ const speechPlaybackController = createSpeechPlaybackController({
     stopSpeechTurnRecording,
     stopVoicePreview,
     syncSpeechRecordingPreview,
-    syncSpeechVideo: (options) => youtubeVideoController?.syncPlayback(options),
+    syncSpeechVideo: (options) => {
+      youtubeVideoController?.syncPlayback(options);
+      speechEnglishPaneController?.sync();
+    },
     tokenizePracticeGerman,
     updateProgress,
   },
@@ -1442,6 +1451,24 @@ const speechLayoutController = createSpeechLayoutController({
   },
 });
 
+speechEnglishPaneController = createSpeechEnglishPaneController({
+  refs: sprechlyDomRefs,
+  callbacks: {
+    currentSessionIsSpeech,
+    currentItem: currentPracticeSourceItem,
+    speechWordIndex: () => state.speech.wordIndex,
+    apiKeyPresent: () => Boolean(state.serverStatus?.api_key_present),
+    translateEnglish: (slug, progressId) => getSprechlyApi().translateLibraryItemEnglish(slug, progressId),
+    getProgress: (progressId) => getSprechlyApi().getLibraryTextCreateProgress(progressId),
+    onItemUpdated: (item) => applyUpdatedSavedItem(item, { rerenderPractice: false }),
+    onLayoutChange: schedulePracticeLayoutUpdate,
+  },
+});
+
+function renderSpeechEnglishPane() {
+  speechEnglishPaneController?.render();
+}
+
 const speechCheckpointController = createSpeechCheckpointController({
   refs: {
     sentenceCard,
@@ -1457,6 +1484,19 @@ const speechCheckpointController = createSpeechCheckpointController({
     },
     speechWordCount: () => speechWordCount(),
     speechWordElements: () => speechPlaybackController.speechWordElements(),
+  },
+});
+
+const speechShortcutHandler = createSpeechShortcutHandler({
+  callbacks: {
+    speechSessionActive: () => practiceTabIsVisible() && currentSessionIsSpeech(),
+    speechTextLoaded: () => currentLines().length > 0,
+    currentWordIndex: () => state.speech.wordIndex,
+    speechWordCount: () => speechWordCount(),
+    toggleSpeechMark: () => speechMeaningsController.toggleSpeechMark(),
+    toggleCheckpointAtWord: (wordIndex) => speechCheckpointController.toggleAtLineOfWord(wordIndex),
+    toggleEnglish: () => speechEnglishPaneController.toggleVisibility(),
+    toggleExpansion: () => setPracticeExpansion(!practiceExpansionActive()),
   },
 });
 
@@ -4178,6 +4218,18 @@ function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
       })
       .sort((left, right) => left.word_index - right.word_index);
   }
+  if (Array.isArray(line.english_snippets)) {
+    normalizedLine.english_snippets = line.english_snippets
+      .map((snippet) => {
+        const start = Math.max(0, Number(snippet?.start) || 0);
+        return {
+          start,
+          end: Math.max(start, Number(snippet?.end) || start),
+          text: String(snippet?.text || "").trim(),
+        };
+      })
+      .filter((snippet) => snippet.text);
+  }
   if (Array.isArray(line.speech_conversation_turns)) {
     normalizedLine.speech_conversation_turns = line.speech_conversation_turns
       .map((turn) => {
@@ -4398,13 +4450,19 @@ function syncSpeechFullscreenUi() {
   const active = practiceExpansionActive();
   if (speechFullscreenButton instanceof HTMLButtonElement) {
     const label = speechSession
-      ? (active ? "Collapse speech text" : "Expand speech text")
+      ? (active ? "Collapse speech text (Q)" : "Expand speech text (Q)")
       : (active ? "Collapse practice cards" : "Expand practice cards");
     speechFullscreenButton.hidden = !available;
     speechFullscreenButton.disabled = !available;
     speechFullscreenButton.dataset.mode = active ? "collapse" : "expand";
     speechFullscreenButton.setAttribute("aria-label", label);
     speechFullscreenButton.setAttribute("aria-pressed", active ? "true" : "false");
+    // Q only expands the speech text, not practice cards.
+    if (speechSession) {
+      speechFullscreenButton.setAttribute("aria-keyshortcuts", "Q");
+    } else {
+      speechFullscreenButton.removeAttribute("aria-keyshortcuts");
+    }
     speechFullscreenButton.title = label;
   }
   if (practiceLayout instanceof HTMLElement) {
@@ -4475,6 +4533,7 @@ function renderPracticeReadingLayout() {
   const showTranscriptPanel = !speechSession && !contextHidden;
 
   speechLayoutController.render();
+  renderSpeechEnglishPane();
   if (practiceReadingColumn instanceof HTMLElement) {
     practiceReadingColumn.classList.toggle("speech-mode", speechSession);
     practiceReadingColumn.classList.toggle("audio-context-hidden", contextHidden);
@@ -5044,6 +5103,8 @@ const vocabDeckRefs = {
   addVocabDialogStatus,
   cancelAddVocabButton,
   confirmAddVocabButton,
+  addVocabSaveLaterButton,
+  addVocabSaveLaterHint,
   vocabCardDialog,
   vocabCardDialogContent,
   vocabCardAudioButton,
@@ -5072,12 +5133,29 @@ const vocabDeckController = createVocabDeckController({
   vocabBackendUnavailableMessage,
   onCardDeleted: clearDeletedVocabCardSaveState,
   onCardSaved: upsertSavedVocabDeckCard,
+  saveToBasket: (words, sentence, options) => vocabBasketController.add(words, sentence, options),
+  onBasketItemsCarded: (ids) => vocabBasketController.remove(ids),
   vocabReviewAudioAutoplayEnabled: vocabReviewAudioAutoplayReady,
   normalizePracticeLineNote,
   renderMarkdownPreview,
   writeClipboardText,
   root: document,
   windowRef: window,
+});
+
+const vocabBasketController = createVocabBasketController({
+  api: getSprechlyApi(),
+  refs: sprechlyDomRefs,
+  callbacks: {
+    // Basket words only lack a meaning, so the AI prompt is copied right away.
+    openAddCards: (basketItems) => {
+      if (!vocabDeckController.openAddVocabDialog({ basketItems })) {
+        return false;
+      }
+      void vocabDeckController.copyAddVocabPrompt();
+      return true;
+    },
+  },
 });
 
 function setVocabDeckStatus(text, tone = "") {
@@ -6669,6 +6747,7 @@ function setSentenceCard(german, english, muted = false, line = null, { preserve
   renderSentenceCompareControl();
   syncSelectedSentenceWord();
   speechCheckpointController.render();
+  renderSpeechEnglishPane();
   speechMeaningsController.renderPendingMeaningsIndicator();
   schedulePracticeLayoutUpdate();
 }
@@ -8390,6 +8469,7 @@ async function loadServerStatus() {
     }
     setVocabDeckStatus("");
     renderVocabDeck();
+    speechEnglishPaneController?.render();
   } catch (_error) {
     state.serverStatus = { api_key_present: false, unreachable: true };
     setSourceStatus("Could not reach the local server.");
@@ -8407,6 +8487,10 @@ function isTextEntryShortcutTarget(target) {
   }
   return target.isContentEditable
     || Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
+}
+
+function letterShortcutBlocked(target) {
+  return isTextEntryShortcutTarget(target) || Boolean(document.querySelector("dialog[open]"));
 }
 
 // Paused word navigation works from the page itself, the speech text, or the
@@ -8671,6 +8755,7 @@ practiceNotesController.bindEvents();
 speechPlaybackController.bindEvents();
 youtubeVideoController.bindEvents();
 speechLayoutController.bindEvents();
+speechEnglishPaneController.bindEvents();
 speechCheckpointController.bindEvents();
 speechRecordingController.bindEvents();
 tagebuchController.bindEvents();
@@ -8789,6 +8874,8 @@ discardSessionRecordingButton.addEventListener("click", () => {
 });
 
 vocabDeckController.bindEvents();
+vocabBasketController.bindEvents();
+void vocabBasketController.load();
 
 rateDecreaseButton.addEventListener("click", () => {
   adjustPracticeStepperInput(rateInput, -1);
@@ -9041,28 +9128,21 @@ window.addEventListener("keydown", async (event) => {
     return;
   }
 
-  // M also works while a transport button has focus (e.g. after pausing with
-  // the play button), so it only skips text entry fields.
-  if (
-    event.key.toLowerCase() === "m"
-    && practiceTabIsVisible()
-    && currentSessionIsSpeech()
-    && currentLines().length
-    && !isTextEntryShortcutTarget(event.target)
-  ) {
-    event.preventDefault();
-    await speechMeaningsController.toggleSpeechMark();
+  // Letter shortcuts also work while a transport button has focus (e.g. after
+  // pausing with the play button), so they only skip text fields and dialogs.
+  const letterShortcutAllowed = !letterShortcutBlocked(event.target);
+
+  if (letterShortcutAllowed && await speechShortcutHandler.handleKey(event)) {
     return;
   }
 
   if (
-    event.key.toLowerCase() === "b"
+    letterShortcutAllowed
+    && event.key.toLowerCase() === "b"
     && practiceTabIsVisible()
     && backToControlsButton instanceof HTMLButtonElement
     && !backToControlsButton.hidden
     && !backToControlsButton.disabled
-    && !isTextEntryShortcutTarget(event.target)
-    && !document.querySelector("dialog[open]")
   ) {
     event.preventDefault();
     // A stray B must not drop an unsaved meaning the way a deliberate click can.
@@ -9077,10 +9157,9 @@ window.addEventListener("keydown", async (event) => {
   }
 
   if (
-    event.key.toLowerCase() === "f"
+    letterShortcutAllowed
+    && event.key.toLowerCase() === "f"
     && (fullscreenEnabled() || currentFullscreenElement())
-    && !isTextEntryShortcutTarget(event.target)
-    && !document.querySelector("dialog[open]")
   ) {
     event.preventDefault();
     await toggleAppFullscreen();

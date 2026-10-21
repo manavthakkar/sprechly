@@ -1,5 +1,6 @@
 import argparse
 import atexit
+import functools
 import hashlib
 import io
 import json
@@ -24,11 +25,14 @@ from sprechly import library as library_service
 from sprechly import easy_german_import as easy_german_import_service
 from sprechly import local_providers as local_provider_service
 from sprechly import noun_dictionary as noun_dictionary_service
+from sprechly import speech_translation as speech_translation_service
 from sprechly import openai_client as openai_service
 from sprechly import tagebuch as tagebuch_service
+from sprechly import vocab_basket as vocab_basket_service
 from sprechly import tts as tts_service
 from sprechly import vocab as vocab_service
 from sprechly import youtube_import as youtube_import_service
+from sprechly.file_storage import write_file_atomic
 from sprechly.http_handler import SprechlyHandler, configure_handler_runtime
 from sprechly.config import (
     ASSET_ROOT,
@@ -77,6 +81,7 @@ from sprechly.config import (
     THORSTEN_VOICE_OPTIONS,
     TRANSLATION_BATCH_SIZE,
     TRANSLATION_MAX_ATTEMPTS,
+    VOCAB_BASKET_PATH,
     VOCAB_DECK_CARDS_DIR,
     VOICE_MODEL,
     VOICE_PREVIEW_DIR,
@@ -111,8 +116,15 @@ from sprechly.text_processing import (
 ensure_data_directories()
 STATS_LOCK = Lock()
 LIBRARY_LOCK = Lock()
+# Serializes read-modify-write updates of saved items so concurrent saves don't overwrite each other.
+# Lock order, to avoid deadlocks: TAGEBUCH_LOCK, then SAVED_ITEM_UPDATE_LOCK, then LIBRARY_LOCK.
+SAVED_ITEM_UPDATE_LOCK = RLock()
+# Slugs with an English translation running, so a second tab cannot start (and pay for) another.
+ENGLISH_TRANSLATIONS_RUNNING = set()
+ENGLISH_TRANSLATIONS_LOCK = Lock()
 VOCAB_DECK_LOCK = Lock()
 TAGEBUCH_LOCK = RLock()
+VOCAB_BASKET_LOCK = Lock()
 TAGEBUCH_SPEECH_GENERATIONS = {}
 VOCAB_REVIEW_AUDIO_PENDING_LOCK = Lock()
 VOCAB_REVIEW_AUDIO_PENDING = set()
@@ -145,6 +157,14 @@ def utc_now():
 
 def utc_now_iso():
     return utc_now().isoformat()
+
+
+def serialized_saved_item_update(update):
+    @functools.wraps(update)
+    def locked_update(*args, **kwargs):
+        with SAVED_ITEM_UPDATE_LOCK:
+            return update(*args, **kwargs)
+    return locked_update
 
 
 def normalize_text_create_progress_id(value):
@@ -910,7 +930,7 @@ def write_saved_item(item):
     path = saved_item_path(normalized["slug"])
     path.parent.mkdir(parents=True, exist_ok=True)
     stored = {key: value for key, value in normalized.items() if key not in {"speech_word_state", "pending_meaning_count"}}
-    path.write_text(json.dumps(stored, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_file_atomic(path, json.dumps(stored, ensure_ascii=False, indent=2))
     return normalized
 
 
@@ -1012,6 +1032,28 @@ def update_stats_streak_goal(goal_minutes):
         store["streak_threshold_seconds"] = normalized_goal_minutes * 60
         save_stats_store(store)
     return normalized_goal_minutes
+
+
+def list_vocab_basket():
+    with VOCAB_BASKET_LOCK:
+        return vocab_basket_service.read_basket_items(VOCAB_BASKET_PATH)
+
+
+def add_vocab_basket_items(words, sentence="", replace_ids=None, sentences=None):
+    with VOCAB_BASKET_LOCK:
+        return vocab_basket_service.add_basket_items(
+            words,
+            sentence,
+            replace_ids,
+            path=VOCAB_BASKET_PATH,
+            now_iso_fn=utc_now_iso,
+            sentences=sentences,
+        )
+
+
+def delete_vocab_basket_items(item_ids):
+    with VOCAB_BASKET_LOCK:
+        return vocab_basket_service.delete_basket_items(item_ids, path=VOCAB_BASKET_PATH)
 
 
 def list_tagebuch_entries():
@@ -1995,7 +2037,7 @@ def notify_text_create_translation_progress(progress_callback, current, total):
         })
 
 
-def translate_sentences(sentences, progress_callback=None):
+def translate_sentences(sentences, progress_callback=None, speech_transcript=False):
     if not sentences:
         return []
 
@@ -2004,6 +2046,17 @@ def translate_sentences(sentences, progress_callback=None):
         "Return JSON only. Preserve one output item per input item. "
         "Do not merge, split, omit, or reorder items."
     )
+    transcript_requirements = []
+    if speech_transcript:
+        system_prompt += (
+            " The German comes from an automatic speech-recognition transcript and may contain misheard words, "
+            "missing spaces, or wrong punctuation. Translate what the speaker most plausibly said, using the "
+            "surrounding sentences as context."
+        )
+        transcript_requirements = [
+            "Fix obvious speech-recognition errors silently; do not mention them in the translation.",
+            "If an item is only noise with no recoverable meaning, return an empty string for it.",
+        ]
 
     def parse_translation_batch(payload, batch_items):
         if isinstance(payload, list):
@@ -2028,7 +2081,9 @@ def translate_sentences(sentences, progress_callback=None):
                 return None
 
             english = normalize_translation_text(item.get("english"))
-            if not english:
+            # Transcripts may mark a noise item with an explicit empty string; a missing or null
+            # value is still a malformed response that gets retried.
+            if not english and not (speech_transcript and item.get("english") == ""):
                 return None
             translated_by_id[item_id] = english
 
@@ -2050,6 +2105,7 @@ def translate_sentences(sentences, progress_callback=None):
                         f"Return exactly {len(batch_items)} translations.",
                         "Include every id exactly once.",
                         "Keep each translation aligned to the matching German sentence.",
+                        *transcript_requirements,
                     ],
                     "items": batch_items,
                     "output_format": {
@@ -2496,6 +2552,7 @@ def attach_speech_meanings_to_replacement_lines(existing, lines, script):
                 target_line[field] = existing_entries + [entry]
 
 
+@serialized_saved_item_update
 def save_replacement_practice_item(
     existing,
     title,
@@ -2510,7 +2567,13 @@ def save_replacement_practice_item(
     source=None,
     audio_provider=None,
     normalize_voice_name_fn=None,
+    script=None,
 ):
+    # Audio generation takes minutes, so reread the item under the update lock: favorite,
+    # practice stats, meanings and marks changed meanwhile are kept, and a deleted item is not revived.
+    existing = replacement_audio_generation_target(existing["slug"])
+    if script is not None:
+        attach_speech_meanings_to_replacement_lines(existing, lines, script)
     now = utc_now_iso()
     resolved_instructions = resolve_voice_instructions(instructions)
     preserved_content = clean_multiline_text(content)
@@ -2642,7 +2705,6 @@ def create_item_from_text(
                 if resolved_input["conversation_enabled"]
                 else resolved_input["content"]
             )
-            attach_speech_meanings_to_replacement_lines(replacement_target, lines, replacement_script)
             return save_replacement_practice_item(
                 replacement_target,
                 resolved_title,
@@ -2657,6 +2719,7 @@ def create_item_from_text(
                 source=source,
                 audio_provider=text_provider if local_provider else "",
                 normalize_voice_name_fn=normalize_saved_voice_name if local_provider else normalize_voice_name,
+                script=replacement_script,
             )
         return save_practice_item(
             resolved_title,
@@ -2756,7 +2819,7 @@ def build_tagebuch_speech_item(date_key, script, voice, slug, generation):
             audio_extension=THORSTEN_AUDIO_FORMAT,
             voice_normalize_fn=normalize_saved_voice_name,
         )
-        with TAGEBUCH_LOCK, LIBRARY_LOCK:
+        with TAGEBUCH_LOCK, SAVED_ITEM_UPDATE_LOCK, LIBRARY_LOCK:
             if TAGEBUCH_SPEECH_GENERATIONS.get(date_key) is not generation:
                 raise ValueError("Diary audio generation was cancelled.")
             # A library item may have acquired this slug during synthesis.
@@ -2777,7 +2840,7 @@ def build_tagebuch_speech_item(date_key, script, voice, slug, generation):
 def delete_tagebuch_speech_item(date_value):
     date_key = tagebuch_service.normalize_tagebuch_date(date_value)
     slug = tagebuch_speech_slug(date_key)
-    with TAGEBUCH_LOCK, LIBRARY_LOCK:
+    with TAGEBUCH_LOCK, SAVED_ITEM_UPDATE_LOCK, LIBRARY_LOCK:
         TAGEBUCH_SPEECH_GENERATIONS.pop(date_key, None)
         try:
             existing = tagebuch_service.read_owned_speech_item(saved_item_path(slug), date_key)
@@ -2834,6 +2897,67 @@ def create_speech_text_item(title, text, tags=None, source=None, conversation_en
         content=script,
         source=source,
     )
+
+
+def translate_saved_item_english(slug, progress_callback=None):
+    """Translates a timed transcript sentence by sentence with OpenAI and saves it as english_snippets."""
+    try:
+        item = load_saved_item(slug)
+    except RuntimeError as exc:
+        # A missing text is a bad request, not an upstream failure.
+        raise ValueError(str(exc)) from exc
+    lines = item.get("lines") or []
+    if not saved_item_is_timed_external_transcript(item) or len(lines) != 1:
+        raise ValueError("English translation is only available for imported video transcripts.")
+    segments = speech_translation_service.translation_segments(lines[0].get("german"), lines[0].get("word_timings"))
+    if not segments:
+        raise ValueError("This transcript has no timed sentences to translate.")
+    with ENGLISH_TRANSLATIONS_LOCK:
+        if item["slug"] in ENGLISH_TRANSLATIONS_RUNNING:
+            raise ValueError("This text is already being translated.")
+        ENGLISH_TRANSLATIONS_RUNNING.add(item["slug"])
+    try:
+        return save_english_translation(item, lines, segments, progress_callback)
+    finally:
+        with ENGLISH_TRANSLATIONS_LOCK:
+            ENGLISH_TRANSLATIONS_RUNNING.discard(item["slug"])
+
+
+def save_english_translation(item, lines, segments, progress_callback=None):
+    if progress_callback:
+        progress_callback({"active": True, "phase": "translating", "current": 0, "total": len(segments)})
+    translate_kwargs = {"progress_callback": progress_callback} if progress_callback else {}
+    translations = translate_sentences(
+        [segment["german"] for segment in segments], speech_transcript=True, **translate_kwargs,
+    )
+    snippets = speech_translation_service.english_snippets_from_translations(segments, translations)
+    if not snippets:
+        # Every sentence came back empty (noise), so saving would show nothing and invite a paid retry.
+        raise RuntimeError("No English came back for this transcript. It may be mostly noise.")
+
+    # Reread after the slow translation, under the update lock, so edits made meanwhile are kept
+    # and a text deleted meanwhile is not recreated.
+    with SAVED_ITEM_UPDATE_LOCK:
+        stored_path = saved_item_path(item["slug"])
+        if not stored_path.exists():
+            raise ValueError("The text was deleted during translation.")
+        stored = normalize_saved_item(
+            json.loads(stored_path.read_text(encoding="utf-8")),
+            slug_hint=item["slug"],
+        )
+        stored_lines = stored.get("lines") or []
+        # The English follows the audio clock, so word corrections made meanwhile keep it valid.
+        if len(stored_lines) != 1 or (
+            stored_lines[0].get("german") != lines[0].get("german")
+            and not speech_translation_service.word_times_preserved(
+                lines[0].get("word_timings"), stored_lines[0].get("word_timings"),
+            )
+        ):
+            raise ValueError("The transcript changed during translation. Try again.")
+        stored_lines[0]["english_snippets"] = snippets
+        stored["english_transcript_kind"] = "openai"
+        write_saved_item(stored)
+    return load_saved_item(item["slug"])
 
 
 def create_youtube_library_item(title, youtube_url, tags=None, progress_callback=None, download_video=False):
@@ -3170,6 +3294,7 @@ def save_saved_item_playback_progress(slug, word_index=0, total_words=0, positio
     return progress
 
 
+@serialized_saved_item_update
 def delete_saved_item(slug):
     candidate = validated_saved_delete_slug(slug)
 
@@ -3273,6 +3398,7 @@ def saved_item_has_conversation_audio(item, audio_voices=None):
     return len(speaker_slots) > 1 or len(voices) > 1
 
 
+@serialized_saved_item_update
 def mark_saved_item_practiced(slug, practice_seconds=0, count_session=True):
     candidate = clean_text(slug)
     if not candidate:
@@ -3293,6 +3419,7 @@ def mark_saved_item_practiced(slug, practice_seconds=0, count_session=True):
     return write_saved_item(item)
 
 
+@serialized_saved_item_update
 def update_saved_item_metadata(slug, tags=None, favorite=None, source=None, title=None):
     candidate = clean_text(slug)
     if not candidate:
@@ -3317,6 +3444,7 @@ def update_saved_item_metadata(slug, tags=None, favorite=None, source=None, titl
     return write_saved_item(item)
 
 
+@serialized_saved_item_update
 def update_saved_item_line_note(slug, line_id, note_markdown):
     candidate = clean_text(slug)
     if not candidate:
@@ -3788,6 +3916,7 @@ def transcript_text_changed_range(previous, updated):
     }
 
 
+@serialized_saved_item_update
 def update_saved_item_transcript_word(slug, line_id, word_index, replacement, expected_word=""):
     candidate = clean_text(slug)
     if not candidate:
@@ -4036,6 +4165,7 @@ def load_saved_item_speech_word_target(slug, line_id, key, token_index, word, su
     return item, target_line, normalized_key, normalized_surface_word, normalized_context
 
 
+@serialized_saved_item_update
 def update_saved_item_speech_meaning(
     slug,
     line_id,
@@ -4135,6 +4265,7 @@ def clear_speech_marks_for_word(line, key, token_index="", occurrence_index="", 
         line.pop("speech_marks", None)
 
 
+@serialized_saved_item_update
 def update_saved_item_speech_mark(
     slug,
     line_id,

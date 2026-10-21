@@ -147,3 +147,59 @@ def handle_vocab_delete_request(handler):
         return
 
     handler.respond_json(HTTPStatus.OK, item)
+
+
+def handle_vocab_basket_request(handler):
+    try:
+        items = handler.app.list_vocab_basket()
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+        return
+
+    handler.respond_json(HTTPStatus.OK, {"items": items})
+
+
+def handle_vocab_basket_add_request(handler):
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+    if not isinstance(payload, dict):
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Request body must be a JSON object."})
+        return
+
+    try:
+        replace_ids = payload.get("replace_ids")
+        sentences = payload.get("sentences")
+        items, added = handler.app.add_vocab_basket_items(
+            payload.get("words"),
+            str(payload.get("sentence") or ""),
+            replace_ids if isinstance(replace_ids, list) else [],
+            [str(sentence or "") for sentence in sentences] if isinstance(sentences, list) else None,
+        )
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+
+    handler.respond_json(HTTPStatus.OK, {"ok": True, "items": items, "added": added})
+
+
+def handle_vocab_basket_delete_request(handler):
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+    if not isinstance(payload, dict):
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Request body must be a JSON object."})
+        return
+
+    try:
+        ids = payload.get("ids")
+        if not isinstance(ids, list):
+            ids = [payload.get("id")]
+        items, deleted = handler.app.delete_vocab_basket_items([str(item_id or "") for item_id in ids])
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+
+    handler.respond_json(HTTPStatus.OK, {"ok": True, "items": items, "deleted": deleted})

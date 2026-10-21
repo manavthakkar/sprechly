@@ -434,6 +434,57 @@
   display: none;
 }
 
+/* With a video, the video shrinks (keeping its shape) only when the panel runs out of height. */
+.speech-control-panel.has-video {
+  min-height: 0;
+  grid-template-rows: minmax(160px, auto);
+}
+
+/* Full screen leaves spare height beside a width-limited video; larger controls fill it.
+   They grow with the column, from normal size up to 1.25x at the widest (50%) column.
+   Children read --speech-controls-scale (default 1), since the panel cannot measure itself.
+   Browsers without length division in calc() keep normal-size controls. */
+@supports (zoom: calc(1px / 1px)) {
+  :root:fullscreen .speech-control-panel.has-video {
+    --speech-controls-scale: clamp(1, calc(100cqw / 483px), 1.25);
+    container-type: inline-size;
+  }
+}
+
+.speech-control-panel > .speech-control-actions {
+  zoom: var(--speech-controls-scale, 1);
+}
+
+.speech-control-panel > .youtube-video-panel {
+  margin-bottom: calc(24px * (var(--speech-controls-scale, 1) - 1));
+}
+
+/* While a card shows below the controls (camera preview, session recording), keep the video
+   full size and let the panel scroll. */
+.control-panel:has(> #speechRecordingPreviewCard:not([hidden]), > #sessionRecordingPanel:not(.hidden)) > .speech-control-panel {
+  flex-shrink: 0;
+}
+
+.speech-control-panel:not(.meaning-mode) > .youtube-video-panel {
+  container-type: inline-size;
+  align-self: stretch;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.speech-control-panel:not(.meaning-mode) > .youtube-video-panel .youtube-video-host {
+  justify-self: center;
+  width: auto;
+  height: calc(100cqw * 9 / 16);
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+}
+
+.speech-control-panel:not(.meaning-mode) > .youtube-video-panel .youtube-video-host :is(iframe, video) {
+  min-height: 0;
+}
+
 #youtubeVideoToggleButton {
   position: absolute;
   /* Center on the title's first line without adding height to the header. */
@@ -525,6 +576,50 @@
   color: var(--accent);
 }
 
+#speechEnglishToggleButton[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+#speechEnglishToggleButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.speech-english-pane[hidden] {
+  display: none !important;
+}
+
+.practice-text-panel.speech-english-split > .sentence-card.speech-session {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* Fixed at three lines so the German area keeps its size as sentences change. */
+.practice-text-panel.speech-english-split > .speech-english-pane {
+  flex: 0 0 auto;
+  height: calc(3 * 1.5em + 32px);
+}
+
+.speech-english-pane {
+  position: relative;
+  padding: 16px 24px;
+  border-top: 2px solid var(--speech-english-divider);
+  background: var(--speech-english-bg);
+  font-size: clamp(1.05rem, 1.9vw, 1.45rem);
+  line-height: 1.5;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.speech-english-snippet {
+  margin: 0;
+  color: var(--text);
+}
+
+.speech-english-snippet.speech-english-progress {
+  color: var(--muted);
+}
+
 .speech-recording-preview-card {
   width: 100%;
   margin-top: auto;
@@ -588,6 +683,123 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 12px;
+}
+
+/* With the video shown, each setting is one compact pill; its button covers the whole pill.
+   Without the video, the settings keep their card style.
+   The pills sit four in a row, or two per row once four no longer fit (never three and one).
+   The threshold tracks the pills' one-row width: it follows the font size, grows with the
+   full-screen scale, and always leaves room for the Recording mode label, so switching
+   Recording on never reflows the pills (or resizes the video). */
+.speech-control-panel.has-video .speech-control-settings {
+  --speech-settings-row-width: calc(34.125rem + 10.625rem * (var(--speech-controls-scale, 1) - 1));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: calc(24px * (var(--speech-controls-scale, 1) - 1));
+}
+
+.speech-control-panel.has-video .speech-control-settings .toggle-card {
+  position: relative;
+  flex: 1 1 clamp(0%, calc((var(--speech-settings-row-width) - 100%) * 999), calc(50% - 4px));
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-width: max-content;
+  min-height: 0;
+  padding: calc(7px + 24px * (var(--speech-controls-scale, 1) - 1)) 14px;
+  border-radius: 10px;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.speech-control-panel.has-video .speech-control-settings .toggle-card span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: calc(0.82rem + 0.4rem * (var(--speech-controls-scale, 1) - 1));
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.speech-control-panel.has-video .speech-control-settings .toggle-card span::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.55;
+}
+
+.speech-control-panel.has-video .speech-control-settings .toggle-card button {
+  position: static;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  margin-left: auto;
+  color: inherit;
+  font-size: calc(0.78rem + 0.38rem * (var(--speech-controls-scale, 1) - 1));
+  font-weight: 600;
+  line-height: 1;
+  /* The pill already dims when disabled. */
+  opacity: 1;
+}
+
+.speech-control-panel.has-video .speech-control-settings .toggle-card button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.speech-control-panel.has-video .speech-control-settings .toggle-card button:hover:not(:disabled) {
+  transform: none;
+  background: transparent;
+}
+
+.speech-control-panel.has-video .speech-control-settings .toggle-card button:focus-visible {
+  outline: none;
+}
+
+.speech-control-panel.has-video .speech-control-settings .toggle-card:has(button:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* On/Off is shown by the pill itself; only Recording names its mode. */
+.speech-control-panel.has-video .speech-control-settings .toggle-card button[aria-pressed],
+.speech-control-panel.has-video .speech-control-settings .toggle-card button[data-recording-mode="off"] {
+  position: absolute;
+  inset: 0;
+  font-size: 0;
+}
+
+.speech-control-panel.has-video .speech-control-settings .toggle-card:has(button:is([aria-pressed="true"], [data-recording-mode]:not([data-recording-mode="off"]))) {
+  border-color: color-mix(in srgb, var(--text) 26%, transparent);
+  background: color-mix(in srgb, var(--text) 6%, var(--control-card-bg));
+  color: var(--text);
+}
+
+.speech-control-panel.has-video .speech-control-settings .toggle-card:has(button:is([aria-pressed="true"], [data-recording-mode]:not([data-recording-mode="off"]))) span {
+  color: inherit;
+}
+
+.speech-control-panel.has-video .speech-control-settings .toggle-card:has(button:is([aria-pressed="true"], [data-recording-mode]:not([data-recording-mode="off"]))) span::before {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.speech-control-panel.has-video .speech-control-settings .toggle-card:has(button:hover:not(:disabled)) {
+  border-color: color-mix(in srgb, var(--text) 38%, transparent);
+}
+
+.speech-control-panel.has-video .speech-control-settings .toggle-card:has(button:disabled) {
+  opacity: 0.5;
 }
 
 .speech-control-panel:not(.meaning-mode) {

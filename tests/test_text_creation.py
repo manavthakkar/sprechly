@@ -328,6 +328,8 @@ class TextCreationTests(unittest.TestCase):
 
     def test_create_item_from_text_replaces_speech_text_with_audio(self):
         def fake_build_lines(line_blueprints, slug, staging_audio_dir, instructions=None, progress_callback=None):
+            # A practice session finishes while the audio is being generated.
+            server.mark_saved_item_practiced(slug, practice_seconds=30)
             staging_audio_dir.mkdir(parents=True, exist_ok=True)
             lines = []
             for index, blueprint in enumerate(line_blueprints, start=1):
@@ -417,8 +419,8 @@ class TextCreationTests(unittest.TestCase):
                 self.assertEqual(updated["source_type"], "manual")
                 self.assertTrue(updated["has_audio"])
                 self.assertTrue(updated["favorite"])
-                self.assertEqual(updated["practice_count"], 2)
-                self.assertEqual(updated["practice_seconds"], 45)
+                self.assertEqual(updated["practice_count"], 3)
+                self.assertEqual(updated["practice_seconds"], 75)
                 self.assertEqual(updated["content"], "Hallo Welt.\n\nZweite Zeile.")
                 self.assertEqual([line["german"] for line in updated["lines"]], ["Hallo Welt.", "Zweite Zeile."])
                 self.assertNotIn("note_markdown", updated["lines"][0])

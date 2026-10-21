@@ -137,6 +137,7 @@ export function createYouTubeVideoController({
     youtubeVideoErrorActions: errorActions,
     youtubeVideoRetryButton: retry,
     youtubeVideoSourceLink: sourceLink,
+    speechControlPanel,
   } = refs;
   const {
     currentItem = () => null,
@@ -388,6 +389,7 @@ export function createYouTubeVideoController({
     toggle.setAttribute("aria-label", label);
     toggle.title = label;
     panel.hidden = !showVideo || !practiceVisible();
+    speechControlPanel?.classList.toggle("has-video", !panel.hidden);
     const key = panel.hidden ? "" : `${item?.slug || ""}:${videoId}:${videoUrl}`;
     if (key !== activeKey) {
       destroyPlayer();

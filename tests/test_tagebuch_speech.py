@@ -109,6 +109,21 @@ class TagebuchSpeechTests(unittest.TestCase):
         self.assertTrue(server.delete_tagebuch_entry("2026-09-26"))
         self.assertFalse((self.library_dir / "tagebuch-2026-09-26").exists())
 
+    def test_deleting_diary_audio_takes_the_item_lock_before_the_library_lock(self):
+        server.create_tagebuch_speech_item("2026-09-26", "Ich habe gekocht.")
+        # A transcript correction holds the item lock and then saves playback progress under the
+        # library lock; the diary delete must queue for the item lock without holding the library lock.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with server.SAVED_ITEM_UPDATE_LOCK:
+                deleting = pool.submit(server.delete_tagebuch_speech_item, "2026-09-26")
+                self.assertFalse(deleting.done())
+                library_free = server.LIBRARY_LOCK.acquire(timeout=1)
+                if library_free:
+                    server.LIBRARY_LOCK.release()
+            self.assertTrue(library_free)
+            deleting.result(timeout=5)
+        self.assertFalse((self.library_dir / "tagebuch-2026-09-26").exists())
+
     def test_hidden_titles_do_not_suffix_library_titles(self):
         server.create_tagebuch_speech_item("2026-09-26", "Gut.")
         payload = json.loads((self.library_dir / "tagebuch-2026-09-26" / "item.json").read_text(encoding="utf-8"))

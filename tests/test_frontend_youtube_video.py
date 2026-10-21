@@ -17,7 +17,14 @@ import {
 } from './static/js/speech/youtube-video.js';
 
 class Element {
-  constructor() { this.hidden = false; this.children = []; this.attributes = {}; this.events = {}; }
+  constructor() {
+    this.hidden = false; this.children = []; this.attributes = {}; this.events = {};
+    const classes = new Set();
+    this.classList = {
+      toggle(name, force) { if (force) classes.add(name); else classes.delete(name); },
+      contains(name) { return classes.has(name); },
+    };
+  }
   setAttribute(name, value) { this.attributes[name] = value; }
   removeAttribute(name) { delete this.attributes[name]; if (name === 'src') this.src = ''; }
   addEventListener(name, callback) { this.events[name] = callback; }
@@ -58,7 +65,7 @@ function setup({ saved = 'false', loadApi, storageFails = false } = {}) {
   };
   const refs = Object.fromEntries([
     'youtubeVideoToggleButton', 'youtubeVideoPanel', 'youtubeVideoHost', 'youtubeVideoStatus',
-    'youtubeVideoErrorActions', 'youtubeVideoRetryButton', 'youtubeVideoSourceLink',
+    'youtubeVideoErrorActions', 'youtubeVideoRetryButton', 'youtubeVideoSourceLink', 'speechControlPanel',
   ].map(key => [key, new Element()]));
   const players = [];
   let loads = 0;
@@ -379,8 +386,10 @@ class FrontendYouTubeVideoTests(unittest.TestCase):
             const oldPlayer = video_url ? h.refs.youtubeVideoHost.children[0] : h.players[0];
             if (video_url) oldPlayer.events.loadedmetadata(); else oldPlayer.events.onReady();
             assert.equal(h.intervals.size, 1);
+            assert.equal(h.refs.speechControlPanel.classList.contains('has-video'), true);
             h.setMeaningActive(true); h.controller.syncPlayback();
             assert.equal(h.refs.youtubeVideoPanel.hidden, true);
+            assert.equal(h.refs.speechControlPanel.classList.contains('has-video'), false);
             assert.equal(h.refs.youtubeVideoHost.children.length, 0);
             assert.equal(h.intervals.size, 0);
             assert.equal(h.refs.youtubeVideoToggleButton.attributes['aria-pressed'], 'false');
@@ -395,6 +404,7 @@ class FrontendYouTubeVideoTests(unittest.TestCase):
             h.setSnapshot({ timeSeconds: 23, playbackRate: 1, playing: false });
             h.setMeaningActive(false); h.controller.render(); await flush();
             assert.equal(h.refs.youtubeVideoPanel.hidden, false);
+            assert.equal(h.refs.speechControlPanel.classList.contains('has-video'), true);
             assert.equal(h.refs.youtubeVideoToggleButton.disabled, false);
             assert.equal(h.refs.youtubeVideoToggleButton.attributes['aria-pressed'], 'true');
             if (video_url) {

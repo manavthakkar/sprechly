@@ -1,0 +1,337 @@
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+HARNESS = """
+import assert from 'node:assert/strict';
+import {
+  createSpeechEnglishPaneController,
+  englishSnippetIndexAtTime,
+} from './static/js/speech/english-pane.js';
+
+class Element {
+  constructor(tag = 'div') {
+    this.tagName = tag; this.hidden = false; this.disabled = false; this.attributes = {}; this.style = {};
+    this.children = []; this.dataset = {}; this.events = new Map(); this.scrollTop = 0;
+    this.offsetTop = 0; this.offsetHeight = 20; this.clientHeight = 100; this.scrollHeight = 1000;
+    const classes = new Set();
+    this.classList = {
+      add: name => classes.add(name), remove: name => classes.delete(name),
+      contains: name => classes.has(name),
+      toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); },
+    };
+  }
+  append(child) { child.offsetTop = this.children.length * 20; this.children.push(child); }
+  replaceChildren(...children) { this.children = children; }
+  setAttribute(name, value) { this.attributes[name] = value; }
+  removeAttribute(name) { delete this.attributes[name]; }
+  addEventListener(name, callback) {
+    const listeners = this.events.get(name) || []; listeners.push(callback); this.events.set(name, listeners);
+  }
+  emit(name) { for (const listener of this.events.get(name) || []) listener({}); }
+  scrollTo({ top, behavior }) { this.scrollTop = top; this.lastBehavior = behavior; }
+}
+
+class Dialog extends Element {
+  constructor() { super('dialog'); this.open = false; }
+  showModal() { this.open = true; }
+  close() { this.open = false; this.emit('close'); }
+}
+
+function setup({ snippets = null, stored = null, apiKey = true, dialog = true } = {}) {
+  const storage = new Map();
+  if (stored !== null) storage.set('sprechly-speech-english-visible', String(stored));
+  const timers = new Map();
+  let nextTimer = 0;
+  const windowRef = {
+    document: { createElement: tag => new Element(tag) },
+    localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
+    setTimeout(callback) { const id = ++nextTimer; timers.set(id, callback); return id; },
+    clearTimeout(id) { timers.delete(id); },
+    confirm: () => false,
+  };
+  globalThis.window = windowRef;
+  let item = {
+    slug: 'demo', source_kind: 'youtube', youtube_video_id: 'c4nE091F970', word_count: 1234,
+    lines: [{
+      german: 'Eins zwei drei vier',
+      word_timings: [0, 1, 2, 3].map(index => ({ word_index: index, start: index * 2 })),
+      ...(snippets ? { english_snippets: snippets } : {}),
+    }],
+  };
+  let speech = true, wordIndex = -1, layoutChanges = 0, key = apiKey;
+  const requests = [], progress = { current: 0, total: 0 };
+  let finishTranslation = null;
+  const panel = new Element(), pane = new Element(), button = new Element('button');
+  pane.parentElement = panel;
+  // Content height in px at the snippet's current font scale; fits by default.
+  let contentHeight = () => 100;
+  Object.defineProperty(pane, 'scrollHeight', {
+    get: () => contentHeight(Number.parseFloat(pane.children[0]?.style.fontSize) || 1),
+  });
+  const refs = { speechEnglishPane: pane, speechEnglishToggleButton: button };
+  if (dialog) {
+    Object.assign(refs, {
+      englishTranslationDialog: new Dialog(), englishTranslationDialogText: new Element('p'),
+      confirmEnglishTranslationButton: new Element('button'), cancelEnglishTranslationButton: new Element('button'),
+    });
+  }
+  const controller = createSpeechEnglishPaneController({
+    refs,
+    callbacks: {
+      currentSessionIsSpeech: () => speech,
+      currentItem: () => item,
+      speechWordIndex: () => wordIndex,
+      apiKeyPresent: () => key,
+      translateEnglish: (slug, progressId) => {
+        requests.push({ slug, progressId });
+        return new Promise((resolve, reject) => { finishTranslation = { resolve, reject }; });
+      },
+      getProgress: async () => ({ ...progress }),
+      onItemUpdated: updated => { item = updated; },
+      onLayoutChange: () => layoutChanges++,
+    },
+    windowRef,
+  });
+  controller.bindEvents();
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  return {
+    controller, panel, pane, button, refs, requests, storage, progress, flush,
+    get item() { return item; }, setItem(next) { item = next; },
+    setSpeech(value) { speech = value; }, setWord(value) { wordIndex = value; }, setApiKey(value) { key = value; },
+    setContentHeight(fn) { contentHeight = fn; },
+    get layoutChanges() { return layoutChanges; },
+    get finishTranslation() { return finishTranslation; },
+    async runTimers() { const pending = [...timers.entries()]; timers.clear(); for (const [, cb] of pending) await cb(); },
+    shown: () => pane.children.map(child => child.textContent),
+  };
+}
+
+const SNIPPETS = [
+  { start: 0, end: 3, text: 'One two' },
+  { start: 3, end: 5.5, text: 'Three' },
+  { start: 5.5, end: 8, text: 'Four' },
+];
+"""
+
+
+class FrontendSpeechEnglishPaneTests(unittest.TestCase):
+    def run_script(self, script):
+        if shutil.which("node") is None:
+            self.skipTest("Node is required to exercise the English pane")
+        with TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            shutil.copytree(ROOT / "static" / "js", root / "static" / "js")
+            (root / "package.json").write_text('{"type":"module"}', encoding="utf-8")
+            result = subprocess.run(
+                ["node", "--input-type=module", "-e", HARNESS + script],
+                cwd=root, text=True, capture_output=True, check=False,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_snippet_lookup_uses_last_start_at_or_before_time(self):
+        self.run_script("""
+          assert.equal(englishSnippetIndexAtTime(SNIPPETS, -1), -1);
+          assert.equal(englishSnippetIndexAtTime(SNIPPETS, 0), 0);
+          assert.equal(englishSnippetIndexAtTime(SNIPPETS, 4.9), 1);
+          assert.equal(englishSnippetIndexAtTime(SNIPPETS, 99), 2);
+          assert.equal(englishSnippetIndexAtTime([], 1), -1);
+        """)
+
+    def test_splits_the_column_and_follows_the_current_word(self):
+        self.run_script("""
+          const h = setup({ snippets: SNIPPETS });
+          h.controller.render();
+          assert.equal(h.pane.hidden, false);
+          assert.equal(h.panel.classList.contains('speech-english-split'), true);
+          assert.equal(h.layoutChanges, 1);
+          assert.equal(h.button.hidden, false); assert.equal(h.button.disabled, false);
+          assert.equal(h.button.attributes['aria-pressed'], 'true');
+          // Only the current sentence is shown; before the first word, the first one.
+          assert.deepEqual(h.shown(), ['One two']);
+          h.setWord(0); h.controller.sync(); assert.deepEqual(h.shown(), ['One two']);
+          h.setWord(2); h.controller.sync(); assert.deepEqual(h.shown(), ['Three']);
+          h.setWord(3); h.controller.sync(); assert.deepEqual(h.shown(), ['Four']);
+          assert.equal(h.pane.scrollTop, 0); assert.equal(h.pane.lastBehavior, undefined);
+          // Item replacements with the same English keep the rendered line.
+          const line = h.pane.children[0];
+          h.setItem({ ...h.item, lines: [{ ...h.item.lines[0] }] }); h.controller.render();
+          assert.equal(h.pane.children[0], line); assert.deepEqual(h.shown(), ['Four']);
+        """)
+
+    def test_words_without_english_leave_the_pane_blank(self):
+        self.run_script("""
+          // Words start at 0, 2, 4, 6; nothing covers the word at 4.
+          const h = setup({ snippets: [{ start: 0, end: 2.5, text: 'One two' }, { start: 6, end: 7, text: 'Four' }] });
+          h.controller.render();
+          h.setWord(1); h.controller.sync(); assert.deepEqual(h.shown(), ['One two']);
+          h.setWord(2); h.controller.sync(); assert.deepEqual(h.shown(), ['']);
+          h.setWord(3); h.controller.sync(); assert.deepEqual(h.shown(), ['Four']);
+        """)
+
+    def test_words_before_the_first_english_leave_the_pane_blank(self):
+        self.run_script("""
+          // Words start at 0, 2, 4, 6; the opening words (noise or untranslated) have no English.
+          const h = setup({ snippets: [{ start: 4, end: 7, text: 'Three four' }] });
+          h.controller.render();
+          // Before playback reaches a word, the first sentence is shown.
+          assert.deepEqual(h.shown(), ['Three four']);
+          h.setWord(0); h.controller.sync(); assert.deepEqual(h.shown(), ['']);
+          h.setWord(1); h.controller.sync(); assert.deepEqual(h.shown(), ['']);
+          h.setWord(2); h.controller.sync(); assert.deepEqual(h.shown(), ['Three four']);
+        """)
+
+    def test_long_sentences_shrink_to_fit_without_scrolling(self):
+        self.run_script("""
+          const h = setup({ snippets: SNIPPETS });
+          // 'Three' overflows at full size and fits from 0.8em; 'Four' never fits.
+          h.setContentHeight(scale => {
+            const text = h.pane.children[0]?.textContent;
+            if (text === 'Three') return scale > 0.8 ? 150 : 100;
+            if (text === 'Four') return 500;
+            return 100;
+          });
+          h.controller.render();
+          assert.equal(h.pane.children[0].style.fontSize, '');
+          h.setWord(2); h.controller.sync();
+          assert.equal(h.pane.children[0].style.fontSize, '0.80em');
+          h.setWord(3); h.controller.sync();
+          assert.equal(h.pane.children[0].style.fontSize, '0.60em');
+          // A short sentence goes back to full size.
+          h.setWord(0); h.controller.sync();
+          assert.equal(h.pane.children[0].style.fontSize, '');
+        """)
+
+    def test_toggle_hides_the_pane_and_is_remembered(self):
+        self.run_script("""
+          const h = setup({ snippets: SNIPPETS });
+          h.controller.render(); h.button.emit('click');
+          assert.equal(h.pane.hidden, true);
+          assert.equal(h.panel.classList.contains('speech-english-split'), false);
+          assert.equal(h.button.attributes['aria-pressed'], 'false');
+          assert.equal(h.button.title, 'Show English script (E)');
+          assert.equal(h.storage.get('sprechly-speech-english-visible'), 'false');
+          const again = setup({ snippets: SNIPPETS, stored: false }); again.controller.render();
+          assert.equal(again.pane.hidden, true); assert.equal(again.button.disabled, false);
+        """)
+
+    def test_e_key_toggles_saved_english_but_never_starts_a_translation(self):
+        self.run_script("""
+          const h = setup({ snippets: SNIPPETS });
+          h.controller.render();
+          assert.equal(h.button.attributes['aria-keyshortcuts'], 'E');
+          assert.equal(h.controller.toggleVisibility(), true);
+          assert.equal(h.pane.hidden, true);
+          assert.equal(h.storage.get('sprechly-speech-english-visible'), 'false');
+          assert.equal(h.controller.toggleVisibility(), true);
+          assert.equal(h.pane.hidden, false);
+          const untranslated = setup(); untranslated.controller.render();
+          assert.equal(untranslated.button.attributes['aria-keyshortcuts'], undefined);
+          assert.equal(untranslated.controller.toggleVisibility(), false); await untranslated.flush();
+          assert.equal(untranslated.refs.englishTranslationDialog.open, false);
+          assert.equal(untranslated.requests.length, 0);
+          h.setSpeech(false);
+          assert.equal(h.controller.toggleVisibility(), false);
+        """)
+
+    def test_button_is_hidden_outside_youtube_speech_and_greyed_out_without_api_key(self):
+        self.run_script("""
+          const h = setup({ apiKey: false });
+          h.controller.render();
+          assert.equal(h.button.hidden, false); assert.equal(h.button.disabled, true);
+          assert.equal(h.button.title, 'Translating to English needs OPENAI_API_KEY');
+          assert.equal(h.pane.hidden, true);
+          h.button.emit('click'); await h.flush();
+          assert.equal(h.refs.englishTranslationDialog.open, false); assert.equal(h.requests.length, 0);
+          // Saved English still toggles without a key.
+          const saved = setup({ snippets: SNIPPETS, apiKey: false }); saved.controller.render();
+          assert.equal(saved.button.disabled, false); assert.equal(saved.pane.hidden, false);
+          h.setItem({ source_type: 'speech', lines: [] }); h.controller.render();
+          assert.equal(h.button.hidden, true);
+          h.setItem(saved.item); h.setSpeech(false); h.controller.render();
+          assert.equal(h.button.hidden, true); assert.equal(h.pane.hidden, true);
+        """)
+
+    def test_translation_asks_first_and_cancel_sends_nothing(self):
+        self.run_script("""
+          const h = setup();
+          h.controller.render();
+          assert.equal(h.button.disabled, false);
+          assert.equal(h.button.title, 'Translate to English with OpenAI');
+          assert.equal(h.button.attributes['aria-pressed'], 'false');
+          h.button.emit('click'); await h.flush();
+          const dialog = h.refs.englishTranslationDialog;
+          assert.equal(dialog.open, true);
+          assert.match(h.refs.englishTranslationDialogText.textContent, /1,234 words.*OpenAI.*OPENAI_API_KEY/su);
+          h.refs.cancelEnglishTranslationButton.emit('click'); await h.flush();
+          assert.equal(dialog.open, false); assert.equal(h.requests.length, 0);
+          // Closing with Escape also cancels.
+          h.button.emit('click'); await h.flush(); dialog.close(); await h.flush();
+          assert.equal(h.requests.length, 0);
+          // Without dialog support it falls back to a browser confirm.
+          const plain = setup({ dialog: false }); plain.controller.render();
+          plain.button.emit('click'); await plain.flush(); assert.equal(plain.requests.length, 0);
+        """)
+
+    def test_confirmed_translation_shows_progress_then_the_english(self):
+        self.run_script("""
+          const h = setup({ stored: false });
+          h.controller.render();
+          h.button.emit('click'); await h.flush();
+          h.refs.confirmEnglishTranslationButton.emit('click'); await h.flush();
+          assert.equal(h.requests.length, 1); assert.equal(h.requests[0].slug, 'demo');
+          assert.match(h.requests[0].progressId, /^english-demo-/u);
+          // The pane shows progress even though English was hidden before.
+          assert.equal(h.pane.hidden, false); assert.deepEqual(h.shown(), ['Translating to English…']);
+          assert.equal(h.button.disabled, true);
+          Object.assign(h.progress, { current: 40, total: 157 }); await h.runTimers();
+          assert.deepEqual(h.shown(), ['Translating to English… 40 / 157']);
+          assert.equal(h.button.title, 'Translating to English… 40 / 157');
+          h.finishTranslation.resolve({ ...h.item, lines: [{ ...h.item.lines[0], english_snippets: SNIPPETS }] });
+          await h.flush();
+          assert.deepEqual(h.shown(), ['One two']); assert.equal(h.button.disabled, false);
+          assert.equal(h.button.attributes['aria-pressed'], 'true');
+          assert.equal(h.storage.get('sprechly-speech-english-visible'), 'true');
+          await h.runTimers(); assert.deepEqual(h.shown(), ['One two']);
+        """)
+
+    def test_other_texts_still_toggle_while_one_is_translating(self):
+        self.run_script("""
+          const h = setup();
+          h.controller.render();
+          h.button.emit('click'); await h.flush();
+          h.refs.confirmEnglishTranslationButton.emit('click'); await h.flush();
+          const translated = { ...h.item, slug: 'other', lines: [{ ...h.item.lines[0], english_snippets: SNIPPETS }] };
+          h.setItem(translated); h.controller.render();
+          assert.equal(h.button.disabled, false); assert.equal(h.pane.hidden, false);
+          h.button.emit('click'); await h.flush();
+          assert.equal(h.pane.hidden, true); assert.equal(h.storage.get('sprechly-speech-english-visible'), 'false');
+          // A second untranslated text cannot start another translation meanwhile.
+          h.setItem({ ...h.item, slug: 'third', lines: [{ ...h.item.lines[0], english_snippets: undefined }] });
+          h.controller.render(); assert.equal(h.button.disabled, true);
+          h.button.emit('click'); await h.flush();
+          assert.equal(h.refs.englishTranslationDialog.open, false); assert.equal(h.requests.length, 1);
+        """)
+
+    def test_failed_translation_saves_nothing_and_can_be_retried(self):
+        self.run_script("""
+          const h = setup();
+          h.controller.render();
+          h.button.emit('click'); await h.flush();
+          h.refs.confirmEnglishTranslationButton.emit('click'); await h.flush();
+          h.finishTranslation.reject(new Error('OPENAI_API_KEY is not set.')); await h.flush();
+          assert.equal(h.pane.hidden, true); assert.equal(h.button.disabled, false);
+          assert.equal(h.button.title, 'OPENAI_API_KEY is not set. Click to try again.');
+          h.button.emit('click'); await h.flush();
+          h.refs.confirmEnglishTranslationButton.emit('click'); await h.flush();
+          assert.equal(h.requests.length, 2);
+        """)
+
+
+if __name__ == "__main__":
+    unittest.main()

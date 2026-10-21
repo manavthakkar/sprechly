@@ -832,6 +832,16 @@
                       </path>
                     </svg>
                   </span>
+                  <button id="speechEnglishToggleButton" class="toggle-card-info-button speech-english-toggle-button"
+                    type="button" hidden disabled aria-pressed="false" aria-label="Show English script"
+                    title="Show English script">
+                    <svg class="toggle-card-info-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                        stroke-width="1.8" d="M3.5 5.5h9M8 3.5v2M10.5 5.5c-.6 3.6-3.2 6.4-6.5 7.8M6 8.5c1 1.9 2.6 3.4 4.6 4.3"></path>
+                      <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                        stroke-width="1.8" d="m12.5 20.5 4-9.5 4 9.5M14 17h5"></path>
+                    </svg>
+                  </button>
                   <button id="speechColumnsSwapButton" class="toggle-card-info-button" type="button" hidden
                     aria-label="Move script to the right" title="Move script to the right" aria-pressed="false">
                     <svg class="toggle-card-info-icon" viewBox="0 0 384.962 384.962" aria-hidden="true" focusable="false">
@@ -867,6 +877,7 @@
               <div id="sentenceCard" class="sentence-card muted">
                 Select a text from the library or create a new one
               </div>
+              <div id="speechEnglishPane" class="speech-english-pane" hidden aria-label="English translation"></div>
             </div>
             <div id="translationCard" class="translation-card muted">
               English translation will appear here
@@ -1191,22 +1202,22 @@
                 <div class="speech-control-settings">
                   <div class="control-card toggle-card speech-autoscroll-card">
                     <span>Autoscroll</span>
-                    <button id="speechAutoscrollButton" type="button">On</button>
+                    <button id="speechAutoscrollButton" type="button" aria-pressed="true">On</button>
                   </div>
 
                   <div class="control-card toggle-card speech-recording-card">
                     <span>Recording</span>
-                    <button id="speechRecordingToggleButton" type="button">Off</button>
+                    <button id="speechRecordingToggleButton" type="button" data-recording-mode="off">Off</button>
                   </div>
 
                   <div class="control-card toggle-card speech-punctuation-card">
                     <span>Punctuation</span>
-                    <button id="speechPunctuationToggleButton" type="button">On</button>
+                    <button id="speechPunctuationToggleButton" type="button" aria-pressed="true">On</button>
                   </div>
 
                   <div class="control-card toggle-card speech-meaning-pause-card">
                     <span>Meaning Pause</span>
-                    <button id="speechMeaningPauseToggleButton" type="button">Off</button>
+                    <button id="speechMeaningPauseToggleButton" type="button" aria-pressed="false">Off</button>
                   </div>
                 </div>
               </div>
@@ -1273,6 +1284,13 @@
                 <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-linecap="round"
                   stroke-width="1.8"></path>
               </svg>
+            </button>
+            <button id="vocabBasketButton" class="vocab-deck-icon-button vocab-basket-button" type="button"
+              aria-label="Basket: no words saved for later" title="Basket: no words saved for later">
+              <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+                <path fill="currentColor" d="M23.78,11,22.35,5.27A3,3,0,0,0,19.44,3H12.56A3,3,0,0,0,9.65,5.27L8.22,11H2.16L6.09,26.73A3,3,0,0,0,9,29H23a3,3,0,0,0,2.91-2.27L29.84,11ZM15,21v6H12.83L11.7,21Zm-3.67-2L10.2,13H15v6ZM17,21h3.3l-1.13,6H17Zm0-2V13h4.8l-1.13,6Zm6.83-6h3.45l-1.5,6H22.7ZM11.59,5.76a1,1,0,0,1,1-.76h6.88a1,1,0,0,1,1,.76L21.72,11H10.28ZM8.17,13,9.3,19H6.22l-1.5-6ZM8,26.24,6.72,21h3l1.12,6H9A1,1,0,0,1,8,26.24Zm15.94,0A1,1,0,0,1,23,27H21.21l1.12-6h3Z"></path>
+              </svg>
+              <span id="vocabBasketCount" class="vocab-basket-count" aria-hidden="true" hidden>0</span>
             </button>
             <button id="vocabExportButton" class="vocab-deck-icon-button" type="button"
               aria-label="Export vocabulary as CSV" title="Export vocabulary as CSV">
@@ -1960,7 +1978,7 @@
       <p class="field-label">New Card</p>
       <h2 id="addVocabDialogTitle" class="app-dialog-title">Add vocabulary card</h2>
       <p id="addVocabDialogText" class="app-dialog-copy">
-        Add one or more German words directly to your review deck.
+        Add one or more German words directly to your review deck, or save them for later without a meaning.
       </p>
 
       <label class="add-vocab-field" for="addVocabWordInput">
@@ -2007,12 +2025,37 @@
       </div>
 
       <p id="addVocabDialogStatus" class="app-dialog-status" role="status" aria-live="polite" hidden></p>
+      <p id="addVocabSaveLaterHint" class="app-dialog-copy add-vocab-save-later-hint" hidden></p>
 
       <div class="controls app-dialog-actions">
         <button id="cancelAddVocabButton" type="button">Cancel</button>
+        <button id="addVocabSaveLaterButton" type="button" aria-describedby="addVocabSaveLaterHint"
+          title="Keep the word(s) in the basket and add the meaning later">Save for later</button>
         <button id="confirmAddVocabButton" type="submit" class="primary">Create</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="vocabBasketDialog" class="app-dialog vocab-basket-dialog" aria-labelledby="vocabBasketDialogTitle"
+    aria-describedby="vocabBasketDialogText">
+    <section class="app-dialog-card vocab-basket-dialog-card">
+      <p class="field-label">Later</p>
+      <h2 id="vocabBasketDialogTitle" class="app-dialog-title">Basket</h2>
+      <p id="vocabBasketDialogText" class="app-dialog-copy">
+        Words you saved for later. Add a meaning to turn one into a card, or tick several to create their cards
+        together.
+      </p>
+      <label class="vocab-basket-select-all">
+        <input id="vocabBasketSelectAll" type="checkbox" />
+        <span>Select all</span>
+      </label>
+      <ul id="vocabBasketList" class="vocab-basket-list"></ul>
+      <p id="vocabBasketDialogStatus" class="app-dialog-status" role="status" aria-live="polite" hidden></p>
+      <div class="controls app-dialog-actions">
+        <button id="closeVocabBasketButton" type="button">Close</button>
+        <button id="vocabBasketAddSelectedButton" type="button" class="primary" disabled>Add selected as cards</button>
+      </div>
+    </section>
   </dialog>
 
   <dialog id="vocabCardDialog" class="app-dialog vocab-card-dialog" aria-label="Vocabulary card">
@@ -2111,6 +2154,21 @@
       <div class="controls app-dialog-actions">
         <button id="cancelGenerateAudioButton" type="button">Cancel</button>
         <button id="confirmGenerateAudioButton" type="button" class="primary">Proceed</button>
+      </div>
+    </section>
+  </dialog>
+
+  <dialog id="englishTranslationDialog" class="app-dialog" aria-labelledby="englishTranslationDialogTitle"
+    aria-describedby="englishTranslationDialogText">
+    <section class="app-dialog-card">
+      <p class="field-label">English Translation</p>
+      <h2 id="englishTranslationDialogTitle" class="app-dialog-title">Translate this text to English?</h2>
+      <p id="englishTranslationDialogText" class="app-dialog-copy">
+        Sprechly will send it to OpenAI sentence by sentence and save the English translation.
+      </p>
+      <div class="controls app-dialog-actions">
+        <button id="cancelEnglishTranslationButton" type="button">Cancel</button>
+        <button id="confirmEnglishTranslationButton" type="button" class="primary">Translate</button>
       </div>
     </section>
   </dialog>

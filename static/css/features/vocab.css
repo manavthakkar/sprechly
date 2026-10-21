@@ -406,6 +406,118 @@
   height: 20px;
 }
 
+.vocab-basket-button {
+  position: relative;
+}
+
+.vocab-basket-count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--button-primary-bg);
+  color: var(--button-primary-text);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+
+.vocab-basket-count[hidden] {
+  display: none;
+}
+
+.vocab-basket-dialog {
+  width: min(calc(100vw - 32px), 560px);
+  max-width: 560px;
+}
+
+.vocab-basket-dialog-card {
+  max-height: min(90dvh, 760px);
+  overflow: auto;
+}
+
+.vocab-basket-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vocab-basket-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.vocab-basket-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.vocab-basket-select,
+.vocab-basket-select-all input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.vocab-basket-item-text {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 2px;
+}
+
+.vocab-basket-word {
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.vocab-basket-sentence {
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.vocab-basket-item-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.vocab-basket-remove-button {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.vocab-basket-empty {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
 .add-vocab-dialog {
   width: min(calc(100vw - 32px), 560px);
   max-width: 560px;
@@ -486,6 +598,11 @@
 .add-vocab-meaning-preview {
   min-height: 150px;
   max-height: 280px;
+}
+
+.add-vocab-save-later-hint {
+  font-size: 0.9rem;
+  line-height: 1.5;
 }
 
 .add-vocab-meaning-input[hidden],

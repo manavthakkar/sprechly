@@ -111,6 +111,73 @@ class FrontendSpeechCheckpointTests(unittest.TestCase):
             },
         )
 
+    def test_toggle_at_line_of_word_sets_and_removes_the_line_checkpoint(self):
+        result = self.run_node_script(
+            """
+                const { createSpeechCheckpointController } = await import("./static/js/speech/checkpoint.js");
+
+                class FakeElement {
+                  constructor(top = 0) {
+                    this.top = top; this.style = {}; this.dataset = {}; this.hidden = false; this.children = [];
+                    this.offsetHeight = 100; this.disabled = false;
+                    const classes = new Set();
+                    this.classList = { contains: (name) => classes.has(name), add: (name) => classes.add(name) };
+                  }
+                  getBoundingClientRect() { return { top: this.top, bottom: this.top + 20, height: 100 }; }
+                  getClientRects() { return this.laidOut === false ? [] : [this.getBoundingClientRect()]; }
+                  querySelector() { return copy; }
+                  prepend() {}
+                  append() {}
+                  addEventListener() {}
+                  setAttribute() {}
+                  remove() {}
+                }
+                const storage = new Map();
+                const copy = new FakeElement(0);
+                const card = new FakeElement(0);
+                const button = new FakeElement(0);
+                // Two visual lines: words 0-2 and 3-5.
+                const words = [5, 5, 5, 35, 35, 35].map((top) => new FakeElement(top));
+                const controller = createSpeechCheckpointController({
+                  refs: { sentenceCard: card, speechCheckpointButton: button },
+                  callbacks: {
+                    currentCheckpointSlug: () => "demo",
+                    currentSessionIsSpeech: () => true,
+                    speechWordCount: () => words.length,
+                    speechWordElements: () => words,
+                  },
+                  windowRef: {
+                    HTMLElement: FakeElement,
+                    Element: FakeElement,
+                    document: { createElement: () => new FakeElement() },
+                    localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
+                    requestAnimationFrame: () => 0,
+                  },
+                });
+
+                const results = {};
+                results.set = controller.toggleAtLineOfWord(4);
+                results.afterSet = controller.checkpointWordIndex();
+                results.buttonEnabled = !button.disabled;
+                results.moved = controller.toggleAtLineOfWord(1) && controller.checkpointWordIndex();
+                results.removed = controller.toggleAtLineOfWord(2) && controller.checkpointWordIndex();
+                results.missingWord = controller.toggleAtLineOfWord(9);
+                controller.toggleAtLineOfWord(4);
+                words.forEach((word) => { word.laidOut = false; });
+                results.hiddenText = controller.toggleAtLineOfWord(1);
+                results.keptCheckpoint = controller.checkpointWordIndex();
+                console.log(JSON.stringify(results));
+            """
+        )
+
+        self.assertEqual(
+            result,
+            {
+                "set": True, "afterSet": 3, "buttonEnabled": True, "moved": 0, "removed": None,
+                "missingWord": False, "hiddenText": False, "keptCheckpoint": 3,
+            },
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

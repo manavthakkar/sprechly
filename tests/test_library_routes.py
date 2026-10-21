@@ -31,6 +31,11 @@ class FakeLibraryApp:
         self.calls.append(("merge_library_tags", kwargs))
         return {"merged_tags": kwargs}
 
+    def translate_saved_item_english(self, slug, progress_callback=None):
+        self.calls.append(("translate_saved_item_english", {"slug": slug}))
+        self._maybe_raise("translate_saved_item_english")
+        return {"slug": slug}
+
     def create_item_from_text(self, **kwargs):
         self.calls.append(("create_item_from_text", kwargs))
         self._maybe_raise("create_item_from_text")
@@ -319,6 +324,29 @@ class LibraryRoutesTests(unittest.TestCase):
                 )
             ],
         )
+
+    def test_english_translation_route_maps_errors_and_never_leaves_progress_active(self):
+        for error_type, status in (
+            (ValueError, HTTPStatus.BAD_REQUEST),
+            (RuntimeError, HTTPStatus.BAD_GATEWAY),
+            (OSError, HTTPStatus.INTERNAL_SERVER_ERROR),
+        ):
+            with self.subTest(error_type=error_type.__name__):
+                app = FakeLibraryApp(error_method="translate_saved_item_english", error_type=error_type)
+                handler = FakeLibraryHandler(app, {"slug": "video", "progress_id": "english-1"})
+
+                library_routes.handle_library_english_translation_request(handler)
+
+                self.assertEqual(handler.responses[0][0], status)
+                progress = [call[1] for call in app.calls if call[0] == "update_text_create_progress"]
+                self.assertEqual(progress[-1]["active"], False)
+                self.assertEqual(progress[-1]["phase"], "error")
+
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(app, {"slug": "video", "progress_id": "english-2"})
+        library_routes.handle_library_english_translation_request(handler)
+        self.assertEqual(handler.responses, [(HTTPStatus.OK, {"slug": "video"})])
+        self.assertEqual(app.calls[-1][1]["phase"], "complete")
 
     def test_text_create_route_forwards_replace_slug(self):
         app = FakeLibraryApp()

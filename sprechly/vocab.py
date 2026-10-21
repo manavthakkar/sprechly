@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from sprechly.config import CACHE_DIR, THORSTEN_AUDIO_FORMAT, VOCAB_DECK_CARDS_DIR
+from sprechly.file_storage import write_file_atomic
 from sprechly.text_processing import clean_multiline_text, clean_text
 from sprechly import vocab_fsrs
 
@@ -207,24 +208,7 @@ def write_vocab_review_audio_cache(audio, target_path):
 
     path = Path(target_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            "wb",
-            dir=path.parent,
-            prefix=f"{path.stem}.",
-            suffix=".tmp",
-            delete=False,
-        ) as handle:
-            handle.write(bytes(audio))
-            handle.flush()
-            os.fsync(handle.fileno())
-            temp_path = Path(handle.name)
-        os.replace(temp_path, path)
-    finally:
-        if temp_path and temp_path.exists():
-            temp_path.unlink()
-
+    write_file_atomic(path, bytes(audio))
     return path
 
 
@@ -507,25 +491,7 @@ def save_vocab_deck_card(card, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None):
     normalized = normalize_vocab_card(card, now_iso_fn=now_iso_fn)
     cards_dir.mkdir(parents=True, exist_ok=True)
     path = vocab_deck_card_path(normalized["id"], cards_dir=cards_dir)
-    body = json.dumps(normalized, ensure_ascii=False, indent=2)
-    temp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
-            dir=cards_dir,
-            prefix=f"{path.stem}.",
-            suffix=".tmp",
-            delete=False,
-        ) as handle:
-            handle.write(body)
-            handle.flush()
-            os.fsync(handle.fileno())
-            temp_path = Path(handle.name)
-        os.replace(temp_path, path)
-    finally:
-        if temp_path and temp_path.exists():
-            temp_path.unlink()
+    write_file_atomic(path, json.dumps(normalized, ensure_ascii=False, indent=2))
     return normalized
 
 
