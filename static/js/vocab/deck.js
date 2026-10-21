@@ -2307,6 +2307,17 @@ export function createVocabDeckController({
         const remainingCards = cards.slice(payloads.length);
         const savedEntryCount = priorSavedEntryCount + payloads.length;
         removeCardedBasketItems(takeCardedBasketItems(cardItems.slice(0, payloads.length)));
+        // The retry may be down to one word, where only exact matches count: give the
+        // remaining items the words their cards use (in the dialog only, not the basket).
+        const retryWords = new Map();
+        cardItems.slice(payloads.length).forEach((item, index) => {
+          if (item) {
+            retryWords.set(item.id, remainingCards[index].word);
+          }
+        });
+        dialogState.basketItems = (dialogState.basketItems || []).map((item) => (
+          retryWords.has(item.id) ? { ...item, word: retryWords.get(item.id) } : item
+        ));
         if (addVocabWordInput instanceof HTMLElement) {
           addVocabWordInput.value = remainingCards.map((card) => card.word).join(", ");
         }

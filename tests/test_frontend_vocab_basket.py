@@ -477,10 +477,12 @@ class FrontendVocabBasketTests(unittest.TestCase):
           const state = { vocabDeck: { summary: {}, cards: [], review: { cards: [], active: false },
             deleteDialog: {}, detailDialog: {} } };
           const carded = [], savedCards = [], copied = [];
+          let failOn = '';
           const controller = createVocabDeckController({
             state, refs, root: {}, windowRef,
             api: {
               async saveVocabCard(payload) {
+                if (payload.word === failOn) throw new Error('Disk full.');
                 savedCards.push(payload);
                 return { card: { key: payload.word, word: payload.word } };
               },
@@ -512,6 +514,25 @@ class FrontendVocabBasketTests(unittest.TestCase):
           // The card uses the sentence the prompt used, and the typo item leaves the basket too.
           assert.deepEqual(savedCards.map(card => card.context), ['Schönen Feierabend!', 'Das Haus ist alt.']);
           assert.deepEqual(carded, ['b1', 'b2']);
+
+          // A partial failure leaves the fixed word alone in the dialog; its retry still finds the item.
+          controller.openAddVocabDialog({ basketItems: [
+            { id: 'b3', word: 'Tisch', sentence: 'Der Tisch ist rund.' },
+            { id: 'b4', word: 'Stuhll', sentence: 'Der Stuhl wackelt.' },
+          ] });
+          refs.addVocabWordInput.value = 'Tisch, Stuhl';
+          refs.addVocabMeaningInput.value = [
+            section('Tisch', 'Ein Tisch.', 'table'),
+            section('Stuhl', 'Ein Stuhl.', 'chair'),
+          ].join('\\n\\n');
+          failOn = 'Stuhl';
+          await controller.submitAddVocabCard();
+          assert.deepEqual(carded, ['b1', 'b2', 'b3']);
+          assert.equal(refs.addVocabWordInput.value, 'Stuhl');
+          failOn = '';
+          await controller.submitAddVocabCard();
+          assert.deepEqual(carded, ['b1', 'b2', 'b3', 'b4']);
+          assert.equal(savedCards.at(-1).context, 'Der Stuhl wackelt.');
         """)
 
     def test_a_failed_basket_removal_shows_in_the_deck_status(self):
