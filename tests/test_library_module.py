@@ -27,6 +27,16 @@ class LibraryModuleTests(unittest.TestCase):
         ])
         self.assertNotIn("english_snippets", library.normalize_saved_item_lines([{"german": "Hallo"}])[0])
 
+    def test_a_failed_item_save_keeps_the_previous_item_file(self):
+        with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(server, "LIBRARY_DIR", Path(temp_dir)):
+            server.write_saved_item({"slug": "rede", "title": "Alt", "source_type": "speech", "content": "Hallo."})
+            with mock.patch("sprechly.file_storage.os.fsync", side_effect=OSError("disk full")):
+                with self.assertRaisesRegex(OSError, "disk full"):
+                    server.write_saved_item({"slug": "rede", "title": "Neu", "source_type": "speech", "content": "Hallo."})
+
+            self.assertEqual(server.load_saved_item("rede")["title"], "Alt")
+            self.assertEqual([path.name for path in (Path(temp_dir) / "rede").iterdir()], ["item.json"])
+
     def test_server_persists_timed_transcript_playback_progress_in_sidecar(self):
         with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(server, "LIBRARY_DIR", Path(temp_dir)):
             server.write_saved_item({

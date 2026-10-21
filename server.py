@@ -32,6 +32,7 @@ from sprechly import vocab_basket as vocab_basket_service
 from sprechly import tts as tts_service
 from sprechly import vocab as vocab_service
 from sprechly import youtube_import as youtube_import_service
+from sprechly.file_storage import write_file_atomic
 from sprechly.http_handler import SprechlyHandler, configure_handler_runtime
 from sprechly.config import (
     ASSET_ROOT,
@@ -925,7 +926,7 @@ def write_saved_item(item):
     path = saved_item_path(normalized["slug"])
     path.parent.mkdir(parents=True, exist_ok=True)
     stored = {key: value for key, value in normalized.items() if key not in {"speech_word_state", "pending_meaning_count"}}
-    path.write_text(json.dumps(stored, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_file_atomic(path, json.dumps(stored, ensure_ascii=False, indent=2))
     return normalized
 
 
