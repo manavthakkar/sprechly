@@ -2137,25 +2137,33 @@ export function createVocabDeckController({
     renderAddVocabDialog();
   }
 
-  function basketSentenceFor(word) {
+  function basketItemForWord(word) {
     const key = String(word || "").toLocaleLowerCase();
-    return addVocabDialogState().basketItems.find((item) => item.word.toLocaleLowerCase() === key)?.sentence || "";
+    return (addVocabDialogState().basketItems || []).find((item) => item.word.toLocaleLowerCase() === key) || null;
   }
 
-  // Each word's saved basket sentence. A word edited in the dialog (e.g. a
-  // typo fixed) keeps the sentence of the item in its place, as long as the
-  // number of words is unchanged and that item's word is not still there.
-  function basketSentencesFor(words) {
-    const items = addVocabDialogState().basketItems;
+  function basketSentenceFor(word) {
+    return basketItemForWord(word)?.sentence || "";
+  }
+
+  // Each word's basket item. A word edited in the dialog (e.g. a typo fixed)
+  // belongs to the item in its place, as long as the number of words is
+  // unchanged and that item's word is not still there.
+  function basketItemsFor(words) {
+    const items = addVocabDialogState().basketItems || [];
     const keys = new Set(words.map((word) => word.toLocaleLowerCase()));
     return words.map((word, index) => {
-      const exact = basketSentenceFor(word);
+      const exact = basketItemForWord(word);
       const inPlace = words.length === items.length ? items[index] : null;
       if (exact || !inPlace || keys.has(inPlace.word.toLocaleLowerCase())) {
         return exact;
       }
-      return inPlace.sentence;
+      return inPlace;
     });
+  }
+
+  function basketSentencesFor(words) {
+    return basketItemsFor(words).map((item) => item?.sentence || "");
   }
 
   // Created cards take their basket items out in one write. The basket dialog
@@ -2172,15 +2180,14 @@ export function createVocabDeckController({
     });
   }
 
-  // The basket items the saved cards came from: only words that match a card.
-  // An item whose word was changed in the dialog stays in the basket, since
-  // the new word may be a different one.
-  function takeCardedBasketItems(savedCards) {
+  // Takes the saved cards' basket items (see basketItemsFor) out of the dialog
+  // and returns them.
+  function takeCardedBasketItems(cardItems) {
     const dialogState = addVocabDialogState();
-    const keys = new Set(savedCards.map((card) => card.word.toLocaleLowerCase()));
-    const carded = dialogState.basketItems.filter((item) => keys.has(item.word.toLocaleLowerCase()));
-    const cardedIds = new Set(carded.map((item) => item.id));
-    dialogState.basketItems = dialogState.basketItems.filter((item) => !cardedIds.has(item.id));
+    const cardedIds = new Set(cardItems.filter(Boolean).map((item) => item.id));
+    const items = dialogState.basketItems || [];
+    const carded = items.filter((item) => cardedIds.has(item.id));
+    dialogState.basketItems = items.filter((item) => !cardedIds.has(item.id));
     return carded;
   }
 
@@ -2251,10 +2258,16 @@ export function createVocabDeckController({
       renderAddVocabDialog();
       return;
     }
+    // Each card's basket item: by its word, else (with several words, as in the
+    // copied prompt) the item of the word in its place.
+    const wordItems = words.length > 1 ? basketItemsFor(words) : [];
+    const cardItems = parsedCards.map((card, index) => (
+      basketItemForWord(card.word) || wordItems[index] || null
+    ));
     // A sentence the user wrote or heard (the field, or a basket word's saved
     // sentence) wins over one the AI made up.
-    const cards = parsedCards.map((card) => {
-      const ownSentence = sentence || (words.length > 1 ? basketSentenceFor(card.word) : "");
+    const cards = parsedCards.map((card, index) => {
+      const ownSentence = sentence || (words.length > 1 ? cardItems[index]?.sentence || "" : "");
       return ownSentence ? { ...card, exampleSentence: ownSentence } : card;
     });
 
@@ -2293,7 +2306,7 @@ export function createVocabDeckController({
         }
         const remainingCards = cards.slice(payloads.length);
         const savedEntryCount = priorSavedEntryCount + payloads.length;
-        removeCardedBasketItems(takeCardedBasketItems(cards.slice(0, payloads.length)));
+        removeCardedBasketItems(takeCardedBasketItems(cardItems.slice(0, payloads.length)));
         if (addVocabWordInput instanceof HTMLElement) {
           addVocabWordInput.value = remainingCards.map((card) => card.word).join(", ");
         }
@@ -2324,7 +2337,7 @@ export function createVocabDeckController({
     for (const payload of payloads) {
       onCardSaved(payload?.card, payload?.summary);
     }
-    const cardedBasketItems = takeCardedBasketItems(cards);
+    const cardedBasketItems = takeCardedBasketItems(cardItems);
     state.vocabDeck.needsRefresh = true;
     closeAddVocabDialog({ restoreFocus: true, force: true });
     setStatus(manualVocabBatchSuccessMessage(

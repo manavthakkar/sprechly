@@ -465,6 +465,55 @@ class FrontendVocabBasketTests(unittest.TestCase):
           assert.deepEqual(saves[2][1].sentences, ['', 'Schönen Feierabend!']);
         """)
 
+    def test_cards_from_a_typo_fixed_word_keep_its_sentence_and_leave_the_basket(self):
+        self.run_script("""
+          const { createVocabDeckController, createVocabDeckHelpers } = await import('./static/js/vocab/deck.js');
+          const refs = {
+            addVocabWordInput: new FakeElement('input'), addVocabSentenceInput: new FakeElement('textarea'),
+            addVocabMeaningInput: new FakeElement('textarea'), addVocabDialogStatus: new FakeElement('p'),
+            cancelAddVocabButton: new FakeButton(), confirmAddVocabButton: new FakeButton(),
+            addVocabSaveLaterButton: new FakeButton(), addVocabCopyPromptButton: new FakeButton(),
+          };
+          const state = { vocabDeck: { summary: {}, cards: [], review: { cards: [], active: false },
+            deleteDialog: {}, detailDialog: {} } };
+          const carded = [], savedCards = [], copied = [];
+          const controller = createVocabDeckController({
+            state, refs, root: {}, windowRef,
+            api: {
+              async saveVocabCard(payload) {
+                savedCards.push(payload);
+                return { card: { key: payload.word, word: payload.word } };
+              },
+              async getVocabDeck() { return { cards: [], summary: {} }; },
+            },
+            helpers: createVocabDeckHelpers({ root: {} }),
+            renderer: { setStatus() {}, render() {} },
+            writeClipboardText: async text => copied.push(text),
+            saveToBasket: async () => 0,
+            onBasketItemsCarded: ids => { carded.push(...ids); },
+          });
+
+          controller.openAddVocabDialog({ basketItems: [
+            { id: 'b1', word: 'Feierabnd', sentence: 'Schönen Feierabend!' },
+            { id: 'b2', word: 'Haus', sentence: 'Das Haus ist alt.' },
+          ] });
+          refs.addVocabWordInput.value = 'Feierabend, Haus';
+          await controller.copyAddVocabPrompt();
+          assert.match(copied[0], /"Feierabend" \\(sentence: "Schönen Feierabend!"\\)/);
+
+          const section = (word, example, meaning) =>
+            [`# Vocabulary card: ${word}`, '## Example sentence', example, '## Meaning', meaning].join('\\n');
+          refs.addVocabMeaningInput.value = [
+            section('Feierabend', 'Endlich Feierabend.', 'end of the working day'),
+            section('Haus', 'Ein Haus.', 'house'),
+          ].join('\\n\\n');
+          await controller.submitAddVocabCard();
+
+          // The card uses the sentence the prompt used, and the typo item leaves the basket too.
+          assert.deepEqual(savedCards.map(card => card.context), ['Schönen Feierabend!', 'Das Haus ist alt.']);
+          assert.deepEqual(carded, ['b1', 'b2']);
+        """)
+
     def test_a_failed_basket_removal_shows_in_the_deck_status(self):
         self.run_script("""
           const { createVocabDeckController, createVocabDeckHelpers } = await import('./static/js/vocab/deck.js');
