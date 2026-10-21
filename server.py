@@ -2929,6 +2929,10 @@ def save_english_translation(item, lines, segments, progress_callback=None):
     translations = translate_sentences(
         [segment["german"] for segment in segments], speech_transcript=True, **translate_kwargs,
     )
+    snippets = speech_translation_service.english_snippets_from_translations(segments, translations)
+    if not snippets:
+        # Every sentence came back empty (noise), so saving would show nothing and invite a paid retry.
+        raise RuntimeError("No English came back for this transcript. It may be mostly noise.")
 
     # Reread after the slow translation, under the update lock, so edits made meanwhile are kept
     # and a text deleted meanwhile is not recreated.
@@ -2943,9 +2947,7 @@ def save_english_translation(item, lines, segments, progress_callback=None):
         stored_lines = stored.get("lines") or []
         if len(stored_lines) != 1 or stored_lines[0].get("german") != lines[0].get("german"):
             raise ValueError("The transcript changed during translation. Try again.")
-        stored_lines[0]["english_snippets"] = speech_translation_service.english_snippets_from_translations(
-            segments, translations,
-        )
+        stored_lines[0]["english_snippets"] = snippets
         stored["english_transcript_kind"] = "openai"
         write_saved_item(stored)
     return load_saved_item(item["slug"])

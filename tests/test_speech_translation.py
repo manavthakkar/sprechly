@@ -180,6 +180,16 @@ class TranslateSavedItemEnglishTests(unittest.TestCase):
                 server.translate_saved_item_english("demo")
                 self.assertEqual(translate.call_count, 2)
 
+    def test_an_all_empty_translation_is_an_error_and_saves_nothing(self):
+        with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
+            self.write_item("demo")
+            with mock.patch.object(server, "translate_sentences", return_value=["", "  "]):
+                with self.assertRaisesRegex(RuntimeError, "No English came back"):
+                    server.translate_saved_item_english("demo")
+            stored = server.load_saved_item("demo")
+            self.assertNotIn("english_snippets", stored["lines"][0])
+            self.assertNotIn("english_transcript_kind", stored)
+
     def test_text_deleted_during_translation_is_not_recreated(self):
         with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
             self.write_item("demo")
