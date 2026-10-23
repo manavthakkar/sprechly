@@ -4188,6 +4188,10 @@ function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
   if (audioCacheKey) {
     normalizedLine.audio_cache_key = audioCacheKey;
   }
+  const audioVersion = String(line.audio_version || "").trim();
+  if (audioVersion) {
+    normalizedLine.audio_version = audioVersion;
+  }
   const audioFilename = String(line.audio_filename || "").trim();
   if (audioFilename) {
     normalizedLine.audio_filename = audioFilename;

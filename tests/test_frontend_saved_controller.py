@@ -72,6 +72,48 @@ class FrontendSavedControllerTests(unittest.TestCase):
         self.assertEqual(result["pendingCount"], 3)
         self.assertEqual(result["resolvedCount"], 0)
 
+    def test_saved_item_audio_keeps_its_server_version_over_the_item_timestamp(self):
+        result = self.run_node_script(
+            """
+                const { createSavedLibraryController } = await import("./static/js/library/saved.js");
+                const controller = createSavedLibraryController({
+                  state: {},
+                  callbacks: {
+                    buildLibraryTagCatalog() { return []; },
+                    canonicalizeLibraryTags(tags) { return Array.isArray(tags) ? tags : []; },
+                    legacyLibraryTagFromItem() { return ""; },
+                    normalizeLibraryTags(tags) { return Array.isArray(tags) ? tags : []; },
+                    normalizePracticeLines(lines) { return Array.isArray(lines) ? lines : []; },
+                    normalizeSourceText(source) { return String(source || "").trim(); },
+                  },
+                  root: {},
+                  viewport: {},
+                });
+
+                const keys = (item) => item.lines.map((line) => line.audio_cache_key || "");
+                const item = controller.normalizeSavedLibraryItem({
+                  slug: "demo",
+                  updated_at: "2026-10-23T10:00:00Z",
+                  lines: [
+                    { id: 1, german: "Eins.", audio_url: "/a/1.mp3", audio_version: "file-v1" },
+                    { id: 2, german: "Zwei.", audio_url: "/a/2.mp3" },
+                    { id: 3, german: "Drei.", audio_url: "" },
+                  ],
+                });
+                // Normalizing again after an edit keeps the file version and refreshes the fallback.
+                const edited = controller.normalizeSavedLibraryItem({
+                  ...item,
+                  updated_at: "2026-10-23T11:00:00Z",
+                  lines: item.lines.map((line) => (line.audio_url ? { ...line, audio_cache_key: "stale" } : line)),
+                });
+
+                console.log(JSON.stringify({ first: keys(item), edited: keys(edited) }));
+            """
+        )
+
+        self.assertEqual(result["first"], ["file-v1", "2026-10-23T10:00:00Z", ""])
+        self.assertEqual(result["edited"], ["file-v1", "2026-10-23T11:00:00Z", ""])
+
     def test_local_tts_saved_item_defaults_to_slower_playback(self):
         result = self.run_node_script(
             """

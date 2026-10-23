@@ -409,16 +409,17 @@ export function createSavedLibraryController({
     return lines.reduce((total, line) => total + countLibraryWords(line?.german), 0);
   }
 
-  function applySavedAudioCacheKey(lines, cacheKey) {
-    const value = String(cacheKey || "").trim();
-    if (!value) {
-      return lines;
-    }
-    return lines.map((line) => (
-      String(line?.audio_url || "").trim()
-        ? { ...line, audio_cache_key: value }
-        : line
-    ));
+  // The server's per-file audio version wins; the item timestamp is only a
+  // fallback, since it changes on every edit even when the audio does not.
+  function applySavedAudioCacheKey(lines, fallbackKey) {
+    const fallback = String(fallbackKey || "").trim();
+    return lines.map((line) => {
+      if (!String(line?.audio_url || "").trim()) {
+        return line;
+      }
+      const value = String(line?.audio_version || "").trim() || fallback;
+      return value ? { ...line, audio_cache_key: value } : line;
+    });
   }
 
   function normalizeSpeakerVoices(items) {

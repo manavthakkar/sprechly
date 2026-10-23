@@ -110,6 +110,36 @@ def audio_storage_path_from_url(audio_url, library_dir=LIBRARY_DIR):
     return None
 
 
+def saved_item_audio_version(audio_url, library_dir=LIBRARY_DIR):
+    audio_path = audio_storage_path_from_url(audio_url, library_dir=library_dir)
+    if audio_path is None:
+        return ""
+    try:
+        stat = audio_path.stat()
+    except OSError:
+        return ""
+    # The inode catches a file replaced by rename or copy even when it keeps
+    # the same size and an equal or preserved modification time.
+    return f"{stat.st_mtime_ns:x}-{stat.st_size:x}-{stat.st_ino:x}"
+
+
+def attach_saved_item_audio_versions(item, library_dir=LIBRARY_DIR):
+    # Versions each line's audio by its file, so item edits that leave the
+    # audio alone keep its URL stable. Library media is served no-store, so
+    # this is about the player's src and range cache, not the HTTP cache.
+    versions = {}
+    for line in item.get("lines") or []:
+        audio_url = line.get("audio_url")
+        if audio_url not in versions:
+            versions[audio_url] = saved_item_audio_version(audio_url, library_dir=library_dir)
+        version = versions[audio_url]
+        if version:
+            line["audio_version"] = version
+        else:
+            line.pop("audio_version", None)
+    return item
+
+
 def validated_saved_delete_slug(slug):
     candidate = clean_text(slug)
     if not candidate:

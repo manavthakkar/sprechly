@@ -872,6 +872,10 @@ def audio_storage_path_from_url(audio_url):
     return library_service.audio_storage_path_from_url(audio_url, library_dir=LIBRARY_DIR)
 
 
+def attach_saved_item_audio_versions(item):
+    return library_service.attach_saved_item_audio_versions(item, library_dir=LIBRARY_DIR)
+
+
 def localize_saved_item_lines(slug, lines, default_voice=None, instructions=None):
     localized_lines = []
     keep_filenames = set()
@@ -917,6 +921,8 @@ def localize_saved_item_lines(slug, lines, default_voice=None, instructions=None
     return localized_lines
 
 
+# Serialized so the audio versions returned describe the files this write left.
+@serialized_saved_item_update
 def write_saved_item(item):
     normalized = normalize_saved_item(item, slug_hint=item.get("slug") if isinstance(item, dict) else "")
     normalized["tags"] = canonicalize_library_tags(normalized.get("tags"))
@@ -931,7 +937,7 @@ def write_saved_item(item):
     path.parent.mkdir(parents=True, exist_ok=True)
     stored = {key: value for key, value in normalized.items() if key not in {"speech_word_state", "pending_meaning_count"}}
     write_file_atomic(path, json.dumps(stored, ensure_ascii=False, indent=2))
-    return normalized
+    return attach_saved_item_audio_versions(normalized)
 
 
 def default_stats_store():
@@ -3242,6 +3248,7 @@ def load_saved_item(slug):
         slug_hint=candidate,
         tag_catalog=library_tag_catalog(),
     )
+    attach_saved_item_audio_versions(item)
     progress = saved_item_playback_progress(candidate)
     if progress:
         item["playback_progress"] = progress

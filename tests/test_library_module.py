@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -36,6 +37,41 @@ class LibraryModuleTests(unittest.TestCase):
 
             self.assertEqual(server.load_saved_item("rede")["title"], "Alt")
             self.assertEqual([path.name for path in (Path(temp_dir) / "rede").iterdir()], ["item.json"])
+
+    def test_item_audio_version_follows_the_audio_file_not_item_edits(self):
+        with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(server, "LIBRARY_DIR", Path(temp_dir)):
+            audio_path = Path(temp_dir) / "rede" / "audio" / "001.mp3"
+            audio_path.parent.mkdir(parents=True)
+            audio_path.write_bytes(b"first")
+            item = {
+                "slug": "rede",
+                "title": "Alt",
+                "source_type": "speech",
+                "lines": [{"id": 1, "german": "Hallo.", "audio_url": "/library/rede/audio/001.mp3"}],
+            }
+            saved = server.write_saved_item(item)
+            version = saved["lines"][0]["audio_version"]
+
+            renamed = server.write_saved_item({**item, "title": "Neu"})
+            self.assertEqual(renamed["lines"][0]["audio_version"], version)
+            self.assertEqual(server.load_saved_item("rede")["lines"][0]["audio_version"], version)
+            stored = json.loads((Path(temp_dir) / "rede" / "item.json").read_text(encoding="utf-8"))
+            self.assertNotIn("audio_version", stored["lines"][0])
+
+            audio_path.write_bytes(b"second audio")
+            self.assertNotEqual(server.load_saved_item("rede")["lines"][0]["audio_version"], version)
+
+            # A same-size replacement that keeps the old mtime, like a renamed staged file.
+            rewritten = server.load_saved_item("rede")["lines"][0]["audio_version"]
+            stat = audio_path.stat()
+            replacement = audio_path.with_name("replacement.mp3")
+            replacement.write_bytes(b"second AUDIO")
+            os.utime(replacement, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+            os.replace(replacement, audio_path)
+            self.assertNotEqual(server.load_saved_item("rede")["lines"][0]["audio_version"], rewritten)
+
+            audio_path.unlink()
+            self.assertNotIn("audio_version", server.load_saved_item("rede")["lines"][0])
 
     def test_server_persists_timed_transcript_playback_progress_in_sidecar(self):
         with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(server, "LIBRARY_DIR", Path(temp_dir)):
