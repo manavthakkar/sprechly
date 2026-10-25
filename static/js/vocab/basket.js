@@ -1,8 +1,11 @@
+import { bindVocabWordListPaste, normalizeVocabSentence, parseManualVocabWords } from "./word-list.js";
+
 // Vocabulary basket: words noted in a hurry (e.g. heard in a conversation)
 // that wait on disk until there is time to give them a meaning. Items come
-// from "Save for later" in the add-card dialog. "Add card" reopens that dialog
-// for one word, and "Add selected as cards" for several ticked words at once,
-// with the AI prompt already copied; each created card removes its item.
+// from the add form at the top of the basket dialog. "Make card" opens the
+// add-card dialog for one word, and "Create card" for several ticked
+// words at once, with the AI prompt already copied; each created card removes
+// its item.
 
 export function normalizeVocabBasketItems(value) {
   if (!Array.isArray(value)) {
@@ -19,7 +22,31 @@ export function normalizeVocabBasketItems(value) {
 }
 
 export function vocabBasketAddSelectedLabel(count) {
-  return count ? `Add ${count} as ${count === 1 ? "card" : "cards"}` : "Add selected as cards";
+  return count > 1 ? `Create ${count} cards` : "Create card";
+}
+
+export function vocabBasketCountLabel(count) {
+  return `${count} ${count === 1 ? "word" : "words"}`;
+}
+
+// `sentenceUpdated`: a single word already in the basket got a new sentence.
+export function vocabBasketSavedMessage(words, added, { sentenceUpdated = false } = {}) {
+  const count = Array.isArray(words) ? words.length : 0;
+  if (count === 1) {
+    if (added) {
+      return `Saved "${words[0]}" to the basket.`;
+    }
+    return sentenceUpdated
+      ? `"${words[0]}" was already in the basket; updated its sentence.`
+      : `"${words[0]}" is already in the basket.`;
+  }
+  const already = count - added;
+  if (!added) {
+    return "Those words are already in the basket.";
+  }
+  return already > 0
+    ? `Saved ${added} of ${count} words to the basket; ${already} were already there.`
+    : `Saved ${count} words to the basket.`;
 }
 
 export function vocabBasketButtonLabel(count) {
@@ -41,6 +68,11 @@ export function createVocabBasketController({
     vocabBasketDialog,
     vocabBasketList,
     vocabBasketDialogStatus,
+    vocabBasketDialogCount,
+    vocabBasketAddForm,
+    vocabBasketWordInput,
+    vocabBasketSentenceInput,
+    vocabBasketAddButton,
     closeVocabBasketButton,
     vocabBasketSelectAll,
     vocabBasketAddSelectedButton,
@@ -49,7 +81,18 @@ export function createVocabBasketController({
   const HTMLElementClass = windowRef.HTMLElement || globalThis.HTMLElement;
   let items = [];
   let status = "";
+  // Whether `status` came from the add form (typing there clears only those),
+  // and whether it reports a success rather than an error.
+  let statusFromForm = false;
+  let statusIsSuccess = false;
   let loadRequestId = 0;
+  // The latest load, which a save waits for so it compares against fresh items.
+  let loading = Promise.resolve();
+  let adding = false;
+  // The single word the sentence field was written for, and whether the field
+  // was greyed out (several words) at the last word edit.
+  let sentenceWordKey = "";
+  let sentenceWasUnavailable = false;
   const pendingIds = new Set();
   // Saves and deletes run one at a time: each reply carries the whole basket,
   // so overlapping replies could otherwise bring back removed items or drop
@@ -99,6 +142,29 @@ export function createVocabBasketController({
     }
   }
 
+  function trashIcon() {
+    const doc = windowRef.document;
+    if (typeof doc.createElementNS !== "function") {
+      return null;
+    }
+    const svgNs = "http://www.w3.org/2000/svg";
+    const svg = doc.createElementNS(svgNs, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    for (const d of [
+      "M4 7h16",
+      "M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2",
+      "M6.5 7l.8 12a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12",
+      "M10 11v6",
+      "M14 11v6",
+    ]) {
+      const path = doc.createElementNS(svgNs, "path");
+      path.setAttribute("d", d);
+      svg.append(path);
+    }
+    return svg;
+  }
+
   function itemElement(item) {
     const doc = windowRef.document;
     const row = doc.createElement("li");
@@ -133,9 +199,9 @@ export function createVocabBasketController({
     const pending = pendingIds.has(item.id);
     const cardButton = doc.createElement("button");
     cardButton.type = "button";
-    cardButton.className = "primary";
+    cardButton.className = "vocab-basket-card-button";
     cardButton.dataset.basketAction = "card";
-    cardButton.textContent = "Add card";
+    cardButton.textContent = "Make card";
     cardButton.disabled = pending;
     const removeButton = doc.createElement("button");
     removeButton.type = "button";
@@ -143,7 +209,12 @@ export function createVocabBasketController({
     removeButton.dataset.basketAction = "remove";
     removeButton.setAttribute("aria-label", `Remove "${item.word}" from the basket`);
     removeButton.title = "Remove from basket";
-    removeButton.textContent = "×";
+    const icon = trashIcon();
+    if (icon) {
+      removeButton.append(icon);
+    } else {
+      removeButton.textContent = "×";
+    }
     removeButton.disabled = pending;
     actions.append(cardButton, removeButton);
 
@@ -158,14 +229,16 @@ export function createVocabBasketController({
       } else {
         const empty = windowRef.document.createElement("li");
         empty.className = "vocab-basket-empty";
-        empty.textContent = "Nothing saved yet. Use Save for later in the + dialog to note a word you want to look up.";
+        empty.textContent = "Nothing parked yet. Add a word above to look it up later.";
         vocabBasketList.replaceChildren(empty);
       }
     }
-    if (isHTMLElement(vocabBasketDialogStatus)) {
-      vocabBasketDialogStatus.textContent = status;
-      vocabBasketDialogStatus.hidden = !status;
+    if (isHTMLElement(vocabBasketDialogCount)) {
+      vocabBasketDialogCount.textContent = vocabBasketCountLabel(items.length);
+      vocabBasketDialogCount.hidden = !items.length;
     }
+    renderStatus();
+    renderAddForm();
     const selectedCount = selectedItems().length;
     if (isHTMLElement(vocabBasketSelectAll)) {
       vocabBasketSelectAll.disabled = !items.length;
@@ -178,12 +251,70 @@ export function createVocabBasketController({
     }
   }
 
+  function setStatus(text, { fromForm = false, success = false } = {}) {
+    status = text;
+    statusFromForm = fromForm;
+    statusIsSuccess = success;
+  }
+
+  function renderStatus() {
+    if (isHTMLElement(vocabBasketDialogStatus)) {
+      vocabBasketDialogStatus.textContent = status;
+      vocabBasketDialogStatus.hidden = !status;
+      vocabBasketDialogStatus.classList?.toggle("is-success", Boolean(status) && statusIsSuccess);
+    }
+  }
+
+  function sentenceUnavailable() {
+    return parseManualVocabWords(vocabBasketWordInput?.value).length > 1;
+  }
+
+  // As in the add-card dialog, the sentence belongs to the single word it was
+  // written for: it follows edits to that word while the field is enabled, and
+  // is emptied if the field comes back on for a different word.
+  // Starts tracking afresh from whatever the fields hold now.
+  function resetSentenceTracking() {
+    const words = parseManualVocabWords(vocabBasketWordInput?.value);
+    sentenceWordKey = words.length === 1 ? words[0].toLocaleLowerCase() : "";
+    sentenceWasUnavailable = words.length > 1;
+  }
+
+  function syncSentenceWord() {
+    const unavailable = sentenceUnavailable();
+    if (!unavailable) {
+      const words = parseManualVocabWords(vocabBasketWordInput?.value);
+      const wordKey = words.length === 1 ? words[0].toLocaleLowerCase() : "";
+      if (sentenceWasUnavailable && wordKey !== sentenceWordKey && isHTMLElement(vocabBasketSentenceInput)) {
+        vocabBasketSentenceInput.value = "";
+      }
+      sentenceWordKey = wordKey;
+    }
+    sentenceWasUnavailable = unavailable;
+  }
+
+  // The fields stay editable while saving, so focus and typing are kept.
+  function renderAddForm() {
+    if (isHTMLElement(vocabBasketSentenceInput)) {
+      vocabBasketSentenceInput.disabled = sentenceUnavailable();
+    }
+    if (isHTMLElement(vocabBasketAddButton)) {
+      vocabBasketAddButton.disabled = adding;
+      vocabBasketAddButton.classList.toggle("button-loading", adding);
+      vocabBasketAddButton.textContent = adding ? "Saving" : "Save";
+    }
+  }
+
   function render() {
     renderButton();
     renderDialog();
   }
 
-  async function load() {
+  function load() {
+    loading = loadItems();
+    return loading;
+  }
+
+  async function loadItems() {
     if (!api || typeof api.getVocabBasket !== "function") {
       return;
     }
@@ -194,12 +325,12 @@ export function createVocabBasketController({
         return;
       }
       items = normalizeVocabBasketItems(payload?.items);
-      status = "";
+      setStatus("");
     } catch (error) {
       if (requestId !== loadRequestId) {
         return;
       }
-      status = error?.message || "Could not load the basket.";
+      setStatus(error?.message || "Could not load the basket.");
     }
     render();
   }
@@ -210,17 +341,73 @@ export function createVocabBasketController({
     return result;
   }
 
-  // Adds words and returns how many were new. `replaceIds` are the items the
-  // add dialog was opened from; the server drops any whose word was edited away
-  // in the same write, so a failure surfaces here rather than half-applied.
-  // `sentences`, when given, pairs one sentence with each word.
-  function add(words, sentence = "", { replaceIds = [], sentences = null } = {}) {
+  // Adds words and returns how many were new. A sentence only goes with a
+  // single word; for a word already there it replaces the stored one.
+  function add(words, sentence = "") {
     return queueWrite(async () => {
-      const payload = await api.addVocabBasketItems(words, sentence, replaceIds, sentences);
+      const payload = await api.addVocabBasketItems(words, sentence);
       setItems(payload?.items);
       render();
       return Math.max(0, Number(payload?.added) || 0);
     });
+  }
+
+  // Saves the typed word(s) and clears the form for the next one; a failure
+  // keeps what was typed.
+  async function submitAddForm() {
+    if (adding) {
+      return;
+    }
+    const words = parseManualVocabWords(vocabBasketWordInput?.value);
+    if (!words.length) {
+      setStatus("Enter at least one German word.", { fromForm: true });
+      renderDialog();
+      vocabBasketWordInput?.focus();
+      return;
+    }
+    const typedWords = String(vocabBasketWordInput?.value || "");
+    const typedSentenceValue = String(vocabBasketSentenceInput?.value || "");
+    const typedSentence = normalizeVocabSentence(typedSentenceValue);
+    const sentence = words.length === 1 ? typedSentence : "";
+    adding = true;
+    setStatus("");
+    renderDialog();
+    try {
+      // Known before the save, once the opening load is in: whether a word
+      // already there gets a new sentence.
+      await loading;
+      const existing = words.length === 1
+        ? items.find((item) => item.word.toLocaleLowerCase() === words[0].toLocaleLowerCase())
+        : null;
+      const sentenceUpdated = Boolean(existing && sentence && existing.sentence !== sentence);
+      const added = await add(words, sentence);
+      const message = vocabBasketSavedMessage(words, added, { sentenceUpdated });
+      // A greyed-out sentence was not sent; say so rather than drop it silently.
+      setStatus(
+        typedSentence && !sentence
+          ? `${message} The sentence was left out: it only goes with a single word.`
+          : message,
+        { fromForm: true, success: true },
+      );
+      // Clear the form for the next word, unless it was edited while saving.
+      if (
+        String(vocabBasketWordInput?.value || "") === typedWords
+        && String(vocabBasketSentenceInput?.value || "") === typedSentenceValue
+      ) {
+        if (isHTMLElement(vocabBasketWordInput)) {
+          vocabBasketWordInput.value = "";
+        }
+        if (isHTMLElement(vocabBasketSentenceInput)) {
+          vocabBasketSentenceInput.value = "";
+        }
+        resetSentenceTracking();
+      }
+    } catch (error) {
+      setStatus(error?.message || "Could not save to the basket.", { fromForm: true });
+    } finally {
+      adding = false;
+      renderDialog();
+    }
   }
 
   // Removes one id or several in one request. Resolves whether the request
@@ -239,10 +426,10 @@ export function createVocabBasketController({
       try {
         const payload = await api.deleteVocabBasketItems(ids);
         setItems(payload?.items);
-        status = "";
+        setStatus("");
         return true;
       } catch (error) {
-        status = error?.message || "Could not remove the word.";
+        setStatus(error?.message || "Could not remove the word.");
         return false;
       } finally {
         for (const id of ids) {
@@ -254,7 +441,8 @@ export function createVocabBasketController({
   }
 
   function open() {
-    status = "";
+    setStatus("");
+    resetSentenceTracking();
     render();
     if (dialogSupported() && !vocabBasketDialog.open) {
       vocabBasketDialog.showModal();
@@ -275,7 +463,7 @@ export function createVocabBasketController({
       return;
     }
     if (openAddCards(cardItems.map((item) => ({ ...item }))) === false) {
-      status = "Cards cannot be created right now. Try again in a moment.";
+      setStatus("Cards cannot be created right now. Try again in a moment.");
       renderDialog();
       return;
     }
@@ -325,6 +513,19 @@ export function createVocabBasketController({
     vocabBasketList?.addEventListener("click", handleListClick);
     vocabBasketSelectAll?.addEventListener("change", handleSelectAll);
     vocabBasketAddSelectedButton?.addEventListener("click", () => openCards(selectedItems()));
+    vocabBasketAddForm?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void submitAddForm();
+    });
+    vocabBasketWordInput?.addEventListener("input", () => {
+      syncSentenceWord();
+      if (statusFromForm) {
+        setStatus("");
+        renderStatus();
+      }
+      renderAddForm();
+    });
+    bindVocabWordListPaste(vocabBasketWordInput, windowRef);
     if (dialogSupported()) {
       vocabBasketDialog.addEventListener("click", (event) => {
         if (event.target === vocabBasketDialog) {
@@ -344,6 +545,7 @@ export function createVocabBasketController({
     openCards,
     remove,
     render,
+    submitAddForm,
     selectedIds: () => Array.from(selectedIds),
   };
 }

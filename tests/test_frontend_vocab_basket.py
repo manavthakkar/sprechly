@@ -66,78 +66,147 @@ class FrontendVocabBasketTests(unittest.TestCase):
             )
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_save_for_later_sends_words_without_a_meaning_and_closes(self):
+    def test_basket_form_saves_words_and_clears_for_the_next(self):
         self.run_script("""
-          const { createVocabDeckController, createVocabDeckHelpers } = await import('./static/js/vocab/deck.js');
-          const refs = {
-            addVocabWordInput: new FakeElement('input'), addVocabSentenceInput: new FakeElement('textarea'),
-            addVocabMeaningInput: new FakeElement('textarea'), addVocabDialogStatus: new FakeElement('p'),
-            cancelAddVocabButton: new FakeButton(), confirmAddVocabButton: new FakeButton(),
-            addVocabSaveLaterButton: new FakeButton(), addVocabSaveLaterHint: new FakeElement('p'),
-          };
-          const state = { vocabDeck: { summary: {}, cards: [], review: { cards: [], active: false },
-            deleteDialog: {}, detailDialog: {} } };
-          const saved = [], statuses = [];
+          const { createVocabBasketController } = await import('./static/js/vocab/basket.js');
+          let stored = [];
+          const saved = [];
           let failNext = false;
-          const controller = createVocabDeckController({
-            state, refs, root: {}, windowRef,
-            api: {},
-            helpers: createVocabDeckHelpers({ root: {} }),
-            renderer: { setStatus(text) { statuses.push(text); }, render() {} },
-            saveToBasket: async (words, sentence, options) => {
+          const api = {
+            async getVocabBasket() { return { items: stored }; },
+            async addVocabBasketItems(words, sentence) {
               if (failNext) throw new Error('Disk full.');
-              saved.push({ words, sentence, options });
-              return words.length;
+              saved.push({ words, sentence });
+              const fresh = words.filter(word => !stored.some(item => item.word === word));
+              // Like the server: a sentence given for a word already there replaces its own.
+              stored = stored.map(item => (sentence && words.includes(item.word) ? { ...item, sentence } : item));
+              stored = [...fresh.map(word => ({ id: `n-${word}`, word, sentence })), ...stored];
+              return { items: stored, added: fresh.length };
             },
-          });
+            async deleteVocabBasketItems() { throw new Error('Offline.'); },
+          };
+          const refs = {
+            vocabBasketList: new FakeElement('ul'), vocabBasketDialogStatus: new FakeElement('p'),
+            vocabBasketAddForm: new FakeElement('form'), vocabBasketWordInput: new FakeElement('input'),
+            vocabBasketSentenceInput: new FakeElement('input'), vocabBasketAddButton: new FakeElement('button'),
+          };
+          const basket = createVocabBasketController({ api, refs, windowRef });
+          basket.bindEvents();
+          await basket.load();
+          let prevented = 0;
+          const submit = async () => {
+            refs.vocabBasketAddForm.events.get('submit')({ preventDefault() { prevented += 1; } });
+            await new Promise(resolve => setImmediate(resolve));
+          };
 
-          controller.openAddVocabDialog();
-          assert.equal(refs.addVocabSaveLaterButton.hidden, false);
-          await controller.saveAddVocabForLater();
-          assert.equal(refs.addVocabDialogStatus.textContent, 'Enter at least one German word.');
-
-          // A typed meaning greys out Save for later; clearing it brings it back.
-          refs.addVocabWordInput.value = 'priorisieren';
-          refs.addVocabMeaningInput.value = 'to prioritise';
-          await controller.saveAddVocabForLater();
-          assert.match(refs.addVocabDialogStatus.textContent, /clear the meaning/);
+          await submit();
+          assert.equal(prevented, 1);
+          assert.equal(refs.vocabBasketDialogStatus.textContent, 'Enter at least one German word.');
           assert.equal(saved.length, 0);
-          assert.equal(refs.addVocabSaveLaterButton.disabled, true);
-          assert.match(refs.addVocabSaveLaterHint.textContent, /press Create/);
-          assert.equal(refs.addVocabSaveLaterHint.hidden, false);
 
-          refs.addVocabMeaningInput.value = '';
-          refs.addVocabSentenceInput.value = '  das müssen wir   priorisieren ';
+          // A failure keeps what was typed.
+          refs.vocabBasketWordInput.value = 'priorisieren';
+          refs.vocabBasketSentenceInput.value = '  das müssen wir   priorisieren ';
           failNext = true;
-          await controller.saveAddVocabForLater();
-          assert.equal(refs.addVocabDialogStatus.textContent, 'Disk full.');
-          assert.equal(state.vocabDeck.addDialog.open, true);
-          assert.equal(refs.addVocabSaveLaterButton.disabled, false);
-          assert.equal(refs.addVocabSaveLaterHint.hidden, true);
+          await submit();
+          assert.equal(refs.vocabBasketDialogStatus.textContent, 'Disk full.');
+          assert.equal(refs.vocabBasketWordInput.value, 'priorisieren');
+          assert.equal(refs.vocabBasketAddButton.disabled, false);
 
           failNext = false;
-          await controller.saveAddVocabForLater();
-          assert.deepEqual(saved, [{ words: ['priorisieren'], sentence: 'das müssen wir priorisieren',
-            options: { replaceIds: [], sentences: null } }]);
-          assert.equal(state.vocabDeck.addDialog.open, false);
-          assert.deepEqual(statuses.at(-1), 'Saved "priorisieren" to the basket.');
+          await submit();
+          assert.deepEqual(saved, [{ words: ['priorisieren'], sentence: 'das müssen wir priorisieren' }]);
+          assert.equal(refs.vocabBasketDialogStatus.textContent, 'Saved "priorisieren" to the basket.');
+          assert.equal(refs.vocabBasketWordInput.value, '');
+          assert.equal(refs.vocabBasketSentenceInput.value, '');
+          assert.deepEqual(basket.items().map(item => item.word), ['priorisieren']);
 
-          // Several words drop the sentence, like Create does.
-          controller.openAddVocabDialog();
-          refs.addVocabWordInput.value = 'Feierabend, Besprechung';
-          refs.addVocabSentenceInput.value = 'ignored';
-          await controller.saveAddVocabForLater();
-          assert.deepEqual(saved.at(-1).words, ['Feierabend', 'Besprechung']);
-          assert.equal(saved.at(-1).sentence, '');
-          assert.equal(statuses.at(-1), 'Saved 2 words to the basket.');
+          // Typing clears the message; several words grey out and drop the sentence.
+          refs.vocabBasketWordInput.value = 'Feierabend, priorisieren';
+          refs.vocabBasketWordInput.events.get('input')();
+          assert.equal(refs.vocabBasketDialogStatus.hidden, true);
+          assert.equal(refs.vocabBasketSentenceInput.disabled, true);
+          refs.vocabBasketSentenceInput.value = 'ignored';
+          await submit();
+          assert.deepEqual(saved.at(-1), { words: ['Feierabend', 'priorisieren'], sentence: '' });
+          // The greyed-out sentence was not sent, and the message says so.
+          assert.equal(refs.vocabBasketDialogStatus.textContent,
+            'Saved 1 of 2 words to the basket; 1 were already there. '
+            + 'The sentence was left out: it only goes with a single word.');
+          assert.equal(refs.vocabBasketSentenceInput.disabled, false);
+          assert.equal(refs.vocabBasketSentenceInput.value, '');
 
-          // Without a basket hook the button is hidden.
-          const plainRefs = { ...refs, addVocabSaveLaterButton: new FakeButton() };
-          const plain = createVocabDeckController({ state: { vocabDeck: { ...state.vocabDeck, addDialog: null } },
-            refs: plainRefs, root: {}, windowRef, api: {}, helpers: createVocabDeckHelpers({ root: {} }),
-            renderer: { setStatus() {}, render() {} } });
-          plain.openAddVocabDialog();
-          assert.equal(plainRefs.addVocabSaveLaterButton.hidden, true);
+          // A new sentence for a word already there is reported as an update.
+          const type = value => {
+            refs.vocabBasketWordInput.value = value;
+            refs.vocabBasketWordInput.events.get('input')();
+          };
+          type('Feierabend');
+          refs.vocabBasketSentenceInput.value = 'Schönen Feierabend!';
+          await submit();
+          assert.equal(refs.vocabBasketDialogStatus.textContent,
+            '"Feierabend" was already in the basket; updated its sentence.');
+          type('Feierabend');
+          refs.vocabBasketSentenceInput.value = 'Schönen Feierabend!';
+          await submit();
+          assert.equal(refs.vocabBasketDialogStatus.textContent, '"Feierabend" is already in the basket.');
+
+          // The sentence follows edits to its word, but not a switch to another word
+          // made while it was greyed out.
+          type('Haus');
+          refs.vocabBasketSentenceInput.value = 'Das Haus ist alt.';
+          type('Hause');
+          assert.equal(refs.vocabBasketSentenceInput.value, 'Das Haus ist alt.');
+          type('Hause, Baum');
+          type('Hause');
+          assert.equal(refs.vocabBasketSentenceInput.value, 'Das Haus ist alt.');
+          type('Hause, Baum');
+          type('Baum');
+          assert.equal(refs.vocabBasketSentenceInput.value, '');
+
+          // Text typed while a save runs is kept.
+          type('Tisch');
+          const saving = submit();
+          type('Tisch, Stuhl');
+          await saving;
+          assert.equal(refs.vocabBasketWordInput.value, 'Tisch, Stuhl');
+          type('Baum');
+
+          // Typing clears only the form's own messages, not other errors.
+          assert.equal(await basket.remove('n-Feierabend'), false);
+          assert.equal(refs.vocabBasketDialogStatus.textContent, 'Offline.');
+          type('Baume');
+          assert.equal(refs.vocabBasketDialogStatus.textContent, 'Offline.');
+          assert.equal(refs.vocabBasketDialogStatus.hidden, false);
+        """)
+
+    def test_a_save_waits_for_the_opening_load_before_comparing_sentences(self):
+        self.run_script("""
+          const { createVocabBasketController } = await import('./static/js/vocab/basket.js');
+          let releaseLoad;
+          const api = {
+            getVocabBasket: () => new Promise(resolve => {
+              releaseLoad = () => resolve({ items: [{ id: 'b1', word: 'Termin', sentence: 'Alt.' }] });
+            }),
+            async addVocabBasketItems(words, sentence) {
+              return { items: [{ id: 'b1', word: 'Termin', sentence }], added: 0 };
+            },
+          };
+          const refs = {
+            vocabBasketDialogStatus: new FakeElement('p'), vocabBasketAddForm: new FakeElement('form'),
+            vocabBasketWordInput: new FakeElement('input'), vocabBasketSentenceInput: new FakeElement('input'),
+          };
+          const basket = createVocabBasketController({ api, refs, windowRef });
+          basket.bindEvents();
+          void basket.load();
+          refs.vocabBasketWordInput.value = 'Termin';
+          refs.vocabBasketSentenceInput.value = 'Neu.';
+          const saved = basket.submitAddForm();
+          await new Promise(resolve => setImmediate(resolve));
+          releaseLoad();
+          await saved;
+          assert.equal(refs.vocabBasketDialogStatus.textContent,
+            '"Termin" was already in the basket; updated its sentence.');
         """)
 
     def test_card_created_from_a_basket_item_removes_it(self):
@@ -147,11 +216,10 @@ class FrontendVocabBasketTests(unittest.TestCase):
             addVocabWordInput: new FakeElement('input'), addVocabSentenceInput: new FakeElement('textarea'),
             addVocabMeaningInput: new FakeElement('textarea'), addVocabDialogStatus: new FakeElement('p'),
             cancelAddVocabButton: new FakeButton(), confirmAddVocabButton: new FakeButton(),
-            addVocabSaveLaterButton: new FakeButton(),
           };
           const state = { vocabDeck: { summary: {}, cards: [], review: { cards: [], active: false },
             deleteDialog: {}, detailDialog: {} } };
-          const carded = [], savedCards = [], basketSaves = [];
+          const carded = [], savedCards = [];
           const controller = createVocabDeckController({
             state, refs, root: {}, windowRef,
             api: {
@@ -160,7 +228,6 @@ class FrontendVocabBasketTests(unittest.TestCase):
             },
             helpers: createVocabDeckHelpers({ root: {} }),
             renderer: { setStatus() {}, render() {} },
-            saveToBasket: async (words, sentence, options) => { basketSaves.push(options); return 0; },
             onBasketItemsCarded: ids => { carded.push(...ids); },
           });
 
@@ -169,10 +236,6 @@ class FrontendVocabBasketTests(unittest.TestCase):
           assert.equal(refs.addVocabWordInput.value, 'Termin');
           assert.equal(refs.addVocabSentenceInput.value, 'Der Termin ist morgen.');
           assert.equal(refs.addVocabMeaningInput.focusCount, 1);
-
-          // Saving for later again keeps track of the item it came from.
-          await controller.saveAddVocabForLater();
-          assert.deepEqual(basketSaves, [{ replaceIds: ['b1'], sentences: null }]);
 
           assert.equal(controller.openAddVocabDialog({ basketItems: [termin] }), true);
           refs.addVocabMeaningInput.value = '**appointment**';
@@ -203,7 +266,7 @@ class FrontendVocabBasketTests(unittest.TestCase):
             addVocabWordInput: new FakeElement('input'), addVocabSentenceInput: new FakeElement('textarea'),
             addVocabMeaningInput: new FakeElement('textarea'), addVocabDialogStatus: new FakeElement('p'),
             cancelAddVocabButton: new FakeButton(), confirmAddVocabButton: new FakeButton(),
-            addVocabSaveLaterButton: new FakeButton(), addVocabCopyPromptButton: new FakeButton(),
+            addVocabCopyPromptButton: new FakeButton(),
           };
           const state = { vocabDeck: { summary: {}, cards: [], review: { cards: [], active: false },
             deleteDialog: {}, detailDialog: {} } };
@@ -222,7 +285,6 @@ class FrontendVocabBasketTests(unittest.TestCase):
             helpers: createVocabDeckHelpers({ root: {} }),
             renderer: { setStatus() {}, render() {} },
             writeClipboardText: async text => copied.push(text),
-            saveToBasket: async () => 0,
             onBasketItemsCarded: ids => { carded.push(...ids); },
           });
 
@@ -285,10 +347,9 @@ class FrontendVocabBasketTests(unittest.TestCase):
           const calls = [];
           const api = {
             async getVocabBasket() { return { items: stored }; },
-            async addVocabBasketItems(words, sentence, replaceIds) {
-              calls.push(['add', words, sentence, replaceIds]);
-              stored = [...words.map((word, index) => ({ id: `n${index}`, word, sentence })),
-                ...stored.filter(item => !replaceIds.includes(item.id))];
+            async addVocabBasketItems(words, sentence, ...rest) {
+              calls.push(['add', words, sentence, ...rest]);
+              stored = [...words.map((word, index) => ({ id: `n${index}`, word, sentence })), ...stored];
               return { items: stored, added: words.length };
             },
             async deleteVocabBasketItems(ids) {
@@ -326,7 +387,7 @@ class FrontendVocabBasketTests(unittest.TestCase):
           assert.equal(refs.vocabBasketAddSelectedButton.disabled, true);
           checkbox(0).checked = true; click(checkbox(0));
           checkbox(1).checked = true; click(checkbox(1));
-          assert.equal(refs.vocabBasketAddSelectedButton.textContent, 'Add 2 as cards');
+          assert.equal(refs.vocabBasketAddSelectedButton.textContent, 'Create 2 cards');
           assert.equal(refs.vocabBasketSelectAll.checked, true);
           refs.vocabBasketAddSelectedButton.events.get('click')();
           assert.deepEqual(opened.at(-1).map(item => item.word), ['Feierabend', 'Termin']);
@@ -342,16 +403,15 @@ class FrontendVocabBasketTests(unittest.TestCase):
           // A removed item leaves the selection too.
           assert.deepEqual(basket.selectedIds(), ['b1']);
 
-          // The server replaces edited items in the same write; no extra delete runs.
-          assert.equal(await basket.add(['Termine'], 'Zwei Termine.', { replaceIds: ['b1'] }), 1);
-          assert.deepEqual(calls.at(-1), ['add', ['Termine'], 'Zwei Termine.', ['b1']]);
-          assert.deepEqual(basket.items().map(item => item.word), ['Termine']);
-          assert.equal(calls.filter(call => call[0] === 'delete').length, 1);
+          // Saves send only the words and the sentence.
+          assert.equal(await basket.add(['Termine'], 'Zwei Termine.'), 1);
+          assert.deepEqual(calls.at(-1), ['add', ['Termine'], 'Zwei Termine.']);
+          assert.deepEqual(basket.items().map(item => item.word), ['Termine', 'Termin']);
 
           stored = [];
           await basket.load();
           assert.equal(refs.vocabBasketCount.hidden, true);
-          assert.match(refs.vocabBasketList.children[0].textContent, /Save for later/);
+          assert.match(refs.vocabBasketList.children[0].textContent, /Add a word above/);
           assert.equal(vocabBasketButtonLabel(1), 'Basket: 1 word saved for later');
         """)
 
@@ -422,49 +482,6 @@ class FrontendVocabBasketTests(unittest.TestCase):
           assert.equal(await basket.remove('n'), false);
         """)
 
-    def test_save_for_later_keeps_each_words_sentence_through_a_typo_fix(self):
-        self.run_script("""
-          const { createVocabDeckController, createVocabDeckHelpers } = await import('./static/js/vocab/deck.js');
-          const refs = {
-            addVocabWordInput: new FakeElement('input'), addVocabSentenceInput: new FakeElement('textarea'),
-            addVocabMeaningInput: new FakeElement('textarea'), addVocabDialogStatus: new FakeElement('p'),
-            cancelAddVocabButton: new FakeButton(), confirmAddVocabButton: new FakeButton(),
-            addVocabSaveLaterButton: new FakeButton(), addVocabCopyPromptButton: new FakeButton(),
-          };
-          const state = { vocabDeck: { summary: {}, cards: [], review: { cards: [], active: false },
-            deleteDialog: {}, detailDialog: {} } };
-          const saves = [], copied = [];
-          const controller = createVocabDeckController({
-            state, refs, root: {}, windowRef, api: {},
-            helpers: createVocabDeckHelpers({ root: {} }),
-            renderer: { setStatus() {}, render() {} },
-            writeClipboardText: async text => copied.push(text),
-            saveToBasket: async (words, sentence, options) => { saves.push([words, options]); return 0; },
-          });
-          const items = [
-            { id: 'b1', word: 'Feierabnd', sentence: 'Schönen Feierabend!' },
-            { id: 'b2', word: 'Haus', sentence: 'Das Haus ist alt.' },
-          ];
-
-          controller.openAddVocabDialog({ basketItems: items });
-          refs.addVocabWordInput.value = 'Feierabend, Haus';
-          await controller.copyAddVocabPrompt();
-          assert.match(copied[0], /"Feierabend" \(sentence: "Schönen Feierabend!"\)/);
-          await controller.saveAddVocabForLater();
-          assert.deepEqual(saves[0], [['Feierabend', 'Haus'],
-            { replaceIds: ['b1', 'b2'], sentences: ['Schönen Feierabend!', 'Das Haus ist alt.'] }]);
-
-          // A changed word count, or the item's own word still present, gives no sentence.
-          controller.openAddVocabDialog({ basketItems: items });
-          refs.addVocabWordInput.value = 'Feierabend, Haus, Baum';
-          await controller.saveAddVocabForLater();
-          assert.deepEqual(saves[1][1].sentences, ['', 'Das Haus ist alt.', '']);
-          controller.openAddVocabDialog({ basketItems: items });
-          refs.addVocabWordInput.value = 'Baum, Feierabnd';
-          await controller.saveAddVocabForLater();
-          assert.deepEqual(saves[2][1].sentences, ['', 'Schönen Feierabend!']);
-        """)
-
     def test_cards_from_a_typo_fixed_word_keep_its_sentence_and_leave_the_basket(self):
         self.run_script("""
           const { createVocabDeckController, createVocabDeckHelpers } = await import('./static/js/vocab/deck.js');
@@ -472,7 +489,7 @@ class FrontendVocabBasketTests(unittest.TestCase):
             addVocabWordInput: new FakeElement('input'), addVocabSentenceInput: new FakeElement('textarea'),
             addVocabMeaningInput: new FakeElement('textarea'), addVocabDialogStatus: new FakeElement('p'),
             cancelAddVocabButton: new FakeButton(), confirmAddVocabButton: new FakeButton(),
-            addVocabSaveLaterButton: new FakeButton(), addVocabCopyPromptButton: new FakeButton(),
+            addVocabCopyPromptButton: new FakeButton(),
           };
           const state = { vocabDeck: { summary: {}, cards: [], review: { cards: [], active: false },
             deleteDialog: {}, detailDialog: {} } };
@@ -491,7 +508,6 @@ class FrontendVocabBasketTests(unittest.TestCase):
             helpers: createVocabDeckHelpers({ root: {} }),
             renderer: { setStatus() {}, render() {} },
             writeClipboardText: async text => copied.push(text),
-            saveToBasket: async () => 0,
             onBasketItemsCarded: ids => { carded.push(...ids); },
           });
 
@@ -581,7 +597,8 @@ class FrontendVocabBasketTests(unittest.TestCase):
 
     def test_pasted_lines_become_separate_words(self):
         self.run_script("""
-          const { pastedVocabWordsInsertion } = await import('./static/js/vocab/deck.js');
+          const { pastedVocabWordsInsertion, normalizeVocabSentence } = await import('./static/js/vocab/word-list.js');
+          assert.equal(normalizeVocabSentence('  Das  ist\\n gut. '), 'Das ist gut.');
           assert.equal(pastedVocabWordsInsertion('', 'Baum\\nTisch\\r\\n\\n Stuhl ', ''), 'Baum, Tisch, Stuhl');
           assert.equal(pastedVocabWordsInsertion('Haus', 'Baum\\nTisch', ''), ', Baum, Tisch');
           assert.equal(pastedVocabWordsInsertion('Haus, ', 'Baum\\nTisch', ''), 'Baum, Tisch');
@@ -591,8 +608,10 @@ class FrontendVocabBasketTests(unittest.TestCase):
 
     def test_saved_messages_report_duplicates(self):
         self.run_script("""
-          const { vocabBasketSavedMessage } = await import('./static/js/vocab/deck.js');
+          const { vocabBasketSavedMessage } = await import('./static/js/vocab/basket.js');
           assert.equal(vocabBasketSavedMessage(['Termin'], 0), '"Termin" is already in the basket.');
+          assert.equal(vocabBasketSavedMessage(['Termin'], 0, { sentenceUpdated: true }),
+            '"Termin" was already in the basket; updated its sentence.');
           assert.equal(vocabBasketSavedMessage(['a', 'b', 'c'], 1),
             'Saved 1 of 3 words to the basket; 2 were already there.');
           assert.equal(vocabBasketSavedMessage(['a', 'b'], 0), 'Those words are already in the basket.');

@@ -431,40 +431,216 @@
 }
 
 .vocab-basket-dialog {
-  width: min(calc(100vw - 32px), 560px);
-  max-width: 560px;
+  --vocab-basket-row-hover: rgba(44, 92, 164, 0.06);
+  width: min(calc(100vw - 32px), 600px);
+  max-width: 600px;
 }
 
+:root[data-theme="dark"] .vocab-basket-dialog {
+  --vocab-basket-row-hover: rgba(142, 170, 207, 0.07);
+}
+
+/* The footer stays put while the list scrolls. */
 .vocab-basket-dialog-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   max-height: min(90dvh, 760px);
+  padding: 0;
+  /* Only a window too short for the list's minimum scrolls the whole card. */
   overflow: auto;
+}
+
+.vocab-basket-head,
+.vocab-basket-add-form,
+.vocab-basket-dialog-card > .app-dialog-status {
+  margin-inline: 28px;
+}
+
+.vocab-basket-head {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 28px 48px 0 0;
+}
+
+.vocab-basket-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vocab-basket-heading .app-dialog-title {
+  font-size: 1.45rem;
+}
+
+.vocab-basket-pill {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  color: var(--pill-text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.vocab-basket-pill[hidden] {
+  display: none;
+}
+
+.vocab-basket-close-button {
+  position: absolute;
+  top: 26px;
+  right: -8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.vocab-basket-close-button:hover:not(:disabled) {
+  background: var(--button-hover-bg);
+  color: var(--text);
+}
+
+.vocab-basket-close-button svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+.vocab-basket-head .app-dialog-copy {
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.vocab-basket-add-form {
+  display: grid;
+  padding: 8px 8px 8px 18px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+.vocab-basket-add-form:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.vocab-basket-add-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.vocab-basket-add-form .vocab-basket-word-input,
+.vocab-basket-add-form .vocab-basket-sentence-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  outline: none;
+}
+
+.vocab-basket-add-form .vocab-basket-word-input {
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.vocab-basket-add-form .vocab-basket-sentence-input {
+  margin-top: 8px;
+  font-size: 0.95rem;
+}
+
+.vocab-basket-sentence-input:disabled {
+  opacity: 0.5;
+}
+
+.vocab-basket-word-input::placeholder,
+.vocab-basket-sentence-input::placeholder {
+  color: var(--muted);
+  opacity: 0.85;
+}
+
+.vocab-basket-add-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  padding: 10px 18px;
+  border-radius: 12px;
+}
+
+/* A thin drawn plus; the label is the button's text. */
+.vocab-basket-add-button::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background:
+    linear-gradient(currentColor, currentColor) center / 100% 1.6px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 1.6px 100% no-repeat;
+}
+
+/* While saving, the shared spinner takes the plus's place. */
+.vocab-basket-add-button.button-loading::before {
+  background: none;
+}
+
+.vocab-basket-dialog-card > .app-dialog-status {
+  margin-block: -6px -4px;
+}
+
+.vocab-basket-dialog-card .vocab-basket-section-label {
+  margin: 4px 28px -6px;
 }
 
 .vocab-basket-list {
   display: grid;
-  gap: 8px;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 4px;
+  min-height: 120px;
   margin: 0;
-  padding: 0;
+  padding: 0 14px 12px;
+  overflow: auto;
   list-style: none;
 }
 
 .vocab-basket-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--surface);
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+}
+
+.vocab-basket-item:hover,
+.vocab-basket-item:focus-within {
+  background: var(--vocab-basket-row-hover);
 }
 
 .vocab-basket-select-all {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  justify-self: start;
-  color: var(--muted);
+  gap: 10px;
+  color: var(--text);
   cursor: pointer;
 }
 
@@ -486,36 +662,136 @@
 
 .vocab-basket-word {
   color: var(--text);
+  font-size: 1.05rem;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .vocab-basket-sentence {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.92rem;
   line-height: 1.45;
   overflow-wrap: anywhere;
+}
+
+.vocab-basket-sentence::before {
+  content: "„";
+}
+
+.vocab-basket-sentence::after {
+  content: "“";
 }
 
 .vocab-basket-item-actions {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}
+
+.vocab-basket-card-button {
+  width: auto;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent-dark);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.vocab-basket-card-button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .vocab-basket-remove-button {
-  width: 36px;
-  min-width: 36px;
-  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
   padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
   font-size: 1.2rem;
   line-height: 1;
 }
 
+.vocab-basket-remove-button:hover:not(:disabled) {
+  background: var(--button-hover-bg);
+  color: var(--error);
+}
+
+.vocab-basket-remove-button svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
 .vocab-basket-empty {
+  padding: 12px 14px;
   color: var(--muted);
   line-height: 1.6;
+}
+
+.vocab-basket-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 28px 22px;
+  border-top: 1px solid var(--card-border);
+}
+
+/* Narrow screens make buttons full width; these sit beside their labels. */
+.vocab-basket-footer button {
+  width: auto;
+}
+
+.vocab-basket-footer .vocab-basket-select-all {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .vocab-basket-head,
+  .vocab-basket-add-form,
+  .vocab-basket-dialog-card > .app-dialog-status,
+  .vocab-basket-dialog-card .vocab-basket-section-label {
+    margin-inline: 18px;
+  }
+
+  .vocab-basket-head {
+    padding-top: 22px;
+  }
+
+  .vocab-basket-close-button {
+    top: 20px;
+  }
+
+  .vocab-basket-list {
+    padding-inline: 6px;
+  }
+
+  .vocab-basket-item {
+    flex-wrap: wrap;
+    gap: 10px 12px;
+  }
+
+  .vocab-basket-item-actions {
+    margin-left: 30px;
+  }
+
+  .vocab-basket-footer {
+    padding-inline: 18px;
+  }
 }
 
 .add-vocab-dialog {
@@ -598,11 +874,6 @@
 .add-vocab-meaning-preview {
   min-height: 150px;
   max-height: 280px;
-}
-
-.add-vocab-save-later-hint {
-  font-size: 0.9rem;
-  line-height: 1.5;
 }
 
 .add-vocab-meaning-input[hidden],

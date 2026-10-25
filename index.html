@@ -1978,7 +1978,7 @@
       <p class="field-label">New Card</p>
       <h2 id="addVocabDialogTitle" class="app-dialog-title">Add vocabulary card</h2>
       <p id="addVocabDialogText" class="app-dialog-copy">
-        Add one or more German words directly to your review deck, or save them for later without a meaning.
+        Add one or more German words directly to your review deck.
       </p>
 
       <label class="add-vocab-field" for="addVocabWordInput">
@@ -2025,12 +2025,9 @@
       </div>
 
       <p id="addVocabDialogStatus" class="app-dialog-status" role="status" aria-live="polite" hidden></p>
-      <p id="addVocabSaveLaterHint" class="app-dialog-copy add-vocab-save-later-hint" hidden></p>
 
       <div class="controls app-dialog-actions">
         <button id="cancelAddVocabButton" type="button">Cancel</button>
-        <button id="addVocabSaveLaterButton" type="button" aria-describedby="addVocabSaveLaterHint"
-          title="Keep the word(s) in the basket and add the meaning later">Save for later</button>
         <button id="confirmAddVocabButton" type="submit" class="primary">Create</button>
       </div>
     </form>
@@ -2039,22 +2036,45 @@
   <dialog id="vocabBasketDialog" class="app-dialog vocab-basket-dialog" aria-labelledby="vocabBasketDialogTitle"
     aria-describedby="vocabBasketDialogText">
     <section class="app-dialog-card vocab-basket-dialog-card">
-      <p class="field-label">Later</p>
-      <h2 id="vocabBasketDialogTitle" class="app-dialog-title">Basket</h2>
-      <p id="vocabBasketDialogText" class="app-dialog-copy">
-        Words you saved for later. Add a meaning to turn one into a card, or tick several to create their cards
-        together.
-      </p>
-      <label class="vocab-basket-select-all">
-        <input id="vocabBasketSelectAll" type="checkbox" />
-        <span>Select all</span>
-      </label>
-      <ul id="vocabBasketList" class="vocab-basket-list"></ul>
+      <header class="vocab-basket-head">
+        <p class="field-label">Later</p>
+        <div class="vocab-basket-heading">
+          <h2 id="vocabBasketDialogTitle" class="app-dialog-title">Basket</h2>
+          <span id="vocabBasketDialogCount" class="vocab-basket-pill" hidden></span>
+        </div>
+        <button id="closeVocabBasketButton" class="vocab-basket-close-button" type="button" aria-label="Close"
+          title="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M6 6l12 12" />
+            <path d="M18 6 6 18" />
+          </svg>
+        </button>
+        <p id="vocabBasketDialogText" class="app-dialog-copy">
+          Park words you run into, then turn them into flashcards.
+        </p>
+      </header>
+
+      <form id="vocabBasketAddForm" class="vocab-basket-add-form" novalidate>
+        <div class="vocab-basket-add-row">
+          <input id="vocabBasketWordInput" class="vocab-basket-word-input" type="text" lang="de" autocomplete="off"
+            autofocus aria-label="German word(s)" placeholder="Add a German word…" />
+          <button id="vocabBasketAddButton" class="vocab-basket-add-button" type="submit">Save</button>
+        </div>
+        <input id="vocabBasketSentenceInput" class="vocab-basket-sentence-input" type="text" lang="de"
+          autocomplete="off" aria-label="Sentence where you heard it" placeholder="Sentence where you heard it — optional" />
+      </form>
       <p id="vocabBasketDialogStatus" class="app-dialog-status" role="status" aria-live="polite" hidden></p>
-      <div class="controls app-dialog-actions">
-        <button id="closeVocabBasketButton" type="button">Close</button>
-        <button id="vocabBasketAddSelectedButton" type="button" class="primary" disabled>Add selected as cards</button>
-      </div>
+
+      <p class="field-label vocab-basket-section-label">Saved for later</p>
+      <ul id="vocabBasketList" class="vocab-basket-list"></ul>
+
+      <footer class="vocab-basket-footer">
+        <label class="vocab-basket-select-all">
+          <input id="vocabBasketSelectAll" type="checkbox" />
+          <span>Select all</span>
+        </label>
+        <button id="vocabBasketAddSelectedButton" type="button" class="primary" disabled>Create card</button>
+      </footer>
     </section>
   </dialog>
 
