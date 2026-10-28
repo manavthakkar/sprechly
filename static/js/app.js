@@ -82,6 +82,7 @@ import {
   emptyVocabMeaningState,
 } from "./state.js";
 import { createAppShellResizeController } from "./shell-resize.js";
+import { createHeaderAutoHideController } from "./header-autohide.js";
 import {
   createVocabDeckController,
   createVocabDeckHelpers,
@@ -111,6 +112,7 @@ const {
   appInfoStreakGoalStatus,
   appInfoDailyGoalProgressToggle,
   appInfoListeningModeToggle,
+  appInfoHeaderAutoHideToggle,
   appInfoVocabReviewNotificationsToggle,
   appInfoVocabReviewAudioAutoplayToggle,
   appInfoScrollSensitivityInput,
@@ -9322,6 +9324,13 @@ document.addEventListener("webkitfullscreenchange", () => {
 createAppShellResizeController({
   appShell,
   onScaleChange: scheduleAppLayoutUpdate,
+});
+
+createHeaderAutoHideController({
+  appShell,
+  appHeader,
+  toggleButton: appInfoHeaderAutoHideToggle,
+  onLayoutChange: scheduleAppLayoutUpdate,
 });
 
 init();

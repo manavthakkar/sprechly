@@ -9,6 +9,7 @@ export const YOUTUBE_VIDEO_VISIBLE_STORAGE_KEY = "sprechly-youtube-video-visible
 export const YOUTUBE_CONTROL_COLUMN_RATIO_STORAGE_KEY = "sprechly-youtube-control-column-ratio";
 export const DAILY_GOAL_PROGRESS_STORAGE_KEY = "sprechly-daily-goal-progress";
 export const LISTENING_MODE_STORAGE_KEY = "sprechly-listening-mode";
+export const HEADER_AUTOHIDE_STORAGE_KEY = "sprechly-header-autohide";
 export const VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY = "sprechly-vocab-review-notifications";
 export const VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY = "sprechly-vocab-review-audio-autoplay";
 export const VOCAB_CARD_AUDIO_AUTOPLAY_STORAGE_KEY = "sprechly-vocab-card-audio-autoplay";

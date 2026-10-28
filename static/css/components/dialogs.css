@@ -292,6 +292,7 @@
 .app-info-streak-goal,
 .app-info-daily-goal-progress,
 .app-info-listening-mode,
+.app-info-header-autohide,
 .app-info-vocab-review-notifications,
 .app-info-scroll-sensitivity {
   width: 100%;
@@ -314,6 +315,7 @@
 :root:not([data-theme="dark"]) .app-info-streak-goal,
 :root:not([data-theme="dark"]) .app-info-daily-goal-progress,
 :root:not([data-theme="dark"]) .app-info-listening-mode,
+:root:not([data-theme="dark"]) .app-info-header-autohide,
 :root:not([data-theme="dark"]) .app-info-vocab-review-notifications,
 :root:not([data-theme="dark"]) .app-info-scroll-sensitivity {
   border-color: rgba(44, 92, 164, 0.12);
@@ -684,6 +686,7 @@
   .app-info-streak-goal,
   .app-info-daily-goal-progress,
   .app-info-listening-mode,
+  .app-info-header-autohide,
   .app-info-vocab-review-notifications,
   .app-info-scroll-sensitivity {
     grid-template-columns: 42px minmax(0, 1fr);
