@@ -227,6 +227,9 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
         self.assertNotIn("loosely related words", prompt)
         self.assertNotIn("situational alternatives", prompt)
         self.assertNotIn("If none are natural or available, write", prompt)
+        self.assertIn("Translate the sentence into natural English.", prompt)
+        self.assertLess(prompt.index("**Dictionary form:**"), prompt.index("## Sentence translation"))
+        self.assertLess(prompt.index("## Sentence translation"), prompt.index("## Meaning in this sentence"))
         self.assertLess(prompt.index("## Meaning in this sentence"), prompt.index("## Other common meanings"))
         self.assertLess(prompt.index("## Other common meanings"), prompt.index("## Word details"))
         self.assertLess(prompt.index("## Word details"), prompt.index("## Synonyms"))
@@ -402,6 +405,43 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
             result["transcriptPrompt"].index("**Dictionary form:**"),
         )
         self.assertNotIn("Corrected sentence", result["examplePrompt"])
+
+    def test_empty_sentence_translation_section_is_hidden(self):
+        result = self.run_node_script(
+            """
+                const { withoutEmptySentenceTranslation, withoutSentenceTranslation } =
+                  await import('./static/js/speech/meanings.js');
+                console.log(JSON.stringify({
+                  colon: withoutEmptySentenceTranslation("## Sentence translation:\\n\\n## Meaning in this sentence\\nGood."),
+                  emptyLabel: withoutEmptySentenceTranslation(
+                    "**Sentence translation:**\\n**Dictionary form:** gut\\n\\n## Meaning in this sentence\\nGood.",
+                  ),
+                  filledLabel: withoutEmptySentenceTranslation("**Sentence translation:** That is good.\\n\\n## Meaning\\nGood."),
+                  secondEmpty: withoutEmptySentenceTranslation(
+                    "## Sentence translation\\nThat is good.\\n\\n## Meaning\\nGood.\\n\\n## Sentence translation\\n",
+                  ),
+                  snippet: withoutSentenceTranslation(
+                    "**Dictionary form:** gut\\n\\n## Sentence translation\\nThat is good.\\n\\n## Meaning in this sentence\\nGood.",
+                  ),
+                  empty: withoutEmptySentenceTranslation(
+                    "**Dictionary form:** gut\\n\\n## Sentence translation\\n\\n## Meaning in this sentence\\nGood.",
+                  ),
+                  emptyAtEnd: withoutEmptySentenceTranslation("## Meaning in this sentence\\nGood.\\n\\n## Sentence translation\\n"),
+                  filled: withoutEmptySentenceTranslation("## Sentence translation\\nThat is good.\\n\\n## Meaning in this sentence\\nGood."),
+                  missing: withoutEmptySentenceTranslation("## Meaning in this sentence\\nGood."),
+                }));
+            """
+        )
+
+        self.assertEqual(result["empty"], "**Dictionary form:** gut\n\n## Meaning in this sentence\nGood.")
+        self.assertEqual(result["emptyAtEnd"], "## Meaning in this sentence\nGood.")
+        self.assertEqual(result["filled"], "## Sentence translation\nThat is good.\n\n## Meaning in this sentence\nGood.")
+        self.assertEqual(result["missing"], "## Meaning in this sentence\nGood.")
+        self.assertEqual(result["colon"], "## Meaning in this sentence\nGood.")
+        self.assertEqual(result["emptyLabel"], "**Dictionary form:** gut\n\n## Meaning in this sentence\nGood.")
+        self.assertEqual(result["filledLabel"], "**Sentence translation:** That is good.\n\n## Meaning\nGood.")
+        self.assertEqual(result["secondEmpty"], "## Sentence translation\nThat is good.\n\n## Meaning\nGood.")
+        self.assertEqual(result["snippet"], "**Dictionary form:** gut\n\n## Meaning in this sentence\nGood.")
 
     def test_long_transcript_render_lookup_reuses_prepared_tokens_without_meanings(self):
         result = self.run_node_script(
@@ -970,14 +1010,26 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                 const saved = controller.speechMeaningReadyForFlashcard();
                 state.vocab.meaning.draftMarkdown = `${meaningMarkdown}\\n\\nExtra note.`;
                 const dirty = controller.speechMeaningReadyForFlashcard();
+                // The server saves this draft without its empty section.
+                state.vocab.meaning.draftMarkdown =
+                  "**Dictionary form:** das Haus\\n\\n## Sentence translation\\n\\n## Meaning\\nHouse.";
+                const emptyTranslation = {
+                  ready: controller.speechMeaningReadyForFlashcard(),
+                  savable: controller.speechMeaningHasSavableChange(),
+                };
+                state.vocab.meaning.draftMarkdown =
+                  "**Dictionary form:** das Haus\\n\\n## Sentence translation\\nThe house is old.\\n\\n## Meaning\\nHouse.";
+                const filledTranslation = controller.speechMeaningReadyForFlashcard();
 
-                console.log(JSON.stringify({ unsaved, saved, dirty }));
+                console.log(JSON.stringify({ unsaved, saved, dirty, emptyTranslation, filledTranslation }));
             """
         )
 
         self.assertFalse(result["unsaved"])
         self.assertTrue(result["saved"])
         self.assertFalse(result["dirty"])
+        self.assertEqual(result["emptyTranslation"], {"ready": True, "savable": False})
+        self.assertFalse(result["filledTranslation"])
 
     def test_distributes_legacy_saved_meanings_to_matching_audio_lines(self):
         result = self.run_node_script(

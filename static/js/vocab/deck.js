@@ -1,4 +1,9 @@
-import { buildSpeechMeaningPrompt, withoutCorrectedSentence } from "../speech/meanings.js";
+import {
+  buildSpeechMeaningPrompt,
+  withoutCorrectedSentence,
+  withoutEmptySentenceTranslation,
+  withoutSentenceTranslation,
+} from "../speech/meanings.js";
 import { normalizeVocabBasketItems } from "./basket.js";
 import { bindVocabWordListPaste, normalizeVocabSentence, parseManualVocabWords } from "./word-list.js";
 import {
@@ -430,7 +435,7 @@ export function createVocabDeckHelpers({
   }
 
   function markdownPreviewText(markdown, limit = 180) {
-    const source = normalizePracticeLineNote(withoutCorrectedSentence(markdown));
+    const source = normalizePracticeLineNote(withoutSentenceTranslation(withoutCorrectedSentence(markdown)));
     if (!source) {
       return "";
     }
@@ -703,7 +708,7 @@ export function createVocabDeckRenderer({
     const markdown = !storedContext && parsed.exampleSentence
       ? parsed.meaningMarkdown
       : source;
-    return withoutCorrectedSentence(normalizePracticeLineNote(markdown))
+    return withoutEmptySentenceTranslation(withoutCorrectedSentence(normalizePracticeLineNote(markdown)))
       .split(/\r?\n/u)
       .filter((line) => !/^\s*(?:[-*]\s*)?\*\*Dictionary form:\*\*/iu.test(line))
       .join("\n")
@@ -1836,7 +1841,7 @@ export function createVocabDeckController({
       if (previewMode) {
         renderMarkdownPreview(
           addVocabMeaningPreview,
-          addVocabMeaningInput instanceof HTMLElement ? addVocabMeaningInput.value : "",
+          withoutEmptySentenceTranslation(addVocabMeaningInput instanceof HTMLElement ? addVocabMeaningInput.value : ""),
           { emptyMessage: "Nothing to preview yet." },
         );
       }

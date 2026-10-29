@@ -46,6 +46,20 @@ VOCAB_MARKDOWN_LEMMA_RE = re.compile(
     r"\s*(?:\*\*)?\s*[:：]\s*(.+?)\s*$",
     re.IGNORECASE | re.MULTILINE,
 )
+# "## Sentence translation" (optionally with a colon) or a bold
+# "**Sentence translation:**" label, whose group holds any inline text.
+VOCAB_SENTENCE_TRANSLATION_HEADING_RE = re.compile(
+    r"^\s{0,3}#{1,6}\s+sentence translation\s*[:：]?\s*#*\s*$",
+    re.IGNORECASE,
+)
+VOCAB_SENTENCE_TRANSLATION_LABEL_RE = re.compile(
+    r"^\s*(?:[-*]\s*)?\*\*\s*sentence translation\s*(?:\*\*\s*[:：]|[:：]\s*\*\*)\s*(.*?)\s*$",
+    re.IGNORECASE,
+)
+# A section ends at the next heading or bold label such as "**Dictionary form:**".
+VOCAB_MARKDOWN_SECTION_START_RE = re.compile(
+    r"^\s{0,3}#{1,6}\s|^\s*(?:[-*]\s*)?\*\*[^*\n]+(?:\*\*\s*[:：]|[:：]\s*\*\*)"
+)
 GERMAN_NOUN_ARTICLE_PATTERN = r"(?:der|die|das)"
 VOCAB_COMPACT_ARTICLE_PAIR_RE = re.compile(
     rf"^\s*(?P<first>{GERMAN_NOUN_ARTICLE_PATTERN})\s*/\s*"
@@ -101,6 +115,39 @@ def normalize_vocab_article_pair_lemma(value):
             )
 
     return ""
+
+
+def without_empty_sentence_translation(markdown):
+    """Drops every "Sentence translation" section the model left without a translation."""
+    source = str(markdown or "")
+    lines = source.split("\n")
+    kept_lines = []
+    index = 0
+    removed = False
+    while index < len(lines):
+        line = lines[index]
+        label_match = VOCAB_SENTENCE_TRANSLATION_LABEL_RE.match(line)
+        if not (VOCAB_SENTENCE_TRANSLATION_HEADING_RE.match(line) or label_match):
+            kept_lines.append(line)
+            index += 1
+            continue
+        section_end = next(
+            (
+                end
+                for end in range(index + 1, len(lines))
+                if VOCAB_MARKDOWN_SECTION_START_RE.match(lines[end])
+            ),
+            len(lines),
+        )
+        has_inline_text = bool(label_match and label_match.group(1))
+        if has_inline_text or any(body.strip() for body in lines[index + 1:section_end]):
+            kept_lines.extend(lines[index:section_end])
+        else:
+            removed = True
+        index = section_end
+    if not removed:
+        return source
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(kept_lines)).strip()
 
 
 def lemma_from_meaning_markdown(markdown):
@@ -887,7 +934,7 @@ def save_vocab_card(
     normalized_surface_word = clean_text(surface_word) or selected_word
     normalized_context = clean_text(context)
     normalized_source_title = clean_text(source_title)
-    normalized_meaning_markdown = clean_multiline_text(meaning_markdown)
+    normalized_meaning_markdown = without_empty_sentence_translation(clean_multiline_text(meaning_markdown))
     if not selected_word:
         raise RuntimeError("Vocabulary word is required.")
     if not normalized_context and not (context_hidden and normalized_meaning_markdown):

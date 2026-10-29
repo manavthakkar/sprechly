@@ -4195,7 +4195,7 @@ def update_saved_item_speech_meaning(
         if clean_text(meaning.get("key")).casefold() != normalized_key.casefold()
     ]
 
-    cleaned_meaning = clean_multiline_text(meaning_markdown)
+    cleaned_meaning = vocab_service.without_empty_sentence_translation(clean_multiline_text(meaning_markdown))
     if cleaned_meaning:
         meanings.insert(
             0,

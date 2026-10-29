@@ -5,7 +5,7 @@ export const CORRECTED_SENTENCE_LINE_RE =
   /^\s*(?:[-*]\s*)?(?:\*\*)?\s*corrected sentence\s*(?:\*\*)?\s*[:：]\s*(?:\*\*\s*)?(.*?)\s*$/imu;
 
 const MEANING_LABEL_LINE_RE =
-  /^(?:[-*]\s*)?(?:\*\*)?\s*(?:dictionary form|meaning in this sentence|other common meanings|word details|synonyms|useful notes|examples?|example sentence)\s*(?:\*\*)?\s*[:：]/iu;
+  /^(?:[-*]\s*)?(?:\*\*)?\s*(?:dictionary form|sentence translation|meaning in this sentence|other common meanings|word details|synonyms|useful notes|examples?|example sentence)\s*(?:\*\*)?\s*[:：]/iu;
 
 // Finds the "Corrected sentence" label line and the sentence it carries, which
 // the model sometimes puts on the next non-empty line instead.
@@ -44,6 +44,59 @@ export function withoutCorrectedSentence(markdown) {
     .filter((_line, index) => index < found.labelIndex || index > found.sentenceIndex)
     .join("\n")
     .replace(/^\s*\n/u, "");
+}
+
+// "## Sentence translation" (optionally with a colon) or a bold
+// "**Sentence translation:**" label, whose group holds any inline text.
+// sprechly/vocab.py uses the same patterns when it saves a card.
+const SENTENCE_TRANSLATION_HEADING_RE = /^\s{0,3}#{1,6}\s+sentence translation\s*[:：]?\s*#*\s*$/iu;
+const SENTENCE_TRANSLATION_LABEL_RE =
+  /^\s*(?:[-*]\s*)?\*\*\s*sentence translation\s*(?:\*\*\s*[:：]|[:：]\s*\*\*)\s*(.*?)\s*$/iu;
+// A section ends at the next heading or bold label such as "**Dictionary form:**".
+const MARKDOWN_SECTION_START_RE = /^\s{0,3}#{1,6}\s|^\s*(?:[-*]\s*)?\*\*[^*\n]+(?:\*\*\s*[:：]|[:：]\s*\*\*)/u;
+
+function withoutSentenceTranslationSections(markdown, { onlyEmpty }) {
+  const source = String(markdown || "");
+  const lines = source.split(/\r?\n/u);
+  const keptLines = [];
+  let removed = false;
+  let index = 0;
+  while (index < lines.length) {
+    const labelMatch = lines[index].match(SENTENCE_TRANSLATION_LABEL_RE);
+    if (!SENTENCE_TRANSLATION_HEADING_RE.test(lines[index]) && !labelMatch) {
+      keptLines.push(lines[index]);
+      index += 1;
+      continue;
+    }
+    let sectionEnd = lines.length;
+    for (let end = index + 1; end < lines.length; end += 1) {
+      if (MARKDOWN_SECTION_START_RE.test(lines[end])) {
+        sectionEnd = end;
+        break;
+      }
+    }
+    const hasTranslation = Boolean(labelMatch?.[1])
+      || lines.slice(index + 1, sectionEnd).some((line) => line.trim());
+    if (onlyEmpty && hasTranslation) {
+      keptLines.push(...lines.slice(index, sectionEnd));
+    } else {
+      removed = true;
+    }
+    index = sectionEnd;
+  }
+  return removed ? keptLines.join("\n").replace(/\n{3,}/gu, "\n\n").trim() : source;
+}
+
+// Removes "Sentence translation" sections the model left without a
+// translation, so previews and review cards never show an empty section.
+export function withoutEmptySentenceTranslation(markdown) {
+  return withoutSentenceTranslationSections(markdown, { onlyEmpty: true });
+}
+
+// Removes the "Sentence translation" sections entirely, for short meaning
+// snippets where a long English sentence would crowd out the meaning.
+export function withoutSentenceTranslation(markdown) {
+  return withoutSentenceTranslationSections(markdown, { onlyEmpty: false });
 }
 
 export function buildSpeechMeaningPrompt({
@@ -89,6 +142,13 @@ export function buildSpeechMeaningPrompt({
       "",
     ]),
     "**Dictionary form:** <the dictionary form of the target German word>",
+    "",
+    "## Sentence translation",
+    shouldGenerateExample
+      ? "Translate the example sentence into natural English."
+      : shouldCorrectSentence
+        ? "Translate the corrected sentence into natural English."
+        : "Translate the sentence into natural English.",
     "",
     "## Meaning in this sentence",
     "Give a concise English meaning of the target word as used in this exact sentence.",
@@ -1210,9 +1270,10 @@ export function createSpeechMeaningsController({
 
   // The preview hides the "Corrected sentence" line: the LLM repeats the
   // sentence there even when nothing changed, and an applied correction is
-  // already shown under the sentence as "Card uses".
+  // already shown under the sentence as "Card uses". It also drops a
+  // "Sentence translation" section the LLM left empty.
   function meaningPreviewMarkdown(markdown) {
-    return withoutCorrectedSentence(markdown);
+    return withoutEmptySentenceTranslation(withoutCorrectedSentence(markdown));
   }
 
   // Only YouTube transcripts get corrected. Captions marked as manual are
@@ -1603,13 +1664,18 @@ export function createSpeechMeaningsController({
     return normalizePracticeLineNote(persistedSpeechMeaningForActiveWord()?.meaning_markdown);
   }
 
+  // The server drops an empty "Sentence translation" section when it saves a
+  // meaning, so the draft is compared the same way to match its saved copy.
+  function comparableSpeechMeaningDraft() {
+    return withoutEmptySentenceTranslation(normalizePracticeLineNote(state.vocab.meaning.draftMarkdown));
+  }
+
   function speechMeaningDraftDirty() {
-    const draft = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
-    return draft !== currentSpeechMeaningSavedMarkdown();
+    return comparableSpeechMeaningDraft() !== currentSpeechMeaningSavedMarkdown();
   }
 
   function speechMeaningHasSavableChange() {
-    const draft = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
+    const draft = comparableSpeechMeaningDraft();
     const saved = currentSpeechMeaningSavedMarkdown();
     return draft !== saved && (Boolean(draft) || Boolean(saved));
   }

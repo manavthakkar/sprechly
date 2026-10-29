@@ -326,6 +326,60 @@ class VocabMeaningMarkdownTests(unittest.TestCase):
         self.assertEqual(card["surface_word"], "gesagt")
         self.assertEqual(card["contexts"][0]["surface_word"], "gesagt")
 
+    def test_save_vocab_card_drops_empty_sentence_translation(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cards_dir = Path(tmpdir) / "cards"
+            cards_dir.mkdir(parents=True, exist_ok=True)
+
+            empty = vocab.save_vocab_card(
+                word="gesagt",
+                surface_word="gesagt",
+                context="Er hat nichts gesagt.",
+                meaning_markdown=(
+                    "**Dictionary form:** sagen\n\n## Sentence translation\n\n"
+                    "## Meaning in this sentence\nSaid."
+                ),
+                cards_dir=cards_dir,
+            )
+            filled = vocab.save_vocab_card(
+                word="Haus",
+                surface_word="Haus",
+                context="Das Haus ist alt.",
+                meaning_markdown=(
+                    "**Dictionary form:** das Haus\n\n## Sentence translation\nThe house is old.\n\n"
+                    "## Meaning in this sentence\nHouse."
+                ),
+                cards_dir=cards_dir,
+            )
+
+        self.assertEqual(
+            empty["card"]["contexts"][0]["meaning_markdown"],
+            "**Dictionary form:** sagen\n\n## Meaning in this sentence\nSaid.",
+        )
+        self.assertIn("## Sentence translation\nThe house is old.", filled["card"]["contexts"][0]["meaning_markdown"])
+        self.assertEqual(
+            vocab.without_empty_sentence_translation("## Meaning in this sentence\nSaid.\n\n## Sentence translation"),
+            "## Meaning in this sentence\nSaid.",
+        )
+        self.assertEqual(
+            vocab.without_empty_sentence_translation("## Sentence translation:\n\n## Meaning\nSaid."),
+            "## Meaning\nSaid.",
+        )
+        self.assertEqual(
+            vocab.without_empty_sentence_translation(
+                "**Sentence translation:**\n**Dictionary form:** sagen\n\n## Meaning\nSaid."
+            ),
+            "**Dictionary form:** sagen\n\n## Meaning\nSaid.",
+        )
+        filled_label = "**Sentence translation:** He said nothing.\n\n## Meaning\nSaid."
+        self.assertEqual(vocab.without_empty_sentence_translation(filled_label), filled_label)
+        self.assertEqual(
+            vocab.without_empty_sentence_translation(
+                "## Sentence translation\nHe said nothing.\n\n## Meaning\nSaid.\n\n## Sentence translation\n"
+            ),
+            "## Sentence translation\nHe said nothing.\n\n## Meaning\nSaid.",
+        )
+
     def test_server_save_vocab_card_schedules_review_audio_without_blocking_save(self):
         payload = {"card": {"key": "Haus"}, "summary": {"total": 1}}
         with mock.patch.object(server.vocab_service, "save_vocab_card", return_value=payload), mock.patch.object(

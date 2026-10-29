@@ -304,7 +304,7 @@ class LibrarySpeechTextTests(unittest.TestCase):
                     surface_word="gesagt",
                     context="Er hat nichts gesagt.",
                     lemma="sagen",
-                    meaning_markdown="**Dictionary form:** sagen\n\n## Meaning\nsaid",
+                    meaning_markdown="**Dictionary form:** sagen\n\n## Sentence translation\n\n## Meaning\nsaid",
                 )
 
                 self.assertEqual(updated["lines"][0]["speech_meanings"][0]["lemma"], "sagen")
