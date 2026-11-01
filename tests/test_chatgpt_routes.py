@@ -77,6 +77,10 @@ class ChatGPTRouteTests(unittest.TestCase):
         self.assertIn("SameSite=Lax", headers["Set-Cookie"])
         self.assertEqual(self.request("GET", f"{link.path}?{link.query}")[0], 400)
         self.assertNotIn(link.query.split("=")[1], " ".join(self.logs))
+        self.assertTrue(json.loads(self.request("GET", "/api/chatgpt/status")[2])["pending"])
+        status, _, raw = self.request("POST", "/api/chatgpt/cancel", {})
+        self.assertEqual(status, 200)
+        self.assertFalse(json.loads(raw)["pending"])
 
     def test_host_origin_content_type_and_cross_site_requests_are_rejected(self):
         for headers in (

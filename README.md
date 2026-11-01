@@ -68,11 +68,12 @@ PORT=8011 python3 server.py
 
 ### Connect Your ChatGPT Plan
 
-Click the Sprechly logo to open Settings, then choose **Continue with ChatGPT**.
-Sign in and allow **Use your ChatGPT plan**. Return to Sprechly after the
-connection succeeds. Choose an available AI model in the same panel; **Manage
-usage** opens your ChatGPT usage settings. The account picker lets you reconnect
-a saved registration or add another ChatGPT account or workspace.
+Click the Sprechly logo to open Settings, choose **AI & voice**, then
+**Continue with ChatGPT**. Sign in and allow **Use your ChatGPT plan**. Return
+to Sprechly after the connection succeeds. Choose an available AI model in the
+same panel; **Manage usage** opens your ChatGPT usage settings. If you signed in
+without plan access, **Allow plan access** asks again. Sprechly uses one account
+at a time: to switch, choose **Disconnect** and sign in with the other account.
 
 AI text requests use your existing subscription allowance. They never fall back
 to a paid API key. When the allowance runs out or access is removed, Sprechly

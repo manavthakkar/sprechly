@@ -259,8 +259,15 @@ class ChatGPTAuth:
                 data = self._load()
                 previous = data["accounts"].get(tx["account_id"], {})
                 if previous and (claims["sub"] != previous["subject"] or claims["iss"] != previous["issuer"]):
-                    raise ChatGPTAuthError("The signed-in ChatGPT account does not match the selected account.")
+                    # A signed-in account must stay the same person (for
+                    # example when allowing plan access). After a disconnect,
+                    # signing in again may use another ChatGPT account, which
+                    # is saved as its own account on the same registration.
+                    if previous.get("id_token"):
+                        raise ChatGPTAuthError("The signed-in ChatGPT account does not match the selected account.")
+                    previous = {}
                 account_id = hashlib.sha256(f"{claims['iss']}\0{claims['sub']}\0{client_id}".encode()).hexdigest()[:24]
+                previous = previous or data["accounts"].get(account_id, {})
                 account = {
                     "issuer": claims["iss"], "subject": claims["sub"], "client_id": client_id,
                     "email": str(claims.get("email") or ""),
@@ -433,7 +440,7 @@ class ChatGPTAuth:
                 self._store_tokens(account, tokens)
                 self._save(data)
                 if PLAN_SCOPE not in account["scopes"]:
-                    raise ChatGPTAuthError(f"ChatGPT plan access was removed. Please reconnect in {SETTINGS_LOCATION}.")
+                    raise ChatGPTAuthError(f"ChatGPT plan access was removed. Choose Allow plan access in {SETTINGS_LOCATION}.")
             return account["access_token"], data
 
     def _models(self, refresh=False):
@@ -516,6 +523,16 @@ class ChatGPTAuth:
     def _clear_tokens(account):
         for key in ("access_token", "refresh_token", "id_token", "expires_at", "scopes"):
             account.pop(key, None)
+
+    def cancel_login(self):
+        """Drop a pending sign-in, keeping the current account as it is."""
+        # Under self.lock, like disconnect, so a callback that is exchanging
+        # tokens cannot commit after this cancel.
+        with self.lock, credential_lock(self.directory):
+            with self.state_lock:
+                self.pending.clear()
+                self.login_error = ""
+        return self.status()
 
     def disconnect(self):
         warning = ""

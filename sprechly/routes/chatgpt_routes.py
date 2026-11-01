@@ -81,7 +81,7 @@ def handle_get(handler, route, query):
             status = auth.complete_login({key: values[0] for key, values in query.items()}, cookie)
             message = "You’re connected. Return to Sprechly; you can close this window."
             if not status["plan_enabled"]:
-                message = "You’re signed in. Return to Sprechly and reconnect with ‘Use your ChatGPT plan’ enabled to use AI features."
+                message = "You’re signed in without plan access. Return to Sprechly and choose Allow plan access to use AI features."
             callback_page(handler, message)
         except ChatGPTAuthError as exc:
             callback_page(handler, str(exc), success=False)
@@ -91,7 +91,7 @@ def handle_get(handler, route, query):
 
 
 def handle_post(handler, route):
-    if route not in {"/api/chatgpt/connect", "/api/chatgpt/disconnect", "/api/chatgpt/model"}:
+    if route not in {"/api/chatgpt/connect", "/api/chatgpt/cancel", "/api/chatgpt/disconnect", "/api/chatgpt/model"}:
         return False
     if not local_request(handler, mutation=True):
         return True
@@ -102,6 +102,8 @@ def handle_post(handler, route):
     auth = handler.app.get_chatgpt_auth()
     if route == "/api/chatgpt/connect":
         auth_json(handler, lambda: auth.start_login(handler.server.server_address[1], str(payload.get("account_id") or "")))
+    elif route == "/api/chatgpt/cancel":
+        auth_json(handler, auth.cancel_login)
     elif route == "/api/chatgpt/disconnect":
         auth_json(handler, auth.disconnect)
     else:

@@ -1,5 +1,6 @@
 import * as sprechlyApi from "./api.js";
 import { createChatGPTController } from "./chatgpt.js";
+import { createSettingsTabs } from "./settings-tabs.js";
 import {
   audioBufferToWavBlob,
   mediaRecorderOptions,
@@ -508,6 +509,9 @@ const chatgptController = createChatGPTController({
     ? { connected: state.serverStatus.chatgpt_connected, ready: state.serverStatus.ai_ready }
     : null),
 });
+const settingsTabs = createSettingsTabs({ root: appInfoDialog });
+// AI readiness the last time Settings opened with the app status loaded.
+let appInfoDialogLastAiReady = null;
 state.dailyGoalProgressEnabled = storedBooleanPreference(DAILY_GOAL_PROGRESS_STORAGE_KEY, true);
 state.listeningModeEnabled = storedBooleanPreference(LISTENING_MODE_STORAGE_KEY, false);
 state.vocabReviewNotificationsEnabled = storedBooleanPreference(VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY, true);
@@ -3001,6 +3005,16 @@ function closeAppInfoDialog({ restoreFocus = true } = {}) {
 
 function openAppInfoDialog() {
   void chatgptController.refresh();
+  // Land on the ChatGPT controls, for "… in Sprechly Settings" prompts, when AI
+  // is not ready on the first open or has stopped working since the last one.
+  // Otherwise keep the last tab, so people who never connect are not redirected.
+  const aiReady = state.serverStatus ? Boolean(state.serverStatus.ai_ready) : null;
+  if (aiReady === false && appInfoDialogLastAiReady !== false) {
+    settingsTabs.select("ai");
+  }
+  if (aiReady !== null) {
+    appInfoDialogLastAiReady = aiReady;
+  }
   state.appInfoDialog.open = true;
   state.appInfoDialog.returnFocus = appBrandButton instanceof HTMLButtonElement
     ? appBrandButton
@@ -8757,6 +8771,7 @@ if (confirmGenerateAudioButton instanceof HTMLButtonElement) {
 }
 
 chatgptController.bindEvents();
+settingsTabs.bindEvents();
 libraryCreateController.bindEvents();
 librarySpeechCreateController.bindEvents();
 libraryYoutubeCreateController.bindEvents();

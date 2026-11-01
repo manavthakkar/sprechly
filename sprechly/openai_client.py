@@ -92,7 +92,7 @@ def chatgpt_response_error(code):
     if code == "subscription_sharing_usage_unavailable":
         return "ChatGPT plan usage is unavailable. Review Sprechly’s access in ChatGPT Settings > Usage."
     if code in {"insufficient_permissions", "invalid_api_key", "invalid_token"}:
-        return f"ChatGPT access expired or was removed. Reconnect in {SETTINGS_LOCATION}."
+        return f"ChatGPT access expired or was removed. Continue with ChatGPT in {SETTINGS_LOCATION}."
     return f"ChatGPT could not complete this request. Try again or choose another model in {SETTINGS_LOCATION}."
 
 

@@ -88,6 +88,10 @@ export function connectChatGPT(accountId = "") {
   return fetchJson("/api/chatgpt/connect", { account_id: accountId }, "POST");
 }
 
+export function cancelChatGPTSignIn() {
+  return fetchJson("/api/chatgpt/cancel", {}, "POST");
+}
+
 export function disconnectChatGPT() {
   return fetchJson("/api/chatgpt/disconnect", {}, "POST");
 }

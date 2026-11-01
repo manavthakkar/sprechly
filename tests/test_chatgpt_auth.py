@@ -232,6 +232,31 @@ class ChatGPTAuthTests(unittest.TestCase):
             self.auth.complete_login(query, cookie)
         self.assertEqual(self.auth._load()["accounts"][status["active_account_id"]]["subject"], "user-one")
 
+    def test_signin_after_disconnect_reuses_the_registration(self):
+        status = self.login()
+        account_id = status["active_account_id"]
+        data = self.auth._load()
+        data["accounts"][account_id]["model"] = "available"
+        self.auth._save(data)
+        self.auth.disconnect()
+        query, cookie, params = self.prepare_login(account_id)
+        self.assertEqual(params["client_id"], "oaiapp_test", "no new registration")
+        status = self.auth.complete_login(query, cookie)
+        self.assertEqual(status["active_account_id"], account_id)
+        self.assertEqual(status["model"], "available", "the saved model survives reconnecting")
+        self.assertEqual(len(self.auth._load()["accounts"]), 1)
+
+    def test_signin_after_disconnect_may_use_another_account(self):
+        first = self.login()["active_account_id"]
+        self.auth.disconnect()
+        self.subject = "other-person"
+        query, cookie, params = self.prepare_login(first)
+        self.assertEqual(params["client_id"], "oaiapp_test")
+        status = self.auth.complete_login(query, cookie)
+        self.assertTrue(status["ready"])
+        self.assertNotEqual(status["active_account_id"], first)
+        self.assertEqual(self.auth._load()["accounts"][first]["subject"], "user-one", "the old account is left as it was")
+
     def test_models_come_from_signed_in_catalog_and_selection_persists(self):
         self.login()
         self.assertEqual(self.auth.selected_model(), "available")
@@ -276,6 +301,7 @@ class ChatGPTAuthTests(unittest.TestCase):
         for code in ("invalid_token", "unknown_error"):
             with self.subTest(code=code):
                 self.assertIn("in Sprechly Settings", openai_client.chatgpt_response_error(code))
+        self.assertIn("Continue with ChatGPT", openai_client.chatgpt_response_error("invalid_token"))
         self.assertIn("ChatGPT Settings > Usage", openai_client.chatgpt_response_error("rate_limit_exceeded"))
 
     def test_refresh_rejection_clears_tokens_but_preserves_registration(self):
@@ -380,6 +406,15 @@ class ChatGPTAuthTests(unittest.TestCase):
         self.assertIn("cancelled or replaced", str(outcome["error"]))
         status = self.auth.status()
         self.assertFalse(status["connected"])
+        self.assertEqual(status["error"], "")
+
+    def test_cancel_during_exchange_keeps_the_current_account(self):
+        self.login()
+        outcome, _ = self.exchange_blocked_on(self.auth.cancel_login)
+        self.assertIn("cancelled or replaced", str(outcome["error"]))
+        status = self.auth.status()
+        self.assertTrue(status["ready"], "cancelling a sign-in never signs out the current account")
+        self.assertFalse(status["pending"])
         self.assertEqual(status["error"], "")
 
     def test_newer_signin_replaces_an_exchanging_callback(self):

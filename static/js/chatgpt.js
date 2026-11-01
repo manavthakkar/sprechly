@@ -5,15 +5,18 @@ export function createChatGPTController({
   refs = {}, api, onConnectionChanged = async () => {}, appConnection = () => null, viewport = window,
 } = {}) {
   const {
-    chatgptStatus, chatgptAccountSelect, chatgptConnectButton, chatgptDisconnectButton,
+    chatgptStatus, chatgptConnectButton, chatgptDisconnectButton,
     chatgptModelField, chatgptModelSelect, chatgptRefreshModelsButton,
+    // Optional: the redesigned Settings dialog's connection summary.
+    chatgptSettings, chatgptAccountLabel, chatgptSummary, chatgptSummaryTitle, chatgptSummaryDetail, appInfoAiTabDot,
   } = refs;
   let connection = null;
   let busy = false;
   let timer = null;
   let polling = false;
   let message = "";
-  let accountSelection = null;
+  let refreshingModels = false;
+  let noticeTimer = null;
   const welcomedAccounts = new Set();
 
   // True when the app's loaded status (appConnection: { connected, ready },
@@ -33,21 +36,52 @@ export function createChatGPTController({
     for (const option of options) select.add(new Option(option.text, option.value));
   }
 
+  // One of: ready, pending, attention (signed in without plan access),
+  // disconnected. Until this controller's first status arrives, the app's own
+  // status is used. Worked out once per render so every part agrees.
+  function connectionState() {
+    if (!connection) {
+      const app = appConnection();
+      if (app?.ready) return "ready";
+      return app?.connected ? "attention" : "disconnected";
+    }
+    if (connection.ready) return "ready";
+    if (polling) return "pending";
+    return connection.connected ? "attention" : "disconnected";
+  }
+
+  // One account at a time: to use another one, disconnect and sign in again.
+  function connectLabel(state) {
+    if (polling) return "Restart sign-in";
+    return state === "attention" ? "Allow plan access" : "Continue with ChatGPT";
+  }
+
+  function statusText(state) {
+    if (state === "ready") {
+      return polling
+        ? "Connected. Your current ChatGPT account is ready while another sign-in is pending."
+        : "Connected. AI requests use your ChatGPT plan.";
+    }
+    if (state === "pending") return "Finish signing in in the ChatGPT window. Closed it? Cancel sign-in or restart.";
+    if (state === "attention") {
+      return "Signed in without plan access. Choose Allow plan access and turn on ‘Use your ChatGPT plan’ to enable AI features.";
+    }
+    return "Connect your ChatGPT Plus or Pro plan for meanings, text generation, and translation.";
+  }
+
   function render() {
     if (!chatgptStatus) return;
+    const state = connectionState();
+    // Until the first status loads, the buttons cannot act on a known account.
+    const loaded = Boolean(connection);
     const accounts = connection?.accounts || [];
-    const previous = accountSelection ?? connection?.active_account_id ?? "";
-    syncOptions(chatgptAccountSelect, [
-      ...accounts.map(account => ({ text: account.label, value: account.id })),
-      { text: accounts.length ? "Add another ChatGPT account" : "Your ChatGPT account", value: "" },
-    ]);
-    chatgptAccountSelect.value = accounts.some(account => account.id === previous) ? previous : "";
-    chatgptAccountSelect.hidden = accounts.length === 0;
-    chatgptAccountSelect.disabled = busy || polling;
-    chatgptConnectButton.disabled = busy;
-    chatgptConnectButton.textContent = polling ? "Restart ChatGPT sign-in" : "Continue with ChatGPT";
-    chatgptDisconnectButton.hidden = !connection?.connected && !polling;
-    chatgptDisconnectButton.disabled = busy;
+    chatgptConnectButton.disabled = busy || !loaded;
+    chatgptConnectButton.textContent = connectLabel(state);
+    // Signing in again to an account that is already ready changes nothing.
+    chatgptConnectButton.hidden = state === "ready" && !polling;
+    chatgptDisconnectButton.hidden = !polling && state !== "ready" && state !== "attention";
+    chatgptDisconnectButton.disabled = busy || !loaded;
+    chatgptDisconnectButton.textContent = polling ? "Cancel sign-in" : "Disconnect";
     const models = connection?.models || [];
     chatgptModelField.hidden = !connection?.ready;
     syncOptions(chatgptModelSelect, models.map(model => ({ text: model.display_name, value: model.slug })));
@@ -55,15 +89,31 @@ export function createChatGPTController({
       ? connection.model : models[0]?.slug || "";
     if (chatgptModelSelect.value !== selectedModel) chatgptModelSelect.value = selectedModel;
     chatgptModelSelect.disabled = busy || !connection?.ready || models.length === 0;
-    chatgptRefreshModelsButton.disabled = busy || !connection?.ready;
-    chatgptStatus.textContent = message || connection?.error || (
-      connection?.ready ? (polling
-        ? "Connected. Your current ChatGPT account is ready while another sign-in is pending."
-        : "Connected. AI requests use your ChatGPT plan.")
-        : polling ? "Finish signing in in the new window."
-          : connection?.connected ? "Reconnect and allow ‘Use your ChatGPT plan’ to enable AI features."
-            : "Connect your ChatGPT Plus or Pro plan for meanings, text generation, and translation."
-    );
+    chatgptRefreshModelsButton.disabled = busy || refreshingModels || !connection?.ready;
+    chatgptRefreshModelsButton.dataset.busy = refreshingModels ? "true" : "false";
+    chatgptStatus.textContent = message || connection?.error || statusText(state);
+    renderSummary(state, accounts, models, selectedModel);
+  }
+
+  function renderSummary(state, accounts, models, selectedModel) {
+    const [title, detail] = {
+      ready: ["ChatGPT connected", models.find(model => model.slug === selectedModel)?.display_name || "Your ChatGPT plan"],
+      pending: ["Signing in…", "Finish in the ChatGPT window"],
+      attention: ["ChatGPT needs plan access", "Allow it to turn on AI"],
+      disconnected: ["ChatGPT not connected", "AI features are off"],
+    }[state];
+    if (chatgptSettings) chatgptSettings.dataset.state = state;
+    if (chatgptSummary) chatgptSummary.dataset.state = state;
+    if (chatgptSummaryTitle) chatgptSummaryTitle.textContent = title;
+    if (chatgptSummaryDetail) chatgptSummaryDetail.textContent = detail;
+    if (appInfoAiTabDot) {
+      appInfoAiTabDot.hidden = state === "ready";
+      appInfoAiTabDot.title = title;
+    }
+    if (chatgptAccountLabel) {
+      chatgptAccountLabel.textContent = accounts.find(account => account.id === connection?.active_account_id)?.label
+        || "ChatGPT account";
+    }
   }
 
   function stopPolling() {
@@ -79,6 +129,7 @@ export function createChatGPTController({
 
   async function refresh({ forceModels = false } = {}) {
     let changed = false;
+    if (!connection) render();
     try {
       connection = await api.getChatGPTStatus();
       changed = appStatusIsStale(connection);
@@ -120,7 +171,6 @@ export function createChatGPTController({
       if (!connection.pending) {
         stopPolling();
         message = "";
-        accountSelection = connection.active_account_id;
         await onConnectionChanged();
         if (connection.ready) {
           await loadModels();
@@ -134,16 +184,21 @@ export function createChatGPTController({
       message = "";
       render();
     } catch (error) {
+      // The server may still be waiting for the sign-in, so keep checking
+      // (more slowly) and keep Cancel sign-in available.
       message = error?.message || "Could not check ChatGPT sign-in.";
-      stopPolling();
       render();
+      timer = viewport.setTimeout(() => { void poll(); }, 5000);
       return;
     }
     timer = viewport.setTimeout(() => { void poll(); }, 1200);
   }
 
   async function connect() {
-    const accountId = chatgptAccountSelect.value;
+    // Reuse the saved account's registration: Allow plan access asks it for
+    // consent again, and after a disconnect the server keeps the model when
+    // the same person signs in, or saves a different person as a new account.
+    const accountId = connection?.active_account_id || "";
     // Open synchronously so the sign-in window is not blocked as a popup.
     const popup = viewport.open("about:blank", "_blank", "popup,width=600,height=760");
     if (!popup) {
@@ -171,6 +226,22 @@ export function createChatGPTController({
     }
   }
 
+  async function cancelSignIn() {
+    busy = true;
+    render();
+    try {
+      connection = await api.cancelChatGPTSignIn();
+      // Only now is the sign-in known to be gone; on failure polling goes on.
+      stopPolling();
+      showNotice("Sign-in cancelled.");
+    } catch (error) {
+      message = error?.message || "Could not cancel ChatGPT sign-in.";
+    } finally {
+      busy = false;
+      render();
+    }
+  }
+
   async function disconnect() {
     busy = true;
     stopPolling();
@@ -185,6 +256,41 @@ export function createChatGPTController({
       busy = false;
       render();
     }
+  }
+
+  // Shows a short-lived status message that gives way to the normal status.
+  function showNotice(text) {
+    if (noticeTimer !== null) viewport.clearTimeout(noticeTimer);
+    message = text;
+    noticeTimer = viewport.setTimeout(() => {
+      noticeTimer = null;
+      if (message === text) {
+        message = "";
+        render();
+      }
+    }, 4000);
+  }
+
+  async function refreshModels() {
+    // busy also locks connect, disconnect and the model menu, so a late
+    // refresh cannot overwrite what they changed.
+    busy = true;
+    refreshingModels = true;
+    message = "Refreshing models…";
+    render();
+    try {
+      await refresh({ forceModels: true });
+    } catch (error) {
+      message = error?.message || "Could not refresh the ChatGPT models.";
+    } finally {
+      busy = false;
+      refreshingModels = false;
+    }
+    // A connection error stays visible instead of being replaced by success.
+    if (!message && connection?.ready && !connection.error) {
+      showNotice(`Models refreshed. ${connection.models?.length || 0} available.`);
+    }
+    render();
   }
 
   async function changeModel() {
@@ -203,11 +309,10 @@ export function createChatGPTController({
   }
 
   function bindEvents() {
-    chatgptAccountSelect?.addEventListener("change", () => { accountSelection = chatgptAccountSelect.value; });
     chatgptConnectButton?.addEventListener("click", () => { void connect(); });
-    chatgptDisconnectButton?.addEventListener("click", () => { void disconnect(); });
+    chatgptDisconnectButton?.addEventListener("click", () => { void (polling ? cancelSignIn() : disconnect()); });
     chatgptModelSelect?.addEventListener("change", () => { void changeModel(); });
-    chatgptRefreshModelsButton?.addEventListener("click", () => { void refresh({ forceModels: true }); });
+    chatgptRefreshModelsButton?.addEventListener("click", () => { void refreshModels(); });
     viewport.addEventListener("beforeunload", stopPolling);
   }
 
