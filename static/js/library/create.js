@@ -1,3 +1,5 @@
+import { SETTINGS_LOCATION } from "../chatgpt.js";
+
 const EMPTY_CREATE_PREVIEW_SUMMARY = "Paste German text to preview the line breaks before generating audio and translations.";
 const EMPTY_CREATE_PREVIEW_CONVERSATION_SUMMARY = "Paste dialogue with speaker-prefixed turns, speaker headers, or narration lines to preview speaker voices.";
 const CREATE_PREVIEW_QUEUED_MESSAGE = "Updating preview...";
@@ -1796,7 +1798,7 @@ export function createLibraryCreateController({
       return;
     }
     if (!localProvider && !state.serverStatus?.ai_ready) {
-      setSourceStatus("Continue with ChatGPT in About Sprechly to translate your text.");
+      setSourceStatus(`Continue with ChatGPT in ${SETTINGS_LOCATION} to translate your text.`);
       return;
     }
     if (localProvider && !selectedLocalProviderReady()) {

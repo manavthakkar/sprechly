@@ -5,7 +5,7 @@ from socket import timeout as SocketTimeout
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from sprechly.config import RESPONSES_API_TIMEOUT_SECONDS, RESPONSES_API_URL, TEXT_MODEL
+from sprechly.config import RESPONSES_API_TIMEOUT_SECONDS, RESPONSES_API_URL, SETTINGS_LOCATION, TEXT_MODEL
 from sprechly.text_processing import clean_multiline_text
 
 
@@ -92,8 +92,8 @@ def chatgpt_response_error(code):
     if code == "subscription_sharing_usage_unavailable":
         return "ChatGPT plan usage is unavailable. Review Sprechly’s access in ChatGPT Settings > Usage."
     if code in {"insufficient_permissions", "invalid_api_key", "invalid_token"}:
-        return "ChatGPT access expired or was removed. Reconnect in About Sprechly."
-    return "ChatGPT could not complete this request. Try again or choose another model in About Sprechly."
+        return f"ChatGPT access expired or was removed. Reconnect in {SETTINGS_LOCATION}."
+    return f"ChatGPT could not complete this request. Try again or choose another model in {SETTINGS_LOCATION}."
 
 
 def read_chatgpt_stream(response):

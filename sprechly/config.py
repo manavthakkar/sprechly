@@ -7,6 +7,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 INSTALLED_ASSET_DIR_NAME = "sprechly-assets"
+# Where user-facing messages send people to connect ChatGPT or pick a model.
+SETTINGS_LOCATION = "Sprechly Settings"
 
 
 def source_assets_available(source_root=ROOT):

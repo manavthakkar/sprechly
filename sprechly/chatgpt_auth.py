@@ -21,6 +21,7 @@ from urllib.request import Request, urlopen
 
 import jwt
 
+from sprechly.config import SETTINGS_LOCATION
 from sprechly.file_storage import write_file_atomic
 
 
@@ -399,7 +400,7 @@ class ChatGPTAuth:
                 raise ChatGPTAuthError("The ChatGPT account changed during this request. Please try again.")
             account = data["accounts"].get(data["active_account_id"], {})
             if not account.get("access_token"):
-                raise ChatGPTAuthError("Continue with ChatGPT in About Sprechly to use AI features.")
+                raise ChatGPTAuthError(f"Continue with ChatGPT in {SETTINGS_LOCATION} to use AI features.")
             if PLAN_SCOPE not in account.get("scopes", []):
                 raise ChatGPTAuthError("Enable ‘Use your ChatGPT plan’ when connecting Sprechly.")
             token = account["access_token"]
@@ -432,7 +433,7 @@ class ChatGPTAuth:
                 self._store_tokens(account, tokens)
                 self._save(data)
                 if PLAN_SCOPE not in account["scopes"]:
-                    raise ChatGPTAuthError("ChatGPT plan access was removed. Please reconnect in About Sprechly.")
+                    raise ChatGPTAuthError(f"ChatGPT plan access was removed. Please reconnect in {SETTINGS_LOCATION}.")
             return account["access_token"], data
 
     def _models(self, refresh=False):

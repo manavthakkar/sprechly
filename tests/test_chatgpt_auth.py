@@ -268,6 +268,16 @@ class ChatGPTAuthTests(unittest.TestCase):
         self.assertEqual(len(refreshes), 1)
         self.assertEqual(self.auth._load()["accounts"][data["active_account_id"]]["refresh_token"], "renewed-refresh")
 
+    def test_signed_out_error_points_to_sprechly_settings(self):
+        with self.assertRaisesRegex(ChatGPTAuthError, "in Sprechly Settings"):
+            self.auth.access_token()
+
+    def test_response_errors_point_to_sprechly_settings(self):
+        for code in ("invalid_token", "unknown_error"):
+            with self.subTest(code=code):
+                self.assertIn("in Sprechly Settings", openai_client.chatgpt_response_error(code))
+        self.assertIn("ChatGPT Settings > Usage", openai_client.chatgpt_response_error("rate_limit_exceeded"))
+
     def test_refresh_rejection_clears_tokens_but_preserves_registration(self):
         status = self.login()
         error = HTTPError(TOKEN_URL, 400, "Bad request", {}, io.BytesIO(b'{}'))

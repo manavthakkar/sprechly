@@ -3,13 +3,14 @@ import {
   SPEECH_ENGLISH_VISIBLE_STORAGE_KEY,
   storedBooleanPreference,
 } from "../preferences.js";
+import { SETTINGS_LOCATION } from "../chatgpt.js";
 import { youtubeVideoIdForImportedItem } from "./youtube-video.js";
 
 const PROGRESS_POLL_MS = 800;
 const FIT_MIN_SCALE = 0.6;
 const FIT_STEP = 0.05;
 const TRANSLATE_LABEL = "Translate to English with ChatGPT";
-const NO_API_KEY_LABEL = "Connect ChatGPT in About Sprechly to translate to English";
+const NO_API_KEY_LABEL = `Connect ChatGPT in ${SETTINGS_LOCATION} to translate to English`;
 
 function translatingLabel({ current = 0, total = 0 } = {}) {
   return total > 0 ? `Translating to English… ${current} / ${total}` : "Translating to English…";

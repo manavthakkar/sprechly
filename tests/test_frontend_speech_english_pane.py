@@ -244,7 +244,7 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           const h = setup({ apiKey: false });
           h.controller.render();
           assert.equal(h.button.hidden, false); assert.equal(h.button.disabled, true);
-          assert.equal(h.button.title, 'Connect ChatGPT in About Sprechly to translate to English');
+          assert.equal(h.button.title, 'Connect ChatGPT in Sprechly Settings to translate to English');
           assert.equal(h.pane.hidden, true);
           h.button.emit('click'); await h.flush();
           assert.equal(h.refs.englishTranslationDialog.open, false); assert.equal(h.requests.length, 0);

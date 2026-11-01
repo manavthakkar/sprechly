@@ -110,7 +110,7 @@ class SystemRoutesTests(unittest.TestCase):
         _status, payload = handler.responses[0]
         self.assertTrue(payload["api_key_present"])
         self.assertFalse(payload["ai_ready"])
-        self.assertIn("warning", payload)
+        self.assertIn("in Sprechly Settings", payload["warning"])
 
     def test_subscription_enables_text_features_without_an_api_key(self):
         handler = FakeHandler()

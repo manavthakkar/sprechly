@@ -274,21 +274,6 @@
   color: var(--app-info-text);
 }
 
-.app-info-dialog-copy {
-  display: grid;
-  gap: 8px;
-  max-width: 56ch;
-  color: var(--app-info-muted);
-  font-size: 0.98rem;
-  line-height: 1.55;
-  text-align: justify;
-  text-align-last: left;
-}
-
-.app-info-dialog-copy p {
-  margin: 0;
-}
-
 .app-info-streak-goal,
 .app-info-daily-goal-progress,
 .app-info-listening-mode,
@@ -676,11 +661,6 @@
 
   .app-info-dialog-title {
     font-size: 2rem;
-  }
-
-  .app-info-dialog-copy {
-    font-size: 0.93rem;
-    line-height: 1.5;
   }
 
   .app-info-streak-goal,

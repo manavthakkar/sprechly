@@ -68,7 +68,7 @@ PORT=8011 python3 server.py
 
 ### Connect Your ChatGPT Plan
 
-Click the Sprechly logo to open About, then choose **Continue with ChatGPT**.
+Click the Sprechly logo to open Settings, then choose **Continue with ChatGPT**.
 Sign in and allow **Use your ChatGPT plan**. Return to Sprechly after the
 connection succeeds. Choose an available AI model in the same panel; **Manage
 usage** opens your ChatGPT usage settings. The account picker lets you reconnect

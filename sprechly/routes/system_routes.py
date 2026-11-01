@@ -1,6 +1,8 @@
 import os
 from http import HTTPStatus
 
+from sprechly.config import SETTINGS_LOCATION
+
 
 def handle_status_request(handler):
     app = handler.app
@@ -34,7 +36,10 @@ def handle_status_request(handler):
         "default_voice_prompt": app.DEFAULT_VOICE_INSTRUCTIONS,
     }
     if not chatgpt["ready"]:
-        payload["warning"] = "Continue with ChatGPT in About Sprechly to use AI features. You can still load saved practice and use Local TTS."
+        payload["warning"] = (
+            f"Continue with ChatGPT in {SETTINGS_LOCATION} to use AI features. "
+            "You can still load saved practice and use Local TTS."
+        )
     handler.respond_json(HTTPStatus.OK, payload)
 
 
