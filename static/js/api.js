@@ -80,6 +80,26 @@ export function getSystemStatus() {
   return fetchJson("/api/status");
 }
 
+export function getChatGPTStatus() {
+  return fetchJson("/api/chatgpt/status");
+}
+
+export function connectChatGPT(accountId = "") {
+  return fetchJson("/api/chatgpt/connect", { account_id: accountId }, "POST");
+}
+
+export function disconnectChatGPT() {
+  return fetchJson("/api/chatgpt/disconnect", {}, "POST");
+}
+
+export function getChatGPTModels({ refresh = false } = {}) {
+  return fetchJson(refresh ? "/api/chatgpt/models?refresh=1" : "/api/chatgpt/models");
+}
+
+export function setChatGPTModel(model) {
+  return fetchJson("/api/chatgpt/model", { model }, "POST");
+}
+
 export function getVoicePreviews() {
   return fetchJson("/api/voice-previews");
 }

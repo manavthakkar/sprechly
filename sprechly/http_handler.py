@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from sprechly.routes import (
+    chatgpt_routes,
     grammar_routes,
     library_routes,
     stats_routes,
@@ -130,6 +131,12 @@ def get_handler_runtime():
 
 
 class SprechlyHandler(SimpleHTTPRequestHandler):
+    def log_request(self, code="-", size="-"):
+        if urlparse(self.path).path.startswith("/auth/chatgpt/"):
+            self.log_message('"%s %s" %s %s', self.command, urlparse(self.path).path, code, size)
+            return
+        super().log_request(code, size)
+
     @property
     def app(self):
         return get_handler_runtime()
@@ -233,13 +240,42 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         return super().translate_path(path)
 
     def end_headers(self):
+        if urlparse(self.path).path.startswith(("/api/chatgpt/", "/auth/chatgpt/")):
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
         if self.static_library_media_request():
             self.send_header("Cache-Control", "no-store, max-age=0")
             self.send_header("Pragma", "no-cache")
             self.send_header("Expires", "0")
         super().end_headers()
 
+    def hidden_static_path(self, requested_path):
+        url_parts = unquote(urlparse(self.path).path).replace("\\", "/").split("/")
+        if any(part.startswith(".") for part in url_parts if part):
+            return True
+        root = Path(self.directory).resolve()
+        try:
+            relative = requested_path.relative_to(root)
+        except ValueError:
+            return False
+        return any(part.startswith(".") for part in relative.parts)
+
     def send_head(self):
+        # Source checkouts serve from the repository root. Never expose the
+        # credential directory, including temporary writes and symlink aliases.
+        from sprechly.config import CHATGPT_AUTH_DIR
+
+        credential_dir = Path(getattr(self.app, "CHATGPT_AUTH_DIR", CHATGPT_AUTH_DIR)).resolve()
+        requested_path = Path(super().translate_path(self.path)).resolve()
+        if requested_path == credential_dir or credential_dir in requested_path.parents:
+            self.send_error(HTTPStatus.NOT_FOUND, "File not found")
+            return None
+        # Never serve dot-paths (.data, .git, .cache, .venv, ...), checked on
+        # the URL and on the resolved file. This keeps credentials from an
+        # earlier data directory private after SPRECHLY_DATA_DIR changes.
+        if self.hidden_static_path(requested_path):
+            self.send_error(HTTPStatus.NOT_FOUND, "File not found")
+            return None
         if not self.static_library_media_request():
             return super().send_head()
 
@@ -301,6 +337,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         route = parsed.path
         query = parse_qs(parsed.query)
 
+        if chatgpt_routes.handle_get(self, route, query):
+            return
+
         if route == "/api/status":
             self.handle_status_request()
             return
@@ -355,6 +394,8 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
+        if chatgpt_routes.handle_post(self, self.path):
+            return
         if self.path == "/api/stats/streak-goal":
             self.handle_stats_streak_goal_request()
             return

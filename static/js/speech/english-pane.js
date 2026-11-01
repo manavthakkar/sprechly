@@ -8,8 +8,8 @@ import { youtubeVideoIdForImportedItem } from "./youtube-video.js";
 const PROGRESS_POLL_MS = 800;
 const FIT_MIN_SCALE = 0.6;
 const FIT_STEP = 0.05;
-const TRANSLATE_LABEL = "Translate to English with OpenAI";
-const NO_API_KEY_LABEL = "Translating to English needs OPENAI_API_KEY";
+const TRANSLATE_LABEL = "Translate to English with ChatGPT";
+const NO_API_KEY_LABEL = "Connect ChatGPT in About Sprechly to translate to English";
 
 function translatingLabel({ current = 0, total = 0 } = {}) {
   return total > 0 ? `Translating to English… ${current} / ${total}` : "Translating to English…";
@@ -269,8 +269,8 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
   function confirmationText(item) {
     const words = Math.max(0, Math.trunc(Number(item?.word_count) || 0));
     const size = words ? `This text has ${words.toLocaleString("en")} words. ` : "";
-    return `${size}Sprechly will send it to OpenAI sentence by sentence and save the English translation. `
-      + "This uses your OPENAI_API_KEY and is billed to your OpenAI account.";
+    return `${size}Sprechly will translate it sentence by sentence through your connected ChatGPT plan and save the English translation. `
+      + "This counts toward your ChatGPT plan’s usage limits.";
   }
 
   function settleConfirmation(confirmed) {

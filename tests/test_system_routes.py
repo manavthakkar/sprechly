@@ -26,6 +26,12 @@ class FakeApp:
     def list_saved_items(self):
         return [{"slug": "one"}, {"slug": "two"}]
 
+    def get_chatgpt_auth(self):
+        return self
+
+    def status(self):
+        return {"ready": False, "connected": False}
+
     def build_voice_preview_urls(self):
         if self.preview_error:
             raise RuntimeError(self.preview_error)
@@ -95,7 +101,7 @@ class SystemRoutesTests(unittest.TestCase):
         self.assertEqual(payload["vocab_review_audio_voice"], "thorsten-high")
         self.assertFalse(payload["vocab_review_audio_ready"])
 
-    def test_status_response_omits_warning_when_api_key_is_present(self):
+    def test_api_key_alone_does_not_enable_subscription_text_features(self):
         handler = FakeHandler()
 
         with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "secret"}, clear=True):
@@ -103,6 +109,18 @@ class SystemRoutesTests(unittest.TestCase):
 
         _status, payload = handler.responses[0]
         self.assertTrue(payload["api_key_present"])
+        self.assertFalse(payload["ai_ready"])
+        self.assertIn("warning", payload)
+
+    def test_subscription_enables_text_features_without_an_api_key(self):
+        handler = FakeHandler()
+        handler.app.status = lambda: {"ready": True, "connected": True}
+        with mock.patch.dict(os.environ, {}, clear=True):
+            system_routes.handle_status_request(handler)
+        _status, payload = handler.responses[0]
+        self.assertTrue(payload["ai_ready"])
+        self.assertTrue(payload["chatgpt_connected"])
+        self.assertFalse(payload["api_key_present"])
         self.assertNotIn("warning", payload)
 
     def test_voice_previews_response_uses_runtime_app_values(self):

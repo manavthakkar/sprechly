@@ -752,3 +752,43 @@
   }
 
 }
+
+.chatgpt-settings {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.chatgpt-settings h3,
+.chatgpt-settings p {
+  margin: 0;
+}
+
+.chatgpt-settings select {
+  width: 100%;
+  min-width: 0;
+}
+
+.chatgpt-actions,
+.chatgpt-model-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.chatgpt-model-field select {
+  flex: 1 1 180px;
+  width: auto;
+}
+
+.chatgpt-actions a {
+  font-size: 0.86rem;
+}
+
+.chatgpt-model-field[hidden] {
+  display: none;
+}

@@ -90,6 +90,7 @@ class HttpHandlerModuleTests(unittest.TestCase):
             audio_path.write_bytes(bytes(range(100)))
             handler = http_handler.SprechlyHandler.__new__(http_handler.SprechlyHandler)
             handler.path = "/library/demo/audio/episode.mp3"
+            handler.directory = str(Path(tmpdir))
             handler.headers = {"Range": "bytes=40-49"}
             handler.static_library_audio_path = lambda _path: audio_path
             responses = []

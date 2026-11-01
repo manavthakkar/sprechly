@@ -244,7 +244,7 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           const h = setup({ apiKey: false });
           h.controller.render();
           assert.equal(h.button.hidden, false); assert.equal(h.button.disabled, true);
-          assert.equal(h.button.title, 'Translating to English needs OPENAI_API_KEY');
+          assert.equal(h.button.title, 'Connect ChatGPT in About Sprechly to translate to English');
           assert.equal(h.pane.hidden, true);
           h.button.emit('click'); await h.flush();
           assert.equal(h.refs.englishTranslationDialog.open, false); assert.equal(h.requests.length, 0);
@@ -262,12 +262,12 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           const h = setup();
           h.controller.render();
           assert.equal(h.button.disabled, false);
-          assert.equal(h.button.title, 'Translate to English with OpenAI');
+          assert.equal(h.button.title, 'Translate to English with ChatGPT');
           assert.equal(h.button.attributes['aria-pressed'], 'false');
           h.button.emit('click'); await h.flush();
           const dialog = h.refs.englishTranslationDialog;
           assert.equal(dialog.open, true);
-          assert.match(h.refs.englishTranslationDialogText.textContent, /1,234 words.*OpenAI.*OPENAI_API_KEY/su);
+          assert.match(h.refs.englishTranslationDialogText.textContent, /1,234 words.*ChatGPT plan.*usage limits/su);
           h.refs.cancelEnglishTranslationButton.emit('click'); await h.flush();
           assert.equal(dialog.open, false); assert.equal(h.requests.length, 0);
           // Closing with Escape also cancels.

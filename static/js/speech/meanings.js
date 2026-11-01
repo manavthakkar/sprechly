@@ -2147,7 +2147,14 @@ export function createSpeechMeaningsController({
     if (!speechMeaningHasSavableChange()) {
       state.vocab.meaning.status = "Meaning already saved";
       state.vocab.meaning.error = false;
+      if (savesMeaning) {
+        state.vocab.meaning.viewMode = "preview";
+        clearSpeechMeaningTransientStatusTimer();
+      }
       renderContextPanel();
+      if (savesMeaning) {
+        focusSaveAsFlashcardButton();
+      }
       return;
     }
 
@@ -2281,6 +2288,9 @@ export function createSpeechMeaningsController({
       prompt,
     })
       .then((payload) => {
+        if (!normalizePracticeLineNote(payload?.meaning_markdown)) {
+          throw new Error("AI returned an empty meaning. Try again.");
+        }
         entry.status = "fulfilled";
         entry.payload = payload;
         return payload;
@@ -2343,28 +2353,36 @@ export function createSpeechMeaningsController({
     const requestId = state.vocab.meaning.requestId + 1;
     state.vocab.meaning.requestId = requestId;
 
-    const changed = syncSpeechMeaningRequestEntry(entry, key, vocabRequestId, requestId);
-    if (changed) {
+    const finish = async () => {
+      if (!syncSpeechMeaningRequestEntry(entry, key, vocabRequestId, requestId)) {
+        return;
+      }
+      if (entry.status === "fulfilled") {
+        // The answer now lives in the word's draft (and is saved below).
+        // Re-activating the word must not resume it and write it back after
+        // the user edits or deletes the saved meaning; an explicit Ask AI
+        // can still reuse it.
+        entry.applied = true;
+        // Save the generated meaning through the same path as the Save
+        // button, including its success state and flashcard focus.
+        syncActiveVocabSaveState();
+        await saveSpeechMeaningForActiveWord();
+      } else {
+        renderContextPanel();
+      }
+    };
+
+    if (entry.status !== "pending") {
+      return finish();
+    }
+
+    if (syncSpeechMeaningRequestEntry(entry, key, vocabRequestId, requestId)) {
       renderContextPanel();
     }
 
-    if (entry.status !== "pending") {
-      return;
-    }
-
-    entry.promise
+    return entry.promise
       .catch(() => null)
-      .finally(() => {
-        if (syncSpeechMeaningRequestEntry(entry, key, vocabRequestId, requestId)) {
-          if (entry.status === "fulfilled") {
-            // A new answer can change the card's corrected sentence, so an
-            // earlier "saved" state may no longer apply.
-            clearVocabSaveState();
-            syncActiveVocabSaveState();
-          }
-          renderContextPanel();
-        }
-      });
+      .then(finish);
   }
 
   function resumeSpeechMeaningRequestForActiveWord() {
@@ -2375,7 +2393,7 @@ export function createSpeechMeaningsController({
     const prompt = currentSpeechMeaningPrompt();
     const key = currentSpeechMeaningRequestKey(prompt);
     const entry = state.vocab.meaningRequests.get(key);
-    if (!entry || entry.status === "rejected") {
+    if (!entry || entry.status === "rejected" || entry.applied) {
       return false;
     }
 
@@ -2494,7 +2512,7 @@ export function createSpeechMeaningsController({
     }
 
     state.vocab.meaning.lemma = "";
-    watchSpeechMeaningRequest(entry, key);
+    await watchSpeechMeaningRequest(entry, key);
   }
 
   function syncSpeechMeaningInputDependentUi() {

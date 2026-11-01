@@ -190,7 +190,7 @@ export function createAppState(domRefs = {}) {
     voicePreviewPromise: null,
     voicePreviewRequestId: 0,
     creatingText: false,
-    createProvider: "openai",
+    createProvider: "thorsten_libretranslate",
     defaultThorstenVoice: "thorsten-high",
     localProvider: {
       status: null,

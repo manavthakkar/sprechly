@@ -125,6 +125,7 @@ CACHE_DIR = _DATA_PATHS["cache_dir"]
 VOICE_PREVIEW_DIR = ASSET_ROOT / "assets" / "voice-previews"
 LIBRARY_DIR = _DATA_PATHS["library_dir"]
 APP_DATA_DIR = _DATA_PATHS["app_data_dir"]
+CHATGPT_AUTH_DIR = APP_DATA_DIR / "chatgpt"
 STATS_PATH = APP_DATA_DIR / "stats.json"
 VOCAB_DECK_DIR = APP_DATA_DIR / "vocab_deck"
 VOCAB_DECK_CARDS_DIR = VOCAB_DECK_DIR / "cards"

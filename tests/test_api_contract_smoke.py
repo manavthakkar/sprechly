@@ -61,6 +61,7 @@ class ApiContractSmokeTests(unittest.TestCase):
         self.grammar_dir.mkdir(parents=True, exist_ok=True)
 
         self.patchers = [
+            mock.patch.object(server, "CHATGPT_AUTH_DIR", self.root / "chatgpt"),
             mock.patch.object(server, "LIBRARY_DIR", self.library_dir),
             mock.patch.object(server, "CACHE_DIR", self.cache_dir),
             mock.patch.object(server, "VOCAB_DECK_CARDS_DIR", self.vocab_dir),

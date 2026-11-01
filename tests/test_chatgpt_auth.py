@@ -1,0 +1,521 @@
+import io
+import json
+import os
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, urlparse
+from unittest import mock
+
+import jwt
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+from sprechly import openai_client
+from sprechly.chatgpt_auth import (
+    ChatGPTAuth, ChatGPTAuthError, DISCOVERY_URL, ISSUER, PLAN_SCOPE, RESOURCE, TOKEN_URL,
+)
+
+
+class ChatGPTAuthTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        cls.jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(cls.key.public_key()))
+        cls.jwk.update({"kid": "test-key", "alg": "RS256", "use": "sig"})
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.auth = ChatGPTAuth(Path(self.temp.name) / "auth", urlopen_fn=self.urlopen)
+        self.calls = []
+        self.token_payload = {}
+        self.subject = "user-one"
+
+    def urlopen(self, request, timeout=None):
+        self.calls.append(request)
+        url = request.full_url
+        if url == DISCOVERY_URL:
+            payload = {"issuer": ISSUER, "jwks_uri": f"{ISSUER}/keys", "revocation_endpoint": f"{ISSUER}/revoke"}
+        elif url == f"{ISSUER}/keys":
+            payload = {"keys": [self.jwk]}
+        elif url == TOKEN_URL:
+            fields = parse_qs(request.data.decode())
+            if fields["grant_type"] == ["refresh_token"]:
+                payload = {"access_token": "renewed-access", "refresh_token": "renewed-refresh", "expires_in": 3600, "token_type": "Bearer"}
+            else:
+                payload = self.token_payload
+        elif url == f"{RESOURCE}/models":
+            payload = {"models": [
+                {"slug": "available", "display_name": "Available model", "visibility": "list"},
+                {"slug": "hidden", "visibility": "hide"},
+                {"slug": "second", "visibility": "list"},
+            ]}
+        elif url == f"{ISSUER}/revoke":
+            return io.BytesIO(b"")
+        else:
+            self.fail(f"Unexpected request: {url}")
+        return io.BytesIO(json.dumps(payload).encode())
+
+    def prepare_login(self, account_id="", *, claims=None, scope=PLAN_SCOPE, issued_client_id="oaiapp_test"):
+        result = self.auth.start_login(8123, account_id)
+        ticket = parse_qs(urlparse(result["sign_in_url"]).query)["ticket"][0]
+        url, cookie = self.auth.authorize(ticket)
+        params = {key: values[0] for key, values in parse_qs(urlparse(url).query).items()}
+        client_id = issued_client_id if params["client_id"] == "dynamic_agent_client" else params["client_id"]
+        body = {"iss": ISSUER, "aud": client_id, "sub": self.subject,
+                "iat": int(time.time()), "exp": int(time.time()) + 3600,
+                "nonce": params["nonce"], "email": "learner@example.test"}
+        body.update(claims or {})
+        self.token_payload = {
+            "id_token": jwt.encode(body, self.key, algorithm="RS256", headers={"kid": "test-key"}),
+            "access_token": "first-access", "refresh_token": "first-refresh", "expires_in": 3600,
+            "scope": scope, "token_type": "Bearer",
+        }
+        return {"state": params["state"], "code": "test-code", "client_id": client_id}, cookie, params
+
+    def login(self):
+        query, cookie, _ = self.prepare_login()
+        return self.auth.complete_login(query, cookie)
+
+    def test_dynamic_registration_and_protected_storage(self):
+        query, cookie, params = self.prepare_login()
+        self.assertEqual(params["client_id"], "dynamic_agent_client")
+        self.assertEqual(params["agent_name_hint"], "Sprechly")
+        self.assertEqual(params["redirect_uri"], "http://127.0.0.1:8123/auth/chatgpt/callback")
+        status = self.auth.complete_login(query, cookie)
+        self.assertTrue(status["ready"])
+        public = json.dumps(status)
+        self.assertNotIn("first-access", public)
+        self.assertNotIn("first-refresh", public)
+        self.assertNotIn("id_token", public)
+        self.assertEqual(self.auth.path.stat().st_mode & 0o777, 0o600)
+        data = self.auth._load()
+        self.assertTrue(data["host_id"].startswith("urn:uuid:"))
+        token_request = next(r for r in self.calls if r.full_url == TOKEN_URL)
+        fields = parse_qs(token_request.data.decode())
+        self.assertEqual(fields["client_id"], ["oaiapp_test"])
+        self.assertNotIn("client_secret", fields)
+
+    def test_state_cookie_and_single_use_callback(self):
+        query, cookie, _ = self.prepare_login()
+        with self.assertRaises(ChatGPTAuthError):
+            self.auth.complete_login({**query, "state": "wrong"}, cookie)
+        with self.assertRaises(ChatGPTAuthError):
+            self.auth.complete_login(query, "wrong-cookie")
+        self.assertFalse(self.calls)
+        self.assertNotIn("unverified_client_id", self.auth._load())
+        self.auth.complete_login(query, cookie)
+        with self.assertRaises(ChatGPTAuthError):
+            self.auth.complete_login(query, cookie)
+
+    def test_issued_registration_survives_failed_exchange_and_restart(self):
+        failures = {
+            "invalid_grant": lambda: HTTPError(
+                TOKEN_URL, 400, "Bad request", {}, io.BytesIO(b'{"error":"invalid_grant"}'),
+            ),
+            "timeout": lambda: TimeoutError("Exchange timed out"),
+            "network": lambda: URLError("Connection lost"),
+        }
+        for name, failure in failures.items():
+            with self.subTest(failure=name):
+                self.auth = ChatGPTAuth(Path(self.temp.name) / name, urlopen_fn=self.urlopen)
+                query, cookie, first_params = self.prepare_login()
+                issued_id = query["client_id"]
+                exchange_snapshots = []
+
+                def fail_exchange(request, timeout=None):
+                    self.assertEqual(request.full_url, TOKEN_URL)
+                    exchange_snapshots.append(self.auth._load())
+                    raise failure()
+
+                self.auth.urlopen = fail_exchange
+                with self.assertRaises(ChatGPTAuthError):
+                    self.auth.complete_login(query, cookie)
+                self.assertEqual(exchange_snapshots[0].get("unverified_client_id"), issued_id)
+                self.assertFalse(self.auth.pending)
+                stored = self.auth._load()
+                self.assertEqual(stored.get("unverified_client_id"), issued_id)
+                self.assertEqual(stored["accounts"], {})
+                self.assertEqual(stored["active_account_id"], "")
+                status = self.auth.status()
+                self.assertFalse(status["ready"])
+                self.assertFalse(status["connected"])
+                self.assertEqual(status["accounts"], [])
+                self.assertNotIn(issued_id, json.dumps(status))
+                self.assertNotIn("first-access", self.auth.path.read_text())
+                self.assertNotIn("first-refresh", self.auth.path.read_text())
+
+                # A consumed code is never reused, even after an exchange error.
+                with self.assertRaises(ChatGPTAuthError):
+                    self.auth.complete_login(query, cookie)
+                self.assertEqual(len(exchange_snapshots), 1)
+
+                self.auth = ChatGPTAuth(self.auth.directory, urlopen_fn=self.urlopen)
+                retry_query, retry_cookie, retry_params = self.prepare_login()
+                self.assertEqual(retry_params["client_id"], issued_id)
+                self.assertNotIn("agent_name_hint", retry_params)
+                self.assertEqual(retry_params["ext_agent_host_id"], first_params["ext_agent_host_id"])
+                for field in ("state", "nonce", "code_challenge"):
+                    self.assertNotEqual(retry_params[field], first_params[field])
+                # Returning callbacks may omit client_id; use the retained one.
+                retry_query.pop("client_id")
+                retry_query["code"] = "fresh-code"
+                result = self.auth.complete_login(retry_query, retry_cookie)
+                self.assertTrue(result["ready"])
+                self.assertEqual(len(result["accounts"]), 1)
+                self.assertNotIn("unverified_client_id", self.auth._load())
+                fields = parse_qs(next(r for r in reversed(self.calls) if r.full_url == TOKEN_URL).data.decode())
+                self.assertEqual(fields["client_id"], [issued_id])
+                self.assertEqual(fields["code"], ["fresh-code"])
+
+    def test_unverified_registration_does_not_replace_an_active_account(self):
+        status = self.login()
+        previous = self.auth._load()
+        query, cookie, _ = self.prepare_login(issued_client_id="oaiapp_unverified")
+        with mock.patch.object(self.auth, "_form", side_effect=ChatGPTAuthError("Exchange failed")):
+            with self.assertRaises(ChatGPTAuthError):
+                self.auth.complete_login(query, cookie)
+        stored = self.auth._load()
+        self.assertEqual(stored.get("unverified_client_id"), "oaiapp_unverified")
+        self.assertEqual(stored["accounts"], previous["accounts"])
+        self.assertEqual(stored["active_account_id"], previous["active_account_id"])
+        self.assertTrue(self.auth.status()["ready"])
+        _, _, retry_params = self.prepare_login()
+        self.assertEqual(retry_params["client_id"], "oaiapp_unverified")
+        _, _, saved_params = self.prepare_login(status["active_account_id"])
+        self.assertEqual(saved_params["client_id"], "oaiapp_test")
+
+    def test_invalid_jwt_claims_or_signature_never_save_credentials(self):
+        for claims in (
+            {"nonce": "wrong"}, {"aud": "another-app"}, {"iss": "https://example.test"},
+            {"exp": 1}, {"sub": ""}, {"azp": "another-app"},
+            {"aud": ["oaiapp_test", "another-app"]},
+        ):
+            with self.subTest(claims=claims):
+                query, cookie, _ = self.prepare_login(claims=claims)
+                with self.assertRaises(ChatGPTAuthError):
+                    self.auth.complete_login(query, cookie)
+                self.assertFalse(self.auth.status()["connected"])
+        query, cookie, _ = self.prepare_login()
+        pieces = self.token_payload["id_token"].split(".")
+        pieces[2] = ("A" if pieces[2][0] != "A" else "B") + pieces[2][1:]
+        self.token_payload["id_token"] = ".".join(pieces)
+        with self.assertRaises(ChatGPTAuthError):
+            self.auth.complete_login(query, cookie)
+
+    def test_signin_without_plan_consent_is_retained_but_cannot_infer(self):
+        query, cookie, _ = self.prepare_login(scope="openid email")
+        status = self.auth.complete_login(query, cookie)
+        self.assertTrue(status["connected"])
+        self.assertFalse(status["ready"])
+        with self.assertRaisesRegex(ChatGPTAuthError, "Use your ChatGPT plan"):
+            self.auth.access_token()
+        _, _, params = self.prepare_login(status["active_account_id"])
+        self.assertEqual(params["prompt"], "consent")
+
+    def test_reauthorization_reuses_host_registration_and_validates_identity(self):
+        status = self.login()
+        host_id = self.auth._load()["host_id"]
+        query, cookie, params = self.prepare_login(status["active_account_id"])
+        self.assertEqual(params["client_id"], "oaiapp_test")
+        self.assertEqual(params["ext_agent_host_id"], host_id)
+        self.assertIn("id_token_hint", params)
+        self.assertNotIn("agent_name_hint", params)
+        with self.assertRaises(ChatGPTAuthError):
+            self.auth.complete_login({**query, "client_id": "oaiapp_other"}, cookie)
+        self.subject = "other-person"
+        query, cookie, _ = self.prepare_login(status["active_account_id"])
+        with self.assertRaises(ChatGPTAuthError):
+            self.auth.complete_login(query, cookie)
+        self.assertEqual(self.auth._load()["accounts"][status["active_account_id"]]["subject"], "user-one")
+
+    def test_models_come_from_signed_in_catalog_and_selection_persists(self):
+        self.login()
+        self.assertEqual(self.auth.selected_model(), "available")
+        self.assertEqual(len(self.auth.models()), 2)
+        self.auth.set_model("second")
+        self.assertEqual(self.auth.selected_model(), "second")
+        with self.assertRaises(ValueError):
+            self.auth.set_model("hidden")
+        reloaded = ChatGPTAuth(self.auth.directory, urlopen_fn=self.urlopen)
+        self.assertEqual(reloaded.selected_model(), "second")
+
+    def test_refresh_rotation_is_serialized_across_instances(self):
+        self.login()
+        data = self.auth._load()
+        data["accounts"][data["active_account_id"]]["expires_at"] = 0
+        self.auth._save(data)
+        other = ChatGPTAuth(self.auth.directory, urlopen_fn=self.urlopen)
+        results, errors = [], []
+
+        def refresh(auth):
+            try:
+                results.append(auth.access_token())
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=refresh, args=(auth,)) for auth in [self.auth, other] * 3]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=5)
+        self.assertEqual(errors, [])
+        self.assertEqual(results, ["renewed-access"] * 6)
+        refreshes = [r for r in self.calls if r.full_url == TOKEN_URL and b"grant_type=refresh_token" in r.data]
+        self.assertEqual(len(refreshes), 1)
+        self.assertEqual(self.auth._load()["accounts"][data["active_account_id"]]["refresh_token"], "renewed-refresh")
+
+    def test_refresh_rejection_clears_tokens_but_preserves_registration(self):
+        status = self.login()
+        error = HTTPError(TOKEN_URL, 400, "Bad request", {}, io.BytesIO(b'{}'))
+        self.auth.urlopen = mock.Mock(side_effect=error)
+        with self.assertRaises(ChatGPTAuthError):
+            self.auth.access_token(rejected_token="first-access")
+        self.assertFalse(self.auth.status()["connected"])
+        self.assertEqual(self.auth.status()["accounts"][0]["id"], status["active_account_id"])
+
+    def test_rotated_refresh_token_survives_failed_identity_check(self):
+        self.login()
+        data = self.auth._load()
+        account_id = data["active_account_id"]
+        data["accounts"][account_id]["expires_at"] = 0
+        self.auth._save(data)
+        # The refresh response carries an id_token, but the JWKS fetch fails.
+        self.auth.jwks_cache = None
+        original = self.urlopen
+
+        def flaky(request, timeout=None):
+            if request.full_url == TOKEN_URL:
+                self.calls.append(request)
+                return io.BytesIO(json.dumps({
+                    "access_token": "renewed-access", "refresh_token": "renewed-refresh",
+                    "id_token": self.token_payload["id_token"], "expires_in": 3600, "token_type": "Bearer",
+                }).encode())
+            if request.full_url == f"{ISSUER}/keys":
+                raise URLError("offline")
+            return original(request, timeout)
+
+        self.auth.urlopen = flaky
+        with self.assertRaises(ChatGPTAuthError):
+            self.auth.access_token()
+        account = self.auth._load()["accounts"][account_id]
+        self.assertEqual(account["refresh_token"], "renewed-refresh")
+        self.assertTrue(self.auth.status()["connected"])
+
+    def exchange_blocked_on(self, before_exchange):
+        """Run a callback whose token exchange waits until before_exchange() ran."""
+        query, cookie, _ = self.prepare_login()
+        entered, release = threading.Event(), threading.Event()
+        original = self.urlopen
+
+        def slow(request, timeout=None):
+            if request.full_url == TOKEN_URL:
+                entered.set()
+                release.wait(5)
+            return original(request, timeout)
+
+        self.auth.urlopen = slow
+        outcome = {}
+
+        def run():
+            try:
+                outcome["status"] = self.auth.complete_login(query, cookie)
+            except ChatGPTAuthError as exc:
+                outcome["error"] = exc
+
+        thread = threading.Thread(target=run)
+        thread.start()
+        self.assertTrue(entered.wait(5))
+        observed = before_exchange()
+        release.set()
+        thread.join(5)
+        return outcome, observed
+
+    def test_status_never_pairs_old_credentials_with_a_finished_signin(self):
+        query, cookie, _ = self.prepare_login()
+        real_load = self.auth._load
+        intercept = threading.Event()
+        callback = threading.Thread(target=lambda: self.auth.complete_login(query, cookie))
+
+        def load_then_let_callback_finish():
+            data = real_load()
+            if intercept.is_set():
+                intercept.clear()
+                # The poll has read the old credentials; now let the callback
+                # try to save and clear its pending entry.
+                callback.start()
+                callback.join(1)
+            return data
+
+        with mock.patch.object(self.auth, "_load", side_effect=load_then_let_callback_finish):
+            intercept.set()
+            status = self.auth.status()
+        callback.join(5)
+        self.assertFalse(not status["pending"] and not status["connected"],
+                         "pending=False must imply the saved sign-in is visible")
+        self.assertTrue(self.auth.status()["ready"])
+
+    def test_signin_stays_pending_until_the_exchange_finishes(self):
+        outcome, observed = self.exchange_blocked_on(lambda: self.auth.status()["pending"])
+        self.assertTrue(observed)
+        self.assertTrue(outcome["status"]["ready"])
+        self.assertFalse(self.auth.status()["pending"])
+
+    def test_disconnect_during_exchange_is_not_undone_by_the_callback(self):
+        self.auth.urlopen = self.urlopen
+        outcome, _ = self.exchange_blocked_on(self.auth.disconnect)
+        self.assertIn("cancelled or replaced", str(outcome["error"]))
+        status = self.auth.status()
+        self.assertFalse(status["connected"])
+        self.assertEqual(status["error"], "")
+
+    def test_newer_signin_replaces_an_exchanging_callback(self):
+        outcome, _ = self.exchange_blocked_on(lambda: self.auth.start_login(8123))
+        self.assertIn("cancelled or replaced", str(outcome["error"]))
+        status = self.auth.status()
+        self.assertFalse(status["connected"])
+        self.assertTrue(status["pending"])
+
+    def test_status_does_not_wait_for_a_slow_refresh(self):
+        self.login()
+        acquired, release = threading.Event(), threading.Event()
+
+        def hold():
+            with self.auth.lock:
+                acquired.set()
+                release.wait(5)
+
+        thread = threading.Thread(target=hold)
+        thread.start()
+        self.addCleanup(thread.join, 5)
+        self.addCleanup(release.set)
+        acquired.wait(5)
+        self.assertTrue(self.auth.status()["ready"])
+
+    def test_models_are_cached_unless_refresh_is_requested(self):
+        self.login()
+        self.auth.models_with_selection()
+        self.auth.request_credentials()
+        model_calls = lambda: [r for r in self.calls if r.full_url == f"{RESOURCE}/models"]
+        self.assertEqual(len(model_calls()), 1)
+        self.assertEqual(self.auth.models_with_selection(refresh=True)["model"], "available")
+        self.assertEqual(len(model_calls()), 2)
+
+    def test_revocation_accepts_a_non_json_success_body(self):
+        self.login()
+        original = self.urlopen
+
+        def plain_revoke(request, timeout=None):
+            if request.full_url == f"{ISSUER}/revoke":
+                self.calls.append(request)
+                return io.BytesIO(b"OK")
+            return original(request, timeout)
+
+        self.auth.urlopen = plain_revoke
+        self.assertEqual(self.auth.disconnect()["warning"], "")
+
+    def test_disconnect_revokes_refresh_token_and_preserves_registration(self):
+        self.login()
+        self.assertFalse(self.auth.disconnect()["connected"])
+        request = next(r for r in self.calls if r.full_url.endswith("/revoke"))
+        self.assertEqual(parse_qs(request.data.decode())["token"], ["first-refresh"])
+        self.assertNotIn("first-refresh", self.auth.path.read_text())
+        self.assertEqual(len(self.auth.status()["accounts"]), 1)
+
+    def test_disconnect_reports_failed_remote_revocation(self):
+        self.login()
+        self.auth.urlopen = mock.Mock(side_effect=OSError("offline"))
+        status = self.auth.disconnect()
+        self.assertIn("not confirmed", status["warning"])
+        self.assertFalse(status["connected"])
+
+    def test_disconnect_invalidates_inflight_request_credentials(self):
+        self.login()
+        account_id, token, model = self.auth.request_credentials()
+        self.assertEqual(token, "first-access")
+        self.assertEqual(model, "available")
+        self.auth.disconnect()
+        with self.assertRaisesRegex(ChatGPTAuthError, "account changed"):
+            self.auth.check_request_account(account_id)
+        with self.assertRaises(ChatGPTAuthError):
+            self.auth.refresh_request_token(account_id, token)
+
+    def test_another_process_switching_accounts_cannot_mix_request_credentials(self):
+        self.login()
+
+        def switch_account(data, models):
+            switched = self.auth._load()
+            switched["active_account_id"] = "another-registration"
+            self.auth._save(switched)
+            return "another-model"
+
+        with mock.patch.object(self.auth, "_pick_model", side_effect=switch_account):
+            with self.assertRaisesRegex(ChatGPTAuthError, "account changed"):
+                self.auth.request_credentials()
+
+
+class ChatGPTResponseTests(unittest.TestCase):
+    @staticmethod
+    def stream(*events):
+        return io.BytesIO(b"".join(b"data: " + json.dumps(event).encode() + b"\r\n\r\n" for event in events))
+
+    def test_returns_text_only_after_completion(self):
+        response = self.stream(
+            {"type": "response.output_text.delta", "delta": "Hallo"},
+            {"type": "response.completed", "response": {"status": "completed"}},
+        )
+        self.assertEqual(json.loads(openai_client.read_chatgpt_stream(response))["output_text"], "Hallo")
+
+    def test_partial_failed_incomplete_and_interrupted_streams_do_not_return_text(self):
+        for terminal in (None, {"type": "response.failed", "response": {"error": {"code": "subscription_sharing_usage_limit_exceeded"}}}, {"type": "response.incomplete"}):
+            with self.subTest(terminal=terminal):
+                events = [{"type": "response.output_text.delta", "delta": "Partial"}]
+                if terminal:
+                    events.append(terminal)
+                with self.assertRaises(RuntimeError):
+                    openai_client.read_chatgpt_stream(self.stream(*events))
+
+    def test_subscription_payload_and_one_401_refresh_without_api_fallback(self):
+        auth = mock.Mock()
+        auth.request_credentials.return_value = ("account-one", "old", "account-model")
+        auth.refresh_request_token.return_value = "new"
+        calls = []
+
+        def opener(request, timeout=None):
+            calls.append(request)
+            if len(calls) == 1:
+                raise HTTPError(request.full_url, 401, "expired", {}, io.BytesIO(b'{}'))
+            return self.stream({"type": "response.completed", "response": {"status": "completed", "output_text": "ok"}})
+
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "must-not-use"}):
+            result = openai_client.post_json(openai_client.RESPONSES_API_URL, {"input": [], "instructions": "Tutor"}, chatgpt_auth=auth, urlopen_fn=opener)
+        self.assertEqual(json.loads(result)["output_text"], "ok")
+        payload = json.loads(calls[-1].data)
+        self.assertEqual(payload["model"], "account-model")
+        self.assertFalse(payload["store"])
+        self.assertTrue(payload["stream"])
+        self.assertEqual(calls[-1].get_header("Authorization"), "Bearer new")
+        auth.refresh_request_token.assert_called_with("account-one", "old")
+
+    def test_unconnected_text_request_does_not_use_configured_api_key(self):
+        with tempfile.TemporaryDirectory() as directory:
+            auth = ChatGPTAuth(Path(directory) / "auth")
+            opener = mock.Mock()
+            with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "must-not-use"}):
+                with self.assertRaisesRegex(RuntimeError, "Continue with ChatGPT"):
+                    openai_client.post_json(openai_client.RESPONSES_API_URL, {}, chatgpt_auth=auth, urlopen_fn=opener)
+            opener.assert_not_called()
+
+    def test_response_prompt_uses_instructions_instead_of_system_messages(self):
+        transport = mock.Mock(return_value=b'{"output_text": "ok"}')
+        openai_client.call_responses_text("Tutor instructions", "User text", post_json_fn=transport)
+        payload = transport.call_args.args[1]
+        self.assertEqual(payload["instructions"], "Tutor instructions")
+        self.assertEqual([item["role"] for item in payload["input"]], ["user"])
+
+
+if __name__ == "__main__":
+    unittest.main()

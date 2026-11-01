@@ -5,6 +5,10 @@ from http import HTTPStatus
 def handle_status_request(handler):
     app = handler.app
     api_key_present = bool(os.environ.get("OPENAI_API_KEY", "").strip())
+    try:
+        chatgpt = app.get_chatgpt_auth().status()
+    except (RuntimeError, OSError):
+        chatgpt = {"ready": False, "connected": False}
     vocab_review_audio_voice = app.DEFAULT_THORSTEN_VOICE_NAME
     try:
         vocab_review_audio_ready = bool(app.thorsten_model_status(vocab_review_audio_voice).get("ready"))
@@ -13,6 +17,9 @@ def handle_status_request(handler):
     payload = {
         "ready": True,
         "api_key_present": api_key_present,
+        "ai_ready": chatgpt["ready"],
+        "ai_provider": "chatgpt",
+        "chatgpt_connected": chatgpt["connected"],
         "cache_dir": str(app.CACHE_DIR),
         "voice_preview_dir": str(app.VOICE_PREVIEW_DIR),
         "library_dir": str(app.LIBRARY_DIR),
@@ -26,8 +33,8 @@ def handle_status_request(handler):
         "vocab_review_audio_ready": vocab_review_audio_ready,
         "default_voice_prompt": app.DEFAULT_VOICE_INSTRUCTIONS,
     }
-    if not api_key_present:
-        payload["warning"] = "OPENAI_API_KEY is not set. You can still load saved practice."
+    if not chatgpt["ready"]:
+        payload["warning"] = "Continue with ChatGPT in About Sprechly to use AI features. You can still load saved practice and use Local TTS."
     handler.respond_json(HTTPStatus.OK, payload)
 
 

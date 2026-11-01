@@ -45,7 +45,15 @@ def extract_json_object(text):
             raise RuntimeError("Model response was not valid JSON.") from exc
 
 
-def post_json(url, payload, timeout_seconds=None, require_api_key_fn=None, urlopen_fn=None):
+def post_json(url, payload, timeout_seconds=None, require_api_key_fn=None, urlopen_fn=None,
+              chatgpt_auth=None):
+    if url == RESPONSES_API_URL:
+        if chatgpt_auth is None:
+            from sprechly.chatgpt_auth import shared_chatgpt_auth
+            from sprechly.config import CHATGPT_AUTH_DIR
+
+            chatgpt_auth = shared_chatgpt_auth(str(CHATGPT_AUTH_DIR))
+        return post_chatgpt_response(payload, chatgpt_auth, timeout_seconds, urlopen_fn)
     require_key = require_api_key_fn or require_api_key
     opener = urlopen_fn or urlopen
     api_key = require_key()
@@ -78,6 +86,102 @@ def post_json(url, payload, timeout_seconds=None, require_api_key_fn=None, urlop
         raise RuntimeError("Could not reach the OpenAI API.") from exc
 
 
+def chatgpt_response_error(code):
+    if code in {"subscription_sharing_usage_limit_exceeded", "rate_limit_exceeded"}:
+        return "Your ChatGPT usage limit was reached. Review your allowance in ChatGPT Settings > Usage."
+    if code == "subscription_sharing_usage_unavailable":
+        return "ChatGPT plan usage is unavailable. Review Sprechly’s access in ChatGPT Settings > Usage."
+    if code in {"insufficient_permissions", "invalid_api_key", "invalid_token"}:
+        return "ChatGPT access expired or was removed. Reconnect in About Sprechly."
+    return "ChatGPT could not complete this request. Try again or choose another model in About Sprechly."
+
+
+def read_chatgpt_stream(response):
+    """Only publish output after a successful terminal Responses event."""
+    data_lines = []
+    deltas = []
+
+    def consume_event():
+        if not data_lines:
+            return None
+        raw = "\n".join(data_lines)
+        data_lines.clear()
+        if raw == "[DONE]":
+            return None
+        try:
+            event = json.loads(raw)
+            if not isinstance(event, dict):
+                raise ValueError
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError("ChatGPT returned an invalid response stream.") from exc
+        event_type = event.get("type")
+        if event_type in {"error", "response.failed", "response.incomplete"}:
+            error = event.get("error") or (event.get("response") or {}).get("error") or event
+            raise RuntimeError(chatgpt_response_error(error.get("code") if isinstance(error, dict) else ""))
+        if event_type == "response.output_text.delta":
+            deltas.append(str(event.get("delta") or ""))
+        if event_type == "response.completed":
+            completed = event.get("response") or {}
+            if completed.get("status") != "completed":
+                raise RuntimeError("ChatGPT did not complete the request. Please try again.")
+            if not read_response_text(completed) and deltas:
+                completed["output_text"] = "".join(deltas)
+            return json.dumps(completed).encode("utf-8")
+        return None
+
+    while True:
+        line = response.readline(2 * 1024 * 1024 + 1)
+        if len(line) > 2 * 1024 * 1024:
+            raise RuntimeError("ChatGPT returned an invalid response stream.")
+        if not line:
+            completed = consume_event()
+            if completed is not None:
+                return completed
+            break
+        try:
+            text = line.decode("utf-8").rstrip("\r\n")
+        except UnicodeDecodeError as exc:
+            raise RuntimeError("ChatGPT returned an invalid response stream.") from exc
+        if not text:
+            completed = consume_event()
+            if completed is not None:
+                return completed
+        elif text.startswith("data:"):
+            data_lines.append(text[5:].lstrip(" "))
+    raise RuntimeError("ChatGPT’s response was interrupted. No result was saved; please try again.")
+
+
+def post_chatgpt_response(payload, auth, timeout_seconds=None, urlopen_fn=None):
+    opener = urlopen_fn or urlopen
+    account_id, token, model = auth.request_credentials()
+    request_payload = {**payload, "model": model, "store": False, "stream": True}
+    for attempt in range(2):
+        request = Request(RESPONSES_API_URL, data=json.dumps(request_payload).encode("utf-8"), headers={
+            "Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": "text/event-stream",
+        }, method="POST")
+        try:
+            with opener(request, timeout=timeout_seconds or RESPONSES_API_TIMEOUT_SECONDS) as response:
+                result = read_chatgpt_stream(response)
+                auth.check_request_account(account_id)
+                return result
+        except HTTPError as exc:
+            if exc.code == 401 and attempt == 0:
+                token = auth.refresh_request_token(account_id, token)
+                continue
+            try:
+                error = json.loads(exc.read(64 * 1024)).get("error") or {}
+                code = error.get("code") if isinstance(error, dict) else ""
+            except (ValueError, AttributeError):
+                code = ""
+            if exc.code == 429 and not code:
+                code = "rate_limit_exceeded"
+            raise RuntimeError(chatgpt_response_error(code)) from None
+        except SocketTimeout as exc:
+            raise RuntimeError("ChatGPT request timed out. Please try again.") from exc
+        except (OSError, URLError) as exc:
+            raise RuntimeError("Could not reach ChatGPT. Please try again.") from exc
+
+
 def call_responses_json(
     system_prompt,
     user_prompt,
@@ -90,8 +194,10 @@ def call_responses_json(
 ):
     payload = {
         "model": text_model,
+        "instructions": system_prompt,
+        "store": False,
+        "stream": True,
         "input": [
-            {"role": "system", "content": [{"type": "input_text", "text": system_prompt}]},
             {"role": "user", "content": [{"type": "input_text", "text": user_prompt}]},
         ],
     }
@@ -115,8 +221,10 @@ def call_responses_text(
 ):
     payload = {
         "model": text_model,
+        "instructions": system_prompt,
+        "store": False,
+        "stream": True,
         "input": [
-            {"role": "system", "content": [{"type": "input_text", "text": system_prompt}]},
             {"role": "user", "content": [{"type": "input_text", "text": user_prompt}]},
         ],
     }

@@ -1417,7 +1417,7 @@ export function createLibraryCreateController({
     if (createProviderDescription instanceof HTMLElement) {
       createProviderDescription.textContent = localProvider
         ? "Create audio and english translations of german text locally."
-        : "Create audio and english translations using OpenAI models (requires OPENAI_API_KEY to be set).";
+        : "Audio uses your OpenAI API key and separate API billing. English translations use your connected ChatGPT plan.";
     }
     if (createVoiceLabel instanceof HTMLElement) {
       createVoiceLabel.textContent = localProvider ? "Model" : "Voice";
@@ -1466,6 +1466,7 @@ export function createLibraryCreateController({
     if (saveTextButton instanceof HTMLButtonElement) {
       saveTextButton.disabled = state.creatingText
         || (requiresOpenAi && !state.serverStatus?.api_key_present)
+        || (requiresOpenAi && !state.serverStatus?.ai_ready)
         || localProviderBusy
         || (!requiresOpenAi && !selectedLocalProviderReady())
         || !createFormIsComplete();
@@ -1791,7 +1792,11 @@ export function createLibraryCreateController({
       return;
     }
     if (!localProvider && !state.serverStatus?.api_key_present) {
-      setSourceStatus("OPENAI_API_KEY is required to create new practice.");
+      setSourceStatus("OpenAI audio requires OPENAI_API_KEY and separate API billing. Choose Local TTS to create audio locally.");
+      return;
+    }
+    if (!localProvider && !state.serverStatus?.ai_ready) {
+      setSourceStatus("Continue with ChatGPT in About Sprechly to translate your text.");
       return;
     }
     if (localProvider && !selectedLocalProviderReady()) {

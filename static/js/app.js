@@ -1,4 +1,5 @@
 import * as sprechlyApi from "./api.js";
+import { createChatGPTController } from "./chatgpt.js";
 import {
   audioBufferToWavBlob,
   mediaRecorderOptions,
@@ -499,6 +500,14 @@ const {
 } = sprechlyDomRefs;
 
 const state = createAppState(sprechlyDomRefs);
+const chatgptController = createChatGPTController({
+  refs: sprechlyDomRefs,
+  api: sprechlyApi,
+  onConnectionChanged: loadServerStatus,
+  appConnection: () => (state.serverStatus
+    ? { connected: state.serverStatus.chatgpt_connected, ready: state.serverStatus.ai_ready }
+    : null),
+});
 state.dailyGoalProgressEnabled = storedBooleanPreference(DAILY_GOAL_PROGRESS_STORAGE_KEY, true);
 state.listeningModeEnabled = storedBooleanPreference(LISTENING_MODE_STORAGE_KEY, false);
 state.vocabReviewNotificationsEnabled = storedBooleanPreference(VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY, true);
@@ -1457,7 +1466,7 @@ speechEnglishPaneController = createSpeechEnglishPaneController({
     currentSessionIsSpeech,
     currentItem: currentPracticeSourceItem,
     speechWordIndex: () => state.speech.wordIndex,
-    apiKeyPresent: () => Boolean(state.serverStatus?.api_key_present),
+    apiKeyPresent: () => Boolean(state.serverStatus?.ai_ready),
     translateEnglish: (slug, progressId) => getSprechlyApi().translateLibraryItemEnglish(slug, progressId),
     getProgress: (progressId) => getSprechlyApi().getLibraryTextCreateProgress(progressId),
     onItemUpdated: (item) => applyUpdatedSavedItem(item, { rerenderPractice: false }),
@@ -2991,6 +3000,7 @@ function closeAppInfoDialog({ restoreFocus = true } = {}) {
 }
 
 function openAppInfoDialog() {
+  void chatgptController.refresh();
   state.appInfoDialog.open = true;
   state.appInfoDialog.returnFocus = appBrandButton instanceof HTMLButtonElement
     ? appBrandButton
@@ -8471,6 +8481,7 @@ async function loadServerStatus() {
     setVocabDeckStatus("");
     renderVocabDeck();
     speechEnglishPaneController?.render();
+    syncCreateButtonState();
   } catch (_error) {
     state.serverStatus = { api_key_present: false, unreachable: true };
     setSourceStatus("Could not reach the local server.");
@@ -8745,6 +8756,7 @@ if (confirmGenerateAudioButton instanceof HTMLButtonElement) {
   });
 }
 
+chatgptController.bindEvents();
 libraryCreateController.bindEvents();
 librarySpeechCreateController.bindEvents();
 libraryYoutubeCreateController.bindEvents();
@@ -9276,9 +9288,6 @@ async function init() {
   renderVocabReviewAudioAutoplayControl();
   renderAppInfoScrollSensitivityControl();
   await loadServerStatus();
-  if (state.serverStatus?.api_key_present) {
-    void loadVoicePreviews({ silent: true });
-  }
   try {
     await refreshLibrary({ selectFirst: true });
   } catch (error) {

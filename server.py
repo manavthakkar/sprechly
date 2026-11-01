@@ -27,6 +27,7 @@ from sprechly import local_providers as local_provider_service
 from sprechly import noun_dictionary as noun_dictionary_service
 from sprechly import speech_translation as speech_translation_service
 from sprechly import openai_client as openai_service
+from sprechly.chatgpt_auth import ChatGPTAuth, shared_chatgpt_auth
 from sprechly import tagebuch as tagebuch_service
 from sprechly import vocab_basket as vocab_basket_service
 from sprechly import tts as tts_service
@@ -37,6 +38,7 @@ from sprechly.http_handler import SprechlyHandler, configure_handler_runtime
 from sprechly.config import (
     ASSET_ROOT,
     CACHE_DIR,
+    CHATGPT_AUTH_DIR,
     DATA_DIR,
     DEFAULT_THORSTEN_VOICE_OPTIONS,
     DEFAULT_VOICE_INSTRUCTIONS,
@@ -1156,6 +1158,15 @@ def require_api_key():
     return openai_service.require_api_key()
 
 
+def _chatgpt_auth_for_directory(directory):
+    # Shared with openai_client's fallback so both use one cached instance.
+    return shared_chatgpt_auth(directory)
+
+
+def get_chatgpt_auth():
+    return _chatgpt_auth_for_directory(str(CHATGPT_AUTH_DIR))
+
+
 def read_response_text(payload):
     return openai_service.read_response_text(payload)
 
@@ -1171,6 +1182,7 @@ def post_json(url, payload, timeout_seconds=None):
         timeout_seconds=timeout_seconds,
         require_api_key_fn=require_api_key,
         urlopen_fn=urlopen,
+        chatgpt_auth=get_chatgpt_auth() if url == RESPONSES_API_URL else None,
     )
 
 

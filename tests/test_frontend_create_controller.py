@@ -544,7 +544,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 textInput.value = originalText;
                 const state = {
                   creatingText: false,
-                  serverStatus: { api_key_present: true },
+                  serverStatus: { api_key_present: true, ai_ready: true },
                   createPreview: {
                     loading: false,
                     lines: [
@@ -848,7 +848,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const state = {
                   creatingText: false,
                   createReplaceSlug: "",
-                  serverStatus: { api_key_present: true },
+                  serverStatus: { api_key_present: true, ai_ready: true },
                   defaultVoice: "alloy",
                   defaultSecondaryVoice: "ash",
                   defaultVoicePrompt: "Prompt",
@@ -1019,7 +1019,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   creatingText: false,
                   createReplaceSlug: "",
                   serverStatus: {
-                    api_key_present: true,
+                    api_key_present: true, ai_ready: true,
                     thorsten_voice_options: ["thorsten-low", "thorsten-high"],
                     default_thorsten_voice: "thorsten-high",
                   },
@@ -1302,7 +1302,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const state = {
                   creatingText: false,
                   createReplaceSlug: "",
-                  serverStatus: { api_key_present: true },
+                  serverStatus: { api_key_present: true, ai_ready: true },
                   defaultVoice: "alloy",
                   defaultSecondaryVoice: "echo",
                   defaultVoicePrompt: "Prompt",
@@ -1459,7 +1459,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const state = {
                   creatingText: false,
                   createReplaceSlug: "",
-                  serverStatus: { api_key_present: true },
+                  serverStatus: { api_key_present: true, ai_ready: true },
                   createTags: [],
                   savedLibrary: { query: "", tag: "", selectedSlug: "" },
                   createPreview: {
@@ -1581,7 +1581,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   creatingText: false,
                   createReplaceSlug: "",
                   serverStatus: {
-                    api_key_present: true,
+                    api_key_present: true, ai_ready: true,
                     voice_options: ["alloy", "ash", "nova"],
                     default_voice: "alloy",
                   },
@@ -1812,7 +1812,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["openAiUi"]["voiceLabel"], "Voice")
         self.assertEqual(
             result["openAiUi"]["description"],
-            "Create audio and english translations using OpenAI models (requires OPENAI_API_KEY to be set).",
+            "Audio uses your OpenAI API key and separate API billing. English translations use your connected ChatGPT plan.",
         )
         self.assertEqual(result["modeUi"]["label"], "Local TTS")
         self.assertEqual(result["modeUi"]["voiceLabel"], "Model")
@@ -3866,7 +3866,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const state = {
                   creatingText: false,
                   createReplaceSlug: "",
-                  serverStatus: { api_key_present: true },
+                  serverStatus: { api_key_present: true, ai_ready: true },
                   defaultVoice: "alloy",
                   defaultSecondaryVoice: "ash",
                   defaultVoicePrompt: "Prompt",
@@ -4027,7 +4027,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const state = {
                   creatingText: false,
                   createReplaceSlug: "",
-                  serverStatus: { api_key_present: true },
+                  serverStatus: { api_key_present: true, ai_ready: true },
                   createTags: [],
                   savedLibrary: { query: "", tag: "", selectedSlug: "" },
                   createPreview: {

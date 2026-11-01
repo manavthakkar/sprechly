@@ -19,10 +19,10 @@ You need:
 - Python 3
 - a dependency environment from `uv`, a virtual environment, or an installed
   Sprechly package, so the app can find its Python dependencies
-- an `OPENAI_API_KEY` if you want to:
-  - generate new practice texts
-  - generate audio
-  - use word help
+- an eligible ChatGPT Plus or Pro subscription for AI text generation, meanings,
+  and translations; connect it in the app after starting the server
+- Local TTS for audio without API billing, or an optional `OPENAI_API_KEY` for
+  the separately billed OpenAI TTS voices
 
 ## Start the App From a Checkout
 
@@ -31,7 +31,6 @@ If you use `uv`, this is the shortest path:
 ```bash
 cd sprechly
 uv sync
-export OPENAI_API_KEY=your_key_here
 uv run python server.py
 ```
 
@@ -44,7 +43,6 @@ cd sprechly
 python3 -m venv .venv
 source .venv/bin/activate
 python3 -m pip install -e .
-export OPENAI_API_KEY=your_key_here
 python3 server.py
 ```
 
@@ -67,6 +65,33 @@ If you want to run it on another port:
 ```bash
 PORT=8011 python3 server.py
 ```
+
+### Connect Your ChatGPT Plan
+
+Click the Sprechly logo to open About, then choose **Continue with ChatGPT**.
+Sign in and allow **Use your ChatGPT plan**. Return to Sprechly after the
+connection succeeds. Choose an available AI model in the same panel; **Manage
+usage** opens your ChatGPT usage settings. The account picker lets you reconnect
+a saved registration or add another ChatGPT account or workspace.
+
+AI text requests use your existing subscription allowance. They never fall back
+to a paid API key. When the allowance runs out or access is removed, Sprechly
+shows an error so you can manage your usage or reconnect. The integration uses
+OpenAI's [Sign in with ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source)
+preview for locally hosted apps.
+
+Credentials are stored on the server with owner-only file permissions, under
+`.data/chatgpt/` in a checkout or `chatgpt/` in the configured data directory.
+This directory is blocked from static HTTP access. Sign-in uses a loopback
+callback at `127.0.0.1` on the app's port, so connect from a browser on the same
+computer as Sprechly. Tokens refresh automatically. **Disconnect** clears local
+tokens and attempts to revoke the session while retaining the registration and
+host ID for future sign-ins.
+
+ChatGPT plan access covers the text workflow. For audio, choose **Local TTS**.
+If you explicitly choose **OpenAI TTS**, set `OPENAI_API_KEY` before starting the
+server; those audio requests use separate API billing, and translations still
+use your connected ChatGPT plan.
 
 ### Local TTS Mode
 
@@ -253,13 +278,15 @@ While practicing, click a word in the current sentence to open `Word Help`.
 There you can see:
 
 - an editable meaning field with a prompt-copy icon
-- `Ask AI`, with the generated dictionary form, meaning, and examples
+- `Ask AI`, which generates the dictionary form, meaning, and examples, saves the
+  meaning to the practice text, and focuses `Save as Flashcard`
 
 If a word is useful, press `Save as Flashcard` to add it to your vocab deck.
 
 In Speech Mode, click a word to open `Meaning`. You can write a Markdown meaning yourself,
-copy the same prompt used by `Ask AI`, or ask AI to fill the editable meaning before saving
-it as a flash card. Saved flash cards use the dictionary form, such as `sagen`, while keeping
+copy the same prompt used by `Ask AI`, or ask AI to generate and save the meaning
+automatically. Creating a flash card still takes a separate click. Saved flash
+cards use the dictionary form, such as `sagen`, while keeping
 the clicked form, such as `gesagt`, as context. Speech texts and their word meanings are saved
 in the library so they can be reopened in later sessions.
 

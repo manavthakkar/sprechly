@@ -361,7 +361,7 @@
             <div class="saved-create-header">
               <div class="saved-create-intro">
                 <p id="createProviderLabel" class="field-label">OpenAI TTS</p>
-                <p id="createProviderDescription">Create audio and english translations using OpenAI models (requires OPENAI_API_KEY to be set).</p>
+                <p id="createProviderDescription">Audio uses your OpenAI API key and separate API billing. English translations use your connected ChatGPT plan.</p>
               </div>
 
               <button id="showLibraryButton" type="button">Back to Library</button>
@@ -1805,6 +1805,23 @@
           </div>
         </div>
       </header>
+
+      <section class="chatgpt-settings" aria-labelledby="chatgptSettingsTitle">
+        <h3 id="chatgptSettingsTitle" class="field-label">ChatGPT plan</h3>
+        <p id="chatgptStatus" class="app-info-control-description" role="status" aria-live="polite">Connect your ChatGPT Plus or Pro plan for AI features.</p>
+        <select id="chatgptAccountSelect" aria-label="ChatGPT account" hidden></select>
+        <div class="chatgpt-actions">
+          <button id="chatgptConnectButton" type="button" data-oai-siwc-button>Continue with ChatGPT</button>
+          <button id="chatgptDisconnectButton" type="button" hidden>Disconnect</button>
+          <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage usage</a>
+        </div>
+        <div id="chatgptModelField" class="chatgpt-model-field" hidden>
+          <label for="chatgptModelSelect">AI model</label>
+          <select id="chatgptModelSelect"></select>
+          <button id="chatgptRefreshModelsButton" type="button">Refresh models</button>
+        </div>
+        <p class="app-info-control-description">Uses your existing plan allowance. Audio is available through Local TTS; OpenAI TTS has separate API billing.</p>
+      </section>
 
       <section class="app-info-streak-goal" aria-labelledby="appInfoStreakGoalLabel">
         <span class="app-info-control-icon" aria-hidden="true">
