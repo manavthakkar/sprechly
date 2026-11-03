@@ -5,6 +5,7 @@ connection state and model names are exposed to the browser.
 """
 
 import base64
+import copy
 import functools
 import hashlib
 import json
@@ -87,9 +88,18 @@ class ChatGPTAuth:
         self.discovery_cache = None
         self.jwks_cache = None
         self.jwks_saved_at = 0
+        # (file signature, parsed data) of the last accounts.json read.
+        self.load_cache = None
 
     def _load(self):
         try:
+            # Writes are atomic replaces, so an unchanged signature means
+            # unchanged contents; skip re-parsing on every AI request.
+            stat = self.path.stat()
+            signature = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+            cached = self.load_cache
+            if cached is not None and cached[0] == signature:
+                return copy.deepcopy(cached[1])
             data = json.loads(self.path.read_text(encoding="utf-8"))
             if (
                 data.get("version") != 1
@@ -101,6 +111,7 @@ class ChatGPTAuth:
                        for account in data["accounts"].values())
             ):
                 raise ValueError
+            self.load_cache = (signature, copy.deepcopy(data))
             return data
         except FileNotFoundError:
             return {"version": 1, "host_id": "", "active_account_id": "", "accounts": {}}
@@ -111,6 +122,8 @@ class ChatGPTAuth:
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         write_file_atomic(self.path, json.dumps(data, indent=2) + "\n")
         os.chmod(self.path, 0o600)
+        stat = self.path.stat()
+        self.load_cache = ((stat.st_mtime_ns, stat.st_size, stat.st_ino), copy.deepcopy(data))
 
     def _prune_pending(self):
         # A callback mid-exchange finishes or fails on its own.
@@ -258,7 +271,7 @@ class ChatGPTAuth:
                     raise ChatGPTAuthError("This ChatGPT sign-in was cancelled or replaced. Start again from Sprechly if needed.")
                 data = self._load()
                 previous = data["accounts"].get(tx["account_id"], {})
-                if previous and (claims["sub"] != previous["subject"] or claims["iss"] != previous["issuer"]):
+                if previous and (claims["sub"] != previous.get("subject") or claims["iss"] != previous.get("issuer")):
                     # A signed-in account must stay the same person (for
                     # example when allowing plan access). After a disconnect,
                     # signing in again may use another ChatGPT account, which
@@ -288,6 +301,11 @@ class ChatGPTAuth:
             raise
         except OSError as exc:
             message = "Could not save the ChatGPT connection. Please check your data directory and try again."
+            self._set_login_error(state, tx, message)
+            raise ChatGPTAuthError(message) from exc
+        except Exception as exc:
+            # Never end a sign-in silently: the poll stops once it is gone.
+            message = "ChatGPT sign-in failed unexpectedly. Please try again."
             self._set_login_error(state, tx, message)
             raise ChatGPTAuthError(message) from exc
         finally:
@@ -535,7 +553,6 @@ class ChatGPTAuth:
         return self.status()
 
     def disconnect(self):
-        warning = ""
         with self.lock, credential_lock(self.directory):
             # Cancel any sign-in first, under self.lock, so a callback that is
             # exchanging tokens cannot commit after this disconnect.
@@ -544,24 +561,29 @@ class ChatGPTAuth:
                 self.login_error = ""
             data = self._load()
             account = data["accounts"].get(data["active_account_id"], {})
-            if account.get("refresh_token"):
-                for attempt in range(2):
-                    try:
-                        endpoint = self._auth_endpoint(self._discovery().get("revocation_endpoint"))
-                        self._form(endpoint, {"token": account["refresh_token"], "token_type_hint": "refresh_token", "client_id": account["client_id"]}, expect_json=False)
-                        warning = ""
-                        break
-                    except (ChatGPTAuthError, OSError, URLError, ValueError):
-                        warning = "Signed out locally. Remote revocation was not confirmed; disconnect Sprechly in ChatGPT Settings > Security and login."
-                        if attempt == 0:
-                            time.sleep(0.2)
+            refresh_token = account.get("refresh_token", "")
+            client_id = account.get("client_id", "")
             self._clear_tokens(account)
             if data["active_account_id"]:
                 data["accounts"][data["active_account_id"]] = account
             self._save(data)
         with self.state_lock:
             self.models_cache.clear()
+        # Revoke after the local sign-out, outside the locks, so a slow
+        # authorization server does not hold up AI requests or other processes.
+        warning = self._revoke_refresh_token(refresh_token, client_id) if refresh_token else ""
         return {**self.status(), "warning": warning}
+
+    def _revoke_refresh_token(self, refresh_token, client_id):
+        for attempt in range(2):
+            try:
+                endpoint = self._auth_endpoint(self._discovery().get("revocation_endpoint"))
+                self._form(endpoint, {"token": refresh_token, "token_type_hint": "refresh_token", "client_id": client_id}, expect_json=False)
+                return ""
+            except (ChatGPTAuthError, OSError, URLError, ValueError):
+                if attempt == 0:
+                    time.sleep(0.2)
+        return "Signed out locally. Remote revocation was not confirmed; disconnect Sprechly in ChatGPT Settings > Security and login."
 
 
 @functools.lru_cache(maxsize=4)

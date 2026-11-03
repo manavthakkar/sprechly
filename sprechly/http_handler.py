@@ -8,6 +8,8 @@ from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+from sprechly.config import CHATGPT_AUTH_DIR
+
 from sprechly.routes import (
     chatgpt_routes,
     grammar_routes,
@@ -263,8 +265,8 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
     def send_head(self):
         # Source checkouts serve from the repository root. Never expose the
         # credential directory, including temporary writes and symlink aliases.
-        from sprechly.config import CHATGPT_AUTH_DIR
-
+        # Resolved on every request (never cached) so a repointed symlink
+        # cannot move the credentials out from under this check.
         credential_dir = Path(getattr(self.app, "CHATGPT_AUTH_DIR", CHATGPT_AUTH_DIR)).resolve()
         requested_path = Path(super().translate_path(self.path)).resolve()
         if requested_path == credential_dir or credential_dir in requested_path.parents:

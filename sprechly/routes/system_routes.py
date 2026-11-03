@@ -40,6 +40,10 @@ def handle_status_request(handler):
             f"Continue with ChatGPT in {SETTINGS_LOCATION} to use AI features. "
             "You can still load saved practice and use Local TTS."
         )
+    elif not api_key_present:
+        payload["warning"] = (
+            "OPENAI_API_KEY is not set, so OpenAI TTS is unavailable. Local TTS still works."
+        )
     handler.respond_json(HTTPStatus.OK, payload)
 
 

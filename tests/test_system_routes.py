@@ -121,6 +121,14 @@ class SystemRoutesTests(unittest.TestCase):
         self.assertTrue(payload["ai_ready"])
         self.assertTrue(payload["chatgpt_connected"])
         self.assertFalse(payload["api_key_present"])
+        self.assertIn("OPENAI_API_KEY", payload["warning"])
+
+    def test_status_omits_warning_with_subscription_and_api_key(self):
+        handler = FakeHandler()
+        handler.app.status = lambda: {"ready": True, "connected": True}
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "secret"}, clear=True):
+            system_routes.handle_status_request(handler)
+        _status, payload = handler.responses[0]
         self.assertNotIn("warning", payload)
 
     def test_voice_previews_response_uses_runtime_app_values(self):

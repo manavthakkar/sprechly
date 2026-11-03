@@ -200,6 +200,21 @@ class FrontendMeaningAiSaveTests(unittest.TestCase):
           assert.equal(h.saves.length, 1, 'the old answer must not be written back');
         """)
 
+    def test_asking_again_after_deleting_applied_answer_starts_a_new_request(self):
+        self.run_script(r"""
+          const h = harness();
+          const asking = h.controller.askSpeechMeaningAi();
+          h.ai.resolve(answer); await flush();
+          h.finishSave(); await asking;
+          // The user deletes the saved meaning, then asks AI again.
+          h.line.speech_meanings = [];
+          // (The harness answers every AI call with the same settled promise.)
+          void h.controller.askSpeechMeaningAi();
+          await flush();
+          assert.equal(h.aiCalls.length, 2, 'the old answer must not be reused');
+          assert.equal(h.saves.length, 2, 'the new answer goes through the save workflow');
+        """)
+
     def test_reusing_saved_ai_answer_focuses_flashcard_without_another_write(self):
         self.run_script(r"""
           const h = harness();

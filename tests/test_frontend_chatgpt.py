@@ -312,6 +312,17 @@ class FrontendChatGPTTests(unittest.TestCase):
           api.cancelChatGPTSignIn = cancel;
         """)
 
+    def test_polling_stops_when_models_fail_after_signin_completes(self):
+        self.run_script(r"""
+          status.pending = true;
+          await controller.refresh();
+          api.getChatGPTModels = async () => { throw new Error('No models are available'); };
+          status = { ...status, pending: false, ready: true, models: [] };
+          await pollOnce();
+          assert.equal(timers.size, 0, 'a finished sign-in is not polled again');
+          assert.equal(refs.chatgptStatus.textContent, 'No models are available');
+        """)
+
 
 if __name__ == "__main__":
     unittest.main()

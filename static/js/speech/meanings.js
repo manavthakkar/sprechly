@@ -2361,7 +2361,7 @@ export function createSpeechMeaningsController({
         // The answer now lives in the word's draft (and is saved below).
         // Re-activating the word must not resume it and write it back after
         // the user edits or deletes the saved meaning; an explicit Ask AI
-        // can still reuse it.
+        // reuses it only while it is still the saved meaning.
         entry.applied = true;
         // Save the generated meaning through the same path as the Save
         // button, including its success state and flashcard focus.
@@ -2501,7 +2501,13 @@ export function createSpeechMeaningsController({
     const key = currentSpeechMeaningRequestKey(prompt);
     let entry = state.vocab.meaningRequests.get(key);
 
-    if (!entry || entry.status === "rejected") {
+    // An applied answer is reused only while it is still the saved meaning.
+    // Once the user has edited or deleted it, asking again gets a fresh one
+    // instead of writing the old answer back over their change.
+    const appliedAnswerReplaced = Boolean(entry?.applied)
+      && withoutEmptySentenceTranslation(normalizePracticeLineNote(entry.payload?.meaning_markdown))
+        !== currentSpeechMeaningSavedMarkdown();
+    if (!entry || entry.status === "rejected" || appliedAnswerReplaced) {
       entry = createSpeechMeaningRequest({
         key,
         word: requestWord,

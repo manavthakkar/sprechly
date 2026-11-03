@@ -163,6 +163,18 @@ class ChatGPTRouteTests(unittest.TestCase):
                     self.assertEqual(self.request(method, path)[0], 404)
         self.assertEqual(self.request("GET", "/")[0], 200)
 
+    def test_credential_directory_stays_private_after_its_symlink_is_repointed(self):
+        link = self.root / "auth-link"
+        for name in ("store-a", "store-b"):
+            (self.root / name).mkdir()
+            (self.root / name / "accounts.json").write_text('{"refresh_token": "secret"}')
+        link.symlink_to(self.root / "store-a", target_is_directory=True)
+        with mock.patch.object(server, "CHATGPT_AUTH_DIR", link):
+            self.assertEqual(self.request("GET", "/store-a/accounts.json")[0], 404)
+            link.unlink()
+            link.symlink_to(self.root / "store-b", target_is_directory=True)
+            self.assertEqual(self.request("GET", "/store-b/accounts.json")[0], 404)
+
     def test_dot_paths_are_never_served(self):
         # Credentials left in a checkout's .data after SPRECHLY_DATA_DIR moves.
         stale = self.root / ".data" / "chatgpt"

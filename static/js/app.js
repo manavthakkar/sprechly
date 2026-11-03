@@ -504,7 +504,9 @@ const state = createAppState(sprechlyDomRefs);
 const chatgptController = createChatGPTController({
   refs: sprechlyDomRefs,
   api: sprechlyApi,
-  onConnectionChanged: loadServerStatus,
+  // A connection change only refreshes AI readiness; it must not reset the
+  // create form or replace a create message the user is reading.
+  onConnectionChanged: () => loadServerStatus({ connectionChange: true }),
   appConnection: () => (state.serverStatus
     ? { connected: state.serverStatus.chatgpt_connected, ready: state.serverStatus.ai_ready }
     : null),
@@ -8451,9 +8453,10 @@ async function endSpeechPractice() {
   }
 }
 
-async function loadServerStatus() {
+async function loadServerStatus({ connectionChange = false } = {}) {
   try {
     const payload = await getSprechlyApi().getSystemStatus();
+    const previousWarning = normalizeUiText(state.serverStatus?.warning || "");
     state.serverStatus = payload;
     const previousDefaultPrompt = state.defaultVoicePrompt;
     state.defaultVoicePrompt = payload.default_voice_prompt || state.defaultVoicePrompt;
@@ -8483,16 +8486,18 @@ async function loadServerStatus() {
       secondaryVoiceSelect?.value || state.defaultSecondaryVoice,
       secondaryVoiceSelect,
     );
-    if (state.createProvider === "thorsten_libretranslate") {
+    if (!connectionChange && state.createProvider === "thorsten_libretranslate") {
       libraryCreateController.setCreateProvider(state.createProvider);
     }
     syncConversationCreateState();
-    if (payload.warning) {
-      setSourceStatus(payload.warning);
-    } else {
-      setSourceStatus("");
+    // On a connection change, only swap out the previous status warning.
+    const sourceStatusText = sourceStatus.textContent || "";
+    if (!connectionChange || !sourceStatusText || sourceStatusText === previousWarning) {
+      setSourceStatus(payload.warning || "");
     }
-    setVocabDeckStatus("");
+    if (!connectionChange) {
+      setVocabDeckStatus("");
+    }
     renderVocabDeck();
     speechEnglishPaneController?.render();
     syncCreateButtonState();

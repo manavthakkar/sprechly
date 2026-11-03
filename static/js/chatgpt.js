@@ -168,21 +168,6 @@ export function createChatGPTController({
   async function poll() {
     try {
       connection = await api.getChatGPTStatus();
-      if (!connection.pending) {
-        stopPolling();
-        message = "";
-        await onConnectionChanged();
-        if (connection.ready) {
-          await loadModels();
-          if (!connection.error) {
-            welcome();
-          }
-        }
-        render();
-        return;
-      }
-      message = "";
-      render();
     } catch (error) {
       // The server may still be waiting for the sign-in, so keep checking
       // (more slowly) and keep Cancel sign-in available.
@@ -191,7 +176,27 @@ export function createChatGPTController({
       timer = viewport.setTimeout(() => { void poll(); }, 5000);
       return;
     }
-    timer = viewport.setTimeout(() => { void poll(); }, 1200);
+    if (connection.pending) {
+      message = "";
+      render();
+      timer = viewport.setTimeout(() => { void poll(); }, 1200);
+      return;
+    }
+    // Sign-in is over: stop for good, even if a step below fails.
+    stopPolling();
+    message = "";
+    try {
+      await onConnectionChanged();
+      if (connection.ready) {
+        await loadModels();
+        if (!connection.error) {
+          welcome();
+        }
+      }
+    } catch (error) {
+      message = error?.message || "Could not load the ChatGPT models.";
+    }
+    render();
   }
 
   async function connect() {
