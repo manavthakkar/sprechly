@@ -535,6 +535,13 @@ h1 {
     pointer-events: auto;
     transform: none;
   }
+
+  /* A modal dialog owns the screen: keep the bar from sliding in behind it. */
+  body:has(dialog:modal) .app-shell.app-header-autohide .app-header.is-revealed {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(calc(-100% - 32px));
+  }
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: reduce) {
