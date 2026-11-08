@@ -21,7 +21,7 @@
 }
 
 /* Without visible header controls, drop the header's gap above the controls. */
-.control-panel-header:not(:has(> .control-panel-header-actions > :not([hidden]), > button:not([hidden]))) {
+.control-panel-header:not(:has(> .control-panel-header-actions > :not([hidden]))) {
   margin-bottom: 0;
 }
 
@@ -108,6 +108,32 @@
 .control-panel.notes-mode #backToControlsButton,
 .control-panel.meaning-mode #backToControlsButton {
   flex: 0 0 auto;
+}
+
+#backToControlsButton.back-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  order: -1;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+#backToControlsButton.back-icon-button[hidden] {
+  display: none;
+}
+
+#backToControlsButton.back-icon-button:hover:not(:disabled) {
+  background: transparent;
+  opacity: 0.7;
+}
+
+#backToControlsButton.back-icon-button svg {
+  width: 14px;
+  height: 14px;
 }
 
 .control-panel.notes-mode,
@@ -268,27 +294,30 @@
   box-shadow: var(--transport-primary-shadow);
 }
 
-/* Span the panel so the bar's edges line up with the control cards below. */
+/* Span the panel so the bar's edges line up with the control cards below,
+   sized to fit the note and mode buttons at its end. */
 .control-panel:not(.notes-mode) #transportBar {
+  --transport-compact-button: 34px;
+  --transport-compact-primary: 42px;
   box-sizing: border-box;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
   width: 100%;
-  padding: 6px 8px;
+  padding: 6px;
 }
 
 .control-panel:not(.notes-mode) #transportBar .transport-button {
-  width: 38px;
-  height: 38px;
-  min-width: 38px;
-  min-height: 38px;
+  width: var(--transport-compact-button);
+  height: var(--transport-compact-button);
+  min-width: var(--transport-compact-button);
+  min-height: var(--transport-compact-button);
 }
 
 .control-panel:not(.notes-mode) #transportBar .transport-button-primary {
-  width: 46px;
-  height: 46px;
-  min-width: 46px;
-  min-height: 46px;
+  width: var(--transport-compact-primary);
+  height: var(--transport-compact-primary);
+  min-width: var(--transport-compact-primary);
+  min-height: var(--transport-compact-primary);
 }
 
 .control-panel:not(.notes-mode) #transportBar .transport-button svg {
@@ -296,51 +325,28 @@
   height: 18px;
 }
 
+.control-panel:not(.notes-mode) #transportBar .transport-divider {
+  margin: 0 4px;
+}
+
 .control-panel:not(.notes-mode) #transportBar .audio-mute-divider,
 .control-panel:not(.notes-mode) #transportBar .transport-actions-divider {
   width: 1px;
   height: 26px;
-  margin: 0 5px;
   border-radius: 999px;
   flex: 0 0 auto;
   background: color-mix(in srgb, var(--transport-bar-border) 82%, var(--text) 18%);
   opacity: 0.9;
 }
 
-/* With the note and mode buttons at its end, tighten the bar to fit the column. */
-.control-panel:not(.notes-mode) #transportBar:has(.transport-actions-divider:not([hidden])) {
-  --transport-compact-button: 34px;
-  --transport-compact-primary: 42px;
-  gap: 4px;
-  padding: 6px;
-}
-
-.control-panel:not(.notes-mode) #transportBar:has(.transport-actions-divider:not([hidden])) .transport-button {
-  width: var(--transport-compact-button);
-  height: var(--transport-compact-button);
-  min-width: var(--transport-compact-button);
-  min-height: var(--transport-compact-button);
-}
-
-.control-panel:not(.notes-mode) #transportBar:has(.transport-actions-divider:not([hidden])) .transport-button-primary {
-  width: var(--transport-compact-primary);
-  height: var(--transport-compact-primary);
-  min-width: var(--transport-compact-primary);
-  min-height: var(--transport-compact-primary);
-}
-
-.control-panel:not(.notes-mode) #transportBar:has(.transport-actions-divider:not([hidden])) .transport-divider {
-  margin: 0 4px;
-}
-
 @media (max-width: 1099px) {
-  .control-panel:not(.notes-mode) #transportBar:has(.transport-actions-divider:not([hidden])) {
+  .control-panel:not(.notes-mode) #transportBar {
     --transport-compact-button: 31px;
     --transport-compact-primary: 38px;
     gap: 3px;
   }
 
-  .control-panel:not(.notes-mode) #transportBar:has(.transport-actions-divider:not([hidden])) .transport-divider {
+  .control-panel:not(.notes-mode) #transportBar .transport-divider {
     margin: 0 3px;
   }
 }

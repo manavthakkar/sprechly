@@ -357,6 +357,7 @@ class FrontendYouTubeVideoTests(unittest.TestCase):
             { slug: 'regular', source_type: 'openai', source },
             { slug: 'podcast', source_kind: 'easy_german_podcast', source },
             { source_kind: 'easy_german_podcast', youtube_video_id: 'nGFZAe2az9Q', youtube_url: source },
+            { slug: 'legacy-url', youtube_url: source },
             null,
           ]) {
             h.setItem(item); h.controller.render(); await flush();
@@ -371,7 +372,6 @@ class FrontendYouTubeVideoTests(unittest.TestCase):
           for (const item of [
             { slug: 'imported', source_kind: 'youtube', source },
             { slug: 'legacy', youtube_video_id: 'nGFZAe2az9Q' },
-            { slug: 'legacy-url', youtube_url: source },
           ]) {
             h.setItem(item); h.controller.render(); await flush();
             assert.equal(h.refs.youtubeVideoToggleButton.hidden, false);

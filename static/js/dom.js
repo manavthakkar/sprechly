@@ -308,6 +308,7 @@ export function queryDomRefs(root = document) {
     practiceSidebarLabel: queryOne(root, "#practiceSidebarLabel"),
     openNotesButton: queryOne(root, "#openNotesButton"),
     switchPracticeModeButton: queryOne(root, "#switchPracticeModeButton"),
+    speechSwitchPracticeModeButton: queryOne(root, "#speechSwitchPracticeModeButton"),
     notesModeToggle: queryOne(root, "#notesModeToggle"),
     backToControlsButton: queryOne(root, "#backToControlsButton"),
     transportBar: queryOne(root, "#transportBar"),

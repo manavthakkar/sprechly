@@ -49,10 +49,20 @@
    its straight top edge, and the title draws that edge around its text. */
 @media (min-width: 721px) {
   .practice-panel {
+    --practice-panel-title-overhang: 14px;
     position: relative;
     overflow: visible;
     padding: 25px;
     border: 0;
+  }
+
+  /* Still clip the panel's content to its rounded edges, leaving just enough
+     room past them for the title to stick out over the top border. */
+  @supports (overflow-clip-margin: 1px) {
+    .practice-panel {
+      overflow: clip;
+      overflow-clip-margin: var(--practice-panel-title-overhang);
+    }
   }
 
   .practice-panel::before {
@@ -102,6 +112,10 @@
 
   /* The light panel's edge is a fill, not a line, so a gap in the border
      reads as nothing: show the title as a pill on the edge instead. */
+  :root[data-theme="light"] .practice-panel {
+    --practice-panel-title-overhang: 28px;
+  }
+
   :root[data-theme="light"] .practice-panel::before {
     -webkit-mask: none;
     mask: none;

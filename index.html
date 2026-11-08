@@ -923,7 +923,14 @@
                     <button id="notesEditModeButton" type="button" role="tab" aria-selected="true">Edit</button>
                     <button id="notesPreviewModeButton" type="button" role="tab" aria-selected="false">Preview</button>
                   </div>
-                  <button id="backToControlsButton" type="button" aria-keyshortcuts="B" title="Back to Control Panel (B)" hidden>Back to Control Panel</button>
+                  <button id="backToControlsButton" class="back-icon-button" type="button" aria-keyshortcuts="B"
+                    aria-label="Back to Control Panel" title="Back to Control Panel (B)" hidden>
+                    <svg viewBox="0 0 96.154 96.154" aria-hidden="true" focusable="false">
+                      <path fill="currentColor"
+                        d="M75.183,0.561L17.578,46.513c-0.951,0.76-0.951,2.367,0,3.126l57.608,45.955c0.689,0.547,1.717,0.709,2.61,0.414c0.186-0.061,0.33-0.129,0.436-0.186c0.65-0.351,1.057-1.025,1.057-1.765V2.093c0-0.736-0.405-1.414-1.057-1.762c-0.108-0.059-0.253-0.127-0.426-0.184C76.903-0.15,75.874,0.011,75.183,0.561z">
+                      </path>
+                    </svg>
+                  </button>
                 </div>
               </div>
 
@@ -1044,7 +1051,14 @@
                   </svg>
                 </button>
                 <button id="switchPracticeModeButton" class="transport-button mode-switch-button" type="button"
-                  hidden></button>
+                  aria-label="Open in speech mode" title="Open in speech mode" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path
+                      d="M18.5249 9.46C18.8317 10.2474 19 11.1041 19 12C19 15.866 15.866 19 12 19H9M9 19L11 17M9 19L11 21M5.47507 14.54C5.16832 13.7526 5 12.8959 5 12C5 8.13401 8.13401 5 12 5H15M15 5L13 3M15 5L13 7M14 12C14 13.1045 13.1046 14 12 14C10.8954 14 10 13.1045 10 12C10 10.8954 10.8954 9.99996 12 9.99996C13.1046 9.99996 14 10.8954 14 12Z"
+                      fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                      stroke-linejoin="round"></path>
+                  </svg>
+                </button>
               </div>
 
               <div id="controlPanelContent" class="control-panel-content">
@@ -1207,6 +1221,15 @@
                   </button>
                   <span id="speechActionsDivider" class="speech-actions-divider speech-meaning-control-divider"
                     aria-hidden="true" hidden></span>
+                  <button id="speechSwitchPracticeModeButton" class="transport-button mode-switch-button" type="button"
+                    aria-label="Open in audio practice" title="Open in audio practice" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path
+                        d="M18.5249 9.46C18.8317 10.2474 19 11.1041 19 12C19 15.866 15.866 19 12 19H9M9 19L11 17M9 19L11 21M5.47507 14.54C5.16832 13.7526 5 12.8959 5 12C5 8.13401 8.13401 5 12 5H15M15 5L13 3M15 5L13 7M14 12C14 13.1045 13.1046 14 12 14C10.8954 14 10 13.1045 10 12C10 10.8954 10.8954 9.99996 12 9.99996C13.1046 9.99996 14 10.8954 14 12Z"
+                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round"></path>
+                    </svg>
+                  </button>
                 </div>
 
                 <div class="speech-control-settings">

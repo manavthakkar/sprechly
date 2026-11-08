@@ -115,14 +115,15 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
           assert.equal(h.handle.hidden, false); near(h.controlWidth, 972 * 0.45);
           for (const item of [null, { source_kind: 'easy_german_podcast' },
             { source_kind: 'easy_german_podcast', youtube_video_id: 'c4nE091F970' },
-            { source_type: 'speech', source: 'https://youtube.com/watch?v=c4nE091F970' }]) {
+            { source_type: 'speech', source: 'https://youtube.com/watch?v=c4nE091F970' },
+            { youtube_url: 'https://youtu.be/c4nE091F970' }]) {
             h.setItem(item); h.controller.render();
             assert.equal(h.handle.hidden, true);
             assert.equal(h.layout.classList.contains('youtube-columns-resizable'), false);
             assert.equal(h.layout.properties.has('--youtube-controls-track'), false);
           }
           for (const item of [{ source_kind: 'youtube', source: 'https://youtube.com/watch?v=c4nE091F970' },
-            { youtube_video_id: 'c4nE091F970' }, { youtube_url: 'https://youtu.be/c4nE091F970' }]) {
+            { youtube_video_id: 'c4nE091F970' }]) {
             h.setItem(item); h.controller.render();
             assert.equal(h.handle.hidden, false); near(h.controlWidth, 972 * 0.45);
           }

@@ -820,48 +820,48 @@
 }
 
 /* With the video toggle or practice mode switch at its end, tighten the bar so everything fits. */
-.speech-control-panel:not(.meaning-mode) .speech-control-actions:has(#speechActionsDivider:not([hidden]), #youtubeVideoToggleButton:not([hidden])) {
+.speech-control-panel:not(.meaning-mode) .speech-control-actions.is-compact {
   --speech-compact-button: 32px;
   --speech-compact-primary: 40px;
   gap: 3px;
   padding: 6px;
 }
 
-.speech-control-panel:not(.meaning-mode) .speech-control-actions:has(#speechActionsDivider:not([hidden]), #youtubeVideoToggleButton:not([hidden])) .transport-button:not(.speech-transport-button, .speech-speed-button) {
+.speech-control-panel:not(.meaning-mode) .speech-control-actions.is-compact .transport-button:not(.speech-transport-button, .speech-speed-button) {
   width: var(--speech-compact-button);
   height: var(--speech-compact-button);
   min-width: var(--speech-compact-button);
   min-height: var(--speech-compact-button);
 }
 
-.speech-control-panel:not(.meaning-mode) .speech-control-actions:has(#speechActionsDivider:not([hidden]), #youtubeVideoToggleButton:not([hidden])) .speech-transport-button {
+.speech-control-panel:not(.meaning-mode) .speech-control-actions.is-compact .speech-transport-button {
   width: var(--speech-compact-primary) !important;
   height: var(--speech-compact-primary);
   min-height: var(--speech-compact-primary);
 }
 
-.speech-control-panel:not(.meaning-mode) .speech-control-actions:has(#speechActionsDivider:not([hidden]), #youtubeVideoToggleButton:not([hidden])) .speech-speed-button {
+.speech-control-panel:not(.meaning-mode) .speech-control-actions.is-compact .speech-speed-button {
   width: 28px;
   height: 28px;
   min-width: 28px;
   min-height: 28px;
 }
 
-.speech-control-panel:not(.meaning-mode) .speech-control-actions:has(#speechActionsDivider:not([hidden]), #youtubeVideoToggleButton:not([hidden])) .speech-transport-speed {
+.speech-control-panel:not(.meaning-mode) .speech-control-actions.is-compact .speech-transport-speed {
   gap: 3px;
 }
 
-.speech-control-panel:not(.meaning-mode) .speech-control-actions:has(#speechActionsDivider:not([hidden]), #youtubeVideoToggleButton:not([hidden])) .speech-speed-value {
+.speech-control-panel:not(.meaning-mode) .speech-control-actions.is-compact .speech-speed-value {
   min-width: 36px;
 }
 
-.speech-control-panel:not(.meaning-mode) .speech-control-actions:has(#speechActionsDivider:not([hidden]), #youtubeVideoToggleButton:not([hidden])) .speech-meaning-control-divider {
+.speech-control-panel:not(.meaning-mode) .speech-control-actions.is-compact .speech-meaning-control-divider {
   flex: 0 0 auto;
   margin: 0 3px;
 }
 
 @media (max-width: 1099px) {
-  .speech-control-panel:not(.meaning-mode) .speech-control-actions:has(#speechActionsDivider:not([hidden]), #youtubeVideoToggleButton:not([hidden])) {
+  .speech-control-panel:not(.meaning-mode) .speech-control-actions.is-compact {
     --speech-compact-button: 30px;
     --speech-compact-primary: 38px;
   }

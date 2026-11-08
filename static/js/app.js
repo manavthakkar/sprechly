@@ -379,6 +379,8 @@ const {
   practiceSidebarLabel,
   openNotesButton,
   switchPracticeModeButton,
+  speechSwitchPracticeModeButton,
+  youtubeVideoToggleButton,
   notesModeToggle,
   backToControlsButton,
   transportBar,
@@ -644,11 +646,6 @@ const APP_INFO_LOGO_SPEED_SECONDS = 25;
 const SPEECH_STATS_ROLLOVER_ARM_WINDOW_MS = 5 * 60 * 1000;
 const PLAYBACK_PROGRESS_SAVE_INTERVAL_MS = 10 * 1000;
 const VOCAB_DECK_DAY_CHANGE_POLL_MS = 60 * 1000;
-const PRACTICE_MODE_SWITCH_ICON = `
-  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <path d="M18.5249 9.46C18.8317 10.2474 19 11.1041 19 12C19 15.866 15.866 19 12 19H9M9 19L11 17M9 19L11 21M5.47507 14.54C5.16832 13.7526 5 12.8959 5 12C5 8.13401 8.13401 5 12 5H15M15 5L13 3M15 5L13 7M14 12C14 13.1045 13.1046 14 12 14C10.8954 14 10 13.1045 10 12C10 10.8954 10.8954 9.99996 12 9.99996C13.1046 9.99996 14 10.8954 14 12Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
-  </svg>
-`;
 const ADD_NOTE_ICON = `
   <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
     <rect width="48" height="48" fill="white" fill-opacity="0.01"></rect>
@@ -1444,6 +1441,7 @@ youtubeVideoController = createYouTubeVideoController({
     speechMeaningActive,
     practiceVisible: () => state.activeTab === "practice",
     playbackSnapshot: () => speechPlaybackController.speechVideoPlaybackSnapshot(),
+    onToggleVisibilityChange: () => syncSpeechControlActionsCompact(),
   },
 });
 
@@ -3164,9 +3162,8 @@ function confirmPracticeModeSwitchRecordingLoss() {
   }
 
   state.practiceModeSwitchDialog.open = true;
-  state.practiceModeSwitchDialog.returnFocus = switchPracticeModeButton instanceof HTMLButtonElement
-    ? switchPracticeModeButton
-    : null;
+  state.practiceModeSwitchDialog.returnFocus = practiceModeSwitchButtons()
+    .find((button) => !button.hidden) || null;
   if (practiceModeSwitchDialogTitle instanceof HTMLElement) {
     practiceModeSwitchDialogTitle.textContent = currentSessionIsSpeech()
       ? "Switch to audio practice?"
@@ -4582,6 +4579,21 @@ function renderPracticeReadingLayout() {
   syncSpeechScrollPadding();
 }
 
+function practiceModeSwitchButtons() {
+  return [switchPracticeModeButton, speechSwitchPracticeModeButton]
+    .filter((button) => button instanceof HTMLButtonElement);
+}
+
+// Tighten the speech bar when the mode switch or the YouTube video toggle sits at its end.
+function syncSpeechControlActionsCompact() {
+  if (!(speechControlActions instanceof HTMLElement)) {
+    return;
+  }
+  const hasEndButton = speechSwitchPracticeModeButton?.hidden === false
+    || youtubeVideoToggleButton?.hidden === false;
+  speechControlActions.classList.toggle("is-compact", hasEndButton);
+}
+
 function renderPracticeSidebar() {
   const speechSession = currentSessionIsSpeech();
   const meaningMode = vocabMeaningActive();
@@ -4591,9 +4603,6 @@ function renderPracticeSidebar() {
   const hasCurrentLineNote = Boolean(currentLineDisplayNoteMarkdown());
 
   if (practiceSidebarLabel instanceof HTMLElement) {
-    // The mode title labels the whole practice panel, so it stays visible in
-    // the Meaning and Notes views of the controls.
-    practiceSidebarLabel.hidden = false;
     practiceSidebarLabel.textContent = speechSession ? "Speech Mode" : "Repeat Mode";
   }
   if (openNotesButton instanceof HTMLButtonElement) {
@@ -4608,7 +4617,8 @@ function renderPracticeSidebar() {
     openNotesButton.setAttribute("aria-label", noteActionLabel);
     openNotesButton.title = noteActionLabel;
   }
-  if (switchPracticeModeButton instanceof HTMLButtonElement) {
+  const switchButtons = practiceModeSwitchButtons();
+  if (switchButtons.length) {
     const sourceItem = currentPracticeSourceItem();
     const sourceHasAudio = practiceItemHasAudio(sourceItem);
     const sourceIsTimedImport = practiceItemIsYouTubeSource(sourceItem);
@@ -4631,27 +4641,24 @@ function renderPracticeSidebar() {
     const actionTitle = recordingBlocked && !disabled
       ? `${title}. Current recording will be lost.`
       : title;
-    switchPracticeModeButton.hidden = hidden;
-    switchPracticeModeButton.disabled = disabled;
-    if (!switchPracticeModeButton.querySelector("svg")) {
-      switchPracticeModeButton.innerHTML = PRACTICE_MODE_SWITCH_ICON;
-    }
-    switchPracticeModeButton.setAttribute("aria-label", actionTitle);
-    switchPracticeModeButton.title = actionTitle;
-    // The switch sits at the end of whichever control bar the session shows:
-    // the audio transport bar, or the speech controls (after their divider).
-    const switchHome = speechSession ? speechControlActions : transportBar;
-    if (switchHome instanceof HTMLElement && switchPracticeModeButton.parentElement !== switchHome) {
-      switchHome.append(switchPracticeModeButton);
+    // Each session's control bar has its own switch at its end; only the
+    // shown session's switch is visible.
+    for (const button of switchButtons) {
+      const speechBarButton = button === speechSwitchPracticeModeButton;
+      button.hidden = hidden || speechBarButton !== speechSession;
+      button.disabled = disabled;
+      button.setAttribute("aria-label", actionTitle);
+      button.title = actionTitle;
     }
   }
   if (speechActionsDivider instanceof HTMLElement) {
-    speechActionsDivider.hidden = !speechSession || Boolean(switchPracticeModeButton?.hidden);
+    speechActionsDivider.hidden = speechSwitchPracticeModeButton?.hidden !== false;
   }
   if (transportActionsDivider instanceof HTMLElement) {
     transportActionsDivider.hidden = Boolean(openNotesButton?.hidden)
-      && Boolean(switchPracticeModeButton?.hidden);
+      && switchPracticeModeButton?.hidden !== false;
   }
+  syncSpeechControlActionsCompact();
   if (notesModeToggle instanceof HTMLElement) {
     notesModeToggle.hidden = !notesMode && !meaningMode;
     notesModeToggle.setAttribute("aria-label", meaningMode ? "Meaning view" : "Notes view");
@@ -4670,8 +4677,9 @@ function renderPracticeSidebar() {
   if (backToControlsButton instanceof HTMLButtonElement) {
     backToControlsButton.hidden = !notesMode && !meaningMode;
     backToControlsButton.disabled = false;
-    backToControlsButton.textContent = meaningMode ? "Back to controls" : "Back to Control Panel";
-    backToControlsButton.title = `${backToControlsButton.textContent} (B)`;
+    const backLabel = meaningMode ? "Back to controls" : "Back to Control Panel";
+    backToControlsButton.setAttribute("aria-label", backLabel);
+    backToControlsButton.title = `${backLabel} (B)`;
   }
   if (transportBar instanceof HTMLElement) {
     transportBar.hidden = speechSession;
@@ -8091,7 +8099,8 @@ function discardSessionRecordingAndResetPractice() {
 }
 
 function animatePracticeModeSwitchButton() {
-  if (!(switchPracticeModeButton instanceof HTMLButtonElement)) {
+  const button = practiceModeSwitchButtons().find((candidate) => !candidate.hidden);
+  if (!button) {
     return;
   }
 
@@ -8100,16 +8109,16 @@ function animatePracticeModeSwitchButton() {
   let cleanupTimer = 0;
   const clearFlipState = () => {
     window.clearTimeout(cleanupTimer);
-    switchPracticeModeButton.removeEventListener("animationend", clearFlipState);
+    button.removeEventListener("animationend", clearFlipState);
     if (animationToken === practiceModeSwitchAnimationToken) {
-      switchPracticeModeButton.classList.remove("is-flipping");
+      button.classList.remove("is-flipping");
     }
   };
 
-  switchPracticeModeButton.classList.remove("is-flipping");
-  void switchPracticeModeButton.offsetWidth;
-  switchPracticeModeButton.addEventListener("animationend", clearFlipState);
-  switchPracticeModeButton.classList.add("is-flipping");
+  button.classList.remove("is-flipping");
+  void button.offsetWidth;
+  button.addEventListener("animationend", clearFlipState);
+  button.classList.add("is-flipping");
   cleanupTimer = window.setTimeout(clearFlipState, 600);
 }
 
@@ -8746,18 +8755,14 @@ if (showLibraryFromEasyGermanButton instanceof HTMLButtonElement) {
   });
 }
 
-if (switchPracticeModeButton instanceof HTMLButtonElement) {
-  switchPracticeModeButton.addEventListener("click", async () => {
+for (const button of practiceModeSwitchButtons()) {
+  button.addEventListener("click", async () => {
     const previousSpeechMode = currentSessionIsSpeech();
-    const switchHadFocus = document.activeElement === switchPracticeModeButton;
     await switchCurrentPracticeMode();
+    // Focus is not moved to the other bar's switch, so Space plays the new
+    // session instead of switching straight back.
     if (currentSessionIsSpeech() !== previousSpeechMode) {
       animatePracticeModeSwitchButton();
-      // The switch loses focus while its old bar hides and it moves to the
-      // other session's bar; give it back unless something else took focus.
-      if (switchHadFocus && (!document.activeElement || document.activeElement === document.body)) {
-        switchPracticeModeButton.focus({ preventScroll: true });
-      }
     }
   });
 }
