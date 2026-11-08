@@ -678,6 +678,7 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                   prompt: copied[0],
                   focusCount: meaningInput.focusCount,
                   status: state.vocab.meaning.status,
+                  promptCopied: state.vocab.meaning.promptCopied,
                   renderCount,
                   timeoutCount: timeouts.length,
                 }));
@@ -689,9 +690,11 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
         self.assertIn('Sentence: "Wir wohnen in alten Häusern."', result["prompt"])
         self.assertEqual(result["focusCount"], 0)
         self.assertEqual(result["playbackFocusOptions"], [{"preventScroll": True}] * 2)
-        self.assertEqual(result["status"], "Prompt copied")
+        self.assertEqual(result["status"], "")
+        self.assertTrue(result["promptCopied"])
         self.assertGreaterEqual(result["renderCount"], 2)
-        self.assertEqual(result["timeoutCount"], 0)
+        # Only the in-place copied-tick reset is scheduled; it never rerenders.
+        self.assertEqual(result["timeoutCount"], 2)
 
     def test_saving_meaning_focuses_flashcard_immediately_and_after_save(self):
         result = self.run_node_script(
@@ -821,9 +824,9 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
         self.assertEqual(result["focusCount"], 2)
         self.assertFalse(result["saving"])
         self.assertEqual(result["viewMode"], "preview")
-        self.assertEqual(result["status"], "Meaning saved")
+        self.assertEqual(result["status"], "")
         self.assertGreaterEqual(result["renderCount"], 3)
-        self.assertEqual(result["clearedTimeouts"], [37])
+        self.assertEqual(result["clearedTimeouts"], [])
         self.assertTrue(result["hasFocusClass"])
 
     def test_clearing_meaning_does_not_focus_flashcard_control(self):
@@ -1528,7 +1531,7 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                   pendingVisited.push(state.vocab.tokenIndex);
                   pendingCopies.push(copied.at(-1) || "");
                 }
-                const pendingCopyStatus = state.vocab.meaning.status;
+                const pendingCopyStatus = state.vocab.meaning.promptCopied;
                 state.vocab.meaning.draftMarkdown = "An unsaved meaning";
                 await controller.navigatePendingSpeechMeaning();
                 const wordIndex = state.speech.wordIndex, unsavedStatus = state.vocab.meaning.status;
@@ -1564,7 +1567,7 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
         self.assertEqual(result["pendingVisited"], ["3", "1", "3"])
         self.assertEqual(result["savedNavigationCopies"], 0)
         self.assertEqual(result["pendingCopiedWords"], ["vier", "zwei", "vier"])
-        self.assertEqual(result["pendingCopyStatus"], "Prompt copied")
+        self.assertTrue(result["pendingCopyStatus"])
         self.assertEqual(result["playbackFocusCount"], 0)
         self.assertEqual(result["wordIndex"], 3)
         self.assertEqual(result["unsavedStatus"], "Unsaved changes")

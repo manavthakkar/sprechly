@@ -1024,6 +1024,7 @@ export function createSpeechMeaningsController({
   const HTMLTextAreaElementClass = windowRef.HTMLTextAreaElement || globalThis.HTMLTextAreaElement;
   const timerByKey = new Map();
   let transientStatusTimer = null;
+  let promptCopiedTimer = null;
   let transcriptCorrectionStatusTimer = null;
   let lastPendingSlug = "";
   let lastPendingIndex = -1;
@@ -2103,9 +2104,13 @@ export function createSpeechMeaningsController({
           // include marks that are still saving.
           restorePendingSpeechMarkClasses();
         }
-        state.vocab.meaning.status = payload.meaning_markdown ? "Meaning saved" : "Meaning cleared";
+        // A saved meaning shows in the preview, so only clearing gets a status.
+        clearSpeechMeaningTransientStatusTimer();
+        state.vocab.meaning.status = payload.meaning_markdown ? "" : "Meaning cleared";
         state.vocab.meaning.error = false;
-        scheduleSpeechMeaningTransientStatusClear(state.vocab.meaning.status);
+        if (state.vocab.meaning.status) {
+          scheduleSpeechMeaningTransientStatusClear(state.vocab.meaning.status);
+        }
         // The saved meaning may change the card's word or corrected sentence.
         syncActiveVocabSaveState();
         renderContextPanel();
@@ -2453,24 +2458,34 @@ export function createSpeechMeaningsController({
       return;
     }
 
+    const meaningState = state.vocab.meaning;
     try {
       await writeClipboardText(currentSpeechMeaningPrompt());
-      state.vocab.meaning.status = "Prompt copied";
-      state.vocab.meaning.error = false;
-      if (focusEmptyInput || focusPlayback) {
-        // Keep a status timer from rerendering the panel and disturbing the
-        // control focused by this word click.
-        clearSpeechMeaningTransientStatusTimer();
-      } else {
-        scheduleSpeechMeaningTransientStatusClear(state.vocab.meaning.status);
+      if (state.vocab.meaning !== meaningState) {
+        // Another word was selected while copying; its panel must not show
+        // a tick for a prompt that is not on the clipboard.
+        return;
       }
+      if (meaningState.error || transientStatusTimer) {
+        // Drop an earlier error or short-lived status so it does not sit
+        // beside the copied tick.
+        clearSpeechMeaningTransientStatusTimer();
+        meaningState.status = "";
+        meaningState.error = false;
+      }
+      showSpeechMeaningPromptCopied();
     } catch (error) {
+      if (state.vocab.meaning !== meaningState) {
+        return;
+      }
+      clearSpeechMeaningPromptCopied();
       clearSpeechMeaningTransientStatusTimer();
-      state.vocab.meaning.status = error?.message || "Could not copy prompt.";
-      state.vocab.meaning.error = true;
+      meaningState.status = error?.message || "Could not copy prompt.";
+      meaningState.error = true;
     }
 
     renderContextPanel();
+    refreshCopyPromptButtons();
     if (focusPlayback) {
       speechPlayPauseButton?.focus({ preventScroll: true });
     } else if (focusEmptyInput) {
@@ -2613,6 +2628,56 @@ export function createSpeechMeaningsController({
       void askSpeechMeaningAi();
     });
     return button;
+  }
+
+  function configureCopyPromptButton(button) {
+    const copied = Boolean(state.vocab.meaning.promptCopied);
+    button.dataset.copyPromptButton = "true";
+    button.classList.toggle("is-copied", copied);
+    button.setAttribute("aria-label", copied ? "Prompt copied" : "Copy meaning prompt");
+    button.title = copied ? "Prompt copied" : "Copy meaning prompt";
+    button.innerHTML = copied ? copiedPromptIcon() : copyPromptIcon();
+  }
+
+  function refreshCopyPromptButtons() {
+    if (!documentRef || typeof documentRef.querySelectorAll !== "function") {
+      return;
+    }
+    for (const button of documentRef.querySelectorAll("[data-copy-prompt-button]")) {
+      configureCopyPromptButton(button);
+    }
+  }
+
+  function clearSpeechMeaningPromptCopied() {
+    if (promptCopiedTimer) {
+      windowRef.clearTimeout(promptCopiedTimer);
+      promptCopiedTimer = null;
+    }
+    state.vocab.meaning.promptCopied = false;
+  }
+
+  function showSpeechMeaningPromptCopied() {
+    clearSpeechMeaningPromptCopied();
+    const meaningState = state.vocab.meaning;
+    meaningState.promptCopied = true;
+    // Swap the icon back in place so the panel is not rerendered and the
+    // control focused by a word click keeps its focus. The timer only resets
+    // the word it was set for.
+    promptCopiedTimer = windowRef.setTimeout(() => {
+      promptCopiedTimer = null;
+      meaningState.promptCopied = false;
+      if (state.vocab.meaning === meaningState) {
+        refreshCopyPromptButtons();
+      }
+    }, 2000);
+  }
+
+  function copiedPromptIcon() {
+    return `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m5.5 12.5 4.2 4.2 8.8-9.2" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+      </svg>
+    `;
   }
 
   function copyPromptIcon() {
@@ -3714,6 +3779,7 @@ export function createSpeechMeaningsController({
     body.className = "notes-panel speech-meaning-content speech-meaning-sidebar";
 
     const contextSection = createVocabSection("");
+    contextSection.classList.add("speech-meaning-context-section");
 
     const saveButton = createElement("button");
     saveButton.type = "button";
@@ -3738,9 +3804,7 @@ export function createSpeechMeaningsController({
       || meaningState.saving
       || state.vocab.savingCard
       || !currentSpeechMeaningPrompt();
-    copyButton.setAttribute("aria-label", "Copy meaning prompt");
-    copyButton.title = "Copy meaning prompt";
-    copyButton.innerHTML = copyPromptIcon();
+    configureCopyPromptButton(copyButton);
     copyButton.addEventListener("click", () => {
       void copySpeechMeaningPrompt();
     });
@@ -3764,6 +3828,12 @@ export function createSpeechMeaningsController({
     contextSection.append(contextCard);
     body.append(contextSection);
 
+    // Everything below the selected-word card scrolls on its own, so the card
+    // and the scrollbar never overlap.
+    const scrollArea = createElement("div");
+    scrollArea.className = "speech-meaning-scroll";
+    body.append(scrollArea);
+
     const editorSection = createElement("label");
     editorSection.className = "notes-editor-field speech-meaning-field";
 
@@ -3783,23 +3853,8 @@ export function createSpeechMeaningsController({
     });
     editorSection.append(textarea);
 
-    if (meaningState.asking) {
-      const loading = createElement("p");
-      loading.className = "vocab-status vocab-status-loading speech-meaning-loading";
-
-      const spinner = createElement("span");
-      spinner.className = "vocab-loading-spinner";
-      spinner.setAttribute("aria-hidden", "true");
-
-      const text = createElement("span");
-      text.textContent = loadingMessage;
-
-      loading.append(spinner, text);
-      editorSection.append(loading);
-    }
-
     editorSection.hidden = previewMode;
-    body.append(editorSection);
+    scrollArea.append(editorSection);
 
     if (!meaningState.asking) {
       const previewSection = createElement("section");
@@ -3812,7 +3867,7 @@ export function createSpeechMeaningsController({
         emptyMessage: "Meaning preview will appear here.",
       });
       previewSection.append(preview);
-      body.append(previewSection);
+      scrollArea.append(previewSection);
     }
 
     const statusMessage = speechMeaningStatusMessage();
@@ -3823,7 +3878,7 @@ export function createSpeechMeaningsController({
     if (meaningState.error || backendBlocked) {
       status.classList.add("is-error");
     }
-    body.append(status);
+    scrollArea.append(status);
 
     const controls = createElement("div");
     controls.className = "notes-actions speech-meaning-controls";
@@ -3844,7 +3899,7 @@ export function createSpeechMeaningsController({
 
     controls.append(saveMeaningButton);
     controls.hidden = previewMode;
-    body.append(controls);
+    scrollArea.append(controls);
     speechControlPanel.append(body);
   }
 
@@ -3868,6 +3923,7 @@ export function createSpeechMeaningsController({
     body.className = "notes-panel speech-meaning-content speech-meaning-sidebar audio-meaning-sidebar";
 
     const contextSection = createVocabSection("");
+    contextSection.classList.add("speech-meaning-context-section");
 
     const copyButton = createElement("button");
     copyButton.type = "button";
@@ -3877,9 +3933,7 @@ export function createSpeechMeaningsController({
       || meaningState.saving
       || state.vocab.savingCard
       || !currentSpeechMeaningPrompt();
-    copyButton.setAttribute("aria-label", "Copy meaning prompt");
-    copyButton.title = "Copy meaning prompt";
-    copyButton.innerHTML = copyPromptIcon();
+    configureCopyPromptButton(copyButton);
     copyButton.addEventListener("click", () => {
       void copySpeechMeaningPrompt();
     });
@@ -3912,6 +3966,12 @@ export function createSpeechMeaningsController({
     contextSection.append(contextCard);
     body.append(contextSection);
 
+    // Everything below the selected-word card scrolls on its own, so the card
+    // and the scrollbar never overlap.
+    const scrollArea = createElement("div");
+    scrollArea.className = "speech-meaning-scroll";
+    body.append(scrollArea);
+
     const editorSection = createElement("label");
     editorSection.className = "notes-editor-field speech-meaning-field";
 
@@ -3931,23 +3991,8 @@ export function createSpeechMeaningsController({
     });
     editorSection.append(textarea);
 
-    if (meaningState.asking) {
-      const loading = createElement("p");
-      loading.className = "vocab-status vocab-status-loading speech-meaning-loading";
-
-      const spinner = createElement("span");
-      spinner.className = "vocab-loading-spinner";
-      spinner.setAttribute("aria-hidden", "true");
-
-      const text = createElement("span");
-      text.textContent = loadingMessage;
-
-      loading.append(spinner, text);
-      editorSection.append(loading);
-    }
-
     editorSection.hidden = previewMode;
-    body.append(editorSection);
+    scrollArea.append(editorSection);
 
     if (!meaningState.asking) {
       const previewSection = createElement("section");
@@ -3960,7 +4005,7 @@ export function createSpeechMeaningsController({
         emptyMessage: "Meaning preview will appear here.",
       });
       previewSection.append(preview);
-      body.append(previewSection);
+      scrollArea.append(previewSection);
     }
 
     const statusMessage = speechMeaningStatusMessage();
@@ -3971,7 +4016,7 @@ export function createSpeechMeaningsController({
     if (meaningState.error || backendBlocked) {
       status.classList.add("is-error");
     }
-    body.append(status);
+    scrollArea.append(status);
 
     const controls = createElement("div");
     controls.className = "notes-actions speech-meaning-controls";
@@ -3992,7 +4037,7 @@ export function createSpeechMeaningsController({
 
     controls.append(saveMeaningButton);
     controls.hidden = previewMode;
-    body.append(controls);
+    scrollArea.append(controls);
     controlPanel.append(body);
   }
 
@@ -4018,21 +4063,6 @@ export function createSpeechMeaningsController({
       textarea.setAttribute("aria-busy", "true");
     }
     editorSection.append(textarea);
-
-    if (meaningState.asking) {
-      const loading = createElement("p");
-      loading.className = "vocab-status vocab-status-loading speech-meaning-loading";
-
-      const spinner = createElement("span");
-      spinner.className = "vocab-loading-spinner";
-      spinner.setAttribute("aria-hidden", "true");
-
-      const text = createElement("span");
-      text.textContent = loadingMessage;
-
-      loading.append(spinner, text);
-      editorSection.append(loading);
-    }
 
     editorSection.hidden = previewMode;
     body.append(editorSection);
@@ -4126,9 +4156,7 @@ export function createSpeechMeaningsController({
       || state.vocab.meaning.saving
       || state.vocab.savingCard
       || !currentSpeechMeaningPrompt();
-    copyButton.setAttribute("aria-label", "Copy meaning prompt");
-    copyButton.title = "Copy meaning prompt";
-    copyButton.innerHTML = copyPromptIcon();
+    configureCopyPromptButton(copyButton);
     copyButton.addEventListener("click", () => {
       void copySpeechMeaningPrompt();
     });

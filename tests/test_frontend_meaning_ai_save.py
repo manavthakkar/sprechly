@@ -124,7 +124,7 @@ class FrontendMeaningAiSaveTests(unittest.TestCase):
             assert.equal(h.state.vocab.meaning.asking, false);
             assert.equal(h.state.vocab.meaning.saving, false);
             assert.equal(h.state.vocab.meaning.viewMode, 'preview');
-            assert.equal(h.state.vocab.meaning.status, 'Meaning saved');
+            assert.equal(h.state.vocab.meaning.status, '');
             assert.equal(h.controller.speechMeaningReadyForFlashcard(), true);
             assert.equal(h.document.activeElement, h.button);
             assert.ok(h.focusCount >= 1);

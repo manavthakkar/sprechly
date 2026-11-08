@@ -139,12 +139,6 @@
   color: var(--muted);
 }
 
-.vocab-status-loading {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
 .vocab-loading-spinner {
   width: 14px;
   height: 14px;

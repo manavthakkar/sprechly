@@ -324,10 +324,26 @@
   height: 18px;
 }
 
+/* The selected-word card stays put; only the meaning area below it scrolls. If the
+   card is taller than the sidebar can fit (long sentence, short window), the
+   sidebar scrolls as a fallback so nothing is clipped. */
 .speech-meaning-sidebar {
   flex: 1 1 auto;
   min-height: 0;
   max-height: 100%;
+  overflow: auto;
+}
+
+.speech-meaning-sidebar .speech-meaning-context-section {
+  flex: 0 0 auto;
+}
+
+.speech-meaning-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: inherit;
+  min-height: 160px;
   overflow: auto;
 }
 
@@ -352,10 +368,6 @@
 .speech-meaning-input:disabled {
   color: var(--muted);
   opacity: 1;
-}
-
-.speech-meaning-loading {
-  margin: 0;
 }
 
 .speech-meaning-status:empty {
@@ -1038,26 +1050,16 @@
   margin-right: calc(var(--speech-card-actions-width) - 12px);
 }
 
-.speech-control-panel.meaning-mode .speech-meaning-preview-section {
-  flex: 0 0 auto;
-  min-height: auto;
-}
-
-.control-panel.meaning-mode .speech-meaning-preview-section {
-  flex: 0 0 auto;
-  min-height: auto;
-}
-
-.speech-control-panel.meaning-mode .speech-meaning-preview {
-  flex: 0 0 auto;
-  min-height: auto;
-  overflow: visible;
+/* The preview box fits a short meaning, and a long one scrolls inside the box so
+   its rounded corners stay in view. */
+.control-panel.meaning-mode .speech-meaning-preview-section,
+.control-panel.meaning-mode .speech-meaning-preview {
+  flex: 0 1 auto;
+  min-height: 0;
 }
 
 .control-panel.meaning-mode .speech-meaning-preview {
-  flex: 0 0 auto;
-  min-height: auto;
-  overflow: visible;
+  overflow: auto;
 }
 
 .speech-control-panel.meaning-mode .notes-actions.speech-meaning-controls {
