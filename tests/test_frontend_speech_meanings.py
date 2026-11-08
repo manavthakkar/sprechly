@@ -2697,8 +2697,8 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
         self.assertEqual(result["ambiguousHighlight"], "Die Frau und die Kinder.")
         self.assertTrue(result["correctionButtonVisible"])
         self.assertEqual(
-            result["actionOrder"][:2],
-            ["correct-transcript-word", "copy-speech-meaning-prompt"],
+            result["actionOrder"][:3],
+            ["correct-transcript-word", "ask-speech-meaning", "copy-speech-meaning-prompt"],
         )
         self.assertIn("speech-transcript-correction-input", result["inputClassName"])
         self.assertEqual(result["initialInputValue"], "berlin,")

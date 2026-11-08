@@ -908,10 +908,6 @@
   min-height: 38px;
 }
 
-.speech-control-panel.meaning-mode .speech-control-actions {
-  width: fit-content;
-}
-
 .speech-meaning-control-divider {
   width: 1px;
   height: 26px;
@@ -951,26 +947,6 @@
   height: 38px;
 }
 
-.speech-control-panel.meaning-mode .speech-audio-toggle-button,
-.speech-control-panel.meaning-mode #endSpeechButton {
-  width: 38px;
-  height: 38px;
-  min-width: 38px;
-  min-height: 38px;
-  aspect-ratio: 1 / 1;
-  border-radius: 999px;
-}
-
-.speech-control-panel.meaning-mode .speech-meaning-nav-button {
-  width: 32px;
-  height: 32px;
-}
-
-.speech-control-panel.meaning-mode .speech-transport-button {
-  width: 46px !important;
-  height: 46px;
-}
-
 .speech-control-panel.meaning-mode .transport-button svg {
   width: 18px;
   height: 18px;
@@ -980,6 +956,47 @@
 .speech-control-panel.meaning-mode .speech-transport-speed-divider,
 .speech-control-panel.meaning-mode .speech-transport-play-divider {
   display: none;
+}
+
+/* In the meaning panel the bar shares the top row with the back button and the
+   Edit/Preview toggle (see controls.css), so its buttons shrink to fit. */
+.speech-control-panel.meaning-mode .speech-control-actions {
+  gap: 3px;
+  padding: 2px 4px;
+}
+
+.speech-control-panel.meaning-mode .speech-control-actions .speech-meaning-control-divider {
+  height: 16px;
+  margin: 0 2px;
+}
+
+.speech-control-panel.meaning-mode .speech-control-actions .transport-button,
+.speech-control-panel.meaning-mode .speech-control-actions #endSpeechButton {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  aspect-ratio: 1 / 1;
+  border-radius: 999px;
+}
+
+.speech-control-panel.meaning-mode .speech-control-actions .speech-meaning-nav-button {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.speech-control-panel.meaning-mode .speech-control-actions .speech-transport-button {
+  width: 30px !important;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+}
+
+.speech-control-panel.meaning-mode .speech-control-actions .transport-button svg {
+  width: 15px;
+  height: 15px;
 }
 
 .speech-control-panel.meaning-mode .speech-meaning-card-action-button,
@@ -1003,31 +1020,22 @@
   flex-basis: 15px;
 }
 
+/* The card's actions sit absolutely in its top-right corner, so only the word row
+   beside them makes room; the sentence below keeps the full width minus the
+   disclosure toggle. Actions: Ask, Copy, Mark, Save (4 x 30px + 3 x 4px gaps),
+   plus the transcript-correction button on timed imports. */
 .speech-control-panel.meaning-mode .speech-meaning-context {
-  padding-right: 94px;
+  --speech-card-actions-width: 132px;
+  padding-right: 30px;
 }
 
-.speech-control-panel.meaning-mode {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-height: 0;
-  height: 100%;
+.speech-control-panel.meaning-mode .speech-meaning-context:has([data-action="correct-transcript-word"]) {
+  --speech-card-actions-width: 166px;
 }
 
-.speech-control-panel.meaning-mode .speech-meaning-content {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.speech-control-panel.meaning-mode .speech-meaning-sidebar {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.control-panel.meaning-mode .audio-meaning-sidebar {
-  flex: 1 1 auto;
-  min-height: 0;
+/* Actions start at 10px + width from the card edge; content ends at 30px. */
+.speech-control-panel.meaning-mode .speech-meaning-context > :is(.vocab-ask-context-label, .vocab-ask-word) {
+  margin-right: calc(var(--speech-card-actions-width) - 12px);
 }
 
 .speech-control-panel.meaning-mode .speech-meaning-preview-section {

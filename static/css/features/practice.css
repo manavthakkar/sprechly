@@ -256,6 +256,8 @@ body.youtube-columns-is-resizing * {
 
 .practice-controls-column {
   overflow: auto;
+  /* Lets the meaning panel's top row adapt to the column width (controls.css). */
+  container: practice-controls / inline-size;
 }
 
 .practice-status-row {

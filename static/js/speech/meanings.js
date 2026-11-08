@@ -2595,6 +2595,26 @@ export function createSpeechMeaningsController({
     return button;
   }
 
+  function createSpeechMeaningAskButton(extraClass) {
+    const meaningState = state.vocab.meaning;
+    const button = createSpeechMeaningTransportButton({
+      action: "ask-speech-meaning",
+      label: meaningState.asking ? "Asking AI" : "Ask AI",
+      title: meaningState.asking ? loadingMessage : "Ask AI",
+      disabled: vocabBackendBlocked()
+        || meaningState.asking
+        || meaningState.saving
+        || state.vocab.savingCard,
+      loading: meaningState.asking,
+      icon: askAiIcon(),
+    });
+    button.classList.add(extraClass);
+    button.addEventListener("click", () => {
+      void askSpeechMeaningAi();
+    });
+    return button;
+  }
+
   function copyPromptIcon() {
     return `
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -3238,19 +3258,6 @@ export function createSpeechMeaningsController({
       return;
     }
 
-    const meaningState = state.vocab.meaning;
-    const askButton = createSpeechMeaningTransportButton({
-      action: "ask-speech-meaning",
-      label: meaningState.asking ? "Asking AI" : "Ask AI",
-      title: meaningState.asking ? loadingMessage : "Ask AI",
-      disabled: vocabBackendBlocked() || meaningState.asking || meaningState.saving || state.vocab.savingCard,
-      loading: meaningState.asking,
-      icon: askAiIcon(),
-    });
-    askButton.addEventListener("click", () => {
-      void askSpeechMeaningAi();
-    });
-
     const navigation = speechMeaningNavigationState();
     const previousButton = createSpeechMeaningNavigationButton({
       direction: "previous",
@@ -3269,11 +3276,11 @@ export function createSpeechMeaningsController({
       : null;
     const transportAnchor = isHTMLElement(checkpointButton) ? checkpointButton : endSpeechButton;
     if (isHTMLElement(transportAnchor) && speechControlActions.contains(transportAnchor)) {
-      transportAnchor.after(askButton, createSpeechMeaningTransportDivider(), previousButton, nextButton);
+      transportAnchor.after(createSpeechMeaningTransportDivider(), previousButton, nextButton);
       return;
     }
 
-    speechControlActions.append(askButton, createSpeechMeaningTransportDivider(), previousButton, nextButton);
+    speechControlActions.append(createSpeechMeaningTransportDivider(), previousButton, nextButton);
   }
 
   function speechWordTargetFromElement(element) {
@@ -3738,13 +3745,15 @@ export function createSpeechMeaningsController({
       void copySpeechMeaningPrompt();
     });
 
+    const askButton = createSpeechMeaningAskButton("speech-meaning-card-action-button");
+
     const cardActions = createElement("div");
     cardActions.className = "speech-meaning-card-actions";
     const correctionButton = createTranscriptCorrectionButton();
     if (correctionButton) {
       cardActions.append(correctionButton);
     }
-    cardActions.append(copyButton);
+    cardActions.append(askButton, copyButton);
     cardActions.append(createSpeechMarkButton());
     cardActions.append(saveButton);
 
@@ -3875,21 +3884,7 @@ export function createSpeechMeaningsController({
       void copySpeechMeaningPrompt();
     });
 
-    const askButton = createSpeechMeaningTransportButton({
-      action: "ask-speech-meaning",
-      label: meaningState.asking ? "Asking AI" : "Ask AI",
-      title: meaningState.asking ? loadingMessage : "Ask AI",
-      disabled: backendBlocked
-        || meaningState.asking
-        || meaningState.saving
-        || state.vocab.savingCard,
-      loading: meaningState.asking,
-      icon: askAiIcon(),
-    });
-    askButton.classList.add("speech-meaning-card-action-button");
-    askButton.addEventListener("click", () => {
-      void askSpeechMeaningAi();
-    });
+    const askButton = createSpeechMeaningAskButton("speech-meaning-card-action-button");
 
     const saveButton = createElement("button");
     saveButton.type = "button";
@@ -3908,7 +3903,7 @@ export function createSpeechMeaningsController({
 
     const cardActions = createElement("div");
     cardActions.className = "speech-meaning-card-actions";
-    cardActions.append(copyButton, askButton, saveButton);
+    cardActions.append(askButton, copyButton, saveButton);
 
     const contextCard = createSpeechMeaningContextCard({
       selectedWord,
@@ -4138,21 +4133,7 @@ export function createSpeechMeaningsController({
       void copySpeechMeaningPrompt();
     });
 
-    const askButton = createSpeechMeaningTransportButton({
-      action: "ask-speech-meaning",
-      label: state.vocab.meaning.asking ? "Asking AI" : "Ask AI",
-      title: state.vocab.meaning.asking ? loadingMessage : "Ask AI",
-      disabled: backendBlocked
-        || state.vocab.meaning.asking
-        || state.vocab.meaning.saving
-        || state.vocab.savingCard,
-      loading: state.vocab.meaning.asking,
-      icon: askAiIcon(),
-    });
-    askButton.classList.add("vocab-header-icon-button");
-    askButton.addEventListener("click", () => {
-      void askSpeechMeaningAi();
-    });
+    const askButton = createSpeechMeaningAskButton("vocab-header-icon-button");
 
     const saveButton = createElement("button");
     saveButton.type = "button";

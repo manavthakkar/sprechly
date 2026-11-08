@@ -141,6 +141,162 @@
   padding: 14px;
 }
 
+/* The meaning panel's top row holds the back button and one pill with the session's
+   transport bar (speech or repeat) and the Edit/Preview toggle. The header and the speech
+   panel dissolve into this grid so their controls can share the row without moving in the
+   DOM; the panel's ::before draws the shared pill behind columns 3-4, centered by the
+   spacer columns 2 and 5. */
+.control-panel.meaning-mode {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) fit-content(100%) auto minmax(0, 1fr);
+  /* Row 4 (the meaning sidebar) takes the spare height. Recording cards keep their DOM
+     order around it: before the audio sidebar (rows 2-3), after the speech one (rows 5-6).
+     Empty rows collapse, so spacing comes from margins instead of row-gap. */
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+  align-content: start;
+  column-gap: 0;
+  row-gap: 0;
+}
+
+.control-panel.meaning-mode .speech-meaning-sidebar {
+  grid-row: 4;
+  min-height: 0;
+  margin-top: 12px;
+}
+
+.control-panel.meaning-mode > #sessionRecordingPanel {
+  grid-row: 2;
+}
+
+.control-panel.meaning-mode > #speechRecordingPreviewCard {
+  grid-row: 3;
+}
+
+.control-panel.meaning-mode.speech-mode > #sessionRecordingPanel {
+  grid-row: 5;
+}
+
+.control-panel.meaning-mode.speech-mode > #speechRecordingPreviewCard {
+  grid-row: 6;
+}
+
+.control-panel.meaning-mode::before {
+  content: "";
+  grid-row: 1;
+  grid-column: 3 / 5;
+  border-radius: 999px;
+  border: 1px solid var(--transport-bar-border);
+  background: var(--transport-bar-bg);
+  box-shadow: var(--transport-bar-shadow);
+}
+
+.control-panel.meaning-mode > *,
+.control-panel.meaning-mode > .speech-control-panel.meaning-mode > * {
+  grid-column: 1 / -1;
+}
+
+.control-panel.meaning-mode > .control-panel-header,
+.control-panel.meaning-mode .control-panel-header-actions,
+.control-panel.meaning-mode > .speech-control-panel.meaning-mode {
+  display: contents;
+}
+
+.control-panel.meaning-mode #backToControlsButton {
+  grid-row: 1;
+  grid-column: 1;
+  margin-right: 8px;
+}
+
+.control-panel.meaning-mode .notes-mode-toggle {
+  grid-row: 1;
+  grid-column: 4;
+  align-self: center;
+}
+
+.control-panel.meaning-mode > .transport-bar,
+.control-panel.meaning-mode > .speech-control-panel.meaning-mode > .speech-control-actions {
+  grid-row: 1;
+  grid-column: 3;
+  align-self: center;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.control-panel.meaning-mode:not(.notes-mode) > #transportBar {
+  --transport-compact-button: 26px;
+  --transport-compact-primary: 30px;
+  justify-content: center;
+  gap: 3px;
+  width: fit-content;
+  padding: 2px 4px;
+}
+
+.control-panel.meaning-mode:not(.notes-mode) > #transportBar .transport-button svg {
+  width: 15px;
+  height: 15px;
+}
+
+.control-panel.meaning-mode:not(.notes-mode) > #transportBar .transport-divider {
+  height: 16px;
+  margin: 0 2px;
+}
+
+.control-panel.meaning-mode #backToControlsButton.back-icon-button {
+  width: 22px;
+  height: 30px;
+}
+
+/* Inside the shared pill the toggle drops its own pill and starts with a separator line
+   matching the bar's dividers. */
+.control-panel.meaning-mode .control-panel-header-actions .notes-mode-toggle {
+  gap: 2px;
+  padding: 2px 4px 2px 7px;
+  border: none;
+  border-radius: 0;
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--transport-bar-border) 82%, var(--text) 18%),
+      color-mix(in srgb, var(--transport-bar-border) 82%, var(--text) 18%)
+    ) left center / 1px 16px no-repeat;
+}
+
+.control-panel.meaning-mode .notes-mode-toggle button {
+  min-width: 0;
+  min-height: 0;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+}
+
+/* A wide controls column (e.g. a widened YouTube layout) has room to keep them apart:
+   the transport bar sits left after the back button and the Edit/Preview toggle keeps
+   its own pill on the right. */
+@container practice-controls (min-width: 480px) {
+  .control-panel.meaning-mode {
+    grid-template-columns: auto 0 fit-content(100%) minmax(0, 1fr) auto;
+  }
+
+  .control-panel.meaning-mode::before {
+    grid-column: 3;
+  }
+
+  .control-panel.meaning-mode .notes-mode-toggle {
+    grid-column: 5;
+  }
+
+  .control-panel.meaning-mode .control-panel-header-actions .notes-mode-toggle {
+    padding: 2px;
+    border: 1px solid var(--card-border);
+    border-radius: 999px;
+    background: var(--surface-strong);
+  }
+}
+
 .control-panel-content {
   display: grid;
   gap: 18px;
