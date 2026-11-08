@@ -17,3 +17,11 @@ textarea,
 input {
   font: inherit;
 }
+
+/* Holds the shared <symbol> icons that buttons reference with <use>. */
+.icon-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}

@@ -1,3 +1,9 @@
+import {
+  itemIsEasyGermanImport,
+  itemIsTimedTranscriptImport,
+  itemIsYouTubeImport,
+} from "./source-kind.js";
+
 const SAVED_CONVERSATION_SPEAKER_COLOR_COUNT = 8;
 
 function savedConversationSpeakerSlot(value) {
@@ -556,18 +562,9 @@ export function createSavedLibraryController({
     return savedItemAudioUrls(item).length > 0;
   }
 
-  function savedItemIsYouTubeSource(item) {
-    return String(item?.source_kind || "").trim().toLowerCase() === "youtube"
-      || Boolean(String(item?.youtube_video_id || "").trim());
-  }
-
-  function savedItemIsEasyGermanSource(item) {
-    return String(item?.source_kind || "").trim().toLowerCase() === "easy_german_podcast";
-  }
-
-  function savedItemIsTimedTranscriptSource(item) {
-    return savedItemIsYouTubeSource(item) || savedItemIsEasyGermanSource(item);
-  }
+  const savedItemIsYouTubeSource = itemIsYouTubeImport;
+  const savedItemIsEasyGermanSource = itemIsEasyGermanImport;
+  const savedItemIsTimedTranscriptSource = itemIsTimedTranscriptImport;
 
   function sourceLooksLikeYouTubeUrl(source) {
     const value = normalizeSourceText(source).replace(/^\/\//u, "").toLowerCase();

@@ -1,3 +1,4 @@
+import { itemIsYouTubeImport } from "../library/source-kind.js";
 import { YOUTUBE_VIDEO_VISIBLE_STORAGE_KEY } from "../preferences.js";
 
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/u;
@@ -41,12 +42,7 @@ export function youtubeVideoIdForItem(item) {
 }
 
 export function youtubeVideoIdForImportedItem(item) {
-  const sourceKind = String(item?.source_kind || "").trim().toLowerCase();
-  // Only an import's own fields mark a YouTube import; a pasted source link does not.
-  const youtubeImport = sourceKind
-    ? sourceKind === "youtube"
-    : Boolean(String(item?.youtube_video_id || "").trim());
-  return youtubeImport ? youtubeVideoIdForItem(item) : "";
+  return itemIsYouTubeImport(item) ? youtubeVideoIdForItem(item) : "";
 }
 
 export function nearestYouTubePlaybackRate(rates, requestedRate) {

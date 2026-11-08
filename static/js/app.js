@@ -19,6 +19,7 @@ import {
 import { createLibraryYoutubeCreateController } from "./library/youtube-create.js";
 import { createLibraryEasyGermanCreateController } from "./library/easy-german-create.js";
 import { createSavedLibraryController } from "./library/saved.js";
+import { itemIsTimedTranscriptImport } from "./library/source-kind.js";
 import {
   playbackSpeedDefaultForSavedItem,
   STANDARD_DEFAULT_PLAYBACK_SPEED,
@@ -703,13 +704,9 @@ function practiceItemHasAudio(item) {
 }
 
 // Timed transcript imports (YouTube, Easy German) play source audio and only
-// work in speech mode. Only the import's own fields mark one: a YouTube link
-// pasted as a text's source does not.
+// work in speech mode.
 function practiceItemIsYouTubeSource(item) {
-  const sourceKind = String(item?.source_kind || "").trim().toLowerCase();
-  return sourceKind === "youtube"
-    || sourceKind === "easy_german_podcast"
-    || Boolean(String(item?.youtube_video_id || "").trim());
+  return itemIsTimedTranscriptImport(item);
 }
 
 function currentPracticeSourceItem() {

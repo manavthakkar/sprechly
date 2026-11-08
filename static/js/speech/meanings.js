@@ -1,3 +1,5 @@
+import { itemIsYouTubeImport } from "../library/source-kind.js";
+
 // Sentences longer than this many words get the trim slider in the meaning panel.
 const SENTENCE_TRIM_MIN_WORDS = 12;
 // Matches the "Corrected sentence" line of a meaning answer, bold or not.
@@ -1025,6 +1027,7 @@ export function createSpeechMeaningsController({
   const timerByKey = new Map();
   let transientStatusTimer = null;
   let promptCopiedTimer = null;
+  let statusAnnouncer = null;
   let transcriptCorrectionStatusTimer = null;
   let lastPendingSlug = "";
   let lastPendingIndex = -1;
@@ -1051,6 +1054,27 @@ export function createSpeechMeaningsController({
 
   function createElement(tagName) {
     return documentRef.createElement(tagName);
+  }
+
+  // Success messages are not shown in the panel (the copy tick and the
+  // preview show them), so a persistent live region reads them out.
+  function announceSpeechMeaningStatus(message) {
+    const body = documentRef?.body;
+    if (!body || typeof body.append !== "function") {
+      return;
+    }
+    if (!statusAnnouncer || statusAnnouncer.isConnected === false) {
+      statusAnnouncer = createElement("p");
+      statusAnnouncer.className = "speech-meaning-announcer";
+      statusAnnouncer.setAttribute("role", "status");
+      body.append(statusAnnouncer);
+    }
+    const announcer = statusAnnouncer;
+    // Clear first so the same message is announced again.
+    announcer.textContent = "";
+    windowRef.setTimeout(() => {
+      announcer.textContent = message;
+    }, 50);
   }
 
   function vocabMeaningActive() {
@@ -1281,10 +1305,7 @@ export function createSpeechMeaningsController({
   // included because creators often upload auto-generated ones; Easy German
   // transcripts are accurate.
   function currentItemIsTranscript() {
-    const item = currentPracticeSourceItem();
-    const sourceKind = String(item?.source_kind || "").trim().toLowerCase();
-    return sourceKind === "youtube"
-      || (sourceKind !== "easy_german_podcast" && Boolean(String(item?.youtube_video_id || "").trim()));
+    return itemIsYouTubeImport(currentPracticeSourceItem());
   }
 
   // The meaning answer may carry a "Corrected sentence" line that fixes
@@ -2108,6 +2129,9 @@ export function createSpeechMeaningsController({
         clearSpeechMeaningTransientStatusTimer();
         state.vocab.meaning.status = payload.meaning_markdown ? "" : "Meaning cleared";
         state.vocab.meaning.error = false;
+        if (payload.meaning_markdown) {
+          announceSpeechMeaningStatus("Meaning saved");
+        }
         if (state.vocab.meaning.status) {
           scheduleSpeechMeaningTransientStatusClear(state.vocab.meaning.status);
         }
@@ -2459,36 +2483,43 @@ export function createSpeechMeaningsController({
     }
 
     const meaningState = state.vocab.meaning;
+    let copied = false;
+    let copyError = null;
     try {
       await writeClipboardText(currentSpeechMeaningPrompt());
-      if (state.vocab.meaning !== meaningState) {
-        // Another word was selected while copying; its panel must not show
-        // a tick for a prompt that is not on the clipboard.
-        return;
-      }
-      if (meaningState.error || transientStatusTimer) {
-        // Drop an earlier error or short-lived status so it does not sit
-        // beside the copied tick.
-        clearSpeechMeaningTransientStatusTimer();
-        meaningState.status = "";
-        meaningState.error = false;
-      }
-      showSpeechMeaningPromptCopied();
+      copied = true;
     } catch (error) {
-      if (state.vocab.meaning !== meaningState) {
-        return;
-      }
-      clearSpeechMeaningPromptCopied();
-      clearSpeechMeaningTransientStatusTimer();
-      meaningState.status = error?.message || "Could not copy prompt.";
-      meaningState.error = true;
+      copyError = error;
     }
 
-    renderContextPanel();
-    refreshCopyPromptButtons();
+    // Another word may have been selected while copying. Its panel is
+    // already drawn and must not show a tick or error for this prompt, but
+    // the play/pause focus the caller asked for still applies.
+    if (state.vocab.meaning === meaningState) {
+      if (copied) {
+        if (meaningState.error ? meaningState.status === meaningState.copyErrorStatus : transientStatusTimer) {
+          // Drop an earlier copy error or short-lived status so it does not
+          // sit beside the copied tick. Other errors, such as a failed save,
+          // stay until they are resolved.
+          clearSpeechMeaningTransientStatusTimer();
+          meaningState.status = "";
+          meaningState.error = false;
+        }
+        showSpeechMeaningPromptCopied();
+        announceSpeechMeaningStatus("Prompt copied");
+      } else {
+        clearSpeechMeaningPromptCopied();
+        clearSpeechMeaningTransientStatusTimer();
+        meaningState.status = copyError?.message || "Could not copy prompt.";
+        meaningState.error = true;
+        meaningState.copyErrorStatus = meaningState.status;
+      }
+      renderContextPanel();
+    }
+
     if (focusPlayback) {
       speechPlayPauseButton?.focus({ preventScroll: true });
-    } else if (focusEmptyInput) {
+    } else if (focusEmptyInput && state.vocab.meaning === meaningState) {
       focusEmptySpeechMeaningInput();
     }
   }
@@ -3036,7 +3067,14 @@ export function createSpeechMeaningsController({
     if (correctedValue) {
       sentenceGroup.append(correctedValue);
     }
-    contextCard.append(actions, wordLabel, wordValue);
+    // The actions sit in a row beside the word, so they never overlap it.
+    const wordText = createElement("div");
+    wordText.className = "speech-meaning-word-text";
+    wordText.append(wordLabel, wordValue);
+    const wordRow = createElement("div");
+    wordRow.className = "speech-meaning-word-row";
+    wordRow.append(wordText, actions);
+    contextCard.append(wordRow);
     if (correctionStatus) {
       contextCard.append(correctionStatus);
     }
