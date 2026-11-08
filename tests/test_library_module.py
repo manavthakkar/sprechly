@@ -1120,14 +1120,15 @@ class LibraryModuleTests(unittest.TestCase):
                         replacement="Welt",
                     )
 
-                updated = server.update_saved_item_transcript_word(
-                    source_only_item["slug"],
-                    line_id=1,
-                    word_index=1,
-                    replacement="Welt",
-                    expected_word="Walt",
-                )
-                self.assertEqual(updated["lines"][0]["german"], "Hallo Welt.")
+                # A YouTube link pasted as the source does not make a text an import.
+                with self.assertRaisesRegex(RuntimeError, "Only timed imported transcripts"):
+                    server.update_saved_item_transcript_word(
+                        source_only_item["slug"],
+                        line_id=1,
+                        word_index=1,
+                        replacement="Welt",
+                        expected_word="Walt",
+                    )
 
     def test_server_transcript_word_update_uses_youtube_token_boundaries(self):
         with tempfile.TemporaryDirectory() as tmpdir:

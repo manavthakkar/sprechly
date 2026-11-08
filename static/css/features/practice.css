@@ -33,6 +33,95 @@
   display: none !important;
 }
 
+.practice-panel-title {
+  margin: 0 0 12px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--accent);
+}
+
+/* On wider screens the mode title sits on the panel's top border near its
+   right corner, like a legend. A pseudo-element redraws the border without
+   its straight top edge, and the title draws that edge around its text. */
+@media (min-width: 721px) {
+  .practice-panel {
+    position: relative;
+    overflow: visible;
+    padding: 25px;
+    border: 0;
+  }
+
+  .practice-panel::before {
+    --practice-panel-top-edge: linear-gradient(to right,
+        #000 var(--radius),
+        transparent var(--radius),
+        transparent calc(100% - var(--radius)),
+        #000 calc(100% - var(--radius))) top / 100% 1px no-repeat;
+    --practice-panel-rest: linear-gradient(#000, #000) bottom / 100% calc(100% - 1px) no-repeat;
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--border);
+    border-radius: inherit;
+    pointer-events: none;
+    -webkit-mask: var(--practice-panel-top-edge), var(--practice-panel-rest);
+    mask: var(--practice-panel-top-edge), var(--practice-panel-rest);
+  }
+
+  .practice-panel-title {
+    position: absolute;
+    top: 0;
+    left: var(--radius);
+    right: var(--radius);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    transform: translateY(calc(-50% + 0.5px));
+    pointer-events: none;
+  }
+
+  .practice-panel-title::before,
+  .practice-panel-title::after {
+    content: "";
+    height: 1px;
+    background: var(--border);
+  }
+
+  .practice-panel-title::before {
+    flex: 1 1 0;
+  }
+
+  .practice-panel-title::after {
+    flex: 0 0 16px;
+  }
+
+  /* The light panel's edge is a fill, not a line, so a gap in the border
+     reads as nothing: show the title as a pill on the edge instead. */
+  :root[data-theme="light"] .practice-panel::before {
+    -webkit-mask: none;
+    mask: none;
+  }
+
+  :root[data-theme="light"] .practice-panel-title {
+    left: auto;
+    padding: 5px 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-strong);
+    box-shadow: 0 6px 16px rgba(31, 84, 170, 0.16);
+  }
+
+  :root[data-theme="light"] .practice-panel-title::before,
+  :root[data-theme="light"] .practice-panel-title::after {
+    display: none;
+  }
+}
+
 .practice-empty-state h2 {
   margin: 0;
   font-size: clamp(1.4rem, 3vw, 1.85rem);

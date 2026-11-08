@@ -3500,35 +3500,14 @@ def update_saved_item_line_note(slug, line_id, note_markdown):
     return write_saved_item(item)
 
 
-def text_looks_like_youtube_url(value):
-    candidate = clean_text(value).casefold()
-    if candidate.startswith("https://"):
-        candidate = candidate[len("https://"):]
-    elif candidate.startswith("http://"):
-        candidate = candidate[len("http://"):]
-    elif candidate.startswith("//"):
-        candidate = candidate[2:]
-    return (
-        candidate.startswith("youtube.com/")
-        or candidate.startswith("www.youtube.com/")
-        or candidate.startswith("m.youtube.com/")
-        or candidate.startswith("music.youtube.com/")
-        or candidate.startswith("youtu.be/")
-        or candidate.startswith("www.youtu.be/")
-        or candidate.startswith("youtube-nocookie.com/")
-        or candidate.startswith("www.youtube-nocookie.com/")
-    )
-
-
 def saved_item_is_timed_external_transcript(item):
+    """Only an import's own fields mark a timed transcript; a pasted YouTube source link does not."""
     return (
         clean_text(item.get("source_kind")).casefold() in {
             "youtube",
             easy_german_import_service.EASY_GERMAN_SOURCE_KIND,
         }
         or bool(clean_text(item.get("youtube_video_id")))
-        or text_looks_like_youtube_url(item.get("youtube_url"))
-        or text_looks_like_youtube_url(item.get("source"))
     )
 
 

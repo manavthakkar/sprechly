@@ -430,10 +430,6 @@
   gap: 16px;
 }
 
-.control-panel.speech-mode:has(#youtubeVideoPanel:not([hidden])) #practiceSidebarLabel {
-  display: none;
-}
-
 /* With a video, the video shrinks (keeping its shape) only when the panel runs out of height. */
 .speech-control-panel.has-video {
   min-height: 0;
@@ -487,8 +483,8 @@
 
 #youtubeVideoToggleButton {
   position: absolute;
-  /* Center on the title's first line without adding height to the header. */
-  top: calc(18px + 0.5lh);
+  /* Center in the header's gap above the controls without adding height. */
+  top: 17px;
   right: 18px;
   z-index: 2;
   font-size: 0.82rem;
@@ -824,6 +820,66 @@
   border: 1px solid var(--transport-bar-border);
   background: var(--transport-bar-bg);
   box-shadow: var(--transport-bar-shadow);
+}
+
+/* Match the settings below: full width, capped at 740px and centered. The bar
+   is zoomed by the full-screen scale and the settings are not, so its cap is
+   divided by that scale to keep both the same rendered width. */
+.speech-control-panel:not(.meaning-mode) .speech-control-actions {
+  box-sizing: border-box;
+  justify-content: space-between;
+  justify-self: center;
+  width: min(100%, calc(740px / var(--speech-controls-scale, 1)));
+  max-width: none;
+  margin-inline: 0;
+}
+
+/* With the practice mode switch at its end, tighten the bar so everything fits. */
+.speech-control-panel:not(.meaning-mode) .speech-control-actions:has(#speechActionsDivider:not([hidden])) {
+  --speech-compact-button: 32px;
+  --speech-compact-primary: 40px;
+  gap: 3px;
+  padding: 6px;
+}
+
+.speech-control-panel:not(.meaning-mode) .speech-control-actions:has(#speechActionsDivider:not([hidden])) .transport-button:not(.speech-transport-button, .speech-speed-button) {
+  width: var(--speech-compact-button);
+  height: var(--speech-compact-button);
+  min-width: var(--speech-compact-button);
+  min-height: var(--speech-compact-button);
+}
+
+.speech-control-panel:not(.meaning-mode) .speech-control-actions:has(#speechActionsDivider:not([hidden])) .speech-transport-button {
+  width: var(--speech-compact-primary) !important;
+  height: var(--speech-compact-primary);
+  min-height: var(--speech-compact-primary);
+}
+
+.speech-control-panel:not(.meaning-mode) .speech-control-actions:has(#speechActionsDivider:not([hidden])) .speech-speed-button {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+}
+
+.speech-control-panel:not(.meaning-mode) .speech-control-actions:has(#speechActionsDivider:not([hidden])) .speech-transport-speed {
+  gap: 3px;
+}
+
+.speech-control-panel:not(.meaning-mode) .speech-control-actions:has(#speechActionsDivider:not([hidden])) .speech-speed-value {
+  min-width: 36px;
+}
+
+.speech-control-panel:not(.meaning-mode) .speech-control-actions:has(#speechActionsDivider:not([hidden])) .speech-meaning-control-divider {
+  flex: 0 0 auto;
+  margin: 0 3px;
+}
+
+@media (max-width: 1099px) {
+  .speech-control-panel:not(.meaning-mode) .speech-control-actions:has(#speechActionsDivider:not([hidden])) {
+    --speech-compact-button: 30px;
+    --speech-compact-primary: 38px;
+  }
 }
 
 .speech-transport-button {

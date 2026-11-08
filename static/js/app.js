@@ -385,6 +385,7 @@ const {
   controlPanelContent,
   speechControlPanel,
   speechControlActions,
+  speechActionsDivider,
   speechSpeedDecreaseButton,
   speechSpeedValue,
   speechSpeedIncreaseButton,
@@ -400,6 +401,7 @@ const {
   speechRecordingPreviewVideo,
   notesPanelContent,
   transportNotesDivider,
+  transportActionsDivider,
   notesEditModeButton,
   notesPreviewModeButton,
   notesEditorField,
@@ -703,26 +705,14 @@ function practiceItemHasAudio(item) {
   return false;
 }
 
-function textLooksLikeYouTubeUrl(value) {
-  let candidate = String(value || "").trim().toLowerCase();
-  if (candidate.startsWith("https://")) {
-    candidate = candidate.slice("https://".length);
-  } else if (candidate.startsWith("http://")) {
-    candidate = candidate.slice("http://".length);
-  } else if (candidate.startsWith("//")) {
-    candidate = candidate.slice(2);
-  }
-  return /^(?:(?:www|m|music)\.)?youtube\.com(?:[/?#:]|$)/u.test(candidate)
-    || /^youtu\.be(?:[/?#:]|$)/u.test(candidate)
-    || /^(?:www\.)?youtube-nocookie\.com(?:[/?#:]|$)/u.test(candidate);
-}
-
+// Timed transcript imports (YouTube, Easy German) play source audio and only
+// work in speech mode. Only the import's own fields mark one: a YouTube link
+// pasted as a text's source does not.
 function practiceItemIsYouTubeSource(item) {
-  return String(item?.source_kind || "").trim().toLowerCase() === "youtube"
-    || String(item?.source_kind || "").trim().toLowerCase() === "easy_german_podcast"
-    || Boolean(String(item?.youtube_video_id || "").trim())
-    || textLooksLikeYouTubeUrl(item?.youtube_url)
-    || textLooksLikeYouTubeUrl(item?.source);
+  const sourceKind = String(item?.source_kind || "").trim().toLowerCase();
+  return sourceKind === "youtube"
+    || sourceKind === "easy_german_podcast"
+    || Boolean(String(item?.youtube_video_id || "").trim());
 }
 
 function currentPracticeSourceItem() {
@@ -4601,10 +4591,10 @@ function renderPracticeSidebar() {
   const hasCurrentLineNote = Boolean(currentLineDisplayNoteMarkdown());
 
   if (practiceSidebarLabel instanceof HTMLElement) {
-    practiceSidebarLabel.hidden = notesMode || meaningMode;
-    practiceSidebarLabel.textContent = meaningMode
-      ? "Meaning"
-      : (speechSession ? "Speech Mode" : "Repeat Mode");
+    // The mode title labels the whole practice panel, so it stays visible in
+    // the Meaning and Notes views of the controls.
+    practiceSidebarLabel.hidden = false;
+    practiceSidebarLabel.textContent = speechSession ? "Speech Mode" : "Repeat Mode";
   }
   if (openNotesButton instanceof HTMLButtonElement) {
     const noteActionLabel = hasCurrentLineNote ? "Show note" : "Add note";
@@ -4648,6 +4638,19 @@ function renderPracticeSidebar() {
     }
     switchPracticeModeButton.setAttribute("aria-label", actionTitle);
     switchPracticeModeButton.title = actionTitle;
+    // The switch sits at the end of whichever control bar the session shows:
+    // the audio transport bar, or the speech controls (after their divider).
+    const switchHome = speechSession ? speechControlActions : transportBar;
+    if (switchHome instanceof HTMLElement && switchPracticeModeButton.parentElement !== switchHome) {
+      switchHome.append(switchPracticeModeButton);
+    }
+  }
+  if (speechActionsDivider instanceof HTMLElement) {
+    speechActionsDivider.hidden = !speechSession || Boolean(switchPracticeModeButton?.hidden);
+  }
+  if (transportActionsDivider instanceof HTMLElement) {
+    transportActionsDivider.hidden = Boolean(openNotesButton?.hidden)
+      && Boolean(switchPracticeModeButton?.hidden);
   }
   if (notesModeToggle instanceof HTMLElement) {
     notesModeToggle.hidden = !notesMode && !meaningMode;
@@ -8746,9 +8749,15 @@ if (showLibraryFromEasyGermanButton instanceof HTMLButtonElement) {
 if (switchPracticeModeButton instanceof HTMLButtonElement) {
   switchPracticeModeButton.addEventListener("click", async () => {
     const previousSpeechMode = currentSessionIsSpeech();
+    const switchHadFocus = document.activeElement === switchPracticeModeButton;
     await switchCurrentPracticeMode();
     if (currentSessionIsSpeech() !== previousSpeechMode) {
       animatePracticeModeSwitchButton();
+      // The switch loses focus while its old bar hides and it moves to the
+      // other session's bar; give it back unless something else took focus.
+      if (switchHadFocus && (!document.activeElement || document.activeElement === document.body)) {
+        switchPracticeModeButton.focus({ preventScroll: true });
+      }
     }
   });
 }
