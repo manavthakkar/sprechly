@@ -274,10 +274,12 @@ class FrontendYouTubeVideoTests(unittest.TestCase):
         parser = LayoutParser()
         parser.feed((ROOT / "index.html").read_text(encoding="utf-8"))
         toggle = parser.nodes["youtubeVideoToggleButton"]
-        self.assertIn("control-panel-header", toggle["parent"]["attrs"]["class"].split())
+        self.assertIn("speech-control-actions", toggle["parent"]["attrs"]["class"].split())
+        bar = toggle["parent"]["children"]
+        self.assertIn("speech-video-divider", bar[bar.index(toggle) - 1]["attrs"]["class"].split())
         label = parser.nodes["practiceSidebarLabel"]
         self.assertIn("practice-panel", label["parent"]["attrs"]["class"].split())
-        self.assertIs(toggle["parent"]["parent"], parser.nodes["speechControlPanel"]["parent"])
+        self.assertIs(toggle["parent"]["parent"], parser.nodes["speechControlPanel"])
         swap = parser.nodes["speechColumnsSwapButton"]
         siblings = swap["parent"]["children"]
         self.assertIs(siblings[siblings.index(swap) + 1], parser.nodes["grammarLegendButton"])
