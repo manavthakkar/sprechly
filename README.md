@@ -291,6 +291,27 @@ cards use the dictionary form, such as `sagen`, while keeping
 the clicked form, such as `gesagt`, as context. Speech texts and their word meanings are saved
 in the library so they can be reopened in later sessions.
 
+#### Collect Words While You Browse
+
+The `browser-extension/` folder holds a small browser extension for words you meet
+outside Sprechly, in emails or articles.
+
+- Firefox: open `about:addons`, click the gear, choose `Install Add-on From File…`,
+  and pick `assets/browser-extension/sprechly-basket-0.1.1.xpi`. The file is
+  already signed, so it stays installed.
+- Chrome (not yet tried there): open `chrome://extensions`, turn on `Developer mode`, choose
+  `Load unpacked`, and pick the `browser-extension` folder.
+
+- Select a word, right-click, and open `Sprechly Basket`. `Save "…"` keeps just the
+  word (`Alt+Shift+J`); `Save "…" with its sentence` also keeps the sentence around
+  it (`Alt+Shift+K`).
+- Click the extension icon to see the waiting words, type one in, remove one, or
+  drop a saved sentence. It also lists the two shortcuts.
+- Words wait in the browser. As soon as Sprechly is running, they move to its
+  vocabulary basket on their own, where you can turn them into cards.
+
+If Sprechly runs on another port, set it under `Sprechly address` in the popup.
+
 ### 5. Review Saved Vocabulary
 
 Go to `Vocab`.

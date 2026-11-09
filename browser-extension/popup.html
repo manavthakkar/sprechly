@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Sprechly basket</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <header>
+      <h1>Sprechly basket</h1>
+      <span id="count" class="count"></span>
+    </header>
+
+    <form id="addForm">
+      <input id="wordInput" type="text" placeholder="German word" maxlength="200" autocomplete="off" aria-label="German word">
+      <button type="submit">Add</button>
+    </form>
+
+    <p id="status" class="status" role="status"></p>
+
+    <ul id="list" class="list"></ul>
+    <p id="empty" class="empty" hidden>Nothing waiting. Select a word on a page, right-click, and save it from the Sprechly Basket menu.</p>
+
+    <footer>
+      <button id="sendButton" type="button" class="primary">Send to Sprechly</button>
+      <dl class="shortcuts">
+        <div><dt><kbd id="shortcutSentence"></kbd></dt><dd>Save selected word with its sentence</dd></div>
+        <div><dt><kbd id="shortcutWord"></kbd></dt><dd>Save selected word only</dd></div>
+      </dl>
+      <details>
+        <summary>Sprechly address</summary>
+        <form id="serverForm">
+          <input id="serverInput" type="text" spellcheck="false" aria-label="Sprechly address">
+          <button type="submit">Save</button>
+        </form>
+      </details>
+    </footer>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

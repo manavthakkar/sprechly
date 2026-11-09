@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "Sprechly Basket",
+  "version": "0.1.1",
+  "description": "Collect German words while you read and send them to your Sprechly vocabulary basket.",
+  "permissions": ["activeTab", "alarms", "contextMenus", "scripting", "storage"],
+  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": ["background.js"]
+  },
+  "icons": {
+    "16": "icons/sprechly-16.png",
+    "32": "icons/sprechly-32.png",
+    "48": "icons/sprechly-48.png",
+    "96": "icons/sprechly-96.png",
+    "128": "icons/sprechly-128.png"
+  },
+  "action": {
+    "default_icon": {
+      "16": "icons/sprechly-16.png",
+      "32": "icons/sprechly-32.png",
+      "48": "icons/sprechly-48.png"
+    },
+    "default_title": "Sprechly basket",
+    "default_popup": "popup.html"
+  },
+  "commands": {
+    "save-selection": {
+      "suggested_key": { "default": "Alt+Shift+K" },
+      "description": "Save the selected word with its sentence"
+    },
+    "save-word": {
+      "suggested_key": { "default": "Alt+Shift+J" },
+      "description": "Save the selected word without a sentence"
+    }
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "basket@sprechly.local",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  }
+}
