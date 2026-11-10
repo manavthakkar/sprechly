@@ -77,7 +77,7 @@ export function createVocabBasketController({
     vocabBasketSelectAll,
     vocabBasketAddSelectedButton,
   } = refs;
-  const { openAddCards = () => {} } = callbacks;
+  const { openAddCards = () => ({ opened: true }) } = callbacks;
   const HTMLElementClass = windowRef.HTMLElement || globalThis.HTMLElement;
   let items = [];
   let status = "";
@@ -462,8 +462,9 @@ export function createVocabBasketController({
     if (!cardItems.length) {
       return;
     }
-    if (openAddCards(cardItems.map((item) => ({ ...item }))) === false) {
-      setStatus("Cards cannot be created right now. Try again in a moment.");
+    const { opened = false, reason = "" } = openAddCards(cardItems.map((item) => ({ ...item }))) || {};
+    if (!opened) {
+      setStatus(reason || "Cards cannot be created right now. Try again in a moment.");
       renderDialog();
       return;
     }

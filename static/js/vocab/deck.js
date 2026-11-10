@@ -4,6 +4,7 @@ import {
   withoutEmptySentenceTranslation,
   withoutSentenceTranslation,
 } from "../speech/meanings.js";
+import { SETTINGS_LOCATION } from "../chatgpt.js";
 import { normalizeVocabBasketItems } from "./basket.js";
 import { bindVocabWordListPaste, normalizeVocabSentence, parseManualVocabWords } from "./word-list.js";
 import {
@@ -29,6 +30,16 @@ const VOCAB_REVIEW_AUDIO_AUTOPLAY_DELAY_MS = 1000;
 const VOCAB_CARD_AUDIO_AUTOPLAY_DELAY_MS = 500;
 const ADD_VOCAB_SENTENCE_PLACEHOLDER = "Sentence where you saw the word (optional)";
 const ADD_VOCAB_SENTENCE_UNAVAILABLE_PLACEHOLDER = "Only available for a single word";
+const ADD_VOCAB_AI_UNAVAILABLE_MESSAGE = `Connect ChatGPT in ${SETTINGS_LOCATION} to use Ask AI.`;
+const ADD_VOCAB_REOPEN_HINT = "Reopen Add vocabulary card to retry.";
+
+const ADD_VOCAB_BACKGROUND_PROGRESS_MESSAGE =
+  "Creating vocabulary cards in the background. Reopen Add vocabulary card to check progress.";
+const ADD_VOCAB_DRAFT_WAITING_MESSAGE = "An unsaved card draft is waiting.";
+
+function addVocabRetryRemainingMessage(count) {
+  return `Retry to create the remaining ${count}.`;
+}
 
 // `contexts` holds a sentence per target word (by position) for several words,
 // e.g. the sentences saved with basket words; empty entries get a generated one.
@@ -1538,6 +1549,7 @@ export function createVocabDeckController({
     addVocabMeaningInput,
     addVocabMeaningPreview,
     addVocabCopyPromptButton,
+    addVocabAskAiButton,
     addVocabPreviewButton,
     addVocabDialogStatus,
     cancelAddVocabButton,
@@ -1623,7 +1635,13 @@ export function createVocabDeckController({
     }
   }
 
+  // Every deck status write goes through setStatus, so this is what the deck
+  // shows; a closed Add vocabulary job only clears a message it posted itself.
+  let deckStatusText = "";
+  let addVocabPostedStatus = "";
+
   function setStatus(text, tone = "") {
+    deckStatusText = String(text || "").trim();
     deckRenderer.setStatus(text, tone);
   }
 
@@ -1782,6 +1800,8 @@ export function createVocabDeckController({
       state.vocabDeck.addDialog = {
         open: false,
         pending: false,
+        asking: false,
+        resumeOnOpen: false,
         previewMode: false,
         status: "",
         returnFocus: null,
@@ -1855,9 +1875,19 @@ export function createVocabDeckController({
       );
       addVocabPreviewButton.title = previewMode ? "Edit meaning Markdown" : "Preview meaning Markdown";
     }
+    const hasWords = parseManualVocabWords(addVocabWordInput?.value).length > 0;
     if (addVocabCopyPromptButton instanceof HTMLButtonElement) {
-      const words = parseManualVocabWords(addVocabWordInput?.value);
-      addVocabCopyPromptButton.disabled = dialogState.pending || !words.length;
+      addVocabCopyPromptButton.disabled = dialogState.pending || !hasWords;
+    }
+    if (addVocabAskAiButton instanceof HTMLButtonElement) {
+      const aiReady = Boolean(state.serverStatus?.ai_ready);
+      // Without ChatGPT the button stays clickable to explain how to connect it.
+      addVocabAskAiButton.disabled = dialogState.pending || !hasWords || vocabBackendBlocked();
+      addVocabAskAiButton.classList.toggle("button-loading", Boolean(dialogState.asking));
+      addVocabAskAiButton.textContent = dialogState.asking ? "Asking AI" : "Ask AI";
+      addVocabAskAiButton.title = aiReady
+        ? "Create cards using your connected ChatGPT plan"
+        : ADD_VOCAB_AI_UNAVAILABLE_MESSAGE;
     }
     if (addVocabDialogStatus instanceof HTMLElement) {
       const status = String(dialogState.status || "").trim();
@@ -1865,13 +1895,53 @@ export function createVocabDeckController({
       addVocabDialogStatus.hidden = !status;
     }
     if (cancelAddVocabButton instanceof HTMLButtonElement) {
-      cancelAddVocabButton.disabled = dialogState.pending;
+      cancelAddVocabButton.disabled = false;
+      cancelAddVocabButton.textContent = dialogState.pending ? "Close" : "Cancel";
+      cancelAddVocabButton.title = dialogState.pending ? "Card creation will continue in the background" : "";
     }
     if (confirmAddVocabButton instanceof HTMLButtonElement) {
       confirmAddVocabButton.disabled = dialogState.pending;
-      confirmAddVocabButton.classList.toggle("button-loading", dialogState.pending);
-      confirmAddVocabButton.textContent = dialogState.pending ? "Creating" : "Create";
+      const creating = dialogState.pending && !dialogState.asking;
+      confirmAddVocabButton.classList.toggle("button-loading", creating);
+      confirmAddVocabButton.textContent = creating ? "Creating" : "Create Manually";
     }
+  }
+
+  // While the dialog is closed, a kept job reports in the deck status. This
+  // runs only when the job changes (closing, finishing a step), so rendering
+  // never overwrites another deck message.
+  function postAddVocabBackgroundStatus() {
+    const dialogState = addVocabDialogState();
+    if (dialogState.open || !dialogState.resumeOnOpen) {
+      return;
+    }
+    let text = ADD_VOCAB_BACKGROUND_PROGRESS_MESSAGE;
+    let tone = "";
+    if (!dialogState.pending) {
+      // The dialog's own retry sentence gives way to the reopen hint.
+      const status = String(dialogState.status || "").trim();
+      const retryNote = String(dialogState.statusRetryNote || "");
+      const base = retryNote && status.endsWith(retryNote)
+        ? status.slice(0, -retryNote.length).trim()
+        : status;
+      text = `${base || ADD_VOCAB_DRAFT_WAITING_MESSAGE} ${ADD_VOCAB_REOPEN_HINT}`;
+      tone = "error";
+    }
+    addVocabPostedStatus = text;
+    setStatus(text, tone);
+  }
+
+  function clearAddVocabBackgroundStatus() {
+    if (addVocabPostedStatus && deckStatusText === addVocabPostedStatus) {
+      setStatus("");
+    }
+    addVocabPostedStatus = "";
+  }
+
+  // Renders the dialog after a job step and, when it is closed, reports it.
+  function renderAddVocabJob() {
+    renderAddVocabDialog();
+    postAddVocabBackgroundStatus();
   }
 
   function resetAddVocabFields() {
@@ -1939,11 +2009,32 @@ export function createVocabDeckController({
     }
 
     const dialogState = addVocabDialogState();
-    if (dialogState.pending) {
-      return false;
+    if (dialogState.pending || dialogState.resumeOnOpen) {
+      // A basket selection must not replace the job or its unsaved result
+      // (see addVocabBusyMessage).
+      if (basketItems.length) {
+        return false;
+      }
+      dialogState.open = true;
+      clearAddVocabBackgroundStatus();
+      renderAddVocabDialog();
+      if (supportsAddVocabDialogElement() && !addVocabDialog.open) {
+        addVocabDialog.showModal();
+      }
+      // A running job can only be closed; a failed one is retried, never
+      // discarded by a stray key press on Cancel.
+      const focusTarget = dialogState.pending ? cancelAddVocabButton : confirmAddVocabButton;
+      windowRef.requestAnimationFrame(() => {
+        if (dialogState.open && focusTarget instanceof HTMLElement && !focusTarget.disabled) {
+          focusTarget.focus();
+        }
+      });
+      return true;
     }
     dialogState.open = true;
     dialogState.pending = false;
+    dialogState.asking = false;
+    dialogState.resumeOnOpen = false;
     dialogState.previewMode = false;
     dialogState.status = "";
     dialogState.returnFocus = vocabAddButton instanceof HTMLElement ? vocabAddButton : null;
@@ -1953,6 +2044,8 @@ export function createVocabDeckController({
     dialogState.sentenceWordKey = "";
     dialogState.sentenceWasUnavailable = false;
     dialogState.sentenceConflictConfirmed = false;
+    dialogState.aiDraft = "";
+    dialogState.aiReplaceConfirmedFor = "";
     dialogState.basketItems = normalizeVocabBasketItems(basketItems)
       .map(({ id, word, sentence }) => ({ id, word, sentence: normalizeVocabSentence(sentence) }));
     resetAddVocabFields();
@@ -1980,26 +2073,57 @@ export function createVocabDeckController({
     return true;
   }
 
-  function closeAddVocabDialog({ restoreFocus = true, force = false } = {}) {
-    const dialogState = addVocabDialogState();
-    if (dialogState.pending && !force) {
-      return;
+  // Why basket words cannot open the dialog right now ("" when they can).
+  function addVocabBusyMessage() {
+    if (vocabBackendBlocked()) {
+      return vocabBackendUnavailableMessage();
     }
+    const dialogState = addVocabDialogState();
+    if (dialogState.pending) {
+      return "Vocabulary cards are still being created. Try again when they are done.";
+    }
+    if (dialogState.resumeOnOpen) {
+      return "An unsaved card draft is waiting. Open Add vocabulary card to retry or cancel it first.";
+    }
+    return "";
+  }
 
-    const returnFocusTarget = restoreFocus ? dialogState.returnFocus : null;
+  // `discard` (the Cancel button) drops an unsaved job; Escape and clicks
+  // outside only hide a running job, a resumed one, or an unsaved AI draft.
+  // `force` resets regardless, after the job has saved.
+  function closeAddVocabDialog({ restoreFocus = true, force = false, discard = false } = {}) {
+    const dialogState = addVocabDialogState();
+    const returnFocusTarget = restoreFocus && dialogState.open ? dialogState.returnFocus : null;
+    const keepJob = !force && (
+      dialogState.pending
+      || (!discard && (dialogState.resumeOnOpen || Boolean(dialogState.aiDraft)))
+    );
     dialogState.open = false;
-    dialogState.pending = false;
-    dialogState.previewMode = false;
-    dialogState.status = "";
-    dialogState.returnFocus = null;
-    dialogState.batchTotalEntries = 0;
-    dialogState.batchSavedEntryCount = 0;
-    dialogState.batchSavedKeys = [];
-    dialogState.sentenceWordKey = "";
-    dialogState.sentenceWasUnavailable = false;
-    dialogState.sentenceConflictConfirmed = false;
-    dialogState.basketItems = [];
-    resetAddVocabFields();
+    if (keepJob) {
+      // Hide the modal without changing the inputs and basket context used by
+      // the in-flight request. Reopening resumes this job, including failures.
+      dialogState.resumeOnOpen = true;
+      postAddVocabBackgroundStatus();
+    } else {
+      clearAddVocabBackgroundStatus();
+      dialogState.pending = false;
+      dialogState.asking = false;
+      dialogState.resumeOnOpen = false;
+      dialogState.previewMode = false;
+      dialogState.status = "";
+      dialogState.statusRetryNote = "";
+      dialogState.returnFocus = null;
+      dialogState.batchTotalEntries = 0;
+      dialogState.batchSavedEntryCount = 0;
+      dialogState.batchSavedKeys = [];
+      dialogState.sentenceWordKey = "";
+      dialogState.sentenceWasUnavailable = false;
+      dialogState.sentenceConflictConfirmed = false;
+      dialogState.aiDraft = "";
+      dialogState.aiReplaceConfirmedFor = "";
+      dialogState.basketItems = [];
+      resetAddVocabFields();
+    }
     renderAddVocabDialog();
 
     if (supportsAddVocabDialogElement() && addVocabDialog.open) {
@@ -2059,6 +2183,89 @@ export function createVocabDeckController({
     renderAddVocabDialog();
   }
 
+  async function askAddVocabAi() {
+    const dialogState = addVocabDialogState();
+    if (!dialogState.open || dialogState.pending) {
+      return;
+    }
+    if (vocabBackendBlocked() || !state.serverStatus?.ai_ready) {
+      dialogState.status = vocabBackendBlocked()
+        ? vocabBackendUnavailableMessage()
+        : ADD_VOCAB_AI_UNAVAILABLE_MESSAGE;
+      renderAddVocabDialog();
+      return;
+    }
+
+    const words = parseManualVocabWords(addVocabWordInput?.value);
+    if (!words.length) {
+      dialogState.status = "Enter at least one German word.";
+      renderAddVocabDialog();
+      focusInvalidAddVocabField(addVocabWordInput);
+      return;
+    }
+    if (typeof api?.getVocabMeaning !== "function") {
+      dialogState.status = "AI meanings are unavailable right now.";
+      renderAddVocabDialog();
+      return;
+    }
+
+    // The AI answer replaces the meaning field: ask once before discarding
+    // text the user wrote or pasted (an earlier AI answer is not asked about).
+    const existingDraft = normalizePracticeLineNote(addVocabMeaningInput?.value || "");
+    if (
+      existingDraft
+      && existingDraft !== dialogState.aiDraft
+      && existingDraft !== dialogState.aiReplaceConfirmedFor
+    ) {
+      dialogState.aiReplaceConfirmedFor = existingDraft;
+      dialogState.status = "Ask AI will replace the meaning you entered. Press Ask AI again to replace it.";
+      renderAddVocabDialog();
+      return;
+    }
+
+    const targetWords = words.join(", ");
+    const sentence = addVocabSentenceValue(words);
+    dialogState.pending = true;
+    dialogState.asking = true;
+    dialogState.status = "";
+    dialogState.sentenceConflictConfirmed = false;
+    renderAddVocabDialog();
+
+    try {
+      const payload = await api.getVocabMeaning({
+        word: targetWords,
+        surface_word: targetWords,
+        // The endpoint requires context; the prompt asks for an example when
+        // no sentence was supplied and includes each basket word's sentence.
+        context: sentence || targetWords,
+        prompt: buildManualVocabPrompt(targetWords, {
+          context: sentence,
+          contexts: words.length > 1 ? basketSentencesFor(words) : [],
+        }),
+      });
+      const markdown = normalizePracticeLineNote(payload?.meaning_markdown);
+      if (!markdown) {
+        throw new Error("AI returned an empty meaning. Try again.");
+      }
+      addVocabMeaningInput.value = markdown;
+      dialogState.aiDraft = markdown;
+      dialogState.previewMode = true;
+    } catch (error) {
+      dialogState.status = error?.message || "Could not generate vocabulary meanings. Try again.";
+      dialogState.pending = false;
+      dialogState.asking = false;
+      renderAddVocabJob();
+      return;
+    } finally {
+      dialogState.pending = false;
+      dialogState.asking = false;
+      // A successful answer goes straight on to saving, which reports itself.
+      renderAddVocabDialog();
+    }
+
+    await submitAddVocabCard();
+  }
+
   function basketItemForWord(word) {
     const key = String(word || "").toLocaleLowerCase();
     return (addVocabDialogState().basketItems || []).find((item) => item.word.toLocaleLowerCase() === key) || null;
@@ -2114,7 +2321,7 @@ export function createVocabDeckController({
   }
 
   function focusInvalidAddVocabField(field) {
-    if (!(field instanceof HTMLElement)) {
+    if (!addVocabDialogState().open || !(field instanceof HTMLElement)) {
       return;
     }
     if (field === addVocabMeaningInput && addVocabDialogState().previewMode) {
@@ -2131,7 +2338,7 @@ export function createVocabDeckController({
     }
     if (vocabBackendBlocked()) {
       dialogState.status = vocabBackendUnavailableMessage();
-      renderAddVocabDialog();
+      renderAddVocabJob();
       return;
     }
 
@@ -2139,45 +2346,55 @@ export function createVocabDeckController({
     const draftMarkdown = normalizePracticeLineNote(addVocabMeaningInput?.value || "");
     if (!words.length) {
       dialogState.status = "Enter at least one German word.";
-      renderAddVocabDialog();
+      renderAddVocabJob();
       focusInvalidAddVocabField(addVocabWordInput);
       return;
     }
     if (!draftMarkdown) {
       dialogState.status = "Add a meaning or translation.";
-      renderAddVocabDialog();
+      renderAddVocabJob();
       focusInvalidAddVocabField(addVocabMeaningInput);
       return;
     }
     if (!api || typeof api.saveVocabCard !== "function") {
       dialogState.status = "Vocabulary cards cannot be saved right now.";
-      renderAddVocabDialog();
+      renderAddVocabJob();
       return;
     }
 
     const sentence = addVocabSentenceValue(words);
     const parsedCards = manualVocabCardsFromMarkdown(draftMarkdown, words.join(", "));
     if (parsedCards.length !== words.length) {
-      dialogState.status = words.length > 1
-        ? "Paste one complete AI card section for each German word."
-        : "Add a meaning or translation.";
-      renderAddVocabDialog();
+      const fromAi = draftMarkdown === dialogState.aiDraft;
+      if (fromAi) {
+        dialogState.status = words.length > 1
+          ? "The AI answer is missing a complete card for some words. Ask AI again or edit the meaning."
+          : "The AI answer has no usable meaning. Ask AI again or edit the meaning.";
+      } else {
+        dialogState.status = words.length > 1
+          ? "Paste one complete AI card section for each German word."
+          : "Add a meaning or translation.";
+      }
+      renderAddVocabJob();
       focusInvalidAddVocabField(addVocabMeaningInput);
       return;
     }
     const pastedSentence = normalizeVocabSentence(parsedCards[0]?.exampleSentence);
+    // The AI was given the sentence; only a pasted meaning can explain another one.
+    // Either way the card is saved with the user's sentence (see below).
     if (
       sentence
       && pastedSentence
+      && draftMarkdown !== dialogState.aiDraft
       && pastedSentence.toLocaleLowerCase() !== sentence.toLocaleLowerCase()
       && !dialogState.sentenceConflictConfirmed
     ) {
       dialogState.sentenceConflictConfirmed = true;
       dialogState.status = [
         "The pasted meaning explains a different example sentence.",
-        "Copy the prompt again to explain your sentence, or press Create again to save it anyway.",
+        "Copy the prompt again to explain your sentence, or press Create Manually again to save it anyway.",
       ].join(" ");
-      renderAddVocabDialog();
+      renderAddVocabJob();
       return;
     }
     // Each card's basket item: by its word, else (with several words, as in the
@@ -2195,7 +2412,7 @@ export function createVocabDeckController({
 
     dialogState.pending = true;
     dialogState.status = "";
-    renderAddVocabDialog();
+    renderAddVocabJob();
 
     const priorSavedEntryCount = Math.max(0, Number(dialogState.batchSavedEntryCount) || 0);
     const batchTotalEntries = Math.max(
@@ -2244,22 +2461,27 @@ export function createVocabDeckController({
         }
         if (addVocabMeaningInput instanceof HTMLElement) {
           addVocabMeaningInput.value = manualVocabDraftFromCards(remainingCards);
+          // The rest of an AI answer is still the AI's.
+          if (draftMarkdown === dialogState.aiDraft) {
+            dialogState.aiDraft = normalizePracticeLineNote(addVocabMeaningInput.value);
+          }
         }
         state.vocabDeck.needsRefresh = true;
         dialogState.batchTotalEntries = batchTotalEntries;
         dialogState.batchSavedEntryCount = savedEntryCount;
         dialogState.batchSavedKeys = Array.from(savedCardKeys);
+        dialogState.statusRetryNote = addVocabRetryRemainingMessage(remainingCards.length);
         dialogState.status = [
           `Saved ${savedEntryCount} of ${batchTotalEntries} entries.`,
           errorMessage,
-          `Retry to create the remaining ${remainingCards.length}.`,
+          dialogState.statusRetryNote,
         ].join(" ");
-        renderAddVocabDialog();
+        renderAddVocabJob();
         void loadDeck({ silent: true });
         return;
       }
       dialogState.status = errorMessage;
-      renderAddVocabDialog();
+      renderAddVocabJob();
       return;
     }
 
@@ -2578,7 +2800,12 @@ export function createVocabDeckController({
       state.vocabDeck.error = "";
       state.vocabDeck.loading = false;
       state.vocabDeck.needsRefresh = false;
-      if (!state.vocabDeck.review.loading && !state.vocabDeck.review.error) {
+      // A closed Add vocabulary job's message outlasts the reload it triggered.
+      if (
+        !state.vocabDeck.review.loading
+        && !state.vocabDeck.review.error
+        && !(addVocabPostedStatus && deckStatusText === addVocabPostedStatus)
+      ) {
         setStatus("");
       }
     } catch (error) {
@@ -3017,13 +3244,20 @@ export function createVocabDeckController({
       });
     }
 
+    if (addVocabAskAiButton instanceof HTMLButtonElement) {
+      addVocabAskAiButton.addEventListener("click", () => {
+        void askAddVocabAi();
+      });
+    }
+
     if (addVocabWordInput instanceof HTMLElement) {
       bindVocabWordListPaste(addVocabWordInput, windowRef);
     }
 
     if (cancelAddVocabButton instanceof HTMLButtonElement) {
       cancelAddVocabButton.addEventListener("click", () => {
-        closeAddVocabDialog();
+        // While a job runs this button reads "Close" and only hides it.
+        closeAddVocabDialog({ discard: true });
       });
     }
 
@@ -3068,12 +3302,10 @@ export function createVocabDeckController({
     if (supportsAddVocabDialogElement()) {
       addVocabDialog.addEventListener("cancel", (event) => {
         event.preventDefault();
-        if (!addVocabDialogState().pending) {
-          closeAddVocabDialog();
-        }
+        closeAddVocabDialog();
       });
       addVocabDialog.addEventListener("click", (event) => {
-        if (event.target !== addVocabDialog || addVocabDialogState().pending) {
+        if (event.target !== addVocabDialog) {
           return;
         }
         closeAddVocabDialog();
@@ -3106,9 +3338,11 @@ export function createVocabDeckController({
     renderAddVocabDialog,
     renderDeleteVocabDialog,
     closeAddVocabDialog,
+    askAddVocabAi,
     copyAddVocabPrompt,
     closeVocabCardDialog,
     openAddVocabDialog,
+    addVocabBusyMessage,
     setStatus,
     stopReviewSentenceAudio,
     submitAddVocabCard,

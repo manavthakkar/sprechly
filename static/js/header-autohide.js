@@ -1,11 +1,15 @@
 import {
   HEADER_AUTOHIDE_STORAGE_KEY,
+  HEADER_COLLAPSED_STORAGE_KEY,
   persistBooleanPreference,
   storedBooleanPreference,
 } from "./preferences.js";
 
 const AUTOHIDE_CLASS = "app-header-autohide";
 const REVEALED_CLASS = "is-revealed";
+// With auto-hide off (or unavailable), the bar can be collapsed by hand
+// from its tab or with T, and brought back from a small tab at the top.
+const COLLAPSED_CLASS = "app-header-collapsed";
 const HEADER_HEIGHT_PROPERTY = "--app-header-autohide-height";
 // Matches the CSS: without a hovering pointer there is no way to reveal
 // the bar, so it stays in place even when the setting is on.
@@ -17,16 +21,19 @@ export function createHeaderAutoHideController({
   appShell,
   appHeader,
   toggleButton,
+  collapseButton,
+  expandButton,
   onLayoutChange = () => {},
 } = {}) {
   if (!(appShell instanceof HTMLElement) || !(appHeader instanceof HTMLElement)) {
-    return { destroy() {} };
+    return { toggleCollapsed() { return false; }, destroy() {} };
   }
 
   const abortController = new AbortController();
   const { signal } = abortController;
   const hoverPointerQuery = window.matchMedia(HOVER_POINTER_QUERY);
   let enabled = storedBooleanPreference(HEADER_AUTOHIDE_STORAGE_KEY, false);
+  let collapsed = storedBooleanPreference(HEADER_COLLAPSED_STORAGE_KEY, false);
   let hideTimer = 0;
   let resizeObserver = null;
 
@@ -70,6 +77,29 @@ export function createHeaderAutoHideController({
     toggleButton.setAttribute("aria-pressed", enabled ? "true" : "false");
   }
 
+  function collapseActive() {
+    return collapsed && !active();
+  }
+
+  function renderCollapse() {
+    const isCollapsed = collapseActive();
+    const focused = document.activeElement;
+    appShell.classList.toggle(COLLAPSED_CLASS, isCollapsed);
+    // The bar's own tab is pointless while auto-hide manages the bar.
+    if (collapseButton instanceof HTMLButtonElement) {
+      collapseButton.hidden = active();
+    }
+    if (expandButton instanceof HTMLButtonElement) {
+      expandButton.hidden = !isCollapsed;
+    }
+    // Auto-hide taking over can hide the focused tab; keep keyboard users in
+    // the bar (focusing it also reveals it) instead of dropping to the page.
+    if (focused instanceof HTMLButtonElement && focused.hidden
+      && (focused === collapseButton || focused === expandButton)) {
+      appHeader.querySelector("button:not([hidden])")?.focus();
+    }
+  }
+
   function clearAutoHide() {
     cancelHide();
     resizeObserver?.disconnect();
@@ -90,6 +120,7 @@ export function createHeaderAutoHideController({
       }
     }
     renderToggle();
+    renderCollapse();
     // Panels size themselves from where they start, which just moved.
     onLayoutChange();
   }
@@ -98,6 +129,27 @@ export function createHeaderAutoHideController({
     enabled = Boolean(nextEnabled);
     persistBooleanPreference(HEADER_AUTOHIDE_STORAGE_KEY, enabled);
     apply();
+  }
+
+  // Returns true when the bar was collapsed or expanded; with auto-hide
+  // active there is nothing to toggle.
+  function setCollapsed(nextCollapsed, { moveFocus = false } = {}) {
+    if (active()) {
+      return false;
+    }
+    const focusWasInHeader = appHeader.contains(document.activeElement);
+    const focusWasOnExpand = document.activeElement === expandButton;
+    collapsed = Boolean(nextCollapsed);
+    persistBooleanPreference(HEADER_COLLAPSED_STORAGE_KEY, collapsed);
+    renderCollapse();
+    onLayoutChange();
+    // Keep keyboard focus from falling to the page with the hidden control.
+    if (collapsed && (moveFocus || focusWasInHeader)) {
+      expandButton?.focus();
+    } else if (!collapsed && (moveFocus || focusWasOnExpand)) {
+      collapseButton?.focus();
+    }
+    return true;
   }
 
   function pointerIsOnHeader(event) {
@@ -148,12 +200,28 @@ export function createHeaderAutoHideController({
     }, { signal });
   }
 
+  if (collapseButton instanceof HTMLButtonElement) {
+    collapseButton.addEventListener("click", () => {
+      setCollapsed(true, { moveFocus: true });
+    }, { signal });
+  }
+
+  if (expandButton instanceof HTMLButtonElement) {
+    expandButton.addEventListener("click", () => {
+      setCollapsed(false, { moveFocus: true });
+    }, { signal });
+  }
+
   apply();
 
   return {
+    toggleCollapsed() {
+      return setCollapsed(!collapsed);
+    },
     destroy() {
       abortController.abort();
       clearAutoHide();
+      appShell.classList.remove(COLLAPSED_CLASS);
     },
   };
 }

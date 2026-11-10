@@ -365,7 +365,7 @@ class FrontendVocabBasketTests(unittest.TestCase):
           };
           const opened = [];
           const basket = createVocabBasketController({ api, refs, windowRef,
-            callbacks: { openAddCards: cardItems => opened.push(cardItems) } });
+            callbacks: { openAddCards: cardItems => { opened.push(cardItems); return { opened: true }; } } });
           basket.bindEvents();
 
           await basket.load();
@@ -587,12 +587,21 @@ class FrontendVocabBasketTests(unittest.TestCase):
           const basket = createVocabBasketController({
             api: { async getVocabBasket() { return { items: [{ id: 'b1', word: 'Termin' }] }; } },
             refs: { vocabBasketDialogStatus: status }, windowRef,
-            callbacks: { openAddCards: () => false },
+            callbacks: { openAddCards: () => ({ opened: false }) },
           });
           await basket.load();
           basket.openCards(basket.items());
           assert.match(status.textContent, /cannot be created right now/);
           assert.equal(status.hidden, false);
+          let reason = 'An unsaved card draft is waiting.';
+          const explained = createVocabBasketController({
+            api: { async getVocabBasket() { return { items: [{ id: 'b1', word: 'Termin' }] }; } },
+            refs: { vocabBasketDialogStatus: status }, windowRef,
+            callbacks: { openAddCards: () => ({ opened: false, reason }) },
+          });
+          await explained.load();
+          explained.openCards(explained.items());
+          assert.equal(status.textContent, reason);
         """)
 
     def test_pasted_lines_become_separate_words(self):

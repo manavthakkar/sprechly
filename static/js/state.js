@@ -426,6 +426,8 @@ export function createAppState(domRefs = {}) {
       addDialog: {
         open: false,
         pending: false,
+        asking: false,
+        resumeOnOpen: false,
         previewMode: false,
         status: "",
         returnFocus: null,

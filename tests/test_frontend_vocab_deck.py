@@ -600,7 +600,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 "status": (
                     "The pasted meaning explains a different example sentence. "
                     "Copy the prompt again to explain your sentence, "
-                    "or press Create again to save it anyway."
+                    "or press Create Manually again to save it anyway."
                 ),
                 "saveCount": 0,
             },

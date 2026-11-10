@@ -40,7 +40,20 @@
     <div class="app-shell-resize-handle app-shell-resize-handle-right" data-app-shell-resize-handle="right"
       aria-hidden="true"></div>
 
+    <button id="appHeaderExpandButton" class="app-header-tab app-header-expand-button" type="button"
+      aria-label="Show top bar" aria-keyshortcuts="T" title="Show top bar (T)" hidden>
+      <svg class="app-header-tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </button>
+
     <header class="app-header">
+      <button id="appHeaderCollapseButton" class="app-header-tab app-header-collapse-button" type="button"
+        aria-label="Hide top bar" aria-keyshortcuts="T" title="Hide top bar (T)">
+        <svg class="app-header-tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="m6 15 6-6 6 6" />
+        </svg>
+      </button>
       <h1 class="app-brand-heading">
         <button id="appBrandButton" class="app-brand" type="button" aria-label="Sprechly settings" title="Sprechly Settings" aria-haspopup="dialog"
           aria-controls="appInfoDialog">
@@ -2211,7 +2224,7 @@
           </div>
         </div>
         <textarea id="addVocabMeaningInput" class="add-vocab-meaning-input" rows="6" required
-          placeholder="Paste the AI response or enter a meaning. Markdown is supported."></textarea>
+          placeholder="Ask AI or enter a meaning. Markdown is supported."></textarea>
         <div id="addVocabMeaningPreview" class="notes-preview add-vocab-meaning-preview" hidden></div>
       </div>
 
@@ -2219,7 +2232,9 @@
 
       <div class="controls app-dialog-actions">
         <button id="cancelAddVocabButton" type="button">Cancel</button>
-        <button id="confirmAddVocabButton" type="submit" class="primary">Create</button>
+        <button id="confirmAddVocabButton" type="submit" class="primary">Create Manually</button>
+        <button id="addVocabAskAiButton" type="button"
+          title="Create cards using your connected ChatGPT plan">Ask AI</button>
       </div>
     </form>
   </dialog>

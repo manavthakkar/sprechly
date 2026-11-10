@@ -194,8 +194,9 @@ class FrontendAssetTests(unittest.TestCase):
         )
         self.assertIn('aria-pressed="false"', index)
         self.assertIn('id="confirmAddVocabButton" type="submit" class="primary"', index)
+        self.assertIn('id="addVocabAskAiButton" type="button"', index)
         self.assertIn(
-            'id="confirmAddVocabButton" type="submit" class="primary">Create</button>',
+            'id="confirmAddVocabButton" type="submit" class="primary">Create Manually</button>',
             index,
         )
         self.assertNotIn(">Create Card</button>", index)

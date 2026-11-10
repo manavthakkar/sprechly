@@ -10,6 +10,8 @@ export function queryDomRefs(root = document) {
   return {
     titleInput: queryOne(root, "#titleInput"),
     appHeader: queryOne(root, ".app-header"),
+    appHeaderCollapseButton: queryOne(root, "#appHeaderCollapseButton"),
+    appHeaderExpandButton: queryOne(root, "#appHeaderExpandButton"),
     dailyGoalProgressSvg: queryOne(root, "#dailyGoalProgressSvg"),
     dailyGoalProgressPath: queryOne(root, "#dailyGoalProgressPath"),
     appBrandButton: queryOne(root, "#appBrandButton"),
@@ -403,6 +405,7 @@ export function queryDomRefs(root = document) {
     addVocabMeaningInput: queryOne(root, "#addVocabMeaningInput"),
     addVocabMeaningPreview: queryOne(root, "#addVocabMeaningPreview"),
     addVocabCopyPromptButton: queryOne(root, "#addVocabCopyPromptButton"),
+    addVocabAskAiButton: queryOne(root, "#addVocabAskAiButton"),
     addVocabPreviewButton: queryOne(root, "#addVocabPreviewButton"),
     addVocabDialogStatus: queryOne(root, "#addVocabDialogStatus"),
     cancelAddVocabButton: queryOne(root, "#cancelAddVocabButton"),

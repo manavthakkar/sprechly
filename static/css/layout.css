@@ -71,6 +71,86 @@ h1 {
   backdrop-filter: blur(10px);
 }
 
+/* Small tabs that hide the top bar (sitting on its top edge) and bring it
+   back (hanging from the top of the page once it is collapsed). */
+.app-header-tab {
+  display: inline-flex;
+  position: absolute;
+  right: 36px;
+  z-index: 4;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  min-width: 0;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: var(--header-bg);
+  box-shadow: none;
+  color: var(--theme-switch-text);
+  line-height: 0;
+  opacity: 0.55;
+  transition: opacity 120ms ease;
+}
+
+.app-header-tab[hidden] {
+  display: none;
+}
+
+.app-header-tab:hover:not(:disabled),
+.app-header-tab:focus-visible {
+  border-color: var(--border);
+  background: var(--header-bg);
+  opacity: 1;
+  transform: none;
+}
+
+.app-header-tab:focus-visible {
+  outline: 2px solid var(--tab-focus);
+  outline-offset: 2px;
+}
+
+.app-header-tab-icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.app-header-collapse-button {
+  bottom: calc(100% + 1px);
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+}
+
+.app-header-expand-button {
+  top: 0;
+  border-top: 0;
+  border-radius: 0 0 10px 10px;
+}
+
+/* Collapsed, the content sits as far from the top as from the bottom, with
+   the arrow inside that gap rather than adding to it. */
+.app-shell.app-header-collapsed {
+  padding-top: 32px;
+}
+
+.app-shell.app-header-collapsed .app-shell-resize-handle {
+  top: 32px;
+}
+
+.app-shell.app-header-collapsed .app-header {
+  display: none;
+}
+
+/* The gap below the bar goes with it. */
+.app-shell.app-header-collapsed .tab-panel {
+  margin-top: 0;
+}
+
 .daily-goal-progress-svg {
   position: absolute;
   inset: calc(-1 * var(--daily-goal-progress-svg-outset));
@@ -562,6 +642,11 @@ h1 {
 
   .app-shell-resize-handle {
     display: none;
+  }
+
+  /* Fits the 20px above the bar here. */
+  .app-header-collapse-button {
+    height: 18px;
   }
 
   .app-header {

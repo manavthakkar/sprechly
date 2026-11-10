@@ -101,6 +101,8 @@ const sprechlyDomRefs = queryDomRefs(document);
 const {
   titleInput,
   appHeader,
+  appHeaderCollapseButton,
+  appHeaderExpandButton,
   dailyGoalProgressSvg,
   dailyGoalProgressPath,
   appBrandButton,
@@ -467,6 +469,7 @@ const {
   addVocabMeaningInput,
   addVocabMeaningPreview,
   addVocabCopyPromptButton,
+  addVocabAskAiButton,
   addVocabPreviewButton,
   addVocabDialogStatus,
   cancelAddVocabButton,
@@ -5137,6 +5140,7 @@ const vocabDeckRefs = {
   addVocabMeaningInput,
   addVocabMeaningPreview,
   addVocabCopyPromptButton,
+  addVocabAskAiButton,
   addVocabPreviewButton,
   addVocabDialogStatus,
   cancelAddVocabButton,
@@ -5183,12 +5187,13 @@ const vocabBasketController = createVocabBasketController({
   refs: sprechlyDomRefs,
   callbacks: {
     // Basket words only lack a meaning, so the AI prompt is copied right away.
+    // Returns { opened }, with the reason when the dialog stays closed.
     openAddCards: (basketItems) => {
       if (!vocabDeckController.openAddVocabDialog({ basketItems })) {
-        return false;
+        return { opened: false, reason: vocabDeckController.addVocabBusyMessage() };
       }
       void vocabDeckController.copyAddVocabPrompt();
-      return true;
+      return { opened: true };
     },
   },
 });
@@ -9210,6 +9215,15 @@ window.addEventListener("keydown", async (event) => {
     return;
   }
 
+  if (
+    letterShortcutAllowed
+    && event.key.toLowerCase() === "t"
+    && headerAutoHideController.toggleCollapsed()
+  ) {
+    event.preventDefault();
+    return;
+  }
+
   // Transport keys (Space, Left/Right) control practice playback, so other
   // tabs (e.g. a Vocab review) must not trigger them.
   if (!practiceTabIsVisible() || shouldIgnoreTransportShortcuts(event.target)) {
@@ -9366,10 +9380,12 @@ createAppShellResizeController({
   onScaleChange: scheduleAppLayoutUpdate,
 });
 
-createHeaderAutoHideController({
+const headerAutoHideController = createHeaderAutoHideController({
   appShell,
   appHeader,
   toggleButton: appInfoHeaderAutoHideToggle,
+  collapseButton: appHeaderCollapseButton,
+  expandButton: appHeaderExpandButton,
   onLayoutChange: scheduleAppLayoutUpdate,
 });
 
