@@ -1,6 +1,4 @@
-import csv
 import hashlib
-import io
 import json
 import os
 import re
@@ -1086,50 +1084,3 @@ def delete_vocab_card(card_key, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None,
         "card": serialize_vocab_card(normalized, utc_now_fn=utc_now_fn),
         "summary": build_vocab_deck_summary(list(remaining_store["cards"].values()), utc_now_fn=utc_now_fn),
     }
-
-
-def export_vocab_cards_csv(cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None):
-    store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn)
-
-    cards = [
-        normalize_vocab_card(card, now_iso_fn=now_iso_fn)
-        for card in sorted(store["cards"].values(), key=lambda item: vocab_card_sort_key(item))
-    ]
-
-    buffer = io.StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow(
-        [
-            "german",
-            "display_word",
-            "meaning_markdown",
-            "source_contexts",
-            "source_titles",
-            "saved_count",
-            "created_at",
-            "updated_at",
-        ]
-    )
-
-    for card in cards:
-        contexts = normalize_vocab_context_items(card.get("contexts"), allow_empty=True, now_iso_fn=now_iso_fn)
-        writer.writerow(
-            [
-                card.get("word", ""),
-                card.get("surface_word", ""),
-                " || ".join(context.get("meaning_markdown", "") for context in contexts),
-                " || ".join(context.get("context", "") for context in contexts),
-                " | ".join(
-                    title
-                    for title in dict.fromkeys(
-                        context.get("source_title", "") for context in contexts if context.get("source_title")
-                    )
-                ),
-                int(card.get("saved_count") or len(contexts)),
-                card.get("created_at", ""),
-                card.get("updated_at", ""),
-            ]
-        )
-
-    filename = f"sprechly-vocab-{datetime.now().date().isoformat()}.csv"
-    return buffer.getvalue().encode("utf-8"), filename

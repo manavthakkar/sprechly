@@ -282,10 +282,6 @@ export function deleteVocabBasketItems(ids) {
   return fetchJson("/api/vocab/basket/delete", { ids }, "POST");
 }
 
-export function vocabExportUrl() {
-  return "/api/vocab/export";
-}
-
 export function listTagebuchEntries() {
   return fetchJson("/api/tagebuch/entries");
 }

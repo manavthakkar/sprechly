@@ -1389,7 +1389,6 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   };
                   const refs = {
                     vocabStartReviewButton: button(),
-                    vocabExportButton: button(),
                     vocabRevealButton: button(),
                     vocabEndReviewButton: button(),
                     vocabRatingButtonList: [],
@@ -1797,15 +1796,11 @@ class FrontendVocabDeckTests(unittest.TestCase):
                       }
                       return { type: "audio/wav" };
                     },
-                    vocabExportUrl() {
-                      return "/api/vocab/export";
-                    },
                   },
                   helpers: createVocabDeckHelpers({ root: { createElement: () => new FakeElement() } }),
                   renderer,
                   refs: {
                     vocabStartReviewButton: button(),
-                    vocabExportButton: button(),
                     vocabReviewCard: reviewCard,
                     vocabRevealButton: button(),
                     vocabReviewAudioButton: detailPreview ? button() : audioButton,
@@ -2490,15 +2485,11 @@ class FrontendVocabDeckTests(unittest.TestCase):
                       audioCalls.push(payload);
                       return pendingAudio;
                     },
-                    vocabExportUrl() {
-                      return "/api/vocab/export";
-                    },
                   },
                   helpers: createVocabDeckHelpers({ root: { createElement: () => new FakeElement() } }),
                   renderer,
                   refs: {
                     vocabStartReviewButton: button(),
-                    vocabExportButton: button(),
                     vocabReviewCard: reviewCard,
                     vocabRevealButton: revealButton,
                     vocabReviewAudioButton: detailPreview ? button() : audioButton,

@@ -153,16 +153,6 @@ class ApiContractSmokeTests(unittest.TestCase):
 
         return json.loads(raw) if raw else {}
 
-    def request_bytes(self, method, path):
-        request = Request(f"{self.base_url}{path}", method=method)
-
-        try:
-            with urlopen(request, timeout=5) as response:
-                return response.status, response.read(), response.headers
-        except HTTPError as exc:
-            raw = exc.read().decode("utf-8")
-            self.fail(f"{method} {path} returned {exc.code}: {raw}")
-
     def request_multipart(self, path, fields, files):
         boundary = "sprechly-api-contract-boundary"
         chunks = []
@@ -509,11 +499,6 @@ class ApiContractSmokeTests(unittest.TestCase):
 
         reviewed = self.request_json("POST", "/api/vocab/review", {"card_key": card_key, "rating": "good"})
         self.assertEqual(reviewed["card"]["key"], card_key)
-
-        export_status, export_body, export_headers = self.request_bytes("GET", "/api/vocab/export")
-        self.assertEqual(export_status, 200)
-        self.assertIn(b"Rauchtestwort", export_body)
-        self.assertIn("text/csv", export_headers.get("Content-Type", ""))
 
         deleted_vocab = self.request_json("POST", "/api/vocab/delete", {"card_key": card_key})
         self.assertTrue(deleted_vocab["ok"])

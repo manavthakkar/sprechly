@@ -41,11 +41,6 @@ class FakeVocabApp:
         self._maybe_raise("request_vocab_review_audio")
         return b"fake wav"
 
-    def export_vocab_cards_csv(self):
-        self.calls.append(("export_vocab_cards_csv", {}))
-        self._maybe_raise("export_vocab_cards_csv")
-        return b"german\nHaus\n", "vocab.csv"
-
     def save_vocab_card(self, **kwargs):
         self.calls.append(("save_vocab_card", kwargs))
         self._maybe_raise("save_vocab_card")
@@ -107,30 +102,6 @@ class VocabRoutesTests(unittest.TestCase):
 
         self.assertEqual(app.calls, [("due_vocab_cards", {"limit": "20"})])
         self.assertEqual(handler.responses, [(HTTPStatus.OK, {"cards": [], "limit": "20"})])
-
-    def test_export_route_returns_csv_attachment(self):
-        handler = FakeVocabHandler()
-
-        vocab_routes.handle_vocab_export_request(handler)
-
-        self.assertEqual(
-            handler.byte_responses,
-            [
-                (
-                    HTTPStatus.OK,
-                    b"german\nHaus\n",
-                    "text/csv; charset=utf-8",
-                    {"Content-Disposition": 'attachment; filename="vocab.csv"'},
-                )
-            ],
-        )
-
-    def test_export_route_reports_runtime_errors(self):
-        handler = FakeVocabHandler(FakeVocabApp(error_method="export_vocab_cards_csv"))
-
-        vocab_routes.handle_vocab_export_request(handler)
-
-        self.assertEqual(handler.responses, [(HTTPStatus.BAD_REQUEST, {"error": "export_vocab_cards_csv failed"})])
 
     def test_review_audio_route_returns_wav_bytes(self):
         body = {"text": "Das Haus ist alt.", "voice": "thorsten-high"}

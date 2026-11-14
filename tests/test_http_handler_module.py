@@ -32,7 +32,6 @@ def fake_handler(path="/"):
         "handle_text_create_progress_request",
         "handle_vocab_deck_request",
         "handle_vocab_review_queue_request",
-        "handle_vocab_export_request",
         "handle_stats_log_request",
         "handle_stats_streak_goal_request",
         "handle_library_preview_lines_request",
@@ -155,7 +154,6 @@ class HttpHandlerModuleTests(unittest.TestCase):
                 ({"q": ["haus"], "bucket": ["due"]},),
             ),
             "/api/vocab/review?limit=5": ("handle_vocab_review_queue_request", ({"limit": ["5"]},)),
-            "/api/vocab/export": ("handle_vocab_export_request", ()),
         }
 
         for route, expected_call in route_expectations.items():

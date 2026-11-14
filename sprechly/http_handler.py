@@ -372,9 +372,6 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if route == "/api/vocab/review":
             self.handle_vocab_review_queue_request(query)
             return
-        if route == "/api/vocab/export":
-            self.handle_vocab_export_request()
-            return
         if route == "/api/vocab/basket":
             self.handle_vocab_basket_request()
             return
@@ -694,9 +691,6 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_vocab_review_queue_request(self, query):
         vocab_routes.handle_vocab_review_queue_request(self, query)
-
-    def handle_vocab_export_request(self):
-        vocab_routes.handle_vocab_export_request(self)
 
     def handle_vocab_save_request(self):
         vocab_routes.handle_vocab_save_request(self)

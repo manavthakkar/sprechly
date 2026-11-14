@@ -575,7 +575,6 @@ export function createVocabDeckRenderer({
     vocabDeckStatus,
     vocabStartReviewButton,
     vocabAddButton,
-    vocabExportButton,
     vocabSummaryGrid,
     vocabTotalValue,
     vocabDueValue,
@@ -1449,7 +1448,6 @@ export function createVocabDeckRenderer({
     if (vocabAddButton instanceof HTMLButtonElement) {
       vocabAddButton.disabled = backendBlocked || reviewActive;
     }
-    vocabExportButton.disabled = backendBlocked;
     vocabBrowserControls.hidden = reviewActive;
     vocabSearchInput.disabled = backendBlocked || reviewActive;
     for (const button of vocabFilterButtons) {
@@ -1526,7 +1524,6 @@ export function createVocabDeckController({
   const {
     vocabStartReviewButton,
     vocabAddButton,
-    vocabExportButton,
     vocabRevealButton,
     vocabReviewAudioButton,
     vocabEndReviewButton,
@@ -3100,10 +3097,6 @@ export function createVocabDeckController({
         openAddVocabDialog();
       });
     }
-
-    vocabExportButton.addEventListener("click", () => {
-      windowRef.location.href = api.vocabExportUrl();
-    });
 
     vocabRevealButton.addEventListener("click", () => {
       if (!currentReviewCard()) {

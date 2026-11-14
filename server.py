@@ -1406,14 +1406,6 @@ def delete_vocab_card(card_key):
         )
 
 
-def export_vocab_cards_csv():
-    with VOCAB_DECK_LOCK:
-        return vocab_service.export_vocab_cards_csv(
-            cards_dir=VOCAB_DECK_CARDS_DIR,
-            now_iso_fn=utc_now_iso,
-        )
-
-
 def request_tts_audio(text, voice=None, instructions=None):
     return tts_service.request_tts_audio(
         text,

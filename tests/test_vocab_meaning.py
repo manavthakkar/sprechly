@@ -1,5 +1,3 @@
-import csv
-import io
 import json
 import tempfile
 import unittest
@@ -707,41 +705,7 @@ class VocabMeaningMarkdownTests(unittest.TestCase):
 
         self.assertTrue(vocab.vocab_card_matches_query(card, "building"))
 
-    def test_vocab_export_uses_markdown_only_columns(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            cards_dir = Path(tmpdir) / "cards"
-            cards_dir.mkdir(parents=True, exist_ok=True)
-
-            vocab.save_vocab_card(
-                word="Haus",
-                surface_word="Haus",
-                context="Das Haus ist alt.",
-                source_title="Demo",
-                meaning_markdown="## Meaning\nThe house in this sentence.",
-                cards_dir=cards_dir,
-            )
-            body, _filename = vocab.export_vocab_cards_csv(cards_dir=cards_dir)
-
-        reader = csv.DictReader(io.StringIO(body.decode("utf-8")))
-        self.assertEqual(
-            reader.fieldnames,
-            [
-                "german",
-                "display_word",
-                "meaning_markdown",
-                "source_contexts",
-                "source_titles",
-                "saved_count",
-                "created_at",
-                "updated_at",
-            ],
-        )
-
-        rows = list(reader)
-        self.assertEqual(rows[0]["meaning_markdown"], "## Meaning\nThe house in this sentence.")
-        self.assertEqual(rows[0]["source_contexts"], "Das Haus ist alt.")
-
-    def test_manual_vocab_without_example_exports_no_placeholder_context(self):
+    def test_manual_vocab_without_example_stores_no_placeholder_context(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cards_dir = Path(tmpdir) / "cards"
             cards_dir.mkdir(parents=True, exist_ok=True)
@@ -755,17 +719,12 @@ class VocabMeaningMarkdownTests(unittest.TestCase):
                 cards_dir=cards_dir,
             )
             stored_payload = json.loads(next(cards_dir.glob("*.json")).read_text(encoding="utf-8"))
-            body, _filename = vocab.export_vocab_cards_csv(cards_dir=cards_dir)
 
         context = payload["card"]["contexts"][0]
         self.assertEqual(context["context"], "")
         self.assertTrue(context["context_hidden"])
         self.assertEqual(context["meaning_markdown"], "## Meaning\nA building where people live.")
         self.assertEqual(stored_payload["contexts"][0]["context"], "")
-
-        rows = list(csv.DictReader(io.StringIO(body.decode("utf-8"))))
-        self.assertEqual(rows[0]["meaning_markdown"], "## Meaning\nA building where people live.")
-        self.assertEqual(rows[0]["source_contexts"], "")
 
     def test_hidden_one_word_context_matching_card_word_is_preserved(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -780,32 +739,9 @@ class VocabMeaningMarkdownTests(unittest.TestCase):
                 cards_dir=cards_dir,
             )
             stored_payload = json.loads(next(cards_dir.glob("*.json")).read_text(encoding="utf-8"))
-            body, _filename = vocab.export_vocab_cards_csv(cards_dir=cards_dir)
 
         self.assertEqual(payload["card"]["contexts"][0]["context"], "Hallo")
         self.assertEqual(stored_payload["contexts"][0]["context"], "Hallo")
-
-        rows = list(csv.DictReader(io.StringIO(body.decode("utf-8"))))
-        self.assertEqual(rows[0]["source_contexts"], "Hallo")
-
-    def test_export_vocab_cards_csv_includes_markdown_meaning(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            cards_dir = Path(tmpdir) / "cards"
-            cards_dir.mkdir(parents=True, exist_ok=True)
-
-            vocab.save_vocab_card(
-                word="laufen",
-                surface_word="läuft",
-                context="Er läuft schnell.",
-                source_title="Demo",
-                meaning_markdown="## Meaning\nHe is running.",
-                cards_dir=cards_dir,
-            )
-            body, _filename = vocab.export_vocab_cards_csv(cards_dir=cards_dir)
-
-        rows = list(csv.DictReader(io.StringIO(body.decode("utf-8"))))
-
-        self.assertEqual(rows[0]["meaning_markdown"], "## Meaning\nHe is running.")
 
 
 if __name__ == "__main__":

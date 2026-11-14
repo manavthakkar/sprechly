@@ -53,7 +53,7 @@ function harness() {
   }
   for (const name of ['vocabAddButton', 'confirmAddVocabButton', 'cancelAddVocabButton',
     'addVocabAskAiButton', 'addVocabCopyPromptButton', 'addVocabPreviewButton',
-    'vocabStartReviewButton', 'vocabExportButton', 'vocabRevealButton', 'vocabEndReviewButton']) {
+    'vocabStartReviewButton', 'vocabRevealButton', 'vocabEndReviewButton']) {
     refs[name] = new HTMLButtonElement();
   }
   refs.addVocabDialog = new Dialog();

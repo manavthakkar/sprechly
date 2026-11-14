@@ -171,11 +171,6 @@ class FrontendAssetTests(unittest.TestCase):
             '              aria-label="Add vocabulary card" title="Add vocabulary card">',
             index,
         )
-        self.assertIn(
-            'id="vocabExportButton" class="vocab-deck-icon-button" type="button"\n'
-            '              aria-label="Export vocabulary as CSV" title="Export vocabulary as CSV">',
-            index,
-        )
 
     def test_manual_vocab_dialog_exposes_prompt_copy_and_markdown_preview(self):
         index = (ROOT / "index.html").read_text(encoding="utf-8")

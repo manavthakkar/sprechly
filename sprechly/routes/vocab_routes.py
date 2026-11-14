@@ -74,21 +74,6 @@ def handle_vocab_review_audio_request(handler):
     )
 
 
-def handle_vocab_export_request(handler):
-    try:
-        body, filename = handler.app.export_vocab_cards_csv()
-    except RuntimeError as exc:
-        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
-        return
-
-    handler.respond_bytes(
-        HTTPStatus.OK,
-        body,
-        "text/csv; charset=utf-8",
-        extra_headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
-
-
 def handle_vocab_save_request(handler):
     payload, parse_error = handler.read_json_body()
     if parse_error:

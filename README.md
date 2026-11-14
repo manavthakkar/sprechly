@@ -325,7 +325,6 @@ There you can:
 - browse saved cards
 - search cards
 - filter by `All`, `Due`, `New`, `Learning`, or `Review`
-- export your saved deck as CSV
 
 Vocabulary reviews use FSRS-6 via the `fsrs` Python package, with its default
 model parameters and a 90% desired retention target. New words use short learning
