@@ -41,6 +41,9 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertLess(index.index("chooseThorstenLibreButton"), index.index("chooseSpeechTextButton"))
         self.assertLess(index.index("chooseSpeechTextButton"), index.index("chooseYoutubeButton"))
         self.assertLess(index.index("chooseYoutubeButton"), index.index("chooseEasyGermanButton"))
+        self.assertLess(index.index("chooseEasyGermanButton"), index.index("chooseAiTextButton"))
+        self.assertIn('id="savedLibraryAiView"', index)
+        self.assertIn('chooseCreateType("ai")', app_js)
         self.assertIn("OpenAI TTS", index)
         self.assertIn("Local TTS", index)
         self.assertLess(index.index("generateAudioLocalProvider"), index.index("generateAudioOpenAiProvider"))
@@ -188,6 +191,568 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["tags"], ["Podcast", "Neu"])
         self.assertIn(["practice", "speech"], result["calls"])
         self.assertIn(["tab", "practice"], result["calls"])
+
+    AI_CONTROLLER_HARNESS = """
+        class ClassList { toggle() {} }
+        globalThis.HTMLElement = class HTMLElement {
+          constructor() {
+            this.value = "";
+            this.textContent = "";
+            this.checked = false;
+            this.disabled = false;
+            this.hidden = false;
+            this.style = {};
+            this.attributes = {};
+            this.listeners = {};
+            this.classList = new ClassList();
+          }
+          addEventListener(name, listener) { this.listeners[name] = listener; }
+          setAttribute(name, value) { this.attributes[name] = String(value); }
+        };
+        globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {};
+        globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLElement {};
+        globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+
+        const { createLibraryAiCreateController } = await import("./static/js/library/ai-create.js");
+        function radio(value) {
+          const input = new HTMLInputElement();
+          input.value = value;
+          return input;
+        }
+        const description = new HTMLTextAreaElement();
+        const local = radio("thorsten_libretranslate");
+        const openai = radio("openai");
+        const none = radio("none");
+        const start = new HTMLButtonElement();
+        start.textContent = "Generate";
+        const status = new HTMLElement();
+        const retry = new HTMLButtonElement();
+        const calls = [];
+        const state = {
+          activeTab: "setup",
+          setupView: "ai",
+          serverStatus: SERVER_STATUS,
+          aiText: {
+            loading: false, status: "", error: false, requestId: 0, operationId: "",
+            phase: "", current: 0, total: 0, localStatus: null,
+          },
+          savedLibrary: { query: "old", tag: "old", selectedSlug: "" },
+        };
+        const controller = createLibraryAiCreateController({
+          state,
+          refs: {
+            aiDescriptionInput: description,
+            aiAudioLocal: local,
+            aiAudioOpenAi: openai,
+            aiAudioNone: none,
+            startAiTextButton: start,
+            aiTextStatus: status,
+            aiAudioLocalRetryButton: retry,
+          },
+          api: {
+            getLocalProviderStatus: async () => (LOCAL_STATUS),
+            getLibraryTextCreateProgress: async (id) => (
+              globalThis.progressImpl ? globalThis.progressImpl(id) : { phase: "writing" }
+            ),
+            createLibraryFromDescription: async (payload) => {
+              calls.push(["create", payload.description, payload.provider, Boolean(payload.progress_id)]);
+              if (globalThis.createImpl) return globalThis.createImpl(payload);
+              return { slug: "generated", title: "Generiert", lines: [] };
+            },
+          },
+          callbacks: {
+            filteredSavedLibraryItems: () => (globalThis.visibleItems || [{ slug: "generated" }]),
+            loadItemIntoPractice: (_item, options) => calls.push(["practice", options?.sessionType || "saved"]),
+            refreshLibrary: async () => {
+              calls.push(["refresh", state.aiText.loading]);
+              globalThis.onRefresh?.();
+              if (globalThis.failRefresh) throw new Error("offline");
+            },
+            renderSavedLibraryList: () => {},
+            resetSpeechPlaybackState: () => {},
+            setActiveTab: (tab) => calls.push(["tab", tab]),
+            setSavedPreviewItem: () => {},
+            setSetupView: (view) => calls.push(["view", view]),
+            syncSetupViewButtons: () => {},
+          },
+          // Timers only run when a test turns them on.
+          viewport: {
+            setTimeout: (fn, ms) => (globalThis.realTimers ? setTimeout(fn, 0) : 0),
+            clearTimeout: (timer) => clearTimeout(timer),
+          },
+        });
+        const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    """
+
+    def test_ai_create_controller_defaults_to_local_and_opens_practice(self):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: true, api_key_present: false }"
+        ).replace(
+            "LOCAL_STATUS", "{ voices: [{ voice: 'thorsten-high', ready: true }], translation: { ready: true } }"
+        )
+        result = self.run_node_script(
+            script
+            + """
+                controller.resetAiComposer();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                const defaultChoice = { local: local.checked, none: none.checked, openaiDisabled: openai.disabled };
+                description.value = "Drei Freunde planen ein Geschenk";
+                controller.syncAiComposer();
+                const startEnabled = !start.disabled;
+                await controller.startAiText();
+                console.log(JSON.stringify({ defaultChoice, startEnabled, calls, query: state.savedLibrary.query }));
+            """
+        )
+
+        self.assertEqual(result["defaultChoice"], {"local": True, "none": False, "openaiDisabled": True})
+        self.assertTrue(result["startEnabled"])
+        self.assertIn(["create", "Drei Freunde planen ein Geschenk", "thorsten_libretranslate", True], result["calls"])
+        self.assertIn(["practice", "saved"], result["calls"])
+        self.assertIn(["tab", "practice"], result["calls"])
+        # Loading stays on until the saved item has opened.
+        self.assertIn(["refresh", True], result["calls"])
+        self.assertEqual(result["query"], "")
+
+    def test_ai_create_controller_leaves_a_resumed_practice_session_alone(self):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: true, api_key_present: false }"
+        ).replace("LOCAL_STATUS", "{ voices: [], translation: { ready: false } }")
+        result = self.run_node_script(
+            script
+            + """
+                controller.resetAiComposer();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                description.value = "Ein Text";
+                controller.syncAiComposer();
+                const pending = controller.startAiText();
+                // The learner goes back to practice while the text is written.
+                state.activeTab = "practice";
+                await pending;
+                console.log(JSON.stringify({
+                  calls,
+                  status: status.textContent,
+                  selected: state.savedLibrary.selectedSlug,
+                  loading: state.aiText.loading,
+                }));
+            """
+        )
+
+        self.assertEqual([call for call in result["calls"] if call[0] in {"practice", "tab", "view"}], [])
+        self.assertIn("Saved", result["status"])
+        self.assertEqual(result["selected"], "")
+        self.assertFalse(result["loading"])
+
+    def test_ai_create_controller_rechecks_local_status_on_reopen(self):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: true, api_key_present: false }"
+        ).replace("LOCAL_STATUS", "globalThis.localStatusResponse")
+        result = self.run_node_script(
+            script.replace("const { createLibraryAiCreateController }", """
+                globalThis.localStatusResponse = { voices: [], translation: { ready: false } };
+                const { createLibraryAiCreateController }""")
+            + """
+                controller.resetAiComposer();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                const firstVisit = none.checked;
+                // Local TTS gets installed; the next status request is slow.
+                let release;
+                globalThis.localStatusResponse = new Promise((resolve) => { release = resolve; });
+                controller.resetAiComposer();
+                const whileChecking = {
+                  anyChecked: local.checked || openai.checked || none.checked,
+                  disabled: start.disabled,
+                };
+                release({ voices: [{ voice: "thorsten-high", ready: true }], translation: { ready: true } });
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                console.log(JSON.stringify({ firstVisit, whileChecking, local: local.checked }));
+            """
+        )
+
+        self.assertTrue(result["firstVisit"])
+        self.assertEqual(result["whileChecking"], {"anyChecked": False, "disabled": True})
+        self.assertTrue(result["local"])
+
+    def lost_response_result(self, progress_impl, *, check_after="await controller.startAiText();"):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: true, api_key_present: false }"
+        ).replace("LOCAL_STATUS", "{ voices: [], translation: { ready: false } }")
+        return self.run_node_script(
+            script
+            + """
+                controller.resetAiComposer();
+                await settle();
+                description.value = "Ein Text";
+                controller.syncAiComposer();
+                globalThis.realTimers = true;
+                // fetch() fails without an HTTP status when the answer is lost.
+                globalThis.createImpl = async () => { throw new TypeError("Failed to fetch"); };
+                globalThis.progressImpl = PROGRESS_IMPL;
+                CHECK_AFTER
+                console.log(JSON.stringify({
+                  description: description.value,
+                  status: status.textContent,
+                  loading: state.aiText.loading,
+                  creates: calls.filter((call) => call[0] === "create").length,
+                  refreshed: calls.some((call) => call[0] === "refresh"),
+                }));
+            """.replace("PROGRESS_IMPL", progress_impl).replace("CHECK_AFTER", check_after)
+        )
+
+    def test_ai_create_controller_confirms_a_save_whose_response_was_lost(self):
+        result = self.lost_response_result(
+            """(() => {
+                let checks = 0;
+                return async () => {
+                  checks += 1;
+                  return checks < 2
+                    ? { active: true, phase: "generating_audio", current: 1, total: 3 }
+                    : { active: false, phase: "complete" };
+                };
+              })()"""
+        )
+
+        self.assertEqual(result["description"], "")
+        self.assertIn("saved to the library", result["status"])
+        self.assertFalse(result["loading"])
+        self.assertTrue(result["refreshed"])
+        self.assertEqual(result["creates"], 1)
+
+    def test_ai_create_controller_offers_retry_when_the_lost_request_failed(self):
+        result = self.lost_response_result(
+            "async () => ({ active: false, phase: 'error', error: 'ChatGPT usage limit reached.' })"
+        )
+
+        self.assertEqual(result["description"], "Ein Text")
+        self.assertIn("usage limit", result["status"])
+        self.assertFalse(result["loading"])
+
+    def test_ai_create_controller_warns_when_a_lost_save_cannot_be_checked(self):
+        result = self.lost_response_result("async () => { throw new TypeError('Failed to fetch'); }")
+
+        self.assertEqual(result["description"], "Ein Text")
+        self.assertIn("Check the Library before trying again", result["status"])
+        self.assertFalse(result["loading"])
+
+    def test_ai_create_controller_does_not_check_progress_after_a_server_error(self):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: true, api_key_present: false }"
+        ).replace("LOCAL_STATUS", "{ voices: [], translation: { ready: false } }")
+        result = self.run_node_script(
+            script
+            + """
+                controller.resetAiComposer();
+                await settle();
+                description.value = "Ein Text";
+                controller.syncAiComposer();
+                let progressChecks = 0;
+                globalThis.progressImpl = async () => { progressChecks += 1; return {}; };
+                globalThis.createImpl = async () => {
+                  const error = new Error("ChatGPT did not return a usable text.");
+                  error.status = 502;
+                  throw error;
+                };
+                await controller.startAiText();
+                console.log(JSON.stringify({
+                  progressChecks,
+                  description: description.value,
+                  status: status.textContent,
+                }));
+            """
+        )
+
+        self.assertEqual(result["progressChecks"], 0)
+        self.assertEqual(result["description"], "Ein Text")
+        self.assertIn("usable text", result["status"])
+
+    def test_ai_create_controller_explains_lan_pages_cannot_generate(self):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: true, api_key_present: true, local_app_request: false }"
+        ).replace("LOCAL_STATUS", "{ voices: [], translation: { ready: false } }")
+        result = self.run_node_script(
+            script
+            + """
+                controller.resetAiComposer();
+                await settle();
+                description.value = "Ein Text";
+                controller.syncAiComposer();
+                const disabled = start.disabled;
+                await controller.startAiText();
+                console.log(JSON.stringify({ disabled, status: status.textContent, calls }));
+            """
+        )
+
+        self.assertTrue(result["disabled"])
+        self.assertIn("opened on this computer", result["status"])
+        self.assertEqual([call for call in result["calls"] if call[0] == "create"], [])
+
+    def test_ai_create_controller_does_not_default_to_no_audio_when_the_local_check_fails(self):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: true, api_key_present: false }"
+        ).replace("LOCAL_STATUS", "await globalThis.localStatusImpl()")
+        result = self.run_node_script(
+            script
+            + """
+                globalThis.localStatusImpl = async () => { throw new TypeError("Failed to fetch"); };
+                controller.bindEvents();
+                controller.resetAiComposer();
+                await settle();
+                description.value = "Ein Text";
+                controller.syncAiComposer();
+                const failed = {
+                  anyChecked: local.checked || openai.checked || none.checked,
+                  disabled: start.disabled,
+                  retryVisible: !retry.hidden,
+                };
+                globalThis.localStatusImpl = async () => ({
+                  voices: [{ voice: "thorsten-high", ready: true }],
+                  translation: { ready: true },
+                });
+                retry.listeners.click({ preventDefault() {} });
+                await settle();
+                console.log(JSON.stringify({ failed, local: local.checked, retryHidden: retry.hidden }));
+            """
+        )
+
+        self.assertEqual(result["failed"], {"anyChecked": False, "disabled": True, "retryVisible": True})
+        self.assertTrue(result["local"])
+        self.assertTrue(result["retryHidden"])
+
+    def test_ai_create_controller_rechecks_the_view_after_the_library_refresh(self):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: true, api_key_present: false }"
+        ).replace("LOCAL_STATUS", "{ voices: [], translation: { ready: false } }")
+        result = self.run_node_script(
+            script
+            + """
+                controller.resetAiComposer();
+                await settle();
+                description.value = "Ein Text";
+                controller.syncAiComposer();
+                state.savedLibrary.query = "berlin";
+                // The learner switches to Vocabulary while the library refreshes.
+                globalThis.onRefresh = () => { state.activeTab = "vocab"; };
+                await controller.startAiText();
+                console.log(JSON.stringify({
+                  opened: calls.filter((call) => ["practice", "tab", "view"].includes(call[0])),
+                  query: state.savedLibrary.query,
+                  status: status.textContent,
+                }));
+            """
+        )
+
+        self.assertEqual(result["opened"], [])
+        self.assertEqual(result["query"], "berlin")
+        self.assertIn("Saved", result["status"])
+
+    def test_ai_create_controller_keeps_the_audio_choice_when_a_lost_request_failed(self):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: true, api_key_present: true }"
+        ).replace("LOCAL_STATUS", "{ voices: [], translation: { ready: false } }")
+        result = self.run_node_script(
+            script
+            + """
+                controller.resetAiComposer();
+                await settle();
+                description.value = "Ein Text";
+                openai.checked = true;
+                none.checked = false;
+                controller.bindEvents();
+                openai.listeners.change();
+                globalThis.realTimers = true;
+                globalThis.createImpl = async () => { throw new TypeError("Failed to fetch"); };
+                globalThis.progressImpl = async () => ({ active: false, phase: "error", error: "Failed." });
+                await controller.startAiText();
+                await settle();
+                console.log(JSON.stringify({
+                  openai: openai.checked,
+                  none: none.checked,
+                  description: description.value,
+                  startEnabled: !start.disabled,
+                }));
+            """
+        )
+
+        self.assertEqual(
+            result,
+            {"openai": True, "none": False, "description": "Ein Text", "startEnabled": True},
+        )
+
+    def test_ai_create_controller_clears_a_list_filter_that_hides_the_new_item(self):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: true, api_key_present: false }"
+        ).replace("LOCAL_STATUS", "{ voices: [], translation: { ready: false } }")
+        result = self.run_node_script(
+            script
+            + """
+                controller.resetAiComposer();
+                await settle();
+                description.value = "Ein Text";
+                controller.syncAiComposer();
+                state.savedLibrary.sort = "with-audio";
+                // "Texts with audio" hides the new No audio item.
+                globalThis.visibleItems = [{ slug: "other" }];
+                await controller.startAiText();
+                const hiddenSort = state.savedLibrary.sort;
+                state.savedLibrary.sort = "alphabetical";
+                globalThis.visibleItems = [{ slug: "generated" }];
+                description.value = "Noch ein Text";
+                controller.syncAiComposer();
+                await settle();
+                controller.syncAiComposer();
+                await controller.startAiText();
+                console.log(JSON.stringify({ hiddenSort, visibleSort: state.savedLibrary.sort }));
+            """
+        )
+
+        self.assertEqual(result, {"hiddenSort": "recent", "visibleSort": "alphabetical"})
+
+    def test_ai_create_controller_reports_an_unreachable_server(self):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ api_key_present: false, unreachable: true }"
+        ).replace("LOCAL_STATUS", "{ voices: [], translation: { ready: false } }")
+        result = self.run_node_script(
+            script
+            + """
+                controller.resetAiComposer();
+                await settle();
+                description.value = "Ein Text";
+                controller.syncAiComposer();
+                console.log(JSON.stringify({ status: status.textContent, disabled: start.disabled }));
+            """
+        )
+
+        self.assertIn("Could not reach Sprechly", result["status"])
+        self.assertNotIn("ChatGPT", result["status"])
+        self.assertTrue(result["disabled"])
+
+    def test_ai_create_controller_keeps_library_filters_when_finishing_in_the_background(self):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: true, api_key_present: false }"
+        ).replace("LOCAL_STATUS", "{ voices: [], translation: { ready: false } }")
+        result = self.run_node_script(
+            script
+            + """
+                controller.resetAiComposer();
+                await settle();
+                description.value = "Ein Text";
+                controller.syncAiComposer();
+                const pending = controller.startAiText();
+                state.activeTab = "setup";
+                state.setupView = "library";
+                state.savedLibrary.query = "berlin";
+                state.savedLibrary.tag = "B1";
+                await pending;
+                console.log(JSON.stringify({ query: state.savedLibrary.query, tag: state.savedLibrary.tag }));
+            """
+        )
+
+        self.assertEqual(result, {"query": "berlin", "tag": "B1"})
+
+    def test_text_create_progress_poller_stop_cancels_an_in_flight_poll(self):
+        result = self.run_node_script(
+            """
+                const { createTextCreateProgressPoller } = await import(
+                  "./static/js/library/text-create-progress.js"
+                );
+                let releaseGet;
+                let gets = 0;
+                const reported = [];
+                const poller = createTextCreateProgressPoller({
+                  api: {
+                    getLibraryTextCreateProgress: () => {
+                      gets += 1;
+                      return new Promise((resolve) => { releaseGet = resolve; });
+                    },
+                  },
+                  viewport: { setTimeout: (fn) => setTimeout(fn, 0), clearTimeout: (t) => clearTimeout(t) },
+                  isCurrent: () => true,
+                  onProgress: (payload) => reported.push(payload.phase),
+                });
+                poller.start("op-1");
+                await new Promise((resolve) => setTimeout(resolve, 10));
+                // The GET is in flight when the create request finishes.
+                poller.stop();
+                releaseGet({ active: true, phase: "translating" });
+                await new Promise((resolve) => setTimeout(resolve, 30));
+                console.log(JSON.stringify({ gets, reported }));
+            """
+        )
+
+        self.assertEqual(result, {"gets": 1, "reported": []})
+
+    def test_ai_create_controller_waits_for_local_status_before_choosing(self):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: true, api_key_present: true }"
+        ).replace("LOCAL_STATUS", "await new Promise(() => {})")
+        result = self.run_node_script(
+            script
+            + """
+                controller.resetAiComposer();
+                description.value = "Ein Text";
+                controller.syncAiComposer();
+                const pending = {
+                  disabled: start.disabled,
+                  anyChecked: local.checked || openai.checked || none.checked,
+                };
+                await controller.startAiText();
+                console.log(JSON.stringify({ pending, calls }));
+            """
+        )
+
+        self.assertEqual(result["pending"], {"disabled": True, "anyChecked": False})
+        self.assertEqual([call for call in result["calls"] if call[0] == "create"], [])
+
+    def test_ai_create_controller_does_not_offer_a_duplicate_retry_after_saving(self):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: true, api_key_present: false }"
+        ).replace("LOCAL_STATUS", "{ voices: [], translation: { ready: false } }")
+        result = self.run_node_script(
+            script
+            + """
+                globalThis.failRefresh = true;
+                controller.resetAiComposer();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                description.value = "Ein Text";
+                controller.syncAiComposer();
+                await controller.startAiText();
+                console.log(JSON.stringify({
+                  description: description.value,
+                  status: status.textContent,
+                  loading: state.aiText.loading,
+                  calls,
+                }));
+            """
+        )
+
+        self.assertEqual(result["description"], "")
+        self.assertIn("Saved", result["status"])
+        self.assertIn("offline", result["status"])
+        self.assertFalse(result["loading"])
+
+    def test_ai_create_controller_needs_chatgpt_and_uses_speech_mode_without_audio(self):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: false, api_key_present: false }"
+        ).replace("LOCAL_STATUS", "{ voices: [], translation: { ready: false } }")
+        result = self.run_node_script(
+            script
+            + """
+                controller.resetAiComposer();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                description.value = "Ein Text";
+                controller.syncAiComposer();
+                const blocked = { disabled: start.disabled, status: status.textContent, none: none.checked };
+                state.serverStatus = { ai_ready: true, api_key_present: false };
+                controller.syncAiComposer();
+                await controller.startAiText();
+                console.log(JSON.stringify({ blocked, calls }));
+            """
+        )
+
+        self.assertTrue(result["blocked"]["disabled"])
+        self.assertIn("ChatGPT", result["blocked"]["status"])
+        self.assertTrue(result["blocked"]["none"])
+        self.assertIn(["create", "Ein Text", "none", True], result["calls"])
+        self.assertIn(["practice", "speech"], result["calls"])
 
     def test_youtube_create_controller_sends_tags_and_opens_speech_mode_on_complete(self):
         result = self.run_node_script(

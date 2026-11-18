@@ -1,10 +1,10 @@
 import { SETTINGS_LOCATION } from "../chatgpt.js";
+import { createTextCreateProgressPoller, textCreateOperationId } from "./text-create-progress.js";
 
 const EMPTY_CREATE_PREVIEW_SUMMARY = "Paste German text to preview the line breaks before generating audio and translations.";
 const EMPTY_CREATE_PREVIEW_CONVERSATION_SUMMARY = "Paste dialogue with speaker-prefixed turns, speaker headers, or narration lines to preview speaker voices.";
 const CREATE_PREVIEW_QUEUED_MESSAGE = "Updating preview...";
 const CREATE_PREVIEW_DEBOUNCE_MS = 280;
-const CREATE_AUDIO_PROGRESS_POLL_MS = 500;
 const LOCAL_PROVIDER_STATUS_POLL_MS = 1000;
 const CREATE_PROVIDER_OPENAI = "openai";
 const CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE = "thorsten_libretranslate";
@@ -171,7 +171,6 @@ export function createLibraryCreateController({
 
   let eventsBound = false;
   let createPreviewDebounceTimer = null;
-  let createAudioProgressTimer = 0;
   let localProviderStatusTimer = 0;
   let openAiVoiceOptionsSnapshot = null;
 
@@ -802,12 +801,22 @@ export function createLibraryCreateController({
     }
   }
 
+  const createAudioProgressPoller = createTextCreateProgressPoller({
+    api,
+    viewport,
+    isCurrent: (operationId) => {
+      const progress = createAudioProgressState();
+      return Boolean(operationId) && progress.operationId === operationId && progress.active;
+    },
+    onProgress: (payload) => {
+      applyCreateAudioProgressPayload(payload);
+      setSourceStatus(createAudioProgressStatusText());
+    },
+    onError: () => renderCreateAudioProgress(),
+  });
+
   function stopCreateAudioProgressPolling() {
-    if (!createAudioProgressTimer) {
-      return;
-    }
-    viewport.clearTimeout?.(createAudioProgressTimer);
-    createAudioProgressTimer = 0;
+    createAudioProgressPoller.stop();
   }
 
   function resetCreateAudioProgress({ invalidate = false } = {}) {
@@ -824,16 +833,6 @@ export function createLibraryCreateController({
     renderCreateAudioProgress();
   }
 
-  function createAudioProgressOperationId() {
-    const cryptoSource = viewport.crypto || globalThis.crypto;
-    if (typeof cryptoSource?.randomUUID === "function") {
-      return cryptoSource.randomUUID();
-    }
-    const timestamp = Date.now().toString(36);
-    const random = Math.random().toString(36).slice(2, 10);
-    return `create-${timestamp}-${random}`;
-  }
-
   function applyCreateAudioProgressPayload(payload) {
     if (!payload || typeof payload !== "object") {
       return;
@@ -846,53 +845,16 @@ export function createLibraryCreateController({
     renderCreateAudioProgress();
   }
 
-  function scheduleCreateAudioProgressPolling(requestId, operationId) {
-    stopCreateAudioProgressPolling();
-    if (!operationId || !api?.getLibraryTextCreateProgress || !viewport.setTimeout) {
-      return;
-    }
-
-    createAudioProgressTimer = viewport.setTimeout(async () => {
-      createAudioProgressTimer = 0;
-      const progress = createAudioProgressState();
-      if (requestId !== progress.requestId || !progress.operationId || progress.operationId !== operationId) {
-        return;
-      }
-
-      try {
-        const payload = await api.getLibraryTextCreateProgress(operationId);
-        if (requestId !== progress.requestId || progress.operationId !== operationId) {
-          return;
-        }
-        applyCreateAudioProgressPayload(payload);
-        setSourceStatus(createAudioProgressStatusText());
-      } catch (_error) {
-        if (requestId === progress.requestId && progress.operationId === operationId) {
-          renderCreateAudioProgress();
-        }
-      }
-
-      const latestProgress = createAudioProgressState();
-      if (
-        requestId === latestProgress.requestId
-        && latestProgress.operationId === operationId
-        && latestProgress.active
-      ) {
-        scheduleCreateAudioProgressPolling(requestId, operationId);
-      }
-    }, CREATE_AUDIO_PROGRESS_POLL_MS);
-  }
-
   function startCreateAudioProgress(initialTotal = 0) {
     const progress = createAudioProgressState();
     progress.requestId += 1;
-    progress.operationId = createAudioProgressOperationId();
+    progress.operationId = textCreateOperationId(viewport);
     progress.active = true;
     progress.phase = "starting";
     progress.current = 0;
     progress.total = boundedCreateAudioProgressValue(initialTotal);
     renderCreateAudioProgress();
-    scheduleCreateAudioProgressPolling(progress.requestId, progress.operationId);
+    createAudioProgressPoller.start(progress.operationId);
     return {
       operationId: progress.operationId,
       requestId: progress.requestId,

@@ -259,6 +259,47 @@ class ApiContractSmokeTests(unittest.TestCase):
         self.assertEqual(speech_item["word_count"], 3)
         self.assertEqual(speech_item["source_type"], "speech")
 
+        generated_reply = {
+            "title": "Ein KI Rauchtest",
+            "conversation": True,
+            "speakers": [{"name": "Anna", "gender": "female"}, {"name": "Ben", "gender": "male"}],
+            "text": "Anna: Hallo Ben.\nBen: Hallo Anna.",
+        }
+        with (
+            mock.patch.object(server, "call_responses_json", return_value=generated_reply),
+            mock.patch.object(server, "require_api_key", return_value="sk-test"),
+        ):
+            generated_speech = self.request_json(
+                "POST",
+                "/api/library/from-description",
+                {"description": "Two friends say hello", "provider": "none", "progress_id": "ai-smoke-1"},
+            )
+            generated_audio = self.request_json(
+                "POST",
+                "/api/library/from-description",
+                {"description": "Two friends say hello", "provider": "openai"},
+            )
+        self.assertEqual(generated_speech["source_type"], "speech")
+        self.assertTrue(generated_speech["conversation_enabled"])
+        self.assertEqual(generated_audio["source_type"], "manual")
+        self.assertEqual([line["speaker_name"] for line in generated_audio["lines"]], ["Anna", "Ben"])
+        generated_progress = self.request_json(
+            "GET",
+            "/api/library/from-text/progress?operation_id=ai-smoke-1",
+        )
+        self.assertEqual(generated_progress["phase"], "complete")
+
+        cross_site = Request(
+            f"{self.base_url}/api/library/from-description",
+            data=json.dumps({"description": "x", "provider": "none"}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Origin": "https://evil.example"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as blocked:
+            urlopen(cross_site, timeout=5)
+        self.assertEqual(blocked.exception.code, 403)
+        blocked.exception.close()
+
         easy_german_item = self.request_multipart(
             "/api/library/easy-german-import",
             {"title": "", "tags": '["Podcast"]'},

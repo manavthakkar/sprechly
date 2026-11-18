@@ -1,36 +1,19 @@
 """Loopback-only account controls and OAuth redirects."""
 
 import html
-import ipaddress
 from http import HTTPStatus
 from http.cookies import SimpleCookie
-from urllib.parse import urlparse
 
+from sprechly.routes.request_guard import require_local_app_request
 from sprechly.chatgpt_auth import CALLBACK_PATH, COOKIE_NAME, LOGIN_TTL, ChatGPTAuthError
 
 
 def local_request(handler, *, mutation=False):
-    try:
-        host = urlparse(f"http://{handler.headers.get('Host', '')}")
-        port = handler.server.server_address[1]
-        valid = (
-            ipaddress.ip_address(handler.client_address[0]).is_loopback
-            and host.hostname in {"127.0.0.1", "localhost", "::1"}
-            and (host.port or 80) == port
-            and not host.username and not host.password
-        )
-        origin = handler.headers.get("Origin")
-        if origin:
-            valid = valid and origin == f"http://{handler.headers.get('Host', '')}"
-        if mutation:
-            valid = valid and handler.headers.get("Content-Type", "").split(";")[0].strip() == "application/json"
-            valid = valid and handler.headers.get("Sec-Fetch-Site") not in {"cross-site", "same-site"}
-        if valid:
-            return True
-    except (ValueError, TypeError):
-        pass
-    handler.respond_json(HTTPStatus.FORBIDDEN, {"error": "ChatGPT account controls are available only from the local Sprechly app."})
-    return False
+    return require_local_app_request(
+        handler,
+        mutation=mutation,
+        error_message="ChatGPT account controls are available only from the local Sprechly app.",
+    )
 
 
 def auth_json(handler, operation):

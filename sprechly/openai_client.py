@@ -31,6 +31,10 @@ def read_response_text(payload):
     return "\n".join(chunks).strip()
 
 
+class InvalidModelJSONError(RuntimeError):
+    """The model replied, but not with a JSON object we could read."""
+
+
 def extract_json_object(text):
     candidate = text.strip()
     try:
@@ -38,11 +42,11 @@ def extract_json_object(text):
     except json.JSONDecodeError:
         match = JSON_BLOCK_RE.search(candidate)
         if not match:
-            raise RuntimeError("Model response was not valid JSON.")
+            raise InvalidModelJSONError("Model response was not valid JSON.")
         try:
             return json.loads(match.group(0))
         except json.JSONDecodeError as exc:
-            raise RuntimeError("Model response was not valid JSON.") from exc
+            raise InvalidModelJSONError("Model response was not valid JSON.") from exc
 
 
 def post_json(url, payload, timeout_seconds=None, require_api_key_fn=None, urlopen_fn=None,
@@ -205,7 +209,9 @@ def call_responses_json(
     response_payload = json.loads(raw.decode("utf-8", errors="replace"))
     text = (read_response_text_fn or read_response_text)(response_payload)
     if not text:
-        raise RuntimeError("OpenAI returned an empty response.")
+        # A completed but empty reply is an unusable model reply, like bad
+        # JSON, so callers that retry those retry this too.
+        raise InvalidModelJSONError("OpenAI returned an empty response.")
     return (extract_json_object_fn or extract_json_object)(text)
 
 

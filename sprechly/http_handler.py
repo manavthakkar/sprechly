@@ -410,6 +410,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/library/speech-text":
             self.handle_speech_text_create_request()
             return
+        if self.path == "/api/library/from-description":
+            self.handle_description_create_request()
+            return
         if self.path == "/api/library/youtube-import":
             self.handle_youtube_import_request()
             return
@@ -634,6 +637,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_speech_text_create_request(self):
         library_routes.handle_speech_text_create_request(self)
+
+    def handle_description_create_request(self):
+        library_routes.handle_description_create_request(self)
 
     def handle_youtube_import_request(self):
         library_routes.handle_youtube_import_request(self)

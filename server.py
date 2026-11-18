@@ -21,6 +21,7 @@ from urllib.error import ContentTooShortError
 from urllib.parse import urlparse
 from urllib.request import urlopen
 
+from sprechly import ai_text_generation as ai_text_generation_service
 from sprechly import library as library_service
 from sprechly import easy_german_import as easy_german_import_service
 from sprechly import local_providers as local_provider_service
@@ -722,11 +723,19 @@ def reserve_saved_item_identity(title):
 
 
 def clear_saved_item_reservation(slug):
+    """Remove the reservation marker of an item that is now saved.
+
+    Best effort: callers run this after item.json is written, so a failure
+    here must not report the saved item as failed. A leftover marker next to
+    item.json is ignored by every reservation check.
+    """
     marker = saved_item_reservation_marker(slug)
     with LIBRARY_LOCK:
         try:
             marker.unlink()
         except FileNotFoundError:
+            pass
+        except OSError:
             pass
 
 
@@ -829,6 +838,11 @@ def merge_library_tags(tags=None, topics=None, format_label="", format_key="", l
 
 
 def normalize_secondary_voice_name(secondary_voice, primary_voice=None):
+    # Local audio has one voice, so a local conversation's second voice is the
+    # same Thorsten voice rather than an OpenAI voice it never used.
+    local_voice = clean_text(primary_voice).lower()
+    if local_voice in THORSTEN_VOICE_OPTIONS:
+        return local_voice
     return library_service.normalize_secondary_voice_name(
         secondary_voice,
         primary_voice=primary_voice,
@@ -2634,25 +2648,36 @@ def create_item_from_text(
     replace_slug="",
     progress_callback=None,
     provider=TEXT_CREATE_PROVIDER_OPENAI,
+    keep_local_conversation=False,
+    local_provider_checked=False,
 ):
     text_provider = normalize_text_create_provider(provider)
     local_provider = text_provider == TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE
+    # Local audio has one speaker. A local conversation is kept only when asked
+    # for (AI-written texts), with every turn read in the same local voice.
+    local_conversation = local_provider and coerce_bool_default(keep_local_conversation, False)
     selected_voice = normalize_thorsten_voice_name(voice) if local_provider else normalize_voice_name(voice)
-    if local_provider:
+    if local_provider and not local_provider_checked:
         ensure_local_provider_ready(selected_voice)
     replacement_target = replacement_audio_generation_target(replace_slug)
     resolved_input = build_line_blueprints_from_text(
         text,
         selected_voice,
         secondary_voice=secondary_voice,
-        conversation_enabled=False if local_provider else conversation_enabled,
+        conversation_enabled=conversation_enabled if local_conversation or not local_provider else False,
         line_texts=line_texts,
-        conversation_speakers=None if local_provider else conversation_speakers,
+        conversation_speakers=conversation_speakers if local_conversation or not local_provider else None,
     )
     line_blueprints = resolved_input["line_blueprints"]
     if local_provider:
         for blueprint in line_blueprints:
             blueprint["voice"] = selected_voice
+        if resolved_input["conversation_enabled"]:
+            resolved_input["secondary_voice"] = selected_voice
+            resolved_input["speaker_voices"] = [
+                {"name": speaker["name"], "voice": selected_voice}
+                for speaker in resolved_input["speaker_voices"]
+            ]
     german_sentences = [line["german"] for line in line_blueprints]
     if progress_callback:
         progress_callback({
@@ -2673,52 +2698,81 @@ def create_item_from_text(
         blueprint["english"] = english
 
     requested_title = derive_title(title, german_sentences)
-    if replacement_target is None:
-        resolved_title, slug = allocate_saved_item_identity(requested_title)
+    # A new item reserves its slug now, before the slow audio work, so a
+    # concurrent create with the same title gets a different slug instead of
+    # overwriting this one.
+    reserved_slug = replacement_target is None
+    if reserved_slug:
+        resolved_title, slug = reserve_saved_item_identity(requested_title)
     else:
         resolved_title = clean_text(title) or replacement_target.get("title") or requested_title
         slug = replacement_target["slug"]
-    resolved_instructions = resolve_voice_instructions(instructions)
-    with tempfile.TemporaryDirectory(prefix=f"sprechly-{slug}-", dir=str(CACHE_DIR)) as staging_dir:
-        if progress_callback:
-            progress_callback({
-                "active": True,
-                "phase": "generating_audio",
-                "current": 0,
-                "total": len(line_blueprints),
-            })
-        build_lines_kwargs = {"instructions": resolved_instructions}
-        if local_provider:
-            build_lines_kwargs.update({
-                "audio_request_fn": request_thorsten_audio,
-                "audio_extension": THORSTEN_AUDIO_FORMAT,
-                "voice_normalize_fn": normalize_saved_voice_name,
-            })
-        if progress_callback:
-            build_lines_kwargs["progress_callback"] = progress_callback
-        lines = build_lines_with_staged_audio(
-            line_blueprints,
-            slug,
-            Path(staging_dir) / "audio",
-            **build_lines_kwargs,
-        )
-        if progress_callback:
-            progress_callback({
-                "active": True,
-                "phase": "saving",
-                "current": len(lines),
-                "total": len(line_blueprints),
-            })
-        if replacement_target is not None:
-            replacement_script = (
-                "\n".join(german_sentences)
-                if resolved_input["conversation_enabled"]
-                else resolved_input["content"]
+    item_saved = False
+    try:
+        resolved_instructions = resolve_voice_instructions(instructions)
+        # Cleanup errors are ignored: the staging folder is removed after the
+        # item is saved, and a leftover temp folder must not report a saved
+        # item (and its paid audio) as failed.
+        with tempfile.TemporaryDirectory(
+            prefix=f"sprechly-{slug}-",
+            dir=str(CACHE_DIR),
+            ignore_cleanup_errors=True,
+        ) as staging_dir:
+            if progress_callback:
+                progress_callback({
+                    "active": True,
+                    "phase": "generating_audio",
+                    "current": 0,
+                    "total": len(line_blueprints),
+                })
+            build_lines_kwargs = {"instructions": resolved_instructions}
+            if local_provider:
+                build_lines_kwargs.update({
+                    "audio_request_fn": request_thorsten_audio,
+                    "audio_extension": THORSTEN_AUDIO_FORMAT,
+                    "voice_normalize_fn": normalize_saved_voice_name,
+                })
+            if progress_callback:
+                build_lines_kwargs["progress_callback"] = progress_callback
+            lines = build_lines_with_staged_audio(
+                line_blueprints,
+                slug,
+                Path(staging_dir) / "audio",
+                **build_lines_kwargs,
             )
-            return save_replacement_practice_item(
-                replacement_target,
+            if progress_callback:
+                progress_callback({
+                    "active": True,
+                    "phase": "saving",
+                    "current": len(lines),
+                    "total": len(line_blueprints),
+                })
+            if replacement_target is not None:
+                replacement_script = (
+                    "\n".join(german_sentences)
+                    if resolved_input["conversation_enabled"]
+                    else resolved_input["content"]
+                )
+                return save_replacement_practice_item(
+                    replacement_target,
+                    resolved_title,
+                    lines,
+                    voice=selected_voice,
+                    secondary_voice=resolved_input["secondary_voice"],
+                    conversation_enabled=resolved_input["conversation_enabled"],
+                    speaker_voices=resolved_input["speaker_voices"],
+                    instructions=resolved_instructions,
+                    tags=tags,
+                    content=resolved_input["content"],
+                    source=source,
+                    audio_provider=text_provider if local_provider else "",
+                    normalize_voice_name_fn=normalize_saved_voice_name if local_provider else normalize_voice_name,
+                    script=replacement_script,
+                )
+            saved = save_practice_item(
                 resolved_title,
                 lines,
+                "manual",
                 voice=selected_voice,
                 secondary_voice=resolved_input["secondary_voice"],
                 conversation_enabled=resolved_input["conversation_enabled"],
@@ -2729,23 +2783,108 @@ def create_item_from_text(
                 source=source,
                 audio_provider=text_provider if local_provider else "",
                 normalize_voice_name_fn=normalize_saved_voice_name if local_provider else normalize_voice_name,
-                script=replacement_script,
+                slug=slug,
             )
-        return save_practice_item(
-            resolved_title,
-            lines,
-            "manual",
-            voice=selected_voice,
-            secondary_voice=resolved_input["secondary_voice"],
-            conversation_enabled=resolved_input["conversation_enabled"],
-            speaker_voices=resolved_input["speaker_voices"],
-            instructions=resolved_instructions,
-            tags=tags,
-            content=resolved_input["content"],
-            source=source,
-            audio_provider=text_provider if local_provider else "",
-            normalize_voice_name_fn=normalize_saved_voice_name if local_provider else normalize_voice_name,
+            item_saved = True
+            clear_saved_item_reservation(slug)
+            return saved
+    finally:
+        if reserved_slug and not item_saved:
+            discard_saved_item_reservation(slug)
+
+
+AI_TEXT_PROVIDER_NONE = "none"
+AI_TEXT_SOURCE = "Generated with AI"
+
+
+def normalize_ai_text_provider(provider):
+    """Only an explicit OpenAI or local choice gets audio; anything else,
+    including a missing or misspelled provider, saves without audio."""
+    candidate = clean_text(provider).lower().replace("-", "_")
+    if candidate == TEXT_CREATE_PROVIDER_OPENAI:
+        return TEXT_CREATE_PROVIDER_OPENAI
+    if candidate and normalize_text_create_provider(candidate) == TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE:
+        return TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE
+    return AI_TEXT_PROVIDER_NONE
+
+
+def default_ready_thorsten_voice():
+    if thorsten_model_status(DEFAULT_THORSTEN_VOICE_NAME)["ready"]:
+        return DEFAULT_THORSTEN_VOICE_NAME
+    ready = ready_thorsten_voices()
+    return ready[0] if ready else DEFAULT_THORSTEN_VOICE_NAME
+
+
+def generate_german_text_from_description(description):
+    return ai_text_generation_service.generate_german_text_from_description(
+        description,
+        call_responses_json_fn=call_responses_json,
+    )
+
+
+def create_item_from_description(description, provider=AI_TEXT_PROVIDER_NONE, progress_callback=None):
+    """Have ChatGPT write a German text from a description and save it.
+
+    No audio saves a speech-mode item; OpenAI or local audio goes through
+    the regular text creation, with voices picked for each speaker.
+    """
+    ai_provider = normalize_ai_text_provider(provider)
+    ai_text_generation_service.normalize_description(description)
+    local_provider = ai_provider == TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE
+    local_voice = default_ready_thorsten_voice() if local_provider else ""
+    # Fail before writing the text when the chosen audio cannot be made.
+    if local_provider:
+        ensure_local_provider_ready(local_voice)
+    elif ai_provider == TEXT_CREATE_PROVIDER_OPENAI:
+        try:
+            require_api_key()
+        except RuntimeError as exc:
+            raise ValueError("OpenAI TTS needs OPENAI_API_KEY. Choose Local TTS or No audio instead.") from exc
+
+    if progress_callback:
+        progress_callback({"active": True, "phase": "writing", "current": 0, "total": 0})
+    generated = generate_german_text_from_description(description)
+    title = generated["title"]
+    text = generated["text"]
+    conversation = generated["conversation"]
+
+    if ai_provider == AI_TEXT_PROVIDER_NONE:
+        if progress_callback:
+            progress_callback({"active": True, "phase": "saving", "current": 0, "total": 0})
+        return create_speech_text_item(
+            title or derive_title("", split_sentences(text)),
+            text,
+            source=AI_TEXT_SOURCE,
+            conversation_enabled=conversation,
         )
+
+    speaker_configs = None
+    main_voice = local_voice if local_provider else DEFAULT_VOICE_NAME
+    if conversation and local_provider:
+        # Local audio reads every turn in one voice; the configs only name
+        # each speaker so conversations with more than two people resolve.
+        speaker_configs = [{"name": speaker["name"]} for speaker in generated["speakers"]]
+    elif conversation:
+        speaker_configs = ai_text_generation_service.assign_conversation_voices(
+            generated["speakers"],
+            SUPPORTED_VOICE_OPTIONS,
+        )
+        # The item's main voice is listed with its audio voices, so use a
+        # voice a speaker actually has rather than an unused default.
+        if speaker_configs and speaker_configs[0]["voice"]:
+            main_voice = speaker_configs[0]["voice"]
+    return create_item_from_text(
+        title,
+        text,
+        main_voice,
+        conversation_enabled=conversation,
+        conversation_speakers=speaker_configs,
+        source=AI_TEXT_SOURCE,
+        progress_callback=progress_callback,
+        provider=ai_provider,
+        keep_local_conversation=True,
+        local_provider_checked=local_provider,
+    )
 
 
 def ready_thorsten_voices():
@@ -2820,7 +2959,11 @@ def build_tagebuch_speech_item(date_key, script, voice, slug, generation):
         blueprint["english"] = ""
 
     title = f"Tagebuch {date_key[8:10]}.{date_key[5:7]}.{date_key[0:4]}"
-    with tempfile.TemporaryDirectory(prefix=f"sprechly-{slug}-", dir=str(CACHE_DIR)) as staging_dir:
+    with tempfile.TemporaryDirectory(
+        prefix=f"sprechly-{slug}-",
+        dir=str(CACHE_DIR),
+        ignore_cleanup_errors=True,  # see create_item_from_text
+    ) as staging_dir:
         lines = build_lines_with_staged_audio(
             line_blueprints,
             slug,
@@ -2868,7 +3011,6 @@ def create_speech_text_item(title, text, tags=None, source=None, conversation_en
         raise ValueError("Paste German text first.")
 
     enabled = coerce_bool_default(conversation_enabled, False)
-    resolved_title, _slug = allocate_saved_item_identity(clean_text(title))
     if enabled:
         parsed = parse_conversation_turns(script)
         lines = []
@@ -2896,17 +3038,29 @@ def create_speech_text_item(title, text, tags=None, source=None, conversation_en
             }
         ]
 
-    return save_practice_item(
-        resolved_title,
-        lines,
-        "speech",
-        voice=DEFAULT_VOICE_NAME,
-        conversation_enabled=enabled,
-        speaker_voices=[{"name": speaker} for speaker in parsed["speakers"]] if enabled else [],
-        tags=tags,
-        content=script,
-        source=source,
-    )
+    # Reserve the slug so a concurrent create with the same title cannot
+    # write to it before this item is saved.
+    resolved_title, slug = reserve_saved_item_identity(clean_text(title))
+    item_saved = False
+    try:
+        saved = save_practice_item(
+            resolved_title,
+            lines,
+            "speech",
+            voice=DEFAULT_VOICE_NAME,
+            conversation_enabled=enabled,
+            speaker_voices=[{"name": speaker} for speaker in parsed["speakers"]] if enabled else [],
+            tags=tags,
+            content=script,
+            source=source,
+            slug=slug,
+        )
+        item_saved = True
+        clear_saved_item_reservation(slug)
+        return saved
+    finally:
+        if not item_saved:
+            discard_saved_item_reservation(slug)
 
 
 def translate_saved_item_english(slug, progress_callback=None):
@@ -3001,7 +3155,11 @@ def create_youtube_library_item(title, youtube_url, tags=None, progress_callback
             })
         transcript = youtube_import_service.fetch_german_transcript(video_id)
 
-        with tempfile.TemporaryDirectory(prefix=f"sprechly-youtube-{slug}-", dir=str(CACHE_DIR)) as staging_dir:
+        with tempfile.TemporaryDirectory(
+            prefix=f"sprechly-youtube-{slug}-",
+            dir=str(CACHE_DIR),
+            ignore_cleanup_errors=True,  # see create_item_from_text
+        ) as staging_dir:
             staging_path = Path(staging_dir)
             if progress_callback:
                 progress_callback({
@@ -3170,7 +3328,11 @@ def create_easy_german_library_item(
     resolved_title, slug = reserve_saved_item_identity(requested_title)
     item_saved = False
     try:
-        with tempfile.TemporaryDirectory(prefix=f"sprechly-easy-german-{slug}-", dir=str(CACHE_DIR)) as staging_dir:
+        with tempfile.TemporaryDirectory(
+            prefix=f"sprechly-easy-german-{slug}-",
+            dir=str(CACHE_DIR),
+            ignore_cleanup_errors=True,  # see create_item_from_text
+        ) as staging_dir:
             staged_audio_path = Path(staging_dir) / "source.mp3"
             audio_stream.seek(0)
             with staged_audio_path.open("wb") as staged_audio_file:

@@ -1,6 +1,8 @@
 import json
 from http import HTTPStatus
 
+from sprechly.routes.request_guard import require_local_app_request
+
 
 EASY_GERMAN_MAX_UPLOAD_BYTES = 512 * 1024 * 1024
 
@@ -63,13 +65,9 @@ def handle_library_preview_lines_request(handler):
     handler.respond_json(HTTPStatus.OK, preview)
 
 
-def handle_text_create_request(handler):
+def _respond_with_text_create_progress(handler, payload, create_fn):
+    """Run create_fn(progress_callback) while reporting to the client's progress id."""
     app = handler.app
-    payload, parse_error = handler.read_json_body()
-    if parse_error:
-        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
-        return
-
     progress_id = str(payload.get("progress_id") or payload.get("operation_id") or "")
     if progress_id:
         app.update_text_create_progress(
@@ -81,8 +79,42 @@ def handle_text_create_request(handler):
         )
 
     def update_progress(progress):
-        if progress_id and isinstance(progress, dict):
+        if isinstance(progress, dict):
             app.update_text_create_progress(progress_id, **progress)
+
+    try:
+        item = create_fn(update_progress if progress_id else None)
+    except ValueError as exc:
+        if progress_id:
+            app.update_text_create_progress(progress_id, active=False, phase="error", error=str(exc))
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+    except RuntimeError as exc:
+        if progress_id:
+            app.update_text_create_progress(progress_id, active=False, phase="error", error=str(exc))
+        handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+        return
+    except Exception as exc:
+        # Anything else, e.g. a full disk while saving or a truncated audio
+        # download (http.client.IncompleteRead). Never leave the progress entry
+        # active, or the page would keep polling with Generate disabled.
+        message = "Could not finish creating the text."
+        if progress_id:
+            app.update_text_create_progress(progress_id, active=False, phase="error", error=message)
+        handler.respond_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"{message} {exc}".strip()})
+        return
+
+    if progress_id:
+        app.update_text_create_progress(progress_id, active=False, phase="complete")
+    handler.respond_json(HTTPStatus.OK, item)
+
+
+def handle_text_create_request(handler):
+    app = handler.app
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
 
     create_kwargs = {
         "title": str(payload.get("title") or ""),
@@ -98,25 +130,51 @@ def handle_text_create_request(handler):
         "replace_slug": str(payload.get("replace_slug") or ""),
         "provider": str(payload.get("provider") or ""),
     }
-    if progress_id:
-        create_kwargs["progress_callback"] = update_progress
 
-    try:
-        item = app.create_item_from_text(**create_kwargs)
-    except ValueError as exc:
-        if progress_id:
-            app.update_text_create_progress(progress_id, active=False, phase="error", error=str(exc))
-        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+    def create(progress_callback):
+        if progress_callback:
+            return app.create_item_from_text(**create_kwargs, progress_callback=progress_callback)
+        return app.create_item_from_text(**create_kwargs)
+
+    _respond_with_text_create_progress(handler, payload, create)
+
+
+def handle_description_create_request(handler):
+    app = handler.app
+    # Generation spends the user's ChatGPT plan and may bill OpenAI TTS, so
+    # only the local app's own pages may start it.
+    if not require_local_app_request(
+        handler,
+        mutation=True,
+        error_message="AI text generation is available only from the local Sprechly app.",
+    ):
         return
-    except RuntimeError as exc:
-        if progress_id:
-            app.update_text_create_progress(progress_id, active=False, phase="error", error=str(exc))
-        handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+    if not isinstance(payload, dict):
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Send the request as a JSON object."})
         return
 
-    if progress_id:
-        app.update_text_create_progress(progress_id, active=False, phase="complete")
-    handler.respond_json(HTTPStatus.OK, item)
+    description = payload.get("description")
+    provider = payload.get("provider")
+    progress_id = payload.get("progress_id")
+    if not isinstance(description, str):
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Describe the text you want first."})
+        return
+    if provider is not None and not isinstance(provider, str):
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Choose the audio as text."})
+        return
+    if progress_id is not None and not isinstance(progress_id, str):
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "The progress id must be text."})
+        return
+    provider = provider or ""
+
+    def create(progress_callback):
+        return app.create_item_from_description(description, provider=provider, progress_callback=progress_callback)
+
+    _respond_with_text_create_progress(handler, payload, create)
 
 
 def handle_speech_text_create_request(handler):

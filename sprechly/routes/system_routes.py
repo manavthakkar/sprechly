@@ -2,6 +2,7 @@ import os
 from http import HTTPStatus
 
 from sprechly.config import SETTINGS_LOCATION
+from sprechly.routes.request_guard import is_local_app_request
 
 
 def handle_status_request(handler):
@@ -22,6 +23,10 @@ def handle_status_request(handler):
         "ai_ready": chatgpt["ready"],
         "ai_provider": "chatgpt",
         "chatgpt_connected": chatgpt["connected"],
+        # Whether this page may start loopback-only actions such as AI text
+        # generation. ai_ready only says the plan is connected; a page opened
+        # over the LAN is still refused.
+        "local_app_request": is_local_app_request(handler),
         "cache_dir": str(app.CACHE_DIR),
         "voice_preview_dir": str(app.VOICE_PREVIEW_DIR),
         "library_dir": str(app.LIBRARY_DIR),

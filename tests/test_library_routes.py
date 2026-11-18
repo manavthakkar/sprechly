@@ -41,6 +41,16 @@ class FakeLibraryApp:
         self._maybe_raise("create_item_from_text")
         return {"item": kwargs}
 
+    def create_item_from_description(self, description, provider="", progress_callback=None):
+        self.calls.append((
+            "create_item_from_description",
+            {"description": description, "provider": provider, "has_progress": progress_callback is not None},
+        ))
+        if progress_callback:
+            progress_callback({"active": True, "phase": "writing", "current": 0, "total": 0})
+        self._maybe_raise("create_item_from_description")
+        return {"slug": "generated"}
+
     def text_create_progress(self, operation_id):
         self.calls.append(("text_create_progress", {"operation_id": operation_id}))
         return {"operation_id": operation_id, "active": False, "current": 6, "total": 21}
@@ -142,13 +152,23 @@ class FakeLibraryApp:
         return {"word_index": word_index, "total_words": total_words, "updated_at": "now"}
 
 
+class FakeServer:
+    server_address = ("127.0.0.1", 8000)
+
+
+LOCAL_JSON_HEADERS = {"Host": "127.0.0.1:8000", "Content-Type": "application/json"}
+
+
 class FakeLibraryHandler:
-    def __init__(self, app=None, body=None, parse_error=None, multipart=None):
+    def __init__(self, app=None, body=None, parse_error=None, multipart=None, headers=None):
         self.app = app or FakeLibraryApp()
         self.body = body if body is not None else {}
         self.parse_error = parse_error
         self.responses = []
         self.multipart = multipart or ({}, {})
+        self.headers = dict(LOCAL_JSON_HEADERS if headers is None else headers)
+        self.server = FakeServer()
+        self.client_address = ("127.0.0.1", 50000)
 
     def read_json_body(self):
         if self.parse_error:
@@ -347,6 +367,120 @@ class LibraryRoutesTests(unittest.TestCase):
         library_routes.handle_library_english_translation_request(handler)
         self.assertEqual(handler.responses, [(HTTPStatus.OK, {"slug": "video"})])
         self.assertEqual(app.calls[-1][1]["phase"], "complete")
+
+    def test_description_create_route_forwards_payload_and_reports_progress(self):
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(app=app, body={
+            "description": "Ein Gespräch unter Freunden",
+            "provider": "none",
+            "progress_id": "ai-1",
+        })
+
+        library_routes.handle_description_create_request(handler)
+
+        self.assertEqual(handler.responses, [(HTTPStatus.OK, {"slug": "generated"})])
+        self.assertIn(
+            ("create_item_from_description", {
+                "description": "Ein Gespräch unter Freunden",
+                "provider": "none",
+                "has_progress": True,
+            }),
+            app.calls,
+        )
+        phases = [kwargs.get("phase") for name, kwargs in app.calls if name == "update_text_create_progress"]
+        self.assertEqual(phases, ["starting", "writing", "complete"])
+
+    def test_description_create_route_maps_errors(self):
+        for error_type, status in ((ValueError, HTTPStatus.BAD_REQUEST), (RuntimeError, HTTPStatus.BAD_GATEWAY)):
+            with self.subTest(error_type=error_type):
+                app = FakeLibraryApp(error_method="create_item_from_description", error_type=error_type)
+                handler = FakeLibraryHandler(app=app, body={"description": "x", "progress_id": "ai-2"})
+
+                library_routes.handle_description_create_request(handler)
+
+                self.assertEqual(handler.responses, [(status, {"error": "create_item_from_description failed"})])
+                last_progress = [kwargs for name, kwargs in app.calls if name == "update_text_create_progress"][-1]
+                self.assertEqual(last_progress["phase"], "error")
+                self.assertFalse(last_progress["active"])
+
+    def test_description_create_route_reports_save_failures_and_ends_progress(self):
+        app = FakeLibraryApp(error_method="create_item_from_description", error_type=OSError)
+        handler = FakeLibraryHandler(app=app, body={"description": "x", "progress_id": "ai-3"})
+
+        library_routes.handle_description_create_request(handler)
+
+        status, payload = handler.responses[0]
+        self.assertEqual(status, HTTPStatus.INTERNAL_SERVER_ERROR)
+        self.assertIn("Could not finish creating the text.", payload["error"])
+        last_progress = [kwargs for name, kwargs in app.calls if name == "update_text_create_progress"][-1]
+        self.assertEqual(last_progress["phase"], "error")
+        self.assertFalse(last_progress["active"])
+
+    def test_description_create_route_ends_progress_on_a_truncated_download(self):
+        import http.client
+
+        app = FakeLibraryApp(error_method="create_item_from_description", error_type=http.client.IncompleteRead)
+        app.error_type = lambda message: http.client.IncompleteRead(b"partial", 100)
+        handler = FakeLibraryHandler(app=app, body={"description": "x", "progress_id": "ai-4"})
+
+        library_routes.handle_description_create_request(handler)
+
+        self.assertEqual(handler.responses[0][0], HTTPStatus.INTERNAL_SERVER_ERROR)
+        last_progress = [kwargs for name, kwargs in app.calls if name == "update_text_create_progress"][-1]
+        self.assertEqual(last_progress["phase"], "error")
+        self.assertFalse(last_progress["active"])
+
+    def test_text_create_route_reports_save_failures(self):
+        app = FakeLibraryApp(error_method="create_item_from_text", error_type=OSError)
+        handler = FakeLibraryHandler(app=app, body={"title": "T", "text": "Hallo.", "progress_id": "p-1"})
+
+        library_routes.handle_text_create_request(handler)
+
+        self.assertEqual(handler.responses[0][0], HTTPStatus.INTERNAL_SERVER_ERROR)
+        last_progress = [kwargs for name, kwargs in app.calls if name == "update_text_create_progress"][-1]
+        self.assertFalse(last_progress["active"])
+
+    def test_description_create_route_rejects_requests_from_other_sites(self):
+        cases = {
+            "other origin": {**LOCAL_JSON_HEADERS, "Origin": "https://evil.example"},
+            "cross-site fetch": {**LOCAL_JSON_HEADERS, "Sec-Fetch-Site": "cross-site"},
+            "form post": {"Host": "127.0.0.1:8000", "Content-Type": "text/plain"},
+            "other host": {**LOCAL_JSON_HEADERS, "Host": "evil.example:8000"},
+        }
+        for label, headers in cases.items():
+            with self.subTest(label):
+                app = FakeLibraryApp()
+                handler = FakeLibraryHandler(app=app, body={"description": "x"}, headers=headers)
+
+                library_routes.handle_description_create_request(handler)
+
+                self.assertEqual(handler.responses[0][0], HTTPStatus.FORBIDDEN)
+                self.assertEqual(app.calls, [])
+
+    def test_description_create_route_accepts_same_origin_requests(self):
+        app = FakeLibraryApp()
+        handler = FakeLibraryHandler(
+            app=app,
+            body={"description": "x"},
+            headers={**LOCAL_JSON_HEADERS, "Origin": "http://127.0.0.1:8000", "Sec-Fetch-Site": "same-origin"},
+        )
+
+        library_routes.handle_description_create_request(handler)
+
+        self.assertEqual(handler.responses[0][0], HTTPStatus.OK)
+
+    def test_description_create_route_validates_body_shape(self):
+        for body in (None, [], "text", {"description": {"x": 1}}, {"description": "x", "provider": 3},
+                     {"description": "x", "progress_id": 7}):
+            with self.subTest(body=body):
+                app = FakeLibraryApp()
+                handler = FakeLibraryHandler(app=app)
+                handler.body = body
+
+                library_routes.handle_description_create_request(handler)
+
+                self.assertEqual(handler.responses[0][0], HTTPStatus.BAD_REQUEST)
+                self.assertEqual(app.calls, [])
 
     def test_text_create_route_forwards_replace_slug(self):
         app = FakeLibraryApp()

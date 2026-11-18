@@ -226,6 +226,43 @@
   align-content: start;
 }
 
+#savedLibraryAiView .saved-speech-layout {
+  grid-template-rows: minmax(160px, auto) auto auto auto auto;
+  align-content: start;
+}
+
+.ai-description-textarea {
+  min-height: 160px;
+  resize: vertical;
+}
+
+.ai-audio-provider-field {
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+
+.ai-audio-provider-field legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.ai-audio-retry-button {
+  justify-self: start;
+  margin-left: 28px;
+}
+
+.ai-audio-retry-button[hidden] {
+  display: none;
+}
+
+.ai-audio-provider-field .saved-create-conversation-choice:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .saved-create-grid > label,
 .saved-create-text-field {
   display: grid;

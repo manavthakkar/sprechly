@@ -17,7 +17,10 @@ export async function fetchJson(path, payload = null, method = "GET", requestOpt
   }
   if (!response.ok) {
     const message = body.error || response.statusText || "Request failed.";
-    throw new Error(message);
+    const error = new Error(message);
+    // Lets callers tell a server answer from a request that never got one.
+    error.status = response.status;
+    throw error;
   }
   return body;
 }
@@ -146,6 +149,10 @@ export function getLibraryTextCreateProgress(operationId) {
 
 export function createLibrarySpeechText(payload) {
   return fetchJson("/api/library/speech-text", payload, "POST");
+}
+
+export function createLibraryFromDescription(payload) {
+  return fetchJson("/api/library/from-description", payload, "POST");
 }
 
 export function startLibraryYoutubeImport(payload) {

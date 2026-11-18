@@ -18,6 +18,7 @@ import {
 } from "./library/speech-create.js";
 import { createLibraryYoutubeCreateController } from "./library/youtube-create.js";
 import { createLibraryEasyGermanCreateController } from "./library/easy-german-create.js";
+import { createLibraryAiCreateController } from "./library/ai-create.js";
 import { createSavedLibraryController } from "./library/saved.js";
 import { itemIsTimedTranscriptImport } from "./library/source-kind.js";
 import {
@@ -223,6 +224,19 @@ const {
   showLibraryFromSpeechButton,
   showLibraryFromYoutubeButton,
   showLibraryFromEasyGermanButton,
+  showLibraryFromAiButton,
+  aiDescriptionInput,
+  aiAudioLocal,
+  aiAudioOpenAi,
+  aiAudioNone,
+  aiAudioLocalHint,
+  aiAudioLocalRetryButton,
+  aiAudioOpenAiHint,
+  startAiTextButton,
+  aiTextProgress,
+  aiTextProgressFill,
+  aiTextProgressLabel,
+  aiTextStatus,
   speechTitleInput,
   speechSourceInput,
   speechConversationToggle,
@@ -272,6 +286,7 @@ const {
   savedLibrarySpeechView,
   savedLibraryYoutubeView,
   savedLibraryEasyGermanView,
+  savedLibraryAiView,
   savedCreateLayout,
   savedSpeechLayout,
   savedBrowserLayout,
@@ -303,6 +318,7 @@ const {
   chooseSpeechTextButton,
   chooseYoutubeButton,
   chooseEasyGermanButton,
+  chooseAiTextButton,
   cancelCreateChoiceButton,
   deleteSavedDialog,
   deleteSavedDialogTitle,
@@ -1833,6 +1849,7 @@ const {
 let librarySpeechCreateController = null;
 let libraryYoutubeCreateController = null;
 let libraryEasyGermanCreateController = null;
+let libraryAiCreateController = null;
 
 function syncSpeechComposer() {
   if (librarySpeechCreateController) {
@@ -1849,6 +1866,12 @@ function syncYouTubeComposer() {
 function syncEasyGermanComposer() {
   if (libraryEasyGermanCreateController) {
     libraryEasyGermanCreateController.syncEasyGermanComposer();
+  }
+}
+
+function syncAiComposer() {
+  if (libraryAiCreateController) {
+    libraryAiCreateController.syncAiComposer();
   }
 }
 
@@ -1984,6 +2007,7 @@ const savedLibraryController = createSavedLibraryController({
 const {
   clearSavedPreview,
   currentSavedLibrarySelection,
+  filteredSavedLibraryItems,
   normalizeSavedPreviewItem,
   renderDeleteSavedDialog,
   renderSavedLibraryList,
@@ -2189,6 +2213,38 @@ libraryEasyGermanCreateController = createLibraryEasyGermanCreateController({
     syncSetupViewButtons,
     syncTagAddButtonState,
     tagEditorValues,
+  },
+});
+
+libraryAiCreateController = createLibraryAiCreateController({
+  state,
+  refs: {
+    aiDescriptionInput,
+    aiAudioLocal,
+    aiAudioOpenAi,
+    aiAudioNone,
+    aiAudioLocalHint,
+    aiAudioLocalRetryButton,
+    aiAudioOpenAiHint,
+    startAiTextButton,
+    aiTextProgress,
+    aiTextProgressFill,
+    aiTextProgressLabel,
+    aiTextStatus,
+  },
+  api: getSprechlyApi(),
+  callbacks: {
+    filteredSavedLibraryItems,
+    loadItemIntoPractice,
+    normalizeSavedPreviewItem,
+    normalizeUiText,
+    refreshLibrary,
+    renderSavedLibraryList,
+    resetSpeechPlaybackState,
+    setActiveTab,
+    setSavedPreviewItem,
+    setSetupView,
+    syncSetupViewButtons,
   },
 });
 
@@ -2483,12 +2539,14 @@ function syncSetupViewButtons() {
     && (state.savedPreviewEdit.editing || state.savedPreviewEdit.saving);
   const youtubeLoading = Boolean(state.youtubeImport.loading);
   const easyGermanLoading = Boolean(state.easyGermanImport.loading);
+  const aiTextLoading = Boolean(state.aiText.loading);
   if (showCreateTextButton instanceof HTMLButtonElement) {
     showCreateTextButton.disabled = state.creatingText || previewEditLocked || state.speech.loading
-      || youtubeLoading || easyGermanLoading;
+      || youtubeLoading || easyGermanLoading || aiTextLoading;
   }
   if (showSpeechModeButton instanceof HTMLButtonElement) {
-    showSpeechModeButton.disabled = previewEditLocked || state.speech.loading || youtubeLoading || easyGermanLoading;
+    showSpeechModeButton.disabled = previewEditLocked || state.speech.loading || youtubeLoading || easyGermanLoading
+      || aiTextLoading;
   }
 
   if (showLibraryButton instanceof HTMLButtonElement) {
@@ -2503,6 +2561,9 @@ function syncSetupViewButtons() {
   if (showLibraryFromEasyGermanButton instanceof HTMLButtonElement) {
     showLibraryFromEasyGermanButton.disabled = easyGermanLoading;
   }
+  if (showLibraryFromAiButton instanceof HTMLButtonElement) {
+    showLibraryFromAiButton.disabled = aiTextLoading;
+  }
 }
 
 function renderSetupView() {
@@ -2510,9 +2571,11 @@ function renderSetupView() {
   const speechViewVisible = state.setupView === "speech";
   const youtubeViewVisible = state.setupView === "youtube";
   const easyGermanViewVisible = state.setupView === "easy-german";
+  const aiViewVisible = state.setupView === "ai";
 
   if (savedLibraryBrowserView instanceof HTMLElement) {
-    savedLibraryBrowserView.hidden = createViewVisible || speechViewVisible || youtubeViewVisible || easyGermanViewVisible;
+    savedLibraryBrowserView.hidden = createViewVisible || speechViewVisible || youtubeViewVisible
+      || easyGermanViewVisible || aiViewVisible;
   }
 
   if (savedLibraryCreateView instanceof HTMLElement) {
@@ -2527,20 +2590,22 @@ function renderSetupView() {
   if (savedLibraryEasyGermanView instanceof HTMLElement) {
     savedLibraryEasyGermanView.hidden = !easyGermanViewVisible;
   }
+  if (savedLibraryAiView instanceof HTMLElement) {
+    savedLibraryAiView.hidden = !aiViewVisible;
+  }
 
   syncSpeechComposer();
   syncYouTubeComposer();
   syncEasyGermanComposer();
+  syncAiComposer();
   syncSetupViewButtons();
   scheduleSavedLibraryLayoutUpdate();
 }
 
+const SETUP_VIEWS = new Set(["library", "create", "speech", "youtube", "easy-german", "ai"]);
+
 function setSetupView(nextView, { focus = false } = {}) {
-  const normalizedView = nextView === "create"
-    ? "create"
-    : (nextView === "speech"
-      ? "speech"
-      : (nextView === "youtube" ? "youtube" : (nextView === "easy-german" ? "easy-german" : "library")));
+  const normalizedView = SETUP_VIEWS.has(nextView) ? nextView : "library";
   const viewChanged = state.setupView !== normalizedView;
   state.setupView = normalizedView;
 
@@ -2572,6 +2637,11 @@ function setSetupView(nextView, { focus = false } = {}) {
 
     if (normalizedView === "easy-german") {
       easyGermanAudioInput?.focus();
+      return;
+    }
+
+    if (normalizedView === "ai") {
+      aiDescriptionInput?.focus();
       return;
     }
 
@@ -3062,6 +3132,7 @@ function openCreateChoiceDialog() {
     || state.speech.loading
     || state.youtubeImport.loading
     || state.easyGermanImport.loading
+    || state.aiText.loading
     || state.savedPreviewEdit.editing
     || state.savedPreviewEdit.saving
   ) {
@@ -3100,6 +3171,8 @@ function chooseCreateType(setupView, options = {}) {
     libraryYoutubeCreateController.resetYouTubeImportComposer();
   } else if (setupView === "easy-german") {
     libraryEasyGermanCreateController.resetEasyGermanImportComposer();
+  } else if (setupView === "ai") {
+    libraryAiCreateController.resetAiComposer();
   }
   setSetupView(setupView, { focus: true });
 }
@@ -8513,10 +8586,12 @@ async function loadServerStatus({ connectionChange = false } = {}) {
     renderVocabDeck();
     speechEnglishPaneController?.render();
     syncCreateButtonState();
+    syncAiComposer();
   } catch (_error) {
     state.serverStatus = { api_key_present: false, unreachable: true };
     setSourceStatus("Could not reach the local server.");
     syncCreateButtonState();
+    syncAiComposer();
     state.savedLibrary.disabled = true;
     renderSavedLibraryList();
     setVocabDeckStatus("Could not reach the local server.", "error");
@@ -8728,6 +8803,12 @@ if (chooseEasyGermanButton instanceof HTMLButtonElement) {
   });
 }
 
+if (chooseAiTextButton instanceof HTMLButtonElement) {
+  chooseAiTextButton.addEventListener("click", () => {
+    chooseCreateType("ai");
+  });
+}
+
 if (cancelCreateChoiceButton instanceof HTMLButtonElement) {
   cancelCreateChoiceButton.addEventListener("click", () => {
     closeCreateChoiceDialog();
@@ -8751,6 +8832,11 @@ if (showLibraryFromYoutubeButton instanceof HTMLButtonElement) {
 }
 if (showLibraryFromEasyGermanButton instanceof HTMLButtonElement) {
   showLibraryFromEasyGermanButton.addEventListener("click", () => {
+    setSetupView("library", { focus: true });
+  });
+}
+if (showLibraryFromAiButton instanceof HTMLButtonElement) {
+  showLibraryFromAiButton.addEventListener("click", () => {
     setSetupView("library", { focus: true });
   });
 }
@@ -8795,6 +8881,7 @@ libraryCreateController.bindEvents();
 librarySpeechCreateController.bindEvents();
 libraryYoutubeCreateController.bindEvents();
 libraryEasyGermanCreateController.bindEvents();
+libraryAiCreateController.bindEvents();
 savedLibraryController.bindEvents();
 statsDashboardController.bindEvents();
 practiceGrammarController.bindEvents();

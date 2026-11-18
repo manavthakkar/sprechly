@@ -146,7 +146,9 @@ class TextCreationTests(unittest.TestCase):
 
     @mock.patch.object(server, "save_practice_item", return_value={"slug": "demo"})
     @mock.patch.object(server, "build_lines_with_staged_audio", return_value=[])
-    @mock.patch.object(server, "allocate_saved_item_identity", return_value=("Demo", "demo"))
+    @mock.patch.object(server, "clear_saved_item_reservation", new=lambda slug: None)
+    @mock.patch.object(server, "discard_saved_item_reservation", new=lambda slug: None)
+    @mock.patch.object(server, "reserve_saved_item_identity", return_value=("Demo", "demo"))
     @mock.patch.object(server, "translate_sentences", return_value=["The dog sleeps."])
     def test_create_item_from_text_does_not_stage_legacy_grammar_payload(
         self,
@@ -203,7 +205,9 @@ class TextCreationTests(unittest.TestCase):
         self.assertEqual(tts_mock.call_count, 2)
 
     @mock.patch.object(server, "save_practice_item", return_value={"slug": "demo"})
-    @mock.patch.object(server, "allocate_saved_item_identity", return_value=("Demo", "demo"))
+    @mock.patch.object(server, "clear_saved_item_reservation", new=lambda slug: None)
+    @mock.patch.object(server, "discard_saved_item_reservation", new=lambda slug: None)
+    @mock.patch.object(server, "reserve_saved_item_identity", return_value=("Demo", "demo"))
     @mock.patch.object(server, "translate_sentences")
     @mock.patch.object(
         server,
@@ -303,7 +307,9 @@ class TextCreationTests(unittest.TestCase):
                 self.assertEqual(tts_mock.call_args.kwargs["voice"], "thorsten-high")
 
     @mock.patch.object(server, "save_practice_item", return_value={"slug": "demo"})
-    @mock.patch.object(server, "allocate_saved_item_identity", return_value=("Demo", "demo"))
+    @mock.patch.object(server, "clear_saved_item_reservation", new=lambda slug: None)
+    @mock.patch.object(server, "discard_saved_item_reservation", new=lambda slug: None)
+    @mock.patch.object(server, "reserve_saved_item_identity", return_value=("Demo", "demo"))
     @mock.patch.object(server, "translate_sentences", return_value=["Hello."])
     def test_create_item_from_text_preserves_legacy_staged_audio_stub_signature(
         self,
@@ -458,6 +464,245 @@ class TextCreationTests(unittest.TestCase):
                         replace_slug=existing["slug"],
                     )
 
+
+
+CONVERSATION_REPLY = {
+    "title": "Ein Geschenk für Frau Weber",
+    "conversation": True,
+    "speakers": [
+        {"name": "Anna", "gender": "female"},
+        {"name": "Ben", "gender": "male"},
+        {"name": "Lea", "gender": "female"},
+    ],
+    "text": "Anna: Was schenken wir ihr?\nBen: Vielleicht ein Buch.\nLea: Oder Blumen!",
+}
+
+
+class CreateItemFromDescriptionTests(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        root = Path(self.tmpdir.name)
+        self.library_dir = root / "library"
+        cache_dir = root / "cache"
+        cache_dir.mkdir()
+        self.patches = [
+            mock.patch.object(server, "LIBRARY_DIR", self.library_dir),
+            mock.patch.object(server, "CACHE_DIR", cache_dir),
+        ]
+        for patcher in self.patches:
+            patcher.start()
+
+    def tearDown(self):
+        for patcher in reversed(self.patches):
+            patcher.stop()
+        self.tmpdir.cleanup()
+
+    def test_no_audio_saves_a_speech_conversation(self):
+        updates = []
+        with mock.patch.object(server, "call_responses_json", return_value=CONVERSATION_REPLY):
+            item = server.create_item_from_description(
+                "Three friends choose a birthday gift for their teacher",
+                provider="none",
+                progress_callback=updates.append,
+            )
+
+        self.assertEqual(item["source_type"], "speech")
+        self.assertEqual(item["title"], "Ein Geschenk für Frau Weber")
+        self.assertEqual(item["source"], server.AI_TEXT_SOURCE)
+        self.assertTrue(item["conversation_enabled"])
+        self.assertEqual([line["speaker_name"] for line in item["lines"]], ["Anna", "Ben", "Lea"])
+        self.assertEqual(updates[0]["phase"], "writing")
+
+    def test_no_audio_plain_text_is_one_script(self):
+        reply = {"title": "", "conversation": False, "speakers": [], "text": "Ich lerne Deutsch. Es macht Spaß."}
+        with mock.patch.object(server, "call_responses_json", return_value=reply):
+            item = server.create_item_from_description("A short text", provider="none")
+
+        self.assertFalse(item["conversation_enabled"])
+        self.assertEqual(len(item["lines"]), 1)
+        self.assertTrue(item["title"])
+
+    def test_openai_conversation_gets_a_distinct_voice_per_speaker(self):
+        with (
+            mock.patch.object(server, "call_responses_json", return_value=CONVERSATION_REPLY),
+            mock.patch.object(server, "translate_sentences", side_effect=lambda lines, **_kwargs: ["x"] * len(lines)),
+            mock.patch.object(server, "request_tts_audio", return_value=b"fake audio"),
+            mock.patch.object(server, "require_api_key", return_value="sk-test"),
+        ):
+            item = server.create_item_from_description("three friends", provider="openai")
+
+        self.assertEqual(item["source_type"], "manual")
+        self.assertTrue(item["conversation_enabled"])
+        self.assertEqual([line["voice"] for line in item["lines"]], ["coral", "ash", "nova"])
+        self.assertEqual([line["speaker_name"] for line in item["lines"]], ["Anna", "Ben", "Lea"])
+        # Only voices that speak are reported, not the unused default.
+        self.assertEqual(item["voice"], "coral")
+        self.assertNotIn("alloy", server.saved_item_audio_voices(item))
+
+    def test_local_conversation_keeps_turns_in_one_thorsten_voice(self):
+        with (
+            mock.patch.object(server, "call_responses_json", return_value=CONVERSATION_REPLY),
+            mock.patch.object(
+                server,
+                "thorsten_model_status",
+                side_effect=lambda voice: {"ready": voice == "thorsten-medium"},
+            ),
+            mock.patch.object(server, "ensure_local_provider_ready") as ready_mock,
+            mock.patch.object(
+                server,
+                "translate_sentences_with_libretranslate",
+                side_effect=lambda lines, **_kwargs: ["x"] * len(lines),
+            ),
+            mock.patch.object(server, "request_thorsten_audio", return_value=b"fake wav"),
+        ):
+            item = server.create_item_from_description("three friends", provider="thorsten_libretranslate")
+
+        self.assertEqual(item["audio_provider"], "thorsten_libretranslate")
+        self.assertTrue(item["conversation_enabled"])
+        self.assertEqual({line["voice"] for line in item["lines"]}, {"thorsten-medium"})
+        self.assertEqual([line["speaker_name"] for line in item["lines"]], ["Anna", "Ben", "Lea"])
+        self.assertEqual({speaker["voice"] for speaker in item["speaker_voices"]}, {"thorsten-medium"})
+        self.assertEqual(item["secondary_voice"], "thorsten-medium")
+        ready_mock.assert_called_once_with("thorsten-medium")
+        reloaded = server.normalize_saved_item(item, slug_hint=item["slug"])
+        self.assertEqual(reloaded["secondary_voice"], "thorsten-medium")
+
+    def test_local_provider_is_checked_before_writing(self):
+        with (
+            mock.patch.object(server, "ensure_local_provider_ready", side_effect=ValueError("not ready")),
+            mock.patch.object(server, "call_responses_json") as call_mock,
+        ):
+            with self.assertRaises(ValueError):
+                server.create_item_from_description("anything", provider="local")
+        call_mock.assert_not_called()
+
+    def test_concurrent_creates_with_the_same_title_keep_both_items(self):
+        nested = {}
+
+        def fake_tts(*_args, **_kwargs):
+            # While the first item's audio is being made, a second create
+            # with the same title finishes.
+            if not nested:
+                nested["started"] = True
+                nested["item"] = server.create_item_from_text(title="Gleicher Titel", text="Zweiter Text.", voice="alloy")
+            return b"fake audio"
+
+        with (
+            mock.patch.object(server, "translate_sentences", side_effect=lambda lines, **_kwargs: ["x"] * len(lines)),
+            mock.patch.object(server, "request_tts_audio", side_effect=fake_tts),
+        ):
+            first = server.create_item_from_text(title="Gleicher Titel", text="Erster Text.", voice="alloy")
+
+        second = nested["item"]
+        self.assertNotEqual(first["slug"], second["slug"])
+        self.assertEqual(server.load_saved_item(first["slug"])["lines"][0]["german"], "Erster Text.")
+        self.assertEqual(server.load_saved_item(second["slug"])["lines"][0]["german"], "Zweiter Text.")
+        self.assertFalse(server.saved_item_reservation_marker(first["slug"]).exists())
+        self.assertFalse(server.saved_item_reservation_marker(second["slug"]).exists())
+
+    def test_saved_item_is_reported_saved_when_marker_cleanup_fails(self):
+        real_marker = server.saved_item_reservation_marker
+
+        class StuckMarker:
+            def __init__(self, path):
+                self.path = path
+
+            def unlink(self):
+                raise PermissionError("marker is locked")
+
+            def __getattr__(self, name):
+                return getattr(self.path, name)
+
+        with (
+            mock.patch.object(server, "translate_sentences", side_effect=lambda lines, **_kwargs: ["x"] * len(lines)),
+            mock.patch.object(server, "request_tts_audio", return_value=b"fake audio"),
+            mock.patch.object(
+                server,
+                "clear_saved_item_reservation",
+                wraps=server.clear_saved_item_reservation,
+            ) as clear_mock,
+            mock.patch.object(
+                server,
+                "saved_item_reservation_marker",
+                side_effect=lambda slug: StuckMarker(real_marker(slug)),
+            ),
+        ):
+            item = server.create_item_from_text(title="Gespeichert", text="Hallo.", voice="alloy")
+
+        clear_mock.assert_called_once_with("gespeichert")
+        self.assertEqual(server.load_saved_item("gespeichert")["title"], "Gespeichert")
+        self.assertEqual(item["slug"], "gespeichert")
+
+    def test_saved_item_is_reported_saved_when_staging_cleanup_fails(self):
+        cache_dir = Path(server.CACHE_DIR)
+        failed_cleanups = []
+        real_rmtree = tempfile.TemporaryDirectory._rmtree
+
+        def rmtree(cls, name, ignore_errors=False, **kwargs):
+            # Removing the temporary audio folder fails, e.g. on Windows when
+            # a file in it is still held open. Like the real cleanup, this
+            # only raises when cleanup errors are not ignored.
+            if Path(name).parent == cache_dir:
+                failed_cleanups.append(name)
+                if ignore_errors:
+                    return
+                raise PermissionError("staging folder is in use")
+            return real_rmtree.__func__(cls, name, ignore_errors=ignore_errors, **kwargs)
+
+        with (
+            mock.patch.object(server, "translate_sentences", side_effect=lambda lines, **_kwargs: ["x"] * len(lines)),
+            mock.patch.object(server, "request_tts_audio", return_value=b"fake audio"),
+            mock.patch.object(tempfile.TemporaryDirectory, "_rmtree", classmethod(rmtree)),
+        ):
+            item = server.create_item_from_text(title="Staging Cleanup", text="Hallo.", voice="alloy")
+
+        self.assertTrue(failed_cleanups)
+        self.assertEqual(item["slug"], "staging-cleanup")
+        saved = server.load_saved_item("staging-cleanup")
+        self.assertTrue((self.library_dir / "staging-cleanup" / "audio" / "001.mp3").exists())
+        self.assertEqual(saved["lines"][0]["audio_url"], "/library/staging-cleanup/audio/001.mp3")
+
+    def test_failed_create_releases_its_slug(self):
+        with (
+            mock.patch.object(server, "translate_sentences", side_effect=lambda lines, **_kwargs: ["x"] * len(lines)),
+            mock.patch.object(server, "request_tts_audio", side_effect=RuntimeError("TTS failed")),
+        ):
+            with self.assertRaises(RuntimeError):
+                server.create_item_from_text(title="Freier Titel", text="Hallo.", voice="alloy")
+
+        self.assertFalse((self.library_dir / "freier-titel").exists())
+        with (
+            mock.patch.object(server, "translate_sentences", side_effect=lambda lines, **_kwargs: ["x"] * len(lines)),
+            mock.patch.object(server, "request_tts_audio", return_value=b"fake audio"),
+        ):
+            item = server.create_item_from_text(title="Freier Titel", text="Hallo.", voice="alloy")
+        self.assertEqual(item["slug"], "freier-titel")
+
+    def test_missing_or_unknown_provider_saves_without_audio(self):
+        for provider in ("", "local_tts", "None", "elevenlabs"):
+            with self.subTest(provider=provider):
+                with (
+                    mock.patch.object(server, "call_responses_json", return_value=CONVERSATION_REPLY),
+                    mock.patch.object(server, "request_tts_audio") as tts_mock,
+                ):
+                    item = server.create_item_from_description("three friends", provider=provider)
+                self.assertEqual(item["source_type"], "speech")
+                tts_mock.assert_not_called()
+
+    def test_openai_without_api_key_fails_before_writing(self):
+        with (
+            mock.patch.object(server, "require_api_key", side_effect=RuntimeError("OPENAI_API_KEY is not set.")),
+            mock.patch.object(server, "call_responses_json") as call_mock,
+        ):
+            with self.assertRaisesRegex(ValueError, "OPENAI_API_KEY"):
+                server.create_item_from_description("anything", provider="openai")
+        call_mock.assert_not_called()
+
+    def test_empty_description_is_rejected_without_calling_chatgpt(self):
+        with mock.patch.object(server, "call_responses_json") as call_mock:
+            with self.assertRaises(ValueError):
+                server.create_item_from_description("  ", provider="none")
+        call_mock.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()

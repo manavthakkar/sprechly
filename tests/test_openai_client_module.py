@@ -36,6 +36,19 @@ class OpenAIClientModuleTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "OPENAI_API_KEY is not set"):
                 openai_client.require_api_key()
 
+    def test_empty_json_reply_is_an_invalid_model_reply(self):
+        with self.assertRaises(openai_client.InvalidModelJSONError):
+            openai_client.call_responses_json(
+                "System",
+                "User",
+                text_model="model",
+                responses_api_url="https://example.invalid/responses",
+                timeout_seconds=5,
+                post_json_fn=lambda url, payload, timeout_seconds=None: b"{}",
+                read_response_text_fn=lambda payload: "",
+                extract_json_object_fn=json.loads,
+            )
+
     def test_calls_responses_with_injected_transport(self):
         raw_payload = {
             "output_text": json.dumps({"answer": 42}),

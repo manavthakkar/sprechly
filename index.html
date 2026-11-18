@@ -796,6 +796,72 @@
               <p id="easyGermanImportStatus" class="preload-status" aria-live="polite"></p>
             </div>
           </section>
+
+          <section id="savedLibraryAiView" class="saved-setup-view saved-create-view" hidden>
+            <div class="saved-create-header">
+              <div class="saved-create-intro">
+                <p class="field-label">Generate with AI</p>
+                <p>Describe the text you want and your connected ChatGPT plan writes it, then Sprechly saves it to the library.</p>
+              </div>
+
+              <button id="showLibraryFromAiButton" type="button">Back to Library</button>
+            </div>
+
+            <div class="saved-speech-layout">
+              <label class="saved-create-text-field" for="aiDescriptionInput">
+                <span class="field-label">Description <span class="required-indicator" aria-hidden="true">*</span></span>
+                <textarea id="aiDescriptionInput" class="ai-description-textarea" maxlength="1000"
+                  placeholder="e.g. A conversation between three friends deciding what to give their teacher for her birthday. Use B1 vocabulary."></textarea>
+              </label>
+
+              <fieldset id="aiAudioProviderField" class="saved-create-conversation-panel ai-audio-provider-field">
+                <legend class="field-label">Audio</legend>
+
+                <label class="saved-create-conversation-choice" for="aiAudioLocal">
+                  <input id="aiAudioLocal" type="radio" name="aiAudioProvider" value="thorsten_libretranslate" />
+                  <span class="saved-create-conversation-copy">
+                    <strong>Local TTS</strong>
+                    <span id="aiAudioLocalHint">Thorsten reads every line, using one voice for all speakers.</span>
+                  </span>
+                </label>
+                <button id="aiAudioLocalRetryButton" class="ai-audio-retry-button" type="button" hidden>
+                  Check the local voice again
+                </button>
+
+                <label class="saved-create-conversation-choice" for="aiAudioOpenAi">
+                  <input id="aiAudioOpenAi" type="radio" name="aiAudioProvider" value="openai" />
+                  <span class="saved-create-conversation-copy">
+                    <strong>OpenAI TTS</strong>
+                    <span id="aiAudioOpenAiHint">A different voice for each speaker. Uses OPENAI_API_KEY with separate billing.</span>
+                  </span>
+                </label>
+
+                <label class="saved-create-conversation-choice" for="aiAudioNone">
+                  <input id="aiAudioNone" type="radio" name="aiAudioProvider" value="none" />
+                  <span class="saved-create-conversation-copy">
+                    <strong>No audio</strong>
+                    <span>A text-only script for Speech mode.</span>
+                  </span>
+                </label>
+              </fieldset>
+
+              <div class="controls input-actions">
+                <button id="startAiTextButton" class="primary" type="button">Generate</button>
+              </div>
+
+              <div id="aiTextProgress" class="create-audio-progress" hidden aria-hidden="true">
+                <div class="create-audio-progress-meta">
+                  <span>Generation</span>
+                  <span id="aiTextProgressLabel" class="create-audio-progress-label"></span>
+                </div>
+                <div class="create-audio-progress-track" aria-hidden="true">
+                  <span id="aiTextProgressFill" class="create-audio-progress-fill"></span>
+                </div>
+              </div>
+
+              <p id="aiTextStatus" class="preload-status" aria-live="polite"></p>
+            </div>
+          </section>
         </div>
       </section>
     </section>
@@ -2129,6 +2195,7 @@
         <button id="chooseSpeechTextButton" type="button">Text for Speech mode</button>
         <button id="chooseYoutubeButton" type="button">From YouTube</button>
         <button id="chooseEasyGermanButton" type="button">From Easy German Podcast</button>
+        <button id="chooseAiTextButton" type="button">Generate with AI</button>
       </div>
 
       <div class="controls app-dialog-actions">

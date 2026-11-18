@@ -104,10 +104,6 @@
   min-height: 48px;
 }
 
-.create-choice-actions #chooseEasyGermanButton {
-  grid-column: 1 / -1;
-}
-
 @media (max-width: 720px) {
   .app-dialog {
     width: min(calc(100vw - 20px), 460px);

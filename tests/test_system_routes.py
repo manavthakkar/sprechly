@@ -61,7 +61,28 @@ class FakeHandler:
         self.responses.append((status, payload))
 
 
+class FakeServer:
+    server_address = ("127.0.0.1", 8000)
+
+
 class SystemRoutesTests(unittest.TestCase):
+    def test_status_reports_whether_the_page_may_use_loopback_only_actions(self):
+        cases = {
+            "this computer": (("127.0.0.1", 50000), "127.0.0.1:8000", True),
+            "localhost name": (("127.0.0.1", 50000), "localhost:8000", True),
+            "over the LAN": (("192.168.1.20", 50000), "192.168.1.5:8000", False),
+        }
+        for label, (client_address, host, expected) in cases.items():
+            with self.subTest(label):
+                handler = FakeHandler()
+                handler.headers = {"Host": host}
+                handler.server = FakeServer()
+                handler.client_address = client_address
+
+                system_routes.handle_status_request(handler)
+
+                self.assertIs(handler.responses[0][1]["local_app_request"], expected)
+
     def test_status_response_uses_runtime_app_values(self):
         handler = FakeHandler()
 
