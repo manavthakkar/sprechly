@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 import server
+from sprechly.stats import split_carry_over_seconds
 
 
 class StatsGoalTests(unittest.TestCase):
@@ -79,6 +80,76 @@ class StatsGoalTests(unittest.TestCase):
             with self.subTest(value=value):
                 with self.assertRaises(RuntimeError):
                     server.update_stats_streak_goal(value)
+
+
+
+class SplitCarryOverSecondsTests(unittest.TestCase):
+    def test_previous_day_takes_only_what_it_needs(self):
+        self.assertEqual(split_carry_over_seconds(660, 1200, 300), (300, 0))
+        self.assertEqual(split_carry_over_seconds(660, 1200, 900), (540, 360))
+
+    def test_met_or_missing_goal_keeps_everything_today(self):
+        self.assertEqual(split_carry_over_seconds(1200, 1200, 300), (0, 300))
+        self.assertEqual(split_carry_over_seconds(1500, 1200, 300), (0, 300))
+        self.assertEqual(split_carry_over_seconds(0, 0, 300), (0, 300))
+
+    def test_untracked_previous_day_can_still_be_filled(self):
+        self.assertEqual(split_carry_over_seconds(None, 600, 900), (600, 300))
+
+
+class CarryOverStatsLogTests(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.stats_path = Path(self.tmpdir.name) / "stats.json"
+        self.patch = mock.patch.object(server, "STATS_PATH", self.stats_path)
+        self.patch.start()
+        self.stats_path.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "streak_threshold_seconds": 1200,
+                    "daily": {
+                        "2026-05-07": {"date": "2026-05-07", "speaking_seconds": 660, "session_count": 1},
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def tearDown(self):
+        self.patch.stop()
+        self.tmpdir.cleanup()
+
+    def daily(self):
+        return json.loads(self.stats_path.read_text(encoding="utf-8"))["daily"]
+
+    def test_fills_previous_day_then_today(self):
+        result = server.merge_stats_log_with_carry_over("2026-05-08", 900, session_increment=1)
+
+        self.assertEqual(result["carried_seconds"], 540)
+        self.assertEqual(result["carried_bucket"]["speaking_seconds"], 1200)
+        self.assertEqual(result["carried_bucket"]["session_count"], 2)
+        self.assertEqual(result["bucket"]["speaking_seconds"], 360)
+        self.assertEqual(result["bucket"]["session_count"], 0)
+        daily = self.daily()
+        self.assertEqual(daily["2026-05-07"]["speaking_seconds"], 1200)
+        self.assertEqual(daily["2026-05-08"]["speaking_seconds"], 360)
+
+    def test_fully_carried_time_does_not_create_an_empty_today(self):
+        result = server.merge_stats_log_with_carry_over("2026-05-08", 120, session_increment=1)
+
+        self.assertEqual(result["carried_seconds"], 120)
+        self.assertEqual(result["bucket"]["speaking_seconds"], 0)
+        self.assertNotIn("2026-05-08", self.daily())
+
+    def test_met_previous_day_keeps_time_and_session_today(self):
+        server.merge_stats_log("2026-05-07", 600)
+        result = server.merge_stats_log_with_carry_over("2026-05-08", 120, session_increment=1)
+
+        self.assertEqual(result["carried_seconds"], 0)
+        self.assertIsNone(result["carried_bucket"])
+        self.assertEqual(result["bucket"]["speaking_seconds"], 120)
+        self.assertEqual(result["bucket"]["session_count"], 1)
 
 
 if __name__ == "__main__":

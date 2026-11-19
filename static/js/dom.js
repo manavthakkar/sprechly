@@ -37,6 +37,7 @@ export function queryDomRefs(root = document) {
     appInfoStreakGoalIncreaseButton: queryOne(root, "#appInfoStreakGoalIncreaseButton"),
     appInfoStreakGoalStatus: queryOne(root, "#appInfoStreakGoalStatus"),
     appInfoDailyGoalProgressToggle: queryOne(root, "#appInfoDailyGoalProgressToggle"),
+    appInfoGoalCarryOverToggle: queryOne(root, "#appInfoGoalCarryOverToggle"),
     appInfoListeningModeToggle: queryOne(root, "#appInfoListeningModeToggle"),
     appInfoHeaderAutoHideToggle: queryOne(root, "#appInfoHeaderAutoHideToggle"),
     appInfoVocabReviewNotificationsToggle: queryOne(root, "#appInfoVocabReviewNotificationsToggle"),

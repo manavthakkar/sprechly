@@ -81,6 +81,59 @@ def resolve_stats_today(value=None):
     return normalize_stats_date(value)
 
 
+def split_carry_over_seconds(previous_seconds, threshold_seconds, speaking_seconds):
+    """Split late-night practice between the previous day and today.
+
+    The previous day takes only what it still needs to reach its goal;
+    the rest stays with today. Returns (carried, remaining).
+    """
+    speaking = max(0, int(speaking_seconds or 0))
+    missing = max(0, int(threshold_seconds or 0) - max(0, int(previous_seconds or 0)))
+    carried = min(speaking, missing)
+    return carried, speaking - carried
+
+
+def add_to_stats_bucket(daily, date_key, speaking_seconds, session_increment, now):
+    bucket = daily.get(date_key) or {
+        "date": date_key,
+        "speaking_seconds": 0,
+        "session_count": 0,
+        "updated_at": now,
+    }
+
+    bucket["speaking_seconds"] = int(bucket.get("speaking_seconds") or 0) + speaking_seconds
+    bucket["session_count"] = int(bucket.get("session_count") or 0) + session_increment
+    bucket.pop("completed_windows", None)
+    bucket["updated_at"] = now
+    daily[date_key] = bucket
+    return bucket
+
+
+def merge_carry_over_into_daily(daily, log_date, speaking_seconds, session_increment, threshold_seconds, now):
+    """Credit the day before log_date until it meets the goal, the rest to log_date.
+
+    The session increment goes with the first seconds logged. Returns
+    {"bucket", "carried_bucket", "carried_seconds"}; bucket is log_date's
+    bucket and carried_bucket is None when nothing carried.
+    """
+    date_key = log_date.isoformat()
+    previous_key = (log_date - timedelta(days=1)).isoformat()
+    carried, remaining = split_carry_over_seconds(
+        (daily.get(previous_key) or {}).get("speaking_seconds"),
+        threshold_seconds,
+        speaking_seconds,
+    )
+    carried_bucket = None
+    if carried:
+        carried_bucket = add_to_stats_bucket(daily, previous_key, carried, session_increment, now)
+        session_increment = 0
+    if remaining or not carried:
+        bucket = add_to_stats_bucket(daily, date_key, remaining, session_increment, now)
+    else:
+        bucket = daily.get(date_key) or {"date": date_key, "speaking_seconds": 0, "session_count": 0}
+    return {"bucket": bucket, "carried_bucket": carried_bucket, "carried_seconds": carried}
+
+
 def bucket_for_date(buckets_by_date, bucket_date):
     bucket = buckets_by_date.get(bucket_date)
     if bucket:

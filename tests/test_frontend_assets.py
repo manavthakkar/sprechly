@@ -153,7 +153,7 @@ class FrontendAssetTests(unittest.TestCase):
         self.assertIn('practiceTabListeningModeIcon: queryOne(root, "#practiceTabListeningModeIcon")', dom)
 
         tracking_guard = app.index("if (state.listeningModeEnabled) {", app.index("async function logSpeakingWindow"))
-        stats_write = app.index("await getSprechlyApi().logStats({", tracking_guard)
+        stats_write = app.index("getSprechlyApi().logStats({", tracking_guard)
         library_write = app.index("void markCurrentItemPracticed(", stats_write)
         self.assertLess(tracking_guard, stats_write)
         self.assertLess(tracking_guard, library_write)

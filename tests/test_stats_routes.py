@@ -12,6 +12,7 @@ class FakeStatsApp:
         self.streak_goal_error = streak_goal_error
         self.summary_calls = []
         self.merge_calls = []
+        self.carry_over_calls = []
         self.streak_goal_calls = []
 
     def build_stats_summary(self, **kwargs):
@@ -36,6 +37,25 @@ class FakeStatsApp:
         if self.merge_error:
             raise RuntimeError(self.merge_error)
         return {"date": date_value, "speaking_seconds": speaking_seconds, "session_count": session_increment}
+
+    def coerce_bool_default(self, value, default=False):
+        if value is None:
+            return default
+        return value is True or str(value).strip().lower() in {"true", "1", "yes", "on"}
+
+    def merge_stats_log_with_carry_over(self, date_value, speaking_seconds, session_increment=0):
+        self.carry_over_calls.append(
+            {
+                "date_value": date_value,
+                "speaking_seconds": speaking_seconds,
+                "session_increment": session_increment,
+            }
+        )
+        return {
+            "bucket": {"date": date_value, "speaking_seconds": 0, "session_count": 0},
+            "carried_bucket": {"date": "2026-04-24", "speaking_seconds": speaking_seconds, "session_count": 1},
+            "carried_seconds": speaking_seconds,
+        }
 
     def update_stats_streak_goal(self, goal_minutes):
         self.streak_goal_calls.append(goal_minutes)
@@ -138,10 +158,38 @@ class StatsRoutesTests(unittest.TestCase):
                             "speaking_seconds": 600,
                             "session_count": 1,
                         },
+                        "carried_bucket": None,
+                        "carried_seconds": 0,
                     },
                 )
             ],
         )
+        self.assertEqual(app.carry_over_calls, [])
+
+    def test_log_route_uses_carry_over_when_requested(self):
+        app = FakeStatsApp()
+        handler = FakeStatsHandler(
+            app,
+            {
+                "date": "2026-04-25",
+                "speaking_seconds": "120",
+                "session_increment": "1",
+                "carry_over_previous_day": True,
+            },
+        )
+
+        stats_routes.handle_stats_log_request(handler)
+
+        self.assertEqual(app.merge_calls, [])
+        self.assertEqual(
+            app.carry_over_calls,
+            [{"date_value": "2026-04-25", "speaking_seconds": 120, "session_increment": 1}],
+        )
+        status, payload = handler.responses[0]
+        self.assertEqual(status, HTTPStatus.OK)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["carried_seconds"], 120)
+        self.assertEqual(payload["carried_bucket"]["date"], "2026-04-24")
 
     def test_log_route_reports_parse_errors(self):
         handler = FakeStatsHandler(parse_error={"error": "Invalid JSON body."})

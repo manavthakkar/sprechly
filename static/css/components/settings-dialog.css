@@ -444,6 +444,7 @@
 .app-info-streak-goal,
 .app-info-daily-goal-progress,
 .app-info-listening-mode,
+.app-info-goal-carry-over,
 .app-info-header-autohide,
 .app-info-vocab-review-notifications,
 .app-info-scroll-sensitivity {
@@ -1046,6 +1047,7 @@
   .app-info-streak-goal,
   .app-info-daily-goal-progress,
   .app-info-listening-mode,
+  .app-info-goal-carry-over,
   .app-info-header-autohide,
   .app-info-vocab-review-notifications,
   .app-info-scroll-sensitivity {
@@ -1067,6 +1069,7 @@
 
   .app-info-daily-goal-progress,
   .app-info-listening-mode,
+  .app-info-goal-carry-over,
   .app-info-header-autohide,
   .app-info-vocab-review-notifications {
     grid-template-columns: 36px minmax(0, 1fr) auto;

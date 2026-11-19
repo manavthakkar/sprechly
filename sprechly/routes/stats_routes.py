@@ -35,16 +35,27 @@ def handle_stats_log_request(handler):
         date_value = payload.get("date")
         speaking_seconds = app.coerce_non_negative_int(payload.get("speaking_seconds"), "speaking_seconds")
         session_increment = app.coerce_non_negative_int(payload.get("session_increment", 0), "session_increment")
-        bucket = app.merge_stats_log(
-            date_value,
-            speaking_seconds=speaking_seconds,
-            session_increment=session_increment,
-        )
+        if app.coerce_bool_default(payload.get("carry_over_previous_day"), False):
+            result = app.merge_stats_log_with_carry_over(
+                date_value,
+                speaking_seconds=speaking_seconds,
+                session_increment=session_increment,
+            )
+        else:
+            result = {
+                "bucket": app.merge_stats_log(
+                    date_value,
+                    speaking_seconds=speaking_seconds,
+                    session_increment=session_increment,
+                ),
+                "carried_bucket": None,
+                "carried_seconds": 0,
+            }
     except RuntimeError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return
 
-    handler.respond_json(HTTPStatus.OK, {"ok": True, "bucket": bucket})
+    handler.respond_json(HTTPStatus.OK, {"ok": True, **result})
 
 
 def handle_stats_streak_goal_request(handler):

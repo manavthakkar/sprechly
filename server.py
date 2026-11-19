@@ -92,6 +92,7 @@ from sprechly.config import (
     ensure_data_directories,
 )
 from sprechly.stats import (
+    add_to_stats_bucket,
     build_month_period,
     build_relative_day_bucket,
     build_week_period,
@@ -99,6 +100,7 @@ from sprechly.stats import (
     build_year_period,
     coerce_non_negative_int,
     date_bucket_map,
+    merge_carry_over_into_daily,
     normalize_stats_date,
     normalize_stats_month,
     normalize_stats_year,
@@ -1028,23 +1030,31 @@ def save_stats_store(payload):
 def merge_stats_log(date_value, speaking_seconds, session_increment=0):
     with STATS_LOCK:
         store = load_stats_store()
-        date_key = normalize_stats_date(date_value).isoformat()
-        now = utc_now_iso()
-        daily = store.setdefault("daily", {})
-        bucket = daily.get(date_key) or {
-            "date": date_key,
-            "speaking_seconds": 0,
-            "session_count": 0,
-            "updated_at": now,
-        }
-
-        bucket["speaking_seconds"] = int(bucket.get("speaking_seconds") or 0) + speaking_seconds
-        bucket["session_count"] = int(bucket.get("session_count") or 0) + session_increment
-        bucket.pop("completed_windows", None)
-        bucket["updated_at"] = now
-        daily[date_key] = bucket
+        bucket = add_to_stats_bucket(
+            store.setdefault("daily", {}),
+            normalize_stats_date(date_value).isoformat(),
+            speaking_seconds,
+            session_increment,
+            utc_now_iso(),
+        )
         save_stats_store(store)
         return bucket
+
+
+def merge_stats_log_with_carry_over(date_value, speaking_seconds, session_increment=0):
+    """Log late-night practice, finishing the previous day's goal first."""
+    with STATS_LOCK:
+        store = load_stats_store()
+        result = merge_carry_over_into_daily(
+            store.setdefault("daily", {}),
+            normalize_stats_date(date_value),
+            speaking_seconds,
+            session_increment,
+            stats_streak_threshold_seconds(store),
+            utc_now_iso(),
+        )
+        save_stats_store(store)
+        return result
 
 
 def update_stats_streak_goal(goal_minutes):

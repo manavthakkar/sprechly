@@ -43,6 +43,7 @@ import {
 import {
   DEFAULT_THEME,
   DAILY_GOAL_PROGRESS_STORAGE_KEY,
+  GOAL_CARRY_OVER_STORAGE_KEY,
   GRAMMAR_HINTS_MAIN_STORAGE_KEY,
   GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY,
   LISTENING_MODE_STORAGE_KEY,
@@ -79,6 +80,13 @@ import { createSpeechLayoutController } from "./speech/layout.js";
 import { createSpeechPlaybackController } from "./speech/playback.js";
 import { createYouTubeVideoController } from "./speech/youtube-video.js";
 import { createSpeechRecordingController } from "./speech/recording.js";
+import {
+  carryOverWindowActiveAt,
+  nextStatsCreditBoundaryMs,
+  parseStatsCreditKey,
+  splitCarryOverSeconds,
+  statsCreditKey,
+} from "./stats/carry-over.js";
 import { createStatsDashboardController } from "./stats/dashboard.js";
 import { createTagebuchController } from "./tagebuch/journal.js";
 import {
@@ -117,6 +125,7 @@ const {
   appInfoStreakGoalIncreaseButton,
   appInfoStreakGoalStatus,
   appInfoDailyGoalProgressToggle,
+  appInfoGoalCarryOverToggle,
   appInfoListeningModeToggle,
   appInfoHeaderAutoHideToggle,
   appInfoVocabReviewNotificationsToggle,
@@ -539,6 +548,7 @@ const settingsTabs = createSettingsTabs({ root: appInfoDialog });
 let appInfoDialogLastAiReady = null;
 state.dailyGoalProgressEnabled = storedBooleanPreference(DAILY_GOAL_PROGRESS_STORAGE_KEY, true);
 state.listeningModeEnabled = storedBooleanPreference(LISTENING_MODE_STORAGE_KEY, false);
+state.goalCarryOverEnabled = storedBooleanPreference(GOAL_CARRY_OVER_STORAGE_KEY, false);
 state.vocabReviewNotificationsEnabled = storedBooleanPreference(VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY, true);
 state.vocabReviewAudioAutoplayEnabled = storedBooleanPreference(VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY, true);
 state.speech.scrollSensitivity = storedNumberPreference(
@@ -654,6 +664,11 @@ let appInfoStreakGoalPending = false;
 let dailyGoalHeaderResizeObserver = null;
 let dailyGoalHeaderProgressFrame = null;
 let dailyGoalPendingSpeakingSeconds = 0;
+let carryOverBoundaryTimer = null;
+// Stats logs go to the server one at a time, in the order they were made,
+// so a carry-over log never measures the previous day before that day's
+// own seconds have landed.
+let statsLogQueue = Promise.resolve();
 let speechStatsRolloverTimer = null;
 let appFullscreenClockTimer = null;
 let captureStreamRequest = null;
@@ -1131,6 +1146,26 @@ function todaySpeakingSecondsFromSummary(summary = state.statsSummary) {
   return Math.max(0, Math.round(Number(todayBucket?.speaking_seconds) || 0));
 }
 
+function statsYesterdayDateKey() {
+  const date = new Date();
+  return statsDashboardController.statsDateKey(new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1));
+}
+
+// A summary loaded before midnight still calls yesterday "today", so look
+// the day up by date wherever it appears.
+function yesterdaySpeakingSecondsFromSummary(summary = state.statsSummary) {
+  const yesterdayKey = statsYesterdayDateKey();
+  const bucket = [summary?.relative_days?.yesterday, summary?.relative_days?.today]
+    .find((day) => day?.date === yesterdayKey)
+    || summary?.periods?.week?.days?.find((day) => day?.date === yesterdayKey)
+    || null;
+  return Math.max(0, Math.round(Number(bucket?.speaking_seconds) || 0));
+}
+
+function statsCarryOverActiveAt(wallMs = Date.now()) {
+  return carryOverWindowActiveAt(wallMs, state.goalCarryOverEnabled);
+}
+
 function dailyGoalThresholdSecondsFromSummary(summary = state.statsSummary) {
   return Math.max(1, Math.round(Number(summary?.streaks?.threshold_seconds) || (DEFAULT_STREAK_GOAL_MINUTES * 60)));
 }
@@ -1223,7 +1258,7 @@ function liveSpeechStatsSeconds() {
   }
 
   const todayKey = statsDashboardController.statsDateKey();
-  let liveMs = Math.max(0, Number(state.speechStatsUnloggedByDate?.[todayKey]) || 0);
+  let liveMs = unloggedSpeechStatsMs(todayKey);
   if (state.speechStatsStartedAt && state.speechStatsStartedDate === todayKey) {
     liveMs += Math.max(0, speechStatsNow() - state.speechStatsStartedAt);
   }
@@ -1280,13 +1315,28 @@ function renderDailyGoalHeaderProgress() {
     return;
   }
 
-  const todaySeconds = todaySpeakingSecondsFromSummary()
-    + dailyGoalPendingSpeakingSeconds
+  const newSeconds = dailyGoalPendingSpeakingSeconds
     + liveSpeechStatsSeconds()
     + liveAudioPracticeRepeatSeconds();
   const thresholdSeconds = dailyGoalThresholdSecondsFromSummary();
+  let todaySeconds = todaySpeakingSecondsFromSummary() + newSeconds;
+  let goalLabel = "Today's goal";
+  if (newSeconds > 0 && statsCarryOverActiveAt()) {
+    // Late-night carry-over: new practice finishes yesterday's goal first.
+    const yesterdaySeconds = yesterdaySpeakingSecondsFromSummary()
+      + unloggedSpeechStatsMs(statsYesterdayDateKey()) / 1000;
+    if (yesterdaySeconds < thresholdSeconds) {
+      const { carried, remaining } = splitCarryOverSeconds(yesterdaySeconds, thresholdSeconds, newSeconds);
+      if (remaining > 0) {
+        todaySeconds = todaySpeakingSecondsFromSummary() + remaining;
+      } else {
+        todaySeconds = yesterdaySeconds + carried;
+        goalLabel = "Finishing yesterday's goal";
+      }
+    }
+  }
   const progressRatio = Math.min(1, todaySeconds / thresholdSeconds);
-  const progressText = `Today's goal: ${formatDailyGoalDuration(todaySeconds)} of ${formatDailyGoalDuration(thresholdSeconds)}`;
+  const progressText = `${goalLabel}: ${formatDailyGoalDuration(todaySeconds)} of ${formatDailyGoalDuration(thresholdSeconds)}`;
 
   appHeader.style.setProperty("--daily-goal-progress-ratio", progressRatio.toFixed(4));
   setDailyGoalHeaderProgressPath(progressRatio);
@@ -1296,6 +1346,26 @@ function renderDailyGoalHeaderProgress() {
   appHeader.setAttribute("aria-label", progressRatio >= 1
     ? `Sprechly navigation. ${progressText} complete.`
     : `Sprechly navigation. ${progressText}.`);
+}
+
+// The header changes meaning when the carry-over window opens or closes,
+// even while nothing else is happening, so redraw it at those moments.
+function scheduleCarryOverBoundaryRender() {
+  if (carryOverBoundaryTimer !== null) {
+    window.clearTimeout(carryOverBoundaryTimer);
+    carryOverBoundaryTimer = null;
+  }
+  if (!state.goalCarryOverEnabled) {
+    return;
+  }
+
+  const nowMs = Date.now();
+  const delayMs = Math.max(0, nextStatsCreditBoundaryMs(nowMs, true) - nowMs) + 50;
+  carryOverBoundaryTimer = window.setTimeout(() => {
+    carryOverBoundaryTimer = null;
+    renderDailyGoalHeaderProgress();
+    scheduleCarryOverBoundaryRender();
+  }, delayMs);
 }
 
 function scheduleDailyGoalHeaderProgressFrame() {
@@ -1320,6 +1390,7 @@ function scheduleDailyGoalHeaderProgressFrame() {
 
 function initializeDailyGoalHeaderProgress() {
   renderDailyGoalHeaderProgress();
+  scheduleCarryOverBoundaryRender();
   if (!(appHeader instanceof HTMLElement)) {
     return;
   }
@@ -1383,6 +1454,43 @@ function addLoggedSpeakingToStatsSummary(speakingSeconds, sessionIncrement = 0) 
 
   summary.total_speaking_seconds = Math.max(0, Math.round(Number(summary.total_speaking_seconds) || 0))
     + speakingSeconds;
+}
+
+// Writes the previous day's bucket returned by a carry-over log into the
+// loaded summary, so the header and Stats agree without a refetch.
+function addCarriedSpeakingToStatsSummary(carriedBucket, carriedSeconds) {
+  const summary = state.statsSummary;
+  const date = String(carriedBucket?.date || "");
+  if (!summary || typeof summary !== "object" || !date) {
+    return;
+  }
+
+  const speakingSeconds = Math.max(0, Math.round(Number(carriedBucket.speaking_seconds) || 0));
+  const sessionCount = Math.max(0, Math.round(Number(carriedBucket.session_count) || 0));
+  if (!summary.relative_days || typeof summary.relative_days !== "object") {
+    summary.relative_days = {};
+  }
+  for (const key of ["yesterday", "today"]) {
+    const day = summary.relative_days[key];
+    if (day?.date === date) {
+      summary.relative_days[key] = { ...day, speaking_seconds: speakingSeconds, session_count: sessionCount };
+    }
+  }
+  if (date === statsYesterdayDateKey() && summary.relative_days.yesterday?.date !== date) {
+    summary.relative_days.yesterday = {
+      date,
+      speaking_seconds: speakingSeconds,
+      session_count: sessionCount,
+      is_today: false,
+    };
+  }
+  if (Array.isArray(summary.periods?.week?.days)) {
+    summary.periods.week.days = summary.periods.week.days.map((day) => (
+      day?.date === date ? { ...day, speaking_seconds: speakingSeconds, session_count: sessionCount } : day
+    ));
+  }
+  summary.total_speaking_seconds = Math.max(0, Math.round(Number(summary.total_speaking_seconds) || 0))
+    + Math.max(0, Math.round(Number(carriedSeconds) || 0));
 }
 
 let youtubeVideoController = null;
@@ -2853,6 +2961,34 @@ function setListeningModeEnabled(enabled, { persist = true } = {}) {
   renderDailyGoalHeaderProgress();
 }
 
+function renderGoalCarryOverControl() {
+  if (!(appInfoGoalCarryOverToggle instanceof HTMLButtonElement)) {
+    return;
+  }
+
+  const enabled = Boolean(state.goalCarryOverEnabled);
+  appInfoGoalCarryOverToggle.textContent = enabled ? "On" : "Off";
+  appInfoGoalCarryOverToggle.setAttribute("aria-pressed", enabled ? "true" : "false");
+}
+
+function setGoalCarryOverEnabled(enabled, { persist = true } = {}) {
+  const nextEnabled = Boolean(enabled);
+  if (nextEnabled !== state.goalCarryOverEnabled) {
+    // Log running speech time under the old rule before switching.
+    flushSpeechStatsTime();
+    state.goalCarryOverEnabled = nextEnabled;
+    if (persist) {
+      persistBooleanPreference(GOAL_CARRY_OVER_STORAGE_KEY, nextEnabled);
+    }
+    if (currentSessionIsSpeech() && state.speech.playing) {
+      startSpeechStatsTimer();
+    }
+  }
+  renderGoalCarryOverControl();
+  renderDailyGoalHeaderProgress();
+  scheduleCarryOverBoundaryRender();
+}
+
 function setDailyGoalProgressEnabled(enabled, { persist = true } = {}) {
   state.dailyGoalProgressEnabled = Boolean(enabled);
   if (persist) {
@@ -3081,6 +3217,7 @@ function openAppInfoDialog() {
   setAppInfoStreakGoalStatus("");
   renderAppInfoStreakGoalControls();
   renderAppInfoDailyGoalProgressControl();
+  renderGoalCarryOverControl();
   renderListeningModeControl();
   renderAppInfoVocabReviewNotificationsControl();
   renderAppInfoScrollSensitivityControl();
@@ -3618,9 +3755,21 @@ function speechStatsDateKey(date = new Date()) {
   return statsDashboardController.statsDateKey(date);
 }
 
-function nextSpeechStatsDateBoundaryMs(wallMs) {
-  const date = new Date(wallMs);
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
+// Speech time is split at midnight, and at the end of the late-night
+// carry-over window while that setting is on.
+function nextSpeechStatsBoundaryMs(wallMs) {
+  return nextStatsCreditBoundaryMs(wallMs, state.goalCarryOverEnabled);
+}
+
+function speechStatsCreditKey(wallMs) {
+  return statsCreditKey(speechStatsDateKey(new Date(wallMs)), statsCarryOverActiveAt(wallMs));
+}
+
+// Unlogged speech milliseconds for a day, carry-eligible or not.
+function unloggedSpeechStatsMs(dateKey) {
+  const unlogged = state.speechStatsUnloggedByDate || {};
+  return Math.max(0, Number(unlogged[dateKey]) || 0)
+    + Math.max(0, Number(unlogged[statsCreditKey(dateKey, true)]) || 0);
 }
 
 function clearSpeechStatsRolloverTimer() {
@@ -3642,7 +3791,7 @@ function scheduleSpeechStatsRolloverTimer() {
   }
 
   const nowMs = speechStatsWallNow();
-  const boundaryMs = nextSpeechStatsDateBoundaryMs(nowMs);
+  const boundaryMs = nextSpeechStatsBoundaryMs(nowMs);
   const msUntilBoundary = Math.max(0, boundaryMs - nowMs);
   const delayMs = msUntilBoundary > SPEECH_STATS_ROLLOVER_ARM_WINDOW_MS
     ? msUntilBoundary - SPEECH_STATS_ROLLOVER_ARM_WINDOW_MS
@@ -3660,7 +3809,7 @@ function scheduleSpeechStatsRolloverTimer() {
     }
 
     const currentWallMs = speechStatsWallNow();
-    const activeBoundaryMs = nextSpeechStatsDateBoundaryMs(state.speechStatsStartedWallMs || currentWallMs);
+    const activeBoundaryMs = nextSpeechStatsBoundaryMs(state.speechStatsStartedWallMs || currentWallMs);
     if (currentWallMs < activeBoundaryMs) {
       scheduleSpeechStatsRolloverTimer();
       return;
@@ -3672,18 +3821,16 @@ function scheduleSpeechStatsRolloverTimer() {
   }, delayMs);
 }
 
-function incrementSpeechStatsUnloggedDate(dateKey, elapsedMs) {
-  const statsDate = String(dateKey || "").trim();
+function incrementSpeechStatsUnloggedDate(creditKey, elapsedMs) {
+  const statsKey = String(creditKey || "").trim();
   const milliseconds = Math.max(0, Number(elapsedMs) || 0);
-  if (!statsDate || !milliseconds) {
+  if (!statsKey || !milliseconds) {
     return;
   }
 
-  state.speechStatsUnloggedByDate[statsDate] = Math.max(0, Number(state.speechStatsUnloggedByDate[statsDate]) || 0)
+  state.speechStatsUnloggedByDate[statsKey] = Math.max(0, Number(state.speechStatsUnloggedByDate[statsKey]) || 0)
     + milliseconds;
-  if (statsDate === speechStatsDateKey()) {
-    state.speechStatsUnloggedMs = state.speechStatsUnloggedByDate[statsDate];
-  }
+  state.speechStatsUnloggedMs = unloggedSpeechStatsMs(speechStatsDateKey());
 }
 
 function accrueSpeechStatsWallInterval(startWallMs, endWallMs, elapsedMs) {
@@ -3695,16 +3842,16 @@ function accrueSpeechStatsWallInterval(startWallMs, endWallMs, elapsedMs) {
     return;
   }
   if (!wallElapsedMs) {
-    incrementSpeechStatsUnloggedDate(speechStatsDateKey(new Date(normalizedEndMs || Date.now())), normalizedElapsedMs);
+    incrementSpeechStatsUnloggedDate(speechStatsCreditKey(normalizedEndMs || Date.now()), normalizedElapsedMs);
     return;
   }
 
   let cursorMs = normalizedStartMs;
   while (cursorMs < normalizedEndMs) {
-    const boundaryMs = Math.min(nextSpeechStatsDateBoundaryMs(cursorMs), normalizedEndMs);
+    const boundaryMs = Math.min(nextSpeechStatsBoundaryMs(cursorMs), normalizedEndMs);
     const segmentWallMs = Math.max(0, boundaryMs - cursorMs);
     const segmentElapsedMs = normalizedElapsedMs * (segmentWallMs / wallElapsedMs);
-    incrementSpeechStatsUnloggedDate(speechStatsDateKey(new Date(cursorMs)), segmentElapsedMs);
+    incrementSpeechStatsUnloggedDate(speechStatsCreditKey(cursorMs), segmentElapsedMs);
     cursorMs = boundaryMs;
   }
 }
@@ -3748,23 +3895,29 @@ function flushSpeechStatsTime({ reset = false } = {}) {
   accrueSpeechStatsTime();
 
   const todayKey = speechStatsDateKey();
-  for (const dateKey of Object.keys(state.speechStatsUnloggedByDate)) {
-    const speakingSeconds = Math.floor(Math.max(0, Number(state.speechStatsUnloggedByDate[dateKey]) || 0) / 1000);
+  // Plain days first, so the previous day's own time is queued ahead of
+  // carry-over time that measures how much that day still needs.
+  const creditKeys = Object.keys(state.speechStatsUnloggedByDate)
+    .sort((a, b) => Number(parseStatsCreditKey(a).carryOver) - Number(parseStatsCreditKey(b).carryOver));
+  for (const creditKey of creditKeys) {
+    const { date: dateKey, carryOver } = parseStatsCreditKey(creditKey);
+    const speakingSeconds = Math.floor(Math.max(0, Number(state.speechStatsUnloggedByDate[creditKey]) || 0) / 1000);
     if (speakingSeconds > 0) {
-      state.speechStatsUnloggedByDate[dateKey] -= speakingSeconds * 1000;
+      state.speechStatsUnloggedByDate[creditKey] -= speakingSeconds * 1000;
       if (dateKey === todayKey) {
         addDailyGoalPendingSpeakingSeconds(speakingSeconds);
       }
       void logSpeakingWindow(speakingSeconds, {
         date: dateKey,
+        carryOver,
         pendingAlreadyAdded: dateKey === todayKey,
       });
     }
-    if (state.speechStatsUnloggedByDate[dateKey] <= 0) {
-      delete state.speechStatsUnloggedByDate[dateKey];
+    if (state.speechStatsUnloggedByDate[creditKey] <= 0) {
+      delete state.speechStatsUnloggedByDate[creditKey];
     }
   }
-  state.speechStatsUnloggedMs = Math.max(0, Number(state.speechStatsUnloggedByDate[todayKey]) || 0);
+  state.speechStatsUnloggedMs = unloggedSpeechStatsMs(todayKey);
 
   if (reset) {
     state.speechStatsStartedAt = 0;
@@ -5044,6 +5197,7 @@ async function logSpeakingWindow(
   seconds,
   {
     date = statsDashboardController.statsDateKey(),
+    carryOver = undefined,
     pendingAlreadyAdded = false,
   } = {},
 ) {
@@ -5058,6 +5212,11 @@ async function logSpeakingWindow(
   const statsDate = String(date || "").trim() || statsDashboardController.statsDateKey();
   const isToday = statsDate === statsDashboardController.statsDateKey();
   const managePendingSpeaking = isToday && !pendingAlreadyAdded;
+  // Audio windows log as they end, so the window decides; speech flushes
+  // say which of their time fell inside it.
+  const carryOverPreviousDay = carryOver === undefined
+    ? isToday && statsCarryOverActiveAt()
+    : Boolean(carryOver);
 
   const librarySlug = String(state.currentItem?.slug || "").trim();
   const countLibrarySession = Boolean(librarySlug && !state.libraryPracticeTracked);
@@ -5074,13 +5233,20 @@ async function logSpeakingWindow(
   }
 
   try {
-    await getSprechlyApi().logStats({
+    const request = statsLogQueue.then(() => getSprechlyApi().logStats({
       date: statsDate,
       speaking_seconds: speakingSeconds,
       session_increment: sessionIncrement,
-    });
+      ...(carryOverPreviousDay ? { carry_over_previous_day: true } : {}),
+    }));
+    statsLogQueue = request.catch(() => {});
+    const result = await request;
+    const carriedSeconds = Math.min(speakingSeconds, Math.max(0, Math.round(Number(result?.carried_seconds) || 0)));
+    if (carriedSeconds && result?.carried_bucket) {
+      addCarriedSpeakingToStatsSummary(result.carried_bucket, carriedSeconds);
+    }
     if (isToday) {
-      addLoggedSpeakingToStatsSummary(speakingSeconds, sessionIncrement);
+      addLoggedSpeakingToStatsSummary(speakingSeconds - carriedSeconds, carriedSeconds ? 0 : sessionIncrement);
     }
     void markCurrentItemPracticed(librarySlug, speakingSeconds, { countSession: countLibrarySession });
     state.statsNeedsRefresh = true;
@@ -8755,6 +8921,12 @@ if (appInfoDailyGoalProgressToggle instanceof HTMLButtonElement) {
   });
 }
 
+if (appInfoGoalCarryOverToggle instanceof HTMLButtonElement) {
+  appInfoGoalCarryOverToggle.addEventListener("click", () => {
+    setGoalCarryOverEnabled(!state.goalCarryOverEnabled);
+  });
+}
+
 if (appInfoListeningModeToggle instanceof HTMLButtonElement) {
   appInfoListeningModeToggle.addEventListener("click", () => {
     setListeningModeEnabled(!state.listeningModeEnabled);
@@ -9435,6 +9607,7 @@ async function init() {
   renderClearNoteDialog();
   renderAppInfoStreakGoalControls();
   renderAppInfoDailyGoalProgressControl();
+  renderGoalCarryOverControl();
   renderListeningModeControl();
   renderAppInfoVocabReviewNotificationsControl();
   renderVocabReviewAudioAutoplayControl();
@@ -9454,6 +9627,7 @@ async function init() {
   await refreshStatsSummary({ silent: true });
   renderAppInfoStreakGoalControls();
   renderAppInfoDailyGoalProgressControl();
+  renderGoalCarryOverControl();
   renderListeningModeControl();
   renderAppInfoVocabReviewNotificationsControl();
   renderVocabReviewAudioAutoplayControl();

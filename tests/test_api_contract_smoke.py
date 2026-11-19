@@ -507,6 +507,15 @@ class ApiContractSmokeTests(unittest.TestCase):
         stats = self.request_json("GET", "/api/stats/summary?year=2026&month=05&today=2026-05-08")
         self.assertEqual(stats["streaks"]["threshold_seconds"], 300)
 
+        carried_log = self.request_json(
+            "POST",
+            "/api/stats/log",
+            {"date": "2026-05-09", "speaking_seconds": 300, "carry_over_previous_day": True},
+        )
+        self.assertEqual(carried_log["carried_seconds"], 270)
+        self.assertEqual(carried_log["carried_bucket"]["date"], "2026-05-08")
+        self.assertEqual(carried_log["bucket"]["speaking_seconds"], 30)
+
         generated_meaning = self.request_json(
             "POST",
             "/api/vocab/meaning",

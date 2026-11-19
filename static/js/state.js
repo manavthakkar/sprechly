@@ -111,6 +111,7 @@ export function createAppState(domRefs = {}) {
     activeTab: "setup",
     theme: DEFAULT_THEME,
     listeningModeEnabled: false,
+    goalCarryOverEnabled: false,
     vocabReviewNotificationsEnabled: true,
     vocabReviewAudioAutoplayEnabled: true,
     currentItem: null,
