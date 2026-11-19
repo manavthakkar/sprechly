@@ -293,7 +293,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         result = self.run_node_script(
             script
             + """
-                controller.resetAiComposer();
+                controller.openAiComposer();
                 await new Promise((resolve) => setTimeout(resolve, 0));
                 const defaultChoice = { local: local.checked, none: none.checked, openaiDisabled: openai.disabled };
                 description.value = "Drei Freunde planen ein Geschenk";
@@ -313,6 +313,53 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertIn(["refresh", True], result["calls"])
         self.assertEqual(result["query"], "")
 
+    def test_ai_create_controller_never_swaps_an_audio_choice_that_becomes_unavailable(self):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: true, api_key_present: true }"
+        ).replace(
+            "LOCAL_STATUS",
+            "(globalThis.localStatusCalls = (globalThis.localStatusCalls || 0) + 1, "
+            "{ voices: [{ voice: 'thorsten-high', ready: true }], translation: { ready: true } })",
+        )
+        result = self.run_node_script(
+            script
+            + """
+                controller.bindEvents();
+                controller.openAiComposer();
+                await settle();
+                openai.checked = true;
+                local.checked = false;
+                openai.listeners.change();
+                description.value = "Ein kurzer Text";
+                // A status refresh reports the API key gone.
+                state.serverStatus = { ai_ready: true, api_key_present: false };
+                controller.syncAiComposer();
+                const whileGone = {
+                  anyChecked: local.checked || openai.checked || none.checked,
+                  startDisabled: start.disabled,
+                  status: status.textContent,
+                };
+                state.serverStatus = { ai_ready: true, api_key_present: true };
+                controller.syncAiComposer();
+                const back = { openai: openai.checked, status: status.textContent };
+                const checksBefore = globalThis.localStatusCalls;
+                await controller.startAiText();
+                await settle();
+                console.log(JSON.stringify({
+                  whileGone, back, calls,
+                  checksAfterFinishing: globalThis.localStatusCalls - checksBefore,
+                }));
+            """
+        )
+
+        self.assertEqual(result["whileGone"]["anyChecked"], False)
+        self.assertTrue(result["whileGone"]["startDisabled"])
+        self.assertIn("OpenAI TTS is not available", result["whileGone"]["status"])
+        self.assertEqual(result["back"], {"openai": True, "status": ""})
+        self.assertIn(["create", "Ein kurzer Text", "openai", True], result["calls"])
+        # Finishing does not re-check the local voice; only opening the screen does.
+        self.assertEqual(result["checksAfterFinishing"], 0)
+
     def test_ai_create_controller_leaves_a_resumed_practice_session_alone(self):
         script = self.AI_CONTROLLER_HARNESS.replace(
             "SERVER_STATUS", "{ ai_ready: true, api_key_present: false }"
@@ -320,7 +367,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         result = self.run_node_script(
             script
             + """
-                controller.resetAiComposer();
+                controller.openAiComposer();
                 await new Promise((resolve) => setTimeout(resolve, 0));
                 description.value = "Ein Text";
                 controller.syncAiComposer();
@@ -351,13 +398,13 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 globalThis.localStatusResponse = { voices: [], translation: { ready: false } };
                 const { createLibraryAiCreateController }""")
             + """
-                controller.resetAiComposer();
+                controller.openAiComposer();
                 await new Promise((resolve) => setTimeout(resolve, 0));
                 const firstVisit = none.checked;
                 // Local TTS gets installed; the next status request is slow.
                 let release;
                 globalThis.localStatusResponse = new Promise((resolve) => { release = resolve; });
-                controller.resetAiComposer();
+                controller.openAiComposer();
                 const whileChecking = {
                   anyChecked: local.checked || openai.checked || none.checked,
                   disabled: start.disabled,
@@ -379,7 +426,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         return self.run_node_script(
             script
             + """
-                controller.resetAiComposer();
+                controller.openAiComposer();
                 await settle();
                 description.value = "Ein Text";
                 controller.syncAiComposer();
@@ -440,7 +487,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         result = self.run_node_script(
             script
             + """
-                controller.resetAiComposer();
+                controller.openAiComposer();
                 await settle();
                 description.value = "Ein Text";
                 controller.syncAiComposer();
@@ -471,7 +518,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         result = self.run_node_script(
             script
             + """
-                controller.resetAiComposer();
+                controller.openAiComposer();
                 await settle();
                 description.value = "Ein Text";
                 controller.syncAiComposer();
@@ -494,7 +541,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
             + """
                 globalThis.localStatusImpl = async () => { throw new TypeError("Failed to fetch"); };
                 controller.bindEvents();
-                controller.resetAiComposer();
+                controller.openAiComposer();
                 await settle();
                 description.value = "Ein Text";
                 controller.syncAiComposer();
@@ -524,7 +571,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         result = self.run_node_script(
             script
             + """
-                controller.resetAiComposer();
+                controller.openAiComposer();
                 await settle();
                 description.value = "Ein Text";
                 controller.syncAiComposer();
@@ -551,7 +598,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         result = self.run_node_script(
             script
             + """
-                controller.resetAiComposer();
+                controller.openAiComposer();
                 await settle();
                 description.value = "Ein Text";
                 openai.checked = true;
@@ -584,7 +631,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         result = self.run_node_script(
             script
             + """
-                controller.resetAiComposer();
+                controller.openAiComposer();
                 await settle();
                 description.value = "Ein Text";
                 controller.syncAiComposer();
@@ -613,7 +660,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         result = self.run_node_script(
             script
             + """
-                controller.resetAiComposer();
+                controller.openAiComposer();
                 await settle();
                 description.value = "Ein Text";
                 controller.syncAiComposer();
@@ -632,7 +679,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         result = self.run_node_script(
             script
             + """
-                controller.resetAiComposer();
+                controller.openAiComposer();
                 await settle();
                 description.value = "Ein Text";
                 controller.syncAiComposer();
@@ -687,7 +734,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         result = self.run_node_script(
             script
             + """
-                controller.resetAiComposer();
+                controller.openAiComposer();
                 description.value = "Ein Text";
                 controller.syncAiComposer();
                 const pending = {
@@ -710,7 +757,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
             script
             + """
                 globalThis.failRefresh = true;
-                controller.resetAiComposer();
+                controller.openAiComposer();
                 await new Promise((resolve) => setTimeout(resolve, 0));
                 description.value = "Ein Text";
                 controller.syncAiComposer();
@@ -736,7 +783,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         result = self.run_node_script(
             script
             + """
-                controller.resetAiComposer();
+                controller.openAiComposer();
                 await new Promise((resolve) => setTimeout(resolve, 0));
                 description.value = "Ein Text";
                 controller.syncAiComposer();
@@ -1741,15 +1788,17 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertTrue(result["prefill"]["conversationDisabled"])
         self.assertEqual(result["prefill"]["voice"], "thorsten-high")
         self.assertEqual(result["prefill"]["replaceSlug"], "rede")
-        self.assertEqual(result["prefill"]["text"], "Hallo.\nGuten Morgen.")
+        # A saved conversation keeps its speaker turns, read in the one local voice.
+        self.assertEqual(result["prefill"]["text"], "Anna: Hallo.\nBen: Guten Morgen.")
         self.assertGreaterEqual(result["prefill"]["localStatusCalls"], 1)
-        self.assertEqual(result["fallbackText"], "Hallo.\nGuten Morgen.")
+        self.assertEqual(result["fallbackText"], "Anna: Hallo.\nBen: Guten Morgen.")
         self.assertEqual(result["payload"]["replace_slug"], "alte-rede")
         self.assertEqual(result["payload"]["provider"], "thorsten_libretranslate")
         self.assertEqual(result["payload"]["voice"], "thorsten-high")
-        self.assertEqual(result["payload"]["text"], "Hallo.\nGuten Morgen.")
+        self.assertEqual(result["payload"]["text"], "Anna: Hallo.\nBen: Guten Morgen.")
         self.assertNotIn("prompt", result["payload"])
-        self.assertNotIn("conversation_enabled", result["payload"])
+        self.assertTrue(result["payload"]["conversation_enabled"])
+        self.assertTrue(result["payload"]["keep_local_conversation"])
 
     def test_prefilling_audio_creation_from_speech_item_populates_all_speaker_rows(self):
         result = self.run_node_script(

@@ -299,6 +299,7 @@ class LibraryRoutesTests(unittest.TestCase):
                         "line_texts": ["Text"],
                         "replace_slug": "",
                         "provider": "",
+                        "keep_local_conversation": False,
                         "tags": {
                             "merged_tags": {
                                 "tags": ["tag"],
@@ -330,6 +331,7 @@ class LibraryRoutesTests(unittest.TestCase):
                             "line_texts": ["Text"],
                             "replace_slug": "",
                             "provider": "",
+                            "keep_local_conversation": False,
                             "tags": {
                                 "merged_tags": {
                                     "tags": ["tag"],

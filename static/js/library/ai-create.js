@@ -76,7 +76,15 @@ export function createLibraryAiCreateController({
 
   let eventsBound = false;
   let localStatusRequestId = 0;
-  let providerChosenByUser = false;
+  // The audio the learner picked, kept even while it is unavailable so it is
+  // never swapped for another one behind their back.
+  let userProvider = "";
+
+  const PROVIDER_LABELS = {
+    [AI_TEXT_PROVIDER_LOCAL]: "Local TTS",
+    [AI_TEXT_PROVIDER_OPENAI]: "OpenAI TTS",
+    [AI_TEXT_PROVIDER_NONE]: "No audio",
+  };
 
   function aiState() {
     return state.aiText;
@@ -170,12 +178,17 @@ export function createLibraryAiCreateController({
   }
 
   // Default to Local TTS when it is ready, otherwise No audio. A choice the
-  // user made stays while it is available. While the local status is unknown
-  // (still checking, or the check failed) nothing is chosen for the user, so
-  // Generate cannot quietly skip audio.
+  // learner made is never replaced: while it is unavailable nothing is
+  // selected, so Generate waits until they choose again or it comes back.
+  // While the local status is unknown (still checking, or the check failed)
+  // nothing is chosen for the learner, so Generate cannot quietly skip audio.
+  // The choice is left alone while a request runs.
   function ensureAvailableProvider() {
-    const current = selectedProvider();
-    if (providerChosenByUser && current && providerAvailable(current)) {
+    if (aiState().loading) {
+      return;
+    }
+    if (userProvider) {
+      selectProvider(providerAvailable(userProvider) ? userProvider : "");
       return;
     }
     if (localStatusPending() || localStatusCheckFailed()) {
@@ -212,6 +225,17 @@ export function createLibraryAiCreateController({
     startAiTextButton.classList.toggle("button-loading", loading);
     startAiTextButton.setAttribute("aria-busy", loading ? "true" : "false");
     startAiTextButton.textContent = loading ? "Generating" : startButtonLabel;
+  }
+
+  // Why the learner's audio choice is not selected, if it is not.
+  function unavailableChoiceReason() {
+    if (!userProvider || providerAvailable(userProvider)) {
+      return "";
+    }
+    if (userProvider === AI_TEXT_PROVIDER_LOCAL && localStatusPending()) {
+      return "";
+    }
+    return `${PROVIDER_LABELS[userProvider] || "That audio"} is not available right now. Choose the audio again.`;
   }
 
   function localHint() {
@@ -262,6 +286,10 @@ export function createLibraryAiCreateController({
     let statusIsError = aiState().error;
     if (!status && !loading && state.serverStatus && blockedReason()) {
       status = blockedReason();
+      statusIsError = true;
+    }
+    if (!status && !loading && unavailableChoiceReason()) {
+      status = unavailableChoiceReason();
       statusIsError = true;
     }
     if (aiTextStatus instanceof HTMLElement) {
@@ -342,10 +370,14 @@ export function createLibraryAiCreateController({
     if (aiDescriptionInput instanceof HTMLTextAreaElement) {
       aiDescriptionInput.value = "";
     }
-    providerChosenByUser = false;
+    userProvider = "";
     selectProvider("");
-    // Re-check the local voice on every visit: one may have been installed
-    // since, so nothing is chosen until the fresh status arrives.
+  }
+
+  // Opening the screen re-checks the local voice: one may have been
+  // installed since, so nothing is chosen until the fresh status arrives.
+  function openAiComposer() {
+    resetAiComposer();
     void refreshLocalStatus();
   }
 
@@ -358,17 +390,13 @@ export function createLibraryAiCreateController({
   // audio is still available.
   function finishWithStatus(text, { error = false, keepDraft = false } = {}) {
     const description = aiDescriptionInput?.value || "";
-    const provider = selectedProvider();
-    const chosenByUser = providerChosenByUser;
+    const chosenProvider = userProvider;
     resetAiComposer();
     if (keepDraft) {
       if (aiDescriptionInput instanceof HTMLTextAreaElement) {
         aiDescriptionInput.value = description;
       }
-      if (chosenByUser && provider) {
-        providerChosenByUser = true;
-        selectProvider(provider);
-      }
+      userProvider = chosenProvider;
     }
     setAiStatus(text, { error });
     syncAiComposer();
@@ -582,7 +610,9 @@ export function createLibraryAiCreateController({
     for (const input of providerInputs) {
       if (input instanceof HTMLInputElement) {
         input.addEventListener("change", () => {
-          providerChosenByUser = true;
+          if (input.checked) {
+            userProvider = input.value;
+          }
           syncAiComposer();
         });
       }
@@ -602,8 +632,8 @@ export function createLibraryAiCreateController({
 
   return {
     bindEvents,
+    openAiComposer,
     refreshLocalStatus,
-    resetAiComposer,
     startAiText,
     syncAiComposer,
   };

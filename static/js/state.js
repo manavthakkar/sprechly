@@ -201,6 +201,7 @@ export function createAppState(domRefs = {}) {
       error: false,
     },
     createReplaceSlug: "",
+    createReplaceConversation: false,
     createPreview: {
       loading: false,
       lines: [],

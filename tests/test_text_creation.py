@@ -563,9 +563,57 @@ class CreateItemFromDescriptionTests(unittest.TestCase):
         self.assertEqual([line["speaker_name"] for line in item["lines"]], ["Anna", "Ben", "Lea"])
         self.assertEqual({speaker["voice"] for speaker in item["speaker_voices"]}, {"thorsten-medium"})
         self.assertEqual(item["secondary_voice"], "thorsten-medium")
-        ready_mock.assert_called_once_with("thorsten-medium")
+        # Checked before writing, and again before audio in case it stopped meanwhile.
+        self.assertEqual(ready_mock.call_args_list, [mock.call("thorsten-medium")] * 2)
         reloaded = server.normalize_saved_item(item, slug_hint=item["slug"])
         self.assertEqual(reloaded["secondary_voice"], "thorsten-medium")
+
+    def test_local_audio_that_stops_while_writing_fails_with_the_setup_error(self):
+        checks = []
+
+        def ready(voice):
+            checks.append(voice)
+            if len(checks) > 1:
+                raise ValueError("Download the Thorsten voice first.")
+
+        with (
+            mock.patch.object(server, "call_responses_json", return_value=CONVERSATION_REPLY) as call_mock,
+            mock.patch.object(server, "thorsten_model_status", return_value={"ready": True}),
+            mock.patch.object(server, "ensure_local_provider_ready", side_effect=ready),
+            mock.patch.object(server, "request_thorsten_audio") as audio_mock,
+        ):
+            with self.assertRaisesRegex(ValueError, "Download the Thorsten voice"):
+                server.create_item_from_description("three friends", provider="local")
+        call_mock.assert_called_once()
+        audio_mock.assert_not_called()
+
+    def test_local_audio_for_a_saved_conversation_keeps_its_turns(self):
+        with (
+            mock.patch.object(server, "ensure_local_provider_ready"),
+            mock.patch.object(
+                server,
+                "translate_sentences_with_libretranslate",
+                side_effect=lambda lines, **_kwargs: ["x"] * len(lines),
+            ),
+            mock.patch.object(server, "request_thorsten_audio", return_value=b"fake wav"),
+        ):
+            item = server.create_item_from_text(
+                title="Gespräch",
+                text="Anna: Hallo!\nBen: Hi!",
+                voice="thorsten-high",
+                conversation_enabled=True,
+                conversation_speakers=[{"name": "Anna", "voice": "coral"}, {"name": "Ben", "voice": "ash"}],
+                provider="thorsten_libretranslate",
+                keep_local_conversation=True,
+            )
+
+        self.assertTrue(item["conversation_enabled"])
+        self.assertEqual([line["speaker_name"] for line in item["lines"]], ["Anna", "Ben"])
+        self.assertEqual({line["voice"] for line in item["lines"]}, {"thorsten-high"})
+
+    def test_reading_a_local_item_keeps_its_stored_openai_second_voice(self):
+        self.assertEqual(server.normalize_secondary_voice_name("echo", "thorsten-high"), "echo")
+        self.assertEqual(server.normalize_secondary_voice_name("thorsten-high", "thorsten-high"), "thorsten-high")
 
     def test_local_provider_is_checked_before_writing(self):
         with (

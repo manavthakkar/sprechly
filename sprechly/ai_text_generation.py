@@ -9,6 +9,10 @@ import json
 from sprechly.openai_client import InvalidModelJSONError
 from sprechly.text_processing import SPEAKER_PREFIX_RE, clean_multiline_text, clean_text, parse_conversation_turns
 
+AUDIO_PROVIDER_OPENAI = "openai"
+AUDIO_PROVIDER_LOCAL = "thorsten_libretranslate"
+AUDIO_PROVIDER_NONE = "none"
+
 DESCRIPTION_MAX_CHARS = 1000
 GENERATION_MAX_ATTEMPTS = 2
 TITLE_MAX_CHARS = 80
@@ -58,19 +62,17 @@ def build_generation_prompt(description, retry_reason=""):
     return json.dumps(payload, ensure_ascii=False)
 
 
-def _normalize_speakers(raw_speakers):
-    speakers = []
-    seen = set()
-    # Types are checked in validate_generated_text.
+def _speaker_genders(raw_speakers):
+    """Map each listed speaker name (casefolded) to 'female', 'male' or ''.
+    The first entry for a name wins. Types are checked in validate_generated_text."""
+    genders = {}
     for item in raw_speakers or []:
-        name = clean_text(item.get("name"))
-        key = name.casefold()
-        if not name or key in seen:
+        key = clean_text(item.get("name")).casefold()
+        if not key or key in genders:
             continue
-        seen.add(key)
         gender = clean_text(item.get("gender")).lower()
-        speakers.append({"name": name, "gender": gender if gender in {"female", "male"} else ""})
-    return speakers
+        genders[key] = gender if gender in {"female", "male"} else ""
+    return genders
 
 
 def validate_generated_text(payload):
@@ -101,7 +103,7 @@ def validate_generated_text(payload):
         raise ValueError("The reply had no text.")
     title = clean_text(payload.get("title"))[:TITLE_MAX_CHARS].strip()
     conversation = payload.get("conversation") is True
-    speakers = _normalize_speakers(payload.get("speakers"))
+    speakers = []
 
     if conversation:
         try:
@@ -127,30 +129,27 @@ def validate_generated_text(payload):
         ]
         if turn_speakers != line_speakers:
             raise ValueError("Put each turn on one line as 'Name: what they say'.")
-        genders = {speaker["name"].casefold(): speaker["gender"] for speaker in speakers}
+        genders = _speaker_genders(raw_speakers)
         speakers = [
             {"name": name, "gender": genders.get(name.casefold(), "")}
             for name in parsed["speakers"]
         ]
-    else:
-        speakers = []
 
     return {"title": title, "conversation": conversation, "speakers": speakers, "text": text}
 
 
 def generate_german_text_from_description(description, call_responses_json_fn):
-    """Ask ChatGPT for a text matching the description.
+    """Ask ChatGPT for a text matching a description from normalize_description.
 
     Returns {title, conversation, speakers: [{name, gender}], text}. A reply
     that is not readable JSON, or not a usable text, is retried once with the
     reason, then raises RuntimeError. Connection and auth errors are not
     retried.
     """
-    normalized = normalize_description(description)
     retry_reason = ""
     for _attempt in range(GENERATION_MAX_ATTEMPTS):
         try:
-            payload = call_responses_json_fn(SYSTEM_PROMPT, build_generation_prompt(normalized, retry_reason))
+            payload = call_responses_json_fn(SYSTEM_PROMPT, build_generation_prompt(description, retry_reason))
         except (InvalidModelJSONError, json.JSONDecodeError):
             retry_reason = "The previous reply was not a valid JSON object. Return only the JSON object."
             continue
@@ -186,3 +185,32 @@ def assign_conversation_voices(speakers, voice_options):
         used.add(voice)
         assigned.append({"name": speaker.get("name", ""), "voice": voice})
     return assigned
+
+
+def normalize_audio_provider(provider, normalize_text_create_provider_fn):
+    """Only an explicit OpenAI or local choice gets audio; anything else,
+    including a missing or misspelled provider, saves without audio."""
+    candidate = clean_text(provider).lower().replace("-", "_")
+    if candidate == AUDIO_PROVIDER_OPENAI:
+        return AUDIO_PROVIDER_OPENAI
+    if candidate and normalize_text_create_provider_fn(candidate) == AUDIO_PROVIDER_LOCAL:
+        return AUDIO_PROVIDER_LOCAL
+    return AUDIO_PROVIDER_NONE
+
+
+def plan_audio_voices(generated, provider, local_voice, voice_options, default_voice):
+    """Return (main_voice, conversation_speakers) for a generated text.
+
+    Local audio reads every turn in local_voice; its speaker configs only name
+    each speaker so conversations with more than two people resolve. OpenAI
+    audio gives each speaker a gender-matched voice, and the main voice is the
+    first speaker's, so the item lists only voices that actually speak.
+    """
+    if provider == AUDIO_PROVIDER_LOCAL:
+        speakers = [{"name": speaker["name"]} for speaker in generated["speakers"]]
+        return local_voice, (speakers if generated["conversation"] else None)
+    if not generated["conversation"]:
+        return default_voice, None
+    speakers = assign_conversation_voices(generated["speakers"], voice_options)
+    main_voice = speakers[0]["voice"] if speakers and speakers[0]["voice"] else default_voice
+    return main_voice, speakers

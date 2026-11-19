@@ -3172,7 +3172,7 @@ function chooseCreateType(setupView, options = {}) {
   } else if (setupView === "easy-german") {
     libraryEasyGermanCreateController.resetEasyGermanImportComposer();
   } else if (setupView === "ai") {
-    libraryAiCreateController.resetAiComposer();
+    libraryAiCreateController.openAiComposer();
   }
   setSetupView(setupView, { focus: true });
 }
@@ -8663,9 +8663,31 @@ practiceTabButton.addEventListener("click", async () => {
   await activateTab("practice", { focus: true });
 });
 
+// A create screen whose job is still running cannot be left by its own
+// back button, so Open Library must not leave it either: the learner could
+// not get back to see how it ended.
+function setupViewIsBusy() {
+  switch (state.setupView) {
+    case "create":
+      return Boolean(state.creatingText);
+    case "speech":
+      return Boolean(state.speech.loading);
+    case "youtube":
+      return Boolean(state.youtubeImport.loading);
+    case "easy-german":
+      return Boolean(state.easyGermanImport.loading);
+    case "ai":
+      return Boolean(state.aiText.loading);
+    default:
+      return false;
+  }
+}
+
 practiceOpenLibraryButton.addEventListener("click", async () => {
   await activateTab("setup");
-  setSetupView("library", { focus: true });
+  if (!setupViewIsBusy()) {
+    setSetupView("library", { focus: true });
+  }
 });
 
 pendingMeaningsButton.addEventListener("click", async () => {

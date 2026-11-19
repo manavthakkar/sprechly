@@ -129,6 +129,7 @@ def handle_text_create_request(handler):
         "tags": _merge_tags_from_payload(app, payload),
         "replace_slug": str(payload.get("replace_slug") or ""),
         "provider": str(payload.get("provider") or ""),
+        "keep_local_conversation": payload.get("keep_local_conversation") is True,
     }
 
     def create(progress_callback):

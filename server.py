@@ -838,10 +838,10 @@ def merge_library_tags(tags=None, topics=None, format_label="", format_key="", l
 
 
 def normalize_secondary_voice_name(secondary_voice, primary_voice=None):
-    # Local audio has one voice, so a local conversation's second voice is the
-    # same Thorsten voice rather than an OpenAI voice it never used.
+    # A local conversation reads every turn in its one Thorsten voice, so a
+    # stored second voice equal to that local voice is kept as it is.
     local_voice = clean_text(primary_voice).lower()
-    if local_voice in THORSTEN_VOICE_OPTIONS:
+    if local_voice in THORSTEN_VOICE_OPTIONS and clean_text(secondary_voice).lower() == local_voice:
         return local_voice
     return library_service.normalize_secondary_voice_name(
         secondary_voice,
@@ -2649,15 +2649,15 @@ def create_item_from_text(
     progress_callback=None,
     provider=TEXT_CREATE_PROVIDER_OPENAI,
     keep_local_conversation=False,
-    local_provider_checked=False,
 ):
     text_provider = normalize_text_create_provider(provider)
     local_provider = text_provider == TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE
     # Local audio has one speaker. A local conversation is kept only when asked
-    # for (AI-written texts), with every turn read in the same local voice.
+    # for (AI-written texts, audio for a saved conversation), with every turn
+    # read in the same local voice.
     local_conversation = local_provider and coerce_bool_default(keep_local_conversation, False)
     selected_voice = normalize_thorsten_voice_name(voice) if local_provider else normalize_voice_name(voice)
-    if local_provider and not local_provider_checked:
+    if local_provider:
         ensure_local_provider_ready(selected_voice)
     replacement_target = replacement_audio_generation_target(replace_slug)
     resolved_input = build_line_blueprints_from_text(
@@ -2793,19 +2793,12 @@ def create_item_from_text(
             discard_saved_item_reservation(slug)
 
 
-AI_TEXT_PROVIDER_NONE = "none"
+AI_TEXT_PROVIDER_NONE = ai_text_generation_service.AUDIO_PROVIDER_NONE
 AI_TEXT_SOURCE = "Generated with AI"
 
 
 def normalize_ai_text_provider(provider):
-    """Only an explicit OpenAI or local choice gets audio; anything else,
-    including a missing or misspelled provider, saves without audio."""
-    candidate = clean_text(provider).lower().replace("-", "_")
-    if candidate == TEXT_CREATE_PROVIDER_OPENAI:
-        return TEXT_CREATE_PROVIDER_OPENAI
-    if candidate and normalize_text_create_provider(candidate) == TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE:
-        return TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE
-    return AI_TEXT_PROVIDER_NONE
+    return ai_text_generation_service.normalize_audio_provider(provider, normalize_text_create_provider)
 
 
 def default_ready_thorsten_voice():
@@ -2829,7 +2822,7 @@ def create_item_from_description(description, provider=AI_TEXT_PROVIDER_NONE, pr
     the regular text creation, with voices picked for each speaker.
     """
     ai_provider = normalize_ai_text_provider(provider)
-    ai_text_generation_service.normalize_description(description)
+    description = ai_text_generation_service.normalize_description(description)
     local_provider = ai_provider == TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE
     local_voice = default_ready_thorsten_voice() if local_provider else ""
     # Fail before writing the text when the chosen audio cannot be made.
@@ -2858,21 +2851,15 @@ def create_item_from_description(description, provider=AI_TEXT_PROVIDER_NONE, pr
             conversation_enabled=conversation,
         )
 
-    speaker_configs = None
-    main_voice = local_voice if local_provider else DEFAULT_VOICE_NAME
-    if conversation and local_provider:
-        # Local audio reads every turn in one voice; the configs only name
-        # each speaker so conversations with more than two people resolve.
-        speaker_configs = [{"name": speaker["name"]} for speaker in generated["speakers"]]
-    elif conversation:
-        speaker_configs = ai_text_generation_service.assign_conversation_voices(
-            generated["speakers"],
-            SUPPORTED_VOICE_OPTIONS,
-        )
-        # The item's main voice is listed with its audio voices, so use a
-        # voice a speaker actually has rather than an unused default.
-        if speaker_configs and speaker_configs[0]["voice"]:
-            main_voice = speaker_configs[0]["voice"]
+    main_voice, speaker_configs = ai_text_generation_service.plan_audio_voices(
+        generated,
+        ai_provider,
+        local_voice,
+        SUPPORTED_VOICE_OPTIONS,
+        DEFAULT_VOICE_NAME,
+    )
+    # create_item_from_text checks local audio again: it may have stopped
+    # while the text was being written.
     return create_item_from_text(
         title,
         text,
@@ -2883,7 +2870,6 @@ def create_item_from_description(description, provider=AI_TEXT_PROVIDER_NONE, pr
         progress_callback=progress_callback,
         provider=ai_provider,
         keep_local_conversation=True,
-        local_provider_checked=local_provider,
     )
 
 

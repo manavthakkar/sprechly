@@ -412,7 +412,12 @@ export function createLibraryCreateController({
   }
 
   function conversationModeEnabled() {
-    return !createUsesLocalProvider() && conversationToggle instanceof HTMLInputElement && conversationToggle.checked;
+    // Local audio has one voice, so a new local text has no conversation
+    // option; audio for a saved conversation keeps its turns in that voice.
+    if (createUsesLocalProvider()) {
+      return Boolean(state.createReplaceConversation);
+    }
+    return conversationToggle instanceof HTMLInputElement && conversationToggle.checked;
   }
 
   function createPreviewEmptySummaryText() {
@@ -1487,6 +1492,7 @@ export function createLibraryCreateController({
   function resetCreateTextComposer({ provider = CREATE_PROVIDER_OPENAI } = {}) {
     state.createProvider = normalizeCreateProvider(provider);
     state.createReplaceSlug = "";
+    state.createReplaceConversation = false;
     resetCreateAudioProgress({ invalidate: true });
     if (titleInput instanceof HTMLInputElement) {
       titleInput.value = "";
@@ -1547,29 +1553,9 @@ export function createLibraryCreateController({
       .join("\n");
   }
 
-  function savedConversationContentWithoutSpeakerLabels(item) {
-    return normalizeCreateComposerText(item?.content || "")
-      .split("\n")
-      .map((line) => {
-        const trimmed = line.trim();
-        const match = trimmed.match(/^[^:\n]{1,80}:\s*(.*)$/u);
-        return match ? match[1].trim() : trimmed;
-      })
-      .filter(Boolean)
-      .join("\n");
-  }
-
-  function savedItemTextForCreatePrefill(item, { provider = CREATE_PROVIDER_OPENAI } = {}) {
-    const lineText = savedItemLineTextForCreatePrefill(item);
-    if (
-      normalizeCreateProvider(provider) === CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE
-      && item?.conversation_enabled
-    ) {
-      return lineText || savedConversationContentWithoutSpeakerLabels(item);
-    }
-
+  function savedItemTextForCreatePrefill(item) {
     const content = normalizeCreateComposerText(item?.content || "").trim();
-    return content || lineText;
+    return content || savedItemLineTextForCreatePrefill(item);
   }
 
   function prefillCreateFromSavedSpeechItem(item, { provider = CREATE_PROVIDER_OPENAI } = {}) {
@@ -1577,6 +1563,7 @@ export function createLibraryCreateController({
     state.createProvider = resolvedProvider;
     const slug = String(item?.slug || "").trim();
     state.createReplaceSlug = slug;
+    state.createReplaceConversation = Boolean(item?.conversation_enabled);
     if (titleInput instanceof HTMLInputElement) {
       titleInput.value = String(item?.title || "").trim();
     }
@@ -1584,7 +1571,7 @@ export function createLibraryCreateController({
       sourceInput.value = normalizeSourceText(item?.source);
     }
     if (textInput instanceof HTMLTextAreaElement) {
-      textInput.value = savedItemTextForCreatePrefill(item, { provider: resolvedProvider });
+      textInput.value = savedItemTextForCreatePrefill(item);
     }
     if (tagsInput instanceof HTMLInputElement) {
       tagsInput.value = "";
@@ -1745,7 +1732,7 @@ export function createLibraryCreateController({
     const title = String(titleInput?.value || "").trim();
     const text = String(textInput?.value || "").trim();
     const localProvider = createUsesLocalProvider();
-    const conversationEnabled = !localProvider && conversationModeEnabled();
+    const conversationEnabled = conversationModeEnabled();
     const shouldUsePreviewLines = shouldReuseCreatePreviewLines();
     if (!title) {
       setSourceStatus("Add a title first.");
@@ -1802,6 +1789,9 @@ export function createLibraryCreateController({
       if (conversationEnabled) {
         const speakers = conversationSpeakerPayload();
         payload.conversation_enabled = true;
+        if (localProvider) {
+          payload.keep_local_conversation = true;
+        }
         payload.secondary_voice = conversationSecondaryVoiceValue();
         if (speakers.length) {
           payload.conversation_speakers = speakers;
