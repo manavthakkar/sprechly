@@ -811,8 +811,8 @@ export function createStatsDashboardController({
     const hasStats = summary.total_speaking_seconds > 0;
     statsUpdatedAt.textContent = hasStats ? formatStatsUpdatedAt(summary.updated_at) : "No stats yet";
     heatmapSubtitle.textContent = hasStats
-      ? `${summary.selected_year} at a glance with ${year.active_days} active days and ${formatDurationStat(year.speaking_seconds)} of speaking.`
-      : `GitHub-style daily activity view for ${summary.selected_year}.`;
+      ? `${year.active_days} active days and ${formatDurationStat(year.speaking_seconds)} of speaking in ${summary.selected_year}.`
+      : `No speaking recorded in ${summary.selected_year}.`;
     statsEmpty.hidden = hasStats;
 
     renderBarChart(monthlyBarChart, month.days, {

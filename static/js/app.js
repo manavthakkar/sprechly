@@ -956,7 +956,7 @@ function supportsGenerateAudioDialogElement() {
   return supportsDialogElement(generateAudioDialog);
 }
 
-const GENERATE_AUDIO_DIALOG_TEXT = "Currently audio for this text is not available. Proceed to generate audio for this text?";
+const GENERATE_AUDIO_DIALOG_TEXT = "This text has no audio yet.";
 const GENERATE_AUDIO_RECORDING_LOSS_TEXT = "⚠️ Any unsaved recording will be lost.";
 const GENERATE_AUDIO_PROVIDER_LOCAL = "thorsten_libretranslate";
 const GENERATE_AUDIO_PROVIDER_OPENAI = "openai";
@@ -3348,8 +3348,8 @@ async function openGenerateAudioDialog() {
   if (!supportsGenerateAudioDialogElement()) {
     const confirmed = window.confirm(
       showRecordingLossWarning
-        ? `${GENERATE_AUDIO_DIALOG_TEXT}\n\n${GENERATE_AUDIO_RECORDING_LOSS_TEXT}`
-        : GENERATE_AUDIO_DIALOG_TEXT,
+        ? `${GENERATE_AUDIO_DIALOG_TEXT} Generate it now?\n\n${GENERATE_AUDIO_RECORDING_LOSS_TEXT}`
+        : `${GENERATE_AUDIO_DIALOG_TEXT} Generate it now?`,
     );
     if (confirmed) {
       const useLocalProvider = window.confirm("Use Local TTS? Press Cancel for OpenAI TTS.");

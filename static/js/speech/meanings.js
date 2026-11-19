@@ -3879,7 +3879,7 @@ export function createSpeechMeaningsController({
     textarea.className = "notes-textarea speech-meaning-input";
     textarea.dataset.action = "speech-meaning-input";
     textarea.rows = 8;
-    textarea.placeholder = "Enter the meaning as a Markdown by copying the prompt or just ask AI.";
+    textarea.placeholder = "Enter the meaning in Markdown, or ask AI.";
     textarea.value = meaningState.asking ? loadingMessage : meaningState.draftMarkdown;
     textarea.disabled = meaningState.asking || meaningState.saving || state.vocab.savingCard;
     textarea.setAttribute("aria-label", "Meaning markdown");
@@ -4017,7 +4017,7 @@ export function createSpeechMeaningsController({
     textarea.className = "notes-textarea speech-meaning-input";
     textarea.dataset.action = "speech-meaning-input";
     textarea.rows = 8;
-    textarea.placeholder = "Enter the meaning as Markdown or ask AI.";
+    textarea.placeholder = "Enter the meaning in Markdown, or ask AI.";
     textarea.value = meaningState.asking ? loadingMessage : meaningState.draftMarkdown;
     textarea.disabled = meaningState.asking || meaningState.saving || state.vocab.savingCard;
     textarea.setAttribute("aria-label", "Meaning markdown");
@@ -4093,7 +4093,7 @@ export function createSpeechMeaningsController({
     textarea.className = "notes-textarea speech-meaning-input";
     textarea.dataset.action = "speech-meaning-input";
     textarea.rows = 8;
-    textarea.placeholder = "Enter the meaning as Markdown or copy the prompt to use in any AI.";
+    textarea.placeholder = "Enter the meaning in Markdown, or copy the prompt into any AI.";
     textarea.value = meaningState.asking ? loadingMessage : meaningState.draftMarkdown;
     textarea.disabled = meaningState.asking || meaningState.saving || state.vocab.savingCard;
     textarea.setAttribute("aria-label", "Meaning markdown");

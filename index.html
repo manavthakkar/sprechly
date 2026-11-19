@@ -554,7 +554,7 @@
                 <span class="field-label">German Text <span class="required-indicator"
                     aria-hidden="true">*</span></span>
                 <textarea id="textInput"
-                  placeholder="Paste German text here. When you generate it, Sprechly will translate the text and create the audio for practice."></textarea>
+                  placeholder="Paste German text here."></textarea>
               </label>
 
               <section id="createPreviewPanel" class="create-preview" aria-labelledby="createPreviewLabel">
@@ -1523,7 +1523,6 @@
           <article class="stats-card stats-card-featured">
             <span class="stats-label">Lifetime Speaking</span>
             <strong id="totalSpeakingValue" class="stats-value">0m</strong>
-            <p class="stats-note">Tracked speaking time across all recorded practice days.</p>
           </article>
 
           <article class="stats-card">
@@ -1549,7 +1548,6 @@
           <article class="stats-card">
             <span class="stats-label">Longest Streak</span>
             <strong id="longestStreakValue" class="stats-value">0 days</strong>
-            <p class="stats-note">Your best run so far.</p>
           </article>
 
           <article class="stats-card">
@@ -1615,7 +1613,7 @@
             <div>
               <p id="streakHeatmapTitle" class="field-label">Year Activity</p>
               <p id="heatmapSubtitle" class="stats-note">
-                GitHub-style daily activity view for the selected year.
+                No speaking recorded yet.
               </p>
             </div>
             <div class="stats-legend">
@@ -1855,7 +1853,6 @@
   <dialog id="deleteTagebuchDialog" class="app-dialog" aria-labelledby="deleteTagebuchDialogTitle"
     aria-describedby="deleteTagebuchDialogText">
     <section class="app-dialog-card">
-      <p class="field-label">Delete</p>
       <h2 id="deleteTagebuchDialogTitle" class="app-dialog-title">Delete this Tagebuch entry?</h2>
       <p id="deleteTagebuchDialogText" class="app-dialog-copy"></p>
 
@@ -1963,7 +1960,6 @@
         <section id="appInfoPanelGeneral" class="app-info-panel" role="tabpanel" aria-labelledby="appInfoTabGeneral">
           <header class="app-info-panel-header">
             <h3 class="app-info-panel-title">General</h3>
-            <p class="app-info-panel-subtitle">Your practice goal and how the app behaves while you speak.</p>
           </header>
 
           <section class="app-info-group" aria-labelledby="appInfoGroupPractice">
@@ -2094,7 +2090,6 @@
         <section id="appInfoPanelAi" class="app-info-panel" role="tabpanel" aria-labelledby="appInfoTabAi" hidden>
           <header class="app-info-panel-header">
             <h3 class="app-info-panel-title">AI &amp; voice</h3>
-            <p class="app-info-panel-subtitle">Where AI requests go, which model answers, and how audio is made.</p>
           </header>
 
           <section class="app-info-group" aria-labelledby="chatgptSettingsTitle">
@@ -2180,14 +2175,9 @@
     </section>
   </dialog>
 
-  <dialog id="createChoiceDialog" class="app-dialog" aria-labelledby="createChoiceDialogTitle"
-    aria-describedby="createChoiceDialogText">
+  <dialog id="createChoiceDialog" class="app-dialog" aria-labelledby="createChoiceDialogTitle">
     <section class="app-dialog-card">
-      <p class="field-label">New</p>
       <h2 id="createChoiceDialogTitle" class="app-dialog-title">Choose creation type</h2>
-      <p id="createChoiceDialogText" class="app-dialog-copy">
-        Create audio-backed practice or a text-only speech script.
-      </p>
 
       <div class="create-choice-actions">
         <button id="chooseAudioTextButton" type="button">OpenAI TTS</button>
@@ -2207,7 +2197,6 @@
   <dialog id="deleteSavedDialog" class="app-dialog" aria-labelledby="deleteSavedDialogTitle"
     aria-describedby="deleteSavedDialogText">
     <section class="app-dialog-card">
-      <p class="field-label">Delete</p>
       <h2 id="deleteSavedDialogTitle" class="app-dialog-title">Delete this text?</h2>
       <p id="deleteSavedDialogText" class="app-dialog-copy"></p>
       <p id="deleteSavedDialogStatus" class="app-dialog-status" hidden></p>
@@ -2222,7 +2211,6 @@
   <dialog id="deleteVocabDialog" class="app-dialog" aria-labelledby="deleteVocabDialogTitle"
     aria-describedby="deleteVocabDialogText">
     <section class="app-dialog-card">
-      <p class="field-label">Delete</p>
       <h2 id="deleteVocabDialogTitle" class="app-dialog-title">Delete this vocabulary card?</h2>
       <p id="deleteVocabDialogText" class="app-dialog-copy"></p>
       <p id="deleteVocabDialogStatus" class="app-dialog-status" hidden></p>
@@ -2234,14 +2222,9 @@
     </section>
   </dialog>
 
-  <dialog id="addVocabDialog" class="app-dialog add-vocab-dialog" aria-labelledby="addVocabDialogTitle"
-    aria-describedby="addVocabDialogText">
+  <dialog id="addVocabDialog" class="app-dialog add-vocab-dialog" aria-labelledby="addVocabDialogTitle">
     <form id="addVocabForm" class="app-dialog-card add-vocab-dialog-card" novalidate>
-      <p class="field-label">New Card</p>
       <h2 id="addVocabDialogTitle" class="app-dialog-title">Add vocabulary card</h2>
-      <p id="addVocabDialogText" class="app-dialog-copy">
-        Add one or more German words directly to your review deck.
-      </p>
 
       <label class="add-vocab-field" for="addVocabWordInput">
         <span class="field-label">German word(s) <span class="required-indicator" aria-hidden="true">*</span></span>
@@ -2301,7 +2284,6 @@
     aria-describedby="vocabBasketDialogText">
     <section class="app-dialog-card vocab-basket-dialog-card">
       <header class="vocab-basket-head">
-        <p class="field-label">Later</p>
         <div class="vocab-basket-heading">
           <h2 id="vocabBasketDialogTitle" class="app-dialog-title">Basket</h2>
           <span id="vocabBasketDialogCount" class="vocab-basket-pill" hidden></span>
@@ -2325,7 +2307,7 @@
           <button id="vocabBasketAddButton" class="vocab-basket-add-button" type="submit">Save</button>
         </div>
         <input id="vocabBasketSentenceInput" class="vocab-basket-sentence-input" type="text" lang="de"
-          autocomplete="off" aria-label="Sentence where you heard it" placeholder="Sentence where you heard it — optional" />
+          autocomplete="off" aria-label="Sentence where you heard it" placeholder="Sentence where you heard it (optional)" />
       </form>
       <p id="vocabBasketDialogStatus" class="app-dialog-status" role="status" aria-live="polite" hidden></p>
 
@@ -2368,7 +2350,6 @@
   <dialog id="discardSavedPreviewDialog" class="app-dialog" aria-labelledby="discardSavedPreviewDialogTitle"
     aria-describedby="discardSavedPreviewDialogText">
     <section class="app-dialog-card">
-      <p class="field-label">Discard Changes</p>
       <h2 id="discardSavedPreviewDialogTitle" class="app-dialog-title">Discard detail changes?</h2>
       <p id="discardSavedPreviewDialogText" class="app-dialog-copy">
         Your unsaved detail changes will be lost.
@@ -2384,7 +2365,6 @@
   <dialog id="clearNoteDialog" class="app-dialog" aria-labelledby="clearNoteDialogTitle"
     aria-describedby="clearNoteDialogText">
     <section class="app-dialog-card">
-      <p class="field-label">Clear Note</p>
       <h2 id="clearNoteDialogTitle" class="app-dialog-title">Clear this note?</h2>
       <p id="clearNoteDialogText" class="app-dialog-copy">
         This will remove the note for the current line.
@@ -2401,7 +2381,6 @@
   <dialog id="practiceModeSwitchDialog" class="app-dialog" aria-labelledby="practiceModeSwitchDialogTitle"
     aria-describedby="practiceModeSwitchDialogText">
     <section class="app-dialog-card">
-      <p class="field-label">Switch Modes</p>
       <h2 id="practiceModeSwitchDialogTitle" class="app-dialog-title">Switch to speech mode?</h2>
       <p id="practiceModeSwitchDialogText" class="app-dialog-copy">
         Your current recording will be lost if you switch modes.
@@ -2417,10 +2396,9 @@
   <dialog id="generateAudioDialog" class="app-dialog" aria-labelledby="generateAudioDialogTitle"
     aria-describedby="generateAudioDialogText generateAudioWarningText">
     <section class="app-dialog-card">
-      <p class="field-label">Generate Audio</p>
       <h2 id="generateAudioDialogTitle" class="app-dialog-title">Generate audio for this text?</h2>
       <p id="generateAudioDialogText" class="app-dialog-copy">
-        Currently audio for this text is not available. Proceed to generate audio for this text?
+        This text has no audio yet.
       </p>
       <fieldset class="generate-audio-provider-options" aria-label="Audio provider">
         <label>
@@ -2445,7 +2423,6 @@
   <dialog id="englishTranslationDialog" class="app-dialog" aria-labelledby="englishTranslationDialogTitle"
     aria-describedby="englishTranslationDialogText">
     <section class="app-dialog-card">
-      <p class="field-label">English Translation</p>
       <h2 id="englishTranslationDialogTitle" class="app-dialog-title">Translate this text to English?</h2>
       <p id="englishTranslationDialogText" class="app-dialog-copy">
         Sprechly will send it to OpenAI sentence by sentence and save the English translation.
@@ -2460,7 +2437,6 @@
   <dialog id="grammarLegendDialog" class="app-dialog" aria-labelledby="grammarLegendDialogTitle"
     aria-describedby="grammarLegendDialogText">
     <section class="app-dialog-card">
-      <p class="field-label">Grammar Hints</p>
       <h2 id="grammarLegendDialogTitle" class="app-dialog-title">Noun dictionary</h2>
       <p id="grammarLegendDialogText" class="app-dialog-copy">
         Download a German noun list so Sprechly can show article hints while you practice.
