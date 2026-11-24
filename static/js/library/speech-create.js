@@ -31,11 +31,13 @@ export function speechAudioGenerationTargetFromItem(item, {
   creatingText = false,
   currentSessionIsSpeech = false,
   hasAudio = false,
+  setupViewBusy = false,
   speechTakeFinalizing = false,
 } = {}) {
   if (
     !currentSessionIsSpeech
     || creatingText
+    || setupViewBusy
     || speechTakeFinalizing
     || !(apiKeyPresent || localProviderAvailable)
   ) {

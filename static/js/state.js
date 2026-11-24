@@ -203,6 +203,7 @@ export function createAppState(domRefs = {}) {
     },
     createReplaceSlug: "",
     createReplaceConversation: false,
+    createReplaceSpeakers: [],
     createPreview: {
       loading: false,
       lines: [],

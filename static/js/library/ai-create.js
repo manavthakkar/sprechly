@@ -28,6 +28,8 @@ const LOST_RESPONSE_MAX_FAILED_CHECKS = 3;
 
 const LOCAL_APP_ONLY_MESSAGE = "Generate with AI works only when Sprechly is opened on this computer "
   + "(127.0.0.1 or localhost).";
+const LOCAL_CHECK_PENDING_MESSAGE = "Checking the local voice. Try again in a moment.";
+const CHOOSE_AUDIO_MESSAGE = "Choose the audio first.";
 const UNVERIFIED_SAVE_MESSAGE = "Lost contact with Sprechly, so it is not clear whether the text was saved. "
   + "Check the Library before trying again.";
 
@@ -333,6 +335,10 @@ export function createLibraryAiCreateController({
     }
     if (requestId === localStatusRequestId) {
       aiState().localStatus = status;
+      // The check these hints were waiting for is over.
+      if ([LOCAL_CHECK_PENDING_MESSAGE, CHOOSE_AUDIO_MESSAGE].includes(aiState().status)) {
+        setAiStatus("");
+      }
       syncAiComposer();
     }
   }
@@ -522,8 +528,8 @@ export function createLibraryAiCreateController({
     const provider = selectedProvider();
     if (!provider) {
       setAiStatus(localStatusPending()
-        ? "Checking the local voice. Try again in a moment."
-        : "Choose the audio first.");
+        ? LOCAL_CHECK_PENDING_MESSAGE
+        : CHOOSE_AUDIO_MESSAGE);
       syncAiComposer();
       return;
     }
@@ -612,6 +618,7 @@ export function createLibraryAiCreateController({
         input.addEventListener("change", () => {
           if (input.checked) {
             userProvider = input.value;
+            setAiStatus("");
           }
           syncAiComposer();
         });

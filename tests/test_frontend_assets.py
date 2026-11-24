@@ -211,6 +211,36 @@ class FrontendAssetTests(unittest.TestCase):
         )
         self.assertNotIn(">Create Card</button>", index)
 
+    def test_conversation_help_examples_stay_visible(self):
+        css = (STATIC_CSS_DIR / "features" / "library.css").read_text(encoding="utf-8")
+        rules = re.findall(r"([^{}]+)\{([^{}]*)\}", css)
+        help_code = [body for selectors, body in rules if ".saved-create-conversation-help code" in selectors]
+        self.assertTrue(help_code)
+        for body in help_code:
+            self.assertNotIn("display: none", body)
+
+    def test_only_the_hidden_attribute_hides_the_conversation_panel(self):
+        # Local audio for a saved conversation shows it for "Keep speaker turns".
+        css = (STATIC_CSS_DIR / "features" / "library.css").read_text(encoding="utf-8")
+        hiding = [
+            selector.strip()
+            for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css)
+            if "display: none" in body
+            for selector in selectors.split(",")
+            if selector.strip().endswith(("#createConversationPanel", "#createConversationPanel[hidden]"))
+        ]
+        self.assertEqual(hiding, ["#createConversationPanel[hidden]"])
+
+    def test_time_logged_for_an_earlier_day_reaches_the_loaded_stats(self):
+        app = (STATIC_JS_DIR / "app.js").read_text(encoding="utf-8")
+        log = app[app.index("async function logSpeakingWindow("):]
+        log = log[:log.index("\n}\n")]
+        self.assertRegex(log, r"else if \(result\?\.bucket\) \{[^}]*applyDayBucketToLoadedStats\(result\.bucket")
+
+    def test_generating_audio_waits_for_a_running_create_job(self):
+        app = (STATIC_JS_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertIn("setupViewBusy: setupViewIsBusy()", app)
+
     def test_index_uses_final_module_and_css_entrypoints(self):
         assets = parse_html_assets()
 

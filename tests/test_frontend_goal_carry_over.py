@@ -55,6 +55,54 @@ class FrontendGoalCarryOverTests(unittest.TestCase):
         self.assertEqual(result["met"], {"seconds": 30, "finishingYesterday": False})
         self.assertEqual(result["closed"], {"seconds": 5, "finishingYesterday": False})
 
+    def test_earlier_days_bucket_updates_a_summary_loaded_before_midnight(self):
+        result = self.run_node_script(
+            """
+                const { applyDayBucketToStatsSummary } = await import("./static/js/stats/summary-bucket.js");
+                const { dailyGoalHeaderProgress } = await import("./static/js/stats/goal-header.js");
+                const bucket = { date: "2026-11-18", speaking_seconds: 660, session_count: 2 };
+                // Loaded on the 18th, so that day is still called "today".
+                const stale = {
+                  relative_days: { today: { date: "2026-11-18", speaking_seconds: 540, session_count: 2, is_today: true } },
+                  periods: { week: { days: [
+                    { date: "2026-11-17", speaking_seconds: 30, session_count: 1 },
+                    { date: "2026-11-18", speaking_seconds: 540, session_count: 2 },
+                  ] } },
+                  total_speaking_seconds: 1000,
+                };
+                applyDayBucketToStatsSummary(stale, bucket, { addedSeconds: 120, yesterdayKey: "2026-11-18" });
+                const unknown = { total_speaking_seconds: 5 };
+                applyDayBucketToStatsSummary(unknown, bucket, { addedSeconds: 1, yesterdayKey: "2026-11-18" });
+                const older = { relative_days: { yesterday: { date: "2026-11-18", speaking_seconds: 7 } } };
+                applyDayBucketToStatsSummary(older, { date: "2026-11-10", speaking_seconds: 9 }, {
+                  yesterdayKey: "2026-11-18",
+                });
+                applyDayBucketToStatsSummary(null, bucket);
+                console.log(JSON.stringify({
+                  stale,
+                  unknown,
+                  older,
+                  header: dailyGoalHeaderProgress({
+                    todaySeconds: 20,
+                    yesterdaySeconds: stale.relative_days.yesterday.speaking_seconds,
+                    thresholdSeconds: 600,
+                    carryOverActive: true,
+                  }),
+                }));
+            """
+        )
+
+        self.assertEqual(result["stale"]["relative_days"]["today"]["speaking_seconds"], 660)
+        self.assertEqual(result["stale"]["relative_days"]["yesterday"]["speaking_seconds"], 660)
+        self.assertEqual(
+            [day["speaking_seconds"] for day in result["stale"]["periods"]["week"]["days"]], [30, 660]
+        )
+        self.assertEqual(result["stale"]["total_speaking_seconds"], 1120)
+        self.assertEqual(result["unknown"]["relative_days"]["yesterday"]["speaking_seconds"], 660)
+        self.assertEqual(result["older"]["relative_days"]["yesterday"]["speaking_seconds"], 7)
+        # The met goal no longer hides today's progress.
+        self.assertEqual(result["header"], {"seconds": 20, "finishingYesterday": False})
+
     def test_window_boundaries_keys_and_split(self):
         result = self.run_node_script(
             """

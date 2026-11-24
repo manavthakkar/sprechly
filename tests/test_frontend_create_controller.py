@@ -73,7 +73,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertIn('input[type="url"]', forms_css)
         self.assertIn("#savedLibraryYoutubeView .saved-speech-layout", library_css)
         self.assertIn("#savedLibraryCreateView .saved-create-layout", library_css)
-        self.assertIn('#savedLibraryCreateView[data-create-provider="thorsten_libretranslate"] #createConversationPanel', library_css)
+        self.assertIn("#createConversationPanel[hidden]", library_css)
         self.assertIn('#savedLibraryCreateView[data-create-provider="thorsten_libretranslate"] #createPromptField', library_css)
         self.assertIn(".saved-create-local-provider-title.is-warning", library_css)
         self.assertIn(".generate-audio-provider-options", dialogs_css)
@@ -359,6 +359,41 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertIn(["create", "Ein kurzer Text", "openai", True], result["calls"])
         # Finishing does not re-check the local voice; only opening the screen does.
         self.assertEqual(result["checksAfterFinishing"], 0)
+
+    def test_ai_create_controller_clears_hints_once_they_are_settled(self):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: true, api_key_present: true }"
+        ).replace("LOCAL_STATUS", "globalThis.localStatusResponse")
+        result = self.run_node_script(
+            script.replace("const { createLibraryAiCreateController }", """
+                let release;
+                globalThis.localStatusResponse = new Promise((resolve) => { release = resolve; });
+                const { createLibraryAiCreateController }""")
+            + """
+                controller.bindEvents();
+                controller.openAiComposer();
+                description.value = "Ein Text";
+                await controller.startAiText();
+                const whileChecking = status.textContent;
+                release({ voices: [], translation: { ready: false } });
+                await settle();
+                const afterCheck = status.textContent;
+
+                globalThis.createImpl = async () => {
+                  throw Object.assign(new Error("OpenAI TTS needs OPENAI_API_KEY."), { status: 400 });
+                };
+                await controller.startAiText();
+                const failed = status.textContent;
+                none.checked = true;
+                none.listeners.change();
+                console.log(JSON.stringify({ whileChecking, afterCheck, failed, afterChoice: status.textContent }));
+            """
+        )
+
+        self.assertIn("Checking the local voice", result["whileChecking"])
+        self.assertEqual(result["afterCheck"], "")
+        self.assertIn("OPENAI_API_KEY", result["failed"])
+        self.assertEqual(result["afterChoice"], "")
 
     def test_ai_create_controller_leaves_a_resumed_practice_session_alone(self):
         script = self.AI_CONTROLLER_HARNESS.replace(
@@ -1300,6 +1335,11 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   currentSessionIsSpeech: true,
                   recordingBlocked: true,
                 });
+                const busyTarget = speechAudioGenerationTargetFromItem(speechItem, {
+                  apiKeyPresent: true,
+                  currentSessionIsSpeech: true,
+                  setupViewBusy: true,
+                });
 
                 console.log(JSON.stringify({
                   manualWithContent,
@@ -1310,6 +1350,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   localOnlySlug: localOnlyTarget?.slug || "",
                   noProviderSlug: noProviderTarget?.slug || "",
                   recordingBlockedSlug: recordingBlockedTarget?.slug || "",
+                  busySlug: busyTarget?.slug || "",
                 }));
             """
         )
@@ -1328,6 +1369,8 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["localOnlySlug"], "rede")
         self.assertEqual(result["noProviderSlug"], "")
         self.assertEqual(result["recordingBlockedSlug"], "rede")
+        # A running create job keeps its screen.
+        self.assertEqual(result["busySlug"], "")
 
     def test_speech_text_creation_returns_setup_view_to_library(self):
         result = self.run_node_script(
@@ -1790,12 +1833,33 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 );
                 const unlabelledChecked = conversationToggle.checked;
 
+                // Turned off with the labels still there: their names are not read.
+                const withSpeakers = {
+                  ...saved,
+                  speaker_voices: [{ name: "Anna" }, { name: "Ben" }],
+                  content: "Anna: Hallo.\\nUm 10:30 Uhr.\\nFazit: Gut.\\nben : Guten Morgen.",
+                };
+                controller.prefillCreateFromSavedSpeechItem(withSpeakers, { provider: "thorsten_libretranslate" });
+                conversationToggle.checked = false;
+                const boxText = textInput.value;
+                await controller.createFromText();
+                // OpenAI and kept turns send the text as it is.
+                controller.prefillCreateFromSavedSpeechItem(withSpeakers, { provider: "thorsten_libretranslate" });
+                await controller.createFromText();
+                controller.prefillCreateFromSavedSpeechItem(withSpeakers, { provider: "openai" });
+                conversationToggle.checked = false;
+                await controller.createFromText();
+
                 console.log(JSON.stringify({
                   prefill,
                   fallbackText,
                   payload: payloads[0],
                   plainPayload: payloads[1],
                   unlabelledChecked,
+                  boxText,
+                  unlabelledText: payloads[2].text,
+                  keptText: payloads[3].text,
+                  openAiText: payloads[4].text,
                 }));
             """
         )
@@ -1824,6 +1888,26 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertNotIn("conversation_enabled", result["plainPayload"])
         self.assertNotIn("keep_local_conversation", result["plainPayload"])
         self.assertFalse(result["unlabelledChecked"])
+        labelled = "Anna: Hallo.\nUm 10:30 Uhr.\nFazit: Gut.\nben : Guten Morgen."
+        self.assertEqual(result["boxText"], labelled)
+        self.assertEqual(result["unlabelledText"], "Hallo.\nUm 10:30 Uhr.\nFazit: Gut.\nGuten Morgen.")
+        self.assertEqual(result["keptText"], labelled)
+        self.assertEqual(result["openAiText"], labelled)
+
+    def test_speaker_names_are_removed_from_inline_and_header_turns(self):
+        result = self.run_node_script(
+            """
+                const { withoutSpeakerNames } = await import("./static/js/library/create.js");
+                console.log(JSON.stringify([
+                  withoutSpeakerNames("Anna:\\nHallo.\\n\\nBen：\\nTag.", ["Anna", "Ben"]),
+                  withoutSpeakerNames("Frau  Meier: Guten Tag.", ["Frau Meier"]),
+                  withoutSpeakerNames("Anna: Hallo.", []),
+                  withoutSpeakerNames("Anna: Hallo.", undefined),
+                ]));
+            """
+        )
+
+        self.assertEqual(result, ["Hallo.\n\nTag.", "Guten Tag.", "Anna: Hallo.", "Anna: Hallo."])
 
     def test_prefilling_audio_creation_from_speech_item_populates_all_speaker_rows(self):
         result = self.run_node_script(

@@ -2670,6 +2670,10 @@ def create_item_from_text(
     if local_provider:
         ensure_local_provider_ready(selected_voice)
     replacement_target = replacement_audio_generation_target(replace_slug)
+    if local_conversation and coerce_bool_default(conversation_enabled, False):
+        # Every turn gets the local voice, so the speakers come from the text
+        # itself: one renamed or added there needs no voice of its own.
+        conversation_speakers = [{"name": name} for name in parse_conversation_turns(text)["speakers"]]
     resolved_input = build_line_blueprints_from_text(
         text,
         selected_voice,

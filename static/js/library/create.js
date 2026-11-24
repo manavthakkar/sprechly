@@ -95,6 +95,21 @@ function defaultNormalizeSourceText(source) {
   return String(source || "").trim();
 }
 
+// Removes "Name:" from the start of lines, for the given names only: other
+// text before a colon ("Um 10:30 Uhr", "Fazit: ...") belongs to the sentence.
+export function withoutSpeakerNames(text, names) {
+  const known = new Set((Array.isArray(names) ? names : []).map((name) => String(name || "").trim().toLowerCase()));
+  return String(text || "")
+    .split("\n")
+    .map((line) => {
+      const match = line.match(/^\s*([^:：]+?)\s*[:：]\s*(.*)$/u);
+      return match && known.has(match[1].replace(/\s+/gu, " ").toLowerCase()) ? match[2] : line;
+    })
+    .join("\n")
+    .replace(/\n{3,}/gu, "\n\n")
+    .trim();
+}
+
 export function createLibraryCreateController({
   state,
   refs = {},
@@ -421,6 +436,16 @@ export function createLibraryCreateController({
   function conversationModeEnabled() {
     return conversationModeAvailable()
       && conversationToggle instanceof HTMLInputElement && conversationToggle.checked;
+  }
+
+  // The text to read. With a saved conversation's turns turned off, the one
+  // local voice reads it as plain text, so its speakers' names are left out.
+  function createSourceText() {
+    const text = String(textInput?.value || "").trim();
+    if (!createUsesLocalProvider() || !state.createReplaceConversation || conversationModeEnabled()) {
+      return text;
+    }
+    return withoutSpeakerNames(text, state.createReplaceSpeakers);
   }
 
   function createPreviewEmptySummaryText() {
@@ -1497,6 +1522,7 @@ export function createLibraryCreateController({
     state.createProvider = normalizeCreateProvider(provider);
     state.createReplaceSlug = "";
     state.createReplaceConversation = false;
+    state.createReplaceSpeakers = [];
     resetCreateAudioProgress({ invalidate: true });
     if (titleInput instanceof HTMLInputElement) {
       titleInput.value = "";
@@ -1568,6 +1594,7 @@ export function createLibraryCreateController({
     const slug = String(item?.slug || "").trim();
     state.createReplaceSlug = slug;
     state.createReplaceConversation = Boolean(item?.conversation_enabled);
+    state.createReplaceSpeakers = savedItemConversationSpeakers(item).map((speaker) => speaker.name);
     if (titleInput instanceof HTMLInputElement) {
       titleInput.value = String(item?.title || "").trim();
     }
@@ -1673,7 +1700,7 @@ export function createLibraryCreateController({
   }
 
   async function previewLinesFromText() {
-    const text = String(textInput?.value || "").trim();
+    const text = createSourceText();
     const conversationEnabled = conversationModeEnabled();
     const shouldReusePreviewLines = shouldReuseCreatePreviewLines();
     if (!text) {
@@ -1736,7 +1763,7 @@ export function createLibraryCreateController({
 
   async function createFromText() {
     const title = String(titleInput?.value || "").trim();
-    const text = String(textInput?.value || "").trim();
+    const text = createSourceText();
     const localProvider = createUsesLocalProvider();
     const conversationEnabled = conversationModeEnabled();
     const shouldUsePreviewLines = shouldReuseCreatePreviewLines();

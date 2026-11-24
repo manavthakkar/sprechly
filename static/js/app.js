@@ -89,6 +89,7 @@ import {
 import { createStatsDashboardController } from "./stats/dashboard.js";
 import { dailyGoalHeaderProgress } from "./stats/goal-header.js";
 import { createStatsLogQueue } from "./stats/log-queue.js";
+import { applyDayBucketToStatsSummary } from "./stats/summary-bucket.js";
 import { createTagebuchController } from "./tagebuch/journal.js";
 import {
   createAppState,
@@ -1459,41 +1460,9 @@ function addLoggedSpeakingToStatsSummary(speakingSeconds, sessionIncrement = 0) 
     + speakingSeconds;
 }
 
-// Writes the previous day's bucket returned by a carry-over log into the
-// loaded summary, so the header and Stats agree without a refetch.
-function addCarriedSpeakingToStatsSummary(carriedBucket, carriedSeconds) {
-  const summary = state.statsSummary;
-  const date = String(carriedBucket?.date || "");
-  if (!summary || typeof summary !== "object" || !date) {
-    return;
-  }
-
-  const speakingSeconds = Math.max(0, Math.round(Number(carriedBucket.speaking_seconds) || 0));
-  const sessionCount = Math.max(0, Math.round(Number(carriedBucket.session_count) || 0));
-  if (!summary.relative_days || typeof summary.relative_days !== "object") {
-    summary.relative_days = {};
-  }
-  for (const key of ["yesterday", "today"]) {
-    const day = summary.relative_days[key];
-    if (day?.date === date) {
-      summary.relative_days[key] = { ...day, speaking_seconds: speakingSeconds, session_count: sessionCount };
-    }
-  }
-  if (date === statsYesterdayDateKey() && summary.relative_days.yesterday?.date !== date) {
-    summary.relative_days.yesterday = {
-      date,
-      speaking_seconds: speakingSeconds,
-      session_count: sessionCount,
-      is_today: false,
-    };
-  }
-  if (Array.isArray(summary.periods?.week?.days)) {
-    summary.periods.week.days = summary.periods.week.days.map((day) => (
-      day?.date === date ? { ...day, speaking_seconds: speakingSeconds, session_count: sessionCount } : day
-    ));
-  }
-  summary.total_speaking_seconds = Math.max(0, Math.round(Number(summary.total_speaking_seconds) || 0))
-    + Math.max(0, Math.round(Number(carriedSeconds) || 0));
+function applyDayBucketToLoadedStats(bucket, addedSeconds) {
+  applyDayBucketToStatsSummary(state.statsSummary, bucket, { addedSeconds, yesterdayKey: statsYesterdayDateKey() });
+  renderDailyGoalHeaderProgress();
 }
 
 let youtubeVideoController = null;
@@ -2675,6 +2644,8 @@ function syncSetupViewButtons() {
   if (showLibraryFromAiButton instanceof HTMLButtonElement) {
     showLibraryFromAiButton.disabled = aiTextLoading;
   }
+  // Generating audio opens a create screen, so it waits for a running job too.
+  speechPlaybackController.syncSpeechAudioToggle();
 }
 
 function renderSetupView() {
@@ -3407,6 +3378,7 @@ function speechAudioGenerationTarget() {
     currentSessionIsSpeech: currentSessionIsSpeech(),
     hasAudio: practiceItemHasAudio(item),
     recordingBlocked: practiceModeSwitchBlockedByRecording(),
+    setupViewBusy: setupViewIsBusy(),
     speechTakeFinalizing: speechTakeFinalizing(),
   });
 }
@@ -5246,10 +5218,13 @@ async function logSpeakingWindow(
     });
     const carriedSeconds = Math.min(speakingSeconds, Math.max(0, Math.round(Number(result?.carried_seconds) || 0)));
     if (carriedSeconds && result?.carried_bucket) {
-      addCarriedSpeakingToStatsSummary(result.carried_bucket, carriedSeconds);
+      applyDayBucketToLoadedStats(result.carried_bucket, carriedSeconds);
     }
     if (isToday) {
       addLoggedSpeakingToStatsSummary(speakingSeconds - carriedSeconds, carriedSeconds ? 0 : sessionIncrement);
+    } else if (result?.bucket) {
+      // Speech time from before midnight, logged after it.
+      applyDayBucketToLoadedStats(result.bucket, speakingSeconds - carriedSeconds);
     }
     void markCurrentItemPracticed(librarySlug, speakingSeconds, { countSession: countLibrarySession });
     state.statsNeedsRefresh = true;
@@ -8841,8 +8816,8 @@ practiceTabButton.addEventListener("click", async () => {
 });
 
 // A create screen whose job is still running cannot be left by its own
-// back button, so Open Library must not leave it either: the learner could
-// not get back to see how it ended.
+// back button, so Open Library and Generate audio must not leave it either:
+// the learner could not get back to see how it ended.
 function setupViewIsBusy() {
   switch (state.setupView) {
     case "create":

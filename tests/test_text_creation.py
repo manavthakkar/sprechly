@@ -611,6 +611,39 @@ class CreateItemFromDescriptionTests(unittest.TestCase):
         self.assertEqual([line["speaker_name"] for line in item["lines"]], ["Anna", "Ben"])
         self.assertEqual({line["voice"] for line in item["lines"]}, {"thorsten-high"})
 
+    def test_local_audio_for_a_saved_conversation_accepts_renamed_and_added_speakers(self):
+        with (
+            mock.patch.object(server, "ensure_local_provider_ready"),
+            mock.patch.object(
+                server,
+                "translate_sentences_with_libretranslate",
+                side_effect=lambda lines, **_kwargs: ["x"] * len(lines),
+            ),
+            mock.patch.object(server, "request_thorsten_audio", return_value=b"fake wav"),
+        ):
+            item = server.create_item_from_text(
+                title="Gespräch",
+                text="Anna: Hallo!\nClara: Hi!\nTom: Guten Tag!",
+                voice="thorsten-high",
+                conversation_enabled=True,
+                conversation_speakers=[{"name": "Anna", "voice": "coral"}, {"name": "Ben", "voice": "ash"}],
+                provider="thorsten_libretranslate",
+                keep_local_conversation=True,
+            )
+
+        self.assertEqual([line["speaker_name"] for line in item["lines"]], ["Anna", "Clara", "Tom"])
+        self.assertEqual([speaker["name"] for speaker in item["speaker_voices"]], ["Anna", "Clara", "Tom"])
+        self.assertEqual({line["voice"] for line in item["lines"]}, {"thorsten-high"})
+
+    def test_openai_conversation_still_needs_a_voice_for_each_speaker(self):
+        with self.assertRaisesRegex(ValueError, "Add a voice for each speaker"):
+            server.build_line_blueprints_from_text(
+                "Anna: Hallo!\nClara: Hi!",
+                "coral",
+                conversation_enabled=True,
+                conversation_speakers=[{"name": "Anna", "voice": "coral"}, {"name": "Ben", "voice": "ash"}],
+            )
+
     def test_reading_a_local_item_keeps_its_stored_openai_second_voice(self):
         self.assertEqual(server.normalize_secondary_voice_name("echo", "thorsten-high"), "echo")
         self.assertEqual(server.normalize_secondary_voice_name("thorsten-high", "thorsten-high"), "thorsten-high")
