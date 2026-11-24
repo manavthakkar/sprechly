@@ -84,10 +84,10 @@ import {
   carryOverWindowActiveAt,
   nextStatsCreditBoundaryMs,
   parseStatsCreditKey,
-  splitCarryOverSeconds,
   statsCreditKey,
 } from "./stats/carry-over.js";
 import { createStatsDashboardController } from "./stats/dashboard.js";
+import { dailyGoalHeaderProgress } from "./stats/goal-header.js";
 import { createStatsLogQueue } from "./stats/log-queue.js";
 import { createTagebuchController } from "./tagebuch/journal.js";
 import {
@@ -1320,22 +1320,16 @@ function renderDailyGoalHeaderProgress() {
     + liveSpeechStatsSeconds()
     + liveAudioPracticeRepeatSeconds();
   const thresholdSeconds = dailyGoalThresholdSecondsFromSummary();
-  let todaySeconds = todaySpeakingSecondsFromSummary() + newSeconds;
-  let goalLabel = "Today's goal";
-  if (newSeconds > 0 && statsCarryOverActiveAt()) {
-    // Late-night carry-over: new practice finishes yesterday's goal first.
-    const yesterdaySeconds = yesterdaySpeakingSecondsFromSummary()
-      + unloggedSpeechStatsMs(statsYesterdayDateKey()) / 1000;
-    if (yesterdaySeconds < thresholdSeconds) {
-      const { carried, remaining } = splitCarryOverSeconds(yesterdaySeconds, thresholdSeconds, newSeconds);
-      if (remaining > 0) {
-        todaySeconds = todaySpeakingSecondsFromSummary() + remaining;
-      } else {
-        todaySeconds = yesterdaySeconds + carried;
-        goalLabel = "Finishing yesterday's goal";
-      }
-    }
-  }
+  const { seconds: todaySeconds, finishingYesterday } = dailyGoalHeaderProgress({
+    todaySeconds: todaySpeakingSecondsFromSummary(),
+    yesterdaySeconds: yesterdaySpeakingSecondsFromSummary()
+      + unloggedSpeechStatsMs(statsYesterdayDateKey()) / 1000,
+    thresholdSeconds,
+    newSeconds,
+    // Until the stats are loaded, yesterday's goal only looks unmet.
+    carryOverActive: statsCarryOverActiveAt() && (newSeconds > 0 || Boolean(state.statsSummaryLoaded)),
+  });
+  const goalLabel = finishingYesterday ? "Finishing yesterday's goal" : "Today's goal";
   const progressRatio = Math.min(1, todaySeconds / thresholdSeconds);
   const progressText = `${goalLabel}: ${formatDailyGoalDuration(todaySeconds)} of ${formatDailyGoalDuration(thresholdSeconds)}`;
 

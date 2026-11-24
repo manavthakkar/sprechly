@@ -32,6 +32,29 @@ class FrontendGoalCarryOverTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         return json.loads(completed.stdout)
 
+    def test_header_keeps_yesterdays_unmet_goal_after_practice_is_logged(self):
+        result = self.run_node_script(
+            """
+                const { dailyGoalHeaderProgress } = await import("./static/js/stats/goal-header.js");
+                const show = (values) => dailyGoalHeaderProgress({
+                  todaySeconds: 0, yesterdaySeconds: 480, thresholdSeconds: 600, carryOverActive: true, ...values,
+                });
+                console.log(JSON.stringify({
+                  practicing: show({ newSeconds: 5 }),
+                  logged: show({ yesterdaySeconds: 485 }),
+                  passed: show({ newSeconds: 150 }),
+                  met: show({ yesterdaySeconds: 600, todaySeconds: 30 }),
+                  closed: show({ carryOverActive: false, newSeconds: 5 }),
+                }));
+            """
+        )
+
+        self.assertEqual(result["practicing"], {"seconds": 485, "finishingYesterday": True})
+        self.assertEqual(result["logged"], {"seconds": 485, "finishingYesterday": True})
+        self.assertEqual(result["passed"], {"seconds": 30, "finishingYesterday": False})
+        self.assertEqual(result["met"], {"seconds": 30, "finishingYesterday": False})
+        self.assertEqual(result["closed"], {"seconds": 5, "finishingYesterday": False})
+
     def test_window_boundaries_keys_and_split(self):
         result = self.run_node_script(
             """
