@@ -124,7 +124,8 @@ export function getStatsSummary({ year, month, today } = {}) {
 }
 
 export function logStats(payload) {
-  return fetchJson("/api/stats/log", payload, "POST");
+  // keepalive lets the log finish even if the page is closing.
+  return fetchJson("/api/stats/log", payload, "POST", { keepalive: true });
 }
 
 export function updateStatsStreakGoal(goalMinutes) {

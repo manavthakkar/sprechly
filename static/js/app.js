@@ -88,6 +88,7 @@ import {
   statsCreditKey,
 } from "./stats/carry-over.js";
 import { createStatsDashboardController } from "./stats/dashboard.js";
+import { createStatsLogQueue } from "./stats/log-queue.js";
 import { createTagebuchController } from "./tagebuch/journal.js";
 import {
   createAppState,
@@ -665,10 +666,10 @@ let dailyGoalHeaderResizeObserver = null;
 let dailyGoalHeaderProgressFrame = null;
 let dailyGoalPendingSpeakingSeconds = 0;
 let carryOverBoundaryTimer = null;
-// Stats logs go to the server one at a time, in the order they were made,
-// so a carry-over log never measures the previous day before that day's
-// own seconds have landed.
-let statsLogQueue = Promise.resolve();
+const statsLogQueue = createStatsLogQueue({
+  send: (payload) => getSprechlyApi().logStats(payload),
+  timers: window,
+});
 let speechStatsRolloverTimer = null;
 let appFullscreenClockTimer = null;
 let captureStreamRequest = null;
@@ -5235,14 +5236,12 @@ async function logSpeakingWindow(
   }
 
   try {
-    const request = statsLogQueue.then(() => getSprechlyApi().logStats({
+    const result = await statsLogQueue.enqueue({
       date: statsDate,
       speaking_seconds: speakingSeconds,
       session_increment: sessionIncrement,
       ...(carryOverPreviousDay ? { carry_over_previous_day: true } : {}),
-    }));
-    statsLogQueue = request.catch(() => {});
-    const result = await request;
+    });
     const carriedSeconds = Math.min(speakingSeconds, Math.max(0, Math.round(Number(result?.carried_seconds) || 0)));
     if (carriedSeconds && result?.carried_bucket) {
       addCarriedSpeakingToStatsSummary(result.carried_bucket, carriedSeconds);
@@ -9419,8 +9418,13 @@ window.addEventListener("focus", () => {
 });
 
 window.addEventListener("pagehide", () => {
+  statsLogQueue.close();
   void persistTimedPlaybackProgress({ force: true, keepalive: true });
   pauseSpeechPlaybackForBackground();
+});
+
+window.addEventListener("pageshow", () => {
+  statsLogQueue.reopen();
 });
 
 window.addEventListener("keydown", (event) => {
