@@ -228,17 +228,27 @@ class HttpHandlerModuleTests(unittest.TestCase):
         self.assertIn(("Pragma", "no-cache"), sent_headers)
         self.assertIn(("Expires", "0"), sent_headers)
 
-    def test_non_audio_static_responses_keep_default_cache_headers(self):
-        handler, _calls = fake_handler("/static/js/app.js")
-        handler.request_version = "HTTP/1.1"
-        handler._headers_buffer = []
-        sent_headers = []
-        handler.send_header = lambda key, value: sent_headers.append((key, value))
-        handler.flush_headers = lambda: None
+    def test_app_files_are_checked_for_updates_on_every_load(self):
+        for path, checked in (
+            ("/", True),
+            ("/index.html", True),
+            ("/static/js/app.js", True),
+            ("/static/css/main.css?v=1", True),
+            ("/assets/icon.png", False),
+            ("/api/status", False),
+        ):
+            with self.subTest(path=path):
+                handler, _calls = fake_handler(path)
+                handler.request_version = "HTTP/1.1"
+                handler._headers_buffer = []
+                sent_headers = []
+                handler.send_header = lambda key, value: sent_headers.append((key, value))
+                handler.flush_headers = lambda: None
 
-        handler.end_headers()
+                handler.end_headers()
 
-        self.assertNotIn(("Cache-Control", "no-store, max-age=0"), sent_headers)
+                cache_headers = [value for key, value in sent_headers if key == "Cache-Control"]
+                self.assertEqual(cache_headers, ["no-cache"] if checked else [])
 
     def test_library_audio_static_paths_use_library_storage(self):
         with tempfile.TemporaryDirectory() as tmpdir:

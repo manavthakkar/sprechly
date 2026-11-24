@@ -25,6 +25,8 @@ _RUNTIME = None
 _MULTIPART_CHUNK_SIZE = 64 * 1024
 _MULTIPART_HEADER_LIMIT = 64 * 1024
 _MULTIPART_FIELD_LIMIT = 1024 * 1024
+# The page and the files it is built from, which only work together at one version.
+_APP_FILE_SUFFIXES = {".html", ".js", ".css"}
 _BYTE_RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)", re.IGNORECASE)
 
 
@@ -249,7 +251,17 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store, max-age=0")
             self.send_header("Pragma", "no-cache")
             self.send_header("Expires", "0")
+        elif self.app_file_request():
+            # Kept by the browser, but checked on every load: without this it may
+            # mix files from before and after an update, and the app cannot start.
+            self.send_header("Cache-Control", "no-cache")
         super().end_headers()
+
+    def app_file_request(self):
+        route = urlparse(self.path).path
+        return not route.startswith(("/api/", "/auth/")) and (
+            route.endswith("/") or Path(route).suffix.lower() in _APP_FILE_SUFFIXES
+        )
 
     def hidden_static_path(self, requested_path):
         url_parts = unquote(urlparse(self.path).path).replace("\\", "/").split("/")
