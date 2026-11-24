@@ -250,7 +250,6 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   previewHidden: meaningPreview.hidden,
                   previewText: meaningPreview.textContent,
                   pressed: previewButton.attributes["aria-pressed"],
-                  label: previewButton.attributes["aria-label"],
                 };
                 controller.toggleAddVocabPreview();
 
@@ -439,10 +438,9 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 "previewHidden": False,
                 "previewText": "preview:**house**",
                 "pressed": "true",
-                "label": "Edit meaning Markdown",
             },
         )
-        self.assertEqual(result["promptSnapshot"]["status"], "Prompt copied")
+        self.assertEqual(result["promptSnapshot"]["status"], "")
         self.assertIn("## Example sentence", result["promptSnapshot"]["prompt"])
         self.assertIn("Write the German sentence as plain text", result["promptSnapshot"]["prompt"])
         self.assertIn('Target word as shown: "Haus"', result["promptSnapshot"]["prompt"])
@@ -565,7 +563,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
         )
         self.assertEqual(result["dialogShowCount"], 4)
         self.assertEqual(result["dialogCloseCount"], 4)
-        enabled_placeholder = "Sentence where you saw the word (optional)"
+        enabled_placeholder = "Sentence where you saw the word"
         unavailable_placeholder = "Only available for a single word"
         self.assertEqual(
             result["sentenceOpenSnapshot"],
@@ -598,9 +596,9 @@ class FrontendVocabDeckTests(unittest.TestCase):
             {
                 "dialogOpen": True,
                 "status": (
-                    "The pasted meaning explains a different example sentence. "
+                    "The meaning explains a different example sentence. "
                     "Copy the prompt again to explain your sentence, "
-                    "or press Create Manually again to save it anyway."
+                    "or press Save card again to save it anyway."
                 ),
                 "saveCount": 0,
             },

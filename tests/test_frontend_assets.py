@@ -184,14 +184,29 @@ class FrontendAssetTests(unittest.TestCase):
             index,
         )
         self.assertIn(
-            'id="addVocabPreviewButton" class="add-vocab-preview-button" type="button"',
+            'id="addVocabPreviewButton" class="add-vocab-view-button add-vocab-preview-button" type="button"',
             index,
         )
         self.assertIn('aria-pressed="false"', index)
         self.assertIn('id="confirmAddVocabButton" type="submit" class="primary"', index)
-        self.assertIn('id="addVocabAskAiButton" type="button"', index)
+        self.assertIn('id="addVocabAskAiButton" class="add-vocab-generate-button" type="button"', index)
+        for element_id in (
+            "addVocabModeAiButton", "addVocabModeWriteButton", "addVocabWriteButton",
+            "addVocabRegenerateButton", "addVocabGeneratePane", "addVocabGenerateHint", "addVocabAskAiLabel",
+        ):
+            self.assertIn(f'id="{element_id}"', index)
+        self.assertIn('class="add-vocab-copied-icon"', index)
+        # app.js destructures the DOM refs, then hands the deck its own list.
+        dom = (ROOT / "static/js/dom.js").read_text(encoding="utf-8")
+        app = (ROOT / "static/js/app.js").read_text(encoding="utf-8")
+        deck_refs = app.split("const vocabDeckRefs = {", 1)[1].split("};", 1)[0]
+        for name in re.findall(r"^    (\w*AddVocab\w*|addVocab\w+): queryOne", dom, re.MULTILINE):
+            self.assertIn(f"  {name},\n", deck_refs)
+        # Basket words copy the AI prompt as the dialog opens.
+        open_add_cards = app.split("openAddCards: (basketItems) => {", 1)[1].split("return { opened: true };", 1)[0]
+        self.assertIn("void vocabDeckController.copyAddVocabPrompt();", open_add_cards)
         self.assertIn(
-            'id="confirmAddVocabButton" type="submit" class="primary">Create Manually</button>',
+            'id="confirmAddVocabButton" type="submit" class="primary">Save card</button>',
             index,
         )
         self.assertNotIn(">Create Card</button>", index)

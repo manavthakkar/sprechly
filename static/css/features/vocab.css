@@ -788,68 +788,171 @@
   }
 }
 
+/* Add vocabulary card: fixed header and footer around a scrolling body. */
 .add-vocab-dialog {
-  width: min(calc(100vw - 32px), 560px);
-  max-width: 560px;
+  width: min(calc(100vw - 32px), 600px);
+  max-width: 600px;
+  /* The card sets the height; the browser's own cap would make the dialog scroll too. */
+  max-height: none;
+  border-radius: 22px;
 }
 
 .add-vocab-dialog-card {
-  max-height: min(90dvh, 760px);
-  overflow: auto;
+  --add-vocab-field-bg: #0a111d;
+  --add-vocab-raised-bg: #1c2740;
+  --add-vocab-border: rgba(142, 170, 207, 0.22);
+  --add-vocab-divider: rgba(142, 170, 207, 0.14);
+  --add-vocab-text: #f3f7ff;
+  --add-vocab-label: #d5deec;
+  --add-vocab-muted: #93a1b8;
+  --add-vocab-accent: #f08c4c;
+  --add-vocab-accent-ink: #f08c4c;
+  --add-vocab-accent-hover: #f79d63;
+  --add-vocab-accent-text: #1b0f06;
+  --add-vocab-focus: rgba(121, 189, 255, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: hidden;
+  border-color: var(--add-vocab-border);
+  border-radius: 22px;
+  background: #101826;
+  color: var(--add-vocab-text);
+}
+
+:root:not([data-theme="dark"]) .add-vocab-dialog-card {
+  --add-vocab-field-bg: #f7faff;
+  --add-vocab-raised-bg: #e1ebfb;
+  --add-vocab-border: rgba(44, 92, 164, 0.2);
+  --add-vocab-divider: rgba(44, 92, 164, 0.12);
+  --add-vocab-text: var(--text);
+  --add-vocab-label: var(--text);
+  --add-vocab-muted: var(--muted);
+  --add-vocab-accent: #ff8a50;
+  --add-vocab-accent-ink: #a84510;
+  --add-vocab-accent-hover: #ff9a68;
+  background: #fff;
+}
+
+/* Screen-reader-only messages, such as a copied prompt. */
+.add-vocab-announcer {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.add-vocab-header {
+  flex: 0 0 auto;
+  padding: 22px 28px 18px;
+  border-bottom: 1px solid var(--add-vocab-divider);
+}
+
+.add-vocab-header .app-dialog-title {
+  color: var(--add-vocab-text);
+}
+
+.add-vocab-body {
+  display: grid;
+  flex: 0 1 auto;
+  align-content: start;
+  gap: 20px;
+  min-height: 0;
+  padding: 20px 28px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.add-vocab-footer {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 12px;
+  padding: 16px 28px 24px;
 }
 
 .add-vocab-field {
   display: grid;
   min-width: 0;
-  gap: 8px;
+  gap: 9px;
 }
 
-.add-vocab-field > .field-label,
-.add-vocab-meaning-heading .field-label {
+.add-vocab-dialog-card .field-label {
   margin: 0;
+  color: var(--add-vocab-label);
+  font-size: 0.92rem;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
-.add-vocab-meaning-heading {
+.add-vocab-dialog-card .required-indicator {
+  color: var(--add-vocab-accent-ink);
+}
+
+.add-vocab-optional {
+  color: var(--add-vocab-muted);
+}
+
+.add-vocab-dialog-card textarea,
+.add-vocab-word-control,
+.add-vocab-editor {
+  border: 1px solid var(--add-vocab-border);
+  border-radius: 14px;
+  background: var(--add-vocab-field-bg);
+  color: var(--add-vocab-text);
+}
+
+.add-vocab-dialog-card ::placeholder {
+  color: var(--add-vocab-muted);
+  opacity: 0.75;
+}
+
+.add-vocab-word-control {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
+  padding-left: 12px;
 }
 
-.add-vocab-meaning-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+.add-vocab-language-badge {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--add-vocab-accent) 16%, transparent);
+  color: var(--add-vocab-accent-ink);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
 }
 
-.add-vocab-preview-button,
-.add-vocab-copy-prompt-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 34px;
-  width: 34px;
-  min-width: 34px;
-  height: 34px;
-  padding: 0;
-  border-radius: 999px;
-  color: var(--muted);
+.add-vocab-word-control input[type="text"] {
+  min-width: 0;
+  padding: 14px 16px 14px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font-size: 1.15rem;
 }
 
-.add-vocab-preview-button[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--tab-active-bg);
-  color: var(--accent-dark);
+.add-vocab-word-control:focus-within,
+.add-vocab-editor:has(.add-vocab-meaning-input:focus),
+.add-vocab-dialog-card .add-vocab-sentence-input:focus {
+  border-color: var(--add-vocab-focus);
+  outline: none;
 }
 
-.add-vocab-preview-button svg,
-.add-vocab-copy-prompt-button svg {
-  width: 18px;
-  height: 18px;
-}
-
-.add-vocab-sentence-input {
-  min-height: 3.2em;
+.add-vocab-dialog-card .add-vocab-sentence-input {
+  min-height: 72px;
+  padding: 14px 16px;
+  font-style: italic;
   resize: vertical;
 }
 
@@ -861,18 +964,313 @@
   cursor: not-allowed;
 }
 
-.add-vocab-meaning-input {
-  min-height: 150px;
+.add-vocab-dialog-card button:hover:not(:disabled) {
+  transform: none;
 }
 
-.add-vocab-meaning-preview {
-  min-height: 150px;
-  max-height: 280px;
+.add-vocab-dialog-card button:focus-visible {
+  outline: 2px solid var(--add-vocab-focus);
+  outline-offset: 2px;
 }
 
-.add-vocab-meaning-input[hidden],
-.add-vocab-meaning-preview[hidden] {
+/* Ask AI / Write it myself */
+
+.add-vocab-meaning-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.add-vocab-mode {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--add-vocab-border);
+  border-radius: 12px;
+  background: var(--add-vocab-field-bg);
+}
+
+.add-vocab-dialog-card .add-vocab-mode-button,
+.add-vocab-dialog-card .add-vocab-view-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: auto;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--add-vocab-muted);
+  font-size: 0.9rem;
+}
+
+.add-vocab-dialog-card .add-vocab-mode-button:hover:not(:disabled),
+.add-vocab-dialog-card .add-vocab-view-button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--add-vocab-text);
+}
+
+.add-vocab-dialog-card .add-vocab-mode-button[aria-pressed="true"],
+.add-vocab-dialog-card .add-vocab-view-button[aria-pressed="true"] {
+  background: var(--add-vocab-raised-bg);
+  color: var(--add-vocab-text);
+}
+
+.add-vocab-mode-button svg,
+.add-vocab-markdown-hint svg {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+/* Meaning editor */
+
+.add-vocab-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.add-vocab-editor-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--add-vocab-divider);
+}
+
+.add-vocab-view {
+  display: inline-flex;
+  gap: 2px;
+  margin-right: auto;
+}
+
+.add-vocab-markdown-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--add-vocab-muted);
+  font-size: 0.8rem;
+}
+
+.add-vocab-dialog-card .add-vocab-copy-prompt-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 30px;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--add-vocab-muted);
+}
+
+.add-vocab-dialog-card .add-vocab-copy-prompt-button:hover:not(:disabled) {
+  background: var(--add-vocab-raised-bg);
+  color: var(--add-vocab-text);
+}
+
+.add-vocab-copy-prompt-button svg {
+  width: 17px;
+  height: 17px;
+}
+
+.add-vocab-dialog-card .add-vocab-copy-prompt-button.is-copied,
+.add-vocab-dialog-card .add-vocab-copy-prompt-button.is-copied:hover:not(:disabled) {
+  color: var(--add-vocab-accent-ink);
+}
+
+.add-vocab-copy-prompt-button:not(.is-copied) .add-vocab-copied-icon,
+.add-vocab-copy-prompt-button.is-copied .add-vocab-copy-icon {
   display: none;
+}
+
+.add-vocab-dialog-card .add-vocab-regenerate-button {
+  width: auto;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--add-vocab-accent-ink);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.add-vocab-dialog-card .add-vocab-regenerate-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--add-vocab-accent) 14%, transparent);
+}
+
+.add-vocab-generate {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+  height: 210px;
+  padding: 16px 24px;
+}
+
+.add-vocab-generate-hint {
+  max-width: 360px;
+  margin: 0;
+  color: var(--add-vocab-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.add-vocab-dialog-card .add-vocab-generate-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: auto;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--add-vocab-accent);
+  color: var(--add-vocab-accent-text);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.add-vocab-dialog-card .add-vocab-generate-button:hover:not(:disabled) {
+  background: var(--add-vocab-accent-hover);
+}
+
+.add-vocab-generate-button svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.add-vocab-generate-button.button-loading svg {
+  display: none;
+}
+
+.add-vocab-dialog-card .add-vocab-meaning-input {
+  display: block;
+  height: 210px;
+  min-height: 150px;
+  padding: 16px;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+}
+
+.add-vocab-editor .add-vocab-meaning-preview {
+  height: 300px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--add-vocab-text);
+}
+
+.add-vocab-dialog-card .add-vocab-generate[hidden],
+.add-vocab-dialog-card .add-vocab-regenerate-button[hidden],
+.add-vocab-dialog-card .add-vocab-meaning-input[hidden],
+.add-vocab-dialog-card .add-vocab-meaning-preview[hidden] {
+  display: none;
+}
+
+/* Footer */
+
+.add-vocab-footer .app-dialog-status.is-note {
+  color: var(--add-vocab-muted);
+}
+
+.add-vocab-footer .app-dialog-actions {
+  margin-top: 0;
+}
+
+.add-vocab-dialog-card .add-vocab-footer button {
+  min-width: 90px;
+  min-height: 46px;
+  padding: 0 22px;
+  border: 1px solid var(--add-vocab-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--add-vocab-text);
+  font-weight: 600;
+}
+
+.add-vocab-dialog-card .add-vocab-footer button:hover:not(:disabled) {
+  background: var(--add-vocab-raised-bg);
+}
+
+.add-vocab-dialog-card .add-vocab-footer button.primary {
+  border-color: transparent;
+  background: var(--add-vocab-accent);
+  color: var(--add-vocab-accent-text);
+}
+
+.add-vocab-dialog-card .add-vocab-footer button.primary:hover:not(:disabled) {
+  background: var(--add-vocab-accent-hover);
+}
+
+.add-vocab-dialog-card .add-vocab-footer button.primary:disabled {
+  background: var(--add-vocab-raised-bg);
+  color: var(--add-vocab-muted);
+  opacity: 0.8;
+}
+
+@media (max-width: 720px) {
+  .add-vocab-dialog {
+    width: calc(100vw - 20px);
+  }
+
+  .add-vocab-dialog-card {
+    max-height: calc(100dvh - 20px);
+  }
+
+  .add-vocab-header {
+    padding: 18px 18px 14px;
+  }
+
+  .add-vocab-body {
+    gap: 16px;
+    padding: 16px 18px 6px;
+  }
+
+  .add-vocab-footer {
+    padding: 12px 18px 18px;
+  }
+
+  .add-vocab-footer .app-dialog-actions {
+    flex-flow: row nowrap;
+  }
+
+  .add-vocab-editor-toolbar {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-inline: 8px;
+  }
+
+  .add-vocab-dialog-card .add-vocab-view-button {
+    padding: 0 11px;
+  }
+
+  .add-vocab-markdown-hint {
+    display: none;
+  }
 }
 
 .vocab-deck-status {

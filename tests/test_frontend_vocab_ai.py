@@ -47,19 +47,22 @@ function harness() {
   state.serverStatus = { ai_ready: true };
   const refs = {};
   for (const name of ['addVocabForm', 'addVocabWordInput', 'addVocabSentenceField',
-    'addVocabSentenceInput', 'addVocabMeaningInput', 'addVocabMeaningPreview', 'addVocabDialogStatus',
+    'addVocabSentenceInput', 'addVocabMeaningInput', 'addVocabMeaningPreview', 'addVocabDialogStatus', 'addVocabAnnouncer',
+    'addVocabGeneratePane', 'addVocabGenerateHint', 'addVocabAskAiLabel',
     'vocabSearchInput']) {
     refs[name] = new Element();
   }
   for (const name of ['vocabAddButton', 'confirmAddVocabButton', 'cancelAddVocabButton',
     'addVocabAskAiButton', 'addVocabCopyPromptButton', 'addVocabPreviewButton',
+    'addVocabModeAiButton', 'addVocabModeWriteButton', 'addVocabWriteButton', 'addVocabRegenerateButton',
     'vocabStartReviewButton', 'vocabRevealButton', 'vocabEndReviewButton']) {
     refs[name] = new HTMLButtonElement();
   }
   refs.addVocabDialog = new Dialog();
   refs.vocabRatingButtonList = [];
   refs.vocabFilterButtons = [];
-  const aiCalls = [], saves = [], removed = [], statuses = [];
+  const aiCalls = [], saves = [], removed = [], statuses = [], copied = [], timers = new Map();
+  const root = { contains: () => true, activeElement: null };
   const api = {
     async getVocabMeaning(payload) { aiCalls.push(payload); return { meaning_markdown: exampleAnswer }; },
     async saveVocabCard(payload) {
@@ -73,12 +76,21 @@ function harness() {
     renderer: { render() {}, setStatus(text, tone) { statuses.push({ text, tone }); } },
     renderMarkdownPreview() {},
     onBasketItemsCarded(ids) { removed.push(...ids); return true; },
-    root: { contains: () => true },
-    windowRef: { HTMLDialogElement: Dialog, requestAnimationFrame: callback => callback() },
+    root,
+    writeClipboardText: async text => { await h.copy?.(text); copied.push(text); },
+    windowRef: {
+      HTMLDialogElement: Dialog, requestAnimationFrame: callback => callback(),
+      setTimeout: callback => { timers.set(timers.size + 1, callback); return timers.size; },
+      clearTimeout: id => { timers.set(id, () => {}); },
+    },
   });
+  const runTimers = () => { for (const callback of [...timers.values()]) callback(); };
+  const type = (name, value) => { refs[name].value = value; refs[name].listeners.input(); };
+  const escape = () => refs.addVocabDialog.listeners.cancel({ preventDefault() {} });
+  const h = { state, refs, api, controller, aiCalls, saves, removed, statuses, copied, root, timers, runTimers, type, escape };
   controller.bindEvents();
   controller.openAddVocabDialog();
-  return { state, refs, api, controller, aiCalls, saves, removed, statuses };
+  return h;
 }
 """
 
@@ -114,14 +126,18 @@ class FrontendVocabAiTests(unittest.TestCase):
           await h.controller.askAddVocabAi();
           assert.equal(h.aiCalls.length, 0);
           assert.match(h.refs.addVocabDialogStatus.textContent, /Connect ChatGPT/);
-          assert.equal(h.refs.confirmAddVocabButton.textContent, 'Create Manually');
-          assert.equal(h.refs.confirmAddVocabButton.disabled, false);
+          assert.match(h.refs.addVocabGenerateHint.textContent, /Connect ChatGPT/);
+          assert.equal(h.refs.confirmAddVocabButton.textContent, 'Save card');
+          assert.equal(h.refs.confirmAddVocabButton.disabled, true);
+          h.refs.addVocabModeWriteButton.listeners.click();
           h.refs.addVocabMeaningInput.value = answer;
+          h.refs.addVocabMeaningInput.listeners.input();
+          assert.equal(h.refs.confirmAddVocabButton.disabled, false);
           await h.controller.submitAddVocabCard();
           assert.equal(h.saves.length, 1);
         """)
 
-    def test_button_generates_and_creates_card_with_example_sentence(self):
+    def test_button_generates_a_meaning_to_review_before_saving(self):
         self.run_script(r"""
           const h = harness();
           h.refs.addVocabWordInput.value = 'Haus';
@@ -132,6 +148,15 @@ class FrontendVocabAiTests(unittest.TestCase):
             word: 'Haus', surface_word: 'Haus', context: 'Haus',
             prompt: buildManualVocabPrompt('Haus'),
           }]);
+          assert.equal(h.saves.length, 0);
+          assert.equal(h.refs.addVocabDialog.open, true);
+          assert.equal(h.refs.addVocabMeaningInput.value, exampleAnswer);
+          assert.equal(h.refs.addVocabMeaningPreview.hidden, false);
+          assert.equal(h.refs.addVocabGeneratePane.hidden, true);
+          assert.equal(h.refs.addVocabRegenerateButton.textContent, 'Regenerate');
+          assert.equal(h.refs.confirmAddVocabButton.disabled, false);
+          assert.equal(h.refs.confirmAddVocabButton.focusCount, 1);
+          await h.controller.submitAddVocabCard();
           assert.equal(h.saves.length, 1);
           assert.equal(h.saves[0].context, 'Das Haus ist alt.');
           assert.equal(h.saves[0].context_hidden, false);
@@ -152,6 +177,7 @@ class FrontendVocabAiTests(unittest.TestCase):
           await h.controller.askAddVocabAi();
           assert.equal(h.aiCalls[0].context, 'Unser Haus ist klein.');
           assert.equal(h.aiCalls[0].prompt, buildManualVocabPrompt('Haus', { context: 'Unser Haus ist klein.' }));
+          await h.controller.submitAddVocabCard();
           assert.equal(h.saves[0].context, 'Unser Haus ist klein.');
           assert.deepEqual(h.removed, ['house']);
         """)
@@ -166,9 +192,10 @@ class FrontendVocabAiTests(unittest.TestCase):
           };
           h.refs.addVocabWordInput.value = 'Haus';
           const asking = h.controller.askAddVocabAi();
-          assert.equal(h.refs.addVocabAskAiButton.textContent, 'Asking AI');
+          assert.equal(h.refs.addVocabAskAiLabel.textContent, 'Generating');
           for (const name of ['addVocabAskAiButton', 'confirmAddVocabButton',
-            'addVocabWordInput', 'addVocabSentenceInput', 'addVocabMeaningInput']) {
+            'addVocabWordInput', 'addVocabSentenceInput', 'addVocabMeaningInput',
+            'addVocabModeAiButton', 'addVocabModeWriteButton']) {
             assert.equal(h.refs[name].disabled, true, name);
           }
           await h.controller.askAddVocabAi();
@@ -181,9 +208,9 @@ class FrontendVocabAiTests(unittest.TestCase):
           assert.equal(h.saves.length, 0);
           resolve({ meaning_markdown: exampleAnswer });
           await asking;
-          assert.equal(h.saves.length, 1);
+          assert.equal(h.saves.length, 0);
           assert.equal(h.state.vocabDeck.addDialog.pending, false);
-          assert.equal(h.refs.addVocabAskAiButton.textContent, 'Ask AI');
+          assert.equal(h.refs.addVocabAskAiLabel.textContent, 'Generate meaning');
         """)
 
     def test_close_escape_and_backdrop_preserve_background_job_without_stealing_focus(self):
@@ -218,13 +245,21 @@ class FrontendVocabAiTests(unittest.TestCase):
             h.state.vocabDeck.review.active = true;
             ai.resolve({ meaning_markdown: answer });
             await asking;
+            assert.equal(h.saves.length, 0);
+            assert.deepEqual(h.removed, []);
+            assert.match(h.statuses.at(-1).text, /draft is waiting.*review and save/);
+            assert.equal(h.statuses.at(-1).tone, '');
+            assert.equal(h.refs.addVocabDialog.open, false);
+            assert.equal(h.state.vocabDeck.review.active, true);
+            assert.deepEqual(Object.values(h.refs).map(ref => ref.focusCount), focusCounts);
+            assert.equal(h.controller.openAddVocabDialog({ basketItems: [{ id: 'tree', word: 'Baum' }] }), false);
+            h.controller.openAddVocabDialog();
+            assert.equal(h.refs.addVocabMeaningInput.value, answer);
+            await h.controller.submitAddVocabCard();
             assert.equal(h.saves.length, 1);
             assert.equal(h.saves[0].word, 'Haus');
             assert.equal(h.saves[0].context, 'Unser Haus ist klein.');
             assert.deepEqual(h.removed, ['house']);
-            assert.equal(h.refs.addVocabDialog.open, false);
-            assert.equal(h.state.vocabDeck.review.active, true);
-            assert.deepEqual(Object.values(h.refs).map(ref => ref.focusCount), focusCounts);
             h.controller.openAddVocabDialog();
             assert.equal(h.refs.addVocabWordInput.value, '');
             assert.equal(h.refs.addVocabMeaningInput.value, '');
@@ -254,6 +289,7 @@ class FrontendVocabAiTests(unittest.TestCase):
           assert.match(h.refs.addVocabDialogStatus.textContent, /ChatGPT unavailable/);
           h.api.getVocabMeaning = async () => ({ meaning_markdown: exampleAnswer });
           await h.controller.askAddVocabAi();
+          await h.controller.submitAddVocabCard();
           assert.equal(h.saves.length, 1);
           assert.equal(h.refs.addVocabDialog.open, false);
         """)
@@ -265,9 +301,9 @@ class FrontendVocabAiTests(unittest.TestCase):
           const save = h.api.saveVocabCard;
           h.api.saveVocabCard = () => saving.promise;
           h.refs.addVocabWordInput.value = 'Haus';
-          const asking = h.controller.askAddVocabAi();
-          for (let i = 0; i < 10; i++) await Promise.resolve();
-          assert.equal(h.refs.confirmAddVocabButton.textContent, 'Creating');
+          await h.controller.askAddVocabAi();
+          const asking = h.controller.submitAddVocabCard();
+          assert.equal(h.refs.confirmAddVocabButton.textContent, 'Saving');
           assert.equal(h.refs.cancelAddVocabButton.disabled, false);
           h.refs.cancelAddVocabButton.listeners.click();
           assert.equal(h.refs.addVocabDialog.open, false);
@@ -303,7 +339,7 @@ class FrontendVocabAiTests(unittest.TestCase):
             assert.match(h.refs.addVocabDialogStatus.textContent, /ChatGPT unavailable|empty meaning/);
             h.api.getVocabMeaning = async () => ({ meaning_markdown: exampleAnswer });
             await h.controller.askAddVocabAi();
-            assert.equal(h.saves.length, 1);
+            assert.equal(h.refs.addVocabMeaningInput.value, exampleAnswer);
           }
         """)
 
@@ -323,7 +359,9 @@ class FrontendVocabAiTests(unittest.TestCase):
             if (payload.word === 'Baum' && fail) { fail = false; throw new Error('Disk write failed.'); }
             return save(payload);
           };
-          const asking = h.controller.askAddVocabAi();
+          await h.controller.askAddVocabAi();
+          assert.equal(h.refs.confirmAddVocabButton.textContent, 'Save 2 cards');
+          const asking = h.controller.submitAddVocabCard();
           h.controller.closeAddVocabDialog();
           await asking;
           assert.equal(h.aiCalls[0].prompt, buildManualVocabPrompt('Haus, Baum', {
@@ -387,14 +425,14 @@ class FrontendVocabAiTests(unittest.TestCase):
           await h.controller.askAddVocabAi();
           assert.equal(h.aiCalls.length, 0);
           assert.equal(h.refs.addVocabMeaningInput.value, 'My own notes');
-          assert.match(h.refs.addVocabDialogStatus.textContent, /Press Ask AI again/);
+          assert.match(h.refs.addVocabDialogStatus.textContent, /Generate again to replace/);
           h.refs.addVocabMeaningInput.value = 'My edited notes';
           h.refs.addVocabMeaningInput.listeners.input();
           await h.controller.askAddVocabAi();
           assert.equal(h.aiCalls.length, 0);
           await h.controller.askAddVocabAi();
           assert.equal(h.aiCalls.length, 1);
-          assert.equal(h.saves.length, 1);
+          assert.equal(h.refs.addVocabMeaningInput.value, exampleAnswer);
         """)
 
     def test_ai_example_sentence_differing_from_supplied_sentence_still_saves(self):
@@ -404,9 +442,10 @@ class FrontendVocabAiTests(unittest.TestCase):
             { id: 'house', word: 'Haus', sentence: 'Das Haus ist sehr alt.' },
           ] });
           await h.controller.askAddVocabAi();
+          await h.controller.submitAddVocabCard();
           assert.equal(h.saves.length, 1);
           assert.equal(h.saves[0].context, 'Das Haus ist sehr alt.');
-          assert.doesNotMatch(h.statuses.map(s => s.text).join(' '), /pasted meaning/);
+          assert.doesNotMatch(h.statuses.map(s => s.text).join(' '), /different example sentence/);
         """)
 
     def test_failed_background_job_reports_once_and_explains_basket_block(self):
@@ -444,7 +483,8 @@ class FrontendVocabAiTests(unittest.TestCase):
             if (payload.word === 'Baum') throw new Error('Disk write failed.');
             return save(payload);
           };
-          const asking = h.controller.askAddVocabAi();
+          await h.controller.askAddVocabAi();
+          const asking = h.controller.submitAddVocabCard();
           h.controller.closeAddVocabDialog();
           await asking;
           const text = h.statuses.at(-1).text;
@@ -458,7 +498,8 @@ class FrontendVocabAiTests(unittest.TestCase):
           const h = harness();
           h.refs.addVocabWordInput.value = 'Haus';
           h.api.saveVocabCard = async () => { throw new Error('Disk write failed.'); };
-          const asking = h.controller.askAddVocabAi();
+          await h.controller.askAddVocabAi();
+          const asking = h.controller.submitAddVocabCard();
           h.controller.closeAddVocabDialog();
           await asking;
           assert.match(h.statuses.at(-1).text, /Disk write failed\. Reopen Add vocabulary card to retry\.$/);
@@ -482,7 +523,8 @@ class FrontendVocabAiTests(unittest.TestCase):
           const h = harness();
           h.refs.addVocabWordInput.value = 'Haus';
           h.api.saveVocabCard = async () => { throw new Error('Disk write failed.'); };
-          const asking = h.controller.askAddVocabAi();
+          await h.controller.askAddVocabAi();
+          const asking = h.controller.submitAddVocabCard();
           h.controller.closeAddVocabDialog();
           await asking;
           h.controller.setStatus('Card deleted.');
@@ -493,7 +535,8 @@ class FrontendVocabAiTests(unittest.TestCase):
           const again = harness();
           again.refs.addVocabWordInput.value = 'Haus';
           again.api.saveVocabCard = async () => { throw new Error('Disk write failed.'); };
-          const second = again.controller.askAddVocabAi();
+          await again.controller.askAddVocabAi();
+          const second = again.controller.submitAddVocabCard();
           again.controller.closeAddVocabDialog();
           await second;
           again.controller.openAddVocabDialog();
@@ -511,6 +554,462 @@ class FrontendVocabAiTests(unittest.TestCase):
           const status = h.refs.addVocabDialogStatus.textContent;
           assert.match(status, /AI answer is missing a complete card/);
           assert.doesNotMatch(status, /Paste/);
+        """)
+
+    def test_switching_modes_keeps_the_meaning_and_hides_generate_once_there_is_one(self):
+        self.run_script(r"""
+          const h = harness();
+          h.refs.addVocabWordInput.value = 'Haus';
+          h.refs.addVocabWordInput.listeners.input();
+          assert.equal(h.refs.addVocabGeneratePane.hidden, false);
+          assert.equal(h.refs.addVocabMeaningInput.hidden, true);
+          assert.equal(h.refs.addVocabPreviewButton.disabled, true);
+          h.refs.addVocabModeWriteButton.listeners.click();
+          assert.equal(h.refs.addVocabGeneratePane.hidden, true);
+          assert.equal(h.refs.addVocabMeaningInput.hidden, false);
+          assert.equal(h.refs.addVocabMeaningInput.focusCount, 1);
+          assert.equal(h.refs.addVocabRegenerateButton.hidden, true);
+          h.refs.addVocabMeaningInput.value = 'My notes';
+          h.refs.addVocabMeaningInput.listeners.input();
+          h.refs.addVocabModeAiButton.listeners.click();
+          assert.equal(h.refs.addVocabMeaningInput.value, 'My notes');
+          assert.equal(h.refs.addVocabGeneratePane.hidden, true);
+          assert.equal(h.refs.addVocabRegenerateButton.hidden, false);
+          assert.equal(h.refs.addVocabRegenerateButton.textContent, 'Generate');
+
+          // Emptying a generated meaning by hand does not take the editor away.
+          h.refs.addVocabMeaningInput.value = '';
+          await h.controller.askAddVocabAi();
+          h.refs.addVocabWriteButton.listeners.click();
+          h.refs.addVocabMeaningInput.value = '';
+          h.refs.addVocabMeaningInput.listeners.input();
+          assert.equal(h.refs.addVocabMeaningInput.hidden, false);
+          assert.equal(h.refs.confirmAddVocabButton.disabled, true);
+        """)
+
+    def test_opens_in_write_mode_without_chatgpt(self):
+        self.run_script(r"""
+          const h = harness();
+          h.controller.closeAddVocabDialog();
+          h.state.serverStatus = { ai_ready: false };
+          h.controller.openAddVocabDialog();
+          assert.equal(h.refs.addVocabGeneratePane.hidden, true);
+          assert.equal(h.refs.addVocabMeaningInput.hidden, false);
+        """)
+
+    def test_saving_asks_once_when_the_word_or_sentence_changed_after_generating(self):
+        self.run_script(r"""
+          for (const change of ['word', 'sentence']) {
+            const h = harness();
+            h.refs.addVocabWordInput.value = 'Haus';
+            await h.controller.askAddVocabAi();
+            const input = change === 'word' ? h.refs.addVocabWordInput : h.refs.addVocabSentenceInput;
+            input.value = change === 'word' ? 'Baum' : 'Das Haus brennt.';
+            input.listeners.input();
+            await h.controller.submitAddVocabCard();
+            assert.equal(h.saves.length, 0, change);
+            assert.match(h.refs.addVocabDialogStatus.textContent, /changed after this meaning was generated/);
+            await h.controller.submitAddVocabCard();
+            assert.equal(h.saves.length, 1, change);
+          }
+        """)
+
+    def test_closing_a_reviewed_draft_keeps_it_without_reporting_an_error(self):
+        self.run_script(r"""
+          const h = harness();
+          h.refs.addVocabWordInput.value = 'Haus';
+          await h.controller.askAddVocabAi();
+          h.state.vocabDeck.addDialog.status = 'Prompt copied';
+          h.refs.addVocabDialog.listeners.cancel({ preventDefault() {} });
+          assert.match(h.statuses.at(-1).text, /^A card draft is waiting/);
+          assert.equal(h.statuses.at(-1).tone, '');
+          h.controller.openAddVocabDialog();
+          assert.equal(h.refs.addVocabMeaningInput.value, exampleAnswer);
+          await h.controller.submitAddVocabCard();
+          assert.equal(h.saves.length, 1);
+        """)
+
+    def test_editing_the_answer_does_not_turn_off_the_changed_word_question(self):
+        self.run_script(r"""
+          const h = harness();
+          h.type('addVocabWordInput', 'Haus');
+          await h.controller.askAddVocabAi();
+          h.type('addVocabMeaningInput', exampleAnswer + ' Edited.');
+          h.type('addVocabWordInput', 'Baum');
+          await h.controller.submitAddVocabCard();
+          assert.equal(h.saves.length, 0);
+          assert.match(h.refs.addVocabDialogStatus.textContent, /changed after this meaning was generated/);
+          h.type('addVocabWordInput', 'Haus');
+          await h.controller.submitAddVocabCard();
+          assert.equal(h.saves.length, 1);
+
+          const batch = harness();
+          batch.type('addVocabWordInput', 'Haus, Baum');
+          batch.api.getVocabMeaning = async () => ({ meaning_markdown: '# Vocabulary card: Haus\n' + answer
+            + '\n\n# Vocabulary card: Baum\n**Dictionary form:** der Baum\n\nTree.' });
+          await batch.controller.askAddVocabAi();
+          batch.type('addVocabMeaningInput', batch.refs.addVocabMeaningInput.value + ' Edited.');
+          batch.type('addVocabWordInput', 'Haus');
+          await batch.controller.submitAddVocabCard();
+          assert.equal(batch.saves.length, 0);
+        """)
+
+    def test_close_pressed_as_a_job_ends_never_discards_its_result(self):
+        self.run_script(r"""
+          const h = harness();
+          h.type('addVocabWordInput', 'Haus');
+          await h.controller.askAddVocabAi();
+          assert.equal(h.refs.cancelAddVocabButton.textContent, 'Close');
+          h.refs.cancelAddVocabButton.listeners.click();
+          assert.equal(h.refs.addVocabDialog.open, false);
+          assert.equal(h.refs.addVocabMeaningInput.value, exampleAnswer);
+          h.controller.openAddVocabDialog();
+          assert.equal(h.refs.cancelAddVocabButton.textContent, 'Cancel');
+          h.refs.cancelAddVocabButton.listeners.click();
+          assert.equal(h.refs.addVocabMeaningInput.value, '');
+
+          const later = harness();
+          later.type('addVocabWordInput', 'Haus');
+          await later.controller.askAddVocabAi();
+          later.runTimers();
+          assert.equal(later.refs.cancelAddVocabButton.textContent, 'Cancel');
+          later.refs.cancelAddVocabButton.listeners.click();
+          assert.equal(later.refs.addVocabMeaningInput.value, '');
+
+          // A failed save is kept the same way.
+          const failed = harness();
+          failed.type('addVocabWordInput', 'Haus');
+          failed.type('addVocabMeaningInput', answer);
+          failed.api.saveVocabCard = async () => { throw new Error('Disk full.'); };
+          await failed.controller.submitAddVocabCard();
+          failed.refs.cancelAddVocabButton.listeners.click();
+          assert.equal(failed.refs.addVocabMeaningInput.value, answer);
+        """)
+
+    def test_focus_stays_on_close_when_an_answer_arrives(self):
+        self.run_script(r"""
+          const h = harness();
+          h.type('addVocabWordInput', 'Haus');
+          h.root.activeElement = h.refs.cancelAddVocabButton;
+          await h.controller.askAddVocabAi();
+          assert.equal(h.refs.confirmAddVocabButton.focusCount, 0);
+          h.root.activeElement = null;
+          await h.controller.askAddVocabAi();
+          assert.equal(h.refs.confirmAddVocabButton.focusCount, 1);
+        """)
+
+    def test_clearing_an_entered_meaning_in_ask_ai_mode_keeps_the_editor(self):
+        self.run_script(r"""
+          const h = harness();
+          h.type('addVocabWordInput', 'Haus');
+          h.refs.addVocabModeWriteButton.listeners.click();
+          h.type('addVocabMeaningInput', 'notes');
+          h.refs.addVocabModeAiButton.listeners.click();
+          h.type('addVocabMeaningInput', '');
+          assert.equal(h.refs.addVocabMeaningInput.hidden, false);
+          assert.equal(h.refs.addVocabGeneratePane.hidden, true);
+        """)
+
+    def test_editing_an_answer_does_not_raise_a_false_sentence_conflict(self):
+        self.run_script(r"""
+          const h = harness();
+          h.controller.openAddVocabDialog({ basketItems: [
+            { id: 'house', word: 'Haus', sentence: 'Das Haus ist sehr alt.' },
+          ] });
+          await h.controller.askAddVocabAi();
+          h.type('addVocabMeaningInput', exampleAnswer + ' Edited.');
+          await h.controller.submitAddVocabCard();
+          assert.equal(h.saves.length, 1);
+          assert.equal(h.saves[0].context, 'Das Haus ist sehr alt.');
+        """)
+
+    def test_only_cancel_discards_a_failed_job(self):
+        self.run_script(r"""
+          const failed = async () => {
+            const h = harness();
+            h.type('addVocabWordInput', 'Haus, Baum');
+            h.api.getVocabMeaning = async () => { throw new Error('Offline.'); };
+            await h.controller.askAddVocabAi();
+            h.runTimers();
+            return h;
+          };
+          // The job outlasts its message, in the first session and after reopening.
+          const h = await failed();
+          h.escape();
+          assert.equal(h.refs.addVocabWordInput.value, 'Haus, Baum');
+          h.controller.openAddVocabDialog();
+          h.state.serverStatus = { ai_ready: false };
+          await h.controller.askAddVocabAi();
+          assert.match(h.refs.addVocabDialogStatus.textContent, /Connect ChatGPT/);
+          h.escape();
+          assert.equal(h.refs.addVocabWordInput.value, 'Haus, Baum');
+          assert.match(h.statuses.at(-1).text, /^A card is waiting for its meaning/);
+          h.controller.openAddVocabDialog();
+          h.type('addVocabWordInput', 'Haus, Bäume');
+          h.escape();
+          assert.equal(h.refs.addVocabWordInput.value, 'Haus, Bäume');
+          h.controller.openAddVocabDialog();
+          h.refs.cancelAddVocabButton.listeners.click();
+          assert.equal(h.refs.addVocabWordInput.value, '');
+          // Nothing of the cancelled job carries over.
+          h.controller.openAddVocabDialog();
+          h.type('addVocabWordInput', 'Hund');
+          h.escape();
+          assert.equal(h.refs.addVocabWordInput.value, '');
+
+          // An emptied dialog holds nothing to keep.
+          const emptied = await failed();
+          emptied.type('addVocabWordInput', '');
+          emptied.escape();
+          assert.equal(emptied.controller.addVocabBusyMessage(), '');
+
+          // A failed save of a handwritten meaning is kept, too.
+          const own = harness();
+          own.refs.addVocabModeWriteButton.listeners.click();
+          own.type('addVocabWordInput', 'Haus');
+          own.type('addVocabMeaningInput', answer);
+          own.api.saveVocabCard = async () => { throw new Error('Disk full.'); };
+          await own.controller.submitAddVocabCard();
+          own.runTimers();
+          own.escape();
+          assert.equal(own.refs.addVocabMeaningInput.value, answer);
+        """)
+
+    def test_a_replaced_ai_answer_is_the_learners_own_text(self):
+        self.run_script(r"""
+          const conflicting = '## Example sentence\nEin anderes Haus brennt.\n\n' + answer;
+          const generated = async () => {
+            const h = harness();
+            h.type('addVocabWordInput', 'Haus');
+            h.type('addVocabSentenceInput', 'Das Haus ist alt.');
+            await h.controller.askAddVocabAi();
+            return h;
+          };
+          const edit = (h, value, inputType, start, end) => {
+            const input = h.refs.addVocabMeaningInput;
+            Object.assign(input, { selectionStart: start, selectionEnd: end });
+            input.listeners.beforeinput({ inputType });
+            h.type('addVocabMeaningInput', value);
+          };
+
+          const pasted = await generated();
+          edit(pasted, conflicting, 'insertFromPaste', 0, exampleAnswer.length);
+          await pasted.controller.submitAddVocabCard();
+          assert.equal(pasted.saves.length, 0);
+          assert.match(pasted.refs.addVocabDialogStatus.textContent, /different example sentence/);
+
+          const cleared = await generated();
+          edit(cleared, '', 'deleteContentBackward', 0, exampleAnswer.length);
+          cleared.type('addVocabWordInput', 'Baum');
+          cleared.type('addVocabSentenceInput', '');
+          edit(cleared, answer, 'insertText', 0, 0);
+          await cleared.controller.submitAddVocabCard();
+          assert.equal(cleared.saves.length, 1);
+
+          // A part of the answer replaced is still the AI's, and so is an undone replacement.
+          for (const undo of [false, true]) {
+            const h = await generated();
+            const edited = exampleAnswer + ' Edited.';
+            edit(h, edited, 'insertText', exampleAnswer.length, exampleAnswer.length);
+            if (undo) {
+              edit(h, 'x', 'insertText', 0, edited.length);
+              edit(h, edited, 'historyUndo', 1, 1);
+            }
+            h.type('addVocabWordInput', 'Baum');
+            await h.controller.submitAddVocabCard();
+            assert.equal(h.saves.length, 0);
+            assert.match(h.refs.addVocabDialogStatus.textContent, /changed after this meaning was generated/);
+          }
+        """)
+
+    def test_the_words_case_counts_as_a_change(self):
+        self.run_script(r"""
+          const h = harness();
+          h.type('addVocabWordInput', 'essen');
+          await h.controller.askAddVocabAi();
+          h.type('addVocabWordInput', 'Essen');
+          await h.controller.submitAddVocabCard();
+          assert.equal(h.saves.length, 0);
+          assert.match(h.refs.addVocabDialogStatus.textContent, /changed after this meaning was generated/);
+        """)
+
+    def test_write_opens_the_editor_from_the_generate_pane(self):
+        self.run_script(r"""
+          const h = harness();
+          assert.equal(h.refs.addVocabGeneratePane.hidden, false);
+          h.refs.addVocabWriteButton.listeners.click();
+          assert.equal(h.refs.addVocabGeneratePane.hidden, true);
+          assert.equal(h.refs.addVocabMeaningInput.hidden, false);
+          assert.equal(h.refs.addVocabMeaningInput.focusCount, 1);
+          assert.equal(h.refs.addVocabRegenerateButton.textContent, 'Generate');
+          h.refs.addVocabModeAiButton.listeners.click();
+          assert.equal(h.refs.addVocabGeneratePane.hidden, false);
+        """)
+
+    def test_a_copied_prompt_shows_a_tick_for_a_moment(self):
+        self.run_script(r"""
+          const h = harness();
+          const button = h.refs.addVocabCopyPromptButton;
+          const classes = {};
+          button.classList = { toggle(name, on) { classes[name] = on; } };
+          // Basket words copy the prompt with ChatGPT connected, too.
+          h.controller.openAddVocabDialog({ basketItems: [{ id: 'house', word: 'Haus', sentence: '' }] });
+          await h.controller.copyAddVocabPrompt();
+          assert.equal(h.copied.length, 1);
+          assert.equal(classes['is-copied'], true);
+          // Read out, though not shown as text.
+          const heard = [];
+          for (const callback of [...h.timers.values()]) {
+            callback();
+            heard.push(h.refs.addVocabAnnouncer.textContent);
+          }
+          assert.deepEqual(heard, ['Prompt copied', '']);
+          await h.controller.copyAddVocabPrompt();
+          assert.equal(button.title, 'Prompt copied');
+          assert.equal(h.refs.addVocabDialogStatus.textContent, '');
+          h.runTimers();
+          assert.equal(classes['is-copied'], false);
+          assert.equal(button.title, 'Copy meaning prompt');
+
+          // Neither a failed copy nor a reopened dialog shows an earlier tick.
+          await h.controller.copyAddVocabPrompt();
+          h.copy = async () => { throw new Error('Clipboard blocked.'); };
+          await h.controller.copyAddVocabPrompt();
+          assert.equal(classes['is-copied'], false);
+          assert.equal(h.refs.addVocabDialogStatus.textContent, 'Clipboard blocked.');
+          h.copy = null;
+          await h.controller.copyAddVocabPrompt();
+          assert.equal(h.refs.addVocabDialogStatus.textContent, '');
+          assert.equal(classes['is-copied'], true);
+          h.escape();
+          h.controller.openAddVocabDialog();
+          assert.equal(classes['is-copied'], false);
+        """)
+
+    def test_a_failed_prompt_copy_is_not_a_failed_job(self):
+        self.run_script(r"""
+          const h = harness();
+          h.type('addVocabWordInput', 'Haus');
+          await h.controller.askAddVocabAi();
+          h.copy = async () => { throw new Error('Clipboard blocked.'); };
+          await h.controller.copyAddVocabPrompt();
+          assert.equal(h.refs.addVocabDialogStatus.textContent, 'Clipboard blocked.');
+          h.escape();
+          assert.match(h.statuses.at(-1).text, /^A card draft is waiting/);
+          assert.equal(h.statuses.at(-1).tone, '');
+
+          // A slow copy must not report into a job that started meanwhile.
+          const slow = harness();
+          const copy = deferred(), ai = deferred();
+          slow.type('addVocabWordInput', 'Haus');
+          slow.copy = () => copy.promise;
+          slow.api.getVocabMeaning = () => ai.promise;
+          const copying = slow.controller.copyAddVocabPrompt();
+          const asking = slow.controller.askAddVocabAi();
+          copy.reject(new Error('Clipboard blocked.'));
+          await copying;
+          assert.equal(slow.refs.addVocabDialogStatus.textContent, '');
+          ai.resolve({ meaning_markdown: exampleAnswer });
+          await asking;
+          assert.equal(slow.refs.addVocabDialogStatus.textContent, '');
+          assert.equal(slow.refs.confirmAddVocabButton.focusCount, 1);
+        """)
+
+    def test_reopening_a_draft_asks_its_questions_again(self):
+        self.run_script(r"""
+          const h = harness();
+          h.type('addVocabWordInput', 'Haus');
+          await h.controller.askAddVocabAi();
+          h.type('addVocabWordInput', 'Baum');
+          await h.controller.submitAddVocabCard();
+          h.escape();
+          h.controller.openAddVocabDialog();
+          await h.controller.submitAddVocabCard();
+          assert.equal(h.saves.length, 0);
+          assert.match(h.refs.addVocabDialogStatus.textContent, /changed after this meaning/);
+
+          const replace = harness();
+          replace.type('addVocabWordInput', 'Haus');
+          await replace.controller.askAddVocabAi();
+          replace.type('addVocabMeaningInput', 'My version');
+          await replace.controller.askAddVocabAi();
+          replace.escape();
+          replace.controller.openAddVocabDialog();
+          await replace.controller.askAddVocabAi();
+          assert.equal(replace.aiCalls.length, 1);
+          assert.equal(replace.refs.addVocabMeaningInput.value, 'My version');
+        """)
+
+    def test_no_draft_is_reported_without_a_meaning(self):
+        self.run_script(r"""
+          const h = harness();
+          const ai = deferred();
+          h.api.getVocabMeaning = () => ai.promise;
+          h.type('addVocabWordInput', 'Haus');
+          const asking = h.controller.askAddVocabAi();
+          h.controller.closeAddVocabDialog();
+          ai.reject(new Error('ChatGPT unavailable.'));
+          await asking;
+          assert.match(h.controller.addVocabBusyMessage(), /waiting for its meaning/);
+          h.controller.openAddVocabDialog();
+          h.type('addVocabWordInput', 'Hauses');
+          h.escape();
+          // The failed job waits for a retry until it is cancelled.
+          assert.doesNotMatch(h.statuses.at(-1).text, /draft/);
+          assert.match(h.controller.addVocabBusyMessage(), /waiting for its meaning/);
+          h.controller.openAddVocabDialog();
+          h.refs.cancelAddVocabButton.listeners.click();
+          assert.equal(h.controller.addVocabBusyMessage(), '');
+          assert.equal(h.controller.openAddVocabDialog({ basketItems: [{ id: 'tree', word: 'Baum' }] }), true);
+
+          // An answer the learner emptied leaves nothing to wait for.
+          const emptied = harness();
+          emptied.type('addVocabWordInput', 'Haus');
+          await emptied.controller.askAddVocabAi();
+          emptied.type('addVocabMeaningInput', '');
+          emptied.escape();
+          assert.equal(emptied.controller.addVocabBusyMessage(), '');
+        """)
+
+    def test_enter_in_the_word_field_does_the_next_step(self):
+        self.run_script(r"""
+          const enter = (h, extra = {}) => h.refs.addVocabWordInput.listeners.keydown(
+            { key: 'Enter', preventDefault() {}, ...extra });
+          const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+          const h = harness();
+          enter(h);
+          await settle();
+          assert.match(h.refs.addVocabDialogStatus.textContent, /Enter at least one/);
+          h.type('addVocabWordInput', 'Haus');
+          enter(h, { isComposing: true });
+          enter(h, { repeat: true });
+          await settle();
+          assert.equal(h.aiCalls.length, 0);
+          enter(h);
+          await settle();
+          assert.equal(h.aiCalls.length, 1);
+          enter(h);
+          await settle();
+          assert.equal(h.saves.length, 1);
+
+          const write = harness();
+          write.refs.addVocabModeWriteButton.listeners.click();
+          write.type('addVocabWordInput', 'Haus');
+          enter(write);
+          await settle();
+          assert.match(write.refs.addVocabDialogStatus.textContent, /Add a meaning/);
+        """)
+
+    def test_a_failed_regenerate_focuses_regenerate(self):
+        self.run_script(r"""
+          const h = harness();
+          h.type('addVocabWordInput', 'Haus');
+          await h.controller.askAddVocabAi();
+          h.api.getVocabMeaning = async () => { throw new Error('ChatGPT unavailable.'); };
+          await h.controller.askAddVocabAi();
+          assert.equal(h.refs.addVocabRegenerateButton.focusCount, 1);
+          assert.equal(h.refs.addVocabMeaningInput.focusCount, 0);
+          assert.equal(h.refs.addVocabMeaningInput.value, exampleAnswer);
         """)
 
 
