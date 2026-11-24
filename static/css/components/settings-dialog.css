@@ -3,6 +3,8 @@
 .app-info-dialog {
   width: min(calc(100vw - 48px), 880px);
   max-width: 880px;
+  /* The card sets the height; the browser's own cap would make the dialog scroll too. */
+  max-height: none;
   /* Match the card so the dialog does not clip the card's rounded border. */
   border-radius: 22px;
 }
@@ -339,13 +341,14 @@
 
 .app-info-main {
   position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
 }
 
-.app-info-dialog-close-button {
+.app-info-dialog-card .app-info-dialog-close-button {
   position: absolute;
   top: 22px;
   right: 22px;
@@ -357,21 +360,28 @@
   min-width: 38px;
   height: 38px;
   padding: 0;
-  border-color: var(--app-info-divider);
-  border-radius: 999px;
-  background: var(--app-info-group-bg);
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--app-info-muted);
+}
+
+.app-info-dialog-card .app-info-dialog-close-button:hover:not(:disabled) {
+  transform: none;
+  background: transparent;
+  box-shadow: none;
   color: var(--app-info-text);
 }
 
-.app-info-dialog-close-button:hover:not(:disabled) {
-  transform: none;
-  border-color: var(--app-info-border);
-  background: var(--app-info-group-bg);
+.app-info-dialog-close-button:focus-visible {
+  outline: 2px solid rgba(121, 189, 255, 0.55);
+  outline-offset: 1px;
 }
 
 .app-info-dialog-close-button svg {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
@@ -379,11 +389,12 @@
   stroke-width: 2;
 }
 
+/* The header stays put; only the body below it scrolls. */
 .app-info-panel {
   display: grid;
-  align-content: start;
-  gap: 22px;
-  padding: 26px 28px 28px;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
 }
 
 .app-info-panel[hidden] {
@@ -393,7 +404,19 @@
 .app-info-panel-header {
   display: grid;
   gap: 6px;
-  padding-right: 56px;
+  padding: 26px 84px 18px 28px;
+  border-bottom: 1px solid var(--app-info-divider);
+}
+
+.app-info-panel-body {
+  display: grid;
+  align-content: start;
+  gap: 22px;
+  min-width: 0;
+  min-height: 0;
+  padding: 20px 28px 28px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .app-info-panel-title {
@@ -1030,18 +1053,18 @@
     padding: 8px 10px;
   }
 
-  .app-info-dialog-close-button {
+  .app-info-dialog-card .app-info-dialog-close-button {
     top: 14px;
     right: 14px;
   }
 
-  .app-info-panel {
-    gap: 18px;
-    padding: 18px 16px 20px;
+  .app-info-panel-header {
+    padding: 18px 16px 14px;
   }
 
-  .app-info-panel-header {
-    padding-right: 0;
+  .app-info-panel-body {
+    gap: 18px;
+    padding: 16px 16px 20px;
   }
 
   .app-info-streak-goal,

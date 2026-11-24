@@ -3232,6 +3232,8 @@ function openAppInfoDialog() {
 
   if (!appInfoDialog.open) {
     appInfoDialog.showModal();
+    // Otherwise the dialog focuses the first tab even when another is selected.
+    appInfoDialog.querySelector('[role="tab"][aria-selected="true"]')?.focus();
     startAppInfoLogoAnimation();
     return;
   }
