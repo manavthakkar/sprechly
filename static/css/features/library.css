@@ -440,6 +440,11 @@
 }
 
 .saved-create-conversation-help code,
+.saved-create-conversation-panel.is-local .saved-create-conversation-voices-copy,
+.saved-create-conversation-panel:not(.is-local) .saved-create-conversation-turns-copy {
+  display: none;
+}
+
 .saved-create-conversation-copy code {
   font-size: 0.9em;
 }

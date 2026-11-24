@@ -1771,10 +1771,31 @@ class FrontendCreateControllerTests(unittest.TestCase):
 
                 await controller.createFromText();
 
+                // Edited down to one speaker: the turns can be turned off.
+                const saved = {
+                  slug: "alte-rede",
+                  title: "Alte Rede",
+                  conversation_enabled: true,
+                  content: "Anna: Hallo.\\nBen: Guten Morgen.",
+                };
+                controller.prefillCreateFromSavedSpeechItem(saved, { provider: "thorsten_libretranslate" });
+                textInput.value = "Hallo.";
+                conversationToggle.checked = false;
+                controller.syncConversationCreateState?.();
+                await controller.createFromText();
+                // Lines without speaker labels cannot be read as turns.
+                controller.prefillCreateFromSavedSpeechItem(
+                  { ...saved, content: "", lines: [{ german: "Hallo." }] },
+                  { provider: "thorsten_libretranslate" },
+                );
+                const unlabelledChecked = conversationToggle.checked;
+
                 console.log(JSON.stringify({
                   prefill,
                   fallbackText,
                   payload: payloads[0],
+                  plainPayload: payloads[1],
+                  unlabelledChecked,
                 }));
             """
         )
@@ -1783,9 +1804,9 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["prefill"]["label"], "Local TTS")
         self.assertEqual(result["prefill"]["voiceLabel"], "Model")
         self.assertTrue(result["prefill"]["promptHidden"])
-        self.assertTrue(result["prefill"]["conversationHidden"])
-        self.assertFalse(result["prefill"]["conversationChecked"])
-        self.assertTrue(result["prefill"]["conversationDisabled"])
+        self.assertFalse(result["prefill"]["conversationHidden"])
+        self.assertTrue(result["prefill"]["conversationChecked"])
+        self.assertFalse(result["prefill"]["conversationDisabled"])
         self.assertEqual(result["prefill"]["voice"], "thorsten-high")
         self.assertEqual(result["prefill"]["replaceSlug"], "rede")
         # A saved conversation keeps its speaker turns, read in the one local voice.
@@ -1799,6 +1820,10 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertNotIn("prompt", result["payload"])
         self.assertTrue(result["payload"]["conversation_enabled"])
         self.assertTrue(result["payload"]["keep_local_conversation"])
+        self.assertEqual(result["plainPayload"]["replace_slug"], "alte-rede")
+        self.assertNotIn("conversation_enabled", result["plainPayload"])
+        self.assertNotIn("keep_local_conversation", result["plainPayload"])
+        self.assertFalse(result["unlabelledChecked"])
 
     def test_prefilling_audio_creation_from_speech_item_populates_all_speaker_rows(self):
         result = self.run_node_script(

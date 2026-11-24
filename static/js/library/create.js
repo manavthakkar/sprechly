@@ -411,13 +411,16 @@ export function createLibraryCreateController({
     return Array.isArray(state.createPreview.lines) && state.createPreview.lines.length > 0;
   }
 
+  // Local audio has one voice, so a new local text has no conversation option.
+  // Audio for a saved conversation keeps its turns in that voice, unless the
+  // learner turns them off.
+  function conversationModeAvailable() {
+    return !createUsesLocalProvider() || Boolean(state.createReplaceConversation);
+  }
+
   function conversationModeEnabled() {
-    // Local audio has one voice, so a new local text has no conversation
-    // option; audio for a saved conversation keeps its turns in that voice.
-    if (createUsesLocalProvider()) {
-      return Boolean(state.createReplaceConversation);
-    }
-    return conversationToggle instanceof HTMLInputElement && conversationToggle.checked;
+    return conversationModeAvailable()
+      && conversationToggle instanceof HTMLInputElement && conversationToggle.checked;
   }
 
   function createPreviewEmptySummaryText() {
@@ -1401,9 +1404,10 @@ export function createLibraryCreateController({
       createPromptField.hidden = localProvider;
     }
     if (createConversationPanel instanceof HTMLElement) {
-      createConversationPanel.hidden = localProvider;
+      createConversationPanel.hidden = !conversationModeAvailable();
+      createConversationPanel.classList?.toggle("is-local", localProvider);
     }
-    if (localProvider && conversationToggle instanceof HTMLInputElement) {
+    if (!conversationModeAvailable() && conversationToggle instanceof HTMLInputElement) {
       conversationToggle.checked = false;
     }
     syncCreateProviderVoiceOptions();
@@ -1455,10 +1459,10 @@ export function createLibraryCreateController({
     const localProvider = createUsesLocalProvider();
 
     if (conversationDetails instanceof HTMLElement) {
-      conversationDetails.hidden = !enabled;
+      conversationDetails.hidden = !enabled || localProvider;
     }
     if (createConversationPanel instanceof HTMLElement) {
-      createConversationPanel.hidden = localProvider;
+      createConversationPanel.hidden = !conversationModeAvailable();
     }
     if (secondaryVoiceField instanceof HTMLElement) {
       secondaryVoiceField.hidden = !enabled;
@@ -1470,8 +1474,8 @@ export function createLibraryCreateController({
       addConversationSpeakerButton.disabled = !enabled;
     }
     if (conversationToggle instanceof HTMLInputElement) {
-      conversationToggle.disabled = localProvider;
-      if (localProvider) {
+      conversationToggle.disabled = !conversationModeAvailable();
+      if (conversationToggle.disabled) {
         conversationToggle.checked = false;
       }
     }
@@ -1577,7 +1581,9 @@ export function createLibraryCreateController({
       tagsInput.value = "";
     }
     if (conversationToggle instanceof HTMLInputElement) {
-      conversationToggle.checked = Boolean(item?.conversation_enabled);
+      // Text rebuilt from unlabelled lines has no speakers to keep.
+      conversationToggle.checked = Boolean(item?.conversation_enabled)
+        && (!createUsesLocalProvider() || Boolean(String(item?.content || "").trim()));
     }
     if (item?.conversation_enabled) {
       applyConversationSpeakerRows(savedItemConversationSpeakers(item));
