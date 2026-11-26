@@ -705,6 +705,150 @@ class NounDictionaryTests(unittest.TestCase):
         ]
         self.assertEqual(highlights, [("Koffer", "masculine", "der", 1)])
 
+    def write_lookalike_csv(self, path):
+        singular = ["nominativ singular", "genitiv singular", "dativ singular", "akkusativ singular"]
+        plural = ["nominativ plural", "genitiv plural", "dativ plural", "akkusativ plural"]
+        adjectival = [f"{case} singular {kind}" for case in (
+            "nominativ", "genitiv", "dativ", "akkusativ",
+        ) for kind in ("stark", "schwach")]
+
+        def noun(lemma, genus, sg=(), pl=()):
+            return {
+                "lemma": lemma, "pos": "Substantiv", "genus": genus,
+                **dict(zip(singular, sg)), **dict(zip(plural, pl)),
+            }
+
+        def plain(lemma, genus, genitive=""):
+            return noun(lemma, genus, (lemma, genitive or lemma, lemma, lemma))
+
+        rows = [
+            plain("German", "n", "Germans"), plain("Wie", "n"), plain("Jetzt", "n"),
+            plain("Nein", "n"), plain("Macht", "f"), plain("Pass", "m"), plain("Klaus", "f"),
+            plain("China", "f"), plain("Rosa", "n"), plain("DR", "f"), plain("Kai", "m"),
+            plain("Kolleg", "n"), plain("Real", "m"), plain("Double", "n"), plain("Krebs", "m"),
+            plain("Team", "n"), plain("Waffenruhe", "f"), plain("A", "n"), plain("Handwerk", "n"),
+            plain("Mouse", "f"), plain("Lehrerin", "f"), plain("Bescheid", "m"),
+            noun("Note", "f", ("Note",) * 4, ("Noten",) * 4),
+            noun("Blume", "f", ("Blume",) * 4, ("Blumen",) * 4),
+            noun("Koffer", "m", ("Koffer", "Koffers", "Koffer", "Koffer"), ("Koffer",) * 4),
+            noun("Hund", "m", ("Hund", "Hundes", "Hund", "Hund"), ("Hunde", "Hunde", "Hunden", "Hunde")),
+            noun("Mare", "n", (), ("Maria",) * 4),
+            noun("Jean", "f", ("Jean",) * 4), noun("Jeans", "f", ("Jeans",) * 4),
+            noun("Breme", "f", ("Breme",) * 4, ("Bremen",) * 4),
+            noun("Mal", "n", ("Mal", "Males", "Mal", "Mal"), ("Male", "Male", "Malen", "Male")),
+            noun("Rede", "f", ("Rede",) * 4, ("Reden",) * 4),
+            noun("Berliner", "m", ("Berliner", "Berliners", "Berliner", "Berliner")),
+            noun("Paket", "n", ("Paket", "Pakets", "Pakete", "Paket"), ("Pakete",) * 4),
+            noun("Haus", "n", ("Haus", "Hauses", "Hause", "Haus"), ("Häuser",) * 4),
+            noun("Straße", "f", ("Straße",) * 4, ("Straßen",) * 4),
+            noun("Strasse", "n", ("Strasse",) * 4),
+            noun("Arm", "m", ("Arm",) * 4, ("Arme",) * 4),
+            noun("Armer", "m", ("Arme",)),
+            {
+                "lemma": "Zweiter", "pos": "Substantiv", "genus": "m",
+                "nominativ singular schwach": "Zweite", "genitiv singular schwach": "Zweiten",
+                "dativ singular schwach": "Zweiten", "akkusativ singular schwach": "Zweiten",
+            },
+            {
+                "lemma": "Kurzer", "pos": "Substantiv", "genus": "m",
+                "dativ singular stark": "Kurzem", "dativ singular schwach": "Kurzen",
+            },
+        ]
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(
+                handle, fieldnames=["lemma", "pos", "genus", *singular, *plural, *adjectival]
+            )
+            writer.writeheader()
+            writer.writerows(rows)
+
+    def lookalike_hints(self, sentences):
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_path = Path(tmp) / "nouns.csv"
+            db_path = Path(tmp) / "nouns.sqlite"
+            self.write_lookalike_csv(csv_path)
+            noun_dictionary.build_sqlite_index(csv_path, db_path)
+            return {
+                sentence: [
+                    (highlight["surface"], highlight["gender"])
+                    for highlight in noun_dictionary.lookup_line_hints(sentence, db_path)["highlights"]
+                ]
+                for sentence in sentences
+            }
+
+    def test_hides_hints_for_capitalized_words_that_only_look_like_nouns(self):
+        sentences = [
+            "Ich arbeite bei Easy German.",
+            'Er sagt: "Wie geht es dir?"',
+            "[Applaus] [Musik] Jetzt geht es los.",
+            'Sie fragt: "Macht es Sinn?"',
+            "Das Wichtigste: Pass auf!",
+            "Ich war gestern mit Klaus dort.",
+            "Das ist Klaus' Idee.",
+            "Wir fahren bald nach China.",
+            "Ich mag die Maria sehr.",
+            "Es ist schön in Bremen.",
+            "Es ist das schöne Bremen.",
+            "Ich habe Dr. Krebs gefragt.",
+            "Ich kenne Frau Krebs gut.",
+            "Kennst du Emil Krebs?",
+            "Was macht KAI heute?",
+            "Das sind unsere Kolleg*innen.",
+            "Er spielt bei Real Madrid.",
+            "Das nennt man Double Dipping.",
+            "Wir haben den A2 gekauft.",
+            "Das war im Zweiten Weltkrieg.",
+            "Ich war vor Kurzem dort.",
+            "Auf unseren Berliner Gehwegen liegt Laub.",
+            "Ich nenne das nicht als Malen.",
+            "Er lernt etwas übers Handwerken.",
+            "Wir hören lautes Reden.",
+            "Der Kasten, in dem Pakete liegen.",
+            "Der Raum der Arme ist klein.",
+            "Das ist Mickey Mouse.",
+            "Kinder lieben Malen.",
+            "Ich habe Dr. Krebs gefragt.",
+            "Was macht KAI heute?",
+        ]
+        self.assertEqual(
+            {sentence: hints for sentence, hints in self.lookalike_hints(sentences).items() if hints},
+            {},
+        )
+
+    def test_keeps_hints_where_lookalikes_are_real_nouns(self):
+        expected = {
+            "Das ist das Easy German Team.": [("Team", "neuter")],
+            "Wir leben im Jetzt.": [("Jetzt", "neuter")],
+            "Wir lieben das Jetzt.": [("Jetzt", "neuter")],
+            "Ich hörte ein klares Nein.": [("Nein", "neuter")],
+            "Sie haben zu wenig Macht bekommen.": [("Macht", "feminine")],
+            "Er sagt: Waffenruhe ist wichtig.": [("Waffenruhe", "feminine")],
+            "Ich mag das Rosa.": [("Rosa", "neuter")],
+            "Sie trägt eine Jeans.": [("Jeans", "feminine")],
+            "Er ist ein Berliner.": [("Berliner", "masculine")],
+            "Er wurde der Zweite.": [("Zweite", "masculine")],
+            "Es gibt viele Reden.": [("Reden", "plural")],
+            "Ich gehe nach Hause.": [("Hause", "neuter")],
+            "Wir wohnen in der Straße.": [("Straße", "feminine")],
+            "Das ist euer Haus.": [("Haus", "neuter")],
+            "Er hat Krebs.": [("Krebs", "masculine")],
+            "Er hielt zwei Reden.": [("Reden", "plural")],
+        }
+        self.assertEqual(self.lookalike_hints(expected), expected)
+
+    def test_lookalike_rules_leave_ordinary_sentences_alone(self):
+        expected = {
+            "Die Note ist gut.": [("Note", "feminine")],
+            "Meine Note ist gut.": [("Note", "feminine")],
+            "Ich gebe der Frau Blumen.": [("Blumen", "plural")],
+            "Ich sage dem Herrn Bescheid.": [("Bescheid", "masculine")],
+            "Ich danke der Frau Lehrerin.": [("Lehrerin", "feminine")],
+            "„Aber der Koffer ist weg.“": [("Koffer", "masculine")],
+            "Er sagte: Aber der Koffer ist weg.": [("Koffer", "masculine")],
+            "DER HUND IST ALT": [("HUND", "masculine")],
+            "Teil 1] mit dem Hund": [("Hund", "masculine")],
+        }
+        self.assertEqual(self.lookalike_hints(expected), expected)
+
     def test_status_reports_metadata_when_installed(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)

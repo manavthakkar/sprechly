@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.request import urlopen
 
+from sprechly import noun_hint_rules as rules
 from sprechly.grammar import is_grammar_word_token, tokenize_grammar_line
 from sprechly.text_processing import clean_text
 
@@ -31,6 +32,10 @@ SENTENCE_EDGE_TOKENS = {
     "\"", "'", "“", "”", "„", "“", "‚", "‘", "’", "»", "«",
     "(", "[", "{", "-", "–", "—", "•",
 }
+CLAUSE_START_TOKENS = {":"}
+ADJECTIVE_ENDINGS = ("e", "en", "em", "er", "es")
+# A clause can open after these, so the next word may be capitalized without being a noun.
+CLAUSE_OPENING_EDGE_TOKENS = SENTENCE_EDGE_TOKENS | CLAUSE_START_TOKENS | {"/", ")"}
 COMMON_NON_NOUN_FORMS = {
     "ich",
     "du",
@@ -133,7 +138,13 @@ NOUN_CONTEXT_OPTIONS_BY_FORM = {
         ("dativ", "masculine", "singular"),
         ("dativ", "neuter", "singular"),
     ),
+    "vom": (
+        ("dativ", "masculine", "singular"),
+        ("dativ", "neuter", "singular"),
+    ),
 }
+for _form in ("ins", "ans", "aufs", "fürs", "übers", "durchs", "ums"):
+    NOUN_CONTEXT_OPTIONS_BY_FORM[_form] = (("akkusativ", "neuter", "singular"),)
 DECLINED_EIN_CONTEXT_OPTIONS = {
     "": NOUN_CONTEXT_OPTIONS_BY_FORM["ein"],
     "e": (
@@ -157,6 +168,8 @@ DECLINED_EIN_CONTEXT_OPTIONS = {
 for _stem in ("kein", "mein", "dein", "sein", "ihr", "unser"):
     for _suffix, _options in DECLINED_EIN_CONTEXT_OPTIONS.items():
         NOUN_CONTEXT_OPTIONS_BY_FORM[f"{_stem}{_suffix}"] = _options
+for _suffix, _options in DECLINED_EIN_CONTEXT_OPTIONS.items():
+    NOUN_CONTEXT_OPTIONS_BY_FORM[f"eur{_suffix}" if _suffix else "euer"] = _options
 
 DECLINED_DIESER_CONTEXT_OPTIONS = {
     "er": NOUN_CONTEXT_OPTIONS_BY_FORM["der"],
@@ -173,6 +186,15 @@ DECLINED_DIESER_CONTEXT_OPTIONS = {
 for _stem in ("dies", "jen", "welch"):
     for _suffix, _options in DECLINED_DIESER_CONTEXT_OPTIONS.items():
         NOUN_CONTEXT_OPTIONS_BY_FORM[f"{_stem}{_suffix}"] = _options
+
+NOUN_CONTEXT_OPTIONS_BY_FORM.update({
+    "jeder": NOUN_CONTEXT_OPTIONS_BY_FORM["der"][:3],
+    "jede": NOUN_CONTEXT_OPTIONS_BY_FORM["eine"],
+    "jedes": DECLINED_DIESER_CONTEXT_OPTIONS["es"],
+    # Also "eines jeden Tages".
+    "jeden": NOUN_CONTEXT_OPTIONS_BY_FORM["einen"] + NOUN_CONTEXT_OPTIONS_BY_FORM["des"],
+    "jedem": NOUN_CONTEXT_OPTIONS_BY_FORM["dem"],
+})
 
 NOUN_LEFT_CONTEXT_FORMS = set(NOUN_CONTEXT_OPTIONS_BY_FORM)
 PLACE_PREPOSITION_FORMS = {"in", "nach", "aus", "von", "bei", "zu"}
@@ -593,7 +615,86 @@ def install_dictionary(
     )
 
 
-def lookup_form(conn, token, context_options=None, tokens=None, index=None):
+def preceding_positions(tokens, index):
+    """Yield the positions before index, nearest first, skipping [bracketed] annotations."""
+    position = index - 1
+    while position >= 0:
+        if tokens[position] == "]":
+            opening = next((p for p in range(position - 1, -1, -1) if tokens[p] == "["), None)
+            if opening is not None:
+                # A stray "]" without its "[" is an ordinary token.
+                position = opening - 1
+                continue
+        yield position
+        position -= 1
+
+
+def preceding_tokens(tokens, index):
+    """Yield the tokens before index, nearest first, without [bracketed] annotations."""
+    for position in preceding_positions(tokens, index):
+        yield tokens[position]
+
+
+def is_declension_column(source_column, declension):
+    return clean_text(source_column).casefold().endswith(f" {declension}")
+
+
+def is_adjectival_noun(rows):
+    return any(
+        is_declension_column(row[4], declension)
+        for row in rows
+        for declension in ("stark", "schwach", "gemischt")
+    )
+
+
+def adjectival_declension_matches(source_column, determiner_key):
+    """Whether an adjective ending fits its determiner ("die Guten", never "die Gute" as plural)."""
+    if not determiner_key:
+        return True
+    if determiner_key in rules.WEAK_DETERMINER_FORMS:
+        excluded = ("stark", "gemischt")
+    else:
+        # The dictionary lists some plurals after "kein" or "mein" only as weak forms.
+        excluded = ("stark",)
+    return not any(is_declension_column(source_column, declension) for declension in excluded)
+
+
+def is_stale_dative_e(row, determiner_key):
+    """A dative -e form ("dem Pakete") outside the set phrases that still use it."""
+    if determiner_key not in rules.FULL_DATIVE_FORMS:
+        return False
+    form, lemma = row[0].casefold(), row[1].casefold()
+    return (
+        source_column_case(row[4]) == "dativ"
+        and source_column_number(row[4]) == "singular"
+        and form == f"{lemma}e"
+        and not form.endswith(rules.DATIVE_E_FORMS)
+    )
+
+
+def is_all_caps_word(token):
+    return len(token) > 1 and is_grammar_word_token(token) and token.isupper()
+
+
+def is_in_all_caps_text(tokens, index):
+    """Whether a neighbouring word is in capitals too, as in a title ("DER HUND IST ALT")."""
+    if not tokens or index is None:
+        return False
+    return is_all_caps_word(previous_word(tokens, index)) or is_all_caps_word(next_token(tokens, index))
+
+
+def rows_with_matching_case(rows, token, all_caps_text=False):
+    """Prefer the token's own spelling; acronyms never match other words ("Dr" is not "DR")."""
+    exact = [row for row in rows if row[0] == token]
+    if exact:
+        return exact
+    is_acronym = 1 < len(token) < 5 and token.isupper() and not all_caps_text
+    if is_acronym and normalize_lookup_form(token) not in rules.ACRONYM_FORMS:
+        return []
+    return [row for row in rows if not (len(row[0]) > 1 and row[0].isupper())]
+
+
+def lookup_form(conn, token, context_options=None, tokens=None, index=None, determiner=None):
     form_key = normalize_lookup_form(token)
     rows = conn.execute(
         """
@@ -604,26 +705,52 @@ def lookup_form(conn, token, context_options=None, tokens=None, index=None):
         """,
         (form_key,),
     ).fetchall()
+    rows = rows_with_matching_case(rows, token, is_in_all_caps_text(tokens, index))
     if not rows:
         return None
 
+    if not context_options:
+        determiner = ""
+    elif determiner is None:
+        determiner = immediate_preceding_word_key(tokens, index) if tokens and index is not None else ""
+    if tokens and index is not None:
+        if is_adjectival_noun(rows):
+            if next_word_is_capitalized(tokens, index):
+                # Part of a name ("im Zweiten Weltkrieg").
+                return None
+            if not determiner and form_key.endswith("em"):
+                # Adverbial phrases are never masculine ("vor Kurzem").
+                rows = [row for row in rows if row[2] != "masculine"]
+                if not rows:
+                    return None
+
     if context_options:
+        has_plural = any(row[2] == "plural" for row in rows)
         rows = [
             row
             for row in rows
             if noun_form_matches_context(row[2], row[4], context_options)
+            and adjectival_declension_matches(row[4], determiner)
+            and not (has_plural and is_stale_dative_e(row, determiner))
         ]
         if not rows:
             return None
+        if determiner in rules.ADVERBIAL_DATIVE_FORMS and is_adjectival_noun(rows):
+            rows = [row for row in rows if row[2] != "masculine"]
+            if not rows:
+                return None
 
     genders = {row[2] for row in rows}
     if len(genders) != 1:
-        rows = resolve_nominative_masculine_subject_rows(rows, tokens, index)
+        if not follows_noun_phrase(tokens, index):
+            rows = resolve_nominative_masculine_subject_rows(rows, tokens, index)
         genders = {row[2] for row in rows}
         if len(genders) != 1:
             return None
 
     form, lemma, gender, article, _source_column = rows[0]
+    if gender == "feminine" and determiner == "der" and form_key in rules.DER_MASCULINE_ADJECTIVE_FORMS:
+        return None
     return {
         "surface": token,
         "lemma": lemma,
@@ -633,10 +760,66 @@ def lookup_form(conn, token, context_options=None, tokens=None, index=None):
     }
 
 
+def next_token(tokens, index):
+    return tokens[index + 1] if index + 1 < len(tokens) else ""
+
+
+def next_word_is_capitalized(tokens, index):
+    token = next_token(tokens, index)
+    return is_grammar_word_token(token) and token[:1].isupper()
+
+
+def previous_word(tokens, index):
+    """The word directly before, or "" when punctuation stands between."""
+    token = next(preceding_tokens(tokens, index), "")
+    return token if is_grammar_word_token(token) else ""
+
+
+def follows_noun_phrase(tokens, index):
+    """Whether the determiner follows a noun, so it likely opens a genitive ("Arbeitsraum der Arme")."""
+    if not tokens or index is None:
+        return False
+    positions = preceding_positions(tokens, index)
+    next(positions, None)
+    position = next(positions, None)
+    if position is None:
+        return False
+    previous = tokens[position]
+    if normalize_lookup_form(previous) in NOUN_LEFT_CONTEXT_FORMS:
+        return True
+    return is_capitalized_mid_clause(tokens, position)
+
+
+def is_capitalized_mid_clause(tokens, position):
+    """Whether a capitalized word is not just capitalized for opening a clause ("Aber der Koffer")."""
+    token = tokens[position]
+    return is_grammar_word_token(token) and token[:1].isupper() and not opens_clause_at(tokens, position)
+
+
+def opens_clause_at(tokens, position):
+    """Whether the word at position begins a sentence, quoted speech, or a clause after a colon."""
+    for previous in preceding_positions(tokens, position):
+        token = tokens[previous]
+        if token in SENTENCE_END_TOKENS:
+            return not is_abbreviation_period(tokens, previous)
+        if token in CLAUSE_OPENING_EDGE_TOKENS:
+            return True
+        return False
+    return True
+
+
+def is_abbreviation_period(tokens, position):
+    """Whether the "." at position ends a title abbreviation ("Dr. Krebs")."""
+    if tokens[position] != ".":
+        return False
+    before = next(preceding_tokens(tokens, position), "")
+    return normalize_lookup_form(before) in rules.ABBREVIATED_TITLE_FORMS
+
+
 def preceding_word_keys(tokens, index, limit=2):
     keys = []
-    for token in reversed(tokens[:index]):
-        if token in SENTENCE_END_TOKENS:
+    for token in preceding_tokens(tokens, index):
+        if token in SENTENCE_END_TOKENS or token in CLAUSE_START_TOKENS:
             break
         if not is_grammar_word_token(token):
             continue
@@ -651,16 +834,34 @@ def has_noun_context_before(tokens, index):
 
 
 def noun_context_options_before(tokens, index):
-    for key in preceding_word_keys(tokens, index, limit=1):
-        return NOUN_CONTEXT_OPTIONS_BY_FORM.get(key, ())
-    return ()
+    return NOUN_CONTEXT_OPTIONS_BY_FORM.get(immediate_preceding_word_key(tokens, index), ())
+
+
+def determiner_phrase(tokens, index):
+    """The determiner and its context options, also with one adjective in between ("ein klares Nein")."""
+    options = noun_context_options_before(tokens, index)
+    if options:
+        return immediate_preceding_word_key(tokens, index), options
+    adjective_position = next(preceding_positions(tokens, index), None)
+    if adjective_position is None:
+        return "", ()
+    adjective = tokens[adjective_position]
+    if is_grammar_word_token(adjective) and adjective.islower() and adjective.endswith(ADJECTIVE_ENDINGS):
+        options = noun_context_options_before(tokens, adjective_position)
+        if options:
+            return immediate_preceding_word_key(tokens, adjective_position), options
+    return "", ()
+
+
+def determiner_phrase_options(tokens, index):
+    return determiner_phrase(tokens, index)[1]
 
 
 def immediate_preceding_word_key(tokens, index):
-    for token in reversed(tokens[:index]):
+    for token in preceding_tokens(tokens, index):
         if token in SENTENCE_END_TOKENS:
             return ""
-        if token in SENTENCE_EDGE_TOKENS:
+        if token in SENTENCE_EDGE_TOKENS or token == ")" or token[:1].isdigit():
             continue
         if is_grammar_word_token(token):
             return normalize_lookup_form(token)
@@ -676,15 +877,121 @@ def has_bare_place_name_context_before(tokens, index):
 
 
 def is_sentence_initial_word(tokens, index):
-    for token in reversed(tokens[:index]):
+    for position in preceding_positions(tokens, index):
+        token = tokens[position]
         if token in SENTENCE_END_TOKENS:
-            return True
+            return not is_abbreviation_period(tokens, position)
         if token in SENTENCE_EDGE_TOKENS:
             continue
-        if is_grammar_word_token(token):
-            return False
         return False
     return True
+
+
+def is_gender_neutral_stem(tokens, index):
+    """Whether the token is the stem of a spelling like "Kolleg*innen"."""
+    position = index + 1
+    marks = 0
+    while position < len(tokens) and tokens[position] in rules.GENDER_SUFFIX_MARKS | {"-"}:
+        marks += tokens[position] in rules.GENDER_SUFFIX_MARKS
+        position += 1
+    if not marks or position >= len(tokens):
+        return False
+    # "Haus: in Berlin" and "Haus/in" differ only by spacing, which tokens drop.
+    if marks == 1 and tokens[index + 1] in {":", "/"} and tokens[position] == "in":
+        return False
+    return tokens[position] in rules.GENDER_SUFFIXES
+
+
+def is_letter_name(tokens, index):
+    """Single letters are only nouns on their own ("das A"), not in "der A2" or "die K ..."."""
+    if len(tokens[index]) != 1:
+        return False
+    if next_token(tokens, index)[:1].isdigit():
+        return True
+    return not any(option[1] == "neuter" for option in noun_context_options_before(tokens, index))
+
+
+def is_surname(tokens, index):
+    position = next(preceding_positions(tokens, index), None)
+    if position is not None and is_abbreviation_period(tokens, position):
+        # Whatever follows "Dr." or "Prof." is a name.
+        return True
+    previous = normalize_lookup_form(previous_word(tokens, index))
+    is_name_start = previous in rules.TITLE_FORMS or previous in rules.FIRST_NAME_FORMS
+    return is_name_start and normalize_lookup_form(tokens[index]) in rules.SURNAME_FORMS
+
+
+def is_foreign_phrase_word(tokens, index):
+    key = normalize_lookup_form(tokens[index])
+    following = normalize_lookup_form(next_token(tokens, index))
+    previous = previous_word(tokens, index)
+    if following in rules.FOREIGN_NEIGHBOR_WORDS and not noun_context_options_before(tokens, index):
+        return True
+    if normalize_lookup_form(previous) in rules.FOREIGN_NEIGHBOR_WORDS:
+        return True
+    if key in rules.FOREIGN_PHRASE_START_FORMS and next_word_is_capitalized(tokens, index):
+        return True
+    if key not in rules.FOREIGN_PHRASE_END_FORMS or not previous:
+        return False
+    position = next(preceding_positions(tokens, index))
+    is_determiner = normalize_lookup_form(previous) in NOUN_LEFT_CONTEXT_FORMS
+    return not is_determiner and is_capitalized_mid_clause(tokens, position)
+
+
+def opens_clause(tokens, index):
+    """Whether the word starts quoted or bracketed speech, or stands before its subject."""
+    if noun_context_options_before(tokens, index):
+        return False
+    previous = next(preceding_tokens(tokens, index), "")
+    if previous in CLAUSE_OPENING_EDGE_TOKENS and previous != "’":
+        return True
+    return normalize_lookup_form(next_token(tokens, index)) in rules.SUBJECT_PRONOUNS
+
+
+def is_bare_infinitive(tokens, index):
+    """Plural spellings like "Malen" or "Reden" need a plural cue; otherwise they are infinitives."""
+    if noun_context_options_before(tokens, index):
+        return False
+    options = determiner_phrase_options(tokens, index)
+    if options:
+        return not any(number == "plural" for _case, _gender, number in options)
+    previous = previous_word(tokens, index) or next(preceding_tokens(tokens, index), "")
+    if previous[:1].isdigit():
+        return False
+    # Only quantifiers count: a verb before it ends in -en too ("Kinder lieben Malen").
+    return normalize_lookup_form(previous) not in rules.PLURAL_QUANTIFIER_FORMS
+
+
+def is_name_form(form_key, names):
+    """Whether the word is one of the names, also in the genitive ("Chinas")."""
+    if form_key in names:
+        return True
+    return form_key not in rules.NON_GENITIVE_FORMS and form_key.removesuffix("s") in names
+
+
+def needs_determiner(form_key):
+    return form_key in rules.FUNCTION_WORD_FORMS or is_name_form(form_key, rules.NAME_LIKE_FORMS)
+
+
+def is_capitalized_non_noun(tokens, index):
+    """Capitalized words that only look like a dictionary noun in this position."""
+    token = tokens[index]
+    form_key = normalize_lookup_form(token)
+    if token in rules.NEVER_NOUN_SURFACES or is_name_form(form_key, rules.PERSON_NAME_FORMS):
+        return True
+    if is_gender_neutral_stem(tokens, index) or is_letter_name(tokens, index):
+        return True
+    if needs_determiner(form_key) and not determiner_phrase_options(tokens, index):
+        return True
+    if form_key in rules.INFINITIVE_LIKE_FORMS and is_bare_infinitive(tokens, index):
+        return True
+    if form_key in rules.CLAUSE_OPENING_FORMS and opens_clause(tokens, index):
+        return True
+    if (
+        form_key in rules.CITY_ADJECTIVE_FORMS or form_key in rules.NAME_ADJECTIVE_FORMS
+    ) and next_word_is_capitalized(tokens, index):
+        return True
+    return is_surname(tokens, index) or is_foreign_phrase_word(tokens, index)
 
 
 def should_lookup_noun_token(tokens, index):
@@ -692,13 +999,20 @@ def should_lookup_noun_token(tokens, index):
     form_key = normalize_lookup_form(token)
     if form_key in COMMON_NON_NOUN_FORMS:
         return False
-    if is_sentence_initial_word(tokens, index) and not has_noun_context_before(tokens, index):
+    if is_sentence_initial_word(tokens, index):
         return False
     if has_bare_place_name_context_before(tokens, index):
         return False
     if form_key in CONTEXT_REQUIRED_NOUN_FORMS and not has_noun_context_before(tokens, index):
         return False
-    return True
+    return not is_capitalized_non_noun(tokens, index)
+
+
+def lookup_context(tokens, index):
+    """The determiner and context options that the noun's form must agree with."""
+    if needs_determiner(normalize_lookup_form(tokens[index])):
+        return determiner_phrase(tokens, index)
+    return immediate_preceding_word_key(tokens, index), noun_context_options_before(tokens, index)
 
 
 def lookup_line_hints_with_connection(conn, german):
@@ -714,12 +1028,14 @@ def lookup_line_hints_with_connection(conn, german):
             continue
         if not should_lookup_noun_token(tokens, index):
             continue
+        determiner, context_options = lookup_context(tokens, index)
         match = lookup_form(
             conn,
             token,
-            context_options=noun_context_options_before(tokens, index),
+            context_options=context_options,
             tokens=tokens,
             index=index,
+            determiner=determiner,
         )
         if not match:
             continue
