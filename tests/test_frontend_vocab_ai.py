@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HARNESS = r"""
 import assert from 'node:assert/strict';
 import { createAppState } from './static/js/state.js';
-import { buildManualVocabPrompt, createVocabDeckController } from './static/js/vocab/deck.js';
+import { buildManualVocabPrompt, createVocabDeckController, dictionaryFormFromMeaning, germanCardsFromEnglishAnswer } from './static/js/vocab/deck.js';
 
 globalThis.Audio = class {};
 class Element {
@@ -48,12 +48,12 @@ function harness() {
   const refs = {};
   for (const name of ['addVocabForm', 'addVocabWordInput', 'addVocabSentenceField',
     'addVocabSentenceInput', 'addVocabMeaningInput', 'addVocabMeaningPreview', 'addVocabDialogStatus', 'addVocabAnnouncer',
-    'addVocabGeneratePane', 'addVocabGenerateHint', 'addVocabAskAiLabel',
+    'addVocabGeneratePane', 'addVocabGenerateHint', 'addVocabAskAiLabel', 'addVocabWordLabel',
     'vocabSearchInput']) {
     refs[name] = new Element();
   }
   for (const name of ['vocabAddButton', 'confirmAddVocabButton', 'cancelAddVocabButton',
-    'addVocabAskAiButton', 'addVocabCopyPromptButton', 'addVocabPreviewButton',
+    'addVocabAskAiButton', 'addVocabCopyPromptButton', 'addVocabPreviewButton', 'addVocabLanguageButton',
     'addVocabModeAiButton', 'addVocabModeWriteButton', 'addVocabWriteButton', 'addVocabRegenerateButton',
     'vocabStartReviewButton', 'vocabRevealButton', 'vocabEndReviewButton']) {
     refs[name] = new HTMLButtonElement();
@@ -1012,6 +1012,130 @@ class FrontendVocabAiTests(unittest.TestCase):
           assert.equal(h.refs.addVocabMeaningInput.value, exampleAnswer);
         """)
 
+    def test_english_word_lets_ai_choose_the_german_word_to_save(self):
+        self.run_script(r"""
+          const h = harness();
+          h.refs.addVocabModeWriteButton.listeners.click();
+          assert.equal(h.refs.addVocabLanguageButton.textContent, 'DE');
+          h.refs.addVocabLanguageButton.listeners.click();
+          // EN always asks the AI: there is no German word to write a meaning for.
+          assert.equal(h.refs.addVocabLanguageButton.textContent, 'EN');
+          assert.equal(h.refs.addVocabWordLabel.textContent, 'English word(s)');
+          assert.equal(h.refs.addVocabModeWriteButton.disabled, true);
+          h.refs.addVocabModeWriteButton.listeners.click();
+          assert.equal(h.state.vocabDeck.addDialog.mode, 'ai');
+          h.type('addVocabWordInput', 'to sing');
+          h.type('addVocabSentenceInput', 'I love to sing in the shower.');
+          assert.match(h.refs.addVocabGenerateHint.textContent, /find the German word/);
+          h.api.getVocabMeaning = async payload => {
+            h.aiCalls.push(payload);
+            return { meaning_markdown: '## Example sentence\nIch singe gern unter der Dusche.\n\n**Dictionary form:** singen\n\nTo sing.' };
+          };
+          await h.controller.askAddVocabAi();
+          assert.match(h.aiCalls[0].prompt, /English input rules/);
+          assert.match(h.aiCalls[0].prompt, /I love to sing in the shower/);
+          assert.match(h.aiCalls[0].prompt, /## Example sentence/);
+          // The German word fills the field, back in DE, for the learner to check.
+          assert.equal(h.refs.addVocabWordInput.value, 'singen');
+          assert.equal(h.refs.addVocabLanguageButton.textContent, 'DE');
+          assert.equal(h.refs.addVocabSentenceInput.value, 'Ich singe gern unter der Dusche.');
+          assert.match(h.refs.addVocabDialogStatus.textContent, /German word "singen"/);
+          assert.equal(h.saves.length, 0);
+          await h.controller.submitAddVocabCard();
+          assert.equal(h.saves.length, 1);
+          assert.equal(h.saves[0].word, 'singen');
+          assert.equal(h.saves[0].context, 'Ich singe gern unter der Dusche.');
+          assert.match(h.saves[0].meaning_markdown, /Dictionary form:\*\* singen/);
+        """)
+
+    def test_english_words_make_one_german_card_each_or_fail_without_one(self):
+        self.run_script(r"""
+          const h = harness();
+          h.refs.addVocabLanguageButton.listeners.click();
+          h.type('addVocabWordInput', 'to sing, to dance');
+          h.api.getVocabMeaning = async payload => {
+            h.aiCalls.push(payload);
+            return { meaning_markdown: '# Vocabulary card: to sing\n\n**Dictionary form:** singen\n\nTo sing.' };
+          };
+          await h.controller.askAddVocabAi();
+          assert.match(h.refs.addVocabDialogStatus.textContent, /missing a German word/);
+          assert.equal(h.refs.addVocabWordInput.value, 'to sing, to dance');
+          assert.equal(h.refs.addVocabLanguageButton.textContent, 'EN');
+          h.api.getVocabMeaning = async () => ({ meaning_markdown: [
+            '# Vocabulary card: to sing', '## Example sentence', 'Wir singen.', '', '**Dictionary form:** singen', '', 'To sing.',
+            '', '# Vocabulary card: to dance', '## Example sentence', 'Sie tanzt.', '', '**Dictionary form:** tanzen', '', 'To dance.',
+          ].join('\n') });
+          await h.controller.askAddVocabAi();
+          assert.equal(h.refs.addVocabWordInput.value, 'singen, tanzen');
+          assert.match(h.refs.addVocabDialogStatus.textContent, /"singen", "tanzen"/);
+          await h.controller.submitAddVocabCard();
+          assert.deepEqual(h.saves.map(save => [save.word, save.context]), [['singen', 'Wir singen.'], ['tanzen', 'Sie tanzt.']]);
+          const prompt = buildManualVocabPrompt('to sing, to dance', { english: true });
+          assert.match(prompt, /Keep each card heading as the English target word/);
+          // Entries that chose the same German word keep the first card.
+          assert.deepEqual(germanCardsFromEnglishAnswer([
+            '# Vocabulary card: to speak', '**Dictionary form:** sprechen', 'To speak.',
+            '# Vocabulary card: to talk', '**Dictionary form:** sprechen', 'To talk.',
+          ].join('\n'), 'to speak, to talk').map(card => card.word), ['sprechen']);
+        """)
+
+    def test_pasted_answer_in_english_mode_fills_the_german_word_before_saving(self):
+        self.run_script(r"""
+          const h = harness();
+          h.refs.addVocabLanguageButton.listeners.click();
+          h.type('addVocabWordInput', 'the tree');
+          await h.controller.copyAddVocabPrompt();
+          assert.match(h.copied[0], /English input rules/);
+          h.refs.addVocabWriteButton.listeners.click();
+          h.type('addVocabMeaningInput', '**Dictionary form:** der Baum\n\nTree.');
+          await h.controller.submitAddVocabCard();
+          assert.equal(h.saves.length, 0);
+          assert.equal(h.refs.addVocabWordInput.value, 'der Baum');
+          await h.controller.submitAddVocabCard();
+          assert.equal(h.saves[0].word, 'der Baum');
+        """)
+
+
+    def test_dictionary_form_of_an_english_entry_is_a_clean_german_word(self):
+        self.run_script(r"""
+          for (const [line, word] of [
+            ['**Dictionary form:** singen', 'singen'],
+            ['**Dictionary form:** **wissen**', 'wissen'],
+            ['Dictionary form: wissen (weiß, wusste, hat gewusst)', 'wissen'],
+            ['**Dictionary form:** der Baum, -e', 'der Baum'],
+            ['**Dictionary form:** der Baum (pl. die Bäume)', 'der Baum'],
+            ['**Dictionary form:** wissen / kennen', 'wissen'],
+            ['**Dictionary form:** "sich erinnern"', 'sich erinnern'],
+          ]) {
+            assert.equal(dictionaryFormFromMeaning(line + '\n\nMeaning.'), word);
+          }
+          assert.equal(dictionaryFormFromMeaning('No line here.'), '');
+        """)
+
+    def test_english_basket_word_is_removed_and_own_sentence_kept_when_carded(self):
+        self.run_script(r"""
+          const h = harness();
+          h.controller.openAddVocabDialog({ basketItems: [{ id: 'sing', word: 'to sing', sentence: '' }] });
+          h.refs.addVocabLanguageButton.listeners.click();
+          h.api.getVocabMeaning = async () => ({ meaning_markdown: '## Example sentence\nWir singen.\n\n**Dictionary form:** singen\n\nTo sing.' });
+          await h.controller.askAddVocabAi();
+          await h.controller.submitAddVocabCard();
+          assert.equal(h.saves[0].word, 'singen');
+          assert.deepEqual(h.removed, ['sing']);
+
+          // A pasted answer without an example keeps the learner's sentence.
+          const p = harness();
+          p.refs.addVocabLanguageButton.listeners.click();
+          p.type('addVocabWordInput', 'the tree');
+          p.type('addVocabSentenceInput', 'Der Baum im Garten ist alt.');
+          p.refs.addVocabWriteButton.listeners.click();
+          p.type('addVocabMeaningInput', '**Dictionary form:** der Baum\n\nTree.');
+          await p.controller.submitAddVocabCard();
+          assert.equal(p.refs.addVocabSentenceInput.value, 'Der Baum im Garten ist alt.');
+          await p.controller.submitAddVocabCard();
+          assert.equal(p.saves[0].word, 'der Baum');
+          assert.equal(p.saves[0].context, 'Der Baum im Garten ist alt.');
+        """)
 
 if __name__ == "__main__":
     unittest.main()

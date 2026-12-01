@@ -932,6 +932,41 @@
   line-height: 1;
 }
 
+/* The badge switches the word language between DE and EN. */
+.add-vocab-dialog-card button.add-vocab-language-badge {
+  width: auto;
+  min-width: 2.6em;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.add-vocab-dialog-card button.add-vocab-language-badge:hover:not(:disabled) {
+  transform: none;
+  border-color: color-mix(in srgb, var(--add-vocab-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--add-vocab-accent) 24%, transparent);
+}
+
+.add-vocab-dialog-card button.add-vocab-language-badge:focus-visible {
+  outline: 2px solid var(--add-vocab-focus);
+  outline-offset: 2px;
+}
+
+.add-vocab-dialog-card button.add-vocab-language-badge.is-english {
+  background: color-mix(in srgb, var(--add-vocab-focus) 22%, transparent);
+  color: var(--add-vocab-text);
+}
+
+.add-vocab-dialog-card button.add-vocab-language-badge.is-english:hover:not(:disabled) {
+  border-color: var(--add-vocab-focus);
+  background: color-mix(in srgb, var(--add-vocab-focus) 32%, transparent);
+}
+
+.add-vocab-dialog-card button.add-vocab-language-badge:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .add-vocab-word-control input[type="text"] {
   min-width: 0;
   padding: 14px 16px 14px 0;

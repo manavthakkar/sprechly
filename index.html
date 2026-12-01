@@ -2250,9 +2250,11 @@
 
       <div class="add-vocab-body">
         <label class="add-vocab-field" for="addVocabWordInput">
-          <span class="field-label">German word(s) <span class="required-indicator" aria-hidden="true">*</span></span>
+          <span class="field-label"><span id="addVocabWordLabel">German word(s)</span> <span class="required-indicator" aria-hidden="true">*</span></span>
           <span class="add-vocab-word-control">
-            <span class="add-vocab-language-badge" aria-hidden="true">DE</span>
+            <button id="addVocabLanguageButton" class="add-vocab-language-badge" type="button"
+              aria-label="Word language: German. Switch to English"
+              title="Switch to English: type an English word and AI finds the German one">DE</button>
             <input id="addVocabWordInput" type="text" lang="de" autocomplete="off" required
               placeholder="die Erfahrung, der Baum" />
           </span>
