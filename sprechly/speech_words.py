@@ -40,6 +40,8 @@ class _SpeechWordIndex:
             for local_index, global_index in enumerate(range(first, last)):
                 self.positions[global_index] = (line_id, local_index)
         self.local_positions = {position: index for index, position in self.positions.items()}
+        line_id_counts = Counter(line.get("id", 0) for line in self.lines)
+        self.unique_line_ids = {line_id for line_id, count in line_id_counts.items() if count == 1}
         self.candidates_by_context = {}
 
     def candidates(self, entry):
@@ -60,15 +62,42 @@ class _SpeechWordIndex:
             self.candidates_by_context[context] = {key: (value, set(value)) for key, value in grouped.items()}
         return self.candidates_by_context[context].get(surface, ([], set()))
 
+    def _occurrence_readings(self, found, line_id, occurrence):
+        """The word an occurrence index names, counted in the line and in the whole script.
+
+        Line practice counts within the word's own line; Speech mode counts
+        across the script and stores the first line holding the sentence.
+        """
+        if occurrence is None:
+            return None, None
+        in_line = None
+        if line_id in self.line_ranges and line_id in self.unique_line_ids:
+            first, last = self.line_ranges[line_id]
+            matches = [index for index in found if first <= index < last]
+            in_line = matches[occurrence] if occurrence < len(matches) else None
+        in_script = found[occurrence] if occurrence < len(found) else None
+        return in_line, in_script
+
     def resolve(self, entry, unique=True):
         found, found_set = self.candidates(entry)
         occurrence = _index(entry.get("occurrence_index"))
-        if occurrence is not None and occurrence < len(found):
-            return found[occurrence]
         token = _index(entry.get("token_index"))
+        local = self.local_positions.get((entry["line_id"], token))
+        # A sentence can recur on other lines. Prefer the occurrence reading the
+        # token index agrees with; otherwise the line-relative one, since Speech
+        # mode stores the first line holding the sentence, where both readings
+        # name the same word whenever the line holds it.
+        in_line, in_script = self._occurrence_readings(found, entry["line_id"], occurrence)
+        if in_line is not None and in_line == local:
+            return in_line
+        if in_script is not None and in_script == token:
+            return in_script
+        if in_line is not None:
+            return in_line
+        if in_script is not None:
+            return in_script
         if token in found_set:
             return token
-        local = self.local_positions.get((entry["line_id"], token))
         if local in found_set:
             return local
         return found[0] if unique and len(found) == 1 else None
@@ -83,10 +112,9 @@ class _SpeechWordIndex:
                    if index in found_set and first <= index < last}
         if len(options) == 1:
             return options.pop()
-        occurrence = _index(occurrence_index)
-        preferred = found[occurrence] if occurrence is not None and occurrence < len(found) else None
         if options:
-            return preferred if preferred in options else None
+            readings = self._occurrence_readings(found, line_id, _index(occurrence_index))
+            return next((index for index in readings if index in options), None)
         return self.resolve({**entry, "occurrence_index": occurrence_index}, unique=True)
 
 

@@ -32,6 +32,56 @@ class SpeechWordResolutionTests(unittest.TestCase):
         speech_words.clear_resolved_speech_marks(item, 2, "3", "1", "Haus", context)
         self.assertEqual([mark["key"] for mark in item["lines"][1]["speech_marks"]], ["first"])
 
+    def test_meaning_resolves_to_its_own_line_when_the_sentence_recurs(self):
+        # Line 1 quotes line 2's whole sentence; occurrence indices are line-relative.
+        context = "Sie wird eine hervorragende Ärztin."
+        item = library.normalize_saved_item({"slug": "recur", "lines": [
+            {"id": 1, "german": f"Mit Adjektiv: {context}"},
+            {"id": 2, "german": context, "speech_meanings": [{
+                "key": "own", "token_index": "3", "occurrence_index": "0", "surface_word": "hervorragende",
+                "context": context, "meaning_markdown": "excellent",
+            }]},
+        ]})
+        line_states = {state["line_id"]: state for state in item["speech_word_state"]["lines"]}
+        self.assertEqual(line_states[1]["meaning_keys"], {})
+        self.assertEqual(line_states[2]["meaning_keys"], {"3": "own"})
+
+    def test_meaning_with_a_stale_token_index_stays_on_its_line_when_the_sentence_recurs(self):
+        context = "Sie wird eine hervorragende Ärztin."
+        for token_index in ("4", None):
+            with self.subTest(token_index=token_index):
+                meaning = {"key": "own", "occurrence_index": "0", "surface_word": "hervorragende",
+                           "context": context, "meaning_markdown": "excellent"}
+                if token_index is not None:
+                    meaning["token_index"] = token_index
+                item = library.normalize_saved_item({"slug": "recur", "lines": [
+                    {"id": 1, "german": f"Mit Adjektiv: {context}"},
+                    {"id": 2, "german": context, "speech_meanings": [meaning]},
+                ]})
+                line_states = {state["line_id"]: state for state in item["speech_word_state"]["lines"]}
+                self.assertEqual(line_states[1]["meaning_keys"], {})
+                self.assertEqual(line_states[2]["meaning_keys"], {"3": "own"})
+
+    def test_speech_mode_annotations_resolve_when_the_sentence_recurs(self):
+        # Speech mode stores the first line holding the sentence, an item-relative
+        # token index and an occurrence counted across the whole script.
+        context = "Sie wird eine hervorragende Ärztin."
+        entry = {"token_index": "10", "occurrence_index": "1", "surface_word": "hervorragende", "context": context}
+        item = library.normalize_saved_item({"slug": "recur", "lines": [
+            {"id": 1, "german": f"Mit Adjektiv: {context}",
+             "speech_meanings": [{**entry, "key": "speech", "meaning_markdown": "excellent"}],
+             "speech_marks": [{**entry, "key": "mark"}]},
+            {"id": 2, "german": context},
+        ]})
+        state = item["speech_word_state"]
+        self.assertEqual(state["meaning_token_indices"], [10])
+        self.assertEqual(state["marked_token_indices"], [10])
+        line_states = {line["line_id"]: line for line in state["lines"]}
+        self.assertEqual(line_states[2]["meaning_keys"], {"3": "speech"})
+
+        speech_words.clear_resolved_speech_marks(item, 1, "10", "1", "hervorragende", context)
+        self.assertNotIn("speech_marks", item["lines"][0])
+
     def test_item_relative_unmark_keeps_the_other_occurrence(self):
         # Marks saved from line practice use line-relative token indices; Speech mode
         # unmarks with item-relative ones, so loose token matching must not run too.
