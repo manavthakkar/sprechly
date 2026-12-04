@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HARNESS = r"""
 import assert from 'node:assert/strict';
 import { createAppState } from './static/js/state.js';
-import { buildManualVocabPrompt, createVocabDeckController, dictionaryFormFromMeaning, germanCardsFromEnglishAnswer } from './static/js/vocab/deck.js';
+import { buildManualVocabPrompt, createVocabDeckController, dictionaryFormFromMeaning, germanCardsFromEnglishAnswer, germanSentenceFromMeaning, isEnglishSentence, vocabCardSeenAsWord } from './static/js/vocab/deck.js';
 
 globalThis.Audio = class {};
 class Element {
@@ -1135,6 +1135,171 @@ class FrontendVocabAiTests(unittest.TestCase):
           await p.controller.submitAddVocabCard();
           assert.equal(p.saves[0].word, 'der Baum');
           assert.equal(p.saves[0].context, 'Der Baum im Garten ist alt.');
+        """)
+
+    def test_english_sentence_for_an_english_word_is_saved_in_german(self):
+        self.run_script(r"""
+          const h = harness();
+          h.refs.addVocabLanguageButton.listeners.click();
+          h.type('addVocabWordInput', 'to look suspicious');
+          h.type('addVocabSentenceInput', 'The person who entered the institute looked suspicious');
+          const card = example => [
+            '## Example sentence', example, '', '**Dictionary form:** verdächtig aussehen', '',
+            '## Sentence translation', 'The person who entered the institute looked suspicious.', '', '## Meaning in this sentence', 'To look suspicious.',
+          ].join('\n');
+          // An "example" that is its own English translation is English.
+          h.api.getVocabMeaning = async payload => {
+            h.aiCalls.push(payload);
+            return { meaning_markdown: card('The person who entered the institute looked suspicious.') };
+          };
+          await h.controller.askAddVocabAi();
+          assert.match(h.aiCalls[0].prompt, /translate it into natural German using the chosen word/);
+          assert.match(h.refs.addVocabDialogStatus.textContent, /no German example sentence/);
+          assert.equal(h.refs.addVocabWordInput.value, 'to look suspicious');
+
+          h.api.getVocabMeaning = async () => ({
+            meaning_markdown: card('Die Person, die das Institut betrat, sah verdächtig aus.'),
+          });
+          await h.controller.askAddVocabAi();
+          assert.equal(h.refs.addVocabSentenceInput.value, 'Die Person, die das Institut betrat, sah verdächtig aus.');
+          assert.match(h.refs.addVocabDialogStatus.textContent, /replaced with a German one/);
+          await h.controller.submitAddVocabCard();
+          assert.equal(h.saves[0].word, 'verdächtig aussehen');
+          assert.equal(h.saves[0].surface_word, 'verdächtig aussehen');
+          assert.equal(h.saves[0].context, 'Die Person, die das Institut betrat, sah verdächtig aus.');
+        """)
+
+    def test_english_sentence_for_a_german_word_is_translated_before_saving(self):
+        self.run_script(r"""
+          const h = harness();
+          h.type('addVocabWordInput', 'Haus');
+          h.type('addVocabSentenceInput', 'Our house is small.');
+          h.api.getVocabMeaning = async payload => {
+            h.aiCalls.push(payload);
+            return { meaning_markdown: '**German sentence:** Unser Haus ist klein.\n\n' + answer };
+          };
+          await h.controller.askAddVocabAi();
+          assert.match(h.aiCalls[0].prompt, /Sentence language rules/);
+          assert.equal(h.refs.addVocabSentenceInput.value, 'Unser Haus ist klein.');
+          assert.equal(h.refs.addVocabMeaningInput.value, answer);
+          assert.match(h.refs.addVocabDialogStatus.textContent, /translated into German/);
+          await h.controller.submitAddVocabCard();
+          assert.equal(h.saves.length, 1);
+          assert.equal(h.saves[0].context, 'Unser Haus ist klein.');
+          assert.equal(h.saves[0].meaning_markdown, answer);
+
+          // A pasted answer fills the German sentence in for review first.
+          const p = harness();
+          p.refs.addVocabModeWriteButton.listeners.click();
+          p.type('addVocabWordInput', 'Haus');
+          p.type('addVocabSentenceInput', 'Our house is small.');
+          p.type('addVocabMeaningInput', '**German sentence:** Unser Haus ist klein.\n\n' + answer);
+          await p.controller.submitAddVocabCard();
+          assert.equal(p.saves.length, 0);
+          assert.equal(p.refs.addVocabSentenceInput.value, 'Unser Haus ist klein.');
+          await p.controller.submitAddVocabCard();
+          assert.equal(p.saves[0].context, 'Unser Haus ist klein.');
+
+          assert.deepEqual(germanSentenceFromMeaning(answer), { sentence: '', markdown: answer });
+        """)
+
+    def test_seen_as_names_only_forms_seen_in_a_text(self):
+        self.run_script(r"""
+          const context = (surface_word, source_title) => ({ context: 'x', surface_word, source_title });
+          assert.equal(vocabCardSeenAsWord({ word: 'das Haus', surface_word: 'Häusern',
+            contexts: [context('Häusern', 'Mein Text')] }), 'Häusern');
+          // Add vocabulary card has no source text, whatever was entered.
+          assert.equal(vocabCardSeenAsWord({ word: 'verdächtig aussehen', surface_word: 'to look suspicious',
+            contexts: [context('to look suspicious', '')] }), '');
+          assert.equal(vocabCardSeenAsWord({ word: 'das Haus', surface_word: 'das Haus',
+            contexts: [context('das Haus', 'Mein Text')] }), '');
+        """)
+
+    def test_an_english_sentence_is_never_saved(self):
+        self.run_script(r"""
+          for (const [sentence, english] of [
+            ['He looked suspicious', true], ['Our house is small.', true],
+            ['Die Person sah verdächtig aus.', false], ['Unser Haus ist klein.', false], ['Wir singen.', false],
+          ]) {
+            assert.equal(isEnglishSentence(sentence), english, sentence);
+          }
+          assert.equal(isEnglishSentence('Sehr gut.', 'Sehr gut'), true);
+
+          // EN: no example and a reworded translation still refuse the English sentence.
+          const h = harness();
+          h.refs.addVocabLanguageButton.listeners.click();
+          h.type('addVocabWordInput', 'to look suspicious');
+          h.type('addVocabSentenceInput', 'He looked suspicious');
+          const reworded = '**Dictionary form:** verdächtig aussehen\n\n## Sentence translation\nHe looked rather suspicious.\n\nTo look suspicious.';
+          h.api.getVocabMeaning = async () => ({ meaning_markdown: reworded });
+          await h.controller.askAddVocabAi();
+          assert.match(h.refs.addVocabDialogStatus.textContent, /no German example sentence/);
+          assert.equal(h.refs.addVocabSentenceInput.value, 'He looked suspicious');
+
+          // EN paste: the same answer is refused and the sentence stays.
+          h.refs.addVocabWriteButton.listeners.click();
+          h.type('addVocabMeaningInput', reworded);
+          await h.controller.submitAddVocabCard();
+          assert.match(h.refs.addVocabDialogStatus.textContent, /no German example sentence/);
+          assert.equal(h.refs.addVocabSentenceInput.value, 'He looked suspicious');
+          assert.equal(h.refs.addVocabWordInput.value, 'to look suspicious');
+          assert.equal(h.saves.length, 0);
+
+          // DE: an answer that ignores the translation rule is refused.
+          const d = harness();
+          d.type('addVocabWordInput', 'Haus');
+          d.type('addVocabSentenceInput', 'Our house is small.');
+          d.api.getVocabMeaning = async () => ({ meaning_markdown: answer });
+          await d.controller.askAddVocabAi();
+          assert.match(d.refs.addVocabDialogStatus.textContent, /no German sentence/);
+          assert.equal(d.refs.addVocabSentenceInput.value, 'Our house is small.');
+
+          // DE, written meaning: an English sentence is refused.
+          const w = harness();
+          w.refs.addVocabModeWriteButton.listeners.click();
+          w.type('addVocabWordInput', 'Haus');
+          w.type('addVocabSentenceInput', 'Our house is small.');
+          w.type('addVocabMeaningInput', 'house');
+          await w.controller.submitAddVocabCard();
+          assert.match(w.refs.addVocabDialogStatus.textContent, /Write the sentence in German/);
+          assert.equal(w.saves.length, 0);
+        """)
+
+    def test_german_sentence_line_is_handled_only_when_it_translates_a_complete_answer(self):
+        self.run_script(r"""
+          // The sentence may sit on the line after the label.
+          assert.deepEqual(germanSentenceFromMeaning('**German sentence:**\nUnser Haus ist klein.\n\n' + answer),
+            { sentence: 'Unser Haus ist klein.', markdown: answer });
+
+          // An incomplete answer keeps the learner's sentence and the line.
+          const h = harness();
+          h.type('addVocabWordInput', 'Haus');
+          h.type('addVocabSentenceInput', 'Our house is small.');
+          const broken = '**German sentence:** Unser Haus ist klein.';
+          h.api.getVocabMeaning = async () => ({ meaning_markdown: broken });
+          await h.controller.askAddVocabAi();
+          assert.equal(h.refs.addVocabSentenceInput.value, 'Our house is small.');
+          assert.equal(h.refs.addVocabMeaningInput.value, broken);
+
+          // A line repeating a German sentence is dropped without a note.
+          const g = harness();
+          g.type('addVocabWordInput', 'Haus');
+          g.type('addVocabSentenceInput', 'Unser Haus ist klein');
+          g.api.getVocabMeaning = async () => ({ meaning_markdown: '**German sentence:** Unser Haus ist klein.\n\n' + answer });
+          await g.controller.askAddVocabAi();
+          assert.equal(g.refs.addVocabDialogStatus.textContent, '');
+          assert.equal(g.refs.addVocabMeaningInput.value, answer);
+          await g.controller.submitAddVocabCard();
+          assert.equal(g.saves[0].context, 'Unser Haus ist klein');
+
+          const p = harness();
+          p.refs.addVocabModeWriteButton.listeners.click();
+          p.type('addVocabWordInput', 'Haus');
+          p.type('addVocabSentenceInput', 'Unser Haus ist klein');
+          p.type('addVocabMeaningInput', '**German sentence:** Unser Haus ist klein.\n\n' + answer);
+          await p.controller.submitAddVocabCard();
+          assert.equal(p.saves.length, 1);
+          assert.equal(p.saves[0].meaning_markdown, answer);
         """)
 
 if __name__ == "__main__":

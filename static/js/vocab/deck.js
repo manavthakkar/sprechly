@@ -84,9 +84,107 @@ function englishInputRules({ several = false, sentence = "" } = {}) {
     "- If several German words are common translations (for example \"to know\" → wissen / kennen), choose the most common one and, in the Useful notes section, briefly name the alternatives and when each is used.",
     "- The example sentence and all Examples must use the chosen German word.",
     ...(sentence ? [
-      `- The learner gave this sentence as context, in English or German: "${sentence}". Use it to choose the German word that fits. If it is a natural German sentence using that word, give exactly this sentence as the example sentence; otherwise write a new German one.`,
+      `- The learner gave this sentence as context, in English or German: "${sentence}". Use it to choose the German word that fits. If it is a natural German sentence using that word, give exactly this sentence as the example sentence. Otherwise (for example when it is English), translate it into natural German using the chosen word and give that translation as the example sentence. Never give an English sentence as the example sentence.`,
     ] : []),
   ];
+}
+
+// For a German word entered with a sentence that may be English: the AI puts
+// a German translation on a "**German sentence:**" line, which the dialog
+// moves into the sentence field (see germanSentenceFromMeaning).
+const SENTENCE_LANGUAGE_RULES = [
+  "Sentence language rules:",
+  "- If the Sentence is not German (for example English), translate it into natural German that uses the target word, and write that translation on a line \"**German sentence:** <the German sentence>\" directly before the Dictionary form line. Then treat the German sentence as the sentence everywhere in your answer: translate it in Sentence translation and explain the target word as used in it.",
+  "- If the Sentence is German, leave out the German sentence line.",
+];
+
+const GERMAN_SENTENCE_LABEL = /^\s*(?:[-*]\s*)?\*\*\s*German sentence\s*:?\s*\*\*\s*:?\s*(.*?)\s*$/iu;
+
+// The German translation the AI gave for a non-German sentence (on the label's
+// line or the next one), and the answer without it. "" when there is none.
+export function germanSentenceFromMeaning(markdown) {
+  const source = String(markdown || "");
+  const lines = source.split(/\r?\n/u);
+  const labelIndex = lines.findIndex((line) => GERMAN_SENTENCE_LABEL.test(line));
+  if (labelIndex < 0) {
+    return { sentence: "", markdown: source };
+  }
+  const removed = [labelIndex];
+  let text = lines[labelIndex].match(GERMAN_SENTENCE_LABEL)[1];
+  if (!text) {
+    const next = lines.findIndex((line, index) => index > labelIndex && line.trim());
+    if (next >= 0 && !/^\s*(?:#|\*\*)/u.test(lines[next])) {
+      text = lines[next];
+      removed.push(next);
+    }
+  }
+  return {
+    sentence: normalizeVocabSentence(String(text || "").replace(/\*+/gu, "").replace(/^["“„]|["“”]$/gu, "")),
+    markdown: lines.filter((_line, index) => !removed.includes(index)).join("\n").replace(/\n{3,}/gu, "\n\n").trim(),
+  };
+}
+
+function sentenceTranslationFromMeaning(markdown) {
+  const lines = String(markdown || "").split(/\r?\n/u);
+  const heading = lines.findIndex((line) => /^\s{0,3}#{1,6}\s+sentence translation\s*#*\s*$/iu.test(line));
+  if (heading < 0) {
+    return "";
+  }
+  for (const line of lines.slice(heading + 1)) {
+    if (/^\s{0,3}#{1,6}\s+/u.test(line)) {
+      break;
+    }
+    if (line.trim()) {
+      return line.trim();
+    }
+  }
+  return "";
+}
+
+function sameSentence(first, second) {
+  const normalize = (value) => String(value || "")
+    .replace(/[*"“”„']/gu, "")
+    .replace(/[\s.!?…]+$/u, "")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .toLocaleLowerCase();
+  return Boolean(normalize(first)) && normalize(first) === normalize(second);
+}
+
+// Common words of one language only ("in", "an" and "was" are both).
+const ENGLISH_WORDS = new Set(("the a an is are were be been being have has had do does did of to on at for with "
+  + "and or but not this that these those it its he she they we you i me my your his her our their them "
+  + "who which what there here from by will would can could should looked").split(" "));
+const GERMAN_WORDS = new Set(("der die das den dem des ein eine einen einem einer eines und oder aber nicht kein "
+  + "keine ist sind bin bist war waren hat haben habe ich du er sie es wir ihr mich dich mir dir sich mit auf für "
+  + "zu von im am bei nach aus wie wer dass auch noch schon sehr nur gern ja nein").split(" "));
+
+// Whether a sentence is English: its own English translation, or more common
+// English words than German ones (umlauts and ß count as German).
+export function isEnglishSentence(sentence, translation = "") {
+  const text = String(sentence || "");
+  if (!text.trim()) {
+    return false;
+  }
+  if (sameSentence(text, translation)) {
+    return true;
+  }
+  const words = text.toLocaleLowerCase().match(/[\p{L}']+/gu) || [];
+  const english = words.filter((word) => ENGLISH_WORDS.has(word)).length;
+  const german = words.filter((word) => GERMAN_WORDS.has(word)).length + (/[äöüß]/iu.test(text) ? 1 : 0);
+  return english > german;
+}
+
+// The German sentence a card made from an English entry is saved with: the
+// AI's example, else the learner's own sentence; never an English one.
+// "" when there is none.
+export function germanExampleForEnglishCard(card, ownSentence = "") {
+  const translation = sentenceTranslationFromMeaning(card?.meaningMarkdown);
+  const german = (sentence) => {
+    const value = normalizeVocabSentence(sentence);
+    return value && !isEnglishSentence(value, translation) ? value : "";
+  };
+  return german(card?.exampleSentence) || german(ownSentence);
 }
 
 export function buildManualVocabPrompt(value, { context = "", contexts = [], english = false } = {}) {
@@ -107,12 +205,13 @@ export function buildManualVocabPrompt(value, { context = "", contexts = [], eng
         ...englishInputRules({ sentence: normalizeVocabSentence(sentence) }),
       ].join("\n");
     }
-    return buildSpeechMeaningPrompt({
+    const prompt = buildSpeechMeaningPrompt({
       word: words[0],
       surfaceWord: words[0],
       context: sentence,
       generateExampleSentence: !sentence,
     });
+    return sentence ? [prompt, "", ...SENTENCE_LANGUAGE_RULES].join("\n") : prompt;
   }
 
   const perCardPrompt = buildSpeechMeaningPrompt({
@@ -134,7 +233,7 @@ export function buildManualVocabPrompt(value, { context = "", contexts = [], eng
       "When a target word below comes with a sentence, use exactly that sentence as its example sentence and explain the word as it is used there; write a new example sentence only for words without one.",
     ] : []),
     ...(hasSentences && english ? [
-      "When a target word below comes with a sentence (English or German), use it to choose the German word that fits; if it is a natural German sentence using that word, give exactly it as the example sentence.",
+      "When a target word below comes with a sentence (English or German), use it to choose the German word that fits; if it is a natural German sentence using that word, give exactly it as the example sentence, otherwise give its natural German translation using that word. Never give an English sentence as the example sentence.",
     ] : []),
     "",
     perCardPrompt,
@@ -299,6 +398,20 @@ export function germanCardsFromEnglishAnswer(markdown, value) {
     }
   }
   return germanCards;
+}
+
+// The form a card's word had in a text it was saved from, when that differs
+// from the word. Cards made in Add vocabulary card have no source text (and
+// may hold the English entry), so they never show one.
+export function vocabCardSeenAsWord(card) {
+  const word = String(card?.word || "").trim().toLocaleLowerCase();
+  for (const context of Array.isArray(card?.contexts) ? card.contexts : []) {
+    const surface = String(context?.surface_word || card?.surface_word || "").trim();
+    if (String(context?.source_title || "").trim() && surface && surface.toLocaleLowerCase() !== word) {
+      return surface;
+    }
+  }
+  return "";
 }
 
 function manualVocabDraftFromCards(cards) {
@@ -736,12 +849,8 @@ export function createVocabDeckRenderer({
   }
 
   function reviewCardSurfaceCueText(card) {
-    const word = String(card?.word || "").trim();
-    const surfaceWord = String(card?.surface_word || "").trim();
-    if (!word || !surfaceWord || surfaceWord.toLocaleLowerCase() === word.toLocaleLowerCase()) {
-      return "";
-    }
-    return `Seen as ${surfaceWord}`;
+    const surfaceWord = vocabCardSeenAsWord(card);
+    return surfaceWord ? `Seen as ${surfaceWord}` : "";
   }
 
   function endReviewSession({ cancelPending = false } = {}) {
@@ -1029,10 +1138,11 @@ export function createVocabDeckRenderer({
     word.textContent = card.word || card.surface_word;
     prompt.append(word);
 
-    if (card.surface_word && card.word && card.surface_word.toLocaleLowerCase() !== card.word.toLocaleLowerCase()) {
+    const seenAs = vocabCardSeenAsWord(card);
+    if (seenAs) {
       const surface = root.createElement("p");
       surface.className = "vocab-review-due";
-      surface.textContent = `Seen as ${card.surface_word}`;
+      surface.textContent = `Seen as ${seenAs}`;
       prompt.append(surface);
     }
 
@@ -2553,10 +2663,9 @@ export function createVocabDeckController({
     dialogState.wordLanguage = "de";
     addVocabWordInput.value = germanWords.join(", ");
     // A single card takes its German example sentence, which the AI copies
-    // from the learner's sentence when that is German. Without one, the
-    // learner's sentence stays.
-    const example = germanCards.length === 1 ? normalizeVocabSentence(germanCards[0].exampleSentence) : "";
-    const sentence = germanCards.length === 1 ? example || ownSentence : "";
+    // from the learner's sentence when that is German and translates
+    // otherwise. Without one, the learner's sentence stays unless it is English.
+    const sentence = germanCards.length === 1 ? germanExampleForEnglishCard(germanCards[0], ownSentence) : "";
     if (addVocabSentenceInput instanceof HTMLElement) {
       addVocabSentenceInput.value = sentence;
     }
@@ -2575,8 +2684,8 @@ export function createVocabDeckController({
     dialogState.sentenceWordKey = germanWords.length === 1 ? germanWords[0].toLocaleLowerCase() : "";
     dialogState.sentenceWasUnavailable = germanWords.length > 1;
     const quoted = germanWords.map((word) => `"${word}"`).join(", ");
-    const replacedSentence = ownSentence && example && ownSentence.toLocaleLowerCase() !== example.toLocaleLowerCase()
-      ? " Your sentence was replaced with a German example."
+    const replacedSentence = ownSentence && sentence && !sameSentence(ownSentence, sentence)
+      ? " Your sentence was replaced with a German one."
       : "";
     return germanWords.length > 1
       ? `AI chose the German words ${quoted}. Check them, then save.`
@@ -2720,6 +2829,9 @@ export function createVocabDeckController({
             ? "The AI answer is missing a German word for some entries. Generate it again."
             : "The AI answer has no German word to save. Generate it again.");
         }
+        if (words.length === 1 && sentence && !germanExampleForEnglishCard(germanCards[0], sentence)) {
+          throw new Error("The AI answer has no German example sentence. Generate it again.");
+        }
         const note = applyGermanCardsFromEnglish(germanCards, { fromAi: true });
         dialogState.generatePrompt = false;
         dialogState.previewMode = true;
@@ -2727,15 +2839,33 @@ export function createVocabDeckController({
         announceAddVocab(note);
         nextFocus = addVocabWordInput;
       } else {
-        addVocabMeaningInput.value = markdown;
-        dialogState.aiDraft = markdown;
-        dialogState.aiRequest = addVocabRequestKey(words, sentence);
+        // A German sentence line means the learner's sentence was not German:
+        // the card gets the AI's translation. It replaces the learner's only
+        // once the answer is complete; an incomplete one keeps the line.
+        const translated = words.length === 1 && sentence ? germanSentenceFromMeaning(markdown) : null;
+        const complete = manualVocabCardsFromMarkdown(translated?.markdown ?? markdown, targetWords).length === words.length;
+        const answer = complete && translated ? translated.markdown : markdown;
+        const translatedSentence = complete && Boolean(translated?.sentence) && !sameSentence(translated.sentence, sentence);
+        const answerSentence = translatedSentence ? translated.sentence : sentence;
+        if (complete && isEnglishSentence(answerSentence, sentenceTranslationFromMeaning(answer))) {
+          throw new Error("The AI answer has no German sentence. Generate it again.");
+        }
+        if (translatedSentence && addVocabSentenceInput instanceof HTMLElement) {
+          addVocabSentenceInput.value = answerSentence;
+        }
+        addVocabMeaningInput.value = answer;
+        dialogState.aiDraft = answer;
+        dialogState.aiRequest = addVocabRequestKey(words, answerSentence);
         dialogState.aiReplaced = false;
         dialogState.aiReplacedText = "";
         dialogState.generatePrompt = false;
         dialogState.previewMode = true;
-        setAddVocabStatus("");
-        if (manualVocabCardsFromMarkdown(markdown, targetWords).length !== words.length) {
+        const note = translatedSentence ? "Your sentence was translated into German. Check it, then save." : "";
+        setAddVocabStatus(note);
+        if (note) {
+          announceAddVocab(note);
+        }
+        if (!complete) {
           dialogState.previewMode = false;
           nextFocus = addVocabMeaningInput;
           setAddVocabStatus(addVocabIncompleteAnswerMessage(words), { failed: true });
@@ -2887,7 +3017,7 @@ export function createVocabDeckController({
     }
 
     const words = parseManualVocabWords(addVocabWordInput?.value);
-    const draftMarkdown = normalizePracticeLineNote(addVocabMeaningInput?.value || "");
+    let draftMarkdown = normalizePracticeLineNote(addVocabMeaningInput?.value || "");
     if (!words.length) {
       setAddVocabStatus("Enter at least one German word.", { error: true });
       renderAddVocabJob();
@@ -2918,12 +3048,43 @@ export function createVocabDeckController({
         renderAddVocabJob();
         return;
       }
+      const ownSentence = addVocabSentenceValue(words);
+      if (germanCards.length === 1 && ownSentence && !germanExampleForEnglishCard(germanCards[0], ownSentence)) {
+        setAddVocabStatus(
+          "This answer has no German example sentence. Paste one that has, or generate the meaning with AI.",
+          { error: true },
+        );
+        renderAddVocabJob();
+        focusInvalidAddVocabField(addVocabMeaningInput);
+        return;
+      }
       setAddVocabStatus(applyGermanCardsFromEnglish(germanCards, {
         fromAi: draftMarkdown === dialogState.aiDraft,
       }));
       renderAddVocabJob();
       focusAddVocabWordInput();
       return;
+    }
+
+    // A pasted answer that translated the learner's sentence: fill in the
+    // German sentence first, so the learner sees what will be saved.
+    // A line that only repeats the sentence is dropped.
+    const ownSentence = addVocabSentenceValue(words);
+    const pastedTranslation = words.length === 1 && ownSentence ? germanSentenceFromMeaning(draftMarkdown) : null;
+    if (pastedTranslation && pastedTranslation.markdown !== draftMarkdown) {
+      addVocabMeaningInput.value = pastedTranslation.markdown;
+      draftMarkdown = pastedTranslation.markdown;
+      if (pastedTranslation.sentence && !sameSentence(pastedTranslation.sentence, ownSentence)
+        && addVocabSentenceInput instanceof HTMLElement) {
+        addVocabSentenceInput.value = pastedTranslation.sentence;
+        dialogState.aiDraft = "";
+        dialogState.aiRequest = "";
+        dialogState.sentenceConflictConfirmed = false;
+        setAddVocabStatus("Your sentence was translated into German. Check it, then save.");
+        renderAddVocabJob();
+        focusAddVocabAction(addVocabSentenceInput);
+        return;
+      }
     }
 
     const sentence = addVocabSentenceValue(words);
@@ -2939,6 +3100,12 @@ export function createVocabDeckController({
       }
       renderAddVocabJob();
       focusInvalidAddVocabField(addVocabMeaningInput);
+      return;
+    }
+    if (words.length === 1 && isEnglishSentence(sentence, sentenceTranslationFromMeaning(parsedCards[0].meaningMarkdown))) {
+      setAddVocabStatus("Write the sentence in German, or use Ask AI to translate it.", { error: true });
+      renderAddVocabJob();
+      focusInvalidAddVocabField(addVocabSentenceInput);
       return;
     }
     const saveLabel = addVocabSaveLabel(words.length);
