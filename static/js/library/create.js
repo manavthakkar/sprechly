@@ -142,14 +142,13 @@ export function createLibraryCreateController({
     addConversationSpeakerButton,
     conversationHelpText,
     tagsList,
-    tagSuggestionSelect,
-    addSuggestedTagButton,
     tagsInput,
     addTagButton,
     sourceInput,
     createPromptField,
     promptInput,
     textInput,
+    createTextCharCount,
     createPreviewPanel,
     createPreviewSummary,
     createPreviewUndoButton,
@@ -163,7 +162,6 @@ export function createLibraryCreateController({
   } = refs;
 
   const {
-    addSuggestedTagToEditor = noop,
     addTagToEditor = noop,
     loadItemIntoPractice = noop,
     normalizeSavedPreviewItem = (item) => item,
@@ -171,14 +169,13 @@ export function createLibraryCreateController({
     refreshLibrary = async () => { },
     removeTagFromEditor = noop,
     renderSavedLibraryList = noop,
-    renderSuggestedTagPicker = noop,
+    renderTagSuggestions = noop,
     scheduleSavedLibraryLayoutUpdate = noop,
     setActiveTab = noop,
     setCreateTags = noop,
     setSavedPreviewItem = noop,
     setSetupView = noop,
     setSourceStatus = noop,
-    syncSelectAddButtonState = noop,
     syncSetupViewButtons = noop,
     syncTagAddButtonState = noop,
     tagEditorValues = (tags) => tags,
@@ -186,6 +183,9 @@ export function createLibraryCreateController({
 
   let eventsBound = false;
   let createPreviewDebounceTimer = null;
+  // The text the line preview was last rebuilt for, so text the browser
+  // restored into the field without an input event can be spotted.
+  let createPreviewSourceText = "";
   let localProviderStatusTimer = 0;
   let openAiVoiceOptionsSnapshot = null;
 
@@ -1365,7 +1365,27 @@ export function createLibraryCreateController({
     }
   }
 
+  function syncCreateTextCharCount() {
+    if (!(createTextCharCount instanceof HTMLElement)) {
+      return;
+    }
+    const count = String(textInput?.value || "").length;
+    createTextCharCount.textContent = `${count.toLocaleString()} ${count === 1 ? "character" : "characters"}`;
+  }
+
+  // Code that fills the text field goes through here, so the page-restore
+  // check below only reacts to text the browser put back.
+  function setCreateTextValue(value) {
+    if (textInput instanceof HTMLTextAreaElement) {
+      textInput.value = value;
+    }
+    createPreviewSourceText = String(textInput?.value || "");
+    syncCreateTextCharCount();
+  }
+
   function invalidateCreatePreview() {
+    createPreviewSourceText = String(textInput?.value || "");
+    syncCreateTextCharCount();
     const text = String(textInput?.value || "").trim();
     clearCreatePreviewDebounce();
     if (!text) {
@@ -1452,6 +1472,9 @@ export function createLibraryCreateController({
 
   function syncCreateButtonState() {
     syncCreateProviderUi();
+    // Also catches text the browser restored into the field without an
+    // input event.
+    syncCreateTextCharCount();
     const requiresOpenAi = !createUsesLocalProvider();
     const localProviderBusy = !requiresOpenAi
       && (localProviderState().installing || Boolean(localProviderOperation().active));
@@ -1469,13 +1492,8 @@ export function createLibraryCreateController({
         || (!requiresOpenAi && !selectedLocalProviderReady())
         || !createFormIsComplete();
     }
-    renderSuggestedTagPicker(
-      tagSuggestionSelect,
-      addSuggestedTagButton,
-      state.createTags,
-      state.creatingText,
-    );
     syncTagAddButtonState(tagsInput, addTagButton, state.creatingText);
+    renderTagSuggestions("create");
     syncSetupViewButtons();
   }
 
@@ -1527,9 +1545,7 @@ export function createLibraryCreateController({
     if (titleInput instanceof HTMLInputElement) {
       titleInput.value = "";
     }
-    if (textInput instanceof HTMLTextAreaElement) {
-      textInput.value = "";
-    }
+    setCreateTextValue("");
     if (tagsInput instanceof HTMLInputElement) {
       tagsInput.value = "";
     }
@@ -1601,9 +1617,7 @@ export function createLibraryCreateController({
     if (sourceInput instanceof HTMLInputElement) {
       sourceInput.value = normalizeSourceText(item?.source);
     }
-    if (textInput instanceof HTMLTextAreaElement) {
-      textInput.value = savedItemTextForCreatePrefill(item);
-    }
+    setCreateTextValue(savedItemTextForCreatePrefill(item));
     if (tagsInput instanceof HTMLInputElement) {
       tagsInput.value = "";
     }
@@ -1875,6 +1889,16 @@ export function createLibraryCreateController({
     if (createPreviewUndoButton instanceof HTMLButtonElement) {
       createPreviewUndoButton.addEventListener("click", () => {
         undoCreatePreviewMerge();
+        // Undo hides itself once there is nothing left to undo: keep keyboard
+        // focus in the preview rather than dropping it to the page.
+        if (createPreviewUndoButton.disabled) {
+          if (previewLinesButton instanceof HTMLButtonElement && !previewLinesButton.disabled) {
+            previewLinesButton.focus?.();
+          } else if (createPreviewPanel instanceof HTMLElement) {
+            createPreviewPanel.setAttribute?.("tabindex", "-1");
+            createPreviewPanel.focus?.();
+          }
+        }
       });
     }
     if (saveTextButton instanceof HTMLButtonElement) {
@@ -1964,17 +1988,7 @@ export function createLibraryCreateController({
           return;
         }
         event.preventDefault();
-        addTagToEditor("create");
-      });
-    }
-    if (tagSuggestionSelect instanceof HTMLSelectElement) {
-      tagSuggestionSelect.addEventListener("change", () => {
-        syncSelectAddButtonState(tagSuggestionSelect, addSuggestedTagButton, state.creatingText);
-      });
-    }
-    if (addSuggestedTagButton instanceof HTMLButtonElement) {
-      addSuggestedTagButton.addEventListener("click", () => {
-        addSuggestedTagToEditor("create");
+        addTagToEditor("create", { preferSuggestion: true });
       });
     }
     if (addTagButton instanceof HTMLButtonElement) {
@@ -2009,6 +2023,17 @@ export function createLibraryCreateController({
       });
     }
   }
+
+  // Browser form restoration (a reload or restored session) fills the text
+  // field without an input event. A page back from the back/forward cache
+  // kept its own state, preview and merges included, so leave that alone.
+  viewport.addEventListener?.("pageshow", (event) => {
+    if (!event?.persisted && String(textInput?.value || "") !== createPreviewSourceText) {
+      invalidateCreatePreview();
+    } else {
+      syncCreateTextCharCount();
+    }
+  });
 
   return {
     applyCreatePreviewMerge,

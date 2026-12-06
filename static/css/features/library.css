@@ -188,23 +188,141 @@
   gap: 18px;
 }
 
-/* On wide screens the view gets a fixed height and scrolls on its own, so
-   the page (and its top bar) stays put. The padding keeps focus rings
-   (2px outline, 2px offset) clear of the scroll edge. */
+@property --create-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --create-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes saved-create-scroll-fade {
+  0% {
+    --create-fade-top: 0px;
+    --create-fade-bottom: 16px;
+  }
+
+  3% {
+    --create-fade-top: 16px;
+  }
+
+  97% {
+    --create-fade-bottom: 16px;
+  }
+
+  100% {
+    --create-fade-top: 16px;
+    --create-fade-bottom: 0px;
+  }
+}
+
+/* On wide screens the view gets a fixed height and only the form body
+   scrolls, so the page, its top bar and the form's own title and actions
+   stay put. With two columns (over 960px) each column scrolls on its own;
+   stacked (721-960px) the body scrolls as one. Scroll areas get padding
+   (offset by negative margins) to keep focus rings (2px outline, 2px
+   offset) clear of the scroll edge. */
 @media (min-width: 721px) {
-  .saved-create-view {
+  .saved-create-view > .saved-create-header,
+  .saved-create-view > .saved-create-status,
+  .saved-create-view > .saved-create-dropzones {
+    flex-shrink: 0;
+  }
+
+  .saved-create-view > .saved-create-layout {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .saved-create-view > .saved-create-layout,
+  .saved-create-view > .saved-create-layout > :is(.saved-create-main, .saved-create-sidebar) {
+    scrollbar-gutter: stable;
+  }
+
+  :is(
+    .saved-create-view > .saved-create-layout,
+    .saved-create-view > .saved-create-layout > :is(.saved-create-main, .saved-create-sidebar)
+  )::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  :is(
+    .saved-create-view > .saved-create-layout,
+    .saved-create-view > .saved-create-layout > :is(.saved-create-main, .saved-create-sidebar)
+  )::-webkit-scrollbar-button {
+    display: none;
+  }
+
+  :is(
+    .saved-create-view > .saved-create-layout,
+    .saved-create-view > .saved-create-layout > :is(.saved-create-main, .saved-create-sidebar)
+  )::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  :is(
+    .saved-create-view > .saved-create-layout,
+    .saved-create-view > .saved-create-layout > :is(.saved-create-main, .saved-create-sidebar)
+  )::-webkit-scrollbar-thumb {
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--muted) 35%, transparent);
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    .saved-create-view > .saved-create-layout,
+    .saved-create-view > .saved-create-layout > :is(.saved-create-main, .saved-create-sidebar) {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--muted) 35%, transparent) transparent;
+    }
+  }
+
+  /* Content fades out at an edge only when there is more to scroll that
+     way (browsers without scroll timelines show plain edges; an element
+     that does not scroll shows none). */
+  @supports (animation-timeline: scroll()) {
+    .saved-create-view > .saved-create-layout,
+    .saved-create-view > .saved-create-layout > :is(.saved-create-main, .saved-create-sidebar) {
+      mask-image: linear-gradient(
+        to bottom,
+        transparent,
+        #000 var(--create-fade-top),
+        #000 calc(100% - var(--create-fade-bottom)),
+        transparent
+      );
+      animation: saved-create-scroll-fade linear both;
+      animation-timeline: scroll(self);
+    }
+  }
+
+  /* Short windows: keep the form's own header compact so the body keeps
+     room to work in. */
+  @media (max-height: 640px) {
+    .saved-create-topbar {
+      padding-bottom: 12px;
+    }
+  }
+}
+
+@media (min-width: 721px) and (max-width: 960px) {
+  .saved-create-view > .saved-create-layout {
     overflow-y: auto;
     margin: -5px -8px -5px -5px;
     padding: 5px 8px 5px 5px;
   }
+}
 
-  .saved-create-view > .saved-create-header {
-    flex-shrink: 0;
+@media (min-width: 961px) {
+  .saved-create-view > .saved-create-layout {
+    grid-template-rows: minmax(0, 1fr);
   }
 
-  .saved-create-view > .saved-create-layout,
-  .saved-create-view > .saved-speech-layout {
-    flex: 1 0 auto;
+  .saved-create-view > .saved-create-layout > :is(.saved-create-main, .saved-create-sidebar) {
+    min-height: 0;
+    overflow-y: auto;
   }
 }
 
@@ -215,8 +333,691 @@
   min-height: 0;
 }
 
-#savedLibraryCreateView .saved-create-layout {
-  grid-template-rows: auto minmax(0, 1fr) auto minmax(88px, auto) auto;
+.saved-create-studio-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  grid-template-rows: none;
+  gap: 16px;
+  min-height: 0;
+}
+
+/* Text create form: top bar, then the text column and a settings sidebar. */
+.saved-create-studio .field-label {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.saved-create-topbar {
+  position: relative;
+  z-index: 6;
+  align-items: center;
+  gap: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Header: the form type as a small accent label above a large heading. */
+.saved-create-intro {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.saved-create-intro .saved-create-eyebrow {
+  margin: 0;
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.saved-create-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.saved-create-intro .saved-create-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.6rem;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+/* The form's description sits behind an "i" button: shown on hover or
+   keyboard focus, toggled by a click or tap, closed with Escape
+   (static/js/library/info-tooltips.js). */
+.saved-create-info {
+  position: relative;
+  display: inline-flex;
+}
+
+.saved-create-topbar .saved-create-info-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--muted) 45%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 0.8rem;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1;
+  transform: none;
+}
+
+.saved-create-topbar .saved-create-info-button:hover,
+.saved-create-info.is-open .saved-create-info-button {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-dark);
+  transform: none;
+}
+
+.saved-create-topbar .saved-create-info-button:focus-visible {
+  outline: 2px solid var(--tab-focus);
+  outline-offset: 2px;
+}
+
+.saved-create-intro p.saved-create-info-tooltip {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: -10px;
+  z-index: 30;
+  width: max-content;
+  max-width: min(360px, 70vw);
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-strong);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 400;
+  line-height: 1.5;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease,
+    visibility 120ms ease;
+}
+
+.saved-create-info:hover:not(.is-dismissed) .saved-create-info-tooltip,
+.saved-create-info:has(.saved-create-info-button:focus-visible):not(.is-dismissed) .saved-create-info-tooltip,
+.saved-create-info.is-open .saved-create-info-tooltip {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+/* Phones: the tooltip spans the header instead of hanging off the button,
+   so it never runs past the screen edge. */
+@media (max-width: 720px) {
+  .saved-create-intro {
+    position: relative;
+  }
+
+  .saved-create-info {
+    position: static;
+  }
+
+  .saved-create-intro .saved-create-title {
+    font-size: 1.35rem;
+  }
+
+  .saved-create-intro p.saved-create-info-tooltip {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saved-create-intro p.saved-create-info-tooltip {
+    transition: none;
+  }
+}
+
+.saved-create-topbar-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.saved-create-topbar-actions button {
+  padding: 10px 18px;
+}
+
+.saved-create-topbar-actions .primary {
+  min-width: 132px;
+}
+
+.saved-create-topbar-actions .primary:disabled {
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: none;
+  color: var(--muted);
+  opacity: 1;
+}
+
+.saved-create-status {
+  display: grid;
+  gap: 8px;
+}
+
+/* Nothing to show: the row takes no room (its gap is cancelled), but the
+   empty live regions stay rendered so screen readers announce updates. */
+.saved-create-status:not(:has(> :not([hidden], :empty))) {
+  margin-top: -18px;
+}
+
+.saved-create-status .preload-status {
+  min-height: 0;
+  margin: 0;
+}
+
+.saved-create-status .preload-status:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The two columns are cards; the panes inside them sit a step darker. */
+.saved-create-main,
+.saved-create-sidebar {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-strong);
+}
+
+.saved-create-main {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.saved-create-main .saved-create-card,
+.saved-create-main :is(input[type="text"], input[type="url"], input[type="file"]),
+.saved-create-sidebar :is(input[type="text"], input[type="url"], select, textarea) {
+  background: color-mix(in srgb, var(--surface-strong) 72%, #000);
+}
+
+:root[data-theme="light"] .saved-create-main .saved-create-card,
+:root[data-theme="light"] .saved-create-main :is(input[type="text"], input[type="url"], input[type="file"]),
+:root[data-theme="light"] .saved-create-sidebar :is(input[type="text"], input[type="url"], select, textarea) {
+  background: color-mix(in srgb, var(--surface-strong) 92%, #5a7bb5);
+}
+
+.saved-create-title-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.saved-create-main .saved-create-title-field input {
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 1.05rem;
+}
+
+.saved-create-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-strong);
+  overflow: hidden;
+}
+
+.saved-create-card[hidden] {
+  display: none;
+}
+
+.saved-create-card:focus-within {
+  border-color: color-mix(in srgb, var(--accent-bright) 55%, var(--border));
+}
+
+.saved-create-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 10px 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.saved-create-card-meta {
+  color: var(--muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+/* Cards keep their content height (overflow: hidden would otherwise let
+   them shrink to nothing) and the column scrolls instead; the text card
+   grows into any spare room. */
+.saved-create-main > * {
+  flex-shrink: 0;
+}
+
+.saved-create-main > .saved-create-text-field {
+  flex: 1 0 auto;
+}
+
+.saved-create-card textarea {
+  flex: 1 1 auto;
+  min-height: 220px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  line-height: 1.6;
+}
+
+.saved-create-card textarea:focus {
+  outline: none;
+}
+
+.saved-create-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.saved-create-main .saved-create-field input {
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+
+
+.saved-create-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.saved-create-sidebar-field {
+  display: grid;
+  gap: 8px;
+}
+
+.saved-create-sidebar input[type="text"],
+.saved-create-sidebar input[type="url"],
+.saved-create-sidebar select,
+.saved-create-sidebar textarea {
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+
+.saved-create-sidebar .prompt-input {
+  min-height: 170px;
+}
+
+.saved-create-sidebar .chip-input-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.saved-create-sidebar .chip-input-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.saved-create-sidebar .chip-input-row button {
+  min-width: 64px;
+}
+
+/* Tag editor: one search-or-create field, the chosen tags, then existing
+   tags to add with one click (library/tags.js), and a hint at the foot. */
+.saved-create-tags-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.saved-create-optional {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.saved-create-tags .chip-list:not(:has(.topic-chip)) {
+  min-height: 0;
+}
+
+.saved-create-tags .chip-list-empty {
+  font-size: 0.82rem;
+}
+
+.tag-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tag-suggestions[hidden] {
+  display: none;
+}
+
+.tag-suggestions-label {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.saved-create-studio .tag-suggestion-chip {
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 5px 11px;
+  border: 1px solid var(--button-border);
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.2;
+  transform: none;
+}
+
+.saved-create-studio .tag-suggestion-chip:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  transform: none;
+}
+
+/* Easy German: the header counts the files added. */
+.saved-create-topbar-meta {
+  color: var(--muted);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+/* Easy German: a drop zone per file, side by side above the columns. */
+.saved-create-dropzones {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.saved-create-dropzone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
+  border: 1.5px dashed var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-strong) 60%, transparent);
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.saved-create-dropzone:hover,
+.saved-create-dropzone.is-dragover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface-strong));
+}
+
+.saved-create-dropzone.has-file {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.saved-create-dropzone:has(.saved-create-dropzone-input:focus-visible) {
+  outline: 2px solid var(--tab-focus);
+  outline-offset: 2px;
+}
+
+.saved-create-dropzone:has(.saved-create-dropzone-input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* The file input stays focusable and announced, but out of sight. */
+.saved-create-dropzone input.saved-create-dropzone-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  opacity: 0;
+  clip-path: inset(50%);
+}
+
+.saved-create-dropzone-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-strong));
+  color: var(--accent);
+}
+
+.saved-create-dropzone-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.saved-create-dropzone-copy {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 3px;
+  min-width: 0;
+}
+
+.saved-create-dropzone-name {
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.saved-create-dropzone-hint,
+.saved-create-dropzone-file {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saved-create-dropzone-file {
+  color: var(--text);
+}
+
+.saved-create-dropzone-hint[hidden],
+.saved-create-dropzone-file[hidden] {
+  display: none;
+}
+
+.saved-create-dropzone-browse {
+  flex: 0 0 auto;
+  padding: 7px 14px;
+  border: 1px solid var(--button-border);
+  border-radius: 999px;
+  background: var(--button-bg);
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+/* Easy German: transcript preview fills the rest of the left card. */
+.saved-create-main > .saved-create-transcript-preview {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.transcript-preview {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 10px;
+  min-height: 220px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-strong) 72%, #000);
+}
+
+:root[data-theme="light"] .transcript-preview {
+  background: color-mix(in srgb, var(--surface-strong) 92%, #5a7bb5);
+}
+
+.transcript-preview:has(> .transcript-preview-empty) {
+  align-content: center;
+}
+
+.transcript-preview-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  text-align: center;
+}
+
+.transcript-preview-empty p {
+  margin: 0;
+}
+
+.transcript-preview-empty svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.transcript-preview .transcript-preview-list {
+  max-height: none;
+  overflow: visible;
+}
+
+@media (max-width: 720px) {
+  .saved-create-dropzones {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .saved-create-topbar-meta {
+    text-align: center;
+  }
+}
+
+.saved-create-sidebar .chip-input-row button,
+.saved-create-sidebar .saved-create-local-provider-header button {
+  padding: 8px 14px;
+}
+
+.saved-create-sidebar .saved-create-local-provider-header {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* In the sidebar the panel drops its card styling but keeps its box, so
+   it stays a labelled region. */
+.saved-create-sidebar section.saved-create-conversation-panel {
+  display: grid;
+  gap: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.saved-create-conversation-toggle {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.saved-create-sidebar .saved-create-conversation-details {
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.saved-create-sidebar .saved-create-conversation-copy strong {
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.saved-create-sidebar .saved-create-conversation-copy span {
+  font-size: 0.88rem;
+}
+
+.saved-create-sidebar .saved-create-speaker-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.saved-create-sidebar .saved-create-speaker-row .field-label {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+:root[data-theme="light"] .saved-create-sidebar :is(input, select, textarea, button) {
+  border-color: rgba(30, 50, 90, 0.22);
+}
+
+@media (max-width: 960px) {
+  .saved-create-studio-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .saved-create-topbar-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
 }
 
 #createConversationPanel[hidden],
@@ -225,80 +1026,199 @@
   display: none !important;
 }
 
-.saved-speech-layout {
-  display: grid;
-  grid-template-rows: auto auto minmax(220px, 1fr) auto auto;
-  gap: 18px;
-  min-height: 0;
-}
-
-#savedLibrarySpeechView .saved-speech-layout {
-  grid-template-rows: auto auto minmax(220px, 1fr) minmax(88px, auto) auto;
-}
-
-#savedLibraryYoutubeView .saved-speech-layout {
-  grid-template-rows: auto auto minmax(160px, 1fr) auto auto;
-}
-
-#savedLibraryEasyGermanView .saved-speech-layout {
-  grid-template-rows: auto auto auto auto;
-  align-content: start;
-}
-
-#savedLibraryAiView .saved-speech-layout {
-  grid-template-rows: minmax(160px, auto) auto auto auto auto;
-  align-content: start;
-}
-
-.ai-description-textarea {
+.ai-description-textarea,
+.saved-create-card .ai-description-textarea {
   min-height: 160px;
   resize: vertical;
 }
 
-.ai-audio-provider-field {
-  gap: 12px;
+/* Generate with AI: the audio choice is a segmented switch in the top bar.
+   Each option's explanation (kept up to date by ai-create.js) shows as a
+   tooltip on hover or keyboard focus. */
+.saved-create-audio-switch {
+  display: grid;
+  flex: 0 0 auto;
+  align-content: start;
+  justify-items: start;
+  gap: 4px;
+  min-width: 0;
   margin: 0;
   padding: 0;
-  min-width: 0;
   border: 0;
 }
 
-.ai-audio-provider-field legend {
+.saved-create-audio-switch legend {
+  float: left;
+  width: 100%;
+  margin: 0 0 4px;
   padding: 0;
-  margin-bottom: 4px;
+}
+
+.saved-create-audio-switch-options {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-strong);
+}
+
+.saved-create-audio-option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 16px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.92rem;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+/* The radio stays focusable and announced, but out of sight. */
+.saved-create-audio-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.saved-create-audio-option:hover:not(:has(input:disabled)) {
+  color: var(--text);
+}
+
+.saved-create-audio-option:has(input:checked) {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+.saved-create-audio-option:has(input:focus-visible) {
+  outline: 2px solid var(--tab-focus);
+  outline-offset: 2px;
+}
+
+.saved-create-audio-option:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.saved-create-audio-option-hint {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  z-index: 30;
+  width: max-content;
+  max-width: 300px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-strong);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: normal;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease,
+    visibility 120ms ease;
+}
+
+.saved-create-audio-option:hover .saved-create-audio-option-hint,
+.saved-create-audio-option:has(input:focus-visible) .saved-create-audio-option-hint {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+/* Phones: the switch spans the width in three equal segments. */
+@media (max-width: 720px) {
+  .saved-create-audio-switch {
+    justify-items: stretch;
+  }
+
+  .saved-create-audio-switch-options {
+    display: flex;
+    flex-wrap: nowrap;
+  }
+
+  .saved-create-audio-option {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 40px;
+    padding: 7px 6px;
+    font-size: 0.88rem;
+  }
+
+  .saved-create-audio-option:last-child .saved-create-audio-option-hint {
+    left: auto;
+    right: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saved-create-audio-option,
+  .saved-create-audio-option-hint {
+    transition: none;
+  }
+}
+
+.saved-create-audio-notice {
+  max-width: 72ch;
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.saved-create-audio-notice[hidden] {
+  display: none;
 }
 
 .ai-audio-retry-button {
   justify-self: start;
-  margin-left: 28px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--accent-dark);
+  font-size: 0.85rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .ai-audio-retry-button[hidden] {
   display: none;
 }
 
-.ai-audio-provider-field .saved-create-conversation-choice:has(input:disabled) {
-  cursor: not-allowed;
-  opacity: 0.6;
+/* A form without a sidebar gives its main column the full width. */
+.saved-create-studio-layout:not(:has(> .saved-create-sidebar)) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.saved-create-grid > label,
+
 .saved-create-text-field {
   display: grid;
   align-content: start;
   gap: 12px;
 }
 
-.saved-create-grid > label > .field-label,
 .saved-create-text-field > .field-label {
   margin-bottom: 0;
-}
-
-#savedLibraryCreateView .input-actions,
-#savedLibrarySpeechView .input-actions,
-#savedLibraryYoutubeView .input-actions,
-#savedLibraryEasyGermanView .input-actions {
-  align-self: center;
 }
 
 .saved-create-header {
@@ -306,20 +1226,6 @@
   justify-content: space-between;
   align-items: flex-start;
   gap: 16px;
-}
-
-.saved-create-intro p {
-  margin: 0;
-}
-
-.saved-create-intro .field-label {
-  margin-bottom: 6px;
-}
-
-.saved-create-intro p:last-child {
-  color: var(--muted);
-  font-size: 0.95rem;
-  line-height: 1.45;
 }
 
 .saved-create-header button {
@@ -336,7 +1242,8 @@
   min-height: 220px;
 }
 
-.speech-script-textarea {
+.speech-script-textarea,
+.saved-create-card .speech-script-textarea {
   min-height: 320px;
   resize: vertical;
 }
@@ -511,34 +1418,25 @@
   width: 100%;
 }
 
-.create-preview {
-  padding: 18px;
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  background: var(--surface-strong);
+/* Line Preview is a card: header row (label, actions), then the lines. */
+.create-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.create-preview-body {
   display: grid;
-  gap: 14px;
+  align-content: start;
+  gap: 12px;
+  padding: 14px 16px 16px;
 }
 
 .create-preview.is-stale {
   border-style: dashed;
 }
 
-.create-preview-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px;
-}
-
-.create-preview-intro {
-  display: grid;
-  gap: 6px;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.create-preview-intro p,
 .create-preview-summary,
 .create-preview-list {
   margin: 0;
@@ -617,21 +1515,27 @@
   }
 }
 
-.create-preview-undo-button {
+#createPreviewUndoButton:disabled {
+  display: none;
+}
+
+.create-preview-actions button {
   flex: 0 0 auto;
-  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 76px;
-  padding: 10px 14px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 0.88rem;
 }
 
 .create-preview-list {
   display: grid;
   gap: 10px;
+  margin-right: -12px;
   padding-left: 0;
-  padding-right: 8px;
+  padding-right: 0;
   max-height: min(40vh, 340px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -753,11 +1657,6 @@
 }
 
 @media (max-width: 700px) {
-  .create-preview-header {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
   .saved-create-speaker-row {
     grid-template-columns: 1fr;
   }
@@ -766,40 +1665,36 @@
     justify-self: end;
   }
 
+  /* Number and text stay on one row; Merge drops below, under the text. */
   .create-preview-line-mergeable {
-    flex-direction: column;
-    align-items: stretch;
+    flex-wrap: wrap;
+    gap: 6px 10px;
   }
 
   .create-preview-line-index {
-    min-width: 0;
-    text-align: left;
+    min-width: 1.6rem;
   }
 
-  #createPreviewUndoButton {
-    align-self: flex-start;
+  .create-preview-line-mergeable .create-preview-line-text {
+    flex-basis: calc(100% - 1.6rem - 10px);
   }
 
   .create-preview-merge-button {
     align-self: flex-start;
+    margin-left: calc(1.6rem + 10px);
   }
-}
 
-.saved-create-layout .input-actions,
-.saved-speech-layout .input-actions {
-  margin-top: 0;
-  justify-content: center;
-}
+  /* Small header and row actions keep their own width on phones, with
+     comfortable touch targets. */
+  .create-preview-actions button,
+  .create-preview-merge-button {
+    width: auto;
+    min-height: 40px;
+  }
 
-.saved-create-layout .input-actions button,
-.saved-speech-layout .input-actions button {
-  min-width: 160px;
-}
-
-.saved-create-layout .preload-status,
-.saved-speech-layout .preload-status {
-  min-height: 0;
-  margin-top: 0;
+  .create-preview-merge-button {
+    padding-inline: 14px;
+  }
 }
 
 #sourceStatus:empty {
@@ -1213,15 +2108,8 @@
   fill: currentColor;
 }
 
-.saved-create-block {
-  display: grid;
-  gap: 10px;
-}
-
 @media (min-width: 721px) {
   .saved-create-text-field textarea {
-    min-height: 200px;
-    height: 100%;
     resize: vertical;
     overflow: auto;
   }
@@ -1285,11 +2173,6 @@
 
   .saved-library-toolbar-action button,
   .saved-create-header button {
-    width: 100%;
-  }
-
-  .saved-create-layout .input-actions button,
-  .saved-speech-layout .input-actions button {
     width: 100%;
   }
 

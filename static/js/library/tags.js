@@ -115,25 +115,21 @@ export function createLibraryTagsController({
 } = {}) {
   const {
     tagsList,
-    tagSuggestionSelect,
-    addSuggestedTagButton,
     tagsInput,
     addTagButton,
     speechTagsList,
-    speechTagSuggestionSelect,
-    speechAddSuggestedTagButton,
     speechTagsInput,
     speechAddTagButton,
     youtubeTagsList,
-    youtubeTagSuggestionSelect,
-    youtubeAddSuggestedTagButton,
     youtubeTagsInput,
     youtubeAddTagButton,
     easyGermanTagsList,
-    easyGermanTagSuggestionSelect,
-    easyGermanAddSuggestedTagButton,
     easyGermanTagsInput,
     easyGermanAddTagButton,
+    tagSuggestions,
+    speechTagSuggestions,
+    youtubeTagSuggestions,
+    easyGermanTagSuggestions,
     savedPreviewTagsList,
     savedPreviewTagSuggestionSelect,
     savedPreviewAddSuggestedTagButton,
@@ -211,11 +207,10 @@ export function createLibraryTagsController({
         tags: state.createTags,
         setTags: setCreateTags,
         list: tagsList,
-        select: tagSuggestionSelect,
-        addSuggestedButton: addSuggestedTagButton,
         input: tagsInput,
         addButton: addTagButton,
         removeAction: "remove-create-tag",
+        suggestions: tagSuggestions,
         disabled: state.creatingText,
       };
     }
@@ -225,11 +220,10 @@ export function createLibraryTagsController({
         tags: state.speechTags,
         setTags: setSpeechTags,
         list: speechTagsList,
-        select: speechTagSuggestionSelect,
-        addSuggestedButton: speechAddSuggestedTagButton,
         input: speechTagsInput,
         addButton: speechAddTagButton,
         removeAction: "remove-speech-tag",
+        suggestions: speechTagSuggestions,
         disabled: state.speech.loading,
       };
     }
@@ -239,11 +233,10 @@ export function createLibraryTagsController({
         tags: state.youtubeTags,
         setTags: setYouTubeTags,
         list: youtubeTagsList,
-        select: youtubeTagSuggestionSelect,
-        addSuggestedButton: youtubeAddSuggestedTagButton,
         input: youtubeTagsInput,
         addButton: youtubeAddTagButton,
         removeAction: "remove-youtube-tag",
+        suggestions: youtubeTagSuggestions,
         disabled: state.youtubeImport.loading,
       };
     }
@@ -253,11 +246,10 @@ export function createLibraryTagsController({
         tags: state.easyGermanTags,
         setTags: setEasyGermanTags,
         list: easyGermanTagsList,
-        select: easyGermanTagSuggestionSelect,
-        addSuggestedButton: easyGermanAddSuggestedTagButton,
         input: easyGermanTagsInput,
         addButton: easyGermanAddTagButton,
         removeAction: "remove-easy-german-tag",
+        suggestions: easyGermanTagSuggestions,
         disabled: state.easyGermanImport.loading,
       };
     }
@@ -293,6 +285,94 @@ export function createLibraryTagsController({
       config.disabled,
     );
     syncTagAddButtonState(config.input, config.addButton, config.disabled);
+    renderTagSuggestions(kind);
+  }
+
+  // Existing library tags as "+ tag" chips under the tag field, narrowed to
+  // those matching what is typed. Only editors with a suggestions container
+  // (the create forms) show them.
+  function renderTagSuggestions(kind) {
+    const config = tagEditorConfig(kind);
+    const container = config?.suggestions;
+    if (!(container instanceof HTMLElement)) {
+      return;
+    }
+
+    const selectedKeys = new Set(normalizeLibraryTags(config.tags).map(libraryTagKey));
+    const query = libraryTagKey(config.input?.value || "");
+    const available = buildLibraryTagCatalog().filter((entry) => !selectedKeys.has(entry.key));
+    const matching = query ? available.filter((entry) => entry.key.includes(query)) : available;
+
+    const labelText = query
+      ? (matching.length ? "Matching tags:" : "No existing tag matches. Add creates it.")
+      : "Existing tags:";
+    // This runs often (status polling, other fields' edits). Rebuilding the
+    // chips when nothing changed would drop a focused chip's focus, or a click
+    // landing mid-rebuild, so only rebuild on a real change.
+    const renderKey = JSON.stringify([
+      available.length ? labelText : "",
+      matching.map((entry) => entry.label),
+      Boolean(config.disabled),
+    ]);
+    if (container.dataset.renderKey === renderKey) {
+      return;
+    }
+    container.dataset.renderKey = renderKey;
+
+    container.innerHTML = "";
+    container.hidden = !available.length;
+    if (!available.length) {
+      return;
+    }
+
+    const label = document.createElement("span");
+    label.className = "tag-suggestions-label";
+    label.textContent = labelText;
+    container.append(label);
+
+    matching.forEach((entry) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "tag-suggestion-chip";
+      chip.dataset.action = "add-suggested-tag";
+      chip.dataset.tagKind = kind;
+      chip.dataset.tag = entry.label;
+      chip.setAttribute("aria-label", `Add tag ${entry.label}`);
+      chip.textContent = `+ ${entry.label}`;
+      chip.disabled = config.disabled;
+      container.append(chip);
+    });
+  }
+
+  // Clicking a suggestion adds it; typing narrows the suggestions.
+  function bindTagSuggestions() {
+    for (const kind of ["create", "speech", "youtube", "easy-german"]) {
+      const config = tagEditorConfig(kind);
+      if (!(config?.suggestions instanceof HTMLElement)) {
+        continue;
+      }
+      config.suggestions.addEventListener("click", (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) {
+          return;
+        }
+        const chip = target.closest("[data-action='add-suggested-tag']");
+        if (!(chip instanceof HTMLButtonElement) || chip.disabled) {
+          return;
+        }
+        const current = tagEditorConfig(kind);
+        current.setTags([...current.tags, chip.dataset.tag || ""]);
+        if (current.input instanceof HTMLInputElement) {
+          current.input.value = "";
+          renderTagSuggestions(kind);
+          syncTagAddButtonState(current.input, current.addButton, current.disabled);
+          current.input.focus();
+        }
+      });
+      if (config.input instanceof HTMLInputElement) {
+        config.input.addEventListener("input", () => renderTagSuggestions(kind));
+      }
+    }
   }
 
   function renderCreateTagsEditor() {
@@ -349,10 +429,29 @@ export function createLibraryTagsController({
     return canonicalizeLibraryTags([...canonicalizeLibraryTags(tags), pending]);
   }
 
-  function addTagToEditor(kind) {
+  // With preferSuggestion (Enter in a create form's search-or-create field),
+  // text that matches exactly one existing tag picks that tag; otherwise the
+  // text is added as typed, creating a tag if it is new.
+  function addTagToEditor(kind, { preferSuggestion = false } = {}) {
     const config = tagEditorConfig(kind);
     if (!config) {
       return;
+    }
+
+    const typed = String(config.input?.value || "").trim();
+    const typedKey = libraryTagKey(typed);
+    if (preferSuggestion && typedKey && config.suggestions instanceof HTMLElement) {
+      const catalog = buildLibraryTagCatalog();
+      const selectedKeys = new Set(normalizeLibraryTags(config.tags).map(libraryTagKey));
+      const exact = catalog.some((entry) => entry.key === typedKey);
+      const matches = catalog.filter((entry) => !selectedKeys.has(entry.key) && entry.key.includes(typedKey));
+      if (!exact && matches.length === 1) {
+        if (config.input instanceof HTMLInputElement) {
+          config.input.value = "";
+        }
+        config.setTags([...config.tags, matches[0].label]);
+        return;
+      }
     }
 
     const nextTags = tagEditorValues(config.tags, config.input);
@@ -392,6 +491,7 @@ export function createLibraryTagsController({
   return {
     addSuggestedTagToEditor,
     addTagToEditor,
+    bindTagSuggestions,
     buildLibraryTagCatalog,
     canonicalizeLibraryTags,
     legacyLibraryTagFromItem,
@@ -401,6 +501,7 @@ export function createLibraryTagsController({
     renderSuggestedTagPicker,
     renderTagChipList,
     renderTagEditor,
+    renderTagSuggestions,
     setCreateTags,
     setSavedPreviewEditTags,
     setSelectOptions,

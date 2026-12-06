@@ -50,6 +50,7 @@ export function createLibraryAiCreateController({
     aiAudioLocalHint,
     aiAudioLocalRetryButton,
     aiAudioOpenAiHint,
+    aiAudioNotice,
     startAiTextButton,
     aiTextProgress,
     aiTextProgressFill,
@@ -282,6 +283,20 @@ export function createLibraryAiCreateController({
       aiAudioOpenAiHint.textContent = openAiAvailable()
         ? openAiHintText
         : "Needs OPENAI_API_KEY, which is billed separately.";
+    }
+    // The hints show on hover, which touch screens lack and a disabled
+    // option never gets: say why an option is unavailable where it is seen.
+    if (aiAudioNotice instanceof HTMLElement) {
+      // An option whose status is still being checked is not listed yet.
+      const unavailable = [];
+      if (!localStatusPending() && !localAvailable()) {
+        unavailable.push(`Local TTS: ${localHint()}`);
+      }
+      if (state.serverStatus && !openAiAvailable()) {
+        unavailable.push("OpenAI TTS: Needs OPENAI_API_KEY, which is billed separately.");
+      }
+      aiAudioNotice.textContent = unavailable.join(" ");
+      aiAudioNotice.hidden = unavailable.length === 0;
     }
 
     let status = aiState().status;

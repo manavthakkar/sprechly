@@ -83,8 +83,6 @@ export function createLibrarySpeechCreateController({
     speechConversationDetails,
     speechConversationHelpText,
     speechTagsList,
-    speechTagSuggestionSelect,
-    speechAddSuggestedTagButton,
     speechTagsInput,
     speechAddTagButton,
     speechTextInput,
@@ -93,7 +91,6 @@ export function createLibrarySpeechCreateController({
   } = refs;
 
   const {
-    addSuggestedTagToEditor = noop,
     addTagToEditor = noop,
     currentSessionIsSpeech = () => false,
     loadItemIntoPractice = noop,
@@ -110,7 +107,6 @@ export function createLibrarySpeechCreateController({
     setSavedPreviewItem = noop,
     setSetupView = noop,
     setSpeechTags = noop,
-    syncSelectAddButtonState = noop,
     syncSetupViewButtons = noop,
     syncTagAddButtonState = noop,
     tagEditorValues = (tags) => tags,
@@ -307,17 +303,7 @@ export function createLibrarySpeechCreateController({
           return;
         }
         event.preventDefault();
-        addTagToEditor("speech");
-      });
-    }
-    if (speechTagSuggestionSelect instanceof HTMLSelectElement) {
-      speechTagSuggestionSelect.addEventListener("change", () => {
-        syncSelectAddButtonState(speechTagSuggestionSelect, speechAddSuggestedTagButton, state.speech.loading);
-      });
-    }
-    if (speechAddSuggestedTagButton instanceof HTMLButtonElement) {
-      speechAddSuggestedTagButton.addEventListener("click", () => {
-        addSuggestedTagToEditor("speech");
+        addTagToEditor("speech", { preferSuggestion: true });
       });
     }
     if (speechAddTagButton instanceof HTMLButtonElement) {

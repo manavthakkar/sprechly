@@ -71,21 +71,24 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertIn('id="easyGermanTagsList"', index)
         self.assertIn('id="startEasyGermanImportButton"', index)
         self.assertIn('input[type="url"]', forms_css)
-        self.assertIn("#savedLibraryYoutubeView .saved-speech-layout", library_css)
-        self.assertIn("#savedLibraryCreateView .saved-create-layout", library_css)
         self.assertIn("#createConversationPanel[hidden]", library_css)
         self.assertIn('#savedLibraryCreateView[data-create-provider="thorsten_libretranslate"] #createPromptField', library_css)
         self.assertIn(".saved-create-local-provider-title.is-warning", library_css)
         self.assertIn(".generate-audio-provider-options", dialogs_css)
-        self.assertIn("#savedLibrarySpeechView .saved-speech-layout", library_css)
-        self.assertIn("grid-template-rows: auto minmax(0, 1fr) auto minmax(88px, auto) auto;", library_css)
-        self.assertIn("grid-template-rows: auto auto minmax(220px, 1fr) minmax(88px, auto) auto;", library_css)
-        self.assertIn("grid-template-rows: auto auto minmax(160px, 1fr) auto auto;", library_css)
-        self.assertIn(".saved-create-grid > label", library_css)
+        self.assertIn("grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);", library_css)
+        self.assertIn(".saved-create-studio-layout", library_css)
+        # Every create view shares the top bar, main column and sidebar layout.
+        for view_id in (
+            "savedLibraryCreateView",
+            "savedLibrarySpeechView",
+            "savedLibraryYoutubeView",
+            "savedLibraryEasyGermanView",
+            "savedLibraryAiView",
+        ):
+            view = index.split(f'id="{view_id}"', 1)[1].split("\n          </section>\n", 1)[0]
+            self.assertIn("saved-create-topbar", view)
+            self.assertIn("saved-create-studio-layout", view)
         self.assertIn(".saved-create-text-field", library_css)
-        self.assertIn("#savedLibraryCreateView .input-actions", library_css)
-        self.assertIn("#savedLibrarySpeechView .input-actions", library_css)
-        self.assertIn("#savedLibraryYoutubeView .input-actions", library_css)
         self.assertIn('chooseCreateType("easy-german")', app_js)
         self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr));", dialogs_css)
         self.assertNotIn(".create-choice-actions #chooseYoutubeButton", dialogs_css)

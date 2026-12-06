@@ -15,6 +15,93 @@ export function easyGermanTitleFromHtml(html, parserFactory = null) {
   }
 }
 
+const TRANSCRIPT_TIMESTAMP_RE = /^(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)$/u;
+
+// Same rule as parse_timestamp on the server: [h:]m:s, minutes and seconds
+// under 60.
+function isTranscriptTimestamp(value) {
+  const match = TRANSCRIPT_TIMESTAMP_RE.exec(String(value || "").trim());
+  return Boolean(match) && Number(match[2]) < 60 && Number(match[3]) < 60;
+}
+
+function transcriptSpeakerLabel(element) {
+  return String(element?.textContent || "")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .replace(/:+$/u, "")
+    .trim();
+}
+const TRANSCRIPT_PREVIEW_MAX_LINES = 300;
+
+// A light, browser-side reading of the transcript for the preview: one line
+// per paragraph with timed spans, its speaker taken from the bold label, as
+// sprechly/easy_german_import.py reads it on import.
+export function easyGermanTranscriptPreviewFromHtml(html, parserFactory = null) {
+  const factory = parserFactory || (() => new DOMParser());
+  const preview = { lines: [], speakers: [] };
+  try {
+    const documentNode = factory().parseFromString(String(html || ""), "text/html");
+    const isTimed = (element) => element?.tagName === "SPAN"
+      && isTranscriptTimestamp(element.getAttribute("title"));
+    // Like the server, read only the outermost paragraphs.
+    const paragraphs = Array.from(documentNode.querySelectorAll("p"))
+      .filter((paragraph) => !paragraph.parentElement?.closest("p"));
+    for (const paragraph of paragraphs) {
+      // Like the server, every bold label in a paragraph names a speaker,
+      // even in a paragraph without timed text; the last one is the line's.
+      const labels = Array.from(paragraph.querySelectorAll("b, strong"))
+        .map(transcriptSpeakerLabel)
+        .filter(Boolean);
+      for (const label of labels) {
+        if (!preview.speakers.includes(label)) {
+          preview.speakers.push(label);
+        }
+      }
+      const text = Array.from(paragraph.querySelectorAll("span[title]"))
+        .filter((span) => isTimed(span))
+        // A timed span inside another is part of the outer one's text.
+        .filter((span) => {
+          for (let parent = span.parentElement; parent && parent !== paragraph; parent = parent.parentElement) {
+            if (isTimed(parent)) {
+              return false;
+            }
+          }
+          return true;
+        })
+        .map((span) => span.textContent || "")
+        .join("")
+        .replace(/\s+/gu, " ")
+        .trim();
+      if (!text) {
+        continue;
+      }
+      preview.lines.push({ speaker: labels[labels.length - 1] || "", text });
+    }
+  } catch (_error) {
+    return preview;
+  }
+  return preview;
+}
+
+// Dropped files skip the picker's filter, so check them against accept.
+function fileMatchesAccept(file, accept) {
+  const tokens = String(accept || "").split(",").map((token) => token.trim().toLowerCase()).filter(Boolean);
+  if (!tokens.length) {
+    return true;
+  }
+  const name = String(file?.name || "").toLowerCase();
+  const type = String(file?.type || "").toLowerCase();
+  return tokens.some((token) => (token.startsWith(".") ? name.endsWith(token) : type === token));
+}
+
+function formatFileSize(bytes) {
+  const size = Number(bytes) || 0;
+  if (size >= 1024 * 1024) {
+    return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return `${Math.max(1, Math.round(size / 1024))} KB`;
+}
+
 export function createLibraryEasyGermanCreateController({
   state,
   refs = {},
@@ -26,15 +113,14 @@ export function createLibraryEasyGermanCreateController({
     easyGermanAudioInput,
     easyGermanTranscriptInput,
     easyGermanTagsList,
-    easyGermanTagSuggestionSelect,
-    easyGermanAddSuggestedTagButton,
     easyGermanTagsInput,
     easyGermanAddTagButton,
     startEasyGermanImportButton,
     easyGermanImportStatus,
+    easyGermanFilesMeta,
+    easyGermanTranscriptPreview,
   } = refs;
   const {
-    addSuggestedTagToEditor = noop,
     addTagToEditor = noop,
     loadItemIntoPractice = noop,
     normalizeSavedPreviewItem = (item) => item,
@@ -48,18 +134,29 @@ export function createLibraryEasyGermanCreateController({
     setEasyGermanTags = noop,
     setSavedPreviewItem = noop,
     setSetupView = noop,
-    syncSelectAddButtonState = noop,
     syncSetupViewButtons = noop,
     syncTagAddButtonState = noop,
     tagEditorValues = (tags) => tags,
   } = callbacks;
 
   let eventsBound = false;
+  // null until a transcript has been read; { lines, speakers } after.
+  let transcriptPreview = null;
+  // The preview last drawn, so typing elsewhere does not redraw (and
+  // re-announce) it. undefined forces the first draw.
+  let renderedTranscriptPreview;
   const startButtonLabel = startEasyGermanImportButton?.textContent.trim() || "Start Import";
 
   function setStatus(text, { error = false } = {}) {
     state.easyGermanImport.status = normalizeUiText(text);
     state.easyGermanImport.error = error && Boolean(state.easyGermanImport.status);
+  }
+
+  // A newly chosen file replaces an earlier error, such as a refused drop.
+  function clearErrorForNewFile(input) {
+    if (state.easyGermanImport.error && selectedFile(input)) {
+      setStatus("");
+    }
   }
 
   function selectedFile(input) {
@@ -86,7 +183,112 @@ export function createLibraryEasyGermanCreateController({
       startEasyGermanImportButton.setAttribute("aria-busy", loading ? "true" : "false");
       startEasyGermanImportButton.textContent = loading ? "Importing" : startButtonLabel;
     }
+    renderFileState(hasAudio, hasTranscript);
+    renderTranscriptPreview();
     renderTagEditor("easy-german");
+  }
+
+  // Drop zones show the chosen file in place of their hint, and the header
+  // counts how many of the two files are in.
+  function renderFileState(hasAudio, hasTranscript) {
+    if (easyGermanFilesMeta instanceof HTMLElement) {
+      const count = Number(hasAudio) + Number(hasTranscript);
+      const text = `${count} of 2 files added`;
+      if (easyGermanFilesMeta.textContent !== text) {
+        easyGermanFilesMeta.textContent = text;
+      }
+    }
+    for (const input of [easyGermanAudioInput, easyGermanTranscriptInput]) {
+      const zone = typeof input?.closest === "function" ? input.closest(".saved-create-dropzone") : null;
+      if (!(zone instanceof HTMLElement)) {
+        continue;
+      }
+      const file = selectedFile(input);
+      zone.classList.toggle("has-file", Boolean(file));
+      const fileName = zone.querySelector("[data-file-name]");
+      if (fileName instanceof HTMLElement) {
+        fileName.textContent = file ? `${file.name} · ${formatFileSize(file.size)}` : "";
+        fileName.hidden = !file;
+      }
+      const hint = zone.querySelector("[data-file-hint]");
+      if (hint instanceof HTMLElement) {
+        hint.hidden = Boolean(file);
+      }
+      const browse = zone.querySelector("[data-file-browse]");
+      if (browse instanceof HTMLElement) {
+        browse.textContent = file ? "Change…" : "Browse…";
+      }
+    }
+  }
+
+  function renderTranscriptPreview() {
+    const container = easyGermanTranscriptPreview;
+    if (!(container instanceof HTMLElement) || typeof document === "undefined") {
+      return;
+    }
+    if (renderedTranscriptPreview === transcriptPreview) {
+      return;
+    }
+    renderedTranscriptPreview = transcriptPreview;
+    container.innerHTML = "";
+    const lines = transcriptPreview?.lines || [];
+
+    if (!transcriptPreview || !lines.length) {
+      const empty = document.createElement("div");
+      empty.className = "transcript-preview-empty";
+      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      icon.setAttribute("viewBox", "0 0 24 24");
+      icon.setAttribute("aria-hidden", "true");
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", "M5 7h14M5 12h14M5 17h9");
+      icon.append(path);
+      const text = document.createElement("p");
+      text.textContent = transcriptPreview
+        ? "No timed lines found in this transcript, so it may not import."
+        : "Add a transcript to check speakers and lines before importing.";
+      empty.append(icon, text);
+      container.append(empty);
+      return;
+    }
+
+    const summary = document.createElement("p");
+    summary.className = "create-preview-summary";
+    const speakers = transcriptPreview.speakers;
+    summary.textContent = `${lines.length} ${lines.length === 1 ? "line" : "lines"}`
+      + (speakers.length ? ` · ${speakers.length} ${speakers.length === 1 ? "speaker" : "speakers"}: ${speakers.join(", ")}` : "");
+    container.append(summary);
+
+    const list = document.createElement("ol");
+    list.className = "create-preview-list transcript-preview-list";
+    lines.slice(0, TRANSCRIPT_PREVIEW_MAX_LINES).forEach((line, index) => {
+      const item = document.createElement("li");
+      const row = document.createElement("div");
+      row.className = "create-preview-line";
+      const number = document.createElement("span");
+      number.className = "create-preview-line-index";
+      number.textContent = `${index + 1}.`;
+      row.append(number);
+      if (line.speaker) {
+        const badge = document.createElement("span");
+        badge.className = "create-preview-line-badge create-preview-line-badge-name";
+        badge.textContent = line.speaker;
+        row.append(badge);
+      }
+      const text = document.createElement("span");
+      text.className = "create-preview-line-text";
+      text.textContent = line.text;
+      row.append(text);
+      item.append(row);
+      list.append(item);
+    });
+    container.append(list);
+
+    if (lines.length > TRANSCRIPT_PREVIEW_MAX_LINES) {
+      const more = document.createElement("p");
+      more.className = "create-preview-summary";
+      more.textContent = `Showing the first ${TRANSCRIPT_PREVIEW_MAX_LINES} of ${lines.length} lines.`;
+      container.append(more);
+    }
   }
 
   function resetEasyGermanImportComposer() {
@@ -99,6 +301,7 @@ export function createLibraryEasyGermanCreateController({
         input.value = "";
       }
     }
+    transcriptPreview = null;
     setEasyGermanTags([]);
     syncEasyGermanComposer();
   }
@@ -108,14 +311,20 @@ export function createLibraryEasyGermanCreateController({
     const requestId = state.easyGermanImport.requestId + 1;
     state.easyGermanImport.requestId = requestId;
     if (!transcript) {
+      transcriptPreview = null;
       syncEasyGermanComposer();
       return;
     }
+    // The previous file's preview goes as soon as another is picked.
+    transcriptPreview = null;
+    syncEasyGermanComposer();
     try {
-      const title = easyGermanTitleFromHtml(await transcript.text());
+      const html = await transcript.text();
+      const title = easyGermanTitleFromHtml(html);
       if (requestId !== state.easyGermanImport.requestId) {
         return;
       }
+      transcriptPreview = typeof DOMParser === "undefined" ? null : easyGermanTranscriptPreviewFromHtml(html);
       if (title && !state.easyGermanImport.titleEdited && easyGermanTitleInput instanceof HTMLInputElement) {
         easyGermanTitleInput.value = title;
         setStatus("Episode title loaded from the transcript.");
@@ -124,6 +333,7 @@ export function createLibraryEasyGermanCreateController({
       }
     } catch (_error) {
       if (requestId === state.easyGermanImport.requestId) {
+        transcriptPreview = null;
         setStatus("Could not read the HTML transcript.", { error: true });
       }
     }
@@ -195,25 +405,23 @@ export function createLibraryEasyGermanCreateController({
       if (state.easyGermanImport.error) setStatus("");
       syncEasyGermanComposer();
     });
-    easyGermanAudioInput?.addEventListener("change", syncEasyGermanComposer);
-    easyGermanTranscriptInput?.addEventListener("change", () => { void populateTitleFromTranscript(); });
+    easyGermanAudioInput?.addEventListener("change", () => {
+      clearErrorForNewFile(easyGermanAudioInput);
+      syncEasyGermanComposer();
+    });
+    easyGermanTranscriptInput?.addEventListener("change", () => {
+      clearErrorForNewFile(easyGermanTranscriptInput);
+      void populateTitleFromTranscript();
+    });
     easyGermanTagsInput?.addEventListener("input", () => {
       syncTagAddButtonState(easyGermanTagsInput, easyGermanAddTagButton, state.easyGermanImport.loading);
     });
     easyGermanTagsInput?.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
         event.preventDefault();
-        addTagToEditor("easy-german");
+        addTagToEditor("easy-german", { preferSuggestion: true });
       }
     });
-    easyGermanTagSuggestionSelect?.addEventListener("change", () => {
-      syncSelectAddButtonState(
-        easyGermanTagSuggestionSelect,
-        easyGermanAddSuggestedTagButton,
-        state.easyGermanImport.loading,
-      );
-    });
-    easyGermanAddSuggestedTagButton?.addEventListener("click", () => addSuggestedTagToEditor("easy-german"));
     easyGermanAddTagButton?.addEventListener("click", () => addTagToEditor("easy-german"));
     easyGermanTagsList?.addEventListener("click", (event) => {
       const button = event.target instanceof Element
@@ -224,6 +432,49 @@ export function createLibraryEasyGermanCreateController({
       }
     });
     startEasyGermanImportButton?.addEventListener("click", () => { void startEasyGermanImport(); });
+    bindDropZones();
+  }
+
+  // A file dropped on a drop zone goes into its file input, as if browsed.
+  function bindDropZones() {
+    for (const input of [easyGermanAudioInput, easyGermanTranscriptInput]) {
+      const zone = typeof input?.closest === "function" ? input.closest(".saved-create-dropzone") : null;
+      if (!(zone instanceof HTMLElement)) {
+        continue;
+      }
+      // Always cancel the browser's own drop, which would open the file in
+      // the tab; while importing, the zone just refuses it.
+      zone.addEventListener("dragover", (event) => {
+        event.preventDefault();
+        if (input.disabled) {
+          if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
+          return;
+        }
+        zone.classList.add("is-dragover");
+      });
+      zone.addEventListener("dragleave", (event) => {
+        // Moving onto the zone's own icon or text is not leaving it.
+        if (event.relatedTarget instanceof Node && zone.contains(event.relatedTarget)) {
+          return;
+        }
+        zone.classList.remove("is-dragover");
+      });
+      zone.addEventListener("drop", (event) => {
+        zone.classList.remove("is-dragover");
+        event.preventDefault();
+        const file = event.dataTransfer?.files?.[0];
+        if (input.disabled || !file) return;
+        if (!fileMatchesAccept(file, input.accept)) {
+          setStatus(`${file.name} is not a supported file here.`, { error: true });
+          syncEasyGermanComposer();
+          return;
+        }
+        const transfer = new DataTransfer();
+        transfer.items.add(file);
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
   }
 
   return {

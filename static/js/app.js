@@ -26,6 +26,7 @@ import {
   STANDARD_DEFAULT_PLAYBACK_SPEED,
 } from "./library/audio-provider.js";
 import { createLibraryTagsController } from "./library/tags.js";
+import { bindCreateInfoTooltips, closeCreateInfoTooltips } from "./library/info-tooltips.js";
 import { renderMarkdownPreview } from "./markdown.js";
 import { createNavigationController } from "./navigation.js";
 import { createPracticeGrammarController } from "./practice/grammar.js";
@@ -211,14 +212,14 @@ const {
   addConversationSpeakerButton,
   conversationHelpText,
   tagsList,
-  tagSuggestionSelect,
-  addSuggestedTagButton,
+  tagSuggestions,
   tagsInput,
   addTagButton,
   sourceInput,
   createPromptField,
   promptInput,
   textInput,
+  createTextCharCount,
   createPreviewPanel,
   createPreviewSummary,
   createPreviewUndoButton,
@@ -243,6 +244,7 @@ const {
   aiAudioLocalHint,
   aiAudioLocalRetryButton,
   aiAudioOpenAiHint,
+  aiAudioNotice,
   startAiTextButton,
   aiTextProgress,
   aiTextProgressFill,
@@ -254,8 +256,7 @@ const {
   speechConversationDetails,
   speechConversationHelpText,
   speechTagsList,
-  speechTagSuggestionSelect,
-  speechAddSuggestedTagButton,
+  speechTagSuggestions,
   speechTagsInput,
   speechAddTagButton,
   speechTextInput,
@@ -265,8 +266,7 @@ const {
   youtubeUrlInput,
   youtubeDownloadVideoSelect,
   youtubeTagsList,
-  youtubeTagSuggestionSelect,
-  youtubeAddSuggestedTagButton,
+  youtubeTagSuggestions,
   youtubeTagsInput,
   youtubeAddTagButton,
   startYoutubeImportButton,
@@ -278,12 +278,13 @@ const {
   easyGermanAudioInput,
   easyGermanTranscriptInput,
   easyGermanTagsList,
-  easyGermanTagSuggestionSelect,
-  easyGermanAddSuggestedTagButton,
+  easyGermanTagSuggestions,
   easyGermanTagsInput,
   easyGermanAddTagButton,
   startEasyGermanImportButton,
   easyGermanImportStatus,
+  easyGermanFilesMeta,
+  easyGermanTranscriptPreview,
   savedSearchInput,
   savedSearchClearButton,
   savedTagPicker,
@@ -328,7 +329,6 @@ const {
   chooseYoutubeButton,
   chooseEasyGermanButton,
   chooseAiTextButton,
-  cancelCreateChoiceButton,
   deleteSavedDialog,
   deleteSavedDialogTitle,
   deleteSavedDialogText,
@@ -1966,23 +1966,19 @@ const libraryTagsController = createLibraryTagsController({
   state,
   refs: {
     tagsList,
-    tagSuggestionSelect,
-    addSuggestedTagButton,
+    tagSuggestions,
     tagsInput,
     addTagButton,
     speechTagsList,
-    speechTagSuggestionSelect,
-    speechAddSuggestedTagButton,
+    speechTagSuggestions,
     speechTagsInput,
     speechAddTagButton,
     youtubeTagsList,
-    youtubeTagSuggestionSelect,
-    youtubeAddSuggestedTagButton,
+    youtubeTagSuggestions,
     youtubeTagsInput,
     youtubeAddTagButton,
     easyGermanTagsList,
-    easyGermanTagSuggestionSelect,
-    easyGermanAddSuggestedTagButton,
+    easyGermanTagSuggestions,
     easyGermanTagsInput,
     easyGermanAddTagButton,
     savedPreviewTagsList,
@@ -2003,8 +1999,9 @@ const {
   libraryTagKey,
   normalizeLibraryTags,
   removeTagFromEditor,
-  renderSuggestedTagPicker,
   renderTagEditor,
+  renderTagSuggestions,
+  bindTagSuggestions,
   setCreateTags,
   setSelectOptions,
   setSpeechTags,
@@ -2127,14 +2124,13 @@ const libraryCreateController = createLibraryCreateController({
     addConversationSpeakerButton,
     conversationHelpText,
     tagsList,
-    tagSuggestionSelect,
-    addSuggestedTagButton,
     tagsInput,
     addTagButton,
     sourceInput,
     createPromptField,
     promptInput,
     textInput,
+    createTextCharCount,
     createPreviewPanel,
     createPreviewSummary,
     createPreviewUndoButton,
@@ -2148,7 +2144,6 @@ const libraryCreateController = createLibraryCreateController({
   },
   api: getSprechlyApi(),
   callbacks: {
-    addSuggestedTagToEditor,
     addTagToEditor,
     loadItemIntoPractice,
     normalizeSavedPreviewItem,
@@ -2156,14 +2151,13 @@ const libraryCreateController = createLibraryCreateController({
     refreshLibrary,
     removeTagFromEditor,
     renderSavedLibraryList,
-    renderSuggestedTagPicker,
+    renderTagSuggestions,
     scheduleSavedLibraryLayoutUpdate,
     setActiveTab,
     setCreateTags,
     setSavedPreviewItem,
     setSetupView,
     setSourceStatus,
-    syncSelectAddButtonState,
     syncSetupViewButtons,
     syncTagAddButtonState,
     tagEditorValues,
@@ -2186,8 +2180,6 @@ librarySpeechCreateController = createLibrarySpeechCreateController({
     speechConversationDetails,
     speechConversationHelpText,
     speechTagsList,
-    speechTagSuggestionSelect,
-    speechAddSuggestedTagButton,
     speechTagsInput,
     speechAddTagButton,
     speechTextInput,
@@ -2196,7 +2188,6 @@ librarySpeechCreateController = createLibrarySpeechCreateController({
   },
   api: getSprechlyApi(),
   callbacks: {
-    addSuggestedTagToEditor,
     addTagToEditor,
     currentSessionIsSpeech,
     loadItemIntoPractice,
@@ -2213,7 +2204,6 @@ librarySpeechCreateController = createLibrarySpeechCreateController({
     setSavedPreviewItem,
     setSetupView,
     setSpeechTags,
-    syncSelectAddButtonState,
     syncSetupViewButtons,
     syncTagAddButtonState,
     tagEditorValues,
@@ -2227,8 +2217,6 @@ libraryYoutubeCreateController = createLibraryYoutubeCreateController({
     youtubeUrlInput,
     youtubeDownloadVideoSelect,
     youtubeTagsList,
-    youtubeTagSuggestionSelect,
-    youtubeAddSuggestedTagButton,
     youtubeTagsInput,
     youtubeAddTagButton,
     startYoutubeImportButton,
@@ -2239,7 +2227,6 @@ libraryYoutubeCreateController = createLibraryYoutubeCreateController({
   },
   api: getSprechlyApi(),
   callbacks: {
-    addSuggestedTagToEditor,
     addTagToEditor,
     loadItemIntoPractice,
     normalizeSavedPreviewItem,
@@ -2253,7 +2240,6 @@ libraryYoutubeCreateController = createLibraryYoutubeCreateController({
     setSavedPreviewItem,
     setSetupView,
     setYouTubeTags,
-    syncSelectAddButtonState,
     syncSetupViewButtons,
     syncTagAddButtonState,
     tagEditorValues,
@@ -2267,16 +2253,15 @@ libraryEasyGermanCreateController = createLibraryEasyGermanCreateController({
     easyGermanAudioInput,
     easyGermanTranscriptInput,
     easyGermanTagsList,
-    easyGermanTagSuggestionSelect,
-    easyGermanAddSuggestedTagButton,
     easyGermanTagsInput,
     easyGermanAddTagButton,
     startEasyGermanImportButton,
     easyGermanImportStatus,
+    easyGermanFilesMeta,
+    easyGermanTranscriptPreview,
   },
   api: getSprechlyApi(),
   callbacks: {
-    addSuggestedTagToEditor,
     addTagToEditor,
     loadItemIntoPractice,
     normalizeSavedPreviewItem,
@@ -2290,7 +2275,6 @@ libraryEasyGermanCreateController = createLibraryEasyGermanCreateController({
     setEasyGermanTags,
     setSavedPreviewItem,
     setSetupView,
-    syncSelectAddButtonState,
     syncSetupViewButtons,
     syncTagAddButtonState,
     tagEditorValues,
@@ -2307,6 +2291,7 @@ libraryAiCreateController = createLibraryAiCreateController({
     aiAudioLocalHint,
     aiAudioLocalRetryButton,
     aiAudioOpenAiHint,
+    aiAudioNotice,
     startAiTextButton,
     aiTextProgress,
     aiTextProgressFill,
@@ -2693,10 +2678,15 @@ function setSetupView(nextView, { focus = false } = {}) {
   state.setupView = normalizedView;
 
   if (viewChanged) {
+    closeCreateInfoTooltips();
     renderSetupView();
-    // Each create form scrolls on its own: open it at the top again.
-    document.querySelectorAll(".saved-create-view:not([hidden])").forEach((view) => {
-      view.scrollTop = 0;
+    // A create form's body and columns scroll on their own: open it at the
+    // top again.
+    document.querySelectorAll(
+      ".saved-create-view:not([hidden]) > .saved-create-layout, "
+        + ".saved-create-view:not([hidden]) > .saved-create-layout > :is(.saved-create-main, .saved-create-sidebar)",
+    ).forEach((scroller) => {
+      scroller.scrollTop = 0;
     });
   } else {
     syncSetupViewButtons();
@@ -8977,6 +8967,9 @@ if (chooseYoutubeButton instanceof HTMLButtonElement) {
   });
 }
 
+bindCreateInfoTooltips();
+bindTagSuggestions();
+
 if (chooseEasyGermanButton instanceof HTMLButtonElement) {
   chooseEasyGermanButton.addEventListener("click", () => {
     chooseCreateType("easy-german");
@@ -8986,12 +8979,6 @@ if (chooseEasyGermanButton instanceof HTMLButtonElement) {
 if (chooseAiTextButton instanceof HTMLButtonElement) {
   chooseAiTextButton.addEventListener("click", () => {
     chooseCreateType("ai");
-  });
-}
-
-if (cancelCreateChoiceButton instanceof HTMLButtonElement) {
-  cancelCreateChoiceButton.addEventListener("click", () => {
-    closeCreateChoiceDialog();
   });
 }
 

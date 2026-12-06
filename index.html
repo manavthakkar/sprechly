@@ -381,24 +381,82 @@
             </div>
           </section>
 
-          <section id="savedLibraryCreateView" class="saved-setup-view saved-create-view" hidden>
-            <div class="saved-create-header">
+          <section id="savedLibraryCreateView" class="saved-setup-view saved-create-view saved-create-studio" hidden>
+            <div class="saved-create-header saved-create-topbar">
               <div class="saved-create-intro">
-                <p id="createProviderLabel" class="field-label">OpenAI TTS</p>
-                <p id="createProviderDescription">Audio uses your OpenAI API key and separate API billing. English translations use your connected ChatGPT plan.</p>
+                <p id="createProviderLabel" class="saved-create-eyebrow">OpenAI TTS</p>
+                <div class="saved-create-heading-row">
+                  <h2 class="saved-create-title">New text</h2>
+                  <div class="saved-create-info">
+                    <button class="saved-create-info-button" type="button" aria-label="About this audio option"
+                      aria-describedby="createProviderDescription" aria-expanded="false">i</button>
+                    <p id="createProviderDescription" class="saved-create-info-tooltip" role="tooltip">Audio uses your OpenAI API key and separate API billing. English translations use your connected ChatGPT plan.</p>
+                  </div>
+                </div>
               </div>
 
-              <button id="showLibraryButton" type="button">Back to Library</button>
+              <div class="saved-create-topbar-actions">
+                <button id="showLibraryButton" type="button">Back to Library</button>
+                <button id="saveTextButton" class="primary" type="button">Generate</button>
+              </div>
             </div>
 
-            <div id="savedCreateLayout" class="saved-create-layout">
-              <div class="input-grid saved-create-grid">
-                <label>
+            <div class="saved-create-status">
+              <div id="createAudioProgress" class="create-audio-progress" hidden aria-hidden="true">
+                <div class="create-audio-progress-meta">
+                  <span>Audio generation</span>
+                  <span id="createAudioProgressLabel">0/0</span>
+                </div>
+                <div class="create-audio-progress-track">
+                  <span id="createAudioProgressFill" class="create-audio-progress-fill"></span>
+                </div>
+              </div>
+
+              <p id="sourceStatus" class="preload-status"></p>
+            </div>
+
+            <div id="savedCreateLayout" class="saved-create-layout saved-create-studio-layout">
+              <div class="saved-create-main">
+                <label class="saved-create-title-field">
                   <span class="field-label">Title <span class="required-indicator" aria-hidden="true">*</span></span>
                   <input id="titleInput" type="text" placeholder="Morning routine in Berlin" />
                 </label>
 
-                <label id="createVoiceField">
+                <section class="saved-create-card saved-create-text-field" aria-label="German text">
+                  <div class="saved-create-card-header">
+                    <label for="textInput" class="field-label">German Text <span class="required-indicator"
+                        aria-hidden="true">*</span></label>
+                    <span id="createTextCharCount" class="saved-create-card-meta" aria-live="off">0 characters</span>
+                  </div>
+                  <textarea id="textInput"
+                    placeholder="Paste German text here."></textarea>
+                </section>
+
+                <section id="createPreviewPanel" class="create-preview saved-create-card" aria-labelledby="createPreviewLabel">
+                  <div class="create-preview-header saved-create-card-header">
+                    <p id="createPreviewLabel" class="field-label">Line Preview</p>
+
+                    <div class="create-preview-actions">
+                      <button id="previewLinesButton" type="button">Preview lines</button>
+                      <button id="createPreviewUndoButton" class="create-preview-undo-button" type="button"
+                        aria-label="Undo last merge" title="Undo last merge">
+                        Undo
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="create-preview-body">
+                    <p id="createPreviewSummary" class="create-preview-summary">
+                      Paste German text to preview the line breaks before generating audio and translations.
+                    </p>
+                    <p id="createPreviewStatus" class="preload-status create-preview-status" aria-live="polite"></p>
+                    <ol id="createPreviewList" class="create-preview-list"></ol>
+                  </div>
+                </section>
+              </div>
+
+              <aside class="saved-create-sidebar" aria-label="Audio and details">
+                <label id="createVoiceField" class="saved-create-sidebar-field">
                   <span id="createVoiceLabel" class="field-label">Voice</span>
                   <select id="voiceSelect">
                     <option value="alloy" selected>Alloy</option>
@@ -417,41 +475,23 @@
                   </select>
                 </label>
 
-                <section id="localProviderSetupPanel" class="full-width saved-create-local-provider-panel" hidden
-                  aria-live="polite">
-                  <div class="saved-create-local-provider-header">
-                    <div>
-                      <p id="localProviderSetupTitle" class="saved-create-local-provider-title">Local voice setup</p>
-                      <p id="localProviderSetupStatus" class="saved-create-local-provider-status"></p>
-                    </div>
-                    <button id="downloadThorstenVoiceButton" type="button">Download Thorsten High</button>
-                  </div>
-                  <div id="localProviderSetupProgress" class="create-audio-progress" hidden aria-hidden="true">
-                    <div class="create-audio-progress-meta">
-                      <span>Local setup</span>
-                      <span id="localProviderSetupProgressLabel" class="create-audio-progress-label"></span>
-                    </div>
-                    <div class="create-audio-progress-track" aria-hidden="true">
-                      <span id="localProviderSetupProgressFill" class="create-audio-progress-fill"></span>
-                    </div>
-                  </div>
-                </section>
-
-                <section id="createConversationPanel" class="full-width saved-create-conversation-panel"
+                <section id="createConversationPanel" class="saved-create-conversation-panel"
                   aria-labelledby="conversationLabel">
-                  <div class="saved-create-conversation-header">
-                    <span id="conversationLabel" class="field-label">Conversation</span>
-                  </div>
+                  <div class="saved-create-conversation-toggle">
+                    <div class="saved-create-conversation-header">
+                      <span id="conversationLabel" class="field-label">Conversation</span>
+                    </div>
 
-                  <label class="saved-create-conversation-choice" for="conversationToggle">
-                    <input id="conversationToggle" type="checkbox" />
-                    <span class="saved-create-conversation-copy">
-                      <strong class="saved-create-conversation-voices-copy">Use speaker voices</strong>
-                      <span class="saved-create-conversation-voices-copy">Turn on dialogue mode for texts with multiple speakers.</span>
-                      <strong class="saved-create-conversation-turns-copy">Keep speaker turns</strong>
-                      <span class="saved-create-conversation-turns-copy">Turn off if the text no longer has at least two speakers.</span>
-                    </span>
-                  </label>
+                    <label class="saved-create-conversation-choice" for="conversationToggle">
+                      <input id="conversationToggle" type="checkbox" />
+                      <span class="saved-create-conversation-copy">
+                        <strong class="saved-create-conversation-voices-copy">Use speaker voices</strong>
+                        <span class="saved-create-conversation-voices-copy">Turn on dialogue mode for texts with multiple speakers.</span>
+                        <strong class="saved-create-conversation-turns-copy">Keep speaker turns</strong>
+                        <span class="saved-create-conversation-turns-copy">Turn off if the text no longer has at least two speakers.</span>
+                      </span>
+                    </label>
+                  </div>
 
                   <div id="conversationDetails" class="saved-create-conversation-details" hidden>
                     <p id="conversationHelpText" class="saved-create-conversation-help">
@@ -521,116 +561,111 @@
                   </div>
                 </section>
 
-                <label class="full-width">
-                  <span class="field-label">Tags</span>
-                  <div class="chip-editor">
-                    <div id="tagsList" class="chip-list" aria-live="polite"></div>
-                    <div class="chip-input-grid">
-                      <div class="chip-input-row">
-                        <select id="tagSuggestionSelect">
-                          <option value="">Add existing tag</option>
-                        </select>
-                        <button id="addSuggestedTagButton" type="button">Add existing</button>
-                      </div>
-                      <div class="chip-input-row">
-                        <input id="tagsInput" type="text" placeholder="Create a new tag" />
-                        <button id="addTagButton" type="button">Add new</button>
-                      </div>
+                <section id="localProviderSetupPanel" class="saved-create-local-provider-panel" hidden
+                  aria-live="polite">
+                  <div class="saved-create-local-provider-header">
+                    <div>
+                      <p id="localProviderSetupTitle" class="saved-create-local-provider-title">Local voice setup</p>
+                      <p id="localProviderSetupStatus" class="saved-create-local-provider-status"></p>
+                    </div>
+                    <button id="downloadThorstenVoiceButton" type="button">Download Thorsten High</button>
+                  </div>
+                  <div id="localProviderSetupProgress" class="create-audio-progress" hidden aria-hidden="true">
+                    <div class="create-audio-progress-meta">
+                      <span>Local setup</span>
+                      <span id="localProviderSetupProgressLabel" class="create-audio-progress-label"></span>
+                    </div>
+                    <div class="create-audio-progress-track" aria-hidden="true">
+                      <span id="localProviderSetupProgressFill" class="create-audio-progress-fill"></span>
                     </div>
                   </div>
-                </label>
+                </section>
 
-                <label class="full-width">
-                  <span class="field-label">Source</span>
-                  <input id="sourceInput" type="text" placeholder="https://example.com or book / lesson name" />
-                </label>
-
-                <label id="createPromptField" class="full-width">
+                <label id="createPromptField" class="saved-create-sidebar-field">
                   <span class="field-label">Prompt</span>
                   <textarea id="promptInput"
                     class="prompt-input">Speak in clear, standard German with natural pronunciation. Use a slightly slower pace than normal conversation. Articulate each word distinctly so learners can repeat the sentence while shadowing. Maintain natural rhythm and intonation.</textarea>
                 </label>
-              </div>
 
-              <label class="saved-create-text-field">
-                <span class="field-label">German Text <span class="required-indicator"
-                    aria-hidden="true">*</span></span>
-                <textarea id="textInput"
-                  placeholder="Paste German text here."></textarea>
-              </label>
-
-              <section id="createPreviewPanel" class="create-preview" aria-labelledby="createPreviewLabel">
-                <div class="create-preview-header">
-                  <div class="create-preview-intro">
-                    <p id="createPreviewLabel" class="field-label">Line Preview</p>
-                    <p id="createPreviewSummary" class="create-preview-summary">
-                      Paste German text to preview the line breaks before generating audio and translations.
-                    </p>
+                <div class="saved-create-sidebar-field saved-create-tags">
+                  <div class="saved-create-tags-header">
+                    <label for="tagsInput" class="field-label">Tags</label>
+                    <span class="saved-create-optional">Optional</span>
                   </div>
-
-                  <button id="createPreviewUndoButton" class="create-preview-undo-button" type="button"
-                    aria-label="Undo last merge" title="Undo last merge">
-                    Undo
-                  </button>
+                  <div class="chip-editor">
+                    <div class="chip-input-row">
+                      <input id="tagsInput" type="text" placeholder="Search or create a tag" autocomplete="off" />
+                      <button id="addTagButton" type="button">Add</button>
+                    </div>
+                    <div id="tagsList" class="chip-list" aria-live="polite"></div>
+                    <div id="tagSuggestions" class="tag-suggestions" hidden></div>
+                  </div>
                 </div>
 
-                <p id="createPreviewStatus" class="preload-status create-preview-status" aria-live="polite"></p>
-                <ol id="createPreviewList" class="create-preview-list"></ol>
-              </section>
-
-              <div class="controls input-actions">
-                <button id="previewLinesButton" type="button">Preview lines</button>
-                <button id="saveTextButton" class="primary" type="button">Generate</button>
-              </div>
-
-              <div id="createAudioProgress" class="create-audio-progress" hidden aria-hidden="true">
-                <div class="create-audio-progress-meta">
-                  <span>Audio generation</span>
-                  <span id="createAudioProgressLabel">0/0</span>
-                </div>
-                <div class="create-audio-progress-track">
-                  <span id="createAudioProgressFill" class="create-audio-progress-fill"></span>
-                </div>
-              </div>
-
-              <p id="sourceStatus" class="preload-status"></p>
+                <label class="saved-create-sidebar-field">
+                  <span class="field-label">Source</span>
+                  <input id="sourceInput" type="text" placeholder="Link, book or lesson" />
+                </label>
+              </aside>
             </div>
           </section>
 
-          <section id="savedLibrarySpeechView" class="saved-setup-view saved-create-view" hidden>
-            <div class="saved-create-header">
+          <section id="savedLibrarySpeechView" class="saved-setup-view saved-create-view saved-create-studio" hidden>
+            <div class="saved-create-header saved-create-topbar">
               <div class="saved-create-intro">
-                <p class="field-label">Speech Mode</p>
-                <p>Save your own German script to the library and start a no-audio reading session.</p>
+                <p class="saved-create-eyebrow">Speech Mode</p>
+                <div class="saved-create-heading-row">
+                  <h2 class="saved-create-title">New speech script</h2>
+                  <div class="saved-create-info">
+                    <button class="saved-create-info-button" type="button" aria-label="About Speech Mode"
+                      aria-describedby="speechCreateDescription" aria-expanded="false">i</button>
+                    <p id="speechCreateDescription" class="saved-create-info-tooltip" role="tooltip">Save your own German script to the library and start a no-audio reading session.</p>
+                  </div>
+                </div>
               </div>
 
-              <button id="showLibraryFromSpeechButton" type="button">Back to Library</button>
+              <div class="saved-create-topbar-actions">
+                <button id="showLibraryFromSpeechButton" type="button">Back to Library</button>
+                <button id="startSpeechButton" class="primary" type="button">Save and Start Speech</button>
+              </div>
             </div>
 
-            <div id="savedSpeechLayout" class="saved-speech-layout">
-              <div class="input-grid saved-create-grid">
-                <label>
+            <div class="saved-create-status">
+              <p id="speechStatus" class="preload-status" aria-live="polite"></p>
+            </div>
+
+            <div id="savedSpeechLayout" class="saved-create-layout saved-create-studio-layout">
+              <div class="saved-create-main">
+                <label class="saved-create-title-field">
                   <span class="field-label">Title <span class="required-indicator" aria-hidden="true">*</span></span>
                   <input id="speechTitleInput" type="text" placeholder="Speech drill text" />
                 </label>
 
-                <label>
-                  <span class="field-label">Source</span>
-                  <input id="speechSourceInput" type="text" placeholder="https://example.com or book / lesson name" />
-                </label>
-
-                <section class="full-width saved-create-conversation-panel" aria-labelledby="speechConversationLabel">
-                  <div class="saved-create-conversation-header">
-                    <span id="speechConversationLabel" class="field-label">Conversation</span>
+                <section class="saved-create-card saved-create-text-field" aria-label="German script">
+                  <div class="saved-create-card-header">
+                    <label for="speechTextInput" class="field-label">German Script <span class="required-indicator"
+                        aria-hidden="true">*</span></label>
                   </div>
+                  <textarea id="speechTextInput" class="speech-script-textarea"
+                    placeholder="Paste the German script you want to read aloud." spellcheck="false"></textarea>
+                </section>
+              </div>
 
-                  <label class="saved-create-conversation-choice" for="speechConversationToggle">
-                    <input id="speechConversationToggle" type="checkbox" />
-                    <span class="saved-create-conversation-copy">
-                      <strong>Render as a conversation</strong>
-                      <span>Turn on dialogue mode for speech scripts with multiple speakers.</span>
-                    </span>
-                  </label>
+              <aside class="saved-create-sidebar" aria-label="Details">
+                <section class="saved-create-conversation-panel" aria-labelledby="speechConversationLabel">
+                  <div class="saved-create-conversation-toggle">
+                    <div class="saved-create-conversation-header">
+                      <span id="speechConversationLabel" class="field-label">Conversation</span>
+                    </div>
+
+                    <label class="saved-create-conversation-choice" for="speechConversationToggle">
+                      <input id="speechConversationToggle" type="checkbox" />
+                      <span class="saved-create-conversation-copy">
+                        <strong>Render as a conversation</strong>
+                        <span>Turn on dialogue mode for speech scripts with multiple speakers.</span>
+                      </span>
+                    </label>
+                  </div>
 
                   <div id="speechConversationDetails" class="saved-create-conversation-details" hidden>
                     <p id="speechConversationHelpText" class="saved-create-conversation-help">
@@ -640,96 +675,51 @@
                     </p>
                   </div>
                 </section>
-              </div>
 
-              <div class="saved-create-block">
-                <p class="field-label">Tags</p>
-                <div class="chip-editor">
-                  <div id="speechTagsList" class="chip-list" aria-live="polite"></div>
-                  <div class="chip-input-grid">
+                <div class="saved-create-sidebar-field saved-create-tags">
+                  <div class="saved-create-tags-header">
+                    <label for="speechTagsInput" class="field-label">Tags</label>
+                    <span class="saved-create-optional">Optional</span>
+                  </div>
+                  <div class="chip-editor">
                     <div class="chip-input-row">
-                      <select id="speechTagSuggestionSelect">
-                        <option value="">Add existing tag</option>
-                      </select>
-                      <button id="speechAddSuggestedTagButton" type="button">Add existing</button>
+                      <input id="speechTagsInput" type="text" placeholder="Search or create a tag" autocomplete="off" />
+                      <button id="speechAddTagButton" type="button">Add</button>
                     </div>
-                    <div class="chip-input-row">
-                      <input id="speechTagsInput" type="text" placeholder="Create a new tag" />
-                      <button id="speechAddTagButton" type="button">Add new</button>
-                    </div>
+                    <div id="speechTagsList" class="chip-list" aria-live="polite"></div>
+                    <div id="speechTagSuggestions" class="tag-suggestions" hidden></div>
                   </div>
                 </div>
-              </div>
 
-              <label class="saved-create-text-field" for="speechTextInput">
-                <span class="field-label">German Script</span>
-                <textarea id="speechTextInput" class="speech-script-textarea"
-                  placeholder="Paste the German script you want to read aloud." spellcheck="false"></textarea>
-              </label>
-
-              <div class="controls input-actions">
-                <button id="startSpeechButton" class="primary" type="button">Save and Start Speech</button>
-              </div>
-
-              <p id="speechStatus" class="preload-status" aria-live="polite"></p>
+                <label class="saved-create-sidebar-field">
+                  <span class="field-label">Source</span>
+                  <input id="speechSourceInput" type="text" placeholder="Link, book or lesson" />
+                </label>
+              </aside>
             </div>
           </section>
 
-          <section id="savedLibraryYoutubeView" class="saved-setup-view saved-create-view" hidden>
-            <div class="saved-create-header">
+          <section id="savedLibraryYoutubeView" class="saved-setup-view saved-create-view saved-create-studio" hidden>
+            <div class="saved-create-header saved-create-topbar">
               <div class="saved-create-intro">
-                <p class="field-label">From YouTube</p>
-                <p>Create a speech-mode text from a German YouTube transcript and source audio. Requires starting Sprechly with uv, an installed package, or an activated virtual environment.</p>
-              </div>
-
-              <button id="showLibraryFromYoutubeButton" type="button">Back to Library</button>
-            </div>
-
-            <div class="saved-speech-layout">
-              <div class="input-grid saved-create-grid">
-                <label>
-                  <span class="field-label">Title <span class="required-indicator" aria-hidden="true">*</span></span>
-                  <input id="youtubeTitleInput" type="text" placeholder="Interview auf Deutsch" />
-                </label>
-
-                <label>
-                  <span class="field-label">YouTube URL <span class="required-indicator"
-                      aria-hidden="true">*</span></span>
-                  <input id="youtubeUrlInput" type="url" placeholder="https://www.youtube.com/watch?v=..." />
-                </label>
-
-                <label>
-                  <span class="field-label">Download video?</span>
-                  <select id="youtubeDownloadVideoSelect">
-                    <option value="no">No, play from YouTube</option>
-                    <option value="yes">Yes, save for local playback</option>
-                  </select>
-                </label>
-              </div>
-
-              <div class="saved-create-block">
-                <p class="field-label">Tags</p>
-                <div class="chip-editor">
-                  <div id="youtubeTagsList" class="chip-list" aria-live="polite"></div>
-                  <div class="chip-input-grid">
-                    <div class="chip-input-row">
-                      <select id="youtubeTagSuggestionSelect">
-                        <option value="">Add existing tag</option>
-                      </select>
-                      <button id="youtubeAddSuggestedTagButton" type="button">Add existing</button>
-                    </div>
-                    <div class="chip-input-row">
-                      <input id="youtubeTagsInput" type="text" placeholder="Create a new tag" />
-                      <button id="youtubeAddTagButton" type="button">Add new</button>
-                    </div>
+                <p class="saved-create-eyebrow">From YouTube</p>
+                <div class="saved-create-heading-row">
+                  <h2 class="saved-create-title">Import video</h2>
+                  <div class="saved-create-info">
+                    <button class="saved-create-info-button" type="button" aria-label="About From YouTube"
+                      aria-describedby="youtubeCreateDescription" aria-expanded="false">i</button>
+                    <p id="youtubeCreateDescription" class="saved-create-info-tooltip" role="tooltip">Create a speech-mode text from a German YouTube transcript and source audio. Requires starting Sprechly with uv, an installed package, or an activated virtual environment.</p>
                   </div>
                 </div>
               </div>
 
-              <div class="controls input-actions">
+              <div class="saved-create-topbar-actions">
+                <button id="showLibraryFromYoutubeButton" type="button">Back to Library</button>
                 <button id="startYoutubeImportButton" class="primary" type="button">Start Import</button>
               </div>
+            </div>
 
+            <div class="saved-create-status">
               <div id="youtubeImportProgress" class="create-audio-progress" hidden aria-hidden="true">
                 <div class="create-audio-progress-meta">
                   <span>YouTube import</span>
@@ -742,115 +732,155 @@
 
               <p id="youtubeImportStatus" class="preload-status" aria-live="polite"></p>
             </div>
+
+            <div class="saved-create-layout saved-create-studio-layout">
+              <div class="saved-create-main">
+                <label class="saved-create-title-field">
+                  <span class="field-label">Title <span class="required-indicator" aria-hidden="true">*</span></span>
+                  <input id="youtubeTitleInput" type="text" placeholder="Interview auf Deutsch" />
+                </label>
+
+                <label class="saved-create-field">
+                  <span class="field-label">YouTube URL <span class="required-indicator"
+                      aria-hidden="true">*</span></span>
+                  <input id="youtubeUrlInput" type="url" placeholder="https://www.youtube.com/watch?v=..." />
+                </label>
+              </div>
+
+              <aside class="saved-create-sidebar" aria-label="Details">
+                <label class="saved-create-sidebar-field">
+                  <span class="field-label">Download video?</span>
+                  <select id="youtubeDownloadVideoSelect">
+                    <option value="no">No, play from YouTube</option>
+                    <option value="yes">Yes, save for local playback</option>
+                  </select>
+                </label>
+
+                <div class="saved-create-sidebar-field saved-create-tags">
+                  <div class="saved-create-tags-header">
+                    <label for="youtubeTagsInput" class="field-label">Tags</label>
+                    <span class="saved-create-optional">Optional</span>
+                  </div>
+                  <div class="chip-editor">
+                    <div class="chip-input-row">
+                      <input id="youtubeTagsInput" type="text" placeholder="Search or create a tag" autocomplete="off" />
+                      <button id="youtubeAddTagButton" type="button">Add</button>
+                    </div>
+                    <div id="youtubeTagsList" class="chip-list" aria-live="polite"></div>
+                    <div id="youtubeTagSuggestions" class="tag-suggestions" hidden></div>
+                  </div>
+                </div>
+              </aside>
+            </div>
           </section>
 
-          <section id="savedLibraryEasyGermanView" class="saved-setup-view saved-create-view" hidden>
-            <div class="saved-create-header">
+          <section id="savedLibraryEasyGermanView" class="saved-setup-view saved-create-view saved-create-studio" hidden>
+            <div class="saved-create-header saved-create-topbar">
               <div class="saved-create-intro">
-                <p class="field-label">From Easy German Podcast</p>
-                <p>Import a member MP3 together with its timestamped HTML transcript for synchronized speech practice.</p>
-              </div>
-
-              <button id="showLibraryFromEasyGermanButton" type="button">Back to Library</button>
-            </div>
-
-            <div class="saved-speech-layout">
-              <div class="input-grid saved-create-grid">
-                <label>
-                  <span class="field-label">Audio file <span class="required-indicator" aria-hidden="true">*</span></span>
-                  <input id="easyGermanAudioInput" type="file" accept=".mp3,audio/mpeg" />
-                </label>
-
-                <label>
-                  <span class="field-label">HTML transcript <span class="required-indicator" aria-hidden="true">*</span></span>
-                  <input id="easyGermanTranscriptInput" type="file" accept=".html,.htm,text/html" />
-                </label>
-
-                <label class="full-width">
-                  <span class="field-label">Title <span class="required-indicator" aria-hidden="true">*</span></span>
-                  <input id="easyGermanTitleInput" type="text" placeholder="Loaded from the HTML transcript" />
-                </label>
-              </div>
-
-              <div class="saved-create-block">
-                <p class="field-label">Tags</p>
-                <div class="chip-editor">
-                  <div id="easyGermanTagsList" class="chip-list" aria-live="polite"></div>
-                  <div class="chip-input-grid">
-                    <div class="chip-input-row">
-                      <select id="easyGermanTagSuggestionSelect">
-                        <option value="">Add existing tag</option>
-                      </select>
-                      <button id="easyGermanAddSuggestedTagButton" type="button">Add existing</button>
-                    </div>
-                    <div class="chip-input-row">
-                      <input id="easyGermanTagsInput" type="text" placeholder="Create a new tag" />
-                      <button id="easyGermanAddTagButton" type="button">Add new</button>
-                    </div>
+                <p class="saved-create-eyebrow">Easy German Podcast</p>
+                <div class="saved-create-heading-row">
+                  <h2 class="saved-create-title">Import episode</h2>
+                  <div class="saved-create-info">
+                    <button class="saved-create-info-button" type="button" aria-label="About Easy German Podcast"
+                      aria-describedby="easyGermanCreateDescription" aria-expanded="false">i</button>
+                    <p id="easyGermanCreateDescription" class="saved-create-info-tooltip" role="tooltip">Import a member MP3 together with its timestamped HTML transcript for synchronized speech practice.</p>
                   </div>
                 </div>
               </div>
 
-              <div class="controls input-actions">
+              <div class="saved-create-topbar-actions">
+                <span id="easyGermanFilesMeta" class="saved-create-topbar-meta" aria-live="polite">0 of 2 files added</span>
+                <button id="showLibraryFromEasyGermanButton" type="button">Back to Library</button>
                 <button id="startEasyGermanImportButton" class="primary" type="button">Start Import</button>
               </div>
+            </div>
 
+            <div class="saved-create-status">
               <p id="easyGermanImportStatus" class="preload-status" aria-live="polite"></p>
+            </div>
+
+            <div class="saved-create-dropzones">
+              <label class="saved-create-dropzone">
+                <input id="easyGermanAudioInput" class="saved-create-dropzone-input" type="file" accept=".mp3,audio/mpeg" />
+                <span class="saved-create-dropzone-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
+                </span>
+                <span class="saved-create-dropzone-copy">
+                  <span class="saved-create-dropzone-name">Audio file <span class="required-indicator" aria-hidden="true">*</span></span>
+                  <span class="saved-create-dropzone-hint" data-file-hint>Drop the episode MP3 here</span>
+                  <span class="saved-create-dropzone-file" data-file-name hidden></span>
+                </span>
+                <span class="saved-create-dropzone-browse" data-file-browse aria-hidden="true">Browse…</span>
+              </label>
+
+              <label class="saved-create-dropzone">
+                <input id="easyGermanTranscriptInput" class="saved-create-dropzone-input" type="file" accept=".html,.htm,text/html" />
+                <span class="saved-create-dropzone-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="m10 13-2 2 2 2M14 13l2 2-2 2" /></svg>
+                </span>
+                <span class="saved-create-dropzone-copy">
+                  <span class="saved-create-dropzone-name">HTML transcript <span class="required-indicator" aria-hidden="true">*</span></span>
+                  <span class="saved-create-dropzone-hint" data-file-hint>Drop the .html file; the title is read from it</span>
+                  <span class="saved-create-dropzone-file" data-file-name hidden></span>
+                </span>
+                <span class="saved-create-dropzone-browse" data-file-browse aria-hidden="true">Browse…</span>
+              </label>
+            </div>
+
+            <div class="saved-create-layout saved-create-studio-layout">
+              <div class="saved-create-main">
+                <label class="saved-create-title-field">
+                  <span class="field-label">Title <span class="required-indicator" aria-hidden="true">*</span></span>
+                  <input id="easyGermanTitleInput" type="text"
+                    placeholder="Filled in from the HTML transcript; you can edit it" />
+                </label>
+
+                <section class="saved-create-transcript-preview" aria-labelledby="easyGermanTranscriptPreviewLabel">
+                  <p id="easyGermanTranscriptPreviewLabel" class="field-label">Transcript preview</p>
+                  <div id="easyGermanTranscriptPreview" class="transcript-preview" aria-live="polite"></div>
+                </section>
+              </div>
+
+              <aside class="saved-create-sidebar" aria-label="Details">
+                <div class="saved-create-sidebar-field saved-create-tags">
+                  <div class="saved-create-tags-header">
+                    <label for="easyGermanTagsInput" class="field-label">Tags</label>
+                    <span class="saved-create-optional">Optional</span>
+                  </div>
+                  <div class="chip-editor">
+                    <div class="chip-input-row">
+                      <input id="easyGermanTagsInput" type="text" placeholder="Search or create a tag" autocomplete="off" />
+                      <button id="easyGermanAddTagButton" type="button">Add</button>
+                    </div>
+                    <div id="easyGermanTagsList" class="chip-list" aria-live="polite"></div>
+                    <div id="easyGermanTagSuggestions" class="tag-suggestions" hidden></div>
+                  </div>
+                </div>
+              </aside>
             </div>
           </section>
 
-          <section id="savedLibraryAiView" class="saved-setup-view saved-create-view" hidden>
-            <div class="saved-create-header">
+          <section id="savedLibraryAiView" class="saved-setup-view saved-create-view saved-create-studio" hidden>
+            <div class="saved-create-header saved-create-topbar">
               <div class="saved-create-intro">
-                <p class="field-label">Generate with AI</p>
-                <p>Describe the text you want and your connected ChatGPT plan writes it, then Sprechly saves it to the library.</p>
+                <p class="saved-create-eyebrow">Generate with AI</p>
+                <div class="saved-create-heading-row">
+                  <h2 class="saved-create-title">Generate a text</h2>
+                  <div class="saved-create-info">
+                    <button class="saved-create-info-button" type="button" aria-label="About Generate with AI"
+                      aria-describedby="aiCreateDescription" aria-expanded="false">i</button>
+                    <p id="aiCreateDescription" class="saved-create-info-tooltip" role="tooltip">Describe the text you want and your connected ChatGPT plan writes it, then Sprechly saves it to the library.</p>
+                  </div>
+                </div>
               </div>
 
-              <button id="showLibraryFromAiButton" type="button">Back to Library</button>
-            </div>
-
-            <div class="saved-speech-layout">
-              <label class="saved-create-text-field" for="aiDescriptionInput">
-                <span class="field-label">Description <span class="required-indicator" aria-hidden="true">*</span></span>
-                <textarea id="aiDescriptionInput" class="ai-description-textarea" maxlength="1000"
-                  placeholder="e.g. A conversation between three friends deciding what to give their teacher for her birthday. Use B1 vocabulary."></textarea>
-              </label>
-
-              <fieldset id="aiAudioProviderField" class="saved-create-conversation-panel ai-audio-provider-field">
-                <legend class="field-label">Audio</legend>
-
-                <label class="saved-create-conversation-choice" for="aiAudioLocal">
-                  <input id="aiAudioLocal" type="radio" name="aiAudioProvider" value="thorsten_libretranslate" />
-                  <span class="saved-create-conversation-copy">
-                    <strong>Local TTS</strong>
-                    <span id="aiAudioLocalHint">Thorsten reads every line, using one voice for all speakers.</span>
-                  </span>
-                </label>
-                <button id="aiAudioLocalRetryButton" class="ai-audio-retry-button" type="button" hidden>
-                  Check the local voice again
-                </button>
-
-                <label class="saved-create-conversation-choice" for="aiAudioOpenAi">
-                  <input id="aiAudioOpenAi" type="radio" name="aiAudioProvider" value="openai" />
-                  <span class="saved-create-conversation-copy">
-                    <strong>OpenAI TTS</strong>
-                    <span id="aiAudioOpenAiHint">A different voice for each speaker. Uses OPENAI_API_KEY with separate billing.</span>
-                  </span>
-                </label>
-
-                <label class="saved-create-conversation-choice" for="aiAudioNone">
-                  <input id="aiAudioNone" type="radio" name="aiAudioProvider" value="none" />
-                  <span class="saved-create-conversation-copy">
-                    <strong>No audio</strong>
-                    <span>A text-only script for Speech mode.</span>
-                  </span>
-                </label>
-              </fieldset>
-
-              <div class="controls input-actions">
+              <div class="saved-create-topbar-actions">
+                <button id="showLibraryFromAiButton" type="button">Back to Library</button>
                 <button id="startAiTextButton" class="primary" type="button">Generate</button>
               </div>
+            </div>
 
+            <div class="saved-create-status">
               <div id="aiTextProgress" class="create-audio-progress" hidden aria-hidden="true">
                 <div class="create-audio-progress-meta">
                   <span>Generation</span>
@@ -862,6 +892,44 @@
               </div>
 
               <p id="aiTextStatus" class="preload-status" aria-live="polite"></p>
+            </div>
+
+            <div class="saved-create-layout saved-create-studio-layout">
+              <div class="saved-create-main">
+                <fieldset id="aiAudioProviderField" class="saved-create-audio-switch">
+                  <legend class="field-label">Audio</legend>
+                  <div class="saved-create-audio-switch-options">
+                    <label class="saved-create-audio-option" for="aiAudioLocal">
+                      <input id="aiAudioLocal" type="radio" name="aiAudioProvider" value="thorsten_libretranslate" />
+                      <span class="saved-create-audio-option-name">Local TTS</span>
+                      <span id="aiAudioLocalHint" class="saved-create-audio-option-hint">Thorsten reads every line, using one voice for all speakers.</span>
+                    </label>
+                    <label class="saved-create-audio-option" for="aiAudioOpenAi">
+                      <input id="aiAudioOpenAi" type="radio" name="aiAudioProvider" value="openai" />
+                      <span class="saved-create-audio-option-name">OpenAI TTS</span>
+                      <span id="aiAudioOpenAiHint" class="saved-create-audio-option-hint">A different voice for each speaker. Uses OPENAI_API_KEY with separate billing.</span>
+                    </label>
+                    <label class="saved-create-audio-option" for="aiAudioNone">
+                      <input id="aiAudioNone" type="radio" name="aiAudioProvider" value="none" />
+                      <span class="saved-create-audio-option-name">No audio</span>
+                      <span class="saved-create-audio-option-hint">A text-only script for Speech mode.</span>
+                    </label>
+                  </div>
+                  <p id="aiAudioNotice" class="saved-create-audio-notice" hidden></p>
+                  <button id="aiAudioLocalRetryButton" class="ai-audio-retry-button" type="button" hidden>
+                    Check the local voice again
+                  </button>
+                </fieldset>
+
+                <section class="saved-create-card saved-create-text-field" aria-label="Description">
+                  <div class="saved-create-card-header">
+                    <label for="aiDescriptionInput" class="field-label">Description <span class="required-indicator"
+                        aria-hidden="true">*</span></label>
+                  </div>
+                  <textarea id="aiDescriptionInput" class="ai-description-textarea" maxlength="1000"
+                    placeholder="e.g. A conversation between three friends deciding what to give their teacher for her birthday. Use B1 vocabulary."></textarea>
+                </section>
+              </div>
             </div>
           </section>
         </div>
@@ -2204,12 +2272,8 @@
         <button id="chooseThorstenLibreButton" class="primary" type="button">Local TTS</button>
         <button id="chooseSpeechTextButton" type="button">Text for Speech mode</button>
         <button id="chooseYoutubeButton" type="button">From YouTube</button>
-        <button id="chooseEasyGermanButton" type="button">From Easy German Podcast</button>
+        <button id="chooseEasyGermanButton" type="button">Easy German Podcast</button>
         <button id="chooseAiTextButton" type="button">Generate with AI</button>
-      </div>
-
-      <div class="controls app-dialog-actions">
-        <button id="cancelCreateChoiceButton" type="button">Cancel</button>
       </div>
     </section>
   </dialog>

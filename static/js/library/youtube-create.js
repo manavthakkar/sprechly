@@ -28,8 +28,6 @@ export function createLibraryYoutubeCreateController({
     youtubeUrlInput,
     youtubeDownloadVideoSelect,
     youtubeTagsList,
-    youtubeTagSuggestionSelect,
-    youtubeAddSuggestedTagButton,
     youtubeTagsInput,
     youtubeAddTagButton,
     startYoutubeImportButton,
@@ -40,7 +38,6 @@ export function createLibraryYoutubeCreateController({
   } = refs;
 
   const {
-    addSuggestedTagToEditor = noop,
     addTagToEditor = noop,
     loadItemIntoPractice = noop,
     normalizeSavedPreviewItem = (item) => item,
@@ -54,7 +51,6 @@ export function createLibraryYoutubeCreateController({
     setSavedPreviewItem = noop,
     setSetupView = noop,
     setYouTubeTags = noop,
-    syncSelectAddButtonState = noop,
     syncSetupViewButtons = noop,
     syncTagAddButtonState = noop,
     tagEditorValues = (tags) => tags,
@@ -324,21 +320,7 @@ export function createLibraryYoutubeCreateController({
           return;
         }
         event.preventDefault();
-        addTagToEditor("youtube");
-      });
-    }
-    if (youtubeTagSuggestionSelect instanceof HTMLSelectElement) {
-      youtubeTagSuggestionSelect.addEventListener("change", () => {
-        syncSelectAddButtonState(
-          youtubeTagSuggestionSelect,
-          youtubeAddSuggestedTagButton,
-          state.youtubeImport.loading,
-        );
-      });
-    }
-    if (youtubeAddSuggestedTagButton instanceof HTMLButtonElement) {
-      youtubeAddSuggestedTagButton.addEventListener("click", () => {
-        addSuggestedTagToEditor("youtube");
+        addTagToEditor("youtube", { preferSuggestion: true });
       });
     }
     if (youtubeAddTagButton instanceof HTMLButtonElement) {
