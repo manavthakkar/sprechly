@@ -298,8 +298,6 @@ const {
   savedLibraryYoutubeView,
   savedLibraryEasyGermanView,
   savedLibraryAiView,
-  savedCreateLayout,
-  savedSpeechLayout,
   savedBrowserLayout,
   savedLibraryList,
   savedPreviewStatus,
@@ -577,6 +575,7 @@ const EMPTY_PRACTICE_TRANSLATION = "English translation will appear here";
 const EMPTY_PRACTICE_TRANSCRIPT = "Text script will appear here";
 const SPEECH_RECORDING_LINE_INDEX = 0;
 const SAVED_LIBRARY_TWO_COLUMN_MIN_WIDTH_PX = 721;
+const SAVED_CREATE_VIEW_MIN_HEIGHT_PX = 320;
 const SPEECH_MEANING_LOADING_MESSAGE = "Asking AI...this may take some time";
 const STREAK_GOAL_MINUTES_MIN = 5;
 const STREAK_GOAL_MINUTES_MAX = 120;
@@ -2695,6 +2694,10 @@ function setSetupView(nextView, { focus = false } = {}) {
 
   if (viewChanged) {
     renderSetupView();
+    // Each create form scrolls on its own: open it at the top again.
+    document.querySelectorAll(".saved-create-view:not([hidden])").forEach((view) => {
+      view.scrollTop = 0;
+    });
   } else {
     syncSetupViewButtons();
   }
@@ -3505,20 +3508,24 @@ function updateSavedLibraryLayoutHeight() {
     return;
   }
 
-  const createLayout = savedCreateLayout instanceof HTMLElement ? savedCreateLayout : null;
-  const speechLayout = savedSpeechLayout instanceof HTMLElement ? savedSpeechLayout : null;
-  const activeSetupLayout = state.setupView === "speech" ? speechLayout : createLayout;
+  const createViews = [
+    savedLibraryCreateView,
+    savedLibrarySpeechView,
+    savedLibraryYoutubeView,
+    savedLibraryEasyGermanView,
+    savedLibraryAiView,
+  ].filter((view) => view instanceof HTMLElement);
+  const resetCreateViews = (except = null) => {
+    createViews.forEach((view) => {
+      if (view !== except) {
+        view.style.height = "";
+      }
+    });
+  };
 
   if (!setupTabIsVisible() || !savedLibraryUsesTwoColumnLayout()) {
     savedBrowserLayout.style.height = "";
-    if (createLayout) {
-      createLayout.style.height = "";
-      createLayout.style.minHeight = "";
-    }
-    if (speechLayout) {
-      speechLayout.style.height = "";
-      speechLayout.style.minHeight = "";
-    }
+    resetCreateViews();
     return;
   }
 
@@ -3527,36 +3534,25 @@ function updateSavedLibraryLayoutHeight() {
   const savedPanelBlockEndInset = savedPanelBlockEndInsetPx();
 
   if (state.setupView !== "library") {
-    if (activeSetupLayout) {
-      const layoutTop = activeSetupLayout.getBoundingClientRect().top;
+    // A create form fills the screen and scrolls inside the panel, so the
+    // top bar stays in place however long the form grows. On a very short
+    // window it keeps a usable height and the page scrolls instead.
+    const activeView = createViews.find((view) => !view.hidden) || null;
+    if (activeView) {
+      const viewTop = activeView.getBoundingClientRect().top + window.scrollY;
       const availableHeight = availableViewportHeightInAppShellPx(
-        layoutTop,
+        viewTop,
         bottomGap,
         -savedPanelBlockEndInset,
       );
-      activeSetupLayout.style.height = "";
-      activeSetupLayout.style.minHeight = `${availableHeight}px`;
+      activeView.style.height = `${Math.max(availableHeight, SAVED_CREATE_VIEW_MIN_HEIGHT_PX)}px`;
     }
-    if (createLayout && createLayout !== activeSetupLayout) {
-      createLayout.style.height = "";
-      createLayout.style.minHeight = "";
-    }
-    if (speechLayout && speechLayout !== activeSetupLayout) {
-      speechLayout.style.height = "";
-      speechLayout.style.minHeight = "";
-    }
+    resetCreateViews(activeView);
     savedBrowserLayout.style.height = "";
     return;
   }
 
-  if (createLayout) {
-    createLayout.style.height = "";
-    createLayout.style.minHeight = "";
-  }
-  if (speechLayout) {
-    speechLayout.style.height = "";
-    speechLayout.style.minHeight = "";
-  }
+  resetCreateViews();
 
   const layoutTop = savedBrowserLayout.getBoundingClientRect().top;
   const availableHeight = availableViewportHeightInAppShellPx(

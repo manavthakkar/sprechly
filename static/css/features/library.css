@@ -188,6 +188,26 @@
   gap: 18px;
 }
 
+/* On wide screens the view gets a fixed height and scrolls on its own, so
+   the page (and its top bar) stays put. The padding keeps focus rings
+   (2px outline, 2px offset) clear of the scroll edge. */
+@media (min-width: 721px) {
+  .saved-create-view {
+    overflow-y: auto;
+    margin: -5px -8px -5px -5px;
+    padding: 5px 8px 5px 5px;
+  }
+
+  .saved-create-view > .saved-create-header {
+    flex-shrink: 0;
+  }
+
+  .saved-create-view > .saved-create-layout,
+  .saved-create-view > .saved-speech-layout {
+    flex: 1 0 auto;
+  }
+}
+
 .saved-create-layout {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
