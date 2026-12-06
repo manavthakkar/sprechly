@@ -302,16 +302,21 @@ export function createLibraryTagsController({
     const query = libraryTagKey(config.input?.value || "");
     const available = buildLibraryTagCatalog().filter((entry) => !selectedKeys.has(entry.key));
     const matching = query ? available.filter((entry) => entry.key.includes(query)) : available;
+    const enterTarget = enterSuggestionFor(config);
 
-    const labelText = query
-      ? (matching.length ? "Matching tags:" : "No existing tag matches. Add creates it.")
-      : "Existing tags:";
+    let labelText = "Existing tags:";
+    if (enterTarget) {
+      labelText = `Enter adds ${enterTarget.label}`;
+    } else if (query) {
+      labelText = matching.length ? "Matching tags:" : "No existing tag matches. Add creates it.";
+    }
     // This runs often (status polling, other fields' edits). Rebuilding the
     // chips when nothing changed would drop a focused chip's focus, or a click
     // landing mid-rebuild, so only rebuild on a real change.
     const renderKey = JSON.stringify([
       available.length ? labelText : "",
       matching.map((entry) => entry.label),
+      enterTarget?.key || "",
       Boolean(config.disabled),
     ]);
     if (container.dataset.renderKey === renderKey) {
@@ -334,6 +339,7 @@ export function createLibraryTagsController({
       const chip = document.createElement("button");
       chip.type = "button";
       chip.className = "tag-suggestion-chip";
+      chip.classList.toggle("is-enter-target", entry.key === enterTarget?.key);
       chip.dataset.action = "add-suggested-tag";
       chip.dataset.tagKind = kind;
       chip.dataset.tag = entry.label;
@@ -342,6 +348,23 @@ export function createLibraryTagsController({
       chip.disabled = config.disabled;
       container.append(chip);
     });
+  }
+
+  // The existing tag Enter adds in place of the typed text: the only one that
+  // contains it, when no tag matches it exactly. The suggestions name it, so
+  // the swap is never a surprise.
+  function enterSuggestionFor(config) {
+    const typedKey = libraryTagKey(config?.input?.value || "");
+    if (!typedKey || !(config.suggestions instanceof HTMLElement)) {
+      return null;
+    }
+    const catalog = buildLibraryTagCatalog();
+    if (catalog.some((entry) => entry.key === typedKey)) {
+      return null;
+    }
+    const selectedKeys = new Set(normalizeLibraryTags(config.tags).map(libraryTagKey));
+    const matches = catalog.filter((entry) => !selectedKeys.has(entry.key) && entry.key.includes(typedKey));
+    return matches.length === 1 ? matches[0] : null;
   }
 
   // Clicking a suggestion adds it; typing narrows the suggestions.
@@ -438,20 +461,13 @@ export function createLibraryTagsController({
       return;
     }
 
-    const typed = String(config.input?.value || "").trim();
-    const typedKey = libraryTagKey(typed);
-    if (preferSuggestion && typedKey && config.suggestions instanceof HTMLElement) {
-      const catalog = buildLibraryTagCatalog();
-      const selectedKeys = new Set(normalizeLibraryTags(config.tags).map(libraryTagKey));
-      const exact = catalog.some((entry) => entry.key === typedKey);
-      const matches = catalog.filter((entry) => !selectedKeys.has(entry.key) && entry.key.includes(typedKey));
-      if (!exact && matches.length === 1) {
-        if (config.input instanceof HTMLInputElement) {
-          config.input.value = "";
-        }
-        config.setTags([...config.tags, matches[0].label]);
-        return;
+    const enterTarget = preferSuggestion ? enterSuggestionFor(config) : null;
+    if (enterTarget) {
+      if (config.input instanceof HTMLInputElement) {
+        config.input.value = "";
       }
+      config.setTags([...config.tags, enterTarget.label]);
+      return;
     }
 
     const nextTags = tagEditorValues(config.tags, config.input);

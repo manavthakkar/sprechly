@@ -393,110 +393,9 @@
   letter-spacing: -0.01em;
 }
 
-/* The form's description sits behind an "i" button: shown on hover or
-   keyboard focus, toggled by a click or tap, closed with Escape
-   (static/js/library/info-tooltips.js). */
-.saved-create-info {
-  position: relative;
-  display: inline-flex;
-}
-
-.saved-create-topbar .saved-create-info-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  min-width: 22px;
-  min-height: 0;
-  padding: 0;
-  border: 1px solid color-mix(in srgb, var(--muted) 45%, transparent);
-  border-radius: 999px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--muted);
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 0.8rem;
-  font-style: italic;
-  font-weight: 700;
-  line-height: 1;
-  transform: none;
-}
-
-.saved-create-topbar .saved-create-info-button:hover,
-.saved-create-info.is-open .saved-create-info-button {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent-dark);
-  transform: none;
-}
-
-.saved-create-topbar .saved-create-info-button:focus-visible {
-  outline: 2px solid var(--tab-focus);
-  outline-offset: 2px;
-}
-
-.saved-create-intro p.saved-create-info-tooltip {
-  position: absolute;
-  top: calc(100% + 10px);
-  left: -10px;
-  z-index: 30;
-  width: max-content;
-  max-width: min(360px, 70vw);
-  margin: 0;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface-strong);
-  box-shadow: var(--shadow);
-  color: var(--text);
-  font-size: 0.88rem;
-  font-weight: 400;
-  line-height: 1.5;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translateY(-4px);
-  transition:
-    opacity 120ms ease,
-    transform 120ms ease,
-    visibility 120ms ease;
-}
-
-.saved-create-info:hover:not(.is-dismissed) .saved-create-info-tooltip,
-.saved-create-info:has(.saved-create-info-button:focus-visible):not(.is-dismissed) .saved-create-info-tooltip,
-.saved-create-info.is-open .saved-create-info-tooltip {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-}
-
-/* Phones: the tooltip spans the header instead of hanging off the button,
-   so it never runs past the screen edge. */
 @media (max-width: 720px) {
-  .saved-create-intro {
-    position: relative;
-  }
-
-  .saved-create-info {
-    position: static;
-  }
-
   .saved-create-intro .saved-create-title {
     font-size: 1.35rem;
-  }
-
-  .saved-create-intro p.saved-create-info-tooltip {
-    left: 0;
-    right: 0;
-    width: auto;
-    max-width: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .saved-create-intro p.saved-create-info-tooltip {
-    transition: none;
   }
 }
 
@@ -750,6 +649,13 @@
   font-weight: 500;
   line-height: 1.2;
   transform: none;
+}
+
+/* The chip Enter will add. */
+.saved-create-studio .tag-suggestion-chip.is-enter-target {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent-dark);
 }
 
 .saved-create-studio .tag-suggestion-chip:hover:not(:disabled) {

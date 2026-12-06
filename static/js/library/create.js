@@ -122,7 +122,6 @@ export function createLibraryCreateController({
     savedLibraryCreateView,
     titleInput,
     createProviderLabel,
-    createProviderDescription,
     createVoiceField,
     createVoiceLabel,
     voiceSelect,
@@ -1369,7 +1368,8 @@ export function createLibraryCreateController({
     if (!(createTextCharCount instanceof HTMLElement)) {
       return;
     }
-    const count = String(textInput?.value || "").length;
+    // Characters as people count them, so an emoji is one, not two.
+    const count = Array.from(String(textInput?.value || "")).length;
     createTextCharCount.textContent = `${count.toLocaleString()} ${count === 1 ? "character" : "characters"}`;
   }
 
@@ -1430,11 +1430,6 @@ export function createLibraryCreateController({
     }
     if (createProviderLabel instanceof HTMLElement) {
       createProviderLabel.textContent = localProvider ? "Local TTS" : "OpenAI TTS";
-    }
-    if (createProviderDescription instanceof HTMLElement) {
-      createProviderDescription.textContent = localProvider
-        ? "Create audio and english translations of german text locally."
-        : "Audio uses your OpenAI API key and separate API billing. English translations use your connected ChatGPT plan.";
     }
     if (createVoiceLabel instanceof HTMLElement) {
       createVoiceLabel.textContent = localProvider ? "Model" : "Voice";
@@ -1895,7 +1890,11 @@ export function createLibraryCreateController({
           if (previewLinesButton instanceof HTMLButtonElement && !previewLinesButton.disabled) {
             previewLinesButton.focus?.();
           } else if (createPreviewPanel instanceof HTMLElement) {
+            // Focusable only for this hand-off, not afterwards.
             createPreviewPanel.setAttribute?.("tabindex", "-1");
+            createPreviewPanel.addEventListener?.("blur", () => {
+              createPreviewPanel.removeAttribute?.("tabindex");
+            }, { once: true });
             createPreviewPanel.focus?.();
           }
         }

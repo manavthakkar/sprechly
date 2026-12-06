@@ -94,14 +94,241 @@
   color: var(--accent-bright);
 }
 
+/* Choose creation type: each option is a card with an icon, a badge, its
+   name and when to use it, grouped by what the learner starts from. Three
+   across on wide screens, with Import and Write it for me sharing the
+   second row; two across, then one, on narrower ones. */
+#createChoiceDialog {
+  width: min(calc(100vw - 32px), 880px);
+  max-width: 880px;
+  /* The dialog clips its card, so the two must share a radius or the
+     card's border is cut off at the corners. */
+  border-radius: 20px;
+}
+
+#createChoiceDialog .create-choice-card {
+  gap: 22px;
+  padding: 28px;
+  border-radius: 20px;
+}
+
+.create-choice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.create-choice-heading {
+  display: grid;
+  gap: 4px;
+}
+
+#createChoiceDialog .app-dialog-title {
+  font-size: 1.375rem;
+  font-weight: 500;
+}
+
+.create-choice-subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.create-choice-close-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.create-choice-close-button:hover:not(:disabled) {
+  background: var(--button-hover-bg);
+  color: var(--text);
+  transform: none;
+}
+
+.create-choice-close-button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
 .create-choice-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.create-choice-section {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.create-choice-group {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.create-choice-grid,
+.create-choice-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
-.create-choice-actions button {
-  min-height: 48px;
+.create-choice-grid-3,
+.create-choice-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.create-choice-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Import takes two of the row's three columns, so its cards line up with
+   the cards above. */
+.create-choice-section-wide {
+  grid-column: span 2;
+}
+
+#createChoiceDialog .create-choice-actions button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-strong) 88%, var(--text));
+  box-shadow: none;
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+  transform: none;
+}
+
+#createChoiceDialog .create-choice-actions button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--border) 50%, var(--text));
+  background: color-mix(in srgb, var(--surface-strong) 84%, var(--text));
+  transform: none;
+}
+
+#createChoiceDialog .create-choice-actions button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.create-choice-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.create-choice-icon {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: var(--accent-bright);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.create-choice-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface-strong);
+  color: var(--muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.create-choice-name {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.create-choice-hint {
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+/* Local TTS, the suggested choice: accent border and a warm tint. */
+#createChoiceDialog .create-choice-actions button.primary,
+#createChoiceDialog .create-choice-actions button.primary:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface-strong));
+  color: var(--text);
+}
+
+#createChoiceDialog button.primary .create-choice-icon {
+  stroke: var(--accent);
+}
+
+#createChoiceDialog button.primary .create-choice-badge {
+  background: var(--accent);
+  color: #1a0f06;
+  font-weight: 500;
+}
+
+#createChoiceDialog button.primary .create-choice-name {
+  color: color-mix(in srgb, var(--accent) 30%, var(--text));
+}
+
+#createChoiceDialog button.primary .create-choice-hint {
+  color: color-mix(in srgb, var(--accent) 35%, var(--muted));
+}
+
+@media (max-width: 900px) {
+  .create-choice-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .create-choice-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .create-choice-section-wide {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 600px) {
+  .create-choice-grid-3,
+  .create-choice-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #createChoiceDialog .create-choice-card {
+    gap: 18px;
+    padding: 20px;
+  }
 }
 
 @media (max-width: 720px) {
@@ -121,8 +348,7 @@
     width: 100%;
   }
 
-  .create-choice-actions {
-    grid-template-columns: 1fr;
+  #createChoiceDialog {
+    width: min(calc(100vw - 20px), 880px);
   }
-
 }

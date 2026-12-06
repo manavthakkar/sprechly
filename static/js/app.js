@@ -26,7 +26,6 @@ import {
   STANDARD_DEFAULT_PLAYBACK_SPEED,
 } from "./library/audio-provider.js";
 import { createLibraryTagsController } from "./library/tags.js";
-import { bindCreateInfoTooltips, closeCreateInfoTooltips } from "./library/info-tooltips.js";
 import { renderMarkdownPreview } from "./markdown.js";
 import { createNavigationController } from "./navigation.js";
 import { createPracticeGrammarController } from "./practice/grammar.js";
@@ -192,7 +191,6 @@ const {
   practiceLayout,
   practiceReadingColumn,
   createProviderLabel,
-  createProviderDescription,
   createVoiceField,
   createVoiceLabel,
   voiceSelect,
@@ -328,6 +326,7 @@ const {
   chooseSpeechTextButton,
   chooseYoutubeButton,
   chooseEasyGermanButton,
+  closeCreateChoiceButton,
   chooseAiTextButton,
   deleteSavedDialog,
   deleteSavedDialogTitle,
@@ -2104,7 +2103,6 @@ const libraryCreateController = createLibraryCreateController({
     savedLibraryCreateView,
     titleInput,
     createProviderLabel,
-    createProviderDescription,
     createVoiceField,
     createVoiceLabel,
     voiceSelect,
@@ -2678,7 +2676,6 @@ function setSetupView(nextView, { focus = false } = {}) {
   state.setupView = normalizedView;
 
   if (viewChanged) {
-    closeCreateInfoTooltips();
     renderSetupView();
     // A create form's body and columns scroll on their own: open it at the
     // top again.
@@ -8967,8 +8964,13 @@ if (chooseYoutubeButton instanceof HTMLButtonElement) {
   });
 }
 
-bindCreateInfoTooltips();
 bindTagSuggestions();
+
+if (closeCreateChoiceButton instanceof HTMLButtonElement) {
+  closeCreateChoiceButton.addEventListener("click", () => {
+    closeCreateChoiceDialog();
+  });
+}
 
 if (chooseEasyGermanButton instanceof HTMLButtonElement) {
   chooseEasyGermanButton.addEventListener("click", () => {

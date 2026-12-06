@@ -387,11 +387,6 @@
                 <p id="createProviderLabel" class="saved-create-eyebrow">OpenAI TTS</p>
                 <div class="saved-create-heading-row">
                   <h2 class="saved-create-title">New text</h2>
-                  <div class="saved-create-info">
-                    <button class="saved-create-info-button" type="button" aria-label="About this audio option"
-                      aria-describedby="createProviderDescription" aria-expanded="false">i</button>
-                    <p id="createProviderDescription" class="saved-create-info-tooltip" role="tooltip">Audio uses your OpenAI API key and separate API billing. English translations use your connected ChatGPT plan.</p>
-                  </div>
                 </div>
               </div>
 
@@ -616,11 +611,6 @@
                 <p class="saved-create-eyebrow">Speech Mode</p>
                 <div class="saved-create-heading-row">
                   <h2 class="saved-create-title">New speech script</h2>
-                  <div class="saved-create-info">
-                    <button class="saved-create-info-button" type="button" aria-label="About Speech Mode"
-                      aria-describedby="speechCreateDescription" aria-expanded="false">i</button>
-                    <p id="speechCreateDescription" class="saved-create-info-tooltip" role="tooltip">Save your own German script to the library and start a no-audio reading session.</p>
-                  </div>
                 </div>
               </div>
 
@@ -705,11 +695,6 @@
                 <p class="saved-create-eyebrow">From YouTube</p>
                 <div class="saved-create-heading-row">
                   <h2 class="saved-create-title">Import video</h2>
-                  <div class="saved-create-info">
-                    <button class="saved-create-info-button" type="button" aria-label="About From YouTube"
-                      aria-describedby="youtubeCreateDescription" aria-expanded="false">i</button>
-                    <p id="youtubeCreateDescription" class="saved-create-info-tooltip" role="tooltip">Create a speech-mode text from a German YouTube transcript and source audio. Requires starting Sprechly with uv, an installed package, or an activated virtual environment.</p>
-                  </div>
                 </div>
               </div>
 
@@ -780,11 +765,6 @@
                 <p class="saved-create-eyebrow">Easy German Podcast</p>
                 <div class="saved-create-heading-row">
                   <h2 class="saved-create-title">Import episode</h2>
-                  <div class="saved-create-info">
-                    <button class="saved-create-info-button" type="button" aria-label="About Easy German Podcast"
-                      aria-describedby="easyGermanCreateDescription" aria-expanded="false">i</button>
-                    <p id="easyGermanCreateDescription" class="saved-create-info-tooltip" role="tooltip">Import a member MP3 together with its timestamped HTML transcript for synchronized speech practice.</p>
-                  </div>
                 </div>
               </div>
 
@@ -866,11 +846,6 @@
                 <p class="saved-create-eyebrow">Generate with AI</p>
                 <div class="saved-create-heading-row">
                   <h2 class="saved-create-title">Generate a text</h2>
-                  <div class="saved-create-info">
-                    <button class="saved-create-info-button" type="button" aria-label="About Generate with AI"
-                      aria-describedby="aiCreateDescription" aria-expanded="false">i</button>
-                    <p id="aiCreateDescription" class="saved-create-info-tooltip" role="tooltip">Describe the text you want and your connected ChatGPT plan writes it, then Sprechly saves it to the library.</p>
-                  </div>
                 </div>
               </div>
 
@@ -2263,17 +2238,91 @@
     </section>
   </dialog>
 
-  <dialog id="createChoiceDialog" class="app-dialog" aria-labelledby="createChoiceDialogTitle">
-    <section class="app-dialog-card">
-      <h2 id="createChoiceDialogTitle" class="app-dialog-title">Choose creation type</h2>
+  <dialog id="createChoiceDialog" class="app-dialog" aria-labelledby="createChoiceDialogTitle"
+    aria-describedby="createChoiceDialogText">
+    <section class="app-dialog-card create-choice-card">
+      <div class="create-choice-head">
+        <div class="create-choice-heading">
+          <h2 id="createChoiceDialogTitle" class="app-dialog-title">Choose creation type</h2>
+          <p id="createChoiceDialogText" class="create-choice-subtitle">How do you want to make this lesson?</p>
+        </div>
+        <button id="closeCreateChoiceButton" class="create-choice-close-button" type="button" aria-label="Close"
+          title="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M6 6l12 12" />
+            <path d="M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
 
       <div class="create-choice-actions">
-        <button id="chooseAudioTextButton" type="button">OpenAI TTS</button>
-        <button id="chooseThorstenLibreButton" class="primary" type="button">Local TTS</button>
-        <button id="chooseSpeechTextButton" type="button">Text for Speech mode</button>
-        <button id="chooseYoutubeButton" type="button">From YouTube</button>
-        <button id="chooseEasyGermanButton" type="button">Easy German Podcast</button>
-        <button id="chooseAiTextButton" type="button">Generate with AI</button>
+        <section class="create-choice-section" aria-labelledby="createChoiceOwnTextLabel">
+          <h3 id="createChoiceOwnTextLabel" class="create-choice-group">Your own text</h3>
+          <div class="create-choice-grid create-choice-grid-3">
+            <button id="chooseAudioTextButton" type="button">
+              <span class="create-choice-card-top">
+                <svg class="create-choice-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3" /></svg>
+                <span class="create-choice-badge">API key · paid</span>
+              </span>
+              <span class="create-choice-name">OpenAI TTS</span>
+              <span class="create-choice-hint">Natural voices, one per speaker. Billed through your OpenAI API key.</span>
+            </button>
+            <button id="chooseThorstenLibreButton" class="primary" type="button">
+              <span class="create-choice-card-top">
+                <svg class="create-choice-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg>
+                <span class="create-choice-badge">Free · offline</span>
+              </span>
+              <span class="create-choice-name">Local TTS</span>
+              <span class="create-choice-hint">Audio made on this computer, with one voice for every speaker.</span>
+            </button>
+            <button id="chooseSpeechTextButton" type="button">
+              <span class="create-choice-card-top">
+                <svg class="create-choice-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" /><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" /></svg>
+                <span class="create-choice-badge">No audio</span>
+              </span>
+              <span class="create-choice-name">Text for Speech mode</span>
+              <span class="create-choice-hint">You read the text aloud yourself. You can still add audio later.</span>
+            </button>
+          </div>
+        </section>
+
+        <div class="create-choice-row">
+          <section class="create-choice-section create-choice-section-wide" aria-labelledby="createChoiceImportLabel">
+            <h3 id="createChoiceImportLabel" class="create-choice-group">Import</h3>
+            <div class="create-choice-grid create-choice-grid-2">
+              <button id="chooseYoutubeButton" type="button">
+                <span class="create-choice-card-top">
+                  <svg class="create-choice-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M10 9l5 3-5 3z" /></svg>
+                  <span class="create-choice-badge">Video link</span>
+                </span>
+                <span class="create-choice-name">From YouTube</span>
+                <span class="create-choice-hint">A German video’s transcript and audio, with the video alongside.</span>
+              </button>
+              <button id="chooseEasyGermanButton" type="button">
+                <span class="create-choice-card-top">
+                  <svg class="create-choice-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 18v-6a9 9 0 0 1 18 0v6" /><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z" /></svg>
+                  <span class="create-choice-badge">Members</span>
+                </span>
+                <span class="create-choice-name">Easy German Podcast</span>
+                <span class="create-choice-hint">A member episode’s MP3 and its HTML transcript.</span>
+              </button>
+            </div>
+          </section>
+
+          <section class="create-choice-section" aria-labelledby="createChoiceAiLabel">
+            <h3 id="createChoiceAiLabel" class="create-choice-group">Write it for me</h3>
+            <div class="create-choice-grid">
+              <button id="chooseAiTextButton" type="button">
+                <span class="create-choice-card-top">
+                  <svg class="create-choice-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></svg>
+                  <span class="create-choice-badge">ChatGPT plan</span>
+                </span>
+                <span class="create-choice-name">Generate with AI</span>
+                <span class="create-choice-hint">Describe a text or conversation and your ChatGPT plan writes it.</span>
+              </button>
+            </div>
+          </section>
+        </div>
       </div>
     </section>
   </dialog>

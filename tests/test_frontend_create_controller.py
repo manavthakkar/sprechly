@@ -1668,7 +1668,6 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const voiceSelect = new HTMLSelectElement("alloy");
                 voiceSelect.options = [{ value: "alloy" }, { value: "echo" }];
                 const createProviderLabel = new HTMLElement();
-                const createProviderDescription = new HTMLElement();
                 const createVoiceLabel = new HTMLElement();
                 const createPromptField = new HTMLElement();
                 const createConversationPanel = new HTMLElement();
@@ -1728,7 +1727,6 @@ class FrontendCreateControllerTests(unittest.TestCase):
                     voiceSelect,
                     saveTextButton,
                     createProviderLabel,
-                    createProviderDescription,
                     createVoiceLabel,
                     createPromptField,
                     createConversationPanel,
@@ -2422,7 +2420,6 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const createPromptField = new HTMLElement();
                 const createConversationPanel = new HTMLElement();
                 const createProviderLabel = new HTMLElement();
-                const createProviderDescription = new HTMLElement();
                 const state = {
                   creatingText: false,
                   createReplaceSlug: "",
@@ -2478,7 +2475,6 @@ class FrontendCreateControllerTests(unittest.TestCase):
                     createPromptField,
                     createConversationPanel,
                     createProviderLabel,
-                    createProviderDescription,
                   },
                   api: {
                     async createLibraryFromText(payload) {
@@ -2513,14 +2509,12 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 controller.resetCreateTextComposer({ provider: "openai" });
                 const openAiUi = {
                   label: createProviderLabel.textContent,
-                  description: createProviderDescription.textContent,
                   voiceLabel: createVoiceLabel.textContent,
                 };
                 controller.resetCreateTextComposer({ provider: "thorsten_libretranslate" });
                 voiceSelect.value = "thorsten-high";
                 const modeUi = {
                   label: createProviderLabel.textContent,
-                  description: createProviderDescription.textContent,
                   voiceLabel: createVoiceLabel.textContent,
                   voiceHidden: createVoiceField.hidden,
                   promptHidden: createPromptField.hidden,
@@ -2536,16 +2530,8 @@ class FrontendCreateControllerTests(unittest.TestCase):
 
         self.assertEqual(result["openAiUi"]["label"], "OpenAI TTS")
         self.assertEqual(result["openAiUi"]["voiceLabel"], "Voice")
-        self.assertEqual(
-            result["openAiUi"]["description"],
-            "Audio uses your OpenAI API key and separate API billing. English translations use your connected ChatGPT plan.",
-        )
         self.assertEqual(result["modeUi"]["label"], "Local TTS")
         self.assertEqual(result["modeUi"]["voiceLabel"], "Model")
-        self.assertEqual(
-            result["modeUi"]["description"],
-            "Create audio and english translations of german text locally.",
-        )
         self.assertFalse(result["modeUi"]["voiceHidden"])
         self.assertTrue(result["modeUi"]["promptHidden"])
         self.assertTrue(result["modeUi"]["conversationHidden"])

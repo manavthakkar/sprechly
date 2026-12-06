@@ -24,8 +24,8 @@ function isTranscriptTimestamp(value) {
   return Boolean(match) && Number(match[2]) < 60 && Number(match[3]) < 60;
 }
 
-function transcriptSpeakerLabel(element) {
-  return String(element?.textContent || "")
+function transcriptSpeakerLabel(text) {
+  return String(text || "")
     .replace(/\s+/gu, " ")
     .trim()
     .replace(/:+$/u, "")
@@ -33,49 +33,81 @@ function transcriptSpeakerLabel(element) {
 }
 const TRANSCRIPT_PREVIEW_MAX_LINES = 300;
 
-// A light, browser-side reading of the transcript for the preview: one line
-// per paragraph with timed spans, its speaker taken from the bold label, as
-// sprechly/easy_german_import.py reads it on import.
+// A browser-side reading of the transcript for the preview, following the
+// rules of the server's parser (EasyGermanTranscriptParser in
+// sprechly/easy_german_import.py): one line per paragraph with timed text,
+// and each bold label in a paragraph names a speaker, the last one the
+// line's. Like the server, a bold label or timed span that opens inside
+// another starts afresh, dropping what the outer one had collected and
+// anything after the inner one closes.
 export function easyGermanTranscriptPreviewFromHtml(html, parserFactory = null) {
   const factory = parserFactory || (() => new DOMParser());
   const preview = { lines: [], speakers: [] };
   try {
     const documentNode = factory().parseFromString(String(html || ""), "text/html");
-    const isTimed = (element) => element?.tagName === "SPAN"
+    const isTimed = (element) => element.tagName === "SPAN"
+      && element.hasAttribute("title")
       && isTranscriptTimestamp(element.getAttribute("title"));
-    // Like the server, read only the outermost paragraphs.
+    const isLabel = (element) => element.tagName === "B" || element.tagName === "STRONG";
     const paragraphs = Array.from(documentNode.querySelectorAll("p"))
       .filter((paragraph) => !paragraph.parentElement?.closest("p"));
+
     for (const paragraph of paragraphs) {
-      // Like the server, every bold label in a paragraph names a speaker,
-      // even in a paragraph without timed text; the last one is the line's.
-      const labels = Array.from(paragraph.querySelectorAll("b, strong"))
-        .map(transcriptSpeakerLabel)
-        .filter(Boolean);
-      for (const label of labels) {
-        if (!preview.speakers.includes(label)) {
-          preview.speakers.push(label);
+      const timed = { depth: 0, parts: [] };
+      const label = { depth: 0, parts: [] };
+      const spans = [];
+      let speaker = "";
+
+      const visit = (node) => {
+        if (node.nodeType === 3) {
+          if (timed.depth) timed.parts.push(node.data);
+          if (label.depth) label.parts.push(node.data);
+          return;
         }
-      }
-      const text = Array.from(paragraph.querySelectorAll("span[title]"))
-        .filter((span) => isTimed(span))
-        // A timed span inside another is part of the outer one's text.
-        .filter((span) => {
-          for (let parent = span.parentElement; parent && parent !== paragraph; parent = parent.parentElement) {
-            if (isTimed(parent)) {
-              return false;
-            }
+        if (node.nodeType !== 1) {
+          return;
+        }
+        // Start tag, as the server sees it.
+        if (isLabel(node)) {
+          label.depth = 1;
+          label.parts = [];
+        } else if (label.depth) {
+          label.depth += 1;
+        }
+        if (isTimed(node)) {
+          timed.depth = 1;
+          timed.parts = [];
+        } else if (timed.depth) {
+          timed.depth += 1;
+        }
+        node.childNodes.forEach(visit);
+        // End tag.
+        if (timed.depth) {
+          timed.depth -= 1;
+          if (timed.depth === 0) {
+            const text = timed.parts.join("");
+            if (text.trim()) spans.push(text);
+            timed.parts = [];
           }
-          return true;
-        })
-        .map((span) => span.textContent || "")
-        .join("")
-        .replace(/\s+/gu, " ")
-        .trim();
-      if (!text) {
-        continue;
+        }
+        if (label.depth) {
+          label.depth -= 1;
+          if (label.depth === 0) {
+            const name = transcriptSpeakerLabel(label.parts.join(""));
+            if (name) {
+              if (!preview.speakers.includes(name)) preview.speakers.push(name);
+              speaker = name;
+            }
+            label.parts = [];
+          }
+        }
+      };
+      paragraph.childNodes.forEach(visit);
+
+      const text = spans.join("").replace(/\s+/gu, " ").trim();
+      if (text) {
+        preview.lines.push({ speaker, text });
       }
-      preview.lines.push({ speaker: labels[labels.length - 1] || "", text });
     }
   } catch (_error) {
     return preview;
@@ -243,9 +275,13 @@ export function createLibraryEasyGermanCreateController({
       path.setAttribute("d", "M5 7h14M5 12h14M5 17h9");
       icon.append(path);
       const text = document.createElement("p");
-      text.textContent = transcriptPreview
-        ? "No timed lines found in this transcript, so it may not import."
-        : "Add a transcript to check speakers and lines before importing.";
+      if (transcriptPreview?.unavailable) {
+        text.textContent = "This browser can't preview the transcript, but the import still works.";
+      } else if (transcriptPreview) {
+        text.textContent = "No timed lines found in this transcript, so it may not import.";
+      } else {
+        text.textContent = "Add a transcript to check speakers and lines before importing.";
+      }
       empty.append(icon, text);
       container.append(empty);
       return;
@@ -324,7 +360,9 @@ export function createLibraryEasyGermanCreateController({
       if (requestId !== state.easyGermanImport.requestId) {
         return;
       }
-      transcriptPreview = typeof DOMParser === "undefined" ? null : easyGermanTranscriptPreviewFromHtml(html);
+      transcriptPreview = typeof DOMParser === "undefined"
+        ? { unavailable: true, lines: [], speakers: [] }
+        : easyGermanTranscriptPreviewFromHtml(html);
       if (title && !state.easyGermanImport.titleEdited && easyGermanTitleInput instanceof HTMLInputElement) {
         easyGermanTitleInput.value = title;
         setStatus("Episode title loaded from the transcript.");
