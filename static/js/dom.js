@@ -216,6 +216,7 @@ export function queryDomRefs(root = document) {
     savedPreviewEditSection: queryOne(root, "#savedPreviewEditSection"),
     savedPreviewSourceButtonWrap: queryOne(root, "#savedPreviewSourceButtonWrap"),
     savedPreviewSourceButton: queryOne(root, "#savedPreviewSourceButton"),
+    savedPreviewSourceBubble: queryOne(root, "#savedPreviewSourceBubble"),
     savedPreviewTitle: queryOne(root, "#savedPreviewTitle"),
     savedPreviewText: queryOne(root, "#savedPreviewText"),
     savedPreviewActions: queryOne(root, "#savedPreviewActions"),

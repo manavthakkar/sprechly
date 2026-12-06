@@ -607,10 +607,373 @@ class FrontendSavedControllerTests(unittest.TestCase):
         )
 
         self.assertFalse(result["hidden"])
+        self.assertFalse(result["disabled"])
+        self.assertEqual(result["href"], "")
+        self.assertEqual(result["title"], "")
+        self.assertEqual(result["ariaLabel"], "Source: Interview notes from class")
+
+    def test_saved_preview_plain_text_source_click_toggles_bubble(self):
+        result = self.run_node_script(
+            """
+                class ClassList {
+                  toggle() {}
+                }
+                globalThis.HTMLElement = class HTMLElement {
+                  constructor() {
+                    this.textContent = "";
+                    this.hidden = false;
+                    this.disabled = false;
+                    this.title = "";
+                    this.attributes = {};
+                    this.dataset = {};
+                    this.classList = new ClassList();
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                  removeAttribute(name) {
+                    delete this.attributes[name];
+                  }
+                  addEventListener(type, handler) {
+                    (this.listeners ||= {})[type] = [...((this.listeners || {})[type] || []), handler];
+                  }
+                  dispatch(type, event = {}) {
+                    for (const handler of (this.listeners || {})[type] || []) {
+                      handler({ target: this, preventDefault() {}, stopPropagation() {}, ...event });
+                    }
+                  }
+                  getClientRects() {
+                    return this.layoutHidden ? [] : [{}];
+                  }
+                  contains(node) {
+                    return node === this || (this.children || []).includes(node);
+                  }
+                  focus() {
+                    this.focused = true;
+                  }
+                };
+                globalThis.Node = globalThis.HTMLElement;
+                globalThis.Element = globalThis.HTMLElement;
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {};
+                globalThis.HTMLSelectElement = class HTMLSelectElement extends HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+
+                const { createSavedLibraryController } = await import("./static/js/library/saved.js");
+                const savedPreviewSourceButtonWrap = new HTMLElement();
+                const savedPreviewSourceButton = new HTMLButtonElement();
+                const savedPreviewSourceBubble = new HTMLElement();
+                savedPreviewSourceButtonWrap.children = [savedPreviewSourceButton, savedPreviewSourceBubble];
+                const root = new HTMLElement();
+                root.createElement = () => new HTMLElement();
+                const outside = new HTMLElement();
+                const opened = [];
+                let controllerState;
+                const controller = createSavedLibraryController({
+                  state: controllerState = {
+                    savedLibrary: {
+                      disabled: false,
+                      items: [],
+                      selectedSlug: "yt-demo",
+                      query: "",
+                      tag: "",
+                      sort: "",
+                    },
+                    savedPreview: {
+                      item: {
+                        slug: "yt-demo",
+                        title: "YouTube Demo",
+                        source: "Interview notes from class",
+                        source_kind: "youtube",
+                        youtube_url: "https://www.youtube.com/watch?v=nGFZAe2az9Q",
+                        lines: [{ id: 1, german: "Hallo Welt.", audio_url: "/library/yt-demo/audio/001.mp3" }],
+                      },
+                      loading: false,
+                      message: "",
+                    },
+                    savedPreviewEdit: {
+                      editing: false,
+                      saving: false,
+                      title: "",
+                      initialTitle: "",
+                      source: "",
+                      initialSource: "",
+                      tags: [],
+                      initialTags: [],
+                    },
+                    deleteDialog: { pending: false },
+                  },
+                  refs: {
+                    savedPreviewStatus: new HTMLElement(),
+                    savedPreviewSection: new HTMLElement(),
+                    savedPreviewEditSection: new HTMLElement(),
+                    savedPreviewSourceButtonWrap,
+                    savedPreviewSourceButton,
+                    savedPreviewSourceBubble,
+                    savedPreviewTitle: new HTMLElement(),
+                    savedPreviewText: new HTMLElement(),
+                    savedPreviewActions: new HTMLElement(),
+                    loadSavedButton: new HTMLButtonElement(),
+                    openSavedSpeechButton: new HTMLButtonElement(),
+                    deleteSavedButton: new HTMLButtonElement(),
+                    editSavedButton: new HTMLButtonElement(),
+                  },
+                  callbacks: {
+                    buildLibraryTagCatalog() { return []; },
+                    canonicalizeLibraryTags(tags) { return Array.isArray(tags) ? tags : []; },
+                    libraryTagKey(tag) { return String(tag || "").trim().toLowerCase(); },
+                    normalizeLibraryTags(tags) { return Array.isArray(tags) ? tags : []; },
+                    normalizePracticeLines(lines) { return Array.isArray(lines) ? lines : []; },
+                    normalizeSourceText(source) { return String(source || "").trim(); },
+                    normalizeUiText(text) { return String(text || "").trim(); },
+                    renderTagEditor() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    sourceLinkHref(source) {
+                      const candidate = String(source || "").trim();
+                      if (!candidate) {
+                        return "";
+                      }
+                      try {
+                        const parsed = new URL(candidate);
+                        return ["http:", "https:"].includes(parsed.protocol) ? parsed.href : "";
+                      } catch (_error) {
+                        return "";
+                      }
+                    },
+                    syncSetupViewButtons() {},
+                  },
+                  root,
+                  viewport: { open(url) { opened.push(url); } },
+                });
+
+                controller.bindEvents();
+                controller.renderSavedPreview();
+
+                const snapshot = () => ({
+                  bubbleHidden: savedPreviewSourceBubble.hidden,
+                  bubbleText: savedPreviewSourceBubble.textContent,
+                  expanded: savedPreviewSourceButton.attributes["aria-expanded"],
+                  title: savedPreviewSourceButton.title,
+                  wrapTitle: savedPreviewSourceButtonWrap.title,
+                });
+                const steps = { initial: snapshot() };
+                savedPreviewSourceButton.dispatch("click");
+                steps.afterClick = snapshot();
+                root.dispatch("click", { target: savedPreviewSourceButton });
+                steps.rootClickOnButton = snapshot();
+                savedPreviewSourceButton.dispatch("click");
+                steps.afterSecondClick = snapshot();
+                savedPreviewSourceButton.dispatch("click");
+                root.dispatch("click", { target: outside });
+                steps.afterOutsideClick = snapshot();
+                savedPreviewSourceButton.dispatch("click");
+                root.dispatch("keydown", { key: "Escape" });
+                steps.afterEscape = snapshot();
+                steps.focusedAfterEscape = Boolean(savedPreviewSourceButton.focused);
+                steps.opened = opened;
+
+                // Another item with the same source text starts closed.
+                savedPreviewSourceButton.dispatch("click");
+                controllerState.savedPreview.item = {
+                  ...controllerState.savedPreview.item,
+                  slug: "other-item",
+                };
+                controllerState.savedLibrary.selectedSlug = "other-item";
+                controller.renderSavedPreview();
+                steps.afterItemSwitch = snapshot();
+
+                // With the Library hidden, Escape closes the bubble but is left to other handlers.
+                savedPreviewSourceButton.dispatch("click");
+                savedPreviewSourceButton.focused = false;
+                savedPreviewSourceButtonWrap.layoutHidden = true;
+                let stopped = false;
+                root.dispatch("keydown", { key: "Escape", stopPropagation() { stopped = true; } });
+                steps.afterHiddenEscape = snapshot();
+                steps.hiddenEscapeStopped = stopped;
+                steps.focusedAfterHiddenEscape = Boolean(savedPreviewSourceButton.focused);
+
+                // Hover shows the bubble as the tooltip; a click keeps it, a second click hides it
+                // until the pointer leaves.
+                savedPreviewSourceButtonWrap.layoutHidden = false;
+                savedPreviewSourceButtonWrap.dispatch("pointerenter", { pointerType: "touch" });
+                steps.afterTouchEnter = snapshot();
+                savedPreviewSourceButtonWrap.dispatch("pointerenter", { pointerType: "mouse" });
+                steps.afterHover = snapshot();
+                savedPreviewSourceButton.dispatch("click");
+                steps.afterHoverClick = snapshot();
+                savedPreviewSourceButtonWrap.dispatch("pointerleave");
+                steps.afterLeavePinned = snapshot();
+                savedPreviewSourceButtonWrap.dispatch("pointerenter", { pointerType: "mouse" });
+                savedPreviewSourceButton.dispatch("click");
+                steps.afterUnpinUnderPointer = snapshot();
+                savedPreviewSourceButtonWrap.dispatch("pointerleave");
+                savedPreviewSourceButtonWrap.dispatch("pointerenter", { pointerType: "mouse" });
+                steps.afterReenter = snapshot();
+                savedPreviewSourceButton.focused = false;
+                let hoverEscapeStopped = false;
+                root.dispatch("keydown", { key: "Escape", stopPropagation() { hoverEscapeStopped = true; } });
+                steps.afterHoverEscape = snapshot();
+                steps.hoverEscapeStopped = hoverEscapeStopped;
+                steps.focusedAfterHoverEscape = Boolean(savedPreviewSourceButton.focused);
+                console.log(JSON.stringify(steps));
+            """
+        )
+
+        closed = {
+            "bubbleHidden": True,
+            "bubbleText": "",
+            "expanded": "false",
+            "title": "",
+            "wrapTitle": "",
+        }
+        opened = {
+            "bubbleHidden": False,
+            "bubbleText": "Interview notes from class",
+            "expanded": "true",
+            "title": "",
+            "wrapTitle": "",
+        }
+        hovered = {**opened, "expanded": "false"}
+        self.assertEqual(result["initial"], closed)
+        self.assertEqual(result["afterClick"], opened)
+        self.assertEqual(result["rootClickOnButton"], opened)
+        self.assertEqual(result["afterSecondClick"], closed)
+        self.assertEqual(result["afterOutsideClick"], closed)
+        self.assertEqual(result["afterEscape"], closed)
+        self.assertTrue(result["focusedAfterEscape"])
+        self.assertEqual(result["opened"], [])
+        self.assertEqual(result["afterItemSwitch"], closed)
+        self.assertEqual(result["afterHiddenEscape"], closed)
+        self.assertFalse(result["hiddenEscapeStopped"])
+        self.assertFalse(result["focusedAfterHiddenEscape"])
+        self.assertEqual(result["afterTouchEnter"], closed)
+        self.assertEqual(result["afterHover"], hovered)
+        self.assertEqual(result["afterHoverClick"], opened)
+        self.assertEqual(result["afterLeavePinned"], opened)
+        self.assertEqual(result["afterUnpinUnderPointer"], closed)
+        self.assertEqual(result["afterReenter"], hovered)
+        self.assertEqual(result["afterHoverEscape"], closed)
+        self.assertFalse(result["hoverEscapeStopped"])
+        self.assertFalse(result["focusedAfterHoverEscape"])
+
+    def test_saved_preview_hides_source_button_without_any_source(self):
+        result = self.run_node_script(
+            """
+                class ClassList {
+                  toggle() {}
+                }
+                globalThis.HTMLElement = class HTMLElement {
+                  constructor() {
+                    this.textContent = "";
+                    this.hidden = false;
+                    this.disabled = false;
+                    this.title = "";
+                    this.attributes = {};
+                    this.dataset = {};
+                    this.classList = new ClassList();
+                  }
+                  setAttribute(name, value) {
+                    this.attributes[name] = String(value);
+                  }
+                };
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {};
+                globalThis.HTMLSelectElement = class HTMLSelectElement extends HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+
+                const { createSavedLibraryController } = await import("./static/js/library/saved.js");
+                const savedPreviewSourceButtonWrap = new HTMLElement();
+                const savedPreviewSourceButton = new HTMLButtonElement();
+                const controller = createSavedLibraryController({
+                  state: {
+                    savedLibrary: {
+                      disabled: false,
+                      items: [],
+                      selectedSlug: "yt-demo",
+                      query: "",
+                      tag: "",
+                      sort: "",
+                    },
+                    savedPreview: {
+                      item: {
+                        slug: "yt-demo",
+                        title: "YouTube Demo",
+                        source: "",
+                        source_kind: "",
+                        youtube_url: "",
+                        lines: [{ id: 1, german: "Hallo Welt.", audio_url: "/library/yt-demo/audio/001.mp3" }],
+                      },
+                      loading: false,
+                      message: "",
+                    },
+                    savedPreviewEdit: {
+                      editing: false,
+                      saving: false,
+                      title: "",
+                      initialTitle: "",
+                      source: "",
+                      initialSource: "",
+                      tags: [],
+                      initialTags: [],
+                    },
+                    deleteDialog: { pending: false },
+                  },
+                  refs: {
+                    savedPreviewStatus: new HTMLElement(),
+                    savedPreviewSection: new HTMLElement(),
+                    savedPreviewEditSection: new HTMLElement(),
+                    savedPreviewSourceButtonWrap,
+                    savedPreviewSourceButton,
+                    savedPreviewTitle: new HTMLElement(),
+                    savedPreviewText: new HTMLElement(),
+                    savedPreviewActions: new HTMLElement(),
+                    loadSavedButton: new HTMLButtonElement(),
+                    openSavedSpeechButton: new HTMLButtonElement(),
+                    deleteSavedButton: new HTMLButtonElement(),
+                    editSavedButton: new HTMLButtonElement(),
+                  },
+                  callbacks: {
+                    buildLibraryTagCatalog() { return []; },
+                    canonicalizeLibraryTags(tags) { return Array.isArray(tags) ? tags : []; },
+                    libraryTagKey(tag) { return String(tag || "").trim().toLowerCase(); },
+                    normalizeLibraryTags(tags) { return Array.isArray(tags) ? tags : []; },
+                    normalizePracticeLines(lines) { return Array.isArray(lines) ? lines : []; },
+                    normalizeSourceText(source) { return String(source || "").trim(); },
+                    normalizeUiText(text) { return String(text || "").trim(); },
+                    renderTagEditor() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    sourceLinkHref(source) {
+                      const candidate = String(source || "").trim();
+                      if (!candidate) {
+                        return "";
+                      }
+                      try {
+                        const parsed = new URL(candidate);
+                        return ["http:", "https:"].includes(parsed.protocol) ? parsed.href : "";
+                      } catch (_error) {
+                        return "";
+                      }
+                    },
+                    syncSetupViewButtons() {},
+                  },
+                  root: { createElement() { return new HTMLElement(); } },
+                  viewport: {},
+                });
+
+                controller.renderSavedPreview();
+
+                console.log(JSON.stringify({
+                  hidden: savedPreviewSourceButtonWrap.hidden,
+                  href: savedPreviewSourceButton.dataset.href,
+                  disabled: savedPreviewSourceButton.disabled,
+                  title: savedPreviewSourceButton.title,
+                  ariaLabel: savedPreviewSourceButton.attributes["aria-label"],
+                }));
+            """
+        )
+
+        self.assertTrue(result["hidden"])
         self.assertTrue(result["disabled"])
         self.assertEqual(result["href"], "")
-        self.assertEqual(result["title"], "Interview notes from class")
-        self.assertEqual(result["ariaLabel"], "Source information")
+        self.assertEqual(result["title"], "")
 
 
 if __name__ == "__main__":

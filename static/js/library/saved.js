@@ -107,6 +107,7 @@ export function createSavedLibraryController({
     savedPreviewEditSection,
     savedPreviewSourceButtonWrap,
     savedPreviewSourceButton,
+    savedPreviewSourceBubble,
     savedPreviewTitle,
     savedPreviewText,
     savedPreviewActions,
@@ -161,6 +162,11 @@ export function createSavedLibraryController({
 
   let eventsBound = false;
   let savedPreviewMessageTimer = null;
+  let savedPreviewSourceBubbleText = "";
+  let savedPreviewSourceBubbleKey = "";
+  let savedPreviewSourceBubbleOpen = false;
+  let savedPreviewSourceBubbleHover = false;
+  let savedPreviewSourceBubbleHoverSuppressed = false;
 
   function savedLibraryMenuConfigs() {
     return [
@@ -1407,6 +1413,7 @@ export function createSavedLibraryController({
         savedPreviewSourceButton.title = "";
         savedPreviewSourceButton.setAttribute("aria-label", "Open source");
       }
+      syncSavedPreviewSourceBubble("", "");
       savedPreviewTitle.textContent = "";
       savedPreviewText.classList.remove("is-conversation");
       savedPreviewText.textContent = "";
@@ -1430,15 +1437,87 @@ export function createSavedLibraryController({
       savedPreviewSourceButtonWrap.title = sourceLabel;
     }
     if (savedPreviewSourceButton instanceof HTMLButtonElement) {
-      savedPreviewSourceButton.disabled = previewDisabled || !sourceHref;
+      // A plain-text source stays enabled so it reads as a button; hovering shows the text.
+      savedPreviewSourceButton.disabled = previewDisabled || !sourceLabel;
       savedPreviewSourceButton.dataset.href = sourceHref;
       savedPreviewSourceButton.title = sourceLabel;
-      savedPreviewSourceButton.setAttribute("aria-label", sourceHref ? "Open source link" : "Source information");
+      savedPreviewSourceButton.setAttribute("aria-label", sourceHref ? "Open source link" : `Source: ${sourceLabel}`);
     }
+    syncSavedPreviewSourceBubble(!previewDisabled && !sourceHref ? sourceLabel : "", activeItem.slug);
     if (editing) {
       renderTagEditor("saved-preview");
     }
     scheduleSavedLibraryLayoutUpdate();
+  }
+
+  // Plain-text sources have no URL to open. Their text shows in a bubble that works as the
+  // hover tooltip and stays open after a click; no native title, so it never shows twice.
+  function syncSavedPreviewSourceBubble(text, itemKey) {
+    const bubbleText = normalizeSourceText(text);
+    const bubbleKey = String(itemKey || "");
+    if (bubbleText !== savedPreviewSourceBubbleText || bubbleKey !== savedPreviewSourceBubbleKey) {
+      savedPreviewSourceBubbleOpen = false;
+      savedPreviewSourceBubbleHoverSuppressed = false;
+    }
+    savedPreviewSourceBubbleText = bubbleText;
+    savedPreviewSourceBubbleKey = bubbleKey;
+    renderSavedPreviewSourceBubble();
+  }
+
+  function savedPreviewSourceBubbleVisible() {
+    return Boolean(savedPreviewSourceBubbleText) && (
+      savedPreviewSourceBubbleOpen
+      || (savedPreviewSourceBubbleHover && !savedPreviewSourceBubbleHoverSuppressed)
+    );
+  }
+
+  function renderSavedPreviewSourceBubble() {
+    const open = savedPreviewSourceBubbleOpen && Boolean(savedPreviewSourceBubbleText);
+    const visible = savedPreviewSourceBubbleVisible();
+    if (savedPreviewSourceBubble instanceof HTMLElement) {
+      savedPreviewSourceBubble.textContent = visible ? savedPreviewSourceBubbleText : "";
+      savedPreviewSourceBubble.hidden = !visible;
+    }
+    if (savedPreviewSourceButton instanceof HTMLButtonElement) {
+      if (savedPreviewSourceBubbleText) {
+        savedPreviewSourceButton.setAttribute("aria-expanded", open ? "true" : "false");
+        savedPreviewSourceButton.title = "";
+        if (savedPreviewSourceButtonWrap instanceof HTMLElement) {
+          savedPreviewSourceButtonWrap.title = "";
+        }
+      } else if (typeof savedPreviewSourceButton.removeAttribute === "function") {
+        savedPreviewSourceButton.removeAttribute("aria-expanded");
+      }
+    }
+  }
+
+  function setSavedPreviewSourceBubbleOpen(open) {
+    const nextOpen = Boolean(open) && Boolean(savedPreviewSourceBubbleText);
+    savedPreviewSourceBubbleOpen = nextOpen;
+    // Closing hides the bubble even under the pointer, until the pointer leaves.
+    savedPreviewSourceBubbleHoverSuppressed = !nextOpen && savedPreviewSourceBubbleHover;
+    renderSavedPreviewSourceBubble();
+  }
+
+  function setSavedPreviewSourceBubbleHover(hover) {
+    savedPreviewSourceBubbleHover = Boolean(hover);
+    savedPreviewSourceBubbleHoverSuppressed = false;
+    renderSavedPreviewSourceBubble();
+  }
+
+  function savedPreviewSourceIsVisible() {
+    if (!(savedPreviewSourceButtonWrap instanceof HTMLElement) || savedPreviewSourceButtonWrap.hidden) {
+      return false;
+    }
+    // A hidden Library view or preview leaves the wrap without layout boxes.
+    return typeof savedPreviewSourceButtonWrap.getClientRects !== "function"
+      || savedPreviewSourceButtonWrap.getClientRects().length > 0;
+  }
+
+  function targetInsideSavedPreviewSource(target) {
+    return savedPreviewSourceButtonWrap instanceof HTMLElement
+      && target instanceof Node
+      && savedPreviewSourceButtonWrap.contains(target);
   }
 
   function renderDeleteSavedDialog() {
@@ -2085,12 +2164,52 @@ export function createSavedLibraryController({
 
         const sourceHref = String(savedPreviewSourceButton.dataset.href || "").trim();
         if (!sourceHref) {
+          setSavedPreviewSourceBubbleOpen(!savedPreviewSourceBubbleOpen);
           return;
         }
 
         viewport.open(sourceHref, "_blank", "noopener,noreferrer");
       });
     }
+
+    if (savedPreviewSourceButtonWrap instanceof HTMLElement) {
+      savedPreviewSourceButtonWrap.addEventListener("pointerenter", (event) => {
+        if (event.pointerType === "mouse") {
+          setSavedPreviewSourceBubbleHover(true);
+        }
+      });
+      savedPreviewSourceButtonWrap.addEventListener("pointerleave", () => {
+        setSavedPreviewSourceBubbleHover(false);
+      });
+    }
+
+    root.addEventListener("click", (event) => {
+      if (savedPreviewSourceBubbleOpen && !targetInsideSavedPreviewSource(event.target)) {
+        setSavedPreviewSourceBubbleOpen(false);
+      }
+    });
+    root.addEventListener("focusin", (event) => {
+      if (savedPreviewSourceBubbleOpen && !targetInsideSavedPreviewSource(event.target)) {
+        setSavedPreviewSourceBubbleOpen(false);
+      }
+    });
+    root.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !savedPreviewSourceBubbleVisible()) {
+        return;
+      }
+      if (!savedPreviewSourceBubbleOpen || !savedPreviewSourceIsVisible()) {
+        // A hover tooltip, or a bubble left open when the Library was left: hide it and
+        // let Escape reach other handlers.
+        setSavedPreviewSourceBubbleOpen(false);
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      setSavedPreviewSourceBubbleOpen(false);
+      if (savedPreviewSourceButton instanceof HTMLButtonElement) {
+        savedPreviewSourceButton.focus();
+      }
+    });
 
     if (backSavedPreviewButton instanceof HTMLButtonElement) {
       backSavedPreviewButton.addEventListener("click", async () => {
