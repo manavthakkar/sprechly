@@ -39,7 +39,9 @@ const TRANSCRIPT_PREVIEW_MAX_LINES = 300;
 // and each bold label in a paragraph names a speaker, the last one the
 // line's. Like the server, a bold label or timed span that opens inside
 // another starts afresh, dropping what the outer one had collected and
-// anything after the inner one closes.
+// anything after the inner one closes. Void elements such as <br> hold
+// nothing here and are skipped there. Broken markup, which the browser
+// repairs and the server does not, can still read differently.
 export function easyGermanTranscriptPreviewFromHtml(html, parserFactory = null) {
   const factory = parserFactory || (() => new DOMParser());
   const preview = { lines: [], speakers: [] };
@@ -179,14 +181,24 @@ export function createLibraryEasyGermanCreateController({
   let renderedTranscriptPreview;
   const startButtonLabel = startEasyGermanImportButton?.textContent.trim() || "Start Import";
 
-  function setStatus(text, { error = false } = {}) {
+  // What an error is about: a file input, "title", or "import" (a failed
+  // import, which any new file may fix).
+  let errorSource = null;
+
+  function setStatus(text, { error = false, source = "import" } = {}) {
     state.easyGermanImport.status = normalizeUiText(text);
     state.easyGermanImport.error = error && Boolean(state.easyGermanImport.status);
+    errorSource = state.easyGermanImport.error ? source : null;
   }
 
-  // A newly chosen file replaces an earlier error, such as a refused drop.
+  // A newly chosen file replaces an earlier error about that file, such as a
+  // refused drop, or a failed import. Others, such as a missing title, stay.
   function clearErrorForNewFile(input) {
-    if (state.easyGermanImport.error && selectedFile(input)) {
+    if (
+      state.easyGermanImport.error
+      && selectedFile(input)
+      && (errorSource === input || errorSource === "import")
+    ) {
       setStatus("");
     }
   }
@@ -367,12 +379,12 @@ export function createLibraryEasyGermanCreateController({
         easyGermanTitleInput.value = title;
         setStatus("Episode title loaded from the transcript.");
       } else if (!title) {
-        setStatus("Could not read the episode title. Enter it manually.", { error: true });
+        setStatus("Could not read the episode title. Enter it manually.", { error: true, source: "title" });
       }
     } catch (_error) {
       if (requestId === state.easyGermanImport.requestId) {
         transcriptPreview = null;
-        setStatus("Could not read the HTML transcript.", { error: true });
+        setStatus("Could not read the HTML transcript.", { error: true, source: easyGermanTranscriptInput });
       }
     }
     syncEasyGermanComposer();
@@ -503,7 +515,7 @@ export function createLibraryEasyGermanCreateController({
         const file = event.dataTransfer?.files?.[0];
         if (input.disabled || !file) return;
         if (!fileMatchesAccept(file, input.accept)) {
-          setStatus(`${file.name} is not a supported file here.`, { error: true });
+          setStatus(`${file.name} is not a supported file here.`, { error: true, source: input });
           syncEasyGermanComposer();
           return;
         }

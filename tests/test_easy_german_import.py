@@ -49,6 +49,22 @@ class EasyGermanImportTests(unittest.TestCase):
         with self.assertRaisesRegex(easy_german_import.EasyGermanImportError, "timestamped words"):
             easy_german_import.parse_easy_german_transcript(b'<h1 id="title">Demo</h1><p>Hallo</p>')
 
+    def test_void_elements_do_not_keep_labels_or_timed_spans_open(self):
+        html = (
+            b'<h1 id="title">Demo</h1>'
+            b'<p><b>Cari:<br></b> <span title="0:01">Hallo <br>Welt </span> '
+            b'<span title="0:03">Wie geht\'s<img src="x"></span></p>'
+            b'<p><strong>Manuel</strong> <span title="0:05">Gut<br/></span></p>'
+        )
+        parsed = easy_german_import.parse_easy_german_transcript(html)
+
+        self.assertEqual(parsed["speakers"], ["Cari", "Manuel"])
+        self.assertEqual([turn["speaker"] for turn in parsed["turns"]], ["Cari", "Manuel"])
+        self.assertEqual(parsed["text"], "Hallo Welt Wie geht's\n\nGut")
+        self.assertEqual(parsed["word_timings"][0]["start"], 1.0)
+        self.assertEqual(parsed["word_timings"][2]["word"], "Wie")
+        self.assertEqual(parsed["word_timings"][2]["start"], 3.0)
+
     def test_single_speaker_metadata_does_not_enable_conversation_mode(self):
         single_speaker_html = b"""<h1 id="title">Solo</h1>
         <p><b>Cari: </b><span title="0:01">Hallo.</span></p>

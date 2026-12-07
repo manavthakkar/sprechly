@@ -303,7 +303,8 @@ export function createLibrarySpeechCreateController({
           return;
         }
         event.preventDefault();
-        addTagToEditor("speech", { preferSuggestion: true });
+        // Only Enter takes the suggested tag; a comma ends the tag as typed.
+        addTagToEditor("speech", { preferSuggestion: event.key === "Enter" });
       });
     }
     if (speechAddTagButton instanceof HTMLButtonElement) {

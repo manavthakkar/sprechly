@@ -306,7 +306,7 @@ export function createLibraryTagsController({
 
     let labelText = "Existing tags:";
     if (enterTarget) {
-      labelText = `Enter adds ${enterTarget.label}`;
+      labelText = `Enter adds ${enterTarget.label}. Add creates "${String(config.input?.value || "").trim()}".`;
     } else if (query) {
       labelText = matching.length ? "Matching tags:" : "No existing tag matches. Add creates it.";
     }
@@ -351,8 +351,9 @@ export function createLibraryTagsController({
   }
 
   // The existing tag Enter adds in place of the typed text: the only one that
-  // contains it, when no tag matches it exactly. The suggestions name it, so
-  // the swap is never a surprise.
+  // starts with it, when no tag matches it exactly. Text found only inside a
+  // tag, such as "b1" in "Prüfung B1", stays as typed. The suggestions name
+  // the swap and that Add keeps the text, so it is never a surprise.
   function enterSuggestionFor(config) {
     const typedKey = libraryTagKey(config?.input?.value || "");
     if (!typedKey || !(config.suggestions instanceof HTMLElement)) {
@@ -363,7 +364,7 @@ export function createLibraryTagsController({
       return null;
     }
     const selectedKeys = new Set(normalizeLibraryTags(config.tags).map(libraryTagKey));
-    const matches = catalog.filter((entry) => !selectedKeys.has(entry.key) && entry.key.includes(typedKey));
+    const matches = catalog.filter((entry) => !selectedKeys.has(entry.key) && entry.key.startsWith(typedKey));
     return matches.length === 1 ? matches[0] : null;
   }
 

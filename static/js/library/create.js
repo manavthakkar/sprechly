@@ -1987,7 +1987,8 @@ export function createLibraryCreateController({
           return;
         }
         event.preventDefault();
-        addTagToEditor("create", { preferSuggestion: true });
+        // Only Enter takes the suggested tag; a comma ends the tag as typed.
+        addTagToEditor("create", { preferSuggestion: event.key === "Enter" });
       });
     }
     if (addTagButton instanceof HTMLButtonElement) {

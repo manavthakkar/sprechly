@@ -11,6 +11,12 @@ EASY_GERMAN_TRANSCRIPT_KIND = "member_html"
 DEFAULT_LAST_WORD_DURATION_SECONDS = 1.0
 MAX_TRANSCRIPT_UPLOAD_BYTES = 32 * 1024 * 1024
 TIMESTAMP_RE = re.compile(r"^(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)$")
+# Elements that never get an end tag. Counting them as open would leave a
+# label or timed span open until some later, unrelated end tag.
+VOID_HTML_TAGS = frozenset({
+    "area", "base", "br", "col", "embed", "hr", "img", "input",
+    "link", "meta", "source", "track", "wbr",
+})
 
 
 class EasyGermanImportError(RuntimeError):
@@ -54,6 +60,8 @@ class EasyGermanTranscriptParser(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         normalized_tag = str(tag).lower()
+        if normalized_tag in VOID_HTML_TAGS:
+            return
         attributes = self._attributes(attrs)
         if normalized_tag == "h1" and attributes.get("id") == "title":
             self._title_depth = 1
@@ -90,8 +98,17 @@ class EasyGermanTranscriptParser(HTMLParser):
         if self._timed_span_depth:
             self._timed_span_depth += 1
 
+    def handle_startendtag(self, tag, attrs):
+        # <br/> and the like: an element with no content.
+        if str(tag).lower() in VOID_HTML_TAGS:
+            return
+        self.handle_starttag(tag, attrs)
+        self.handle_endtag(tag)
+
     def handle_endtag(self, tag):
         normalized_tag = str(tag).lower()
+        if normalized_tag in VOID_HTML_TAGS:
+            return
 
         if self._timed_span_depth:
             self._timed_span_depth -= 1
