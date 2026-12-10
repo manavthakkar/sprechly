@@ -753,6 +753,7 @@
 .speech-control-panel.has-video .speech-control-settings .toggle-card button {
   position: static;
   width: auto;
+  height: auto;
   min-width: 0;
   min-height: 0;
   padding: 0;

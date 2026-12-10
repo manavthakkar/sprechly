@@ -154,6 +154,7 @@ export function createSavedLibraryController({
     sourceLinkHref,
     syncSetupViewButtons,
     syncTagAddButtonState,
+    tagEditorValues = (tags) => tags,
   } = callbacks;
 
   let eventsBound = false;
@@ -744,12 +745,24 @@ export function createSavedLibraryController({
     return String(title || "").trim();
   }
 
+  // The chosen tags plus text still in the tag field, so a tag typed but not
+  // added counts as a change and is saved, as in the create forms.
+  function savedPreviewEditTags() {
+    return tagEditorValues(state.savedPreviewEdit.tags, savedPreviewTagsInput);
+  }
+
+  function clearSavedPreviewTagInput() {
+    if (savedPreviewTagsInput instanceof HTMLInputElement) {
+      savedPreviewTagsInput.value = "";
+    }
+  }
+
   function savedPreviewEditHasChanges() {
     const titleChanged = normalizeEditableTitle(state.savedPreviewEdit.title)
       !== normalizeEditableTitle(state.savedPreviewEdit.initialTitle);
     const sourceChanged = normalizeSourceText(state.savedPreviewEdit.source)
       !== normalizeSourceText(state.savedPreviewEdit.initialSource);
-    const tagsChanged = tagListSignature(state.savedPreviewEdit.tags)
+    const tagsChanged = tagListSignature(savedPreviewEditTags())
       !== tagListSignature(state.savedPreviewEdit.initialTags);
     return state.savedPreviewEdit.editing
       && (titleChanged || sourceChanged || tagsChanged);
@@ -764,6 +777,7 @@ export function createSavedLibraryController({
     state.savedPreviewEdit.initialSource = "";
     state.savedPreviewEdit.tags = [];
     state.savedPreviewEdit.initialTags = [];
+    clearSavedPreviewTagInput();
 
     if (!closeDiscardDialog) {
       return;
@@ -853,6 +867,7 @@ export function createSavedLibraryController({
     state.savedPreviewEdit.source = normalizeSourceText(activeItem.source);
     state.savedPreviewEdit.initialTags = canonicalizeLibraryTags(activeItem.tags);
     state.savedPreviewEdit.tags = canonicalizeLibraryTags(activeItem.tags);
+    clearSavedPreviewTagInput();
     state.savedPreview.message = "";
     renderSavedLibraryList();
     renderSavedPreview();
@@ -1752,6 +1767,8 @@ export function createSavedLibraryController({
       return;
     }
 
+    state.savedPreviewEdit.tags = savedPreviewEditTags();
+    clearSavedPreviewTagInput();
     state.savedPreviewEdit.saving = true;
     state.savedPreview.message = "";
     renderSavedLibraryList();
@@ -1980,6 +1997,7 @@ export function createSavedLibraryController({
           savedPreviewAddTagButton,
           state.savedPreviewEdit.saving || state.savedLibrary.disabled,
         );
+        syncSavedPreviewSaveButtonState();
       });
       savedPreviewTagsInput.addEventListener("keydown", (event) => {
         if (event.key !== "Enter" && event.key !== ",") {

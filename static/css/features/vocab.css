@@ -953,7 +953,7 @@
   font-size: 1.15rem;
 }
 
-.add-vocab-word-control:focus-within,
+.add-vocab-word-control:has(input:focus),
 .add-vocab-editor:has(.add-vocab-meaning-input:focus),
 .add-vocab-dialog-card .add-vocab-sentence-input:focus {
   outline: 2px solid var(--focus-ring);

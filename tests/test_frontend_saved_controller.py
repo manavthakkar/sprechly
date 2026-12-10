@@ -975,6 +975,128 @@ class FrontendSavedControllerTests(unittest.TestCase):
         self.assertEqual(result["href"], "")
         self.assertEqual(result["title"], "")
 
+    def test_saving_details_keeps_a_tag_typed_but_not_added(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {
+                  constructor() {
+                    this.value = "";
+                    this.textContent = "";
+                    this.hidden = false;
+                    this.disabled = false;
+                    this.title = "";
+                    this.dataset = {};
+                    this.listeners = {};
+                    this.classList = { toggle() {}, add() {}, remove() {} };
+                  }
+                  setAttribute() {}
+                  append() {}
+                  focus() {}
+                  addEventListener(type, listener) { this.listeners[type] = listener; }
+                };
+                globalThis.HTMLInputElement = class HTMLInputElement extends HTMLElement {};
+                globalThis.HTMLSelectElement = class HTMLSelectElement extends HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+
+                const { createSavedLibraryController } = await import("./static/js/library/saved.js");
+                const { createLibraryTagsController } = await import("./static/js/library/tags.js");
+                const item = { slug: "cafe", title: "Im Cafe", source: "", tags: ["Alltag"], lines: [] };
+                const state = {
+                  savedLibrary: { disabled: false, items: [item], selectedSlug: "cafe", query: "", tag: "", sort: "" },
+                  savedPreview: { item, loading: false, message: "" },
+                  savedPreviewEdit: { editing: false, saving: false, title: "", source: "", tags: [], initialTags: [] },
+                  savedPreviewDiscardDialog: { open: false, requestedSlug: "", returnFocus: null },
+                  deleteDialog: { pending: false },
+                };
+                const tags = createLibraryTagsController({ state });
+                const input = new HTMLInputElement();
+                const editButton = new HTMLButtonElement();
+                const cancelButton = new HTMLButtonElement();
+                const saveButton = new HTMLButtonElement();
+                const updates = [];
+                let fail = true;
+                let confirms = 0;
+                const refs = {
+                  savedPreviewTagsInput: input,
+                  editSavedButton: editButton,
+                  backSavedPreviewButton: cancelButton,
+                  saveSavedPreviewButton: saveButton,
+                  loadSavedButton: new HTMLButtonElement(),
+                  savedPreviewAddTagButton: new HTMLButtonElement(),
+                };
+                for (const name of ["savedPreviewStatus", "savedPreviewSection", "savedPreviewEditSection",
+                  "savedPreviewTitle", "savedPreviewText", "savedPreviewActions"]) {
+                  refs[name] = new HTMLElement();
+                }
+                const controller = createSavedLibraryController({
+                  state,
+                  api: {
+                    async updateLibraryItem(payload) {
+                      updates.push(payload);
+                      if (fail) throw new Error("Offline.");
+                      return { ...item, ...payload };
+                    },
+                  },
+                  refs,
+                  callbacks: {
+                    ...tags,
+                    normalizePracticeLines(lines) { return lines || []; },
+                    normalizeSourceText(source) { return String(source || "").trim(); },
+                    normalizeUiText(text) { return String(text || "").trim(); },
+                    renderTagEditor() {},
+                    scheduleSavedLibraryLayoutUpdate() {},
+                    sourceLinkHref() { return ""; },
+                    syncSetupViewButtons() {},
+                  },
+                  root: { createElement() { return new HTMLElement(); }, contains() { return true; }, addEventListener() {} },
+                  viewport: {
+                    requestAnimationFrame(callback) { callback(); },
+                    confirm() { confirms += 1; return false; },
+                    addEventListener() {},
+                  },
+                });
+                controller.bindEvents();
+                const settle = async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); };
+                const steps = {};
+
+                editButton.listeners.click();
+                steps.saveDisabledAtFirst = saveButton.disabled;
+                input.value = "Grammatik";
+                input.listeners.input();
+                steps.saveDisabledAfterTyping = saveButton.disabled;
+                cancelButton.listeners.click();
+                await settle();
+                steps.cancelAsks = confirms;
+                steps.stillTyped = input.value;
+
+                saveButton.listeners.click();
+                await settle();
+                steps.sentTags = updates[0].tags;
+                steps.keptAfterFailure = state.savedPreviewEdit.tags;
+                fail = false;
+                saveButton.listeners.click();
+                await settle();
+                steps.savedTags = updates[1].tags;
+                steps.editing = state.savedPreviewEdit.editing;
+                input.value = "left over";
+                editButton.listeners.click();
+                steps.inputOnReopen = input.value;
+                console.log(JSON.stringify(steps));
+            """
+        )
+
+        self.assertEqual(result, {
+            "saveDisabledAtFirst": True,
+            "saveDisabledAfterTyping": False,
+            "cancelAsks": 1,
+            "stillTyped": "Grammatik",
+            "sentTags": ["Alltag", "Grammatik"],
+            "keptAfterFailure": ["Alltag", "Grammatik"],
+            "savedTags": ["Alltag", "Grammatik"],
+            "editing": False,
+            "inputOnReopen": "",
+        })
+
 
 if __name__ == "__main__":
     unittest.main()

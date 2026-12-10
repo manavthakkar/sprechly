@@ -2071,6 +2071,7 @@ const savedLibraryController = createSavedLibraryController({
     sourceLinkHref,
     syncSetupViewButtons,
     syncTagAddButtonState,
+    tagEditorValues,
   },
 });
 
