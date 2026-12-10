@@ -54,6 +54,7 @@ function harness() {
   }
   for (const name of ['vocabAddButton', 'confirmAddVocabButton', 'cancelAddVocabButton',
     'addVocabAskAiButton', 'addVocabCopyPromptButton', 'addVocabPreviewButton', 'addVocabLanguageButton',
+    'closeAddVocabButton',
     'addVocabModeAiButton', 'addVocabModeWriteButton', 'addVocabWriteButton', 'addVocabRegenerateButton',
     'vocabStartReviewButton', 'vocabRevealButton', 'vocabEndReviewButton']) {
     refs[name] = new HTMLButtonElement();
@@ -247,8 +248,9 @@ class FrontendVocabAiTests(unittest.TestCase):
             await asking;
             assert.equal(h.saves.length, 0);
             assert.deepEqual(h.removed, []);
-            assert.match(h.statuses.at(-1).text, /draft is waiting.*review and save/);
-            assert.equal(h.statuses.at(-1).tone, '');
+            // The progress message gives way to the dot on the add button.
+            assert.equal(h.statuses.at(-1).text, '');
+            assert.equal(h.refs.vocabAddButton.title, 'Continue your unfinished card');
             assert.equal(h.refs.addVocabDialog.open, false);
             assert.equal(h.state.vocabDeck.review.active, true);
             assert.deepEqual(Object.values(h.refs).map(ref => ref.focusCount), focusCounts);
@@ -621,8 +623,8 @@ class FrontendVocabAiTests(unittest.TestCase):
           await h.controller.askAddVocabAi();
           h.state.vocabDeck.addDialog.status = 'Prompt copied';
           h.refs.addVocabDialog.listeners.cancel({ preventDefault() {} });
-          assert.match(h.statuses.at(-1).text, /^A card draft is waiting/);
-          assert.equal(h.statuses.at(-1).tone, '');
+          assert.ok(h.statuses.every(status => status.tone !== 'error'));
+          assert.equal(h.refs.vocabAddButton.title, 'Continue your unfinished card');
           h.controller.openAddVocabDialog();
           assert.equal(h.refs.addVocabMeaningInput.value, exampleAnswer);
           await h.controller.submitAddVocabCard();
@@ -743,7 +745,8 @@ class FrontendVocabAiTests(unittest.TestCase):
           assert.match(h.refs.addVocabDialogStatus.textContent, /Connect ChatGPT/);
           h.escape();
           assert.equal(h.refs.addVocabWordInput.value, 'Haus, Baum');
-          assert.match(h.statuses.at(-1).text, /^A card is waiting for its meaning/);
+          assert.match(h.controller.addVocabBusyMessage(), /waiting for its meaning.*retry/);
+          assert.equal(h.refs.vocabAddButton.title, 'Continue your unfinished card');
           h.controller.openAddVocabDialog();
           h.type('addVocabWordInput', 'Haus, Bäume');
           h.escape();
@@ -755,7 +758,8 @@ class FrontendVocabAiTests(unittest.TestCase):
           h.controller.openAddVocabDialog();
           h.type('addVocabWordInput', 'Hund');
           h.escape();
-          assert.equal(h.refs.addVocabWordInput.value, '');
+          assert.match(h.controller.addVocabBusyMessage(), /unfinished card/);
+          assert.doesNotMatch(h.controller.addVocabBusyMessage(), /retry/);
 
           // An emptied dialog holds nothing to keep.
           const emptied = await failed();
@@ -895,8 +899,8 @@ class FrontendVocabAiTests(unittest.TestCase):
           await h.controller.copyAddVocabPrompt();
           assert.equal(h.refs.addVocabDialogStatus.textContent, 'Clipboard blocked.');
           h.escape();
-          assert.match(h.statuses.at(-1).text, /^A card draft is waiting/);
-          assert.equal(h.statuses.at(-1).tone, '');
+          assert.ok(h.statuses.every(status => status.tone !== 'error'));
+          assert.equal(h.refs.vocabAddButton.title, 'Continue your unfinished card');
 
           // A slow copy must not report into a job that started meanwhile.
           const slow = harness();
@@ -962,13 +966,90 @@ class FrontendVocabAiTests(unittest.TestCase):
           assert.equal(h.controller.addVocabBusyMessage(), '');
           assert.equal(h.controller.openAddVocabDialog({ basketItems: [{ id: 'tree', word: 'Baum' }] }), true);
 
-          // An answer the learner emptied leaves nothing to wait for.
+          // An answer the learner emptied leaves only the word they typed.
           const emptied = harness();
           emptied.type('addVocabWordInput', 'Haus');
           await emptied.controller.askAddVocabAi();
           emptied.type('addVocabMeaningInput', '');
           emptied.escape();
+          assert.match(emptied.controller.addVocabBusyMessage(), /unfinished card/);
+          emptied.controller.openAddVocabDialog();
+          emptied.type('addVocabWordInput', '');
+          emptied.type('addVocabSentenceInput', '');
+          emptied.escape();
           assert.equal(emptied.controller.addVocabBusyMessage(), '');
+        """)
+
+    def test_closing_keeps_what_was_typed_until_cancel(self):
+        self.run_script(r"""
+          const closeWays = {
+            button: h => h.refs.closeAddVocabButton.listeners.click(),
+            escape: h => h.escape(),
+            backdrop: h => h.refs.addVocabDialog.listeners.click({ target: h.refs.addVocabDialog }),
+          };
+          for (const [way, close] of Object.entries(closeWays)) {
+            const h = harness();
+            h.refs.addVocabModeWriteButton.listeners.click();
+            h.type('addVocabWordInput', 'Haus');
+            h.type('addVocabSentenceInput', 'Das Haus ist alt.');
+            h.type('addVocabMeaningInput', 'house, written by hand');
+            close(h);
+            assert.equal(h.refs.addVocabDialog.open, false, way);
+            // A dot on the add button says so, without a line of text.
+            assert.equal(h.refs.vocabAddButton.title, 'Continue your unfinished card');
+            assert.equal(h.statuses.length, 0);
+            assert.match(h.controller.addVocabBusyMessage(), /unsaved card draft/);
+            assert.equal(h.controller.openAddVocabDialog({ basketItems: [{ id: 'tree', word: 'Baum' }] }), false);
+            h.controller.openAddVocabDialog();
+            assert.equal(h.refs.addVocabWordInput.value, 'Haus');
+            assert.equal(h.refs.addVocabSentenceInput.value, 'Das Haus ist alt.');
+            assert.equal(h.refs.addVocabMeaningInput.value, 'house, written by hand');
+            assert.equal(h.state.vocabDeck.addDialog.mode, 'write');
+            h.refs.cancelAddVocabButton.listeners.click();
+            assert.equal(h.refs.addVocabWordInput.value, '');
+            assert.equal(h.refs.addVocabMeaningInput.value, '');
+            assert.equal(h.controller.addVocabBusyMessage(), '');
+            assert.equal(h.refs.vocabAddButton.title, 'Add vocabulary card');
+          }
+        """)
+
+    def test_closing_an_unfinished_card_keeps_it_and_resumes_at_the_missing_field(self):
+        self.run_script(r"""
+          const h = harness();
+          h.refs.addVocabModeWriteButton.listeners.click();
+          h.type('addVocabWordInput', 'Haus');
+          h.escape();
+          assert.equal(h.refs.vocabAddButton.title, 'Continue your unfinished card');
+          assert.match(h.controller.addVocabBusyMessage(), /unfinished card/);
+          const focused = h.refs.addVocabMeaningInput.focusCount;
+          h.controller.openAddVocabDialog();
+          assert.equal(h.refs.addVocabWordInput.value, 'Haus');
+          assert.equal(h.refs.addVocabMeaningInput.focusCount, focused + 1);
+        """)
+
+    def test_closing_without_typing_keeps_nothing(self):
+        self.run_script(r"""
+          const h = harness();
+          h.type('addVocabWordInput', '   ');
+          h.escape();
+          assert.equal(h.controller.addVocabBusyMessage(), '');
+          // Words the basket filled in are still in the basket.
+          for (const basketItems of [
+            [{ id: 'house', word: 'Haus', sentence: 'Das Haus ist alt.' }],
+            [{ id: 'house', word: 'Haus', sentence: 'Das Haus ist alt.' }, { id: 'tree', word: 'Baum', sentence: '' }],
+          ]) {
+            h.controller.openAddVocabDialog({ basketItems });
+            h.escape();
+            assert.equal(h.controller.addVocabBusyMessage(), '');
+            assert.equal(h.refs.addVocabWordInput.value, '');
+          }
+          h.controller.openAddVocabDialog({ basketItems: [{ id: 'house', word: 'Haus', sentence: '' }] });
+          h.type('addVocabSentenceInput', 'Mein Haus ist klein.');
+          h.escape();
+          assert.match(h.controller.addVocabBusyMessage(), /unfinished card/);
+          h.controller.openAddVocabDialog();
+          assert.equal(h.refs.addVocabSentenceInput.value, 'Mein Haus ist klein.');
+          assert.equal(h.state.vocabDeck.addDialog.basketItems[0].id, 'house');
         """)
 
     def test_enter_in_the_word_field_does_the_next_step(self):

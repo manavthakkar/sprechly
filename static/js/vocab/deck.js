@@ -59,10 +59,8 @@ const ADD_VOCAB_BACKGROUND_PROGRESS_MESSAGE =
   "Creating vocabulary cards in the background. Reopen Add vocabulary card to check progress.";
 const ADD_VOCAB_BACKGROUND_GENERATING_MESSAGE =
   "Generating a meaning in the background. Reopen Add vocabulary card to check progress.";
-const ADD_VOCAB_JOB_WAITING_MESSAGE =
-  "A card is waiting for its meaning. Reopen Add vocabulary card to retry it.";
-const ADD_VOCAB_DRAFT_WAITING_MESSAGE =
-  "A card draft is waiting. Reopen Add vocabulary card to review and save it.";
+const ADD_VOCAB_BUTTON_TITLE = "Add vocabulary card";
+const ADD_VOCAB_DRAFT_BUTTON_TITLE = "Continue your unfinished card";
 
 function addVocabRetryRemainingMessage(count) {
   return `Retry to create the remaining ${count}.`;
@@ -1777,6 +1775,7 @@ export function createVocabDeckController({
     addVocabDialogStatus,
     addVocabAnnouncer,
     cancelAddVocabButton,
+    closeAddVocabButton,
     confirmAddVocabButton,
     vocabCardDialog,
     vocabCardAudioButton,
@@ -2164,6 +2163,7 @@ export function createVocabDeckController({
   }
 
   function renderAddVocabDialog() {
+    renderAddVocabDraftBadge();
     const dialogState = addVocabDialogState();
     const aiMode = dialogState.mode === "ai";
     const generateVisible = addVocabGenerateVisible();
@@ -2304,13 +2304,26 @@ export function createVocabDeckController({
     }
   }
 
+  function renderAddVocabDraftBadge() {
+    if (!(vocabAddButton instanceof HTMLButtonElement)) {
+      return;
+    }
+    const dialogState = addVocabDialogState();
+    const waiting = !dialogState.open && !dialogState.pending && Boolean(dialogState.resumeOnOpen);
+    const title = waiting ? ADD_VOCAB_DRAFT_BUTTON_TITLE : ADD_VOCAB_BUTTON_TITLE;
+    vocabAddButton.classList.toggle("has-draft", waiting);
+    vocabAddButton.setAttribute("aria-label", title);
+    vocabAddButton.title = title;
+  }
+
   function addVocabSaveLabel(wordCount) {
     return wordCount > 1 ? `Save ${wordCount} cards` : "Save card";
   }
 
-  // While the dialog is closed, a kept job reports in the deck status. This
-  // runs only when the job changes (closing, finishing a step), so rendering
-  // never overwrites another deck message.
+  // While the dialog is closed, a running or failed job reports in the deck
+  // status; a draft that only waits shows as a dot on the add button (see
+  // renderAddVocabDraftBadge). This runs only when the job changes (closing,
+  // finishing a step), so rendering never overwrites another deck message.
   function postAddVocabBackgroundStatus() {
     const dialogState = addVocabDialogState();
     if (dialogState.open || !dialogState.resumeOnOpen) {
@@ -2321,8 +2334,10 @@ export function createVocabDeckController({
       : ADD_VOCAB_BACKGROUND_PROGRESS_MESSAGE;
     let tone = "";
     if (!dialogState.pending && !dialogState.statusFailed) {
-      text = addVocabMeaningText() ? ADD_VOCAB_DRAFT_WAITING_MESSAGE : ADD_VOCAB_JOB_WAITING_MESSAGE;
-    } else if (!dialogState.pending) {
+      clearAddVocabBackgroundStatus();
+      return;
+    }
+    if (!dialogState.pending) {
       // The dialog's own retry sentence gives way to the reopen hint.
       const status = String(dialogState.status || "").trim();
       const retryNote = String(dialogState.statusRetryNote || "");
@@ -2448,7 +2463,7 @@ export function createVocabDeckController({
       }
       // A running job can only be closed; a waiting one is saved or retried,
       // never discarded by a stray key press on Cancel.
-      focusAddVocabAction(dialogState.pending ? cancelAddVocabButton : null);
+      focusAddVocabAction(dialogState.pending ? cancelAddVocabButton : addVocabMissingField());
       return true;
     }
     dialogState.open = true;
@@ -2496,6 +2511,14 @@ export function createVocabDeckController({
     return true;
   }
 
+  // The field an unfinished draft still needs, or null when the next step is a button.
+  function addVocabMissingField() {
+    if (!parseManualVocabWords(addVocabWordInput?.value).length) {
+      return addVocabWordInput;
+    }
+    return addVocabMeaningText() || addVocabGenerateVisible() ? null : addVocabMeaningInput;
+  }
+
   // Why basket words cannot open the dialog right now ("" when they can).
   function addVocabBusyMessage() {
     if (vocabBackendBlocked()) {
@@ -2511,25 +2534,36 @@ export function createVocabDeckController({
     if (dialogState.resumeOnOpen) {
       return addVocabMeaningText()
         ? "An unsaved card draft is waiting. Open Add vocabulary card to save or cancel it first."
-        : "A card is waiting for its meaning. Open Add vocabulary card to retry or cancel it first.";
+        : dialogState.jobFailed
+          ? "A card is waiting for its meaning. Open Add vocabulary card to retry or cancel it first."
+          : "An unfinished card is waiting. Open Add vocabulary card to finish or cancel it first.";
     }
     return "";
   }
 
-  // `discard` (the Cancel button) drops an unsaved job; Escape and clicks
-  // outside only hide a running job, a failed one, or an unsaved AI draft.
+  // Whether the dialog holds something to lose: a meaning, or words or a
+  // sentence that differ from what the basket filled in (the basket keeps those).
+  function addVocabHasDraft() {
+    if (addVocabMeaningText()) {
+      return true;
+    }
+    const items = addVocabDialogState().basketItems || [];
+    const words = String(addVocabWordInput?.value || "").trim();
+    const sentence = normalizeVocabSentence(addVocabSentenceInput?.value || "");
+    return Boolean(words && words !== items.map((item) => item.word).join(", "))
+      || Boolean(sentence && sentence !== (items.length === 1 ? items[0].sentence : ""));
+  }
+
+  // `discard` (the Cancel button) drops an unsaved job or draft; the close
+  // button, Escape and clicks outside only hide it, and reopening resumes it.
   // `force` resets regardless, after the job has saved.
   function closeAddVocabDialog({ restoreFocus = true, force = false, discard = false } = {}) {
     const dialogState = addVocabDialogState();
     const returnFocusTarget = restoreFocus && dialogState.open ? dialogState.returnFocus : null;
-    const hasMeaning = Boolean(addVocabMeaningText());
     const hasWords = parseManualVocabWords(addVocabWordInput?.value).length > 0;
     const keepJob = !force && (
       dialogState.pending
-      || (!discard && (
-        (hasMeaning && (dialogState.resumeOnOpen || Boolean(dialogState.aiDraft) || dialogState.closeGrace))
-        || (dialogState.jobFailed && (hasMeaning || hasWords))
-      ))
+      || (!discard && (addVocabHasDraft() || (dialogState.jobFailed && hasWords)))
     );
     dialogState.open = false;
     addVocabStep += 1;
@@ -4082,6 +4116,10 @@ export function createVocabDeckController({
         }
         closeDeleteVocabDialog();
       });
+    }
+
+    if (closeAddVocabButton instanceof HTMLButtonElement) {
+      closeAddVocabButton.addEventListener("click", () => closeAddVocabDialog());
     }
 
     if (supportsAddVocabDialogElement()) {
