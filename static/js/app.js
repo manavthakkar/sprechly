@@ -312,8 +312,7 @@ const {
   savedPreviewTitleInput,
   savedPreviewSourceInput,
   savedPreviewTagsList,
-  savedPreviewTagSuggestionSelect,
-  savedPreviewAddSuggestedTagButton,
+  savedPreviewTagSuggestions,
   savedPreviewTagsInput,
   savedPreviewAddTagButton,
   backSavedPreviewButton,
@@ -1980,8 +1979,7 @@ const libraryTagsController = createLibraryTagsController({
     easyGermanTagsInput,
     easyGermanAddTagButton,
     savedPreviewTagsList,
-    savedPreviewTagSuggestionSelect,
-    savedPreviewAddSuggestedTagButton,
+    savedPreviewTagSuggestions,
     savedPreviewTagsInput,
     savedPreviewAddTagButton,
   },
@@ -1989,7 +1987,6 @@ const libraryTagsController = createLibraryTagsController({
 });
 
 const {
-  addSuggestedTagToEditor,
   addTagToEditor,
   buildLibraryTagCatalog,
   canonicalizeLibraryTags,
@@ -2005,7 +2002,6 @@ const {
   setSpeechTags,
   setYouTubeTags,
   setEasyGermanTags,
-  syncSelectAddButtonState,
   syncTagAddButtonState,
   tagEditorValues,
 } = libraryTagsController;
@@ -2035,8 +2031,6 @@ const savedLibraryController = createSavedLibraryController({
     savedPreviewTitleInput,
     savedPreviewSourceInput,
     savedPreviewTagsList,
-    savedPreviewTagSuggestionSelect,
-    savedPreviewAddSuggestedTagButton,
     savedPreviewTagsInput,
     savedPreviewAddTagButton,
     backSavedPreviewButton,
@@ -2056,7 +2050,6 @@ const savedLibraryController = createSavedLibraryController({
   },
   api: getSprechlyApi(),
   callbacks: {
-    addSuggestedTagToEditor,
     addTagToEditor,
     buildLibraryTagCatalog,
     canonicalizeLibraryTags,
@@ -2075,7 +2068,6 @@ const savedLibraryController = createSavedLibraryController({
     setCreateTags,
     setSelectOptions,
     sourceLinkHref,
-    syncSelectAddButtonState,
     syncSetupViewButtons,
     syncTagAddButtonState,
   },

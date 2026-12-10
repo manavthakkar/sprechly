@@ -53,13 +53,6 @@ export function syncTagAddButtonState(input, button, disabled = false) {
   button.disabled = disabled || !String(input.value || "").trim();
 }
 
-export function syncSelectAddButtonState(select, button, disabled = false) {
-  if (!(select instanceof HTMLSelectElement) || !(button instanceof HTMLButtonElement)) {
-    return;
-  }
-  button.disabled = disabled || !String(select.value || "").trim();
-}
-
 export function setSelectOptions(select, values, formatLabel, currentValue) {
   select.innerHTML = "";
   for (const value of values) {
@@ -131,8 +124,7 @@ export function createLibraryTagsController({
     youtubeTagSuggestions,
     easyGermanTagSuggestions,
     savedPreviewTagsList,
-    savedPreviewTagSuggestionSelect,
-    savedPreviewAddSuggestedTagButton,
+    savedPreviewTagSuggestions,
     savedPreviewTagsInput,
     savedPreviewAddTagButton,
   } = refs;
@@ -179,26 +171,6 @@ export function createLibraryTagsController({
     }
 
     return tags;
-  }
-
-  function renderSuggestedTagPicker(select, button, selectedTags, disabled = false) {
-    if (!(select instanceof HTMLSelectElement)) {
-      return;
-    }
-
-    const selectedKeys = new Set(normalizeLibraryTags(selectedTags).map(libraryTagKey));
-    const availableTags = buildLibraryTagCatalog()
-      .filter((entry) => !selectedKeys.has(entry.key))
-      .map((entry) => entry.label);
-
-    setSelectOptions(
-      select,
-      ["", ...availableTags],
-      (value) => (value ? value : "Add existing tag"),
-      "",
-    );
-    select.disabled = disabled || !availableTags.length;
-    syncSelectAddButtonState(select, button, disabled || !availableTags.length);
   }
 
   function tagEditorConfig(kind) {
@@ -259,11 +231,10 @@ export function createLibraryTagsController({
         tags: state.savedPreviewEdit.tags,
         setTags: applySavedPreviewEditTags,
         list: savedPreviewTagsList,
-        select: savedPreviewTagSuggestionSelect,
-        addSuggestedButton: savedPreviewAddSuggestedTagButton,
         input: savedPreviewTagsInput,
         addButton: savedPreviewAddTagButton,
         removeAction: "remove-saved-preview-tag",
+        suggestions: savedPreviewTagSuggestions,
         disabled: state.savedPreviewEdit.saving || state.savedLibrary.disabled,
       };
     }
@@ -278,19 +249,12 @@ export function createLibraryTagsController({
     }
 
     renderTagChipList(config.list, config.tags, config.removeAction, config.disabled);
-    renderSuggestedTagPicker(
-      config.select,
-      config.addSuggestedButton,
-      config.tags,
-      config.disabled,
-    );
     syncTagAddButtonState(config.input, config.addButton, config.disabled);
     renderTagSuggestions(kind);
   }
 
   // Existing library tags as "+ tag" chips under the tag field, narrowed to
-  // those matching what is typed. Only editors with a suggestions container
-  // (the create forms) show them.
+  // those matching what is typed.
   function renderTagSuggestions(kind) {
     const config = tagEditorConfig(kind);
     const container = config?.suggestions;
@@ -370,7 +334,7 @@ export function createLibraryTagsController({
 
   // Clicking a suggestion adds it; typing narrows the suggestions.
   function bindTagSuggestions() {
-    for (const kind of ["create", "speech", "youtube", "easy-german"]) {
+    for (const kind of ["create", "speech", "youtube", "easy-german", "saved-preview"]) {
       const config = tagEditorConfig(kind);
       if (!(config?.suggestions instanceof HTMLElement)) {
         continue;
@@ -453,7 +417,7 @@ export function createLibraryTagsController({
     return canonicalizeLibraryTags([...canonicalizeLibraryTags(tags), pending]);
   }
 
-  // With preferSuggestion (Enter in a create form's search-or-create field),
+  // With preferSuggestion (Enter in the search-or-create field),
   // text that matches exactly one existing tag picks that tag; otherwise the
   // text is added as typed, creating a tag if it is new.
   function addTagToEditor(kind, { preferSuggestion = false } = {}) {
@@ -478,18 +442,6 @@ export function createLibraryTagsController({
     config.setTags(nextTags);
   }
 
-  function addSuggestedTagToEditor(kind) {
-    const config = tagEditorConfig(kind);
-    if (!config || !(config.select instanceof HTMLSelectElement)) {
-      return;
-    }
-    const pending = String(config.select.value || "").trim();
-    if (!pending) {
-      return;
-    }
-    config.setTags([...config.tags, pending]);
-  }
-
   function removeTagFromEditor(kind, index) {
     const config = tagEditorConfig(kind);
     if (!config) {
@@ -506,7 +458,6 @@ export function createLibraryTagsController({
   }
 
   return {
-    addSuggestedTagToEditor,
     addTagToEditor,
     bindTagSuggestions,
     buildLibraryTagCatalog,
@@ -515,7 +466,6 @@ export function createLibraryTagsController({
     libraryTagKey,
     normalizeLibraryTags,
     removeTagFromEditor,
-    renderSuggestedTagPicker,
     renderTagChipList,
     renderTagEditor,
     renderTagSuggestions,
@@ -525,7 +475,6 @@ export function createLibraryTagsController({
     setSpeechTags,
     setYouTubeTags,
     setEasyGermanTags,
-    syncSelectAddButtonState,
     syncTagAddButtonState,
     tagEditorValues,
   };

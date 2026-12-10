@@ -115,8 +115,6 @@ export function createSavedLibraryController({
     savedPreviewTitleInput,
     savedPreviewSourceInput,
     savedPreviewTagsList,
-    savedPreviewTagSuggestionSelect,
-    savedPreviewAddSuggestedTagButton,
     savedPreviewTagsInput,
     savedPreviewAddTagButton,
     backSavedPreviewButton,
@@ -136,7 +134,6 @@ export function createSavedLibraryController({
   } = refs;
 
   const {
-    addSuggestedTagToEditor,
     addTagToEditor,
     buildLibraryTagCatalog,
     canonicalizeLibraryTags,
@@ -155,7 +152,6 @@ export function createSavedLibraryController({
     setCreateTags,
     setSelectOptions,
     sourceLinkHref,
-    syncSelectAddButtonState,
     syncSetupViewButtons,
     syncTagAddButtonState,
   } = callbacks;
@@ -1990,23 +1986,7 @@ export function createSavedLibraryController({
           return;
         }
         event.preventDefault();
-        addTagToEditor("saved-preview");
-      });
-    }
-
-    if (savedPreviewTagSuggestionSelect instanceof HTMLSelectElement) {
-      savedPreviewTagSuggestionSelect.addEventListener("change", () => {
-        syncSelectAddButtonState(
-          savedPreviewTagSuggestionSelect,
-          savedPreviewAddSuggestedTagButton,
-          state.savedPreviewEdit.saving || state.savedLibrary.disabled,
-        );
-      });
-    }
-
-    if (savedPreviewAddSuggestedTagButton instanceof HTMLButtonElement) {
-      savedPreviewAddSuggestedTagButton.addEventListener("click", () => {
-        addSuggestedTagToEditor("saved-preview");
+        addTagToEditor("saved-preview", { preferSuggestion: event.key === "Enter" });
       });
     }
 
