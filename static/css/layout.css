@@ -97,11 +97,6 @@ h1 {
   transform: none;
 }
 
-.app-header-tab:focus-visible {
-  outline: 2px solid var(--tab-focus);
-  outline-offset: 2px;
-}
-
 .app-header-tab-icon {
   width: 16px;
   height: 16px;
@@ -209,11 +204,6 @@ h1 {
 .app-brand:hover:not(:disabled) {
   transform: none;
   background: var(--tab-hover-bg);
-}
-
-.app-brand:focus-visible {
-  outline: 2px solid var(--tab-focus);
-  outline-offset: 2px;
 }
 
 .app-brand-logo {
@@ -462,11 +452,6 @@ h1 {
   background: var(--theme-switch-active-bg);
 }
 
-.theme-toggle:focus-visible {
-  outline: 2px solid var(--tab-focus);
-  outline-offset: 2px;
-}
-
 .theme-icon {
   width: 18px;
   height: 18px;
@@ -527,11 +512,6 @@ h1 {
 
 .app-fullscreen-button:hover:not(:disabled) {
   background: var(--tab-hover-bg);
-}
-
-.app-fullscreen-button:focus-visible {
-  outline: 2px solid var(--tab-focus);
-  outline-offset: 2px;
 }
 
 .app-fullscreen-icon {

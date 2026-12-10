@@ -1112,19 +1112,25 @@
                   aria-label="Mute audio" aria-pressed="false" title="Mute audio" hidden disabled>
                   <svg class="transport-icon audio-mute-icon audio-mute-icon-on" viewBox="0 0 24 24"
                     aria-hidden="true">
-                    <path d="M4.5 9.5h3.2l5.1-4.1c0.7-0.55 1.7-0.05 1.7 0.83v11.54c0 0.88-1 1.38-1.7 0.83l-5.1-4.1H4.5a1.2 1.2 0 0 1-1.2-1.2v-2.6a1.2 1.2 0 0 1 1.2-1.2z"
+                    <path
+                      d="M4.8 14.5h3.4l4.1 3.7a.8.8 0 0 0 1.34-.59V6.42a.8.8 0 0 0-1.34-.6L8.2 9.5H4.8A1.8 1.8 0 0 0 3 11.3v1.4a1.8 1.8 0 0 0 1.8 1.8z"
                       fill="currentColor"></path>
-                    <path d="M17 9a4.4 4.4 0 0 1 0 6" fill="none" stroke="currentColor"
-                      stroke-linecap="round" stroke-width="1.9"></path>
-                    <path d="M19.3 6.8a7.8 7.8 0 0 1 0 10.4" fill="none" stroke="currentColor"
-                      stroke-linecap="round" stroke-width="1.9"></path>
+                    <path d="M16.5 9a4.7 4.7 0 0 1 0 6" fill="none" stroke="currentColor" stroke-linecap="round"
+                      stroke-width="1.7"></path>
+                    <path d="M18.95 6.65a8 8 0 0 1 0 10.7" fill="none" stroke="currentColor" stroke-linecap="round"
+                      stroke-width="1.7"></path>
                   </svg>
                   <svg class="transport-icon audio-mute-icon audio-mute-icon-off" viewBox="0 0 24 24"
                     aria-hidden="true">
-                    <path d="M4.5 9.5h3.2l5.1-4.1c0.7-0.55 1.7-0.05 1.7 0.83v11.54c0 0.88-1 1.38-1.7 0.83l-5.1-4.1H4.5a1.2 1.2 0 0 1-1.2-1.2v-2.6a1.2 1.2 0 0 1 1.2-1.2z"
+                    <path
+                      d="M4.8 14.5h3.4l4.1 3.7a.8.8 0 0 0 1.34-.59V6.42a.8.8 0 0 0-1.34-.6L8.2 9.5H4.8A1.8 1.8 0 0 0 3 11.3v1.4a1.8 1.8 0 0 0 1.8 1.8z"
                       fill="currentColor"></path>
-                    <path d="M5 5l14 14" fill="none" stroke="currentColor" stroke-linecap="round"
-                      stroke-width="2"></path>
+                    <path d="M5 5 19 19" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2">
+                    </path>
+                    <path d="M16.4 9.1a4.7 4.7 0 0 1 .1 5.8" fill="none" stroke="currentColor" stroke-linecap="round"
+                      stroke-width="1.7"></path>
+                    <path d="M18.95 6.65a8 8 0 0 1 .25 10.35" fill="none" stroke="currentColor" stroke-linecap="round"
+                      stroke-width="1.7"></path>
                   </svg>
                 </button>
 
@@ -1138,10 +1144,9 @@
                 <button id="restartButton" class="transport-button" type="button" aria-label="Restart session"
                   title="Restart session" disabled>
                   <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M7.5 7.75V4.75L4.5 7.75l3 3" fill="none" stroke="currentColor" stroke-linecap="round"
-                      stroke-linejoin="round" stroke-width="1.9"></path>
-                    <path d="M7.75 7.75h5.5a5 5 0 1 1 0 10h-6" fill="none" stroke="currentColor" stroke-linecap="round"
-                      stroke-linejoin="round" stroke-width="1.9"></path>
+                    <path
+                      d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8Z"
+                      fill="currentColor"></path>
                   </svg>
                 </button>
 
@@ -1223,22 +1228,22 @@
 
                   <div class="control-card toggle-card">
                     <span>Play Twice</span>
-                    <button id="repeatToggleButton" type="button">Off</button>
+                    <button id="repeatToggleButton" class="switch" type="button">Off</button>
                   </div>
 
                   <div class="control-card toggle-card">
                     <span>Word Highlight</span>
-                    <button id="highlightToggleButton" type="button">On</button>
+                    <button id="highlightToggleButton" class="switch" type="button">On</button>
                   </div>
 
                   <div class="control-card toggle-card">
                     <span>Recording</span>
-                    <button id="recordingToggleButton" type="button">Off</button>
+                    <button id="recordingToggleButton" class="switch" type="button">Off</button>
                   </div>
 
                   <div class="control-card toggle-card">
                     <span>Autoplay</span>
-                    <button id="autoplayToggleButton" type="button">Off</button>
+                    <button id="autoplayToggleButton" class="switch" type="button">Off</button>
                   </div>
                 </div>
 
@@ -1363,7 +1368,7 @@
                 <div class="speech-control-settings">
                   <div class="control-card toggle-card speech-autoscroll-card">
                     <span>Autoscroll</span>
-                    <button id="speechAutoscrollButton" type="button" aria-pressed="true">On</button>
+                    <button id="speechAutoscrollButton" class="switch" type="button" aria-pressed="true">On</button>
                   </div>
 
                   <div class="control-card toggle-card speech-recording-card">
@@ -1373,12 +1378,12 @@
 
                   <div class="control-card toggle-card speech-punctuation-card">
                     <span>Punctuation</span>
-                    <button id="speechPunctuationToggleButton" type="button" aria-pressed="true">On</button>
+                    <button id="speechPunctuationToggleButton" class="switch" type="button" aria-pressed="true">On</button>
                   </div>
 
                   <div class="control-card toggle-card speech-meaning-pause-card">
                     <span>Meaning Pause</span>
-                    <button id="speechMeaningPauseToggleButton" type="button" aria-pressed="false">Off</button>
+                    <button id="speechMeaningPauseToggleButton" class="switch" type="button" aria-pressed="false">Off</button>
                   </div>
                 </div>
               </div>
@@ -1911,7 +1916,7 @@
 
   <dialog id="appInfoDialog" class="app-dialog app-info-dialog" aria-labelledby="appInfoDialogTitle">
     <section class="app-dialog-card app-info-dialog-card">
-      <button id="appInfoDialogCloseButton" class="app-info-dialog-close-button" type="button" aria-label="Close"
+      <button id="appInfoDialogCloseButton" class="dialog-close-button app-info-dialog-close-button" type="button" aria-label="Close"
         title="Close">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M6 6l12 12" />
@@ -2042,7 +2047,7 @@
                     <p id="appInfoGoalCarryOverDescription" class="app-info-control-description">Practice until 1:00 finishes yesterday’s goal first.</p>
                   </div>
                   <div class="app-info-toggle-row">
-                    <button id="appInfoGoalCarryOverToggle" class="app-info-toggle-button" type="button"
+                    <button id="appInfoGoalCarryOverToggle" class="switch" type="button"
                       aria-labelledby="appInfoGoalCarryOverLabel" aria-describedby="appInfoGoalCarryOverDescription"
                       aria-pressed="false">Off</button>
                   </div>
@@ -2059,7 +2064,7 @@
                     <p id="appInfoListeningModeDescription" class="app-info-control-description">Pause speaking-time tracking while you only listen.</p>
                   </div>
                   <div class="app-info-toggle-row">
-                    <button id="appInfoListeningModeToggle" class="app-info-toggle-button" type="button"
+                    <button id="appInfoListeningModeToggle" class="switch" type="button"
                       aria-labelledby="appInfoListeningModeLabel" aria-describedby="appInfoListeningModeDescription"
                       aria-pressed="false">Off</button>
                   </div>
@@ -2082,7 +2087,7 @@
                     <p class="app-info-control-description">Today’s progress toward your goal, at the top.</p>
                   </div>
                   <div class="app-info-toggle-row">
-                    <button id="appInfoDailyGoalProgressToggle" class="app-info-toggle-button" type="button"
+                    <button id="appInfoDailyGoalProgressToggle" class="switch" type="button"
                       aria-labelledby="appInfoDailyGoalProgressLabel" aria-pressed="true">On</button>
                   </div>
                 </div>
@@ -2099,7 +2104,7 @@
                     <p id="appInfoHeaderAutoHideDescription" class="app-info-control-description">Point at the top edge of the window to bring it back.</p>
                   </div>
                   <div class="app-info-toggle-row">
-                    <button id="appInfoHeaderAutoHideToggle" class="app-info-toggle-button" type="button"
+                    <button id="appInfoHeaderAutoHideToggle" class="switch" type="button"
                       aria-labelledby="appInfoHeaderAutoHideLabel" aria-describedby="appInfoHeaderAutoHideDescription"
                       aria-pressed="false">Off</button>
                   </div>
@@ -2141,7 +2146,7 @@
                     <p class="app-info-control-description">A reminder when flashcards are due.</p>
                   </div>
                   <div class="app-info-toggle-row">
-                    <button id="appInfoVocabReviewNotificationsToggle" class="app-info-toggle-button" type="button"
+                    <button id="appInfoVocabReviewNotificationsToggle" class="switch" type="button"
                       aria-labelledby="appInfoVocabReviewNotificationsLabel" aria-pressed="true">On</button>
                   </div>
                 </div>
@@ -2247,7 +2252,7 @@
           <h2 id="createChoiceDialogTitle" class="app-dialog-title">Choose creation type</h2>
           <p id="createChoiceDialogText" class="create-choice-subtitle">How do you want to make this lesson?</p>
         </div>
-        <button id="closeCreateChoiceButton" class="create-choice-close-button" type="button" aria-label="Close"
+        <button id="closeCreateChoiceButton" class="dialog-close-button" type="button" aria-label="Close"
           title="Close">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M6 6l12 12" />
@@ -2469,7 +2474,7 @@
           <h2 id="vocabBasketDialogTitle" class="app-dialog-title">Basket</h2>
           <span id="vocabBasketDialogCount" class="vocab-basket-pill" hidden></span>
         </div>
-        <button id="closeVocabBasketButton" class="vocab-basket-close-button" type="button" aria-label="Close"
+        <button id="closeVocabBasketButton" class="dialog-close-button vocab-basket-close-button" type="button" aria-label="Close"
           title="Close">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M6 6l12 12" />
@@ -2663,18 +2668,20 @@
 
           <div class="grammar-dialog-setting">
             <div class="grammar-dialog-setting-copy">
-              <p class="grammar-dialog-setting-label">Main Text</p>
+              <p id="grammarMainToggleLabel" class="grammar-dialog-setting-label">Main Text</p>
               <p class="grammar-dialog-setting-note">Top German sentence card</p>
             </div>
-            <button id="grammarMainToggleButton" type="button">On</button>
+            <button id="grammarMainToggleButton" class="switch" type="button"
+              aria-labelledby="grammarMainToggleLabel">On</button>
           </div>
 
           <div class="grammar-dialog-setting">
             <div class="grammar-dialog-setting-copy">
-              <p class="grammar-dialog-setting-label">Context / Script</p>
+              <p id="grammarTranscriptToggleLabel" class="grammar-dialog-setting-label">Context / Script</p>
               <p class="grammar-dialog-setting-note">Transcript line list below</p>
             </div>
-            <button id="grammarTranscriptToggleButton" type="button">On</button>
+            <button id="grammarTranscriptToggleButton" class="switch" type="button"
+              aria-labelledby="grammarTranscriptToggleLabel">On</button>
           </div>
         </div>
 

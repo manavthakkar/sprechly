@@ -68,7 +68,14 @@
 }
 
 .tagebuch-search:focus-within {
-  border-color: var(--button-border);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* The entries column clips its overflow, so rings stay inside the controls. */
+.tagebuch-entry-button:focus-visible,
+.tagebuch-entry-list-column .tagebuch-icon-button:focus-visible {
+  outline-offset: -2px;
 }
 
 .tagebuch-search svg {
@@ -196,12 +203,12 @@
 }
 
 .tagebuch-panel.entries-collapsed .tagebuch-entry-button:focus-visible .tagebuch-entry-badge {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -1px;
 }
 
 .tagebuch-panel.entries-collapsed .tagebuch-entry-list-buttons .tagebuch-icon-button:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -733,7 +740,7 @@
 }
 
 .tagebuch-flip-face:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--card-border));
+  border-color: var(--focus-ring);
 }
 
 .tagebuch-textarea {
@@ -916,7 +923,7 @@
 }
 
 .tagebuch-version-tab:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -1038,7 +1045,6 @@
 .tagebuch-speak-voice:focus-visible {
   transform: none;
   background: color-mix(in srgb, var(--accent) 12%, transparent);
-  outline: none;
 }
 
 .tagebuch-speak-voice-last {
@@ -1078,7 +1084,7 @@
 }
 
 .tagebuch-notes-summary:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 

@@ -185,7 +185,7 @@
 }
 
 .youtube-columns-resize-handle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -478,9 +478,13 @@ body.youtube-columns-is-resizing * {
   transform: none;
 }
 
+/* These sit at the top edge of a card or column that clips its overflow. */
 .practice-card-visibility-toggle:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 65%, white 35%);
-  outline-offset: 2px;
+  outline-offset: 1px;
+}
+
+.toggle-card-info-button:focus-visible {
+  outline-offset: 0;
 }
 
 .practice-card-visibility-toggle svg {
@@ -691,11 +695,6 @@ body.youtube-columns-is-resizing * {
   color: var(--muted);
   font-size: 0.84rem;
   line-height: 1.4;
-}
-
-.grammar-dialog-setting button {
-  flex: 0 0 auto;
-  min-width: 72px;
 }
 
 .grammar-legend {
@@ -972,11 +971,6 @@ body.youtube-columns-is-resizing * {
   transform: none;
 }
 
-.audio-context-hide-button:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 65%, white 35%);
-  outline-offset: 2px;
-}
-
 .audio-context-hide-button svg {
   width: 16px;
   height: 16px;
@@ -1012,11 +1006,6 @@ body.youtube-columns-is-resizing * {
   box-shadow: none;
   opacity: 0.92;
   transform: none;
-}
-
-.audio-context-show-button:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 65%, white 35%);
-  outline-offset: 2px;
 }
 
 .audio-context-show-button svg {
@@ -1113,11 +1102,6 @@ body.youtube-columns-is-resizing * {
 .transcript-recording-button.active {
   background: var(--transcript-index-bg);
   color: var(--text);
-}
-
-.transcript-recording-button:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 65%, white 35%);
-  outline-offset: 2px;
 }
 
 .transcript-recording-button:active {

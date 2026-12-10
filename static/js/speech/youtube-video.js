@@ -142,7 +142,6 @@ export function createYouTubeVideoController({
     speechMeaningActive = () => false,
     practiceVisible = () => false,
     playbackSnapshot = () => null,
-    onToggleVisibilityChange = () => {},
   } = callbacks;
   let visiblePreference = false;
   try {
@@ -382,7 +381,6 @@ export function createYouTubeVideoController({
     const showVideo = Boolean(videoId && visiblePreference && !meaningActive);
     if (toggle.hidden !== !videoId) {
       toggle.hidden = !videoId;
-      onToggleVisibilityChange();
     }
     toggle.disabled = meaningActive;
     toggle.setAttribute("aria-pressed", showVideo ? "true" : "false");

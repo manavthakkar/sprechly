@@ -3,7 +3,7 @@
   max-width: 460px;
   padding: 0;
   border: none;
-  border-radius: 28px;
+  border-radius: 22px;
   background: transparent;
   box-shadow: none;
 }
@@ -16,7 +16,7 @@
 .app-dialog-card {
   padding: 24px;
   border: 1px solid var(--border);
-  border-radius: 28px;
+  border-radius: 22px;
   background: var(--surface-strong);
   box-shadow: var(--shadow);
   display: grid;
@@ -33,7 +33,40 @@
 .app-dialog-title {
   color: var(--text);
   font-size: 1.25rem;
+  font-weight: 700;
   line-height: 1.35;
+}
+
+/* The one close button for every dialog; each dialog only positions it. */
+.app-dialog-card .dialog-close-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.app-dialog-card .dialog-close-button:hover:not(:disabled) {
+  background: var(--button-hover-bg);
+  color: var(--text);
+  transform: none;
+}
+
+.dialog-close-button svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2;
 }
 
 .app-dialog-copy {
@@ -101,15 +134,11 @@
 #createChoiceDialog {
   width: min(calc(100vw - 32px), 880px);
   max-width: 880px;
-  /* The dialog clips its card, so the two must share a radius or the
-     card's border is cut off at the corners. */
-  border-radius: 20px;
 }
 
 #createChoiceDialog .create-choice-card {
   gap: 22px;
   padding: 28px;
-  border-radius: 20px;
 }
 
 .create-choice-head {
@@ -124,46 +153,10 @@
   gap: 4px;
 }
 
-#createChoiceDialog .app-dialog-title {
-  font-size: 1.375rem;
-  font-weight: 500;
-}
-
 .create-choice-subtitle {
   margin: 0;
   color: var(--muted);
   font-size: 0.875rem;
-}
-
-.create-choice-close-button {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--muted);
-}
-
-.create-choice-close-button:hover:not(:disabled) {
-  background: var(--button-hover-bg);
-  color: var(--text);
-  transform: none;
-}
-
-.create-choice-close-button svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-width: 2;
 }
 
 .create-choice-actions {
@@ -220,7 +213,7 @@
   padding: 18px;
   border: 1px solid var(--border);
   border-radius: 14px;
-  background: color-mix(in srgb, var(--surface-strong) 88%, var(--text));
+  background: var(--choice-bg);
   box-shadow: none;
   color: var(--text);
   font-weight: 400;
@@ -231,13 +224,8 @@
 
 #createChoiceDialog .create-choice-actions button:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--border) 50%, var(--text));
-  background: color-mix(in srgb, var(--surface-strong) 84%, var(--text));
+  background: var(--choice-hover-bg);
   transform: none;
-}
-
-#createChoiceDialog .create-choice-actions button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 .create-choice-card-top {
@@ -261,7 +249,7 @@
 .create-choice-badge {
   padding: 3px 8px;
   border-radius: 999px;
-  background: var(--surface-strong);
+  background: var(--choice-badge-bg);
   color: var(--muted);
   font-size: 0.75rem;
   white-space: nowrap;

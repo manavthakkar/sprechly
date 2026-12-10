@@ -75,11 +75,6 @@
   transform: none;
 }
 
-.speech-meaning-sentence-toggle:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 65%, white 35%);
-  outline-offset: 2px;
-}
-
 .speech-meaning-sentence-toggle svg {
   width: 16px;
   height: 16px;
@@ -167,7 +162,7 @@
 }
 
 .speech-meaning-sentence-trim-reset:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 65%, white 35%);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -255,12 +250,12 @@
 }
 
 .speech-meaning-sentence-trim-track input[type="range"]:focus-visible::-webkit-slider-thumb {
-  outline: 2px solid color-mix(in srgb, var(--accent) 65%, white 35%);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
 .speech-meaning-sentence-trim-track input[type="range"]:focus-visible::-moz-range-thumb {
-  outline: 2px solid color-mix(in srgb, var(--accent) 65%, white 35%);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -327,7 +322,7 @@
 
 .speech-meaning-card-save-button:focus,
 .vocab-header-icon-button[data-action="save-vocab"]:focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -386,9 +381,13 @@
 
 .speech-meaning-input:focus,
 .speech-meaning-input:focus-visible {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 58%, transparent);
+  border-color: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* The controls bar clips its overflow while the meaning panel is open. */
+.speech-control-panel.meaning-mode .transport-button:focus-visible {
+  outline-offset: 0;
 }
 
 .speech-meaning-input:disabled {
@@ -773,7 +772,11 @@
   content: "";
   position: absolute;
   inset: 0;
+  width: auto;
+  height: auto;
   border-radius: inherit;
+  background: none;
+  transform: none;
 }
 
 .speech-control-panel.has-video .speech-control-settings .toggle-card button:hover:not(:disabled) {
@@ -786,7 +789,7 @@
 }
 
 .speech-control-panel.has-video .speech-control-settings .toggle-card:has(button:focus-visible) {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -857,67 +860,59 @@
   margin-inline: 0;
 }
 
-/* With the video toggle or practice mode switch at its end, tighten the bar so everything fits. */
-.speech-control-panel:not(.meaning-mode) .speech-control-actions.is-compact {
-  --speech-compact-button: 32px;
-  --speech-compact-primary: 40px;
-  gap: 3px;
+/* Same button sizes as the Repeat mode bar (see #transportBar in controls.css). */
+.speech-control-panel:not(.meaning-mode) .speech-control-actions {
+  --speech-bar-button: 34px;
+  --speech-bar-primary: 42px;
+  gap: 4px;
   padding: 6px;
 }
 
-.speech-control-panel:not(.meaning-mode) .speech-control-actions.is-compact .transport-button:not(.speech-transport-button, .speech-speed-button) {
-  width: var(--speech-compact-button);
-  height: var(--speech-compact-button);
-  min-width: var(--speech-compact-button);
-  min-height: var(--speech-compact-button);
-}
-
-.speech-control-panel:not(.meaning-mode) .speech-control-actions.is-compact .speech-transport-button {
-  width: var(--speech-compact-primary) !important;
-  height: var(--speech-compact-primary);
-  min-height: var(--speech-compact-primary);
-}
-
-.speech-control-panel:not(.meaning-mode) .speech-control-actions.is-compact .speech-speed-button {
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  min-height: 28px;
-}
-
-.speech-control-panel:not(.meaning-mode) .speech-control-actions.is-compact .speech-transport-speed {
+/* The video button is one more than fits at that size. */
+.speech-control-panel:not(.meaning-mode) .speech-control-actions:has(> #youtubeVideoToggleButton:not([hidden])) {
+  --speech-bar-button: 32px;
+  --speech-bar-primary: 40px;
   gap: 3px;
 }
 
-.speech-control-panel:not(.meaning-mode) .speech-control-actions.is-compact .speech-speed-value {
+.speech-control-panel:not(.meaning-mode) .speech-control-actions > .transport-button {
+  width: var(--speech-bar-button);
+  height: var(--speech-bar-button);
+  min-width: var(--speech-bar-button);
+  min-height: var(--speech-bar-button);
+}
+
+.speech-control-panel:not(.meaning-mode) .speech-control-actions > .speech-transport-button {
+  width: var(--speech-bar-primary);
+  height: var(--speech-bar-primary);
+  min-width: var(--speech-bar-primary);
+  min-height: var(--speech-bar-primary);
+}
+
+.speech-control-panel:not(.meaning-mode) .speech-control-actions .speech-transport-speed {
+  gap: 3px;
+}
+
+.speech-control-panel:not(.meaning-mode) .speech-control-actions .speech-speed-value {
   min-width: 36px;
 }
 
-.speech-control-panel:not(.meaning-mode) .speech-control-actions.is-compact .speech-meaning-control-divider {
+.speech-control-panel:not(.meaning-mode) .speech-control-actions .speech-meaning-control-divider {
   flex: 0 0 auto;
   margin: 0 3px;
 }
 
 @media (max-width: 1099px) {
-  .speech-control-panel:not(.meaning-mode) .speech-control-actions.is-compact {
-    --speech-compact-button: 30px;
-    --speech-compact-primary: 38px;
+  .speech-control-panel:not(.meaning-mode) .speech-control-actions {
+    --speech-bar-button: 31px;
+    --speech-bar-primary: 38px;
+    gap: 3px;
   }
-}
 
-.speech-transport-button {
-  width: 46px !important;
-  height: 46px;
-  justify-self: center;
-}
-
-.speech-audio-toggle-button {
-  width: 38px;
-  height: 38px;
-  min-width: 38px;
-  min-height: 38px;
-  aspect-ratio: 1 / 1;
-  border-radius: 999px;
+  .speech-control-panel:not(.meaning-mode) .speech-control-actions:has(> #youtubeVideoToggleButton:not([hidden])) {
+    --speech-bar-button: 30px;
+    --speech-bar-primary: 38px;
+  }
 }
 
 .speech-audio-toggle-button .speech-audio-icon {
@@ -963,10 +958,10 @@
 }
 
 .speech-control-actions .speech-speed-button {
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
-  min-height: 32px;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
   color: var(--text);
   font-size: 1.1rem;
   line-height: 1;
@@ -1026,7 +1021,7 @@
 }
 
 .speech-control-panel.meaning-mode .speech-control-actions .speech-transport-button {
-  width: 30px !important;
+  width: 30px;
   height: 30px;
   min-width: 30px;
   min-height: 30px;
@@ -1106,12 +1101,8 @@
   display: none;
 }
 
-#endSpeechButton {
-  width: 38px;
-  height: 38px;
-  min-width: 38px;
-  min-height: 38px;
-  aspect-ratio: 1 / 1;
+/* End is tinted like Repeat mode's; the same button as Restart is neutral. */
+#endSpeechButton[data-action="reset"] {
   color: var(--text);
   background: var(--transport-button-bg);
 }
@@ -1121,19 +1112,9 @@
   display: none;
 }
 
-@media (min-width: 721px) and (max-width: 1099px) {
-  .speech-control-panel:not(.meaning-mode) .speech-transport-button {
-    height: 46px;
-  }
-}
-
 @media (max-width: 720px) {
   .speech-control-actions {
     grid-template-columns: 1fr;
-  }
-
-  .speech-control-panel:not(.meaning-mode) .speech-transport-button {
-    height: 46px;
   }
 }
 

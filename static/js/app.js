@@ -408,7 +408,6 @@ const {
   openNotesButton,
   switchPracticeModeButton,
   speechSwitchPracticeModeButton,
-  youtubeVideoToggleButton,
   notesModeToggle,
   backToControlsButton,
   transportBar,
@@ -1537,7 +1536,6 @@ youtubeVideoController = createYouTubeVideoController({
     speechMeaningActive,
     practiceVisible: () => state.activeTab === "practice",
     playbackSnapshot: () => speechPlaybackController.speechVideoPlaybackSnapshot(),
-    onToggleVisibilityChange: () => syncSpeechControlActionsCompact(),
   },
 });
 
@@ -4773,16 +4771,6 @@ function practiceModeSwitchButtons() {
     .filter((button) => button instanceof HTMLButtonElement);
 }
 
-// Tighten the speech bar when the mode switch or the YouTube video toggle sits at its end.
-function syncSpeechControlActionsCompact() {
-  if (!(speechControlActions instanceof HTMLElement)) {
-    return;
-  }
-  const hasEndButton = speechSwitchPracticeModeButton?.hidden === false
-    || youtubeVideoToggleButton?.hidden === false;
-  speechControlActions.classList.toggle("is-compact", hasEndButton);
-}
-
 function renderPracticeSidebar() {
   const speechSession = currentSessionIsSpeech();
   const meaningMode = vocabMeaningActive();
@@ -4847,7 +4835,6 @@ function renderPracticeSidebar() {
     transportActionsDivider.hidden = Boolean(openNotesButton?.hidden)
       && switchPracticeModeButton?.hidden !== false;
   }
-  syncSpeechControlActionsCompact();
   if (notesModeToggle instanceof HTMLElement) {
     notesModeToggle.hidden = !notesMode && !meaningMode;
     notesModeToggle.setAttribute("aria-label", meaningMode ? "Meaning view" : "Notes view");

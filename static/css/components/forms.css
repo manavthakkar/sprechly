@@ -131,7 +131,7 @@ button.button-loading::before {
   width: 14px;
   height: 14px;
   border-radius: 999px;
-  border: 2px solid rgba(255, 255, 255, 0.3);
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
   border-top-color: currentColor;
   animation: vocab-spinner-rotate 0.8s linear infinite;
 }

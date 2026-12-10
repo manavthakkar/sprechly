@@ -355,12 +355,67 @@
   line-height: 1;
 }
 
-.toggle-card {
-  justify-content: space-between;
+/* Every On/Off button is a switch driven by aria-pressed; its On/Off text stays
+   in the DOM but is not shown. */
+button.switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 44px;
+  min-width: 44px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--button-border);
+  border-radius: 999px;
+  background: var(--button-bg);
+  color: transparent;
+  font-size: 0;
 }
 
-.toggle-card button {
-  width: 100%;
+button.switch:hover:not(:disabled) {
+  transform: none;
+}
+
+button.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--muted);
+  transition: transform 160ms ease, background 160ms ease;
+}
+
+button.switch[aria-pressed="true"],
+button.switch[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--button-primary-bg);
+}
+
+button.switch[aria-pressed="true"]::after {
+  background: var(--button-primary-text);
+  transform: translateX(18px);
+}
+
+.toggle-card {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 12px;
+}
+
+/* Speech recording cycles Off, Audio and Video, so it names its mode. */
+.toggle-card button[data-recording-mode] {
+  width: auto;
+  padding: 4px 12px;
+  font-size: 0.88rem;
+}
+
+.toggle-card button[data-recording-mode]:not([data-recording-mode="off"]) {
+  border-color: var(--accent);
+  color: var(--accent-dark);
 }
 
 .toggle-card-info-button {

@@ -152,7 +152,7 @@
 }
 
 .tab-button:hover:not(:disabled) .tab-review-count {
-  color: #ffe0c9;
+  color: var(--tab-count-hover);
 }
 
 .tab-button.active {
@@ -160,10 +160,6 @@
   background: var(--tab-active-bg);
   color: var(--tab-active-text);
   box-shadow: var(--tab-active-shadow);
-}
-
-.tab-button.active .tab-review-count {
-  color: #fff8f1;
 }
 
 .tab-button.active:hover:not(:disabled) {
@@ -177,17 +173,9 @@
   color: var(--accent);
 }
 
-:root:not([data-theme="dark"]) .tab-button:hover:not(:disabled) .tab-review-count {
-  color: #d86431;
-}
-
-:root:not([data-theme="dark"]) .tab-button.active .tab-review-count {
-  color: #ffffff;
-}
-
-.tab-button:focus-visible {
-  outline: 2px solid var(--tab-focus);
-  outline-offset: 2px;
+.tab-button.active .tab-review-count,
+.tab-button.active:hover:not(:disabled) .tab-review-count {
+  color: var(--tab-active-text);
 }
 
 .tab-button:disabled {
