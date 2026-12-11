@@ -779,38 +779,12 @@
 }
 
 .add-vocab-dialog-card {
-  --add-vocab-field-bg: #0a111d;
-  --add-vocab-raised-bg: #1c2740;
-  --add-vocab-border: rgba(142, 170, 207, 0.22);
-  --add-vocab-divider: rgba(142, 170, 207, 0.14);
-  --add-vocab-text: #f3f7ff;
-  --add-vocab-label: #d5deec;
-  --add-vocab-muted: #93a1b8;
-  --add-vocab-accent: #f08c4c;
-  --add-vocab-accent-ink: #f08c4c;
-  --add-vocab-focus: rgba(121, 189, 255, 0.55);
   display: flex;
   flex-direction: column;
   gap: 0;
   max-height: calc(100dvh - 32px);
   padding: 0;
   overflow: hidden;
-  border-color: var(--add-vocab-border);
-  background: #101826;
-  color: var(--add-vocab-text);
-}
-
-:root:not([data-theme="dark"]) .add-vocab-dialog-card {
-  --add-vocab-field-bg: #f7faff;
-  --add-vocab-raised-bg: #e1ebfb;
-  --add-vocab-border: rgba(44, 92, 164, 0.2);
-  --add-vocab-divider: rgba(44, 92, 164, 0.12);
-  --add-vocab-text: var(--text);
-  --add-vocab-label: var(--text);
-  --add-vocab-muted: var(--muted);
-  --add-vocab-accent: #ff8a50;
-  --add-vocab-accent-ink: #a84510;
-  background: #fff;
 }
 
 /* Screen-reader-only messages, such as a copied prompt. */
@@ -833,11 +807,11 @@
   justify-content: space-between;
   gap: 16px;
   padding: 14px 20px 12px 28px;
-  border-bottom: 1px solid var(--add-vocab-divider);
+  border-bottom: 1px solid var(--divider);
 }
 
 .add-vocab-header .app-dialog-title {
-  color: var(--add-vocab-text);
+  color: var(--text);
 }
 
 .add-vocab-body {
@@ -866,31 +840,31 @@
 
 .add-vocab-dialog-card .field-label {
   margin: 0;
-  color: var(--add-vocab-label);
+  color: var(--text);
   font-size: 0.92rem;
   letter-spacing: 0;
   text-transform: none;
 }
 
 .add-vocab-dialog-card .required-indicator {
-  color: var(--add-vocab-accent-ink);
+  color: var(--accent-text);
 }
 
 .add-vocab-optional {
-  color: var(--add-vocab-muted);
+  color: var(--muted);
 }
 
 .add-vocab-dialog-card textarea,
 .add-vocab-word-control,
 .add-vocab-editor {
-  border: 1px solid var(--add-vocab-border);
+  border: 1px solid var(--field-border);
   border-radius: 14px;
-  background: var(--add-vocab-field-bg);
-  color: var(--add-vocab-text);
+  background: var(--field-bg);
+  color: var(--text);
 }
 
 .add-vocab-dialog-card ::placeholder {
-  color: var(--add-vocab-muted);
+  color: var(--muted);
   opacity: 0.75;
 }
 
@@ -905,8 +879,8 @@
   flex: 0 0 auto;
   padding: 5px 8px;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--add-vocab-accent) 16%, transparent);
-  color: var(--add-vocab-accent-ink);
+  background: color-mix(in srgb, var(--accent-bright) 16%, transparent);
+  color: var(--accent-text);
   font-size: 0.74rem;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -924,18 +898,18 @@
 
 .add-vocab-dialog-card button.add-vocab-language-badge:hover:not(:disabled) {
   transform: none;
-  border-color: color-mix(in srgb, var(--add-vocab-accent) 45%, transparent);
-  background: color-mix(in srgb, var(--add-vocab-accent) 24%, transparent);
+  border-color: color-mix(in srgb, var(--accent-bright) 45%, transparent);
+  background: color-mix(in srgb, var(--accent-bright) 24%, transparent);
 }
 
 .add-vocab-dialog-card button.add-vocab-language-badge.is-english {
-  background: color-mix(in srgb, var(--add-vocab-focus) 22%, transparent);
-  color: var(--add-vocab-text);
+  background: color-mix(in srgb, var(--focus-ring) 14%, transparent);
+  color: var(--text);
 }
 
 .add-vocab-dialog-card button.add-vocab-language-badge.is-english:hover:not(:disabled) {
-  border-color: var(--add-vocab-focus);
-  background: color-mix(in srgb, var(--add-vocab-focus) 32%, transparent);
+  border-color: var(--focus-ring);
+  background: color-mix(in srgb, var(--focus-ring) 22%, transparent);
 }
 
 .add-vocab-dialog-card button.add-vocab-language-badge:disabled {
@@ -992,9 +966,9 @@
 .add-vocab-mode {
   display: inline-flex;
   padding: 3px;
-  border: 1px solid var(--add-vocab-border);
+  border: 1px solid var(--field-border);
   border-radius: 12px;
-  background: var(--add-vocab-field-bg);
+  background: var(--field-bg);
 }
 
 .add-vocab-dialog-card .add-vocab-mode-button,
@@ -1009,20 +983,20 @@
   border: 0;
   border-radius: 9px;
   background: transparent;
-  color: var(--add-vocab-muted);
+  color: var(--muted);
   font-size: 0.9rem;
 }
 
 .add-vocab-dialog-card .add-vocab-mode-button:hover:not(:disabled),
 .add-vocab-dialog-card .add-vocab-view-button:hover:not(:disabled) {
   background: transparent;
-  color: var(--add-vocab-text);
+  color: var(--text);
 }
 
 .add-vocab-dialog-card .add-vocab-mode-button[aria-pressed="true"],
 .add-vocab-dialog-card .add-vocab-view-button[aria-pressed="true"] {
-  background: var(--add-vocab-raised-bg);
-  color: var(--add-vocab-text);
+  background: var(--raised-bg);
+  color: var(--text);
 }
 
 .add-vocab-mode-button svg,
@@ -1052,7 +1026,7 @@
   align-items: center;
   gap: 10px;
   padding: 6px 12px;
-  border-bottom: 1px solid var(--add-vocab-divider);
+  border-bottom: 1px solid var(--divider);
 }
 
 .add-vocab-view {
@@ -1065,7 +1039,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: var(--add-vocab-muted);
+  color: var(--muted);
   font-size: 0.8rem;
 }
 
@@ -1081,12 +1055,12 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--add-vocab-muted);
+  color: var(--muted);
 }
 
 .add-vocab-dialog-card .add-vocab-copy-prompt-button:hover:not(:disabled) {
-  background: var(--add-vocab-raised-bg);
-  color: var(--add-vocab-text);
+  background: var(--raised-bg);
+  color: var(--text);
 }
 
 .add-vocab-copy-prompt-button svg {
@@ -1096,7 +1070,7 @@
 
 .add-vocab-dialog-card .add-vocab-copy-prompt-button.is-copied,
 .add-vocab-dialog-card .add-vocab-copy-prompt-button.is-copied:hover:not(:disabled) {
-  color: var(--add-vocab-accent-ink);
+  color: var(--accent-text);
 }
 
 .add-vocab-copy-prompt-button:not(.is-copied) .add-vocab-copied-icon,
@@ -1111,13 +1085,13 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--add-vocab-accent-ink);
+  color: var(--accent-text);
   font-size: 0.84rem;
   font-weight: 600;
 }
 
 .add-vocab-dialog-card .add-vocab-regenerate-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--add-vocab-accent) 14%, transparent);
+  background: color-mix(in srgb, var(--accent-bright) 14%, transparent);
 }
 
 .add-vocab-generate {
@@ -1132,7 +1106,7 @@
 .add-vocab-generate-hint {
   max-width: 360px;
   margin: 0;
-  color: var(--add-vocab-muted);
+  color: var(--muted);
   font-size: 0.9rem;
   line-height: 1.5;
   text-align: center;
@@ -1186,7 +1160,7 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--add-vocab-text);
+  color: var(--text);
 }
 
 .add-vocab-dialog-card .add-vocab-generate[hidden],
@@ -1199,7 +1173,7 @@
 /* Footer */
 
 .add-vocab-footer .app-dialog-status.is-note {
-  color: var(--add-vocab-muted);
+  color: var(--muted);
 }
 
 .add-vocab-footer .app-dialog-actions {
@@ -1210,14 +1184,14 @@
   min-width: 90px;
   min-height: 46px;
   padding: 0 22px;
-  border: 1px solid var(--add-vocab-border);
+  border: 1px solid var(--field-border);
   background: transparent;
-  color: var(--add-vocab-text);
+  color: var(--text);
   font-weight: 600;
 }
 
 .add-vocab-dialog-card .add-vocab-footer button:hover:not(:disabled) {
-  background: var(--add-vocab-raised-bg);
+  background: var(--raised-bg);
 }
 
 .add-vocab-dialog-card .add-vocab-footer button.primary {
@@ -1231,8 +1205,8 @@
 }
 
 .add-vocab-dialog-card .add-vocab-footer button.primary:disabled {
-  background: var(--add-vocab-raised-bg);
-  color: var(--add-vocab-muted);
+  background: var(--raised-bg);
+  color: var(--muted);
   opacity: 0.8;
 }
 
