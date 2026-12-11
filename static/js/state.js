@@ -289,6 +289,8 @@ export function createAppState(domRefs = {}) {
       item: null,
       loading: false,
       message: "",
+      // The message shown in red while it is still the current message.
+      errorMessage: "",
       requestId: 0,
     },
     savedPreviewEdit: {

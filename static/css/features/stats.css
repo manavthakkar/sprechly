@@ -54,6 +54,11 @@
   background: var(--stats-error-bg);
 }
 
+.stats-error {
+  border-color: color-mix(in srgb, var(--error) 30%, var(--stats-border));
+  color: var(--error);
+}
+
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

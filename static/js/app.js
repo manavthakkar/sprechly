@@ -988,7 +988,7 @@ const GENERATE_AUDIO_PROVIDER_OPENAI = "openai";
 
 function vocabBackendUnavailableMessage() {
   if (state.serverStatus?.unreachable) {
-    return "Could not reach the local server.";
+    return sprechlyApi.NETWORK_ERROR_MESSAGE;
   }
   return "";
 }
@@ -8712,12 +8712,12 @@ async function loadServerStatus({ connectionChange = false } = {}) {
     syncAiComposer();
   } catch (_error) {
     state.serverStatus = { api_key_present: false, unreachable: true };
-    setSourceStatus("Could not reach the local server.");
+    setSourceStatus(sprechlyApi.NETWORK_ERROR_MESSAGE);
     syncCreateButtonState();
     syncAiComposer();
     state.savedLibrary.disabled = true;
     renderSavedLibraryList();
-    setVocabDeckStatus("Could not reach the local server.", "error");
+    setVocabDeckStatus(sprechlyApi.NETWORK_ERROR_MESSAGE, "error");
     renderVocabDeck();
   }
 }
@@ -9583,9 +9583,10 @@ async function init() {
     state.savedLibrary.disabled = true;
     renderSavedLibraryList();
     clearSavedPreview({ preserveMessage: true });
-    state.savedPreview.message = error?.message || "Could not reach the local server.";
+    state.savedPreview.message = error?.message || sprechlyApi.NETWORK_ERROR_MESSAGE;
+    state.savedPreview.errorMessage = state.savedPreview.message;
     renderSavedPreview();
-    setSourceStatus(error?.message || "Could not reach the local server.");
+    setSourceStatus(error?.message || sprechlyApi.NETWORK_ERROR_MESSAGE);
   }
   await refreshVocabDeckData({ silent: true });
   await refreshStatsSummary({ silent: true });

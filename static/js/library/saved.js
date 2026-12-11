@@ -1366,6 +1366,10 @@ export function createSavedLibraryController({
     syncSetupViewButtons();
     savedPreviewStatus.textContent = message;
     savedPreviewStatus.hidden = !message;
+    savedPreviewStatus.classList.toggle(
+      "is-error",
+      Boolean(message) && state.savedPreview.message === state.savedPreview.errorMessage,
+    );
     savedPreviewSection.hidden = editing;
     if (savedPreviewEditSection instanceof HTMLElement) {
       savedPreviewEditSection.hidden = !activeItem || !editing;
@@ -1727,6 +1731,7 @@ export function createSavedLibraryController({
       await refreshLibrary();
     } catch (error) {
       state.savedPreview.message = `${successMessage} ${normalizeUiText(error?.message || "Could not refresh the library.")}`.trim();
+      state.savedPreview.errorMessage = state.savedPreview.message;
       renderSavedPreview();
       return;
     }
@@ -1756,6 +1761,7 @@ export function createSavedLibraryController({
     const requestedTitle = normalizeEditableTitle(state.savedPreviewEdit.title);
     if (!requestedTitle) {
       state.savedPreview.message = "Add a title first.";
+      state.savedPreview.errorMessage = state.savedPreview.message;
       renderSavedPreview();
       return;
     }
@@ -1787,6 +1793,7 @@ export function createSavedLibraryController({
     } catch (error) {
       state.savedPreviewEdit.saving = false;
       state.savedPreview.message = error?.message || "Could not update details.";
+      state.savedPreview.errorMessage = state.savedPreview.message;
       renderSavedLibraryList();
       renderSavedPreview();
       return;
@@ -1915,6 +1922,7 @@ export function createSavedLibraryController({
       state.savedPreview.loading = false;
       state.savedPreview.item = null;
       state.savedPreview.message = error?.message || String(error);
+      state.savedPreview.errorMessage = state.savedPreview.message;
       renderSavedPreview();
     }
   }
@@ -1980,6 +1988,7 @@ export function createSavedLibraryController({
       }
     } catch (error) {
       state.savedPreview.message = error?.message || "Could not update favorite.";
+      state.savedPreview.errorMessage = state.savedPreview.message;
       renderSavedPreview();
     }
   }

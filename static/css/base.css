@@ -2,6 +2,12 @@
   box-sizing: border-box;
 }
 
+/* A component's own display must never show an element marked hidden. The
+   sentence-trim reset keeps its slot on purpose (speech.css). */
+[hidden]:not(.speech-meaning-sentence-trim-reset) {
+  display: none !important;
+}
+
 body {
   margin: 0;
   min-height: 100dvh;

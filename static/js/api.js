@@ -1,3 +1,26 @@
+// Shown when a request gets no answer at all, usually because the server
+// was stopped. A server error with its own message keeps that message.
+export const NETWORK_ERROR_MESSAGE = "Could not reach Sprechly. Check that it is still running.";
+
+// Wraps each step that waits on the server (the request and reading its
+// reply), so an answer cut off partway reads the same as no answer.
+async function fromServer(step) {
+  try {
+    return await step;
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      throw error;
+    }
+    const networkError = new Error(NETWORK_ERROR_MESSAGE, { cause: error });
+    networkError.network = true;
+    throw networkError;
+  }
+}
+
+function serverErrorMessage(body, response) {
+  return body.error || `Sprechly ran into a problem (error ${response.status}). Try again.`;
+}
+
 export async function fetchJson(path, payload = null, method = "GET", requestOptions = {}) {
   const options = { ...requestOptions, method };
   if (payload) {
@@ -5,8 +28,8 @@ export async function fetchJson(path, payload = null, method = "GET", requestOpt
     options.body = JSON.stringify(payload);
   }
 
-  const response = await fetch(path, options);
-  const rawText = await response.text();
+  const response = await fromServer(fetch(path, options));
+  const rawText = await fromServer(response.text());
   let body = {};
   if (rawText) {
     try {
@@ -16,7 +39,7 @@ export async function fetchJson(path, payload = null, method = "GET", requestOpt
     }
   }
   if (!response.ok) {
-    const message = body.error || response.statusText || "Request failed.";
+    const message = serverErrorMessage(body, response);
     const error = new Error(message);
     // Lets callers tell a server answer from a request that never got one.
     error.status = response.status;
@@ -32,9 +55,9 @@ export async function fetchBlob(path, payload = null, method = "GET") {
     options.body = JSON.stringify(payload);
   }
 
-  const response = await fetch(path, options);
+  const response = await fromServer(fetch(path, options));
   if (!response.ok) {
-    const rawText = await response.text();
+    const rawText = await fromServer(response.text());
     let body = {};
     if (rawText) {
       try {
@@ -43,15 +66,15 @@ export async function fetchBlob(path, payload = null, method = "GET") {
         body = {};
       }
     }
-    const message = body.error || response.statusText || "Request failed.";
+    const message = serverErrorMessage(body, response);
     throw new Error(message);
   }
-  return response.blob();
+  return fromServer(response.blob());
 }
 
 export async function fetchFormJson(path, formData) {
-  const response = await fetch(path, { method: "POST", body: formData });
-  const rawText = await response.text();
+  const response = await fromServer(fetch(path, { method: "POST", body: formData }));
+  const rawText = await fromServer(response.text());
   let body = {};
   if (rawText) {
     try {
@@ -61,7 +84,7 @@ export async function fetchFormJson(path, formData) {
     }
   }
   if (!response.ok) {
-    throw new Error(body.error || response.statusText || "Request failed.");
+    throw new Error(serverErrorMessage(body, response));
   }
   return body;
 }

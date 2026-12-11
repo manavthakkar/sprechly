@@ -1354,7 +1354,7 @@ export function createVocabDeckRenderer({
     } else if (review.error) {
       vocabReviewMeta.textContent = "Could not load review cards.";
       const copy = root.createElement("p");
-      copy.className = "vocab-empty-copy";
+      copy.className = "vocab-empty-copy is-error";
       copy.textContent = review.error;
       cardContent.append(copy);
     } else if (!card) {
@@ -1571,7 +1571,7 @@ export function createVocabDeckRenderer({
     if (state.vocabDeck.error) {
       setBrowseMeta("Could not load saved cards.");
       const copy = root.createElement("p");
-      copy.className = "vocab-empty-copy";
+      copy.className = "vocab-empty-copy is-error";
       copy.textContent = state.vocabDeck.error;
       vocabCardList.append(copy);
       return;
