@@ -310,6 +310,9 @@ export function createAppState(domRefs = {}) {
       sort: "recent",
       selectedSlug: "",
       disabled: false,
+      // Set once the list has come from the server, so the preview does not
+      // call a library empty before it has loaded.
+      loaded: false,
     },
     appInfoDialog: {
       open: false,

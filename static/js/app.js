@@ -300,6 +300,10 @@ const {
   savedBrowserLayout,
   savedLibraryList,
   savedPreviewStatus,
+  savedPreviewEmpty,
+  savedPreviewEmptyHeading,
+  savedPreviewEmptyText,
+  savedPreviewCreateButton,
   savedPreviewSection,
   savedPreviewEditSection,
   savedPreviewSourceButtonWrap,
@@ -2020,6 +2024,9 @@ const savedLibraryController = createSavedLibraryController({
     savedSortSelectMenu,
     savedLibraryList,
     savedPreviewStatus,
+    savedPreviewEmpty,
+    savedPreviewEmptyHeading,
+    savedPreviewEmptyText,
     savedPreviewSection,
     savedPreviewEditSection,
     savedPreviewSourceButtonWrap,
@@ -8913,6 +8920,10 @@ bindScaledWheelScroll(speechControlPanel, { active: currentSessionIsSpeech });
 bindScaledWheelScroll(savedPreviewText, { active: () => state.setupView === "library" });
 
 if (showCreateTextButton instanceof HTMLButtonElement) {
+  // The Library's empty state offers the same create flow as New.
+  if (savedPreviewCreateButton instanceof HTMLButtonElement) {
+    savedPreviewCreateButton.addEventListener("click", () => showCreateTextButton.click());
+  }
   showCreateTextButton.addEventListener("click", () => {
     openCreateChoiceDialog();
   });

@@ -2097,3 +2097,48 @@
     width: 92px;
   }
 }
+
+/* Nothing to preview: the same centred empty state as Practice, inside the
+   preview frame. */
+.saved-preview.saved-preview-empty {
+  align-items: center;
+  justify-content: safe center;
+  gap: 16px;
+  overflow: auto;
+  text-align: center;
+}
+
+.saved-preview-empty > * {
+  flex-shrink: 0;
+}
+
+.saved-preview-empty-logo {
+  --logo-speaking-speed: 3200ms;
+  width: clamp(72px, 12dvh, 120px);
+  margin-bottom: 8px;
+}
+
+.saved-preview-empty h2 {
+  margin: 0;
+  font-size: clamp(1.3rem, 2.6vw, 1.6rem);
+  line-height: 1.3;
+}
+
+.saved-preview-empty p {
+  max-width: 42ch;
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.saved-preview-empty button {
+  margin-top: 8px;
+}
+
+.saved-browser-layout.is-list-empty .saved-library-column {
+  display: none;
+}
+
+.saved-browser-layout.is-list-empty .saved-preview-column {
+  grid-column: 1 / -1;
+}

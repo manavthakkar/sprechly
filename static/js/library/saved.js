@@ -103,6 +103,9 @@ export function createSavedLibraryController({
     savedSortSelectMenu,
     savedLibraryList,
     savedPreviewStatus,
+    savedPreviewEmpty,
+    savedPreviewEmptyHeading,
+    savedPreviewEmptyText,
     savedPreviewSection,
     savedPreviewEditSection,
     savedPreviewSourceButtonWrap,
@@ -1213,6 +1216,14 @@ export function createSavedLibraryController({
   }
 
   function renderSavedLibraryList() {
+    try {
+      renderSavedLibraryListItems();
+    } finally {
+      syncSavedPreviewEmptyState();
+    }
+  }
+
+  function renderSavedLibraryListItems() {
     syncSavedLibraryFilterOptions();
     if (!(savedLibraryList instanceof HTMLElement)) {
       return;
@@ -1356,6 +1367,62 @@ export function createSavedLibraryController({
     scheduleSavedLibraryLayoutUpdate();
   }
 
+  // What the preview frame says when it has no text to show. It says nothing
+  // before the list has loaded, for an unavailable library, or when the
+  // selected text failed to load: the status line explains those.
+  function savedPreviewEmptyContent() {
+    if (!state.savedLibrary.loaded || state.savedLibrary.disabled || currentSavedLibrarySelection()) {
+      return null;
+    }
+    if (!state.savedLibrary.items.length) {
+      return {
+        heading: "Your library is empty",
+        text: "Create your first text to start practicing.",
+        create: true,
+        fullWidth: true,
+      };
+    }
+    if (!filteredSavedLibraryItems().length) {
+      return { heading: "No matching texts", text: "Try a different search or tag.", fullWidth: true };
+    }
+    return { heading: "Choose a text", text: "Select a text from your library to preview it here." };
+  }
+
+  // With no text to show, the empty state takes the frame's place, as in
+  // Practice. While a text loads, the frame stays so the column does not
+  // jump. The list calls this too, since a search or filter change can leave
+  // nothing selected.
+  function syncSavedPreviewEmptyState() {
+    if (!(savedPreviewSection instanceof HTMLElement)) {
+      return;
+    }
+    const activeItem = activeSavedPreviewItem();
+    const editing = Boolean(activeItem && state.savedPreviewEdit.editing);
+    const showFrame = Boolean(activeItem) || state.savedPreview.loading;
+    savedPreviewSection.hidden = editing || !showFrame;
+    if (!(savedPreviewEmpty instanceof HTMLElement)) {
+      return;
+    }
+    const content = showFrame ? null : savedPreviewEmptyContent();
+    savedPreviewEmpty.hidden = !content;
+    // With no texts to list, the empty state takes the whole width instead
+    // of sitting beside a list column that only says the same thing.
+    savedPreviewEmpty.closest(".saved-browser-layout")?.classList.toggle("is-list-empty", Boolean(content?.fullWidth));
+    if (!content) {
+      return;
+    }
+    if (savedPreviewEmptyHeading instanceof HTMLElement) {
+      savedPreviewEmptyHeading.textContent = content.heading;
+    }
+    if (savedPreviewEmptyText instanceof HTMLElement) {
+      savedPreviewEmptyText.textContent = content.text;
+    }
+    const createButton = savedPreviewEmpty.querySelector("#savedPreviewCreateButton");
+    if (createButton instanceof HTMLElement) {
+      createButton.hidden = !content.create;
+    }
+  }
+
   function renderSavedPreview() {
     const activeItem = activeSavedPreviewItem();
     const message = normalizeUiText(state.savedPreview.message);
@@ -1370,7 +1437,7 @@ export function createSavedLibraryController({
       "is-error",
       Boolean(message) && state.savedPreview.message === state.savedPreview.errorMessage,
     );
-    savedPreviewSection.hidden = editing;
+    syncSavedPreviewEmptyState();
     if (savedPreviewEditSection instanceof HTMLElement) {
       savedPreviewEditSection.hidden = !activeItem || !editing;
     }
@@ -1851,6 +1918,7 @@ export function createSavedLibraryController({
       ? normalizeSavedLibraryItems(payload.items)
       : [];
     state.savedLibrary.disabled = false;
+    state.savedLibrary.loaded = true;
     setCreateTags(state.createTags);
 
     const selectedSlug = currentSavedLibrarySelection();
