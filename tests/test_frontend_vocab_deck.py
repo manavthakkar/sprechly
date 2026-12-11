@@ -1050,10 +1050,10 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertTrue(result["metaHidden"])
         self.assertIn("4 cards reviewed", result["cardText"])
         self.assertIn("You are caught up for this session.", result["cardText"])
-        self.assertNotIn("Exit Review when you are ready to browse your deck.", result["cardText"])
-        self.assertEqual(result["endButtonText"], "End Review")
+        self.assertNotIn("Exit review when you are ready to browse your deck.", result["cardText"])
+        self.assertEqual(result["endButtonText"], "End review")
         self.assertEqual(result["progressCount"], "4 / 4")
-        self.assertEqual(result["progressPercent"], "100% Complete")
+        self.assertEqual(result["progressPercent"], "100% complete")
         self.assertTrue(result["completeClass"])
 
     def test_review_prompt_sentence_renders_reveal_row_audio_button_when_sentence_exists(self):

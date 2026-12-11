@@ -222,7 +222,7 @@ class FrontendYouTubeVideoTests(unittest.TestCase):
               'startYoutubeImportButton', 'youtubeImportStatus', 'youtubeImportProgressLabel'].map(key => [key, new Element()]));
             refs.youtubeTitleInput.value = 'Demo'; refs.youtubeUrlInput.value = 'https://youtu.be/nGFZAe2az9Q';
             refs.youtubeDownloadVideoSelect.value = choice;
-            refs.startYoutubeImportButton.textContent = 'Start Import';
+            refs.startYoutubeImportButton.textContent = 'Start import';
             refs.startYoutubeImportButton.classList = { toggle() {} };
             refs.youtubeImportStatus.classList = { toggle() {} };
             const state = { youtubeImport: { requestId: 0 }, youtubeTags: [], savedLibrary: {} };

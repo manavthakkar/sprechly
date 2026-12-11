@@ -1,5 +1,5 @@
 // Where user-facing messages send people to connect ChatGPT or pick a model.
-export const SETTINGS_LOCATION = "Sprechly Settings";
+export const SETTINGS_LOCATION = "Sprechly settings";
 
 export function createChatGPTController({
   refs = {}, api, onConnectionChanged = async () => {}, appConnection = () => null, viewport = window,

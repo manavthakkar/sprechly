@@ -408,7 +408,7 @@ export function createPracticeNotesController({
     if (saveNoteButton instanceof HTMLButtonElement) {
       saveNoteButton.disabled = !hasActiveLine || state.notes.saving || !dirty || requiresClearAction;
       saveNoteButton.textContent = state.notes.saving
-        ? "Saving..."
+        ? "Saving…"
         : (savedNote ? "Update note" : "Save note");
     }
     if (clearNoteButton instanceof HTMLButtonElement) {

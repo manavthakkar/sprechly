@@ -3,7 +3,7 @@ import { createTextCreateProgressPoller, textCreateOperationId } from "./text-cr
 
 const EMPTY_CREATE_PREVIEW_SUMMARY = "Paste German text to preview the line breaks before generating audio and translations.";
 const EMPTY_CREATE_PREVIEW_CONVERSATION_SUMMARY = "Paste dialogue with speaker-prefixed turns, speaker headers, or narration lines to preview speaker voices.";
-const CREATE_PREVIEW_QUEUED_MESSAGE = "Updating preview...";
+const CREATE_PREVIEW_QUEUED_MESSAGE = "Updating preview…";
 const CREATE_PREVIEW_DEBOUNCE_MS = 280;
 const LOCAL_PROVIDER_STATUS_POLL_MS = 1000;
 const CREATE_PROVIDER_OPENAI = "openai";
@@ -506,18 +506,18 @@ export function createLibraryCreateController({
     const phase = String(progress.phase || "");
     if (phase === "translating") {
       return label === "Preparing"
-        ? "Translating text before audio..."
-        : `Translating text before audio... ${label}`;
+        ? "Translating text before audio…"
+        : `Translating text before audio… ${label}`;
     }
     if (phase === "generating_audio") {
-      return label === "Preparing" ? "Generating audio..." : `Generating audio... ${label}`;
+      return label === "Preparing" ? "Generating audio…" : `Generating audio… ${label}`;
     }
     if (phase === "saving") {
-      return label === "Preparing" ? "Saving generated audio..." : `Saving generated audio... ${label}`;
+      return label === "Preparing" ? "Saving generated audio…" : `Saving generated audio… ${label}`;
     }
     return createUsesLocalProvider()
-      ? "Saving text, translating with LibreTranslate, and generating Thorsten audio..."
-      : "Saving text, translating it, and generating audio...";
+      ? "Saving text, translating with LibreTranslate, and generating Thorsten audio…"
+      : "Saving text, translating it, and generating audio…";
   }
 
   function renderCreateAudioProgress() {
@@ -571,24 +571,24 @@ export function createLibraryCreateController({
 
     if (providerState.installing || operation.active) {
       if (phase === "downloading_model") {
-        return `Downloading ${voiceLabel} model...`;
+        return `Downloading ${voiceLabel} model…`;
       }
       if (phase === "downloading_config") {
-        return `Downloading ${voiceLabel} config...`;
+        return `Downloading ${voiceLabel} config…`;
       }
       if (phase === "downloading_translation_model") {
-        return `Downloading ${localProviderTranslationLabel()} model...`;
+        return `Downloading ${localProviderTranslationLabel()} model…`;
       }
       if (phase === "starting_libretranslate") {
-        return "Starting LibreTranslate...";
+        return "Starting LibreTranslate…";
       }
-      return "Setting up local models...";
+      return "Setting up local models…";
     }
     if (providerState.error && operation.error) {
       return operation.error;
     }
     if (!voiceStatus) {
-      return "Checking local provider setup...";
+      return "Checking local provider setup…";
     }
     if (!voiceStatus.installed) {
       return `${voiceLabel} model is not downloaded`;
@@ -648,7 +648,7 @@ export function createLibraryCreateController({
     if (!translationInstalled) {
       return `Download ${translationLabel}`;
     }
-    return "Start Local Provider";
+    return "Start local provider";
   }
 
   function renderLocalProviderProgress() {
@@ -714,8 +714,8 @@ export function createLibraryCreateController({
       downloadThorstenVoiceButton.classList?.toggle("button-loading", busy);
       downloadThorstenVoiceButton.setAttribute("aria-busy", busy ? "true" : "false");
       downloadThorstenVoiceButton.textContent = busy
-        ? "Setting up..."
-        : (installed && !providerState.error ? "Start Local Provider" : localProviderSetupButtonLabel());
+        ? "Setting up…"
+        : (installed && !providerState.error ? "Start local provider" : localProviderSetupButtonLabel());
     }
     renderLocalProviderProgress();
   }
@@ -1726,7 +1726,7 @@ export function createLibraryCreateController({
     const preserveExistingLinesOnError = !state.createPreview.stale && createPreviewHasLines();
     state.createPreview.requestId = requestId;
     state.createPreview.loading = true;
-    state.createPreview.message = conversationEnabled ? "Checking dialogue turns..." : "Checking line breaks...";
+    state.createPreview.message = conversationEnabled ? "Checking dialogue turns…" : "Checking line breaks…";
     renderCreatePreview();
     syncCreateButtonState();
 
@@ -1802,8 +1802,8 @@ export function createLibraryCreateController({
     syncCreateButtonState();
     setGenerateButtonLoading(true);
     setSourceStatus(localProvider
-      ? "Saving text, translating with LibreTranslate, and generating Thorsten audio..."
-      : "Saving text, translating it, and generating audio...");
+      ? "Saving text, translating with LibreTranslate, and generating Thorsten audio…"
+      : "Saving text, translating it, and generating audio…");
     const progressTotal = shouldUsePreviewLines
       ? Math.max(0, Number(state.createPreview.lineCount) || state.createPreview.lines.length)
       : 0;

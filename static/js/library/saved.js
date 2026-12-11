@@ -1380,16 +1380,16 @@ export function createSavedLibraryController({
       loadSavedButton.disabled = true;
     }
     loadSavedButton.title = activeItemIsTimedImport
-      ? "Timed transcript imports are available in speech mode only"
+      ? "Timed transcript imports are available in Speech mode only"
       : (activeItem && !activeItemHasAudio
       ? "No audio available for this text"
-      : "Open in repeat mode");
+      : "Open in Repeat mode");
     loadSavedButton.setAttribute("aria-label", loadSavedButton.title);
     if (openSavedSpeechButton instanceof HTMLButtonElement) {
       openSavedSpeechButton.disabled = previewDisabled;
       openSavedSpeechButton.hidden = !activeItem;
-      openSavedSpeechButton.title = "Open in speech mode";
-      openSavedSpeechButton.setAttribute("aria-label", "Open in speech mode");
+      openSavedSpeechButton.title = "Open in Speech mode";
+      openSavedSpeechButton.setAttribute("aria-label", "Open in Speech mode");
     }
     if (deleteSavedButton instanceof HTMLButtonElement) {
       deleteSavedButton.hidden = !activeItem;
@@ -1898,7 +1898,7 @@ export function createSavedLibraryController({
     const requestId = state.savedPreview.requestId + 1;
     state.savedPreview.requestId = requestId;
     state.savedPreview.loading = true;
-    state.savedPreview.message = "Loading library text...";
+    state.savedPreview.message = "Loading library text…";
     state.savedPreview.item = null;
     renderSavedPreview();
 

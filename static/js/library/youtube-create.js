@@ -58,7 +58,7 @@ export function createLibraryYoutubeCreateController({
 
   let eventsBound = false;
   let pollTimer = 0;
-  const startButtonLabel = startYoutubeImportButton?.textContent.trim() || "Start Import";
+  const startButtonLabel = startYoutubeImportButton?.textContent.trim() || "Start import";
 
   function setYouTubeStatus(text, { error = false } = {}) {
     state.youtubeImport.status = normalizeUiText(text);
@@ -256,7 +256,7 @@ export function createLibraryYoutubeCreateController({
     state.youtubeImport.phase = "queued";
     state.youtubeImport.current = 0;
     state.youtubeImport.total = downloadVideo ? 7 : 6;
-    setYouTubeStatus("Starting YouTube import...");
+    setYouTubeStatus("Starting YouTube import…");
     syncYouTubeComposer();
     syncSetupViewButtons();
 

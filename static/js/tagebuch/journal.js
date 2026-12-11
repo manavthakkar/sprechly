@@ -603,7 +603,7 @@ export function createTagebuchController({
       const loading = Boolean(journal.speaking && journal.speakLoadingShown);
       tagebuchSpeakButton.setAttribute("aria-busy", loading ? "true" : "false");
       tagebuchSpeakButton.classList?.toggle("button-loading", loading);
-      const labelText = loading ? "Creating audio…" : "Practice in speech mode";
+      const labelText = loading ? "Creating audio…" : "Practice in Speech mode";
       tagebuchSpeakButton.title = labelText;
       const label = tagebuchSpeakButton.querySelector?.(".tagebuch-speak-label");
       if (label) {
@@ -1045,8 +1045,8 @@ export function createTagebuchController({
     journal.status = matchedHeadings
       ? ""
       : foundAnyHeading
-        ? "Some headings were missing from the reply - check what was split out."
-        : "Could not find the headings - kept the whole reply as notes.";
+        ? "Some headings were missing from the reply. Check what was split out."
+        : "Could not find the headings, so the whole reply was kept as notes.";
     journal.face = "write";
     journal.editingText = false;
     renderPanel();

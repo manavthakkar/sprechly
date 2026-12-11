@@ -55,7 +55,7 @@
         </svg>
       </button>
       <h1 class="app-brand-heading">
-        <button id="appBrandButton" class="app-brand" type="button" aria-label="Sprechly settings" title="Sprechly Settings" aria-haspopup="dialog"
+        <button id="appBrandButton" class="app-brand" type="button" aria-label="Sprechly settings" title="Sprechly settings" aria-haspopup="dialog"
           aria-controls="appInfoDialog">
           <svg id="appBrandLogo" class="app-brand-logo is-intro" viewBox="0 -28 240 296" aria-hidden="true"
             focusable="false">
@@ -284,7 +284,7 @@
                   <div id="savedPreviewActions" class="controls saved-actions">
                     <button id="loadSavedButton"
                       class="transport-button transport-button-primary saved-preview-play-button" type="button"
-                      aria-label="Open in repeat mode" title="Open in repeat mode" disabled>
+                      aria-label="Open in Repeat mode" title="Open in Repeat mode" disabled>
                       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <path
                           d="M8.5 6.3v11.4c0 0.66 0.73 1.08 1.31 0.74l8.28-5.7a0.86 0.86 0 0 0 0-1.42L9.81 5.56A0.86 0.86 0 0 0 8.5 6.3z"
@@ -293,7 +293,7 @@
                       </svg>
                     </button>
                     <button id="openSavedSpeechButton" class="transport-button saved-preview-speech-button"
-                      type="button" aria-label="Open in speech mode" title="Open in speech mode" disabled>
+                      type="button" aria-label="Open in Speech mode" title="Open in Speech mode" disabled>
                       <svg viewBox="0 0 512 512" aria-hidden="true" focusable="false">
                         <g>
                           <rect x="19.564" y="447.635"
@@ -406,7 +406,7 @@
 
                 <section class="saved-create-card saved-create-text-field" aria-label="German text">
                   <div class="saved-create-card-header">
-                    <label for="textInput" class="field-label">German Text <span class="required-indicator"
+                    <label for="textInput" class="field-label">German text <span class="required-indicator"
                         aria-hidden="true">*</span></label>
                     <span id="createTextCharCount" class="saved-create-card-meta" aria-live="off">0 characters</span>
                   </div>
@@ -416,7 +416,7 @@
 
                 <section id="createPreviewPanel" class="create-preview saved-create-card" aria-labelledby="createPreviewLabel">
                   <div class="create-preview-header saved-create-card-header">
-                    <p id="createPreviewLabel" class="field-label">Line Preview</p>
+                    <p id="createPreviewLabel" class="field-label">Line preview</p>
 
                     <div class="create-preview-actions">
                       <button id="previewLinesButton" type="button">Preview lines</button>
@@ -484,7 +484,7 @@
 
                     <div id="secondaryVoiceField" class="saved-create-conversation-voice">
                       <div class="saved-create-speakers-header">
-                        <span class="field-label">Speaker Voices</span>
+                        <span class="field-label">Speaker voices</span>
                         <button id="addConversationSpeakerButton" class="saved-create-speaker-add-button" type="button"
                           aria-label="Add speaker voice" title="Add speaker voice">+</button>
                       </div>
@@ -595,15 +595,15 @@
           <section id="savedLibrarySpeechView" class="saved-setup-view saved-create-view saved-create-studio" hidden>
             <div class="saved-create-header saved-create-topbar">
               <div class="saved-create-intro">
-                <p class="saved-create-eyebrow">Speech Mode</p>
+                <p class="saved-create-eyebrow">Speech mode</p>
                 <div class="saved-create-heading-row">
-                  <h2 class="saved-create-title">New speech script</h2>
+                  <h2 class="saved-create-title">New speech text</h2>
                 </div>
               </div>
 
               <div class="saved-create-topbar-actions">
                 <button id="showLibraryFromSpeechButton" type="button">Back to Library</button>
-                <button id="startSpeechButton" class="primary" type="button">Save and Start Speech</button>
+                <button id="startSpeechButton" class="primary" type="button">Save and start speech</button>
               </div>
             </div>
 
@@ -618,13 +618,13 @@
                   <input id="speechTitleInput" type="text" placeholder="Speech drill text" />
                 </label>
 
-                <section class="saved-create-card saved-create-text-field" aria-label="German script">
+                <section class="saved-create-card saved-create-text-field" aria-label="German text">
                   <div class="saved-create-card-header">
-                    <label for="speechTextInput" class="field-label">German Script <span class="required-indicator"
+                    <label for="speechTextInput" class="field-label">German text <span class="required-indicator"
                         aria-hidden="true">*</span></label>
                   </div>
                   <textarea id="speechTextInput" class="speech-script-textarea"
-                    placeholder="Paste the German script you want to read aloud." spellcheck="false"></textarea>
+                    placeholder="Paste the German text you want to read aloud." spellcheck="false"></textarea>
                 </section>
               </div>
 
@@ -639,7 +639,7 @@
                       <input id="speechConversationToggle" type="checkbox" />
                       <span class="saved-create-conversation-copy">
                         <strong>Render as a conversation</strong>
-                        <span>Turn on dialogue mode for speech scripts with multiple speakers.</span>
+                        <span>Turn on dialogue mode for speech texts with multiple speakers.</span>
                       </span>
                     </label>
                   </div>
@@ -687,7 +687,7 @@
 
               <div class="saved-create-topbar-actions">
                 <button id="showLibraryFromYoutubeButton" type="button">Back to Library</button>
-                <button id="startYoutubeImportButton" class="primary" type="button">Start Import</button>
+                <button id="startYoutubeImportButton" class="primary" type="button">Start import</button>
               </div>
             </div>
 
@@ -758,7 +758,7 @@
               <div class="saved-create-topbar-actions">
                 <span id="easyGermanFilesMeta" class="saved-create-topbar-meta" aria-live="polite">0 of 2 files added</span>
                 <button id="showLibraryFromEasyGermanButton" type="button">Back to Library</button>
-                <button id="startEasyGermanImportButton" class="primary" type="button">Start Import</button>
+                <button id="startEasyGermanImportButton" class="primary" type="button">Start import</button>
               </div>
             </div>
 
@@ -874,7 +874,7 @@
                     <label class="saved-create-audio-option" for="aiAudioNone">
                       <input id="aiAudioNone" type="radio" name="aiAudioProvider" value="none" />
                       <span class="saved-create-audio-option-name">No audio</span>
-                      <span class="saved-create-audio-option-hint">A text-only script for Speech mode.</span>
+                      <span class="saved-create-audio-option-hint">A text without audio, for Speech mode.</span>
                     </label>
                   </div>
                   <p id="aiAudioNotice" class="saved-create-audio-notice" hidden></p>
@@ -931,7 +931,7 @@
         <button id="practiceOpenLibraryButton" class="primary" type="button">Open Library</button>
       </section>
       <section class="panel practice-panel" hidden>
-        <p id="practiceSidebarLabel" class="field-label practice-panel-title">Repeat Mode</p>
+        <p id="practiceSidebarLabel" class="field-label practice-panel-title">Repeat mode</p>
         <div class="practice-layout">
           <div class="practice-reading-column">
             <div class="practice-text-panel">
@@ -956,8 +956,8 @@
                     </svg>
                   </span>
                   <button id="speechEnglishToggleButton" class="toggle-card-info-button speech-english-toggle-button"
-                    type="button" hidden disabled aria-pressed="false" aria-label="Show English script"
-                    title="Show English script">
+                    type="button" hidden disabled aria-pressed="false" aria-label="Show English text"
+                    title="Show English text">
                     <svg class="toggle-card-info-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                       <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
                         stroke-width="1.8" d="M3.5 5.5h9M8 3.5v2M10.5 5.5c-.6 3.6-3.2 6.4-6.5 7.8M6 8.5c1 1.9 2.6 3.4 4.6 4.3"></path>
@@ -966,7 +966,7 @@
                     </svg>
                   </button>
                   <button id="speechColumnsSwapButton" class="toggle-card-info-button" type="button" hidden
-                    aria-label="Move script to the right" title="Move script to the right" aria-pressed="false">
+                    aria-label="Move text to the right" title="Move text to the right" aria-pressed="false">
                     <svg class="toggle-card-info-icon" viewBox="0 0 384.962 384.962" aria-hidden="true" focusable="false">
                       <path fill="currentColor"
                         d="M40.942,156.619h187.589c6.641,0,12.03-5.438,12.03-12.151c0-6.713-5.39-12.151-12.03-12.151H40.942l62.558-63.46c4.704-4.752,4.704-12.439,0-17.179c-4.704-4.752-12.319-4.752-17.011,0l-82.997,84.2c-4.632,4.68-4.68,12.512,0,17.191l83.009,84.2c4.704,4.752,12.319,4.74,17.011,0c4.704-4.74,4.704-12.439,0-17.179L40.942,156.619z"></path>
@@ -1021,7 +1021,7 @@
                 </svg>
               </button>
               <div id="transcriptList" class="transcript-list">
-                <p class="transcript-empty">Text script will appear here</p>
+                <p class="transcript-empty">Your text will appear here</p>
               </div>
             </div>
             <button id="showAudioContextButton" class="audio-context-show-button" type="button"
@@ -1033,7 +1033,7 @@
           </div>
 
           <div id="youtubeColumnsResizeHandle" class="youtube-columns-resize-handle" role="separator"
-            tabindex="0" aria-label="Resize video and script columns" aria-orientation="vertical"
+            tabindex="0" aria-label="Resize video and text columns" aria-orientation="vertical"
             aria-controls="speechControlPanel sentenceCard" aria-valuemin="0" aria-valuemax="50" aria-valuenow="30"
             title="Drag to resize. Arrow keys adjust width; End sets equal widths." hidden></div>
 
@@ -1046,7 +1046,7 @@
                     <button id="notesPreviewModeButton" type="button" role="tab" aria-selected="false">Preview</button>
                   </div>
                   <button id="backToControlsButton" class="back-icon-button" type="button" aria-keyshortcuts="B"
-                    aria-label="Back to Control Panel" title="Back to Control Panel (B)" hidden>
+                    aria-label="Back to controls" title="Back to controls (B)" hidden>
                     <svg viewBox="0 0 96.154 96.154" aria-hidden="true" focusable="false">
                       <path fill="currentColor"
                         d="M75.183,0.561L17.578,46.513c-0.951,0.76-0.951,2.367,0,3.126l57.608,45.955c0.689,0.547,1.717,0.709,2.61,0.414c0.186-0.061,0.33-0.129,0.436-0.186c0.65-0.351,1.057-1.025,1.057-1.765V2.093c0-0.736-0.405-1.414-1.057-1.762c-0.108-0.059-0.253-0.127-0.426-0.184C76.903-0.15,75.874,0.011,75.183,0.561z">
@@ -1178,7 +1178,7 @@
                   </svg>
                 </button>
                 <button id="switchPracticeModeButton" class="transport-button mode-switch-button" type="button"
-                  aria-label="Open in speech mode" title="Open in speech mode" hidden>
+                  aria-label="Open in Speech mode" title="Open in Speech mode" hidden>
                   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                     <use href="#iconPracticeModeSwitch"></use>
                   </svg>
@@ -1201,7 +1201,7 @@
 
                   <div class="control-card stepper-card"
                     title="Add extra time after the line audio for repeating aloud.">
-                    <span>Extra Time</span>
+                    <span>Extra time</span>
                     <input id="pauseInput" type="hidden" min="0" max="10" step="1" value="1" />
                     <div class="stepper-actions" role="group" aria-label="Extra speaking time controls">
                       <button id="pauseDecreaseButton" type="button" aria-label="Decrease extra speaking time"
@@ -1213,12 +1213,12 @@
                   </div>
 
                   <div class="control-card toggle-card">
-                    <span>Play Twice</span>
+                    <span>Play twice</span>
                     <button id="repeatToggleButton" class="switch" type="button">Off</button>
                   </div>
 
                   <div class="control-card toggle-card">
-                    <span>Word Highlight</span>
+                    <span>Word highlight</span>
                     <button id="highlightToggleButton" class="switch" type="button">On</button>
                   </div>
 
@@ -1344,7 +1344,7 @@
                   <span id="speechActionsDivider" class="speech-actions-divider speech-meaning-control-divider"
                     aria-hidden="true" hidden></span>
                   <button id="speechSwitchPracticeModeButton" class="transport-button mode-switch-button" type="button"
-                    aria-label="Open in audio practice" title="Open in audio practice" hidden>
+                    aria-label="Open in Repeat mode" title="Open in Repeat mode" hidden>
                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                       <use href="#iconPracticeModeSwitch"></use>
                     </svg>
@@ -1368,7 +1368,7 @@
                   </div>
 
                   <div class="control-card toggle-card speech-meaning-pause-card">
-                    <span>Meaning Pause</span>
+                    <span>Meaning pause</span>
                     <button id="speechMeaningPauseToggleButton" class="switch" type="button" aria-pressed="false">Off</button>
                   </div>
                 </div>
@@ -1395,7 +1395,7 @@
               </div>
 
               <div id="sessionRecordingPanel" class="session-recording-panel hidden">
-                <p class="field-label">Session Recording</p>
+                <p class="field-label">Session recording</p>
                 <p id="sessionRecordingSummary" class="session-recording-summary"></p>
                 <video id="sessionRecordingVideo" class="session-recording-video" playsinline preload="metadata"
                   hidden></video>
@@ -1408,7 +1408,7 @@
 
               <div id="speechRecordingPreviewCard" class="speech-recording-preview-card" hidden>
                 <div class="speech-recording-preview-header">
-                  <p class="field-label">Video Preview</p>
+                  <p class="field-label">Video preview</p>
                   <button id="speechRecordingPreviewToggleButton" type="button" aria-label="Minimize video preview"
                     title="Minimize video preview">−</button>
                 </div>
@@ -1429,7 +1429,7 @@
             <p class="vocab-deck-title">Saved vocabulary and review</p>
           </div>
           <div class="vocab-deck-actions">
-            <button id="vocabStartReviewButton" class="primary" type="button">Start Review</button>
+            <button id="vocabStartReviewButton" class="primary" type="button">Start review</button>
             <button id="vocabAddButton" class="vocab-deck-icon-button" type="button"
               aria-label="Add vocabulary card" title="Add vocabulary card">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1458,7 +1458,7 @@
               </div>
               <div class="vocab-review-session-actions">
                 <button id="vocabEndReviewButton" class="vocab-review-exit-button" type="button" hidden>
-                  Exit Review
+                  Exit review
                 </button>
               </div>
             </div>
@@ -1468,7 +1468,7 @@
               <div class="vocab-review-progress-track" aria-hidden="true">
                 <span id="vocabReviewProgressFill" class="vocab-review-progress-fill"></span>
               </div>
-              <span id="vocabReviewProgressPercent" class="vocab-review-progress-percent">0% Complete</span>
+              <span id="vocabReviewProgressPercent" class="vocab-review-progress-percent">0% complete</span>
             </div>
 
             <div id="vocabReviewCard" class="vocab-review-card vocab-review-card-empty">
@@ -1491,7 +1491,7 @@
                   </svg>
                 </button>
                 <button id="vocabRevealButton" class="primary vocab-review-reveal-button" type="button" disabled>
-                  Reveal Answer
+                  Reveal answer
                 </button>
                 <button id="vocabReviewAudioButton" class="vocab-review-audio-button" type="button" hidden disabled>
                   <span class="vocab-loading-spinner" aria-hidden="true"></span>
@@ -1521,7 +1521,7 @@
           <section class="vocab-browser-panel" aria-label="Browse vocabulary">
             <div class="vocab-browser-controls">
               <label class="vocab-search-field">
-                <input id="vocabSearchInput" type="text" aria-label="Search vocabulary" placeholder="Search words..." />
+                <input id="vocabSearchInput" type="text" aria-label="Search vocabulary" placeholder="Search words…" />
                 <button id="vocabSearchClearButton" class="search-clear-button" type="button"
                   aria-label="Clear search" title="Clear search">&times;</button>
               </label>
@@ -1558,7 +1558,7 @@
 
         <div class="stats-grid" aria-label="Speaking totals and streaks">
           <article class="stats-card stats-card-featured">
-            <span class="stats-label">Lifetime Speaking</span>
+            <span class="stats-label">Lifetime speaking</span>
             <strong id="totalSpeakingValue" class="stats-value">0m</strong>
           </article>
 
@@ -1573,17 +1573,17 @@
               <span class="field-label">Year</span>
               <select id="statsYearSelect" aria-label="Select stats year"></select>
             </label>
-            <p id="statsUpdatedAt" class="stats-updated">Loading stats...</p>
+            <p id="statsUpdatedAt" class="stats-updated">Loading stats…</p>
           </article>
 
           <article class="stats-card">
-            <span class="stats-label">Current Streak</span>
+            <span class="stats-label">Current streak</span>
             <strong id="currentStreakValue" class="stats-value">0 days</strong>
             <p id="currentStreakNote" class="stats-note">Days in a row with at least 10 minutes of speaking.</p>
           </article>
 
           <article class="stats-card">
-            <span class="stats-label">Longest Streak</span>
+            <span class="stats-label">Longest streak</span>
             <strong id="longestStreakValue" class="stats-value">0 days</strong>
           </article>
 
@@ -1594,7 +1594,7 @@
           </article>
 
           <article class="stats-card">
-            <span class="stats-label">This Week</span>
+            <span class="stats-label">This week</span>
             <strong id="weeklySpeakingValue" class="stats-value">0m</strong>
             <p id="weeklyPeriodMeta" class="stats-note">Calendar week</p>
           </article>
@@ -1648,7 +1648,7 @@
         <section class="stats-heatmap-panel" aria-labelledby="streakHeatmapTitle">
           <div class="status-row stats-streak-header">
             <div>
-              <p id="streakHeatmapTitle" class="field-label">Year Activity</p>
+              <p id="streakHeatmapTitle" class="field-label">Year activity</p>
               <p id="heatmapSubtitle" class="stats-note">
                 No speaking recorded yet.
               </p>
@@ -1801,7 +1801,7 @@
                   </div>
                 </div>
                 <textarea id="tagebuchEntryInput" class="tagebuch-textarea"
-                  placeholder="Schreib hier deine Gedanken auf Deutsch..."></textarea>
+                  placeholder="Schreib hier deine Gedanken auf Deutsch…"></textarea>
               </section>
               <section id="tagebuchResponseFace" class="tagebuch-flip-face tagebuch-flip-back"
                 aria-label="Tutor response">
@@ -1833,7 +1833,7 @@
                 </div>
                 <div class="tagebuch-speak">
                   <button id="tagebuchSpeakButton" class="tagebuch-face-action tagebuch-speak-button" type="button"
-                    title="Practice in speech mode" hidden>
+                    title="Practice in Speech mode" hidden>
                     <svg class="tagebuch-speak-icon" viewBox="0 0 512 512" aria-hidden="true" focusable="false">
                       <g>
                         <rect x="19.564" y="447.635"
@@ -1860,7 +1860,7 @@
                         </path>
                       </g>
                     </svg>
-                    <span class="tagebuch-speak-label">Practice in speech mode</span>
+                    <span class="tagebuch-speak-label">Practice in Speech mode</span>
                   </button>
                   <div id="tagebuchSpeakVoiceMenu" class="tagebuch-speak-menu" role="menu"
                     aria-label="Choose a voice" hidden></div>
@@ -2129,7 +2129,7 @@
                   </span>
                   <div class="app-info-control-main">
                     <span id="appInfoVocabReviewNotificationsLabel" class="field-label">Vocab review notifications</span>
-                    <p class="app-info-control-description">A reminder when flashcards are due.</p>
+                    <p class="app-info-control-description">A reminder when cards are due.</p>
                   </div>
                   <div class="app-info-toggle-row">
                     <button id="appInfoVocabReviewNotificationsToggle" class="switch" type="button"
@@ -2236,7 +2236,7 @@
       <div class="create-choice-head">
         <div class="create-choice-heading">
           <h2 id="createChoiceDialogTitle" class="app-dialog-title">Choose creation type</h2>
-          <p id="createChoiceDialogText" class="create-choice-subtitle">How do you want to make this lesson?</p>
+          <p id="createChoiceDialogText" class="create-choice-subtitle">How do you want to make this text?</p>
         </div>
         <button id="closeCreateChoiceButton" class="dialog-close-button" type="button" aria-label="Close"
           title="Close">
@@ -2475,7 +2475,7 @@
           </svg>
         </button>
         <p id="vocabBasketDialogText" class="app-dialog-copy">
-          Park words you run into, then turn them into flashcards.
+          Park words you run into, then turn them into cards.
         </p>
       </header>
 
@@ -2535,7 +2535,7 @@
       </p>
 
       <div class="controls app-dialog-actions">
-        <button id="cancelDiscardSavedPreviewButton" type="button">Keep Editing</button>
+        <button id="cancelDiscardSavedPreviewButton" type="button">Keep editing</button>
         <button id="confirmDiscardSavedPreviewButton" type="button" class="danger">Discard</button>
       </div>
     </section>
@@ -2560,7 +2560,7 @@
   <dialog id="practiceModeSwitchDialog" class="app-dialog" aria-labelledby="practiceModeSwitchDialogTitle"
     aria-describedby="practiceModeSwitchDialogText">
     <section class="app-dialog-card">
-      <h2 id="practiceModeSwitchDialogTitle" class="app-dialog-title">Switch to speech mode?</h2>
+      <h2 id="practiceModeSwitchDialogTitle" class="app-dialog-title">Switch to Speech mode?</h2>
       <p id="practiceModeSwitchDialogText" class="app-dialog-copy">
         Your current recording will be lost if you switch modes.
       </p>
@@ -2604,7 +2604,7 @@
     <section class="app-dialog-card">
       <h2 id="englishTranslationDialogTitle" class="app-dialog-title">Translate this text to English?</h2>
       <p id="englishTranslationDialogText" class="app-dialog-copy">
-        Sprechly will send it to OpenAI sentence by sentence and save the English translation.
+        Sprechly will send it through your connected ChatGPT plan, sentence by sentence, and save the English translation.
       </p>
       <div class="controls app-dialog-actions">
         <button id="cancelEnglishTranslationButton" type="button">Cancel</button>
@@ -2628,7 +2628,7 @@
           <span id="grammarDownloadProgressBar" class="grammar-download-progress-bar"></span>
         </div>
         <div class="controls app-dialog-actions">
-          <button id="grammarDownloadButton" type="button">Download Dictionary</button>
+          <button id="grammarDownloadButton" type="button">Download dictionary</button>
         </div>
       </section>
 
@@ -2657,11 +2657,11 @@
         </p>
 
         <div class="grammar-dialog-settings" aria-label="Grammar hint settings">
-          <p class="field-label">Show Hints In</p>
+          <p class="field-label">Show hints in</p>
 
           <div class="grammar-dialog-setting">
             <div class="grammar-dialog-setting-copy">
-              <p id="grammarMainToggleLabel" class="grammar-dialog-setting-label">Main Text</p>
+              <p id="grammarMainToggleLabel" class="grammar-dialog-setting-label">Main text</p>
               <p class="grammar-dialog-setting-note">Top German sentence card</p>
             </div>
             <button id="grammarMainToggleButton" class="switch" type="button"
@@ -2670,7 +2670,7 @@
 
           <div class="grammar-dialog-setting">
             <div class="grammar-dialog-setting-copy">
-              <p id="grammarTranscriptToggleLabel" class="grammar-dialog-setting-label">Context / Script</p>
+              <p id="grammarTranscriptToggleLabel" class="grammar-dialog-setting-label">Transcript</p>
               <p class="grammar-dialog-setting-note">Transcript line list below</p>
             </div>
             <button id="grammarTranscriptToggleButton" class="switch" type="button"
@@ -2679,7 +2679,7 @@
         </div>
 
         <div class="controls app-dialog-actions">
-          <button id="grammarReinstallButton" type="button">Reinstall Dictionary</button>
+          <button id="grammarReinstallButton" type="button">Reinstall dictionary</button>
         </div>
       </section>
     </section>

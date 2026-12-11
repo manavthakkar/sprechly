@@ -67,7 +67,7 @@ export function createSpeechLayoutController({ refs = {}, callbacks = {}, window
     const percent = Math.round(ratio * 100);
     handle.setAttribute("aria-valuemin", String(Math.round(minRatio * 100)));
     handle.setAttribute("aria-valuenow", String(percent));
-    handle.setAttribute("aria-valuetext", `Control panel ${percent}%, script ${100 - percent}%`);
+    handle.setAttribute("aria-valuetext", `Control panel ${percent}%, text ${100 - percent}%`);
   }
 
   function setTracks(ratio) {
@@ -112,7 +112,7 @@ export function createSpeechLayoutController({ refs = {}, callbacks = {}, window
     const available = currentSessionIsSpeech();
     practiceLayout?.classList.toggle("speech-columns-swapped", available && swapped);
     if (speechColumnsSwapButton) {
-      const label = swapped ? "Move script to the left" : "Move script to the right";
+      const label = swapped ? "Move text to the left" : "Move text to the right";
       speechColumnsSwapButton.hidden = !available;
       speechColumnsSwapButton.disabled = !available;
       speechColumnsSwapButton.setAttribute("aria-pressed", available && swapped ? "true" : "false");

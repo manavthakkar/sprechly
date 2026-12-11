@@ -196,7 +196,7 @@ a muted video synchronized with speech playback and becomes a small downward
 triangle to hide the video. If a download or local video fails,
 playback falls back to YouTube with a notice.
 Opening word help hides the video until you return to the controls.
-The arrow button beside the dictionary button swaps the script and controls
+The arrow button beside the dictionary button swaps the text and controls
 columns on desktop and remembers your layout choice.
 For YouTube texts on desktop, drag the divider between the columns to widen
 the control panel and video from their original width up to an equal 50/50 split.
@@ -207,13 +207,13 @@ You can:
 
 - press `New` and choose `OpenAI TTS`, `Local TTS`,
   `Text for Speech mode`, `From YouTube`, or `From Easy German Podcast`
-- create a new audio practice text by adding:
+- create a new Repeat mode text by adding:
   - a title
   - a voice
   - a German text
   - an optional source
   - an optional speech prompt
-- create a local-provider audio practice text by adding:
+- create a local-provider Repeat mode text by adding:
   - a title
   - a Thorsten voice
   - a local model download when the selected voice or translation model is not installed yet
@@ -224,13 +224,13 @@ You can:
   - a title
   - optional tags
   - an optional source
-  - a German script
+  - a German text
 - import an Easy German Podcast member episode by selecting its MP3 and timestamped HTML transcript; Sprechly reads the episode title from the transcript and keeps it editable before import
 - open a saved practice text from the saved list
 
 When you select a saved text, Sprechly shows a preview first. Press the play button to open it
-in audio practice, or `Speech` to open it in Speech Mode. Texts without audio can only be
-opened in Speech Mode.
+in Repeat mode, or `Speech` to open it in Speech mode. Texts without audio can only be
+opened in Speech mode.
 
 ### 2. Practice Line by Line
 
@@ -280,13 +280,13 @@ There you can see:
 
 - an editable meaning field with a prompt-copy icon
 - `Ask AI`, which generates the dictionary form, meaning, and examples, saves the
-  meaning to the practice text, and focuses `Save as Flashcard`
+  meaning to the practice text, and focuses `Save as card`
 
-If a word is useful, press `Save as Flashcard` to add it to your vocab deck.
+If a word is useful, press `Save as card` to add it to your vocab deck.
 
-In Speech Mode, click a word to open `Meaning`. You can write a Markdown meaning yourself,
+In Speech mode, click a word to open `Meaning`. You can write a Markdown meaning yourself,
 copy the same prompt used by `Ask AI`, or ask AI to generate and save the meaning
-automatically. Creating a flash card still takes a separate click. Saved flash
+automatically. Creating a card still takes a separate click. Saved
 cards use the dictionary form, such as `sagen`, while keeping
 the clicked form, such as `gesagt`, as context. Speech texts and their word meanings are saved
 in the library so they can be reopened in later sessions.
@@ -319,7 +319,7 @@ Go to `Vocab`.
 There you can:
 
 - start a review session
-- toggle audio autoplay with the icon beside `Exit Review`
+- toggle audio autoplay with the icon beside `Exit review`
 - reveal the answer
 - rate each card with `Again`, `Hard`, `Good`, or `Easy`
 - browse saved cards

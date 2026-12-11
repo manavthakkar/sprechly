@@ -857,7 +857,7 @@ export function createStatsDashboardController({
     syncMonthNavigation(selection);
 
     if (!silent) {
-      statsUpdatedAt.textContent = "Loading stats...";
+      statsUpdatedAt.textContent = "Loading stats…";
     }
 
     try {

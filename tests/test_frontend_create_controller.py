@@ -135,7 +135,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const tagsInput = new HTMLInputElement();
                 tagsInput.value = "Neu";
                 const start = new HTMLButtonElement();
-                start.textContent = "Start Import";
+                start.textContent = "Start import";
                 const status = new HTMLElement();
                 const calls = [];
                 let uploaded = null;
@@ -877,7 +877,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const youtubeUrlInput = new HTMLInputElement();
                 youtubeUrlInput.value = "https://youtu.be/nGFZAe2az9Q";
                 const startYoutubeImportButton = new HTMLButtonElement();
-                startYoutubeImportButton.textContent = "Start Import";
+                startYoutubeImportButton.textContent = "Start import";
                 const youtubeTagsInput = new HTMLInputElement();
                 youtubeTagsInput.value = "Neu";
                 const youtubeImportStatus = new HTMLElement();
@@ -2780,7 +2780,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["before"]["downloadText"], "Download Thorsten High")
         self.assertTrue(result["during"]["generateDisabled"])
         self.assertTrue(result["during"]["downloadDisabled"])
-        self.assertEqual(result["during"]["downloadText"], "Setting up...")
+        self.assertEqual(result["during"]["downloadText"], "Setting up…")
         self.assertFalse(result["during"]["progressHidden"])
         self.assertEqual(result["during"]["progressLabel"], "Working")
         self.assertIn("Setting up Thorsten High and local translation", result["during"]["status"])
@@ -4854,7 +4854,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["afterPoll"]["hidden"], False)
         self.assertEqual(result["afterPoll"]["label"], "6/21")
         self.assertEqual(result["afterPoll"]["width"], "28.57142857142857%")
-        self.assertEqual(result["afterPoll"]["status"], "Generating audio... 6/21")
+        self.assertEqual(result["afterPoll"]["status"], "Generating audio… 6/21")
         self.assertTrue(result["afterSaveHidden"])
 
 

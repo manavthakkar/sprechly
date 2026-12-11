@@ -113,7 +113,7 @@ export function createLibrarySpeechCreateController({
   } = callbacks;
 
   let eventsBound = false;
-  const startSpeechButtonLabel = startSpeechButton?.textContent.trim() || "Start Speech";
+  const startSpeechButtonLabel = startSpeechButton?.textContent.trim() || "Start speech";
 
   function speechConversationEnabled() {
     return speechConversationToggle instanceof HTMLInputElement && speechConversationToggle.checked;
@@ -208,7 +208,7 @@ export function createLibrarySpeechCreateController({
     const requestId = state.speech.requestId + 1;
     state.speech.requestId = requestId;
     state.speech.loading = true;
-    setSpeechStatus("Saving speech text...");
+    setSpeechStatus("Saving speech text…");
     syncSpeechComposer();
     syncSetupViewButtons();
 
@@ -242,7 +242,7 @@ export function createLibrarySpeechCreateController({
       if (requestId !== state.speech.requestId) {
         return;
       }
-      setSpeechStatus(error?.message || "Could not start speech mode.", { error: true });
+      setSpeechStatus(error?.message || "Could not start Speech mode.", { error: true });
     } finally {
       if (requestId !== state.speech.requestId) {
         return;

@@ -214,7 +214,7 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           assert.equal(h.pane.hidden, true);
           assert.equal(h.panel.classList.contains('speech-english-split'), false);
           assert.equal(h.button.attributes['aria-pressed'], 'false');
-          assert.equal(h.button.title, 'Show English script (E)');
+          assert.equal(h.button.title, 'Show English text (E)');
           assert.equal(h.storage.get('sprechly-speech-english-visible'), 'false');
           const again = setup({ snippets: SNIPPETS, stored: false }); again.controller.render();
           assert.equal(again.pane.hidden, true); assert.equal(again.button.disabled, false);
@@ -244,7 +244,7 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           const h = setup({ apiKey: false });
           h.controller.render();
           assert.equal(h.button.hidden, false); assert.equal(h.button.disabled, true);
-          assert.equal(h.button.title, 'Connect ChatGPT in Sprechly Settings to translate to English');
+          assert.equal(h.button.title, 'Connect ChatGPT in Sprechly settings to translate to English');
           assert.equal(h.pane.hidden, true);
           h.button.emit('click'); await h.flush();
           assert.equal(h.refs.englishTranslationDialog.open, false); assert.equal(h.requests.length, 0);

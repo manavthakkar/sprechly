@@ -173,7 +173,7 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
         self.run_script("""
           const h = setup();
           assert.equal(h.handle.emit('keydown', { key: 'End' }).prevented, true);
-          near(h.controlWidth, 486); assert.equal(h.handle.attributes['aria-valuetext'], 'Control panel 50%, script 50%');
+          near(h.controlWidth, 486); assert.equal(h.handle.attributes['aria-valuetext'], 'Control panel 50%, text 50%');
           h.handle.emit('keydown', { key: 'ArrowRight' }); near(h.controlWidth, 972 * 0.48);
           h.swap.emit('click'); h.handle.emit('keydown', { key: 'ArrowLeft' }); near(h.controlWidth, 972 * 0.46);
           h.handle.emit('keydown', { key: 'Home' }); near(h.controlWidth, 360);

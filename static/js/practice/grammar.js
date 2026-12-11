@@ -111,15 +111,15 @@ export function createPracticeGrammarController({
     const phase = String(operation.phase || "");
     const percent = operationProgressPercent(operation);
     if (phase === "downloading") {
-      return percent === null ? "Downloading dictionary..." : `Downloading dictionary... ${percent}%`;
+      return percent === null ? "Downloading dictionary…" : `Downloading dictionary… ${percent}%`;
     }
     if (phase === "preparing") {
-      return "Preparing article hints...";
+      return "Preparing article hints…";
     }
     if (phase === "finishing" || phase === "installing") {
-      return "Finishing setup...";
+      return "Finishing setup…";
     }
-    return fallbackText || "Setting up dictionary...";
+    return fallbackText || "Setting up dictionary…";
   }
 
   function setGrammarStatus(text, { error = false } = {}) {
@@ -259,7 +259,7 @@ export function createPracticeGrammarController({
     const requestId = state.grammarDictionary.requestId + 1;
     state.grammarDictionary.requestId = requestId;
     state.grammarDictionary.downloading = true;
-    const fallbackText = reinstall ? "Reinstalling dictionary..." : "Downloading dictionary...";
+    const fallbackText = reinstall ? "Reinstalling dictionary…" : "Downloading dictionary…";
     setGrammarStatus(fallbackText);
     renderGrammarLegendDialog();
     scheduleGrammarProgressPolling(requestId, fallbackText);
@@ -368,7 +368,7 @@ export function createPracticeGrammarController({
       const mainLabel = mainSetting?.querySelector(".grammar-dialog-setting-label");
       const mainNote = mainSetting?.querySelector(".grammar-dialog-setting-note");
       if (mainLabel instanceof HTMLElement) {
-        mainLabel.textContent = speechSession ? "Speech Script" : "Main Text";
+        mainLabel.textContent = speechSession ? "Speech text" : "Main text";
       }
       if (mainNote instanceof HTMLElement) {
         mainNote.textContent = speechSession ? "Speech mode text" : "Top German sentence card";
@@ -393,12 +393,12 @@ export function createPracticeGrammarController({
     if (grammarDownloadButton instanceof HTMLButtonElement) {
       grammarDownloadButton.hidden = installed;
       grammarDownloadButton.disabled = busy;
-      grammarDownloadButton.textContent = state.grammarDictionary.downloading && !installed ? "Downloading..." : "Download Dictionary";
+      grammarDownloadButton.textContent = state.grammarDictionary.downloading && !installed ? "Downloading…" : "Download dictionary";
     }
     if (grammarReinstallButton instanceof HTMLButtonElement) {
       grammarReinstallButton.hidden = !installed;
       grammarReinstallButton.disabled = busy;
-      grammarReinstallButton.textContent = state.grammarDictionary.downloading && installed ? "Reinstalling..." : "Reinstall Dictionary";
+      grammarReinstallButton.textContent = state.grammarDictionary.downloading && installed ? "Reinstalling…" : "Reinstall dictionary";
     }
   }
 

@@ -246,7 +246,7 @@ export function createLibraryAiCreateController({
       return localHintText;
     }
     if (localStatusPending()) {
-      return "Checking the local voice...";
+      return "Checking the local voice…";
     }
     if (localStatusCheckFailed()) {
       return "Could not check the local voice.";
@@ -580,7 +580,7 @@ export function createLibraryAiCreateController({
         syncSetupViewButtons();
         return;
       }
-      setAiStatus("Checking whether the text was saved...");
+      setAiStatus("Checking whether the text was saved…");
       syncAiComposer();
       await settleLostResponse(id, requestId);
       return;

@@ -681,7 +681,7 @@ export function createVocabDeckHelpers({
     if (text.length <= limit) {
       return text;
     }
-    return `${text.slice(0, Math.max(0, limit - 1)).trim()}...`;
+    return `${text.slice(0, Math.max(0, limit - 1)).trim()}…`;
   }
 
   function firstVocabMarkdownMeaning(contexts) {
@@ -1279,7 +1279,7 @@ export function createVocabDeckRenderer({
       vocabReviewProgressFill.style.width = `${Math.max(0, Math.min(100, snapshot.percent))}%`;
     }
     if (vocabReviewProgressPercent instanceof HTMLElement) {
-      vocabReviewProgressPercent.textContent = `${snapshot.percent}% Complete`;
+      vocabReviewProgressPercent.textContent = `${snapshot.percent}% complete`;
     }
   }
 
@@ -1342,14 +1342,14 @@ export function createVocabDeckRenderer({
       const copy = root.createElement("p");
       copy.className = "vocab-empty-copy";
       copy.textContent = state.vocabDeck.summary.due
-        ? "Start Review to begin a focused session. Browse will be hidden until you end the session."
+        ? "Start review to begin a focused session. Browse will be hidden until you end the session."
         : "Nothing is due right now. Save more words or come back when review cards are due.";
       cardContent.append(copy);
     } else if (review.loading) {
-      vocabReviewMeta.textContent = "Loading review cards...";
+      vocabReviewMeta.textContent = "Loading review cards…";
       const copy = root.createElement("p");
       copy.className = "vocab-empty-copy";
-      copy.textContent = "Loading review queue...";
+      copy.textContent = "Loading review queue…";
       cardContent.append(copy);
     } else if (review.error) {
       vocabReviewMeta.textContent = "Could not load review cards.";
@@ -1531,7 +1531,7 @@ export function createVocabDeckRenderer({
     }
     vocabEndReviewButton.hidden = !review.active;
     vocabEndReviewButton.disabled = backendBlocked || !review.active;
-    vocabEndReviewButton.textContent = sessionComplete ? "End Review" : "Exit Review";
+    vocabEndReviewButton.textContent = sessionComplete ? "End review" : "Exit review";
     vocabStartReviewButton.disabled = backendBlocked || review.loading || review.active || state.vocabDeck.summary.due === 0;
   }
 
@@ -1560,10 +1560,10 @@ export function createVocabDeckRenderer({
     }
 
     if (state.vocabDeck.loading) {
-      setBrowseMeta("Loading saved cards...");
+      setBrowseMeta("Loading saved cards…");
       const copy = root.createElement("p");
       copy.className = "vocab-empty-copy";
-      copy.textContent = "Loading vocabulary...";
+      copy.textContent = "Loading vocabulary…";
       vocabCardList.append(copy);
       return;
     }
@@ -3566,7 +3566,7 @@ export function createVocabDeckController({
     state.vocabDeck.loading = true;
     state.vocabDeck.error = "";
     if (!silent) {
-      setStatus("Loading saved vocabulary...");
+      setStatus("Loading saved vocabulary…");
     }
     render();
 

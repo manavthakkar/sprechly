@@ -571,11 +571,11 @@ const TEXT_FIT_TOLERANCE_PX = 1;
 const SENTENCE_TEXT_VERTICAL_SAFETY_PX = 2;
 const EMPTY_PRACTICE_SENTENCE = "Select a text from the library or create a new one";
 const EMPTY_PRACTICE_TRANSLATION = "English translation will appear here";
-const EMPTY_PRACTICE_TRANSCRIPT = "Text script will appear here";
+const EMPTY_PRACTICE_TRANSCRIPT = "Your text will appear here";
 const SPEECH_RECORDING_LINE_INDEX = 0;
 const SAVED_LIBRARY_TWO_COLUMN_MIN_WIDTH_PX = 721;
 const SAVED_CREATE_VIEW_MIN_HEIGHT_PX = 320;
-const SPEECH_MEANING_LOADING_MESSAGE = "Asking AI...this may take some time";
+const SPEECH_MEANING_LOADING_MESSAGE = "Asking AI… This may take some time.";
 const STREAK_GOAL_MINUTES_MIN = 5;
 const STREAK_GOAL_MINUTES_MAX = 120;
 const STREAK_GOAL_MINUTES_STEP = 5;
@@ -2891,8 +2891,8 @@ function renderListeningModeControl() {
   }
   if (practiceTabButton instanceof HTMLButtonElement) {
     if (state.listeningModeEnabled) {
-      practiceTabButton.setAttribute("aria-label", "Practice. Listening Mode on; time is not tracked.");
-      practiceTabButton.title = "Listening Mode on · Time not tracked";
+      practiceTabButton.setAttribute("aria-label", "Practice. Listening mode on; time is not tracked.");
+      practiceTabButton.title = "Listening mode on · Time not tracked";
     } else {
       practiceTabButton.removeAttribute("aria-label");
       practiceTabButton.removeAttribute("title");
@@ -3160,7 +3160,7 @@ function closeAppInfoDialog({ restoreFocus = true } = {}) {
 
 function openAppInfoDialog() {
   void chatgptController.refresh();
-  // Land on the ChatGPT controls, for "… in Sprechly Settings" prompts, when AI
+  // Land on the ChatGPT controls, for "… in Sprechly settings" prompts, when AI
   // is not ready on the first open or has stopped working since the last one.
   // Otherwise keep the last tab, so people who never connect are not redirected.
   const aiReady = state.serverStatus ? Boolean(state.serverStatus.ai_ready) : null;
@@ -3245,7 +3245,7 @@ function openCreateChoiceDialog() {
 
   if (!supportsCreateChoiceDialogElement()) {
     const speechOnly = window.confirm(
-      "Create a text-only speech script? Press Cancel for OpenAI TTS.",
+      "Create a text without audio? Press Cancel for OpenAI TTS.",
     );
     chooseCreateType(speechOnly ? "speech" : "create");
     return;
@@ -3337,8 +3337,8 @@ function confirmPracticeModeSwitchRecordingLoss() {
     .find((button) => !button.hidden) || null;
   if (practiceModeSwitchDialogTitle instanceof HTMLElement) {
     practiceModeSwitchDialogTitle.textContent = currentSessionIsSpeech()
-      ? "Switch to audio practice?"
-      : "Switch to speech mode?";
+      ? "Switch to Repeat mode?"
+      : "Switch to Speech mode?";
   }
 
   return new Promise((resolve) => {
@@ -3662,6 +3662,7 @@ function scheduleTagebuchPanelLayoutUpdate() {
   });
 }
 
+// Drops a final period. An ellipsis ("…") stays: it marks work in progress.
 function normalizeUiText(text) {
   if (!text) {
     return "";
@@ -4074,7 +4075,7 @@ function buildSpeechPracticeItem(text) {
   const script = normalizeSpeechScriptText(text);
   return {
     slug: "",
-    title: "Speech Mode",
+    title: "Speech mode",
     line_count: script ? 1 : 0,
     updated_at: "",
     source_type: "speech",
@@ -4774,7 +4775,7 @@ function renderPracticeSidebar() {
   const hasCurrentLineNote = Boolean(currentLineDisplayNoteMarkdown());
 
   if (practiceSidebarLabel instanceof HTMLElement) {
-    practiceSidebarLabel.textContent = speechSession ? "Speech Mode" : "Repeat Mode";
+    practiceSidebarLabel.textContent = speechSession ? "Speech mode" : "Repeat mode";
   }
   if (openNotesButton instanceof HTMLButtonElement) {
     const noteActionLabel = hasCurrentLineNote ? "Show note" : "Add note";
@@ -4806,9 +4807,9 @@ function renderPracticeSidebar() {
       ? "Finishing speech recording"
       : (speechSession
         ? (sourceIsTimedImport
-          ? "Timed transcript imports are available in speech mode only"
-          : (sourceHasAudio ? "Open in audio practice" : "No audio available for this text"))
-        : "Open in speech mode");
+          ? "Timed transcript imports are available in Speech mode only"
+          : (sourceHasAudio ? "Open in Repeat mode" : "No audio available for this text"))
+        : "Open in Speech mode");
     const actionTitle = recordingBlocked && !disabled
       ? `${title}. Current recording will be lost.`
       : title;
@@ -4847,9 +4848,8 @@ function renderPracticeSidebar() {
   if (backToControlsButton instanceof HTMLButtonElement) {
     backToControlsButton.hidden = !notesMode && !meaningMode;
     backToControlsButton.disabled = false;
-    const backLabel = meaningMode ? "Back to controls" : "Back to Control Panel";
-    backToControlsButton.setAttribute("aria-label", backLabel);
-    backToControlsButton.title = `${backLabel} (B)`;
+    backToControlsButton.setAttribute("aria-label", "Back to controls");
+    backToControlsButton.title = "Back to controls (B)";
   }
   if (transportBar instanceof HTMLElement) {
     transportBar.hidden = speechSession;
@@ -5485,7 +5485,7 @@ async function saveCurrentVocabCard() {
 
   if (!speechMeaningReadyForFlashcard()) {
     state.vocab.saveState = "error";
-    state.vocab.saveMessage = "Save the meaning before creating a flashcard.";
+    state.vocab.saveMessage = "Save the meaning before creating a card.";
     state.vocab.meaning.status = state.vocab.saveMessage;
     state.vocab.meaning.error = true;
     renderContextPanel();
@@ -6563,7 +6563,7 @@ function setContextPanelMode(mode) {
   if (!hideLabel) {
     contextPanelLabel.textContent = vocabMode
       ? "Meaning"
-      : (currentSessionIsSpeech() ? "Script" : "Context");
+      : (currentSessionIsSpeech() ? "Text" : "Context");
   }
 }
 
@@ -7239,11 +7239,11 @@ function updateSliderLabels() {
   autoplayToggleButton.textContent = state.autoplayEnabled ? "On" : "Off";
 
   repeatToggleButton.title = "Play each sentence twice.";
-  repeatToggleButton.setAttribute("aria-label", "Play Twice");
+  repeatToggleButton.setAttribute("aria-label", "Play twice");
   repeatToggleButton.setAttribute("aria-pressed", state.repeatPlayback ? "true" : "false");
 
   highlightToggleButton.title = "Highlight words during playback.";
-  highlightToggleButton.setAttribute("aria-label", "Word Highlight");
+  highlightToggleButton.setAttribute("aria-label", "Word highlight");
   highlightToggleButton.setAttribute("aria-pressed", state.highlightPlayback ? "true" : "false");
 
   recordingToggleButton.title = "Record your first repeat pass.";
@@ -7923,7 +7923,7 @@ async function stopSpeechTurnRecording(options = {}) {
 async function startTurnRecording(lineIndex, {
   enabled = state.recordingEnabled,
   video = false,
-  statusText = `Recording your turn for line ${lineIndex + 1}...`,
+  statusText = `Recording your turn for line ${lineIndex + 1}…`,
   shouldStart = () => true,
 } = {}) {
   if (!enabled) {
@@ -8117,7 +8117,7 @@ async function finalizeSessionRecording({ preparedResult = null } = {}) {
   }
 
   setRecordingStatus(
-    currentSessionIsSpeech() ? "Preparing your speech recording..." : "Preparing your full session recording...",
+    currentSessionIsSpeech() ? "Preparing your speech recording…" : "Preparing your full session recording…",
   );
 
   try {
@@ -8645,7 +8645,7 @@ async function endSpeechPractice() {
   }
 
   if (speechTakeFinalizing()) {
-    setRecordingStatus("Finishing your speech recording...");
+    setRecordingStatus("Finishing your speech recording…");
     return;
   }
 

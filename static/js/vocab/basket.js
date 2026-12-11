@@ -2,10 +2,10 @@ import { bindVocabWordListPaste, normalizeVocabSentence, parseManualVocabWords }
 
 // Vocabulary basket: words noted in a hurry (e.g. heard in a conversation)
 // that wait on disk until there is time to give them a meaning. Items come
-// from the add form at the top of the basket dialog. "Make card" opens the
-// add-card dialog for one word, and "Create card" for several ticked
-// words at once, with the AI prompt already copied; each created card removes
-// its item.
+// from the add form at the top of the basket dialog. "Create card" on a row
+// opens the add-card dialog for that word, and the one in the footer for all
+// ticked words at once, with the AI prompt already copied; each created card
+// removes its item.
 
 export function normalizeVocabBasketItems(value) {
   if (!Array.isArray(value)) {
@@ -201,7 +201,7 @@ export function createVocabBasketController({
     cardButton.type = "button";
     cardButton.className = "vocab-basket-card-button";
     cardButton.dataset.basketAction = "card";
-    cardButton.textContent = "Make card";
+    cardButton.textContent = "Create card";
     cardButton.disabled = pending;
     const removeButton = doc.createElement("button");
     removeButton.type = "button";

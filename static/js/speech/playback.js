@@ -1450,8 +1450,8 @@ export function createSpeechPlaybackController({
       || speechTakeFinalizing();
     speechAutoscrollButton.textContent = state.speech.autoscrollEnabled ? "On" : "Off";
     speechAutoscrollButton.title = state.speech.autoscrollEnabled
-      ? "Keep the highlighted word centered while the script scrolls."
-      : "Scroll the script like end credits and keep the highlighted word centered.";
+      ? "Keep the highlighted word centered while the text scrolls."
+      : "Scroll the text like end credits and keep the highlighted word centered.";
     speechAutoscrollButton.setAttribute("aria-label", "Speech autoscroll");
     speechAutoscrollButton.setAttribute("aria-pressed", state.speech.autoscrollEnabled ? "true" : "false");
   }
@@ -2100,7 +2100,7 @@ export function createSpeechPlaybackController({
       return false;
     }
     if (speechTakeFinalizing()) {
-      setRecordingStatus("Finishing your speech recording...");
+      setRecordingStatus("Finishing your speech recording…");
       return true;
     }
     if (speechWordNavigationBlocked()) {
@@ -2125,7 +2125,7 @@ export function createSpeechPlaybackController({
     const progress = speechWordProgressValueForCurrent(totalWords);
     const title = String(currentPracticeTitle() || "").trim();
     if (!totalWords) {
-      setPhase(title || "Speech mode", "Paste a script with German words to begin.");
+      setPhase(title || "Speech mode", "Paste a German text to begin.");
       return;
     }
 
@@ -2144,7 +2144,7 @@ export function createSpeechPlaybackController({
       return;
     }
 
-    setPhase(title || "Speech mode", title ? "" : "Press play to follow your script word by word.");
+    setPhase(title || "Speech mode", title ? "" : "Press play to follow your text word by word.");
   }
 
   function resetSpeechPlaybackState({ resetSpeed = false } = {}) {
@@ -2236,7 +2236,7 @@ export function createSpeechPlaybackController({
     state.speech.finalizingTake = true;
     stopSpeechPlaybackUi({ markComplete: true, focusBehavior: "smooth" });
     setPhase("Finishing speech recording", "Preparing it for review.");
-    setRecordingStatus("Finishing your speech recording...");
+    setRecordingStatus("Finishing your speech recording…");
 
     let finalized = false;
 
@@ -2246,7 +2246,7 @@ export function createSpeechPlaybackController({
     } finally {
       state.speech.finalizingTake = false;
       if (!finalized) {
-        if (state.statusRecording === "Finishing your speech recording...") {
+        if (state.statusRecording === "Finishing your speech recording…") {
           setRecordingStatus(speechRecordingStatusText());
         }
         setSpeechPracticePhase();
@@ -2299,7 +2299,7 @@ export function createSpeechPlaybackController({
     }
 
     if (speechTakeFinalizing()) {
-      setRecordingStatus("Finishing your speech recording...");
+      setRecordingStatus("Finishing your speech recording…");
       return;
     }
 
@@ -2385,7 +2385,7 @@ export function createSpeechPlaybackController({
     }
 
     if (speechTakeFinalizing()) {
-      setRecordingStatus("Finishing your speech recording...");
+      setRecordingStatus("Finishing your speech recording…");
       return;
     }
 

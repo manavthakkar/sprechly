@@ -1018,7 +1018,7 @@ export function createSpeechMeaningsController({
     writeClipboardText = async () => {},
   } = callbacks;
   const {
-    loadingMessage = "Asking AI...this may take some time",
+    loadingMessage = "Asking AI… This may take some time.",
   } = constants;
   const documentRef = windowRef.document || globalThis.document;
   const HTMLElementClass = windowRef.HTMLElement || globalThis.HTMLElement;
@@ -1737,26 +1737,26 @@ export function createSpeechMeaningsController({
 
   function speechMeaningFlashcardButtonTitle(savedFlashcard = false) {
     if (state.vocab.savingCard) {
-      return "Saving flashcard";
+      return "Saving card";
     }
     if (state.vocab.meaning.saving) {
-      return "Saving meaning before creating flashcard";
+      return "Saving meaning before creating card";
     }
     if (savedFlashcard) {
-      return "Saved as flashcard";
+      return "Saved as card";
     }
     if (!normalizePracticeLineNote(state.vocab.meaning.draftMarkdown)) {
-      return "Add a meaning before saving as flashcard";
+      return "Add a meaning before saving as a card";
     }
     if (!speechMeaningReadyForFlashcard()) {
       return "Save meaning first";
     }
-    return "Save as Flashcard";
+    return "Save as card";
   }
 
   function speechMeaningSaveButtonLabel() {
     if (state.vocab.meaning.saving) {
-      return "Saving...";
+      return "Saving…";
     }
 
     const draft = normalizePracticeLineNote(state.vocab.meaning.draftMarkdown);
@@ -1856,7 +1856,7 @@ export function createSpeechMeaningsController({
     if (!currentSessionIsSpeech()) {
       const switched = await ensureSpeechMode();
       if (!switched || !currentSessionIsSpeech()) {
-        flashSpeechStatus("Pending-word navigation cancelled; still in audio practice.");
+        flashSpeechStatus("Pending-word navigation cancelled; still in Repeat mode.");
         return false;
       }
     }
@@ -3825,7 +3825,7 @@ export function createSpeechMeaningsController({
     saveButton.classList.toggle("is-saved", savedFlashcard);
     saveButton.dataset.action = "save-vocab";
     configureSpeechMeaningFlashcardButton(saveButton, { backendBlocked, savedFlashcard });
-    saveButton.setAttribute("aria-label", savedFlashcard ? "Saved as Flashcard" : "Save as Flashcard");
+    saveButton.setAttribute("aria-label", savedFlashcard ? "Saved as card" : "Save as card");
     saveButton.title = speechMeaningFlashcardButtonTitle(savedFlashcard);
     saveButton.innerHTML = state.vocab.savingCard
       ? `<span class="vocab-loading-spinner" aria-hidden="true"></span>`
@@ -3984,7 +3984,7 @@ export function createSpeechMeaningsController({
     saveButton.classList.toggle("is-saved", savedFlashcard);
     saveButton.dataset.action = "save-vocab";
     configureSpeechMeaningFlashcardButton(saveButton, { backendBlocked, savedFlashcard });
-    saveButton.setAttribute("aria-label", savedFlashcard ? "Saved as Flashcard" : "Save as Flashcard");
+    saveButton.setAttribute("aria-label", savedFlashcard ? "Saved as card" : "Save as card");
     saveButton.title = speechMeaningFlashcardButtonTitle(savedFlashcard);
     saveButton.innerHTML = state.vocab.savingCard
       ? `<span class="vocab-loading-spinner" aria-hidden="true"></span>`
@@ -4208,7 +4208,7 @@ export function createSpeechMeaningsController({
     const savedFlashcard = state.vocab.saveState === "saved";
     saveButton.classList.toggle("is-saved", savedFlashcard);
     configureSpeechMeaningFlashcardButton(saveButton, { backendBlocked, savedFlashcard });
-    saveButton.setAttribute("aria-label", savedFlashcard ? "Saved as Flashcard" : "Save as Flashcard");
+    saveButton.setAttribute("aria-label", savedFlashcard ? "Saved as card" : "Save as card");
     saveButton.title = speechMeaningFlashcardButtonTitle(savedFlashcard);
     saveButton.innerHTML = state.vocab.savingCard
       ? `<span class="vocab-loading-spinner" aria-hidden="true"></span>`

@@ -131,7 +131,7 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
       label = translatingLabel(translating);
       disabled = true;
     } else if (hasEnglish) {
-      label = visible ? "Hide English script (E)" : "Show English script (E)";
+      label = visible ? "Hide English text (E)" : "Show English text (E)";
     } else if (!apiKeyPresent()) {
       label = NO_API_KEY_LABEL;
       disabled = true;

@@ -179,7 +179,7 @@ export function createLibraryEasyGermanCreateController({
   // The preview last drawn, so typing elsewhere does not redraw (and
   // re-announce) it. undefined forces the first draw.
   let renderedTranscriptPreview;
-  const startButtonLabel = startEasyGermanImportButton?.textContent.trim() || "Start Import";
+  const startButtonLabel = startEasyGermanImportButton?.textContent.trim() || "Start import";
 
   // What an error is about: a file input, "title", or "import" (a failed
   // import, which any new file may fix).
@@ -403,7 +403,7 @@ export function createLibraryEasyGermanCreateController({
     const requestId = state.easyGermanImport.requestId + 1;
     state.easyGermanImport.requestId = requestId;
     state.easyGermanImport.loading = true;
-    setStatus("Uploading and processing the episode...");
+    setStatus("Uploading and processing the episode…");
     syncEasyGermanComposer();
     syncSetupViewButtons();
     try {

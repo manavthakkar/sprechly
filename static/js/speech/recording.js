@@ -503,7 +503,7 @@ export function createSpeechRecordingController({
     if (recordingMode === "video" && speechDraftUsesVideo() && speechRecordingActive()) {
       const resumed = await resumeSpeechVideoTurnRecording();
       if (resumed) {
-        setRecordingStatus("Recording your speech take...");
+        setRecordingStatus("Recording your speech take…");
       }
       return resumed;
     }
@@ -515,7 +515,7 @@ export function createSpeechRecordingController({
     const started = await startTurnRecording(recordingLineIndex, {
       enabled: true,
       video: recordingMode === "video",
-      statusText: "Recording your speech take...",
+      statusText: "Recording your speech take…",
       shouldStart,
     });
     if (!started) {
@@ -527,7 +527,7 @@ export function createSpeechRecordingController({
     }
 
     state.speech.draftKind = recordingMode;
-    setRecordingStatus("Recording your speech take...");
+    setRecordingStatus("Recording your speech take…");
     return true;
   }
 
@@ -556,7 +556,7 @@ export function createSpeechRecordingController({
     }
 
     if (speechTakeFinalizing()) {
-      setRecordingStatus("Finishing your speech recording...");
+      setRecordingStatus("Finishing your speech recording…");
       return false;
     }
 

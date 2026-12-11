@@ -222,7 +222,7 @@ class FrontendSpeechWordNavigationTests(unittest.TestCase):
           state.vocab.savingCard = false; finalizing = true;
           const blocked = await press('ArrowLeft'); assert.equal(state.speech.wordIndex, 2);
           assert.equal(blocked.defaultPrevented, true);
-          assert.deepEqual(recordingStatuses, ['Finishing your speech recording...']);
+          assert.deepEqual(recordingStatuses, ['Finishing your speech recording…']);
           finalizing = false; state.speech.playing = true;
           await press('ArrowLeft'); assert.equal(state.speech.wordIndex, 2);
           state.speech.playing = false; state.sessionRecordingMode = true;
