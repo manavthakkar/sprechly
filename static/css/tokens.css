@@ -40,6 +40,9 @@
   --button-hover-bg: #21324a;
   --button-primary-bg: linear-gradient(135deg, #f39a5b, #d56b34);
   --button-primary-text: #fff8f1;
+  --button-danger-bg: linear-gradient(135deg, #cf4f3d, #a8382a);
+  --button-danger-hover-bg: linear-gradient(135deg, #d65844, #b23f30);
+  --button-danger-text: #ffffff;
   --choice-bg: color-mix(in srgb, var(--surface-strong) 88%, var(--text));
   --choice-hover-bg: color-mix(in srgb, var(--surface-strong) 84%, var(--text));
   --choice-badge-bg: var(--surface-strong);
@@ -73,7 +76,7 @@
   --word-selected-shadow: inset 0 -1px 0 rgba(243, 154, 91, 0.3);
   --word-spoken: rgba(237, 243, 255, 0.68);
   --word-active-bg: rgba(243, 154, 91, 0.24);
-  --word-meaning: var(--accent-dark);
+  --word-meaning: var(--accent-text);
   --grammar-masculine: #84b9ff;
   --grammar-feminine: #ff9ebb;
   --grammar-neuter: #78d8ba;
@@ -188,6 +191,9 @@
   --button-hover-bg: #f4f8ff;
   --button-primary-bg: linear-gradient(135deg, #ff9c64, #ff7f49);
   --button-primary-text: #ffffff;
+  --button-danger-bg: linear-gradient(135deg, #cf4f3d, #a8382a);
+  --button-danger-hover-bg: linear-gradient(135deg, #d65844, #b23f30);
+  --button-danger-text: #ffffff;
   --choice-bg: #f5f9ff;
   --choice-hover-bg: #eaf2ff;
   --choice-badge-bg: #e1ebfb;
@@ -221,7 +227,7 @@
   --word-selected-shadow: inset 0 -1px 0 rgba(255, 130, 70, 0.26);
   --word-spoken: rgba(40, 53, 77, 0.66);
   --word-active-bg: rgba(255, 130, 70, 0.18);
-  --word-meaning: #ff8246;
+  --word-meaning: var(--accent-text);
   --grammar-masculine: #3d7de0;
   --grammar-feminine: #e6658e;
   --grammar-neuter: #21a087;
@@ -244,7 +250,7 @@
   --vocab-title-color: rgba(72, 96, 143, 0.78);
   --spinner-track: rgba(44, 92, 164, 0.16);
   --spinner-top: rgba(255, 130, 70, 0.86);
-  --error: #c65538;
+  --error: #b5472c;
   --speech-checkpoint: #e51400;
   --tagebuch-status-corrected: #2e9d6c;
   --tagebuch-status-draft: #c99a1c;

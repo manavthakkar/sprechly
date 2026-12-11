@@ -1663,7 +1663,7 @@
 }
 
 .saved-library-pending-meanings {
-  color: var(--accent);
+  color: var(--accent-text);
   white-space: nowrap;
 }
 

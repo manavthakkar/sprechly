@@ -103,20 +103,12 @@ button.primary:hover:not(:disabled) {
 
 button.danger {
   border-color: transparent;
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--error) 72%, white 12%),
-    color-mix(in srgb, var(--error) 88%, black 12%)
-  );
-  color: #fff8f6;
+  background: var(--button-danger-bg);
+  color: var(--button-danger-text);
 }
 
 button.danger:hover:not(:disabled) {
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--error) 78%, white 10%),
-    color-mix(in srgb, var(--error) 92%, black 10%)
-  );
+  background: var(--button-danger-hover-bg);
 }
 
 button.button-loading {

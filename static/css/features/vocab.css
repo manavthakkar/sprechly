@@ -72,7 +72,7 @@
 }
 
 .vocab-meaning-status.is-error {
-  color: var(--danger);
+  color: var(--error);
 }
 
 .vocab-close-button:hover:not(:disabled) {
@@ -301,7 +301,7 @@
 }
 
 .vocab-save-status.is-error {
-  color: var(--danger);
+  color: var(--error);
 }
 
 .vocab-tab-panel {
@@ -1262,7 +1262,7 @@
 
 .vocab-deck-status[data-tone="error"] {
   border-color: rgba(191, 84, 49, 0.28);
-  color: var(--danger);
+  color: var(--error);
 }
 
 .vocab-summary-grid {
@@ -2038,7 +2038,7 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 14px 48px 14px 14px;
+  padding: 14px;
   border: 0;
   border-radius: inherit;
   background: transparent;
@@ -2060,10 +2060,11 @@
   outline: none;
 }
 
+/* Bottom corner, so the word gets the tile's full width. */
 .vocab-card-delete-button {
   position: absolute;
-  top: 13px;
   right: 13px;
+  bottom: 13px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
