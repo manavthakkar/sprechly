@@ -1,4 +1,5 @@
 import { versionedMediaUrl } from "../audio/media.js";
+import { lineEnglishSegments } from "./line-english.js";
 
 export const SPEECH_SPEED_MIN = 0.6;
 export const SPEECH_SPEED_MAX = 2.0;
@@ -601,6 +602,20 @@ export function createSpeechPlaybackController({
     const resolvedRanges = wordOffset === totalWords ? ranges : [];
     speechSourceAudioRangesCache = { signature, ranges: resolvedRanges };
     return resolvedRanges;
+  }
+
+  // Each source line's word range with its saved English, for the Speech mode English pane.
+  // Long lines are split into sentences when the German and English sentences pair up.
+  function speechSourceLineEnglish() {
+    const sourceLines = sourceAudioLineItemsForCurrent();
+    const countWords = (german) => speechWordCount({ german }, tokenizePracticeGerman);
+    return speechSourceAudioRangesForCurrent().flatMap((range) => lineEnglishSegments({
+      german: sourceLines[range.sourceIndex]?.german,
+      english: sourceLines[range.sourceIndex]?.english,
+      startWordIndex: range.startWordIndex,
+      endWordIndex: range.endWordIndex,
+      countWords,
+    }));
   }
 
   function speechSourceAudioAvailable() {
@@ -2582,6 +2597,7 @@ export function createSpeechPlaybackController({
     setSpeechPracticePhase,
     seekSpeechSourceAudioToWord,
     speechSourceAudioAvailable,
+    speechSourceLineEnglish,
     speechVideoPlaybackSnapshot,
     speechAutoscrollEnabled,
     speechHighlightIntervalMs: speechHighlightIntervalMsForCurrent,

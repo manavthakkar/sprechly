@@ -629,6 +629,12 @@
   overflow-wrap: anywhere;
 }
 
+/* English too long for the pane even at its smallest size scrolls instead of being cut off. */
+.speech-english-pane.is-scrollable {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .speech-english-snippet {
   margin: 0;
   color: var(--text);

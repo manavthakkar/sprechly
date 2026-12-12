@@ -82,6 +82,8 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     currentSessionIsSpeech = () => false,
     currentItem = () => null,
     speechWordIndex = () => -1,
+    // Word ranges of the text's lines with their saved English: [{ startWordIndex, endWordIndex, text }].
+    speechLineEnglish = () => [],
     apiKeyPresent = () => false,
     translateEnglish = async () => null,
     getProgress = async () => null,
@@ -91,6 +93,8 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
   let visible = storedBooleanPreference(SPEECH_ENGLISH_VISIBLE_STORAGE_KEY, true);
   let renderedSignature = "";
   let renderedSnippets = [];
+  // Set while the pane shows a multi-line text's saved line English instead of timed snippets.
+  let renderedLines = null;
   let snippetElement = null;
   let wordStarts = [];
   let activeIndex = -1;
@@ -104,6 +108,42 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
   function youtubeItem() {
     const item = currentItem();
     return currentSessionIsSpeech() && youtubeVideoIdForImportedItem(item) ? item : null;
+  }
+
+  // A text (such as a grammar explainer) whose lines already have English, as in Repeat mode, with
+  // at least two lines or sentences to step through. Its English is only shown or hidden, never translated.
+  function lineEnglishRanges() {
+    const ranges = speechLineEnglish();
+    if (!Array.isArray(ranges) || ranges.length < 2) {
+      return [];
+    }
+    const normalized = ranges.map((range) => ({
+      startWordIndex: Math.max(0, Math.trunc(Number(range?.startWordIndex) || 0)),
+      endWordIndex: Math.max(0, Math.trunc(Number(range?.endWordIndex) || 0)),
+      text: String(range?.text || "").trim(),
+    }));
+    return normalized.some((range) => range.text) ? normalized : [];
+  }
+
+  function lineEnglishItem() {
+    const item = currentItem();
+    if (!item || !currentSessionIsSpeech() || youtubeVideoIdForImportedItem(item)) {
+      return null;
+    }
+    return lineEnglishRanges().length ? item : null;
+  }
+
+  function englishItem() {
+    return youtubeItem() || lineEnglishItem();
+  }
+
+  function hasSavedEnglish(item) {
+    if (!item) {
+      return false;
+    }
+    return youtubeVideoIdForImportedItem(item)
+      ? englishSnippetsForItem(item).length > 0
+      : lineEnglishRanges().length > 0;
   }
 
   function itemSlug(item) {
@@ -124,7 +164,7 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
       toggleButton.removeAttribute("aria-keyshortcuts");
       return;
     }
-    const hasEnglish = englishSnippetsForItem(item).length > 0;
+    const hasEnglish = hasSavedEnglish(item);
     let label;
     let disabled = false;
     if (translatingItem(item)) {
@@ -159,18 +199,38 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
   }
 
   // Only the current sentence is shown, so the English never scrolls.
-  function buildSnippets(item, snippets) {
-    renderedSignature = snippetSignature(item, snippets);
-    renderedSnippets = snippets;
-    wordStarts = wordTimingStartsForItem(item);
+  function lineSignature(item, lines) {
+    // Every range takes part, so an edit anywhere in the text rebuilds the pane.
+    const ranges = lines.map((line) => `${line.startWordIndex}-${line.endWordIndex}:${line.text}`).join("\n");
+    return `lines:${itemSlug(item)}:${ranges}`;
+  }
+
+  function createSnippetElement() {
     activeIndex = -1;
     snippetElement = windowRef.document.createElement("p");
     snippetElement.className = "speech-english-snippet";
     pane.replaceChildren(snippetElement);
   }
 
+  function buildLines(item, lines) {
+    renderedSignature = lineSignature(item, lines);
+    renderedLines = lines;
+    renderedSnippets = [];
+    wordStarts = [];
+    createSnippetElement();
+  }
+
+  function buildSnippets(item, snippets) {
+    renderedSignature = snippetSignature(item, snippets);
+    renderedLines = null;
+    renderedSnippets = snippets;
+    wordStarts = wordTimingStartsForItem(item);
+    createSnippetElement();
+  }
+
   function showProgress() {
     renderedSignature = "";
+    renderedLines = null;
     renderedSnippets = [];
     activeIndex = -1;
     snippetElement = null;
@@ -190,11 +250,12 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
   }
 
   function render() {
-    const item = youtubeItem();
+    const item = englishItem();
     syncToggleButton(item);
-    const snippets = item ? englishSnippetsForItem(item) : [];
-    const progressShown = Boolean(pane && translatingItem(item));
-    const show = progressShown || Boolean(pane && item && visible && snippets.length);
+    const lines = item && !youtubeVideoIdForImportedItem(item) ? lineEnglishRanges() : null;
+    const snippets = item && !lines ? englishSnippetsForItem(item) : [];
+    const progressShown = Boolean(pane && !lines && translatingItem(item));
+    const show = progressShown || Boolean(pane && item && visible && (lines ? lines.length : snippets.length));
     if (pane) {
       pane.hidden = !show;
     }
@@ -204,6 +265,15 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     }
     if (progressShown) {
       showProgress();
+      return;
+    }
+    if (lines) {
+      if (renderedSignature !== lineSignature(item, lines)) {
+        buildLines(item, lines);
+        sync({ force: true });
+        return;
+      }
+      sync();
       return;
     }
     if (renderedSignature !== snippetSignature(item, snippets)) {
@@ -235,6 +305,10 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
       return;
     }
     const wordIndex = Number(speechWordIndex());
+    if (renderedLines) {
+      syncLine(wordIndex, force);
+      return;
+    }
     let nextIndex = 0;
     if (wordIndex >= 0) {
       const time = timeForWord(wordIndex);
@@ -254,17 +328,38 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     fitSnippet();
   }
 
-  // Shrinks a long sentence until it fits the fixed pane, so the English never scrolls.
+  // Before playback starts it shows the first line, and after the last word the last line.
+  function syncLine(wordIndex, force) {
+    const lines = renderedLines;
+    const position = Number.isFinite(wordIndex) && wordIndex >= 0 ? Math.trunc(wordIndex) : 0;
+    let nextIndex = lines.findIndex((line) => position >= line.startWordIndex && position < line.endWordIndex);
+    if (nextIndex < 0) {
+      nextIndex = position >= (lines[lines.length - 1]?.endWordIndex ?? 0) ? lines.length - 1 : 0;
+    }
+    if (nextIndex === activeIndex && !force) {
+      return;
+    }
+    activeIndex = nextIndex;
+    snippetElement.dataset.index = String(activeIndex);
+    snippetElement.textContent = lines[activeIndex]?.text || "";
+    fitSnippet();
+  }
+
+  // Shrinks a long sentence until it fits the fixed pane. English that still does not fit at the
+  // smallest size (a long line that could not be split into sentences) can be scrolled instead.
   function fitSnippet() {
     if (!snippetElement || !pane || pane.hidden) {
       return;
     }
     let scale = 1;
     snippetElement.style.fontSize = "";
+    pane.classList.remove("is-scrollable");
+    pane.scrollTop = 0;
     while (pane.scrollHeight > pane.clientHeight + 1 && scale > FIT_MIN_SCALE) {
       scale = Math.max(FIT_MIN_SCALE, scale - FIT_STEP);
       snippetElement.style.fontSize = `${scale.toFixed(2)}em`;
     }
+    pane.classList.toggle("is-scrollable", pane.scrollHeight > pane.clientHeight + 1);
   }
 
   function confirmationText(item) {
@@ -352,8 +447,8 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
 
   // The E key only shows or hides existing English; it never starts a paid translation.
   function toggleVisibility() {
-    const item = youtubeItem();
-    if (!item || translatingItem(item) || !englishSnippetsForItem(item).length) {
+    const item = englishItem();
+    if (!item || translatingItem(item) || !hasSavedEnglish(item)) {
       return false;
     }
     visible = !visible;
@@ -369,11 +464,11 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
   }
 
   async function handleToggleClick() {
-    const item = youtubeItem();
-    if (!item) {
+    if (toggleVisibility()) {
       return;
     }
-    if (toggleVisibility()) {
+    const item = youtubeItem();
+    if (!item) {
       return;
     }
     // Only one translation runs at a time.

@@ -1516,6 +1516,7 @@ speechEnglishPaneController = createSpeechEnglishPaneController({
     currentSessionIsSpeech,
     currentItem: currentPracticeSourceItem,
     speechWordIndex: () => state.speech.wordIndex,
+    speechLineEnglish: () => speechPlaybackController.speechSourceLineEnglish(),
     apiKeyPresent: () => Boolean(state.serverStatus?.ai_ready),
     translateEnglish: (slug, progressId) => getSprechlyApi().translateLibraryItemEnglish(slug, progressId),
     getProgress: (progressId) => getSprechlyApi().getLibraryTextCreateProgress(progressId),
@@ -4070,6 +4071,7 @@ function normalizeSpeechSourceLine(line) {
   const sourceLine = {
     id: Math.max(0, Number(line?.id) || 0),
     german: normalizeSpeechScriptText(line?.german || "").trim(),
+    english: String(line?.english || "").trim(),
     audio_url: String(line?.audio_url || "").trim(),
     speech_meanings: normalizePracticeLineSpeechMeanings(line?.speech_meanings),
     speech_marks: normalizePracticeLineSpeechMarks(line?.speech_marks),

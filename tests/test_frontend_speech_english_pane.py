@@ -13,6 +13,7 @@ import {
   createSpeechEnglishPaneController,
   englishSnippetIndexAtTime,
 } from './static/js/speech/english-pane.js';
+import { lineEnglishSegments, splitSentences } from './static/js/speech/line-english.js';
 
 class Element {
   constructor(tag = 'div') {
@@ -43,7 +44,7 @@ class Dialog extends Element {
   close() { this.open = false; this.emit('close'); }
 }
 
-function setup({ snippets = null, stored = null, apiKey = true, dialog = true } = {}) {
+function setup({ snippets = null, stored = null, apiKey = true, dialog = true, lineEnglish = [] } = {}) {
   const storage = new Map();
   if (stored !== null) storage.set('sprechly-speech-english-visible', String(stored));
   const timers = new Map();
@@ -87,6 +88,7 @@ function setup({ snippets = null, stored = null, apiKey = true, dialog = true } 
       currentSessionIsSpeech: () => speech,
       currentItem: () => item,
       speechWordIndex: () => wordIndex,
+      speechLineEnglish: () => lineEnglish,
       apiKeyPresent: () => key,
       translateEnglish: (slug, progressId) => {
         requests.push({ slug, progressId });
@@ -259,6 +261,119 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           assert.equal(h.button.hidden, true);
           h.setItem(saved.item); h.setSpeech(false); h.controller.render();
           assert.equal(h.button.hidden, true); assert.equal(h.pane.hidden, true);
+        """)
+
+    def test_multi_line_texts_show_their_saved_line_english(self):
+        self.run_script("""
+          const lineEnglish = [
+            { startWordIndex: 0, endWordIndex: 2, text: 'One two' },
+            { startWordIndex: 2, endWordIndex: 3, text: '' },
+            { startWordIndex: 3, endWordIndex: 5, text: 'Four five' },
+          ];
+          const h = setup({ lineEnglish });
+          h.setItem({ slug: 'werden', source_type: 'manual', lines: [] });
+          h.controller.render();
+          assert.equal(h.button.hidden, false); assert.equal(h.button.disabled, false);
+          assert.equal(h.button.title, 'Hide English text (E)');
+          assert.equal(h.pane.hidden, false);
+          assert.equal(h.panel.classList.contains('speech-english-split'), true);
+          assert.deepEqual(h.shown(), ['One two']);
+          h.setWord(1); h.controller.sync(); assert.deepEqual(h.shown(), ['One two']);
+          h.setWord(2); h.controller.sync(); assert.deepEqual(h.shown(), ['']);
+          h.setWord(4); h.controller.sync(); assert.deepEqual(h.shown(), ['Four five']);
+          h.setWord(5); h.controller.sync(); assert.deepEqual(h.shown(), ['Four five']);
+          // A same-length edit to a middle line's English still reaches the pane.
+          lineEnglish[0] = { ...lineEnglish[0], text: 'One too' };
+          h.setWord(0); h.controller.render(); assert.deepEqual(h.shown(), ['One too']);
+          h.setWord(4); h.controller.sync(); assert.deepEqual(h.shown(), ['Four five']);
+          // E and the button only show or hide it; nothing is ever translated.
+          assert.equal(h.controller.toggleVisibility(), true); assert.equal(h.pane.hidden, true);
+          assert.equal(h.controller.englishMissing(), false);
+          h.button.emit('click'); await h.flush();
+          assert.equal(h.pane.hidden, false); assert.equal(h.requests.length, 0);
+          assert.equal(h.refs.englishTranslationDialog.open, false);
+          // Texts without line English, with only one piece of English, or outside Speech mode get no button.
+          const none = setup({ lineEnglish: lineEnglish.map(line => ({ ...line, text: '' })) });
+          none.setItem({ slug: 'plain', lines: [] }); none.controller.render();
+          assert.equal(none.button.hidden, true); assert.equal(none.pane.hidden, true);
+          const single = setup({ lineEnglish: [lineEnglish[0]] });
+          single.setItem({ slug: 'one', lines: [] }); single.controller.render();
+          assert.equal(single.button.hidden, true);
+          h.setSpeech(false); h.controller.render();
+          assert.equal(h.button.hidden, true); assert.equal(h.pane.hidden, true);
+        """)
+
+    def test_long_lines_split_into_sentence_pairs(self):
+        self.run_script("""
+          assert.deepEqual(
+            splitSentences('Im 20. Jahrhundert stieg sie, z. B. um 100.000 Menschen. Dr. Weber sagt: Ja! und dann? Gut.'),
+            ['Im 20. Jahrhundert stieg sie, z. B. um 100.000 Menschen.', 'Dr. Weber sagt: Ja! und dann?', 'Gut.'],
+          );
+          assert.deepEqual(splitSentences('It rose, e.g. by Mr. Smith. Fine.'), ['It rose, e.g. by Mr. Smith.', 'Fine.']);
+          const countWords = text => text.split(/\\s+/u).filter(Boolean).length;
+          const long = word => `${word} ${'more '.repeat(40).trim()}.`;
+          const longDe = word => `${word} ${'mehr '.repeat(40).trim()}.`;
+          const german = `${longDe('Eins')} ${longDe('Vier')}`;
+          const english = `${long('One')} ${long('Four')}`;
+          assert.deepEqual(
+            lineEnglishSegments({ german, english, startWordIndex: 10, endWordIndex: 92, countWords }),
+            [
+              { startWordIndex: 10, endWordIndex: 51, text: long('One') },
+              { startWordIndex: 51, endWordIndex: 92, text: long('Four') },
+            ],
+          );
+          const whole = (text, endWordIndex = 92) => [{ startWordIndex: 10, endWordIndex, text }];
+          // Short English, unequal sentence counts or word counts that do not add up keep the line whole.
+          assert.deepEqual(
+            lineEnglishSegments({ german, english: 'One. Four.', startWordIndex: 10, endWordIndex: 92, countWords }),
+            whole('One. Four.'),
+          );
+          const three = `${english} ${long('Six')}`;
+          assert.deepEqual(
+            lineEnglishSegments({ german, english: three, startWordIndex: 10, endWordIndex: 92, countWords }),
+            whole(three),
+          );
+          assert.deepEqual(
+            lineEnglishSegments({ german, english, startWordIndex: 10, endWordIndex: 93, countWords }),
+            whole(english, 93),
+          );
+          // Sentences split differently in each language can match in count but not in length.
+          const shifted = `Hi there. ${long('Four')} ${long('Five')}`;
+          assert.deepEqual(
+            lineEnglishSegments({
+              german: `${longDe('Eins')} ${longDe('Vier')} Fünf.`, english: shifted,
+              startWordIndex: 10, endWordIndex: 93, countWords,
+            }),
+            whole(shifted, 93),
+          );
+          // Very short pairs are not compared by length.
+          const greeting = `Yes, of course. ${long('Four')}`;
+          assert.deepEqual(
+            lineEnglishSegments({ german: `Ja. ${longDe('Vier')}`, english: greeting, startWordIndex: 0, endWordIndex: 42, countWords }),
+            [
+              { startWordIndex: 0, endWordIndex: 1, text: 'Yes, of course.' },
+              { startWordIndex: 1, endWordIndex: 42, text: long('Four') },
+            ],
+          );
+        """)
+
+    def test_english_too_long_to_fit_becomes_scrollable(self):
+        self.run_script("""
+          const lineEnglish = [
+            { startWordIndex: 0, endWordIndex: 2, text: 'Short' },
+            { startWordIndex: 2, endWordIndex: 4, text: 'Very long' },
+          ];
+          const h = setup({ lineEnglish });
+          h.setItem({ slug: 'interview', lines: [] });
+          h.setContentHeight(scale => (h.shown()[0] === 'Very long' ? 400 * scale : 100));
+          h.controller.render();
+          assert.equal(h.pane.classList.contains('is-scrollable'), false);
+          h.setWord(2); h.controller.sync();
+          assert.equal(h.pane.classList.contains('is-scrollable'), true);
+          assert.equal(h.pane.children[0].style.fontSize, '0.60em');
+          h.pane.scrollTop = 50;
+          h.setWord(0); h.controller.sync();
+          assert.equal(h.pane.classList.contains('is-scrollable'), false); assert.equal(h.pane.scrollTop, 0);
         """)
 
     def test_translation_asks_first_and_cancel_sends_nothing(self):
