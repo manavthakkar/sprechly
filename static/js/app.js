@@ -1945,7 +1945,6 @@ const {
   renderTagSuggestions,
   bindTagSuggestions,
   setCreateTags,
-  setSelectOptions,
   setSpeechTags,
   setYouTubeTags,
   setEasyGermanTags,
@@ -2016,7 +2015,6 @@ const savedLibraryController = createSavedLibraryController({
     scheduleSavedLibraryLayoutUpdate,
     setActiveTab,
     setCreateTags,
-    setSelectOptions,
     sourceLinkHref,
     syncSetupViewButtons,
     syncTagAddButtonState,
@@ -2027,7 +2025,6 @@ const savedLibraryController = createSavedLibraryController({
 const {
   clearSavedPreview,
   currentSavedLibrarySelection,
-  filteredSavedLibraryItems,
   normalizeSavedPreviewItem,
   renderDeleteSavedDialog,
   renderSavedLibraryList,
@@ -2241,7 +2238,6 @@ libraryAiCreateController = createLibraryAiCreateController({
   },
   api: getSprechlyApi(),
   callbacks: {
-    filteredSavedLibraryItems,
     loadItemIntoPractice,
     normalizeSavedPreviewItem,
     normalizeUiText,

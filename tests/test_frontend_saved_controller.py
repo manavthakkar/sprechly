@@ -72,6 +72,129 @@ class FrontendSavedControllerTests(unittest.TestCase):
         self.assertEqual(result["pendingCount"], 3)
         self.assertEqual(result["resolvedCount"], 0)
 
+    def test_library_filter_menu_combines_and_clears_types_tags_and_search(self):
+        result = self.run_node_script(
+            """
+                globalThis.Element = globalThis.HTMLElement = class {
+                  children = [];
+                  dataset = {};
+                  attributes = {};
+                  listeners = {};
+                  classList = { toggle() {} };
+                  set innerHTML(value) { this.children = []; }
+                  append(...nodes) { this.children.push(...nodes); }
+                  contains(node) { return this.children.includes(node); }
+                  closest(selector) { return selector === "." + this.className ? this : null; }
+                  setAttribute(name, value) { this.attributes[name] = value; }
+                  addEventListener(type, handler) { this.listeners[type] = handler; }
+                  dispatchEvent(event) { this.listeners[event.type](event); }
+                  click(target = this) { this.dispatchEvent({ type: "click", target }); }
+                  focus() {}
+                };
+                globalThis.HTMLInputElement = class extends HTMLElement {};
+                globalThis.HTMLButtonElement = class extends HTMLElement {};
+                globalThis.HTMLSelectElement = class extends HTMLElement {
+                  options = [];
+                  replaceChildren(...options) { this.options = options; }
+                  get selectedOptions() { return this.options.filter(option => option.selected); }
+                  get value() { return this.selectedOptions[0]?.value || ""; }
+                  set value(value) { this.options.forEach(option => { option.selected = option.value === value; }); }
+                };
+                globalThis.Option = class extends HTMLElement {
+                  constructor(textContent, value, defaultSelected, selected) {
+                    super();
+                    Object.assign(this, { textContent, value, selected });
+                  }
+                };
+                const { createSavedLibraryController } = await import("./static/js/library/saved.js");
+                const { createLibraryTagsController } = await import("./static/js/library/tags.js");
+                const items = [
+                  { slug: "a", title: "Am Bahnhof", tags: ["A1", "type:conversation"], has_audio: true, lines: [] },
+                  { slug: "b", title: "Grammatik eins", tags: ["Grammatik", "type:news"], has_audio: false, lines: [] },
+                  { slug: "c", title: "Grammatik zwei", tags: ["Grammatik", "tag:A1"], has_audio: true, lines: [] },
+                  { slug: "d", title: "Ein Gespräch", tags: [], has_audio: true, conversation_enabled: true, lines: [] },
+                ];
+                const state = { savedLibrary: {
+                  items, query: "", tag: "", type: "", sort: "title", selectedSlug: "", loaded: true, disabled: false,
+                }, savedPreview: {}, savedPreviewEdit: {} };
+                const root = new HTMLElement();
+                root.createElement = name => name === "button" ? new HTMLButtonElement() : new HTMLElement();
+                const clear = new HTMLButtonElement();
+                const refs = {
+                  savedSearchInput: new HTMLInputElement(), savedLibraryList: new HTMLElement(),
+                  savedTagPicker: new HTMLSelectElement(), savedTagPickerButton: new HTMLButtonElement(),
+                  savedTagPickerMenu: new HTMLElement(), savedPreviewSection: new HTMLElement(),
+                  savedPreviewEmpty: new HTMLElement(), savedPreviewEmptyHeading: new HTMLElement(),
+                  savedPreviewEmptyText: new HTMLElement(),
+                };
+                root.querySelector = refs.savedPreviewEmpty.querySelector =
+                  selector => selector === "#savedPreviewClearFiltersButton" ? clear : null;
+                const { savedTagPickerButton: button, savedTagPickerMenu: menu, savedSearchInput: search } = refs;
+                menu.hidden = true;
+                const controller = createSavedLibraryController({
+                  state, refs, root, viewport: { requestAnimationFrame() {} },
+                  callbacks: { ...createLibraryTagsController({ state }), scheduleSavedLibraryLayoutUpdate() {} },
+                });
+                controller.bindEvents();
+                controller.renderSavedLibraryList();
+                const slugs = () => refs.savedLibraryList.children.map(card => card.dataset.savedSlug).filter(Boolean);
+                const pick = label => {
+                  button.click();
+                  const option = menu.children.find(node => node.textContent === label);
+                  if (menu.hidden || !option) throw new Error("Missing option " + label);
+                  menu.click(option);
+                  return slugs();
+                };
+                const result = {
+                  newsTag: pick("type:news"),
+                  conversationTag: pick("type:conversation"),
+                  prefixedTag: pick("tag:A1"),
+                  toggleTag: pick("tag:A1"),
+                  conversationType: pick("Conversations"),
+                  withoutAudio: pick("Without audio"),
+                  plusTag: pick("Grammatik"),
+                  typeSwapped: pick("With audio"),
+                  sameTypeAgainTurnsItOff: pick("With audio"),
+                  conversations: pick("Conversations"),
+                };
+                result.selected = menu.children.filter(node => node.attributes["aria-selected"] === "true")
+                  .map(node => node.textContent);
+                result.tabStops = menu.children.filter(node => node.tabIndex === 0).map(node => node.textContent);
+                result.label = button.attributes["aria-label"];
+                search.value = "Bahnhof";
+                search.dispatchEvent(new Event("input"));
+                result.noMatch = [refs.savedPreviewEmptyHeading.textContent, refs.savedPreviewEmptyText.textContent, clear.hidden];
+                result.allTexts = pick("All texts");
+                pick("Without audio");
+                pick("Grammatik");
+                clear.click();
+                result.cleared = [slugs(), search.value, button.textContent, button.attributes["aria-label"],
+                  state.savedLibrary.sort, clear.hidden];
+                console.log(JSON.stringify(result));
+            """
+        )
+
+        self.assertEqual(result["newsTag"], ["b"])
+        self.assertEqual(result["conversationTag"], ["a"])
+        self.assertEqual(result["prefixedTag"], ["c"])
+        self.assertEqual(result["toggleTag"], ["a", "d", "b", "c"])
+        self.assertEqual(result["conversationType"], ["d"])
+        self.assertEqual(result["withoutAudio"], ["b"])
+        self.assertEqual(result["plusTag"], ["b"])
+        self.assertEqual(result["typeSwapped"], ["c"])
+        self.assertEqual(result["sameTypeAgainTurnsItOff"], ["b", "c"])
+        self.assertEqual(result["conversations"], [])
+        self.assertEqual(result["selected"], ["Conversations", "Grammatik"])
+        self.assertEqual(result["tabStops"], ["Conversations"])
+        self.assertEqual(result["label"], "Filter library, Conversations · Grammatik")
+        self.assertEqual(result["noMatch"], [
+            "No matching texts", "No conversations tagged “Grammatik” match “Bahnhof”.", False,
+        ])
+        self.assertEqual(result["allTexts"], ["a"])
+        self.assertEqual(result["cleared"], [
+            ["a", "d", "b", "c"], "", "All texts", "Filter library, All texts", "title", True,
+        ])
+
     def test_saved_item_audio_keeps_its_server_version_over_the_item_timestamp(self):
         result = self.run_node_script(
             """

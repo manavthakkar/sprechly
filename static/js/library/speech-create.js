@@ -227,6 +227,7 @@ export function createLibrarySpeechCreateController({
       }
       state.savedLibrary.query = "";
       state.savedLibrary.tag = "";
+      state.savedLibrary.type = "";
       await refreshLibrary();
       state.savedLibrary.selectedSlug = item.slug;
       renderSavedLibraryList();

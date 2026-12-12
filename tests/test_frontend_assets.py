@@ -84,6 +84,12 @@ def resolve_graph(entrypoint, root, import_parser):
 
 
 class FrontendAssetTests(unittest.TestCase):
+    def test_library_filter_allows_both_a_type_and_a_tag(self):
+        index = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertRegex(index, r'<select id="savedTagPicker"[^>]*\bmultiple\b')
+        self.assertRegex(index, r'id="savedTagPickerMenu"[^>]*aria-multiselectable="true"')
+        self.assertIn('id="savedPreviewClearFiltersButton"', index)
+
     def test_vocab_review_prompt_uses_horizontal_space_before_vertical_space(self):
         vocab_js = (STATIC_JS_DIR / "vocab" / "deck.js").read_text(encoding="utf-8")
         vocab_css = (STATIC_CSS_DIR / "features" / "vocab.css").read_text(encoding="utf-8")

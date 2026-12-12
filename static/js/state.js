@@ -308,6 +308,8 @@ export function createAppState(domRefs = {}) {
       items: [],
       query: "",
       tag: "",
+      // "", "conversation", "with-audio" or "without-audio", from the filter menu's Type group.
+      type: "",
       sort: "recent",
       selectedSlug: "",
       disabled: false,

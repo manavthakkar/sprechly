@@ -421,6 +421,7 @@ export function createLibraryEasyGermanCreateController({
       }
       state.savedLibrary.query = "";
       state.savedLibrary.tag = "";
+      state.savedLibrary.type = "";
       await refreshLibrary();
       if (requestId !== state.easyGermanImport.requestId) {
         return;

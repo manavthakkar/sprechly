@@ -53,19 +53,6 @@ export function syncTagAddButtonState(input, button, disabled = false) {
   button.disabled = disabled || !String(input.value || "").trim();
 }
 
-export function setSelectOptions(select, values, formatLabel, currentValue) {
-  select.innerHTML = "";
-  for (const value of values) {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = formatLabel(value);
-    if (value === currentValue) {
-      option.selected = true;
-    }
-    select.append(option);
-  }
-}
-
 export function renderTagChipList(list, tags, action, disabled = false, emptyText = "No tags yet.") {
   if (!(list instanceof HTMLElement)) {
     return;
@@ -471,7 +458,6 @@ export function createLibraryTagsController({
     renderTagSuggestions,
     setCreateTags,
     setSavedPreviewEditTags,
-    setSelectOptions,
     setSpeechTags,
     setYouTubeTags,
     setEasyGermanTags,

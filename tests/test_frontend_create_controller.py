@@ -264,7 +264,6 @@ class FrontendCreateControllerTests(unittest.TestCase):
             },
           },
           callbacks: {
-            filteredSavedLibraryItems: () => (globalThis.visibleItems || [{ slug: "generated" }]),
             loadItemIntoPractice: (_item, options) => calls.push(["practice", options?.sessionType || "saved"]),
             refreshLibrary: async () => {
               calls.push(["refresh", state.aiText.loading]);
@@ -673,23 +672,18 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 await settle();
                 description.value = "Ein Text";
                 controller.syncAiComposer();
-                state.savedLibrary.sort = "with-audio";
-                // "Texts with audio" hides the new No audio item.
-                globalThis.visibleItems = [{ slug: "other" }];
+                state.savedLibrary.sort = "title";
+                state.savedLibrary.type = "with-audio";
+                state.savedLibrary.tag = "Grammatik";
+                // "With audio" would hide the new No audio item.
                 await controller.startAiText();
-                const hiddenSort = state.savedLibrary.sort;
-                state.savedLibrary.sort = "alphabetical";
-                globalThis.visibleItems = [{ slug: "generated" }];
-                description.value = "Noch ein Text";
-                controller.syncAiComposer();
-                await settle();
-                controller.syncAiComposer();
-                await controller.startAiText();
-                console.log(JSON.stringify({ hiddenSort, visibleSort: state.savedLibrary.sort }));
+                console.log(JSON.stringify({
+                  type: state.savedLibrary.type, tag: state.savedLibrary.tag, sort: state.savedLibrary.sort,
+                }));
             """
         )
 
-        self.assertEqual(result, {"hiddenSort": "recent", "visibleSort": "alphabetical"})
+        self.assertEqual(result, {"type": "", "tag": "", "sort": "title"})
 
     def test_ai_create_controller_reports_an_unreachable_server(self):
         script = self.AI_CONTROLLER_HARNESS.replace(

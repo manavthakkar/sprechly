@@ -1874,6 +1874,7 @@ export function createLibraryCreateController({
       stopCreateAudioProgressPolling();
       state.savedLibrary.query = "";
       state.savedLibrary.tag = "";
+      state.savedLibrary.type = "";
       await refreshLibrary();
       state.savedLibrary.selectedSlug = item.slug;
       renderSavedLibraryList();

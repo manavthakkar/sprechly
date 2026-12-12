@@ -180,15 +180,15 @@
 
               <div class="saved-library-toolbar-controls">
                 <div class="saved-library-menu-field saved-tag-filter-field">
-                  <select id="savedTagPicker" class="saved-library-native-select" aria-label="Filter library by tag"
-                    aria-hidden="true" tabindex="-1">
-                    <option value="">All tags</option>
+                  <select id="savedTagPicker" class="saved-library-native-select" aria-label="Filter library"
+                    aria-hidden="true" tabindex="-1" multiple>
+                    <option value="" selected>All texts</option>
                   </select>
                   <button id="savedTagPickerButton" class="saved-library-menu-button" type="button"
-                    aria-label="Filter library by tag" aria-haspopup="listbox" aria-expanded="false"
-                    aria-controls="savedTagPickerMenu">All tags</button>
+                    aria-label="Filter library" aria-haspopup="listbox" aria-expanded="false"
+                    aria-controls="savedTagPickerMenu">All texts</button>
                   <div id="savedTagPickerMenu" class="saved-library-menu" role="listbox"
-                    aria-label="Filter library by tag" hidden></div>
+                    aria-label="Filter library" aria-multiselectable="true" hidden></div>
                 </div>
 
                 <div class="saved-library-menu-field">
@@ -201,9 +201,6 @@
                     <option value="newest">Newest</option>
                     <option value="shortest">Shortest</option>
                     <option value="longest">Longest</option>
-                    <option value="conversation">Conversation</option>
-                    <option value="with-audio">Texts with audio</option>
-                    <option value="without-audio">Texts without audio</option>
                   </select>
                   <button id="savedSortSelectButton" class="saved-library-menu-button" type="button"
                     aria-label="Sort library" aria-haspopup="listbox" aria-expanded="false"
@@ -258,6 +255,7 @@
                   <h2 id="savedPreviewEmptyHeading"></h2>
                   <p id="savedPreviewEmptyText"></p>
                   <button id="savedPreviewCreateButton" class="primary" type="button" hidden>Create a text</button>
+                  <button id="savedPreviewClearFiltersButton" type="button" hidden>Clear filters</button>
                 </section>
 
                 <section id="savedPreviewSection" class="saved-preview" hidden>

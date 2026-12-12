@@ -153,7 +153,6 @@ export function createSavedLibraryController({
     scheduleSavedLibraryLayoutUpdate,
     setActiveTab,
     setCreateTags,
-    setSelectOptions,
     sourceLinkHref,
     syncSetupViewButtons,
     syncTagAddButtonState,
@@ -228,13 +227,12 @@ export function createSavedLibraryController({
 
   function syncSavedLibraryMenuControl(config) {
     const { select, button, menu } = config;
-    const selectedOption = select.selectedOptions[0]
-      || select.options[select.selectedIndex]
-      || select.options[0]
-      || null;
-    const selectedLabel = selectedOption ? selectedOption.textContent.trim() : "";
-
-    button.textContent = selectedLabel;
+    const selected = Array.from(select.selectedOptions);
+    button.textContent = selected.map((option) => option.textContent.trim()).join(" · ")
+      || select.options[0]?.textContent.trim() || "";
+    if (config.key === "tag") {
+      button.setAttribute("aria-label", `Filter library, ${button.textContent}`);
+    }
     button.disabled = select.disabled;
     button.setAttribute("aria-disabled", select.disabled ? "true" : "false");
     if (select.disabled || !select.options.length) {
@@ -247,6 +245,13 @@ export function createSavedLibraryController({
 
     menu.innerHTML = "";
     Array.from(select.options).forEach((option, index) => {
+      if (option.dataset.group) {
+        const heading = root.createElement("p");
+        heading.className = "saved-library-menu-group";
+        heading.setAttribute("role", "presentation");
+        heading.textContent = option.dataset.group;
+        menu.append(heading);
+      }
       const menuOption = root.createElement("button");
       menuOption.type = "button";
       menuOption.className = "saved-library-menu-option";
@@ -255,7 +260,7 @@ export function createSavedLibraryController({
       menuOption.dataset.optionIndex = String(index);
       menuOption.setAttribute("role", "option");
       menuOption.setAttribute("aria-selected", option.selected ? "true" : "false");
-      menuOption.tabIndex = option.selected ? 0 : -1;
+      menuOption.tabIndex = option === selected[0] ? 0 : -1;
       menuOption.textContent = option.textContent;
       menuOption.classList.toggle("is-selected", option.selected);
       menu.append(menuOption);
@@ -315,10 +320,11 @@ export function createSavedLibraryController({
   function selectSavedLibraryMenuOption(config, value) {
     const previousValue = config.select.value;
     config.select.value = value;
-    closeSavedLibraryMenu(config, { restoreFocus: true });
-    if (config.select.value !== previousValue) {
+    // In the filter menu, picking a chosen type or tag again turns it off.
+    if (config.select.value !== previousValue || config.key === "tag") {
       config.select.dispatchEvent(new Event("change", { bubbles: true }));
     }
+    closeSavedLibraryMenu(config, { restoreFocus: true });
   }
 
   function handleSavedLibraryMenuButtonKeydown(config, event) {
@@ -560,6 +566,14 @@ export function createSavedLibraryController({
     }
     return audioUrls;
   }
+
+  const LIBRARY_TYPE_FILTER_PREFIX = "type:";
+  const LIBRARY_TAG_FILTER_PREFIX = "tag:";
+  const LIBRARY_TYPE_FILTERS = {
+    conversation: { label: "Conversations", plural: "conversations", matches: (item) => savedItemUsesConversationAudio(item) },
+    "with-audio": { label: "With audio", plural: "texts with audio", matches: (item) => savedItemHasAudio(item) },
+    "without-audio": { label: "Without audio", plural: "texts without audio", matches: (item) => !savedItemHasAudio(item) },
+  };
 
   function savedItemHasAudio(item) {
     if (Object.prototype.hasOwnProperty.call(item || {}, "has_audio")) {
@@ -1027,21 +1041,32 @@ export function createSavedLibraryController({
     return buildLibraryTagCatalog().map((entry) => entry.label);
   }
 
+  // Prefix both kinds of option because a saved tag can itself be "type:conversation".
   function renderSavedTagFilter(editorDisabled = false) {
     if (!(savedTagPicker instanceof HTMLSelectElement)) {
       return;
     }
 
-    const availableTags = libraryTagOptions();
-    const selectedTag = libraryTagKey(state.savedLibrary.tag);
-    const hasSelectedTag = selectedTag && availableTags.some((tag) => libraryTagKey(tag) === selectedTag);
-    setSelectOptions(
-      savedTagPicker,
-      ["", ...availableTags],
-      (value) => (value ? value : "All tags"),
-      hasSelectedTag ? state.savedLibrary.tag : "",
-    );
-    savedTagPicker.disabled = editorDisabled || !availableTags.length;
+    const { type, tag } = state.savedLibrary;
+    const selectedTag = libraryTagKey(tag);
+    const options = [
+      { value: "", label: "All texts", selected: !type && !tag },
+      ...Object.entries(LIBRARY_TYPE_FILTERS).map(([key, { label }], index) => ({
+        value: `${LIBRARY_TYPE_FILTER_PREFIX}${key}`, label, selected: key === type, group: index === 0 ? "Type" : "",
+      })),
+      ...libraryTagOptions().map((label, index) => ({
+        value: `${LIBRARY_TAG_FILTER_PREFIX}${label}`, label, selected: libraryTagKey(label) === selectedTag,
+        group: index === 0 ? "Tags" : "",
+      })),
+    ];
+    savedTagPicker.replaceChildren(...options.map(({ value, label, selected, group }) => {
+      const option = new Option(label, value, false, selected);
+      if (group) {
+        option.dataset.group = group;
+      }
+      return option;
+    }));
+    savedTagPicker.disabled = editorDisabled;
   }
 
   function syncSavedLibraryControls() {
@@ -1089,14 +1114,9 @@ export function createSavedLibraryController({
 
   function filteredSavedLibraryItems() {
     const query = state.savedLibrary.query.trim().toLowerCase();
+    const typeFilter = LIBRARY_TYPE_FILTERS[state.savedLibrary.type];
     const items = state.savedLibrary.items.filter((item) => {
-      if (state.savedLibrary.sort === "with-audio" && !savedItemHasAudio(item)) {
-        return false;
-      }
-      if (state.savedLibrary.sort === "without-audio" && savedItemHasAudio(item)) {
-        return false;
-      }
-      if (state.savedLibrary.sort === "conversation" && !savedItemUsesConversationAudio(item)) {
+      if (typeFilter && !typeFilter.matches(item)) {
         return false;
       }
       if (state.savedLibrary.tag) {
@@ -1110,9 +1130,7 @@ export function createSavedLibraryController({
 
     const sorted = [...items];
     const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
-    const sortMode = ["conversation", "with-audio", "without-audio"].includes(state.savedLibrary.sort)
-      ? "recent"
-      : state.savedLibrary.sort;
+    const sortMode = state.savedLibrary.sort;
 
     sorted.sort((left, right) => {
       if (sortMode === "favorites") {
@@ -1383,7 +1401,7 @@ export function createSavedLibraryController({
       };
     }
     if (!filteredSavedLibraryItems().length) {
-      return { heading: "No matching texts", text: "Try a different search or tag.", fullWidth: true };
+      return { heading: "No matching texts", text: activeFilterSummary(), clearFilters: true, fullWidth: true };
     }
     return { heading: "Choose a text", text: "Select a text from your library to preview it here." };
   }
@@ -1421,6 +1439,26 @@ export function createSavedLibraryController({
     if (createButton instanceof HTMLElement) {
       createButton.hidden = !content.create;
     }
+    const clearButton = savedPreviewEmpty.querySelector("#savedPreviewClearFiltersButton");
+    if (clearButton instanceof HTMLElement) {
+      clearButton.hidden = !content.clearFilters;
+    }
+  }
+
+  // Names what is hiding every text: "No conversations tagged “A1” match “Zug”."
+  function activeFilterSummary() {
+    const { query, tag, type } = state.savedLibrary;
+    const what = LIBRARY_TYPE_FILTERS[type]?.plural || "texts";
+    const tagged = tag ? ` tagged “${tag}”` : "";
+    const search = query.trim();
+    return search ? `No ${what}${tagged} match “${search}”.` : `No ${what}${tagged}.`;
+  }
+
+  function clearSavedLibraryFilters() {
+    state.savedLibrary.query = "";
+    state.savedLibrary.tag = "";
+    state.savedLibrary.type = "";
+    renderSavedLibraryList();
   }
 
   function renderSavedPreview() {
@@ -2024,8 +2062,22 @@ export function createSavedLibraryController({
     renderSavedPreview();
   }
 
-  function setSavedLibraryFilterTag(tag) {
-    state.savedLibrary.tag = canonicalizeLibraryTags(tag)[0] || "";
+  // Takes a pick from the filter menu: "All texts" clears both filters, a
+  // type or a tag replaces its own kind and keeps the other, and the one
+  // already chosen turns off.
+  function setSavedLibraryFilterTag(value) {
+    const text = String(value || "");
+    if (!text) {
+      state.savedLibrary.type = "";
+      state.savedLibrary.tag = "";
+    } else if (text.startsWith(LIBRARY_TYPE_FILTER_PREFIX)) {
+      const type = text.slice(LIBRARY_TYPE_FILTER_PREFIX.length);
+      state.savedLibrary.type = Object.hasOwn(LIBRARY_TYPE_FILTERS, type) && type !== state.savedLibrary.type ? type : "";
+    } else {
+      const label = text.startsWith(LIBRARY_TAG_FILTER_PREFIX) ? text.slice(LIBRARY_TAG_FILTER_PREFIX.length) : text;
+      const tag = canonicalizeLibraryTags([label])[0] || "";
+      state.savedLibrary.tag = libraryTagKey(tag) === libraryTagKey(state.savedLibrary.tag) ? "" : tag;
+    }
     renderSavedLibraryList();
   }
 
@@ -2140,6 +2192,8 @@ export function createSavedLibraryController({
       }
     });
     syncSavedLibraryMenuControls();
+
+    root.querySelector?.("#savedPreviewClearFiltersButton")?.addEventListener("click", clearSavedLibraryFilters);
 
     if (savedTagPicker instanceof HTMLSelectElement) {
       savedTagPicker.addEventListener("change", () => {

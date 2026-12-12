@@ -52,7 +52,6 @@ export function createLibraryAiCreateController({
   } = refs;
 
   const {
-    filteredSavedLibraryItems = null,
     loadItemIntoPractice = noop,
     normalizeSavedPreviewItem = (item) => item,
     normalizeUiText = defaultNormalizeUiText,
@@ -435,16 +434,11 @@ export function createLibraryAiCreateController({
       return;
     }
 
+    // Clear the search and filters, such as "With audio", that could hide the
+    // new text (e.g. one saved without audio). The sort order stays.
     state.savedLibrary.query = "";
     state.savedLibrary.tag = "";
-    // A list filter such as "Texts with audio" can still hide the new item
-    // (e.g. a No audio text); fall back to the unfiltered recent order.
-    if (
-      typeof filteredSavedLibraryItems === "function"
-      && !filteredSavedLibraryItems().some((entry) => entry.slug === item.slug)
-    ) {
-      state.savedLibrary.sort = "recent";
-    }
+    state.savedLibrary.type = "";
     state.savedLibrary.selectedSlug = item.slug;
     renderSavedLibraryList();
     const savedItem = normalizeSavedPreviewItem(item);

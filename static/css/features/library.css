@@ -132,6 +132,14 @@
   display: none !important;
 }
 
+/* A heading inside the filter menu: Type, Tags. */
+.saved-library-menu-group {
+  margin: 6px 12px 2px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
 .saved-library-menu-option {
   width: 100%;
   padding: 10px 12px;

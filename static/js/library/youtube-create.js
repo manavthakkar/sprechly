@@ -173,6 +173,7 @@ export function createLibraryYoutubeCreateController({
   async function completeImport(item, requestId) {
     state.savedLibrary.query = "";
     state.savedLibrary.tag = "";
+    state.savedLibrary.type = "";
     await refreshLibrary();
     if (requestId !== state.youtubeImport.requestId) {
       return;
