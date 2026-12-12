@@ -1,10 +1,19 @@
 /* Share the same artwork between the fixed canvas and the Settings swatches. */
-body::before {
-  content: "";
+body::before,
+.midnight-flight {
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
+}
+
+body::before {
+  content: "";
+}
+
+.midnight-flight {
+  display: none;
+  overflow: hidden;
 }
 
 body::before,
@@ -47,11 +56,8 @@ body::before,
 
 :root[data-background="midnight"],
 .background-choice input[value="midnight"] {
-  --scene:
-    url("../backgrounds/stars.svg") center / cover no-repeat,
-    radial-gradient(ellipse 65% 85% at 95% -10%, #355788, transparent 75%),
-    radial-gradient(ellipse 80% 75% at 0% 115%, #21376f, transparent 80%),
-    #050c20;
+  --stars: url("../backgrounds/stars.svg") center / cover no-repeat;
+  --scene: #050c20 var(--stars);
 }
 
 :root[data-background="minimal"],
@@ -60,13 +66,39 @@ body::before,
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-ambient-motion="true"] body::before {
+  :root[data-ambient-motion="true"]:not([data-background="midnight"]) body::before {
     animation: background-drift 32s ease-in-out infinite alternate;
   }
 
-  :root[data-ambient-motion="true"] body:has(#practiceTabPanel:not([hidden]))::before {
+  :root[data-ambient-motion="true"][data-background="midnight"] .midnight-flight {
+    display: block;
+    background: #050c20;
+  }
+
+  .midnight-flight span {
+    position: absolute;
+    inset: 0;
+    background: var(--stars);
+    animation: star-flight 576s cubic-bezier(.33, .27, .67, .6) infinite;
+  }
+
+  /* Mirror each layer and stagger the fades so no reset is visible. */
+  .midnight-flight span:nth-child(2) { scale: -1 1; animation-delay: -144s; }
+  .midnight-flight span:nth-child(3) { scale: 1 -1; animation-delay: -288s; }
+  .midnight-flight span:nth-child(4) { scale: -1 -1; animation-delay: -432s; }
+
+  body:has(#practiceTabPanel:not([hidden]))::before,
+  body:has(#practiceTabPanel:not([hidden])) .midnight-flight span {
     animation-play-state: paused;
   }
+}
+
+@keyframes star-flight {
+  0%   { transform: scale(0.5); opacity: 0; }
+  25%  { transform: scale(0.74); opacity: 0.45; }
+  50%  { transform: scale(1.1); opacity: 0.9; }
+  75%  { transform: scale(1.63); opacity: 0.75; }
+  100% { transform: scale(2.42); opacity: 0; }
 }
 
 @keyframes background-drift {
