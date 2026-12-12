@@ -1805,6 +1805,11 @@
   gap: 14px;
 }
 
+/* Revealing focuses the row itself (see deck.js); it needs no ring. */
+.vocab-rating-buttons:focus {
+  outline: none;
+}
+
 .vocab-rating-buttons > button {
   display: flex;
   flex-direction: column;
@@ -1820,6 +1825,12 @@
 
 .vocab-rating-buttons > button:disabled {
   opacity: 0.72;
+}
+
+/* The review panel clips at the buttons' bottom edge, so the ring sits
+   inside the button. */
+.vocab-rating-buttons > button:focus-visible {
+  outline-offset: -3px;
 }
 
 .vocab-rating-buttons [data-vocab-rating="again"] {

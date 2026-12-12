@@ -9301,6 +9301,27 @@ window.addEventListener("keydown", (event) => {
   clearActiveVocabHelp();
 });
 
+// "?" opens the list of shortcuts in Settings.
+window.addEventListener("keydown", (event) => {
+  if (
+    event.key !== "?"
+    || event.repeat
+    || event.altKey || event.ctrlKey || event.metaKey
+    || letterShortcutBlocked(event.target)
+  ) {
+    return;
+  }
+  event.preventDefault();
+  const returnFocus = document.activeElement;
+  openAppInfoDialog();
+  // Return to where the learner was, not to the logo, where Space would
+  // reopen Settings instead of playing or revealing.
+  state.appInfoDialog.returnFocus = returnFocus instanceof HTMLElement && returnFocus !== document.body
+    ? returnFocus
+    : null;
+  settingsTabs.select("shortcuts", { focus: true });
+});
+
 window.addEventListener("keydown", async (event) => {
   if (event.defaultPrevented) {
     return;
@@ -9332,6 +9353,10 @@ window.addEventListener("keydown", async (event) => {
   const letterShortcutAllowed = !letterShortcutBlocked(event.target);
 
   if (letterShortcutAllowed && await speechShortcutHandler.handleKey(event)) {
+    return;
+  }
+
+  if (letterShortcutAllowed && state.activeTab === "vocab" && vocabDeckController.handleReviewKey(event)) {
     return;
   }
 

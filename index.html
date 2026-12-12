@@ -1522,27 +1522,28 @@
                       stroke-width="1.8" stroke-linecap="round" />
                   </svg>
                 </button>
-                <button id="vocabRevealButton" class="primary vocab-review-reveal-button" type="button" disabled>
+                <button id="vocabRevealButton" class="primary vocab-review-reveal-button" type="button"
+                  aria-keyshortcuts="Space Enter" title="Reveal answer (Space)" disabled>
                   Reveal answer
                 </button>
                 <button id="vocabReviewAudioButton" class="vocab-review-audio-button" type="button" hidden disabled>
                   <span class="vocab-loading-spinner" aria-hidden="true"></span>
                 </button>
               </div>
-              <div id="vocabRatingButtons" class="vocab-rating-buttons" hidden>
-                <button type="button" data-vocab-rating="again">
+              <div id="vocabRatingButtons" class="vocab-rating-buttons" tabindex="-1" hidden>
+                <button type="button" data-vocab-rating="again" aria-keyshortcuts="1" title="I don't know (1)">
                   <span class="vocab-rating-title">I don't know</span>
                   <span class="vocab-rating-copy">Show me again soon</span>
                 </button>
-                <button type="button" data-vocab-rating="hard">
+                <button type="button" data-vocab-rating="hard" aria-keyshortcuts="2" title="Hard (2)">
                   <span class="vocab-rating-title">Hard</span>
                   <span class="vocab-rating-copy">Show me again</span>
                 </button>
-                <button type="button" data-vocab-rating="good">
+                <button type="button" data-vocab-rating="good" aria-keyshortcuts="3" title="Good (3)">
                   <span class="vocab-rating-title">Good</span>
                   <span class="vocab-rating-copy">Show me later</span>
                 </button>
-                <button type="button" data-vocab-rating="easy">
+                <button type="button" data-vocab-rating="easy" aria-keyshortcuts="4" title="Easy (4)">
                   <span class="vocab-rating-title">Easy</span>
                   <span class="vocab-rating-copy">I know this well</span>
                 </button>
@@ -1991,6 +1992,14 @@
             <span>AI &amp; voice</span>
             <span id="appInfoAiTabDot" class="app-info-tab-dot" title="ChatGPT not connected" hidden></span>
           </button>
+          <button id="appInfoTabShortcuts" class="app-info-tab" type="button" role="tab" aria-selected="false"
+            aria-controls="appInfoPanelShortcuts" data-settings-tab="shortcuts" tabindex="-1">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <rect x="3" y="6" width="18" height="12" rx="2.5" />
+              <path d="M7 10h.01M10.5 10h.01M14 10h.01M17 10h.01M8 14h8" />
+            </svg>
+            <span>Shortcuts</span>
+          </button>
         </div>
 
         <div class="app-info-sidebar-footer">
@@ -2170,6 +2179,100 @@
                 </div>
               </div>
             </section>
+          </div>
+        </section>
+
+        <section id="appInfoPanelShortcuts" class="app-info-panel" role="tabpanel" aria-labelledby="appInfoTabShortcuts"
+          hidden>
+          <header class="app-info-panel-header">
+            <h3 class="app-info-panel-title">Shortcuts</h3>
+          </header>
+          <div class="app-info-panel-body">
+            <section class="app-info-group" aria-labelledby="appInfoShortcutsAnywhere">
+              <h4 id="appInfoShortcutsAnywhere" class="app-info-group-title">Anywhere</h4>
+              <dl class="app-info-group-card app-info-shortcuts">
+                  <div class="app-info-shortcut">
+                    <dt>Show this list</dt>
+                    <dd><kbd>?</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
+                    <dt>Full screen on or off</dt>
+                    <dd><kbd>F</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
+                    <dt>Hide or show the top bar</dt>
+                    <dd><kbd>T</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
+                    <dt>Close a dialog or the word meaning</dt>
+                    <dd><kbd>Esc</kbd></dd>
+                  </div>
+              </dl>
+            </section>
+            <section class="app-info-group" aria-labelledby="appInfoShortcutsRepeat">
+              <h4 id="appInfoShortcutsRepeat" class="app-info-group-title">Repeat mode</h4>
+              <dl class="app-info-group-card app-info-shortcuts">
+                  <div class="app-info-shortcut">
+                    <dt>Play or pause</dt>
+                    <dd><kbd>Space</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
+                    <dt>Previous or next sentence</dt>
+                    <dd><kbd>←</kbd> <kbd>→</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
+                    <dt>Back to the controls</dt>
+                    <dd><kbd>B</kbd></dd>
+                  </div>
+              </dl>
+            </section>
+            <section class="app-info-group" aria-labelledby="appInfoShortcutsSpeech">
+              <h4 id="appInfoShortcutsSpeech" class="app-info-group-title">Speech mode</h4>
+              <dl class="app-info-group-card app-info-shortcuts">
+                  <div class="app-info-shortcut">
+                    <dt>Play or pause</dt>
+                    <dd><kbd>Space</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
+                    <dt>Previous or next word, while paused</dt>
+                    <dd><kbd>←</kbd> <kbd>→</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
+                    <dt>Mark the word for later</dt>
+                    <dd><kbd>M</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
+                    <dt>Set or remove a checkpoint</dt>
+                    <dd><kbd>C</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
+                    <dt>Show or hide the English text</dt>
+                    <dd><kbd>E</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
+                    <dt>Expand or collapse the text</dt>
+                    <dd><kbd>Q</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
+                    <dt>Back to the controls</dt>
+                    <dd><kbd>B</kbd></dd>
+                  </div>
+              </dl>
+            </section>
+            <section class="app-info-group" aria-labelledby="appInfoShortcutsVocab">
+              <h4 id="appInfoShortcutsVocab" class="app-info-group-title">Vocab review</h4>
+              <dl class="app-info-group-card app-info-shortcuts">
+                  <div class="app-info-shortcut">
+                    <dt>Reveal the answer</dt>
+                    <dd><kbd>Space</kbd> or <kbd>Enter</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
+                    <dt>I don&rsquo;t know, Hard, Good, Easy</dt>
+                    <dd><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></dd>
+                  </div>
+              </dl>
+            </section>
+            <p class="app-info-group-note">Letter keys do nothing while you type in a field.</p>
           </div>
         </section>
 

@@ -1685,6 +1685,9 @@ export function createVocabDeckRenderer({
   };
 }
 
+// Number keys for the rating buttons, in their on-screen order.
+const REVIEW_KEY_RATINGS = { 1: "again", 2: "hard", 3: "good", 4: "easy" };
+
 export function createVocabDeckController({
   state,
   api,
@@ -1743,6 +1746,7 @@ export function createVocabDeckController({
     vocabRevealButton,
     vocabReviewAudioButton,
     vocabEndReviewButton,
+    vocabRatingButtons,
     vocabRatingButtonList,
     vocabSearchInput,
     vocabSearchClearButton,
@@ -3919,6 +3923,10 @@ export function createVocabDeckController({
       state.vocabDeck.review.revealed = true;
       resetReviewAudioState();
       render();
+      // The reveal button hides itself, so keep the keyboard on the ratings.
+      // Focus the row, not a button: a held or repeated Space or Enter would
+      // otherwise press that button and rate the card unread.
+      vocabRatingButtons?.focus();
     });
 
     vocabEndReviewButton.addEventListener("click", () => {
@@ -4174,10 +4182,43 @@ export function createVocabDeckController({
     }
   }
 
+  function reviewRatingButton(rating) {
+    return vocabRatingButtonList.find((button) => button?.dataset?.vocabRating === rating) || null;
+  }
+
+  // Review keys: Space or Enter reveals the answer, 1-4 rate it. A focused
+  // button or link keeps Space and Enter for itself. Returns whether the key
+  // was handled.
+  function handleReviewKey(event) {
+    const review = state.vocabDeck.review;
+    if (!review.active || !currentReviewCard()) {
+      return false;
+    }
+    if (event.key === " " || event.key === "Enter") {
+      const target = event.target;
+      const onControl = target instanceof Element && Boolean(target.closest("button, a, [role='button']"));
+      if (review.revealed || onControl || vocabRevealButton.hidden || vocabRevealButton.disabled) {
+        return false;
+      }
+      event.preventDefault();
+      vocabRevealButton.click();
+      return true;
+    }
+    const rating = REVIEW_KEY_RATINGS[event.key];
+    const button = rating && review.revealed ? reviewRatingButton(rating) : null;
+    if (!(button instanceof HTMLButtonElement) || button.disabled) {
+      return false;
+    }
+    event.preventDefault();
+    button.click();
+    return true;
+  }
+
   return {
     bindEvents,
     clearSearchDebounce,
     currentReviewCard,
+    handleReviewKey,
     endReviewSession,
     loadDeck,
     loadReviewQueue,
