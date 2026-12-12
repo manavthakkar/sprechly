@@ -1,8 +1,15 @@
+import {
+  APP_SHELL_FULL_WIDTH_STORAGE_KEY,
+  persistBooleanPreference,
+  storedBooleanPreference,
+} from "./preferences.js";
+
 const APP_SHELL_ZOOM_STORAGE_KEY = "sprechly-app-shell-zoom";
 const LEGACY_APP_SHELL_X_SCALE_STORAGE_KEY = "sprechly-app-shell-x-scale";
 const APP_SHELL_ZOOM_PROPERTY = "--app-shell-zoom";
 const APP_SHELL_ZOOM_INVERSE_PROPERTY = "--app-shell-zoom-inverse";
 const APP_SHELL_RESIZING_CLASS = "is-resizing";
+const APP_SHELL_FULL_WIDTH_CLASS = "app-shell-full-width";
 const BODY_RESIZING_CLASS = "app-shell-is-resizing";
 const HANDLE_SELECTOR = "[data-app-shell-resize-handle]";
 const MOBILE_WIDTH_QUERY = "(max-width: 720px)";
@@ -45,6 +52,7 @@ function formatZoom(zoom) {
 
 export function createAppShellResizeController({
   appShell,
+  fullWidthToggle,
   onScaleChange = () => {},
 } = {}) {
   if (!(appShell instanceof HTMLElement)) {
@@ -57,10 +65,19 @@ export function createAppShellResizeController({
     return { destroy() {} };
   }
 
+  // The page's early script may have zoomed the shell from <html> before
+  // first paint; drop that so measurements start from the unzoomed shell,
+  // and the zoom applied below replaces it within the same frame.
+  document.documentElement.style.removeProperty(APP_SHELL_ZOOM_PROPERTY);
+  document.documentElement.style.removeProperty(APP_SHELL_ZOOM_INVERSE_PROPERTY);
+
   const abortController = new AbortController();
   const { signal } = abortController;
   const mobileQuery = window.matchMedia(MOBILE_WIDTH_QUERY);
   let preferredZoom = storedAppShellZoom();
+  // Full width uses the widest zoom a drag could reach, without touching the
+  // saved drag zoom, so turning it off brings back the previous size.
+  let fullWidth = storedBooleanPreference(APP_SHELL_FULL_WIDTH_STORAGE_KEY, true);
   let appliedZoom = MIN_APP_SHELL_ZOOM;
   let activeDrag = null;
 
@@ -75,6 +92,13 @@ export function createAppShellResizeController({
   }
 
   function applyPreferredZoom() {
+    if (fullWidth) {
+      appliedZoom = clampAppShellZoom(Number.POSITIVE_INFINITY);
+      appShell.style.setProperty(APP_SHELL_ZOOM_PROPERTY, formatZoom(appliedZoom));
+      appShell.style.setProperty(APP_SHELL_ZOOM_INVERSE_PROPERTY, formatZoom(1 / appliedZoom));
+      return;
+    }
+
     if (preferredZoom === null) {
       appShell.style.removeProperty(APP_SHELL_ZOOM_PROPERTY);
       appShell.style.removeProperty(APP_SHELL_ZOOM_INVERSE_PROPERTY);
@@ -116,7 +140,7 @@ export function createAppShellResizeController({
   }
 
   function handlePointerDown(event) {
-    if (event.button !== 0 || mobileQuery.matches) {
+    if (event.button !== 0 || mobileQuery.matches || fullWidth) {
       return;
     }
 
@@ -173,9 +197,32 @@ export function createAppShellResizeController({
       endDrag();
     }
     applyPreferredZoom();
-    if (preferredZoom !== null) {
+    if (preferredZoom !== null || fullWidth) {
       onScaleChange();
     }
+  }
+
+  function renderFullWidth() {
+    appShell.classList.toggle(APP_SHELL_FULL_WIDTH_CLASS, fullWidth);
+    if (fullWidthToggle instanceof HTMLButtonElement) {
+      fullWidthToggle.textContent = fullWidth ? "On" : "Off";
+      fullWidthToggle.setAttribute("aria-pressed", fullWidth ? "true" : "false");
+    }
+  }
+
+  function setFullWidth(nextFullWidth) {
+    endDrag();
+    fullWidth = Boolean(nextFullWidth);
+    persistBooleanPreference(APP_SHELL_FULL_WIDTH_STORAGE_KEY, fullWidth);
+    renderFullWidth();
+    applyPreferredZoom();
+    onScaleChange();
+  }
+
+  if (fullWidthToggle instanceof HTMLButtonElement) {
+    fullWidthToggle.addEventListener("click", () => {
+      setFullWidth(!fullWidth);
+    }, { signal });
   }
 
   for (const handle of handles) {
@@ -188,6 +235,7 @@ export function createAppShellResizeController({
   window.addEventListener("resize", handleWindowResize, { signal });
   window.addEventListener("blur", () => endDrag(), { signal });
 
+  renderFullWidth();
   applyPreferredZoom();
 
   return {

@@ -32,6 +32,11 @@
   right: -16px;
 }
 
+/* "Full width" in Settings fixes the shell at its widest size. */
+.app-shell.app-shell-full-width .app-shell-resize-handle {
+  display: none;
+}
+
 body.app-shell-is-resizing,
 body.app-shell-is-resizing * {
   cursor: ew-resize !important;

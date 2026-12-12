@@ -12,6 +12,7 @@ export const LISTENING_MODE_STORAGE_KEY = "sprechly-listening-mode";
 export const GOAL_CARRY_OVER_STORAGE_KEY = "sprechly-goal-carry-over";
 export const HEADER_AUTOHIDE_STORAGE_KEY = "sprechly-header-autohide";
 export const HEADER_COLLAPSED_STORAGE_KEY = "sprechly-header-collapsed";
+export const APP_SHELL_FULL_WIDTH_STORAGE_KEY = "sprechly-app-shell-full-width";
 export const VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY = "sprechly-vocab-review-notifications";
 export const VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY = "sprechly-vocab-review-audio-autoplay";
 export const VOCAB_CARD_AUDIO_AUTOPLAY_STORAGE_KEY = "sprechly-vocab-card-audio-autoplay";

@@ -40,6 +40,7 @@ export function queryDomRefs(root = document) {
     appInfoGoalCarryOverToggle: queryOne(root, "#appInfoGoalCarryOverToggle"),
     appInfoListeningModeToggle: queryOne(root, "#appInfoListeningModeToggle"),
     appInfoHeaderAutoHideToggle: queryOne(root, "#appInfoHeaderAutoHideToggle"),
+    appInfoFullWidthToggle: queryOne(root, "#appInfoFullWidthToggle"),
     appInfoVocabReviewNotificationsToggle: queryOne(root, "#appInfoVocabReviewNotificationsToggle"),
     appInfoVocabReviewAudioAutoplayToggle: queryOne(root, "#appInfoVocabReviewAudioAutoplayToggle"),
     appInfoScrollSensitivityInput: queryOne(root, "#appInfoScrollSensitivityInput"),

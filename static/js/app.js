@@ -132,6 +132,7 @@ const {
   appInfoGoalCarryOverToggle,
   appInfoListeningModeToggle,
   appInfoHeaderAutoHideToggle,
+  appInfoFullWidthToggle,
   appInfoVocabReviewNotificationsToggle,
   appInfoVocabReviewAudioAutoplayToggle,
   appInfoScrollSensitivityInput,
@@ -9509,6 +9510,7 @@ document.addEventListener("webkitfullscreenchange", () => {
 
 createAppShellResizeController({
   appShell,
+  fullWidthToggle: appInfoFullWidthToggle,
   onScaleChange: scheduleAppLayoutUpdate,
 });
 

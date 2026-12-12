@@ -16,6 +16,21 @@
         document.documentElement.dataset.theme = theme;
         const background = window.localStorage.getItem("sprechly-background");
         if (background) document.documentElement.dataset.background = background;
+        // Apply the app width before first paint, as static/js/shell-resize.js
+        // will: full width (the default) or a saved drag zoom.
+        const fullWidth = window.localStorage.getItem("sprechly-app-shell-full-width") !== "false";
+        const savedZoom = Number.parseFloat(window.localStorage.getItem("sprechly-app-shell-zoom")
+          ?? window.localStorage.getItem("sprechly-app-shell-x-scale"));
+        // The desktop shell width from static/css/layout.css; narrow windows
+        // reset the zoom to 1 in CSS anyway.
+        const baseWidth = Math.max(1, Math.min(1360, window.innerWidth - 40));
+        const maxZoom = Math.max(1, (window.innerWidth - 40) / baseWidth);
+        const zoom = fullWidth ? maxZoom
+          : savedZoom > 0 ? Math.min(Math.max(savedZoom, 1), maxZoom) : 1;
+        if (zoom > 1) {
+          document.documentElement.style.setProperty("--app-shell-zoom", String(zoom));
+          document.documentElement.style.setProperty("--app-shell-zoom-inverse", String(1 / zoom));
+        }
       } catch (_error) {
         document.documentElement.dataset.theme = "dark";
       }
@@ -2152,6 +2167,25 @@
                     <button id="appInfoHeaderAutoHideToggle" class="switch" type="button"
                       aria-labelledby="appInfoHeaderAutoHideLabel" aria-describedby="appInfoHeaderAutoHideDescription"
                       aria-pressed="false">Off</button>
+                  </div>
+                </div>
+                <div class="app-info-full-width" role="group" aria-labelledby="appInfoFullWidthLabel">
+                  <span class="app-info-control-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false">
+                      <rect class="app-info-icon-stroke" x="3" y="4" width="18" height="16" rx="2" />
+                      <path class="app-info-icon-stroke" d="M7 12h10" />
+                      <path class="app-info-icon-stroke" d="m9 9-3 3 3 3" />
+                      <path class="app-info-icon-stroke" d="m15 9 3 3-3 3" />
+                    </svg>
+                  </span>
+                  <div class="app-info-control-main">
+                    <span id="appInfoFullWidthLabel" class="field-label">Full width</span>
+                    <p id="appInfoFullWidthDescription" class="app-info-control-description">Scale the app to fill the window and turn off resizing from the side edges.</p>
+                  </div>
+                  <div class="app-info-toggle-row">
+                    <button id="appInfoFullWidthToggle" class="switch" type="button"
+                      aria-labelledby="appInfoFullWidthLabel" aria-describedby="appInfoFullWidthDescription"
+                      aria-pressed="true">On</button>
                   </div>
                 </div>
                 <div class="app-info-scroll-sensitivity" role="group" aria-labelledby="appInfoScrollSensitivityLabel">

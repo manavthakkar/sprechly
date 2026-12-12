@@ -369,6 +369,7 @@
 .app-info-listening-mode,
 .app-info-goal-carry-over,
 .app-info-header-autohide,
+.app-info-full-width,
 .app-info-vocab-review-notifications,
 .app-info-scroll-sensitivity {
   display: grid;
@@ -1035,6 +1036,7 @@
   .app-info-listening-mode,
   .app-info-goal-carry-over,
   .app-info-header-autohide,
+  .app-info-full-width,
   .app-info-vocab-review-notifications,
   .app-info-scroll-sensitivity {
     grid-template-columns: 36px minmax(0, 1fr);
@@ -1058,6 +1060,7 @@
   .app-info-listening-mode,
   .app-info-goal-carry-over,
   .app-info-header-autohide,
+  .app-info-full-width,
   .app-info-vocab-review-notifications {
     grid-template-columns: 36px minmax(0, 1fr) auto;
   }
