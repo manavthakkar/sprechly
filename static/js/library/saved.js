@@ -701,6 +701,13 @@ export function createSavedLibraryController({
     };
   }
 
+  // Outline star; CSS fills it when the text is a favorite.
+  const savedFavoriteIcon = `
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path>
+    </svg>
+  `;
+
   const savedAudioModeIcons = {
     "single-audio": `
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1332,7 +1339,7 @@ export function createSavedLibraryController({
       favoriteButton.setAttribute("aria-pressed", item.favorite ? "true" : "false");
       favoriteButton.setAttribute("aria-label", item.favorite ? "Remove favorite" : "Add favorite");
       favoriteButton.title = item.favorite ? "Remove favorite" : "Add favorite";
-      favoriteButton.textContent = item.favorite ? "★" : "☆";
+      favoriteButton.innerHTML = savedFavoriteIcon;
       favoriteButton.disabled = state.savedPreviewEdit.editing || state.savedPreviewEdit.saving;
 
       const headSide = root.createElement("div");

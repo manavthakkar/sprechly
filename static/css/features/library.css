@@ -1745,6 +1745,8 @@
   letter-spacing: 0.02em;
 }
 
+/* A bare star: outline when off, filled accent when on. The round
+   background only shows on hover, so cards don't each carry a circle. */
 .saved-library-favorite {
   display: inline-flex;
   align-items: center;
@@ -1752,16 +1754,28 @@
   flex-shrink: 0;
   width: 34px;
   height: 34px;
-  padding: 0 0 2px;
+  padding: 0;
+  border-color: transparent;
   border-radius: 999px;
-  font-size: 1.1rem;
-  line-height: 1;
+  background: transparent;
+  color: var(--muted);
+}
+
+.saved-library-favorite:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.saved-library-favorite svg {
+  width: 20px;
+  height: 20px;
 }
 
 .saved-library-favorite.active {
-  color: var(--accent-dark);
-  border-color: var(--accent);
-  background: var(--button-primary-bg);
+  color: var(--accent-bright);
+}
+
+.saved-library-favorite.active svg path {
+  fill: currentColor;
 }
 
 .saved-library-meta,
