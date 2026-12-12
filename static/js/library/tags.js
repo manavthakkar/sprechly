@@ -60,6 +60,9 @@ export function renderTagChipList(list, tags, action, disabled = false, emptyTex
 
   list.innerHTML = "";
   if (!tags.length) {
+    if (!emptyText) {
+      return;
+    }
     const empty = document.createElement("span");
     empty.className = "chip-list-empty";
     empty.textContent = emptyText;
@@ -235,7 +238,10 @@ export function createLibraryTagsController({
       return;
     }
 
-    renderTagChipList(config.list, config.tags, config.removeAction, config.disabled);
+    // "No tags yet." would sit above a list of tags to pick from; say it
+    // only when there are none.
+    const emptyText = buildLibraryTagCatalog().length ? "" : "No tags yet.";
+    renderTagChipList(config.list, config.tags, config.removeAction, config.disabled, emptyText);
     syncTagAddButtonState(config.input, config.addButton, config.disabled);
     renderTagSuggestions(kind);
   }

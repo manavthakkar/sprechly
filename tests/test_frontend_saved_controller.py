@@ -195,6 +195,37 @@ class FrontendSavedControllerTests(unittest.TestCase):
             ["a", "d", "b", "c"], "", "All texts", "Filter library, All texts", "title", True,
         ])
 
+    def test_delete_dialog_names_the_text_once_and_says_it_is_permanent(self):
+        result = self.run_node_script(
+            """
+                for (const name of ["HTMLElement", "HTMLInputElement", "HTMLSelectElement", "HTMLButtonElement"]) {
+                  globalThis[name] = class {};
+                }
+                const { createSavedLibraryController } = await import("./static/js/library/saved.js");
+                globalThis.HTMLDialogElement = class extends HTMLElement {
+                  constructor() { super(); this.open = false; }
+                  showModal() { this.open = true; }
+                };
+                const title = new HTMLElement(), text = new HTMLElement(), dialog = new HTMLDialogElement();
+                const item = { slug: "a", title: "Am Bahnhof", tags: [], lines: [{ audio_url: "/a.mp3" }] };
+                const state = {
+                  savedLibrary: { items: [item], query: "", tag: "", type: "", sort: "recent", selectedSlug: "a", loaded: true },
+                  savedPreview: { item }, savedPreviewEdit: {}, deleteDialog: {},
+                };
+                const controller = createSavedLibraryController({
+                  state,
+                  refs: { deleteSavedDialog: dialog, deleteSavedDialogTitle: title, deleteSavedDialogText: text },
+                  callbacks: { normalizeUiText: (value) => String(value || "") },
+                  root: {},
+                  viewport: { requestAnimationFrame() {} },
+                });
+                controller.openDeleteSavedDialog();
+                console.log(JSON.stringify({ title: title.textContent, text: text.textContent }));
+            """
+        )
+        self.assertEqual(result["title"], "Delete this text?")
+        self.assertEqual(result["text"], "“Am Bahnhof” and its audio will be deleted permanently. This can’t be undone.")
+
     def test_saved_item_audio_keeps_its_server_version_over_the_item_timestamp(self):
         result = self.run_node_script(
             """
@@ -307,9 +338,10 @@ class FrontendSavedControllerTests(unittest.TestCase):
                 console.log(JSON.stringify({ labels }));
             """
         )
+        # The two parts are spaced by CSS, with no "•" to strand when they wrap.
         self.assertEqual(result["labels"], [
-            "120 words • ⚑ 4 meanings pending",
-            "120 words • ⚑ 1 meaning pending",
+            "120 words⚑ 4 meanings pending",
+            "120 words⚑ 1 meaning pending",
             "120 words",
         ])
 

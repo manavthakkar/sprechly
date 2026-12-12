@@ -1028,7 +1028,7 @@ export function createLibraryCreateController({
     removeButton.dataset.action = "remove-conversation-speaker";
     removeButton.setAttribute("aria-label", `Remove speaker ${index + 1}`);
     removeButton.title = `Remove speaker ${index + 1}`;
-    removeButton.textContent = "-";
+    removeButton.textContent = "×";
 
     row.append(nameLabel, voiceLabel, removeButton);
     return row;
@@ -1483,12 +1483,23 @@ export function createLibraryCreateController({
       setPreviewLinesButtonLoading(state.createPreview.loading);
     }
     if (saveTextButton instanceof HTMLButtonElement) {
-      saveTextButton.disabled = state.creatingText
-        || (requiresOpenAi && !state.serverStatus?.api_key_present)
-        || (requiresOpenAi && !state.serverStatus?.ai_ready)
-        || localProviderBusy
-        || (!requiresOpenAi && !selectedLocalProviderReady())
-        || !createFormIsComplete();
+      // The first reason that applies, shown on hover over the disabled button.
+      let blockedReason = "";
+      if (state.creatingText) {
+        blockedReason = "";
+      } else if (requiresOpenAi && !state.serverStatus?.api_key_present) {
+        blockedReason = "OpenAI TTS needs OPENAI_API_KEY. Choose Local TTS to make audio without it.";
+      } else if (requiresOpenAi && !state.serverStatus?.ai_ready) {
+        blockedReason = "Connect ChatGPT in Sprechly settings to translate the text.";
+      } else if (localProviderBusy) {
+        blockedReason = "Wait for the local voice to finish setting up.";
+      } else if (!requiresOpenAi && !selectedLocalProviderReady()) {
+        blockedReason = "Download the selected voice first.";
+      } else if (!createFormIsComplete()) {
+        blockedReason = "Add a title and German text first.";
+      }
+      saveTextButton.disabled = state.creatingText || Boolean(blockedReason);
+      saveTextButton.title = blockedReason;
     }
     syncTagAddButtonState(tagsInput, addTagButton, state.creatingText);
     renderTagSuggestions("create");

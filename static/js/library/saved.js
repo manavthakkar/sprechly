@@ -990,30 +990,28 @@ export function createSavedLibraryController({
   }
 
   function deleteDialogTextForItem(title, audioCount) {
-    const safeTitle = String(title || "").trim() || "this text";
-    if (audioCount <= 0) {
-      return `This will remove "${safeTitle}" from your library.`;
-    }
-
-    return `This will remove "${safeTitle}" from your library and also delete the associated audio.`;
+    const safeTitle = String(title || "").trim();
+    const what = safeTitle ? `“${safeTitle}”` : "This text";
+    const audio = audioCount > 0 ? " and its audio" : "";
+    return `${what}${audio} will be deleted permanently. This can’t be undone.`;
   }
 
   function deleteSuccessMessage(title, relatedAudioCount, deletedAudioCount) {
     const safeTitle = String(title || "").trim() || "Untitled text";
     if (relatedAudioCount <= 0) {
-      return `Deleted "${safeTitle}".`;
+      return `Deleted “${safeTitle}”.`;
     }
 
     if (deletedAudioCount >= relatedAudioCount) {
-      return `Deleted "${safeTitle}" and ${deletedAudioCount} audio file${deletedAudioCount === 1 ? "" : "s"}.`;
+      return `Deleted “${safeTitle}” and ${deletedAudioCount} audio file${deletedAudioCount === 1 ? "" : "s"}.`;
     }
 
     if (deletedAudioCount > 0) {
       const keptAudioCount = Math.max(0, relatedAudioCount - deletedAudioCount);
-      return `Deleted "${safeTitle}". Removed ${deletedAudioCount} audio file${deletedAudioCount === 1 ? "" : "s"} and kept ${keptAudioCount} shared audio file${keptAudioCount === 1 ? "" : "s"}.`;
+      return `Deleted “${safeTitle}”. Removed ${deletedAudioCount} audio file${deletedAudioCount === 1 ? "" : "s"} and kept ${keptAudioCount} shared audio file${keptAudioCount === 1 ? "" : "s"}.`;
     }
 
-    return `Deleted "${safeTitle}". Kept ${relatedAudioCount} shared audio file${relatedAudioCount === 1 ? "" : "s"}.`;
+    return `Deleted “${safeTitle}”. Kept ${relatedAudioCount} shared audio file${relatedAudioCount === 1 ? "" : "s"}.`;
   }
 
   function savedPreviewMetadataSuccessMessage() {
@@ -1316,7 +1314,7 @@ export function createSavedLibraryController({
         const pendingBadge = root.createElement("span");
         pendingBadge.className = "saved-library-pending-meanings";
         pendingBadge.textContent = `⚑ ${pendingCount} meaning${pendingCount === 1 ? "" : "s"} pending`;
-        wordCountBadge.append(root.createTextNode(" • "), pendingBadge);
+        wordCountBadge.append(pendingBadge);
       }
 
       const mediaBadge = createSavedAudioModeBadge(item);
@@ -1645,9 +1643,7 @@ export function createSavedLibraryController({
       return;
     }
 
-    deleteSavedDialogTitle.textContent = state.deleteDialog.title
-      ? `Delete "${state.deleteDialog.title}"?`
-      : "Delete this text?";
+    deleteSavedDialogTitle.textContent = "Delete this text?";
     deleteSavedDialogText.textContent = deleteDialogTextForItem(
       state.deleteDialog.title,
       state.deleteDialog.audioCount,

@@ -2726,6 +2726,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 controller.syncCreateButtonState();
                 const before = {
                   generateDisabled: saveTextButton.disabled,
+                  generateTitle: saveTextButton.title,
                   setupHidden: localProviderSetupPanel.hidden,
                   setupTitle: localProviderSetupTitle.textContent,
                   setupStatus: localProviderSetupStatus.textContent,
@@ -2741,6 +2742,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 await Promise.resolve();
                 const during = {
                   generateDisabled: saveTextButton.disabled,
+                  generateTitle: saveTextButton.title,
                   downloadDisabled: downloadThorstenVoiceButton.disabled,
                   downloadText: downloadThorstenVoiceButton.textContent,
                   progressHidden: localProviderSetupProgress.hidden,
@@ -2755,6 +2757,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   installs,
                   statusRefreshes,
                   generateDisabled: saveTextButton.disabled,
+                  generateTitle: saveTextButton.title,
                   downloadHidden: downloadThorstenVoiceButton.hidden,
                   downloadDisabled: downloadThorstenVoiceButton.disabled,
                   progressHidden: localProviderSetupProgress.hidden,
@@ -2765,6 +2768,10 @@ class FrontendCreateControllerTests(unittest.TestCase):
         )
 
         self.assertTrue(result["before"]["generateDisabled"])
+        # Hovering the disabled Generate button says why it is off.
+        self.assertEqual(result["before"]["generateTitle"], "Download the selected voice first.")
+        self.assertEqual(result["during"]["generateTitle"], "Wait for the local voice to finish setting up.")
+        self.assertEqual(result["after"]["generateTitle"], "")
         self.assertFalse(result["before"]["setupHidden"])
         self.assertEqual(result["before"]["setupTitle"], "⚠ Thorsten High model is not downloaded")
         self.assertEqual(result["before"]["setupStatus"], "First time download and setup can take a few minutes")

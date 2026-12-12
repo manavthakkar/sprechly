@@ -22,6 +22,11 @@
 
 .saved-search-field,
 .saved-library-toolbar label,
+/* Holds the floating preview status. */
+.saved-preview-column {
+  position: relative;
+}
+
 .saved-library-toolbar-action {
   display: flex;
   flex-direction: column;
@@ -1587,6 +1592,8 @@
 
 .saved-library-list {
   display: grid;
+  /* One column as wide as the list, never as wide as its longest word. */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   grid-auto-rows: max-content;
   gap: 12px;
@@ -1652,6 +1659,7 @@
   color: var(--text);
   font-size: 1rem;
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .saved-library-count,
@@ -1663,6 +1671,9 @@
 }
 
 .saved-library-count {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 10px;
   white-space: normal;
 }
 
