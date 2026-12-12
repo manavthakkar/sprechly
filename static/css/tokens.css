@@ -104,7 +104,7 @@
   --spinner-track: rgba(142, 170, 207, 0.22);
   --spinner-top: rgba(243, 154, 91, 0.88);
   --error: #ff9386;
-  --speech-checkpoint: #f14c4c;
+  --speech-checkpoint: var(--accent);
   --tagebuch-status-corrected: #5fc59a;
   --tagebuch-status-draft: #e8c35a;
   --vocab-usage-bg: rgba(22, 35, 56, 0.9);
@@ -259,7 +259,7 @@
   --spinner-track: rgba(44, 92, 164, 0.16);
   --spinner-top: rgba(255, 130, 70, 0.86);
   --error: #b5472c;
-  --speech-checkpoint: #e51400;
+  --speech-checkpoint: var(--accent);
   --tagebuch-status-corrected: #2e9d6c;
   --tagebuch-status-draft: #c99a1c;
   --vocab-usage-bg: rgba(249, 252, 255, 0.96);

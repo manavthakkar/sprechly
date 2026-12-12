@@ -1539,7 +1539,17 @@ const speechShortcutHandler = createSpeechShortcutHandler({
     speechWordCount: () => speechWordCount(),
     toggleSpeechMark: () => speechMeaningsController.toggleSpeechMark(),
     toggleCheckpointAtWord: (wordIndex) => speechCheckpointController.toggleAtLineOfWord(wordIndex),
-    toggleEnglish: () => speechEnglishPaneController.toggleVisibility(),
+    toggleEnglish: () => {
+      if (speechEnglishPaneController.toggleVisibility()) {
+        return true;
+      }
+      // A YouTube text without English yet: say how to make it, since E never starts a translation.
+      if (speechEnglishPaneController.englishMissing()) {
+        flashSpeechStatus("No English yet. Use the translate button to make it");
+        return true;
+      }
+      return false;
+    },
     toggleExpansion: () => setPracticeExpansion(!practiceExpansionActive()),
   },
 });
@@ -4860,8 +4870,13 @@ function applyUpdatedLineNoteItem(item) {
   applyUpdatedSavedItem(item, { rerenderPractice: false });
 }
 
+// Speech mode's phase is already the title; Repeat mode puts the title first
+// so a status such as "Paused" never stands in for it.
 function renderHeaderStatus() {
-  const parts = [state.statusPhase, state.statusDetail, state.statusRecording].filter(Boolean);
+  const title = !currentSessionIsSpeech() && currentLines().length ? currentPracticeTitle() : "";
+  const parts = [title, state.statusPhase, state.statusDetail, state.statusRecording]
+    .filter(Boolean)
+    .filter((part, index, list) => list.indexOf(part) === index);
   practiceTitle.textContent = parts.join(" • ");
 }
 

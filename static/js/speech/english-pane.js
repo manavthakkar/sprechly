@@ -362,6 +362,12 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     return true;
   }
 
+  // A YouTube text in Speech mode that has no English and none on the way.
+  function englishMissing() {
+    const item = youtubeItem();
+    return Boolean(item) && !translatingItem(item) && !englishSnippetsForItem(item).length;
+  }
+
   async function handleToggleClick() {
     const item = youtubeItem();
     if (!item) {
@@ -401,5 +407,5 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     }
   }
 
-  return { render, sync, bindEvents, toggleVisibility };
+  return { render, sync, bindEvents, toggleVisibility, englishMissing };
 }

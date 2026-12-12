@@ -235,8 +235,12 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           assert.equal(untranslated.controller.toggleVisibility(), false); await untranslated.flush();
           assert.equal(untranslated.refs.englishTranslationDialog.open, false);
           assert.equal(untranslated.requests.length, 0);
+          // Missing English is reported, so E can say how to make it.
+          assert.equal(untranslated.controller.englishMissing(), true);
+          assert.equal(h.controller.englishMissing(), false);
           h.setSpeech(false);
           assert.equal(h.controller.toggleVisibility(), false);
+          assert.equal(h.controller.englishMissing(), false, 'only a YouTube text in Speech mode');
         """)
 
     def test_button_is_hidden_outside_youtube_speech_and_greyed_out_without_api_key(self):

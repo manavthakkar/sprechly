@@ -957,7 +957,7 @@
             rx="12.79" />
         </svg>
         <h2 id="practiceEmptyHeading">Choose something to practice</h2>
-        <p>Open a text from your library or create a new one to start practicing.</p>
+        <p>Open a text from your library to start practicing.</p>
         <button id="practiceOpenLibraryButton" class="primary" type="button">Open Library</button>
       </section>
       <section class="panel practice-panel" hidden>
@@ -1339,23 +1339,19 @@
                   </button>
                   <button id="speechCheckpointButton" class="transport-button speech-checkpoint-button" type="button"
                     aria-label="Go to checkpoint" title="No checkpoint set" disabled>
-                    <svg class="transport-icon" viewBox="6 6 12 12" aria-hidden="true">
-                      <path fill-rule="evenodd" clip-rule="evenodd"
-                        d="M12.0006 10.9409L9.53062 8.46979L8.46973 9.53021L12.0006 13.0626L15.5315 9.53021L14.4706 8.46979L12.0006 10.9409Z"
-                        fill="currentColor"></path>
-                      <path fill-rule="evenodd" clip-rule="evenodd"
-                        d="M12.0006 14.9409L9.53062 12.4698L8.46973 13.5302L12.0006 17.0626L15.5315 13.5302L14.4706 12.4698L12.0006 14.9409Z"
-                        fill="currentColor"></path>
+                    <svg class="transport-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.8"></circle>
+                      <circle class="speech-checkpoint-icon-dot" cx="12" cy="12" r="3.2" fill="currentColor"></circle>
                     </svg>
                   </button>
                   <span class="speech-transport-speed-divider speech-meaning-control-divider" aria-hidden="true"></span>
                   <div class="speech-transport-speed speech-speed-actions" role="group"
-                    aria-label="Speech highlight speed controls">
+                    aria-label="Playback speed">
                     <button id="speechSpeedDecreaseButton" class="transport-button speech-speed-button" type="button"
-                      aria-label="Decrease highlight speed" title="Decrease highlight speed">-</button>
-                    <strong id="speechSpeedValue" class="speech-speed-value">1.00x</strong>
+                      aria-label="Slower" title="Slower">-</button>
+                    <strong id="speechSpeedValue" class="speech-speed-value">1.0x</strong>
                     <button id="speechSpeedIncreaseButton" class="transport-button speech-speed-button" type="button"
-                      aria-label="Increase highlight speed" title="Increase highlight speed">+</button>
+                      aria-label="Faster" title="Faster">+</button>
                   </div>
                   <span class="speech-video-divider speech-meaning-control-divider" aria-hidden="true"></span>
                   <button id="youtubeVideoToggleButton" class="transport-button speech-video-toggle-button" type="button"

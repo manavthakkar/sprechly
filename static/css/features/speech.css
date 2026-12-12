@@ -1153,6 +1153,11 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--speech-checkpoint) 25%, transparent);
 }
 
+/* With a checkpoint set, the button's dot takes the marker's colour. */
+.speech-checkpoint-button:not(:disabled) .speech-checkpoint-icon-dot {
+  fill: var(--speech-checkpoint);
+}
+
 .speech-checkpoint-button,
 .speech-video-toggle-button {
   width: 38px;
