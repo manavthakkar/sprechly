@@ -1,10 +1,11 @@
 import hashlib
 import json
+import math
 import os
 import re
 import tempfile
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from sprechly.config import CACHE_DIR, THORSTEN_AUDIO_FORMAT, VOCAB_DECK_CARDS_DIR
@@ -15,6 +16,7 @@ from sprechly import vocab_fsrs
 
 VOCAB_CARD_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{7,127}$")
 VOCAB_DECK_VERSION = 1
+VOCAB_CONTEXT_LIMIT = 24
 VOCAB_REVIEW_AUDIO_CACHE_DIR_NAME = "vocab-review-audio"
 VOCAB_REVIEW_AUDIO_FORMAT_ALIASES = {
     "mp3": "mp3",
@@ -283,6 +285,10 @@ def request_vocab_review_audio(
     return bytes(audio)
 
 
+def vocab_context_key(context, source_title):
+    return context.casefold(), source_title.casefold()
+
+
 def normalize_vocab_context_items(items, allow_empty=False, now_iso_fn=None):
     if not isinstance(items, list):
         if allow_empty:
@@ -306,7 +312,7 @@ def normalize_vocab_context_items(items, allow_empty=False, now_iso_fn=None):
         if not context and not (context_hidden and meaning_markdown):
             continue
 
-        dedupe_key = f"{context}\n{source_title}".casefold()
+        dedupe_key = vocab_context_key(context, source_title)
         if dedupe_key in seen:
             continue
         seen.add(dedupe_key)
@@ -320,7 +326,7 @@ def normalize_vocab_context_items(items, allow_empty=False, now_iso_fn=None):
                 "saved_at": saved_at,
             }
         )
-        if len(contexts) >= 24:
+        if len(contexts) >= VOCAB_CONTEXT_LIMIT:
             break
 
     if contexts:
@@ -332,7 +338,7 @@ def normalize_vocab_context_items(items, allow_empty=False, now_iso_fn=None):
 
 def normalize_vocab_review_history(items, allow_empty=False, now_iso_fn=None):
     if not isinstance(items, list):
-        if allow_empty:
+        if allow_empty and items is None:
             return []
         raise RuntimeError("Vocabulary review history payload was invalid.")
 
@@ -340,10 +346,17 @@ def normalize_vocab_review_history(items, allow_empty=False, now_iso_fn=None):
     now_iso = now_iso_fn or utc_now_iso
     for item in items:
         if not isinstance(item, dict):
-            continue
+            raise RuntimeError("Vocabulary review history entry was invalid.")
         rating = clean_text(item.get("rating")).lower()
         if rating and rating not in VOCAB_REVIEW_RATINGS:
-            continue
+            raise RuntimeError("Vocabulary review history rating was invalid.")
+        raw_interval = item.get("interval_days", 0)
+        try:
+            interval = float(raw_interval)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise RuntimeError("Vocabulary review history interval was invalid.") from exc
+        if isinstance(raw_interval, bool) or not math.isfinite(interval) or interval < 0:
+            raise RuntimeError("Vocabulary review history interval was invalid.")
         history.append(
             {
                 "reviewed_at": _clean_response_copy(item.get("reviewed_at")) or now_iso(),
@@ -351,7 +364,7 @@ def normalize_vocab_review_history(items, allow_empty=False, now_iso_fn=None):
                 "from_status": clean_text(item.get("from_status")).lower(),
                 "to_status": clean_text(item.get("to_status")).lower(),
                 "due_at": _clean_response_copy(item.get("due_at")),
-                "interval_days": float(item.get("interval_days") or 0),
+                "interval_days": interval,
             }
         )
 
@@ -375,6 +388,8 @@ def normalize_vocab_srs_state(value, created_at, now_iso_fn=None):
         interval_days = float(value.get("interval_days") or 0)
     except (TypeError, ValueError):
         interval_days = 0
+    if not math.isfinite(interval_days):
+        raise RuntimeError("Vocabulary review interval was invalid.")
 
     try:
         ease = float(value.get("ease") or defaults["ease"])
@@ -445,7 +460,7 @@ def merge_vocab_context_item(existing_context, incoming_context, now_iso_fn=None
         latest_saved_at = incoming_saved_at
 
     return {
-        "context": clean_text(existing.get("context") or incoming.get("context")),
+        "context": clean_text(incoming.get("context") or existing.get("context")),
         "source_title": clean_text(incoming.get("source_title") or existing.get("source_title")),
         "meaning_markdown": clean_multiline_text(
             incoming.get("meaning_markdown") or existing.get("meaning_markdown")
@@ -464,6 +479,9 @@ def normalize_vocab_card(value, fallback_id="", now_iso_fn=None):
     stored_key = clean_text(value.get("key"))
     surface_word = clean_text(value.get("surface_word") or normalized_word or stored_key)
     identity_word = normalized_word or stored_key or surface_word
+    if fallback_id and not vocab_card_id_is_valid(fallback_id):
+        # A legacy filename must identify the same card on every read, even before its first save.
+        fallback_id = hashlib.sha256(os.fsencode(fallback_id)).hexdigest()[:32]
     card = default_vocab_card(identity_word, surface_word, card_id=fallback_id, now_iso_fn=now_iso_fn)
 
     card["id"] = normalize_vocab_card_id(value.get("id"), fallback=card["id"])
@@ -514,7 +532,7 @@ def iter_vocab_deck_card_paths(cards_dir=VOCAB_DECK_CARDS_DIR):
 def read_vocab_deck_card_payload(path):
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         raise RuntimeError(f"Saved vocabulary card file is invalid: {path.name}") from exc
 
     if not isinstance(payload, dict):
@@ -522,32 +540,53 @@ def read_vocab_deck_card_payload(path):
     return payload
 
 
-def load_vocab_deck_card_from_path(path, now_iso_fn=None):
+def _stored_card_date(value):
+    parsed = parse_iso_datetime(value)
+    if value and parsed is None:
+        raise ValueError("Invalid vocabulary date")
+    return parsed
+
+
+def _normalize_stored_vocab_card(payload, path, now_iso_fn):
     try:
-        payload = read_vocab_deck_card_payload(path)
-        return normalize_vocab_card(payload, fallback_id=path.stem, now_iso_fn=now_iso_fn)
-    except RuntimeError as exc:
-        if str(exc).startswith("Saved vocabulary card file is invalid:"):
-            raise
+        card = normalize_vocab_card(payload, fallback_id=path.stem, now_iso_fn=now_iso_fn)
+        # Summary dates must also be representable in the learner's time zone.
+        _stored_card_date(card["created_at"]).astimezone()
+        _stored_card_date(card["updated_at"])
+        srs = card["srs"]
+        due = _stored_card_date(srs["due_at"]) or utc_now()
+        last_review = _stored_card_date(srs["last_reviewed_at"])
+        for entry in card["review_history"]:
+            _stored_card_date(entry["reviewed_at"])
+            _stored_card_date(entry["due_at"])
+        for context in card["contexts"]:
+            _stored_card_date(context["saved_at"])
+        if srs["status"] != "new" and not srs.get("fsrs") and last_review is None:
+            # Legacy FSRS initialization needs to count back from the due date.
+            interval = timedelta(days=max(1, srs["interval_days"]))
+            if interval > due - datetime.min.replace(tzinfo=timezone.utc):
+                raise RuntimeError("Vocabulary review interval was out of range.")
+        return card
+    except (RuntimeError, ValueError, TypeError, OverflowError, OSError) as exc:
         raise RuntimeError(f"Saved vocabulary card file is invalid: {path.name}") from exc
 
 
-def save_vocab_deck_card(card, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None):
+def load_vocab_deck_card_from_path(path, now_iso_fn=None):
+    return _normalize_stored_vocab_card(read_vocab_deck_card_payload(path), path, now_iso_fn)
+
+
+def save_vocab_deck_card(card, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, *, path=None):
     normalized = normalize_vocab_card(card, now_iso_fn=now_iso_fn)
     cards_dir.mkdir(parents=True, exist_ok=True)
-    path = vocab_deck_card_path(normalized["id"], cards_dir=cards_dir)
+    if path is None:
+        path = vocab_deck_card_path(normalized["id"], cards_dir=cards_dir)
     write_file_atomic(path, json.dumps(normalized, ensure_ascii=False, indent=2))
     return normalized
 
 
-def backup_vocab_card_before_fsrs(card, cards_dir):
-    """Keep the exact original file once, before its first FSRS review write."""
-    if card["srs"].get("fsrs"):
-        return
-    path = vocab_deck_card_path(card["id"], cards_dir=cards_dir)
-    if not path.is_file():
-        return
-    backup_dir = cards_dir.parent / "fsrs-backup-v1"
+def backup_vocab_card_file(path):
+    """Keep the original bytes once, before ID repair or FSRS migration."""
+    backup_dir = path.parent.parent / "fsrs-backup-v1"
     backup_dir.mkdir(parents=True, exist_ok=True)
     backup_path = backup_dir / path.name
     temp_path = None
@@ -567,18 +606,12 @@ def backup_vocab_card_before_fsrs(card, cards_dir):
             temp_path.unlink()
 
 
-def load_vocab_deck_store(cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None):
+def load_vocab_deck_store(cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, *, sources=None):
     cards = {}
 
     for path in iter_vocab_deck_card_paths(cards_dir=cards_dir):
         payload = read_vocab_deck_card_payload(path)
-        try:
-            card = normalize_vocab_card(payload, fallback_id=path.stem, now_iso_fn=now_iso_fn)
-        except RuntimeError as exc:
-            raise RuntimeError(f"Saved vocabulary card file is invalid: {path.name}") from exc
-
-        if not vocab_card_id_is_valid(payload.get("id")):
-            save_vocab_deck_card(card, cards_dir=cards_dir, now_iso_fn=now_iso_fn)
+        card = _normalize_stored_vocab_card(payload, path, now_iso_fn)
 
         key = card["key"]
         previous = cards.get(key)
@@ -595,6 +628,8 @@ def load_vocab_deck_store(cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None):
                 continue
 
         cards[key] = card
+        if sources is not None:
+            sources[key] = (path, not vocab_card_id_is_valid(payload.get("id")))
 
     created_at = (now_iso_fn or utc_now_iso)()
     updated_at = created_at
@@ -634,6 +669,8 @@ def parse_iso_datetime(value, fallback=None):
         return fallback
 
     try:
+        if candidate.endswith("Z"):
+            candidate = candidate[:-1] + "+00:00"
         parsed = datetime.fromisoformat(candidate)
     except ValueError:
         return fallback
@@ -665,36 +702,23 @@ def vocab_card_is_due(card, now=None, utc_now_fn=None):
 
 def merge_vocab_contexts(existing_contexts, incoming_context, now_iso_fn=None):
     contexts = normalize_vocab_context_items(existing_contexts, allow_empty=True, now_iso_fn=now_iso_fn)
-    incoming_items = [incoming_context] if incoming_context else []
-
-    merged = {}
-    for item in contexts + incoming_items:
-        if not isinstance(item, dict):
-            continue
-        context = clean_text(item.get("context"))
-        source_title = clean_text(item.get("source_title"))
-        meaning_markdown = clean_multiline_text(item.get("meaning_markdown"))
-        context_hidden = bool(item.get("context_hidden"))
-        if not context and not (context_hidden and meaning_markdown):
-            continue
-
-        key = f"{context}\n{source_title.casefold()}"
-        if key in merged:
-            merged[key] = merge_vocab_context_item(merged[key], item, now_iso_fn=now_iso_fn)
-        else:
-            merged[key] = merge_vocab_context_item({}, item, now_iso_fn=now_iso_fn)
-
-    return sorted(
-        normalize_vocab_context_items(list(merged.values()), allow_empty=True, now_iso_fn=now_iso_fn),
-        key=lambda item: (item.get("saved_at") or "", item.get("context") or ""),
-        reverse=True,
-    )
+    incoming = normalize_vocab_context_items([incoming_context], allow_empty=True, now_iso_fn=now_iso_fn)
+    if incoming:
+        latest = incoming[0]
+        key = vocab_context_key(latest["context"], latest["source_title"])
+        for index, item in enumerate(contexts):
+            if vocab_context_key(item["context"], item["source_title"]) == key:
+                latest = merge_vocab_context_item(contexts.pop(index), latest, now_iso_fn=now_iso_fn)
+                break
+        contexts.insert(0, latest)
+    contexts.sort(key=lambda item: item["saved_at"], reverse=True)
+    return contexts[:VOCAB_CONTEXT_LIMIT]
 
 
 def find_vocab_card_for_surface_context(cards, selected_word, surface_word, context, now_iso_fn=None):
     normalized_selected_word = clean_text(selected_word).casefold()
     normalized_surface_word = clean_text(surface_word).casefold()
-    normalized_context = clean_text(context)
+    normalized_context = clean_text(context).casefold()
     if not normalized_context:
         return None
 
@@ -712,12 +736,12 @@ def find_vocab_card_for_surface_context(cards, selected_word, surface_word, cont
             return normalized_card
         if clean_text(normalized_card.get("surface_word")).casefold() in surface_candidates:
             for item in normalized_card.get("contexts") or []:
-                if clean_text(item.get("context")) == normalized_context:
+                if clean_text(item.get("context")).casefold() == normalized_context:
                     return normalized_card
         for item in normalized_card.get("contexts") or []:
             context_surface = clean_text(item.get("surface_word")).casefold()
             if (
-                clean_text(item.get("context")) == normalized_context
+                clean_text(item.get("context")).casefold() == normalized_context
                 and context_surface in surface_candidates
             ):
                 return normalized_card
@@ -784,6 +808,7 @@ def vocab_card_added_on(card):
 def build_vocab_deck_summary(cards, utc_now_fn=None):
     now = (utc_now_fn or utc_now)()
     today = now.astimezone().date()
+    next_due = None
     summary = {
         "counted_on": today.isoformat(),
         "total": 0,
@@ -799,11 +824,15 @@ def build_vocab_deck_summary(cards, utc_now_fn=None):
         bucket = vocab_card_bucket(card)
         if bucket in summary:
             summary[bucket] += 1
-        if vocab_card_is_due(card, now=now, utc_now_fn=utc_now_fn):
+        due_at = vocab_card_due_at(card, utc_now_fn=utc_now_fn)
+        if due_at <= now:
             summary["due"] += 1
+        elif next_due is None or due_at < next_due:
+            next_due = due_at
         if vocab_card_added_on(card) == today:
             summary["added_today"] += 1
 
+    summary["next_due_at"] = next_due.isoformat() if next_due else ""
     return summary
 
 
@@ -948,7 +977,8 @@ def save_vocab_card(
         "saved_at": (now_iso_fn or utc_now_iso)(),
     }
 
-    store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn)
+    sources = {}
+    store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn, sources=sources)
     matched_card = None
     if explicit_lemma:
         normalized_word = explicit_lemma
@@ -973,7 +1003,10 @@ def save_vocab_card(
     card["contexts"] = merge_vocab_contexts(card["contexts"], incoming_context, now_iso_fn=now_iso_fn)
     card["saved_count"] = max(int(card.get("saved_count") or 0) + 1, len(card["contexts"]))
     card["updated_at"] = (now_iso_fn or utc_now_iso)()
-    saved_card = save_vocab_deck_card(card, cards_dir=cards_dir, now_iso_fn=now_iso_fn)
+    path, needs_id = sources.get(key, (None, False))
+    if needs_id:
+        backup_vocab_card_file(path)
+    saved_card = save_vocab_deck_card(card, cards_dir=cards_dir, now_iso_fn=now_iso_fn, path=path)
     store["cards"][key] = saved_card
 
     return {
@@ -1027,13 +1060,16 @@ def schedule_reviewed_vocab_card(card, rating, now_iso_fn=None, utc_now_fn=None)
 
 def submit_vocab_review(card_key, rating, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, utc_now_fn=None):
     normalized_key = normalize_vocab_deck_key(card_key)
-    store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn)
+    sources = {}
+    store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn, sources=sources)
     card = store["cards"].get(normalized_key)
     if not card:
         raise RuntimeError("Vocabulary card not found.")
     updated_card = schedule_reviewed_vocab_card(card, rating, now_iso_fn=now_iso_fn, utc_now_fn=utc_now_fn)
-    backup_vocab_card_before_fsrs(card, cards_dir)
-    saved_card = save_vocab_deck_card(updated_card, cards_dir=cards_dir, now_iso_fn=now_iso_fn)
+    path, needs_id = sources[normalized_key]
+    if needs_id or not card["srs"].get("fsrs"):
+        backup_vocab_card_file(path)
+    saved_card = save_vocab_deck_card(updated_card, cards_dir=cards_dir, now_iso_fn=now_iso_fn, path=path)
     store["cards"][normalized_key] = saved_card
 
     cards = [normalize_vocab_card(value, now_iso_fn=now_iso_fn) for value in store["cards"].values()]
@@ -1051,11 +1087,7 @@ def delete_vocab_card(card_key, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None,
     matching_cards = []
     matching_paths = []
     for path in iter_vocab_deck_card_paths(cards_dir=cards_dir):
-        payload = read_vocab_deck_card_payload(path)
-        try:
-            card = normalize_vocab_card(payload, fallback_id=path.stem, now_iso_fn=now_iso_fn)
-        except RuntimeError as exc:
-            raise RuntimeError(f"Saved vocabulary card file is invalid: {path.name}") from exc
+        card = load_vocab_deck_card_from_path(path, now_iso_fn=now_iso_fn)
         if card["key"] == normalized_key:
             matching_cards.append(card)
             matching_paths.append(path)

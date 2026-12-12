@@ -38,7 +38,7 @@ class TtsModuleTests(unittest.TestCase):
                 "Hallo",
                 voice="Echo",
                 instructions="  Sag langsam  ",
-                post_json_fn=lambda url, body: {"url": url, "body": body},
+                post_json_fn=lambda url, body, timeout_seconds: {"url": url, "body": body, "timeout": timeout_seconds},
                 normalize_voice_name_fn=lambda voice, **_kwargs: voice.lower(),
                 resolve_voice_instructions_fn=lambda instructions, **_kwargs: instructions.strip(),
                 supported_voice_options=["alloy", "echo"],
@@ -51,6 +51,7 @@ class TtsModuleTests(unittest.TestCase):
 
         self.assertEqual(preview_urls, {"alloy": "/assets/voice-previews/alloy.mp3", "echo": "/assets/voice-previews/echo.mp3"})
         self.assertEqual(payload["url"], "https://example.invalid/speech")
+        self.assertEqual(payload["timeout"], 120)
         self.assertEqual(payload["body"]["model"], "tts-model")
         self.assertEqual(payload["body"]["input"], "Hallo")
         self.assertEqual(payload["body"]["voice"], "echo")
@@ -58,6 +59,17 @@ class TtsModuleTests(unittest.TestCase):
         self.assertIn("Sag langsam", payload["body"]["instructions"])
         self.assertIn("Read the input text exactly as written", payload["body"]["instructions"])
         self.assertIn("Do not omit", payload["body"]["instructions"])
+
+    def test_stalled_paid_speech_times_out_without_a_second_request(self):
+        with (
+            mock.patch.object(server, "require_api_key", return_value="test"),
+            mock.patch.object(server, "SPEECH_API_TIMEOUT_SECONDS", 15),
+            mock.patch.object(server, "urlopen", side_effect=TimeoutError) as opener,
+            self.assertRaisesRegex(RuntimeError, "timed out"),
+        ):
+            server.request_tts_audio("Hallo")
+        opener.assert_called_once()
+        self.assertEqual(opener.call_args.kwargs["timeout"], 15)
 
     def test_tts_payload_always_enforces_verbatim_reading(self):
         payload = tts.speech_request_payload(

@@ -22,7 +22,7 @@ def normalize_stats_date(value):
 def coerce_non_negative_int(value, field_name):
     try:
         number = int(round(float(value)))
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise RuntimeError(f"{field_name} must be numeric.") from exc
 
     if number < 0:
@@ -183,18 +183,13 @@ def streak_lengths(buckets_by_date, today, threshold_seconds=600):
 
     longest = 0
     running = 0
+    previous = None
     for bucket_date in sorted(buckets_by_date):
-        bucket = buckets_by_date[bucket_date]
-        qualifies = bucket["speaking_seconds"] >= threshold_seconds
-        previous_date = bucket_date - timedelta(days=1)
-        if qualifies:
-            if running and previous_date in buckets_by_date and buckets_by_date[previous_date]["speaking_seconds"] >= threshold_seconds:
-                running += 1
-            else:
-                running = 1
-            longest = max(longest, running)
-        else:
-            running = 0
+        if buckets_by_date[bucket_date]["speaking_seconds"] < threshold_seconds:
+            continue
+        running = running + 1 if previous and (bucket_date - previous).days == 1 else 1
+        previous = bucket_date
+        longest = max(longest, running)
 
     return current, longest
 

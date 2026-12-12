@@ -788,6 +788,98 @@ class FrontendVocabDeckTests(unittest.TestCase):
             },
         )
 
+    def test_rating_replies_cannot_change_a_new_review_session(self):
+        result = self.run_node_script("""
+            globalThis.Audio = class Audio {};
+            globalThis.HTMLElement = class HTMLElement {};
+            globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+            const { createVocabDeckController } = await import("./static/js/vocab/deck.js");
+            const { createAppState } = await import("./static/js/state.js");
+            const state = createAppState();
+            const review = state.vocabDeck.review;
+            let finish, submitted = 0, reloads = 0;
+            const controller = createVocabDeckController({
+              state, root: {}, windowRef: {}, refs: {},
+              renderer: {
+                currentReviewCard: () => review.cards[0], setStatus() {}, render() {},
+                endReviewSession() { review.active = false; review.loading = false; review.requestId++; },
+              },
+              api: {
+                submitVocabReview() {
+                  submitted++;
+                  if (review.doubleClick) throw new Error("duplicate");
+                  return new Promise((resolve, reject) => {
+                    finish = failed => failed ? reject(new Error("late")) : resolve({summary: {due: 9}});
+                  });
+                },
+                async getVocabDeck() { reloads++; return {cards: [], summary: {due:0, next_due_at:"2026-03-01T10:01:00Z"}}; },
+                async getVocabReview() { return {cards: [{key:"neu", word:"Neu"}], summary: {due:1}}; },
+              },
+            });
+            const untouched = [];
+            for (const failed of [false, true]) {
+              Object.assign(review, {active:true, revealed:true, cards:[{key:"alt"}], sessionTotal:1});
+              const old = controller.submitReview("good");
+              review.doubleClick = true;
+              await controller.submitReview("again");
+              review.doubleClick = false;
+              controller.endReviewSession({cancelPending:true});
+              review.active = true;
+              await controller.loadReviewQueue();
+              review.loading = true;
+              const snapshot = JSON.stringify(state.vocabDeck);
+              finish(failed);
+              await old;
+              untouched.push(snapshot === JSON.stringify(state.vocabDeck));
+              review.loading = false;
+            }
+            const beforeExit = reloads;
+            review.revealed = true;
+            const pending = controller.submitReview("good");
+            controller.endReviewSession({cancelPending:true});
+            finish(false);
+            await pending;
+            const {due, next_due_at} = state.vocabDeck.summary;
+            console.log(JSON.stringify({submitted, beforeExit, reloads, untouched, due, next_due_at}));
+        """)
+        self.assertEqual(result, {
+            "submitted": 3, "beforeExit": 0, "reloads": 1, "untouched": [True, True],
+            "due": 0, "next_due_at": "2026-03-01T10:01:00Z",
+        })
+
+    def test_due_time_refresh_updates_the_deck_without_resetting_review(self):
+        result = self.run_node_script("""
+            globalThis.Audio = class Audio {};
+            globalThis.HTMLElement = class HTMLElement {};
+            globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+            const { createVocabDeckController, vocabLocalDayKey } = await import("./static/js/vocab/deck.js");
+            const { createAppState } = await import("./static/js/state.js");
+            const state = createAppState();
+            const deck = state.vocabDeck;
+            const now = new Date(2026, 11, 11, 12, 0);
+            const due = new Date(now.getTime() + 60000);
+            let reads = 0;
+            const controller = createVocabDeckController({
+              state, root: {}, windowRef: {}, refs: {},
+              renderer: { setStatus() {}, render() {} },
+              api: { async getVocabDeck() {
+                reads++;
+                const summary = {counted_on:vocabLocalDayKey(now), due:reads-1, next_due_at:reads===1 ? due.toISOString() : ""};
+                return {summary, cards:reads===1 ? [] : [{word:"Neu", key:"neu", is_due:true}]};
+              }},
+            });
+            await controller.loadDeck();
+            await controller.refreshIfDue(now);
+            Object.assign(deck.review, {active:true, revealed:true, cards:[{key:"alt"}], completedCount:2});
+            const before = JSON.stringify(deck.review);
+            await controller.refreshIfDue(due);
+            await controller.refreshIfDue(now);
+            console.log(JSON.stringify({
+              reads, due:deck.summary.due, card:deck.cards[0]?.key, unchanged:before === JSON.stringify(deck.review),
+            }));
+        """)
+        self.assertEqual(result, {"reads": 2, "due": 1, "card": "neu", "unchanged": True})
+
     def test_last_reviewed_card_completes_session_without_reloading_queue(self):
         result = self.run_node_script(
             """

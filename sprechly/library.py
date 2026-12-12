@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, unquote, urlparse
 
+from sprechly.log_receipts import receipt_fields
+
 from sprechly.config import (
     DEFAULT_VOICE_INSTRUCTIONS,
     DEFAULT_VOICE_NAME,
@@ -377,6 +379,7 @@ def normalize_saved_item(
         "last_practiced_at": metadata["last_practiced_at"],
         "practice_count": metadata["practice_count"],
         "practice_seconds": metadata["practice_seconds"],
+        **receipt_fields(raw),
         "line_count": coerce_non_negative_int_default(raw.get("line_count"), len(normalized_lines)),
         "word_count": computed_word_count
         if normalized_lines else coerce_non_negative_int_default(raw.get("word_count"), 0),

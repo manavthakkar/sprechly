@@ -40,7 +40,12 @@ def handle_vocab_deck_request(handler, query):
 
 
 def handle_vocab_review_queue_request(handler, query):
-    payload = handler.app.due_vocab_cards(limit=query.get("limit", ["20"])[0])
+    try:
+        payload = handler.app.due_vocab_cards(limit=query.get("limit", ["20"])[0])
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+
     handler.respond_json(HTTPStatus.OK, payload)
 
 

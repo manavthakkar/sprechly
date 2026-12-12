@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 EXTENSION_DIR = ROOT / "browser-extension"
 
-HARNESS = """
+HARNESS = r"""
 import assert from 'node:assert/strict';
 import { webcrypto as crypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -36,7 +36,9 @@ const chrome = {
     async clear() { alarm = undefined; },
     create(name) { alarm = { name }; },
   },
-  scripting: { async executeScript() { return [{ result: scripted }]; } },
+  scripting: { async executeScript({ func, args = [] }) {
+    return [{ result: scripted === undefined ? func(...args) : scripted }];
+  } },
   tabs: { async query() { return []; } },
 };
 
@@ -50,15 +52,23 @@ async function fetch(url, options = {}) {
   const reply = (status, body) => ({ ok: status < 400, status, async json() { return body; } });
   if (url === server.origin + '/api/vocab/basket' && !options.method) return reply(200, server.basket);
   if (url === server.origin + '/api/vocab/basket/add' && options.method === 'POST') {
-    posts.push(JSON.parse(options.body));
-    return reply(200, { ok: true, items: [], added: 1 });
+    const post = JSON.parse(options.body);
+    posts.push(post);
+    post.words.forEach((word, index) => {
+      const sentence = post.sentences[index];
+      const existing = server.basket.items.find(item => item.word === word);
+      if (!existing) server.basket.items.push({id: 'remote-' + word, word, sentence});
+      else if (sentence || post.replace_ids?.includes(existing.id)) existing.sentence = sentence;
+    });
+    if (server.duringPost) await server.duringPost();
+    return reply(200, { ok: true, items: server.basket.items, added: 1 });
   }
   return reply(404, { error: 'Not found' });
 }
 
 const timers = [];
 const context = vm.createContext({
-  chrome, fetch, crypto, URL, AbortSignal, console, setTimeout: (callback) => timers.push(callback),
+  chrome, fetch, crypto, TextEncoder, URL, AbortSignal, console, setTimeout: (callback) => timers.push(callback),
 });
 vm.runInContext(readFileSync(process.argv[2], 'utf8'), context);
 
@@ -145,6 +155,136 @@ assert.ok((await ask({ type: 'set-server', server: 'https://example.com' })).err
 assert.equal((await ask({ type: 'set-server', server: 'localhost:8011/' })).server, 'http://localhost:8011');
 server = { origin: 'http://localhost:8011', basket: { items: [] } };
 assert.equal((await ask({ type: 'send' })).state, 'sent');
+
+// Only the version that was sent can be removed after the server replies.
+await ask({ type: 'add', word: 'Haus', sentence: 'Ein Haus.' });
+await ask({ type: 'add', word: 'Baum' });
+server.duringPost = () => ask({ type: 'add', word: 'Haus', sentence: 'Mein Haus.' });
+result = await ask({ type: 'send' });
+assert.deepEqual(result.pending.map(item => item.sentence), ['Mein Haus.']);
+assert.equal(badge.text, '1');
+assert.equal(alarm.name, 'sprechly-send');
+const id = result.pending[0].id;
+server.duringPost = () => {
+  server.basket.items = [{ id: 'remote', word: 'Haus', sentence: 'Mein Haus.' }];
+  return ask({ type: 'clear-sentence', id });
+};
+result = await ask({ type: 'send' });
+assert.deepEqual(posts.at(-1).sentences, ['Mein Haus.']);
+assert.deepEqual(result.pending.map(item => item.sentence), ['']);
+server.duringPost = null;
+result = await ask({ type: 'send' });
+assert.deepEqual(posts.at(-1), { words: ['Haus'], sentences: [''], replace_ids: ['remote'] });
+assert.deepEqual(result.pending, []);
+assert.equal(badge.text, '');
+assert.equal(alarm, undefined);
+
+// A committed POST whose reply disappears may still need a later clear.
+server.basket.items = [];
+state = await ask({type:'add', word:'Haus', sentence:'Mein Haus.'});
+const lostId = state.pending[0].id;
+server.duringPost = async () => {
+  await ask({type:'clear-sentence', id:lostId});
+  throw new TypeError('reply lost');
+};
+assert.equal((await ask({type:'send'})).state, 'offline');
+assert.equal(server.basket.items[0].sentence, 'Mein Haus.');
+assert.ok(!JSON.stringify(store).includes('Mein Haus.'));
+server.duringPost = () => { server.basket.items[0].sentence = 'Anderes Haus.'; };
+result = await ask({type:'send'});
+assert.deepEqual(posts.at(-1).replace_ids, ['remote-Haus']);
+assert.equal(result.state, 'error');
+assert.equal(result.pending.length, 1);
+server.duringPost = null;
+await ask({type:'send'});
+assert.equal(posts.at(-1).replace_ids, undefined);
+assert.equal(server.basket.items[0].sentence, 'Anderes Haus.');
+server.basket.items[0].sentence = 'Mein Haus.';
+result = await ask({type:'send'});
+assert.deepEqual(posts.at(-1).replace_ids, ['remote-Haus']);
+assert.equal(server.basket.items[0].sentence, '');
+assert.deepEqual(result.pending, []);
+// An ordinary word-only save leaves a sentence from the app alone.
+server.basket.items[0].sentence = 'Aus der App.';
+await ask({type:'add', word:'Haus'});
+assert.equal((await ask({type:'send'})).state, 'sent');
+assert.equal(server.basket.items[0].sentence, 'Aus der App.');
+
+// Run the actual page reader, including the right-click text Firefox supplies.
+server = null;
+scripted = undefined;
+const body = { tagName: 'BODY' };
+const mail = { nodeType: 1, tagName: 'DIV', parentElement: body };
+const inline = { nodeType: 1, tagName: 'DIV', parentElement: mail };
+const range = { commonAncestorContainer: inline, startContainer: inline, startOffset: 0 };
+const selection = { rangeCount: 1, toString: () => 'Haus', getRangeAt: () => range };
+let lead = '';
+Object.assign(context, {
+  Node: { ELEMENT_NODE: 1 },
+  window: { getSelection: () => selection },
+  getComputedStyle: (node) => ({ display: node === inline ? 'inline' : 'block' }),
+  document: {
+    activeElement: mail, body,
+    createRange: () => ({ selectNodeContents() {}, setEnd() {}, toString: () => lead }),
+  },
+});
+const sentence = 'Ich sehe ein Haus am Fluss.';
+const prefix = 'Angebote für Sie.'.repeat(60) + 'Das Haus ist rot.';
+lead = prefix + 'Ich sehe ein ';
+mail.textContent = prefix + sentence + 'Viele Grüße';
+mail.innerText = 'Angebote für Sie.\n'.repeat(60) + 'Das Haus ist rot.\n' + sentence + '\nViele Grüße';
+inline.textContent = inline.innerText = 'Haus';
+// Re-selecting a word already in the queue should fill its missing sentence in place.
+await ask({ type: 'add', word: 'Haus' });
+await context.saveSelection({ id: 7 }, 0, 'Haus', true);
+state = await ask({ type: 'state' });
+assert.deepEqual(state.pending.map(({ word, sentence }) => [word, sentence]), [['Haus', sentence]]);
+await ask({ type: 'clear-sentence', id: state.pending[0].id });
+
+// The unrendered preview and both visible sentences contain Haus.
+const nodes = ['Verstecktes Haus.', prefix + 'Ich sehe ein ', 'Haus', ' am Fluss.'].map(
+  (data,i) => ({data, parentElement:mail, i}),
+);
+range.startContainer = nodes[2];
+mail.textContent = nodes.map(node => node.data).join('');
+lead = nodes[0].data + nodes[1].data;
+context.NodeFilter = { SHOW_TEXT: 4 };
+context.document.createTreeWalker = () => ({
+  index:0, nextNode() { return this.currentNode = nodes[this.index++]; },
+});
+context.document.createRange = () => ({
+  selectNodeContents(node) { this.node = node; }, setEnd() {}, toString: () => lead,
+  intersectsNode: node => node.i < 2, getClientRects() { return this.node.i ? [{}] : []; },
+});
+context.getComputedStyle = node => ({display:node===inline?'inline':'block',visibility:'visible'});
+assert.equal(context.readSelection('Haus').sentence, sentence);
+
+// A hidden email preview must never be part of the sentence.
+range.commonAncestorContainer = mail;
+mail.textContent = 'hidden'.repeat(150) + sentence;
+mail.innerText = sentence;
+lead = 'hidden'.repeat(150) + 'Ich sehe ein ';
+assert.equal(context.readSelection().sentence, sentence);
+mail.innerText = 'Ein langer Text, '.repeat(60) + sentence;
+const excerpt = context.readSelection().sentence;
+assert.ok(excerpt.endsWith(sentence) && excerpt.length <= 600);
+mail.innerText = sentence;
+selection.rangeCount = 0;
+selection.toString = () => '';
+await context.saveSelection({ id: 7 }, 0, 'Haus', true);
+state = await ask({ type: 'state' });
+assert.equal(state.pending[0].sentence, sentence);
+mail.innerText = 'Ein Haus. Noch ein Haus.';
+assert.equal(context.readSelection('Haus').sentence, '');
+mail.innerText = sentence;
+body.innerText = sentence;
+context.document.activeElement = body;
+assert.equal(context.readSelection('Haus').sentence, '');
+
+const fieldText = 'Das Haus ist rot. ' + sentence;
+const start = fieldText.lastIndexOf('Haus');
+context.document.activeElement = { value: fieldText, selectionStart: start, selectionEnd: start + 4 };
+assert.equal(context.readSelection().sentence, sentence);
 """
 
 

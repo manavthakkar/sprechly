@@ -91,8 +91,9 @@ host ID for future sign-ins.
 
 ChatGPT plan access covers the text workflow. For audio, choose **Local TTS**.
 If you explicitly choose **OpenAI TTS**, set `OPENAI_API_KEY` before starting the
-server; those audio requests use separate API billing, and translations still
-use your connected ChatGPT plan.
+server. Audio requests use separate API billing. Sprechly stops waiting after
+120 seconds of network inactivity and does not automatically retry the speech
+request. Translations still use your connected ChatGPT plan.
 
 ### Local TTS Mode
 
@@ -296,9 +297,11 @@ in the library so they can be reopened in later sessions.
 The `browser-extension/` folder holds a small browser extension for words you meet
 outside Sprechly, in emails or articles.
 
-- Firefox: open `about:addons`, click the gear, choose `Install Add-on From File…`,
-  and pick `assets/browser-extension/sprechly-basket-0.1.1.xpi`. The file is
-  already signed, so it stays installed.
+- In Firefox, open `about:addons`, click the gear, choose `Install Add-on From File…`,
+  and select [`assets/browser-extension/sprechly-basket-0.1.4.xpi`](assets/browser-extension/sprechly-basket-0.1.4.xpi).
+  Use the same steps to update an older installation. This Mozilla-signed version
+  captures the selected sentence when a word also appears in a hidden email
+  preview and retries sentence removals after a lost reply.
 - Chrome (not yet tried there): open `chrome://extensions`, turn on `Developer mode`, choose
   `Load unpacked`, and pick the `browser-extension` folder.
 
@@ -307,6 +310,8 @@ outside Sprechly, in emails or articles.
   it (`Alt+Shift+K`).
 - Click the extension icon to see the waiting words, type one in, remove one, or
   drop a saved sentence. It also lists the two shortcuts.
+- To fill in a missing sentence, select the same word in the original text and
+  save it with its sentence again. This updates the existing basket entry.
 - Words wait in the browser. As soon as Sprechly is running, they move to its
   vocabulary basket on their own, where you can turn them into cards.
 
@@ -336,13 +341,24 @@ Existing cards keep their due dates, review counts, and history until their next
 rating. At that point, FSRS initializes memory from complete recorded history, or
 uses the saved interval as an estimate when history is incomplete. The original
 card file is backed up once in `fsrs-backup-v1` beside the `cards` directory
-(normally `.data/vocab_deck/fsrs-backup-v1` in a checkout). Reading the deck does
-not migrate it or reschedule cards. Future review history is retained without the
+(normally `.data/vocab_deck/fsrs-backup-v1` in a checkout). If a card has a missing
+or invalid ID, its first edit or rating backs up the file and repairs it in place.
+Reading the deck leaves the files and schedules unchanged. Each card keeps its
+24 most recent examples. Future review history is retained without the
 previous 60-entry limit. Model parameter optimization is not currently exposed.
+
+If a damaged card blocks browsing or review, the error names the JSON file in
+the deck's `cards` directory. Sprechly leaves the file untouched.
 
 ### 6. Track Your Speaking
 
 Go to `Stats`.
+
+If the connection drops, Sprechly keeps pending speaking time in browser storage
+and retries automatically, including when you reopen the app at the same address.
+Retries use the original date and count each speaking window once in Stats and
+on its Library text. Deleting a text keeps the overall time. A new text with the
+same name starts with its own practice counts.
 
 You can see:
 
@@ -376,3 +392,10 @@ That includes:
 - cached word-help lookups
 - speaking stats
 - your vocab deck and review progress, stored as one JSON file per saved card
+
+For backups, stop Sprechly and copy the whole data directory. Keep
+`stats.receipts.sqlite3` and each `item.receipts.sqlite3` alongside their JSON
+files when present. These indexes let Sprechly recognize old retries without
+rewriting every past practice ID. Sprechly creates them automatically as you
+practice. If an index goes missing, restore the matching backup so queued
+practice can sync again.

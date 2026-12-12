@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from http import HTTPStatus
 
 from sprechly.routes.request_guard import require_local_app_request
@@ -475,16 +476,29 @@ def handle_library_practice_request(handler):
         handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
         return
 
+    if not isinstance(payload, dict):
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Request body must be a JSON object."})
+        return
+    tracking = {}
+    if "log_id" in payload:
+        tracking = {key: payload.get(key) for key in ("log_id", "created_at", "practiced_at")}
     try:
         item = handler.app.mark_saved_item_practiced(
             str(payload.get("slug") or ""),
             practice_seconds=payload.get("practice_seconds"),
             count_session=payload.get("count_session", True),
+            **tracking,
         )
+    except (OSError, sqlite3.Error, ValueError, OverflowError):
+        handler.respond_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Could not save practice for this text."})
+        return
     except RuntimeError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return
 
+    if item is None:
+        handler.respond_json(HTTPStatus.OK, {"ok": True, "skipped": True})
+        return
     handler.respond_json(
         HTTPStatus.OK,
         {

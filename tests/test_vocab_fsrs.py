@@ -1,5 +1,8 @@
 import copy
+import json
+import os
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -47,6 +50,55 @@ class VocabFsrsTests(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), before)
                 self.assertFalse((cards_dir.parent / "fsrs-backup-v1").exists())
                 self.assertNotIn("fsrs", saved["srs"])
+
+    @unittest.skipUnless(hasattr(time, "tzset"), "requires a process time zone")
+    def test_local_date_overflow_rejected_before_review_writes(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "broken.json"
+            card = self.legacy_card()
+            card["created_at"] = "9999-12-31T23:59:59+00:00"
+            path.write_text(json.dumps(card))
+            before = path.read_bytes()
+            try:
+                with mock.patch.dict(os.environ, TZ="CET-1"):
+                    time.tzset()
+                    for fn, args in ((vocab.list_vocab_cards, ()), (vocab.due_vocab_cards, ()),
+                                     (vocab.submit_vocab_review, (card["key"], "good"))):
+                        with self.assertRaisesRegex(RuntimeError, r"broken\.json"):
+                            fn(*args, cards_dir=path.parent)
+            finally:
+                time.tzset()
+            self.assertEqual(before, path.read_bytes())
+
+    def test_missing_ids_are_repaired_in_place_only_on_write(self):
+        for filename, edit_first in (("haus.json", False), ("alteswort.json", True), ("Übung.json", True)):
+            with self.subTest(filename=filename), tempfile.TemporaryDirectory() as tmpdir:
+                cards = Path(tmpdir) / "cards"
+                cards.mkdir()
+                path = cards / filename
+                legacy = self.legacy_card()
+                del legacy["id"]
+                original = json.dumps(legacy).encode()
+                path.write_bytes(original)
+                backup = cards.parent / "fsrs-backup-v1" / filename
+
+                preview = vocab.list_vocab_cards(cards_dir=cards, utc_now_fn=lambda: self.now)["cards"][0]
+                queue = vocab.due_vocab_cards(cards_dir=cards, utc_now_fn=lambda: self.now)["cards"]
+                self.assertEqual(list(cards.iterdir()), [path])
+                self.assertEqual(path.read_bytes(), original)
+                self.assertFalse(backup.exists())
+                self.assertEqual(queue[0]["id"], preview["id"])
+                if edit_first:
+                    vocab.save_vocab_card("schreien", "schrie", "Er schrie.", cards_dir=cards)
+                    self.assertEqual(backup.read_bytes(), original)
+                vocab.submit_vocab_review("schreien", "good", cards_dir=cards, utc_now_fn=lambda: self.now)
+                self.assertEqual(list(cards.iterdir()), [path])
+                self.assertEqual(backup.read_bytes(), original)
+                stored = json.loads(path.read_bytes())
+                self.assertEqual(stored["id"], preview["id"])
+                self.assertEqual(stored["srs"]["review_count"], 16)
+                if edit_first:
+                    self.assertEqual(stored["contexts"][0]["context"], "Er schrie.")
 
     def test_legacy_reviews_match_official_fsrs_for_every_rating(self):
         for status in ("review", "relearning"):

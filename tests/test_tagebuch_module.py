@@ -89,6 +89,16 @@ class TagebuchModuleTests(unittest.TestCase):
 
         self.assertEqual([summary["date"] for summary in summaries], ["2026-09-10"])
 
+    def test_save_keeps_an_unreadable_entry_intact(self):
+        self.entries_dir.mkdir()
+        path = self.entries_dir / "2026-09-10.json"
+        for original in (b'{invalid', b'\xff', b'{"date":"2026-09-10"}'):
+            with self.subTest(original=original):
+                path.write_bytes(original)
+                with self.assertRaises(RuntimeError):
+                    self.save({"date": "2026-09-10", "entry_text": "Neu."})
+                self.assertEqual(path.read_bytes(), original)
+
     def test_list_entries_skips_files_that_are_not_utf8(self):
         self.save({"date": "2026-09-10", "entry_text": "Gut."})
         self.entries_dir.joinpath("2026-09-09.json").write_bytes(b'{"entry_text": "\xff\xfe"}')

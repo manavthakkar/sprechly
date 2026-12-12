@@ -88,7 +88,7 @@ import {
 } from "./stats/carry-over.js";
 import { createStatsDashboardController } from "./stats/dashboard.js";
 import { dailyGoalHeaderProgress } from "./stats/goal-header.js";
-import { createStatsLogQueue } from "./stats/log-queue.js";
+import { createStatsLogQueue, sendSpeakingWindow, statsLogId } from "./stats/log-queue.js";
 import { applyDayBucketToStatsSummary } from "./stats/summary-bucket.js";
 import { createTagebuchController } from "./tagebuch/journal.js";
 import {
@@ -666,7 +666,6 @@ let vocabDeckLayoutFrame = null;
 let statsPanelLayoutFrame = null;
 let tagebuchPanelLayoutFrame = null;
 let practiceModeSwitchDialogResolve = null;
-let libraryPracticeSync = Promise.resolve();
 let playbackProgressSync = Promise.resolve();
 let playbackProgressSaveTimer = null;
 let lastPlaybackProgressKey = "";
@@ -677,10 +676,10 @@ let appInfoLogoTargetCache = null;
 let appInfoStreakGoalPending = false;
 let dailyGoalHeaderResizeObserver = null;
 let dailyGoalHeaderProgressFrame = null;
-let dailyGoalPendingSpeakingSeconds = 0;
+const pendingSpeakingByDate = new Map();
 let carryOverBoundaryTimer = null;
 const statsLogQueue = createStatsLogQueue({
-  send: (payload) => getSprechlyApi().logStats(payload),
+  send: (payload, onLogged) => sendSpeakingWindow(getSprechlyApi(), payload, applyLibraryPractice, onLogged),
   timers: window,
 });
 let speechStatsRolloverTimer = null;
@@ -693,7 +692,7 @@ const APP_INFO_LOGO_INTENSITY = 1.2;
 const APP_INFO_LOGO_SPEED_SECONDS = 25;
 const SPEECH_STATS_ROLLOVER_ARM_WINDOW_MS = 5 * 60 * 1000;
 const PLAYBACK_PROGRESS_SAVE_INTERVAL_MS = 10 * 1000;
-const VOCAB_DECK_DAY_CHANGE_POLL_MS = 60 * 1000;
+const VOCAB_DECK_CLOCK_POLL_MS = 5000;
 const ADD_NOTE_ICON = `
   <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
     <rect width="48" height="48" fill="white" fill-opacity="0.01"></rect>
@@ -1297,23 +1296,10 @@ function liveAudioPracticeRepeatSeconds() {
   return allottedSeconds > 0 ? Math.min(allottedSeconds, elapsedSeconds) : elapsedSeconds;
 }
 
-function addDailyGoalPendingSpeakingSeconds(seconds) {
-  const speakingSeconds = Math.max(0, Number(seconds) || 0);
-  if (!speakingSeconds) {
-    return;
-  }
-
-  dailyGoalPendingSpeakingSeconds += speakingSeconds;
-  renderDailyGoalHeaderProgress();
-}
-
-function clearDailyGoalPendingSpeakingSeconds(seconds) {
-  const speakingSeconds = Math.max(0, Number(seconds) || 0);
-  if (!speakingSeconds) {
-    return;
-  }
-
-  dailyGoalPendingSpeakingSeconds = Math.max(0, dailyGoalPendingSpeakingSeconds - speakingSeconds);
+function updatePendingSpeaking(date, delta) {
+  const pending = (pendingSpeakingByDate.get(date) || 0) + delta;
+  if (pending > 0) pendingSpeakingByDate.set(date, pending);
+  else pendingSpeakingByDate.delete(date);
   renderDailyGoalHeaderProgress();
 }
 
@@ -1329,7 +1315,7 @@ function renderDailyGoalHeaderProgress() {
     return;
   }
 
-  const newSeconds = dailyGoalPendingSpeakingSeconds
+  const newSeconds = (pendingSpeakingByDate.get(statsDashboardController.statsDateKey()) || 0)
     + liveSpeechStatsSeconds()
     + liveAudioPracticeRepeatSeconds();
   const thresholdSeconds = dailyGoalThresholdSecondsFromSummary();
@@ -1414,58 +1400,12 @@ function initializeDailyGoalHeaderProgress() {
   window.addEventListener("resize", renderDailyGoalHeaderProgress);
 }
 
-function addLoggedSpeakingToStatsSummary(speakingSeconds, sessionIncrement = 0) {
-  const summary = state.statsSummary;
-  if (!summary || typeof summary !== "object") {
-    return;
-  }
-
-  const todayKey = statsDashboardController.statsDateKey();
-  if (!summary.relative_days || typeof summary.relative_days !== "object") {
-    summary.relative_days = {};
-  }
-
-  const existingToday = summary.relative_days.today || {};
-  const weekToday = summary.periods?.week?.days?.find((day) => day?.date === todayKey) || {};
-  const todayBucket = existingToday.date === todayKey
-    ? existingToday
-    : {
-      date: todayKey,
-      speaking_seconds: Number(weekToday.speaking_seconds) || 0,
-      session_count: Number(weekToday.session_count) || 0,
-      is_today: true,
-    };
-  todayBucket.date = todayKey;
-  todayBucket.is_today = true;
-  todayBucket.speaking_seconds = todaySpeakingSecondsFromSummary({
-    relative_days: { today: todayBucket },
-  }) + speakingSeconds;
-  todayBucket.session_count = Math.max(0, Math.round(Number(todayBucket.session_count) || 0))
-    + Math.max(0, Math.round(Number(sessionIncrement) || 0));
-  summary.relative_days.today = todayBucket;
-  if (Array.isArray(summary.periods?.week?.days)) {
-    const weekTodayIndex = summary.periods.week.days.findIndex((day) => day?.date === todayKey);
-    if (weekTodayIndex >= 0) {
-      summary.periods.week.days = summary.periods.week.days.map((day, index) => ({
-        ...day,
-        is_today: index === weekTodayIndex,
-      }));
-      summary.periods.week.days[weekTodayIndex] = {
-        ...summary.periods.week.days[weekTodayIndex],
-        date: todayKey,
-        speaking_seconds: todayBucket.speaking_seconds,
-        session_count: todayBucket.session_count,
-        is_today: true,
-      };
-    }
-  }
-
-  summary.total_speaking_seconds = Math.max(0, Math.round(Number(summary.total_speaking_seconds) || 0))
-    + speakingSeconds;
-}
-
 function applyDayBucketToLoadedStats(bucket, addedSeconds) {
-  applyDayBucketToStatsSummary(state.statsSummary, bucket, { addedSeconds, yesterdayKey: statsYesterdayDateKey() });
+  applyDayBucketToStatsSummary(state.statsSummary, bucket, {
+    addedSeconds,
+    todayKey: statsDashboardController.statsDateKey(),
+    yesterdayKey: statsYesterdayDateKey(),
+  });
   renderDailyGoalHeaderProgress();
 }
 
@@ -3869,7 +3809,7 @@ function flushSpeechStatsTime({ reset = false } = {}) {
     if (speakingSeconds > 0) {
       state.speechStatsUnloggedByDate[creditKey] -= speakingSeconds * 1000;
       if (dateKey === todayKey) {
-        addDailyGoalPendingSpeakingSeconds(speakingSeconds);
+        updatePendingSpeaking(dateKey, speakingSeconds);
       }
       void logSpeakingWindow(speakingSeconds, {
         date: dateKey,
@@ -5142,7 +5082,6 @@ function resetStatsSessionTracking() {
   flushSpeechStatsTime({ reset: true });
   state.statsSessionCounted = false;
   state.libraryPracticeTracked = false;
-  state.libraryPracticeTracking = false;
 }
 
 async function logSpeakingWindow(
@@ -5181,29 +5120,35 @@ async function logSpeakingWindow(
     state.statsSessionCounted = true;
   }
   if (managePendingSpeaking) {
-    addDailyGoalPendingSpeakingSeconds(speakingSeconds);
+    updatePendingSpeaking(statsDate, speakingSeconds);
   }
 
   try {
     const result = await statsLogQueue.enqueue({
+      log_id: statsLogId(),
       date: statsDate,
       speaking_seconds: speakingSeconds,
       session_increment: sessionIncrement,
+      practice: librarySlug ? {
+        slug: librarySlug,
+        created_at: state.currentItem.created_at,
+        practiced_at: new Date().toISOString(),
+        count_session: countLibrarySession,
+      } : undefined,
       ...(carryOverPreviousDay ? { carry_over_previous_day: true } : {}),
     });
-    const carriedSeconds = Math.min(speakingSeconds, Math.max(0, Math.round(Number(result?.carried_seconds) || 0)));
-    if (carriedSeconds && result?.carried_bucket) {
-      applyDayBucketToLoadedStats(result.carried_bucket, carriedSeconds);
+    // A retried window may already be included in the loaded summary.
+    if (!result.retried) {
+      const carriedSeconds = Math.min(speakingSeconds, Math.max(0, Math.round(Number(result.carried_seconds) || 0)));
+      if (carriedSeconds && result.carried_bucket) {
+        applyDayBucketToLoadedStats(result.carried_bucket, carriedSeconds);
+      }
+      if (result.bucket) {
+        applyDayBucketToLoadedStats(result.bucket, speakingSeconds - carriedSeconds);
+      }
     }
-    if (isToday) {
-      addLoggedSpeakingToStatsSummary(speakingSeconds - carriedSeconds, carriedSeconds ? 0 : sessionIncrement);
-    } else if (result?.bucket) {
-      // Speech time from before midnight, logged after it.
-      applyDayBucketToLoadedStats(result.bucket, speakingSeconds - carriedSeconds);
-    }
-    void markCurrentItemPracticed(librarySlug, speakingSeconds, { countSession: countLibrarySession });
     state.statsNeedsRefresh = true;
-    if (state.activeTab === "stats") {
+    if (result.retried || state.activeTab === "stats") {
       void refreshStatsSummary({ silent: true, year: state.statsSelectedYear });
     }
   } catch (error) {
@@ -5218,58 +5163,20 @@ async function logSpeakingWindow(
     }
   } finally {
     if (isToday) {
-      clearDailyGoalPendingSpeakingSeconds(speakingSeconds);
+      updatePendingSpeaking(statsDate, -speakingSeconds);
     }
   }
 }
 
-function markCurrentItemPracticed(slug, seconds, { countSession = false } = {}) {
-  const practiceSlug = String(slug || "").trim();
-  const practiceSeconds = Math.max(0, Math.round(Number(seconds) || 0));
-  const shouldCountSession = Boolean(countSession);
-  if (!practiceSlug || (!practiceSeconds && !shouldCountSession)) {
-    return;
+function applyLibraryPractice({ slug, practice_count, practice_seconds, last_practiced_at }, createdAt) {
+  const updates = { practice_count, practice_seconds, last_practiced_at };
+  const matches = item => item?.slug === slug && (!createdAt || item.created_at === createdAt);
+  for (const item of [state.currentItem, state.savedPreview.item]) {
+    if (matches(item) && item.practice_seconds <= practice_seconds) Object.assign(item, updates);
   }
-
-  libraryPracticeSync = libraryPracticeSync
-    .catch(() => { })
-    .then(() => syncLibraryPracticeMeta(practiceSlug, practiceSeconds, {
-      countSession: shouldCountSession,
-    }));
-}
-
-async function syncLibraryPracticeMeta(slug, practiceSeconds, { countSession = false } = {}) {
-  state.libraryPracticeTracking = true;
-
-  try {
-    const payload = await getSprechlyApi().markLibraryItemPracticed(slug, {
-      practiceSeconds,
-      countSession,
-    });
-    const nextMeta = {
-      last_practiced_at: String(payload?.last_practiced_at || ""),
-      practice_count: Math.max(0, Number(payload?.practice_count) || 0),
-      practice_seconds: Math.max(0, Math.round(Number(payload?.practice_seconds) || 0)),
-    };
-    if (state.currentItem?.slug === slug) {
-      state.currentItem.last_practiced_at = nextMeta.last_practiced_at;
-      state.currentItem.practice_count = nextMeta.practice_count;
-      state.currentItem.practice_seconds = nextMeta.practice_seconds;
-    }
-
-    if (state.savedPreview.item?.slug === slug) {
-      state.savedPreview.item.last_practiced_at = nextMeta.last_practiced_at;
-      state.savedPreview.item.practice_count = nextMeta.practice_count;
-      state.savedPreview.item.practice_seconds = nextMeta.practice_seconds;
-    }
-    updateSavedLibraryItemMeta(slug, nextMeta);
-  } catch (_error) {
-    if (countSession && state.currentItem?.slug === slug) {
-      state.libraryPracticeTracked = false;
-    }
-    // Ignore metadata sync failures and retry on the next speaking window.
-  } finally {
-    state.libraryPracticeTracking = false;
+  const listed = state.savedLibrary.items.find(item => item.slug === slug);
+  if (!listed || (matches(listed) && listed.practice_seconds <= practice_seconds)) {
+    updateSavedLibraryItemMeta(slug, updates);
   }
 }
 
@@ -5435,22 +5342,11 @@ async function refreshVocabDeckData({ silent = false } = {}) {
   await vocabDeckController.refreshData({ silent });
 }
 
-// A summary counted yesterday cannot answer "has a word gone in today",
-// so when the clock rolls past midnight under an open tab the stale
-// answer comes down at once and a fresh count is fetched behind it.
-// Cheap to call often: it is a string compare until the day changes.
-function syncVocabDeckAcrossDayChange() {
-  if (vocabDeckSummaryIsCurrent() || !state.vocabDeck.summaryDay) {
-    return;
+function syncVocabDeckClock() {
+  if (state.vocabDeck.summaryDay && !vocabDeckSummaryIsCurrent()) {
+    renderVocabTabIndicators();
   }
-
-  renderVocabTabIndicators();
-  if (vocabBackendBlocked() || state.vocabDeck.loading) {
-    return;
-  }
-
-  state.vocabDeck.needsRefresh = true;
-  void refreshVocabDeckData({ silent: true });
+  void vocabDeckController.refreshIfDue();
 }
 
 async function saveCurrentVocabCard() {
@@ -9362,9 +9258,8 @@ window.addEventListener("resize", () => {
   scheduleAppLayoutUpdate();
 });
 
-// Focus and visibility cover a tab that was away; this covers the tab
-// nobody touched between 23:59 and 00:01.
-window.setInterval(syncVocabDeckAcrossDayChange, VOCAB_DECK_DAY_CHANGE_POLL_MS);
+// Only fetch when the next review or midnight has arrived.
+window.setInterval(syncVocabDeckClock, VOCAB_DECK_CLOCK_POLL_MS);
 
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
@@ -9374,7 +9269,7 @@ document.addEventListener("visibilitychange", () => {
   }
 
   syncSpeechPlayPauseButtonState();
-  syncVocabDeckAcrossDayChange();
+  syncVocabDeckClock();
 });
 
 window.addEventListener("blur", () => {
@@ -9383,7 +9278,7 @@ window.addEventListener("blur", () => {
 
 window.addEventListener("focus", () => {
   syncSpeechPlayPauseButtonState();
-  syncVocabDeckAcrossDayChange();
+  syncVocabDeckClock();
 });
 
 window.addEventListener("pagehide", () => {
@@ -9395,6 +9290,7 @@ window.addEventListener("pagehide", () => {
 window.addEventListener("pageshow", () => {
   statsLogQueue.reopen();
 });
+window.addEventListener("online", statsLogQueue.reopen);
 
 window.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || state.vocab.mode !== "vocab" || !practiceTabIsVisible()) {
@@ -9549,6 +9445,9 @@ window.addEventListener("beforeunload", () => {
 });
 
 async function init() {
+  void statsLogQueue.restore().then((restored) => {
+    if (restored) void refreshStatsSummary({ silent: true });
+  });
   applyTheme(storedThemePreference() || DEFAULT_THEME, { persist: false });
   syncAppFullscreenUi();
   initializeAppBrandLogo();

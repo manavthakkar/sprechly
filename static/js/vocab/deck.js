@@ -552,6 +552,7 @@ export function createVocabDeckHelpers({
   function normalizeVocabSummary(summary) {
     return {
       counted_on: String(summary?.counted_on || "").trim(),
+      next_due_at: String(summary?.next_due_at || "").trim(),
       total: Math.max(0, Number(summary?.total) || 0),
       due: Math.max(0, Number(summary?.due) || 0),
       new: Math.max(0, Number(summary?.new) || 0),
@@ -3608,6 +3609,17 @@ export function createVocabDeckController({
     render();
   }
 
+  function refreshIfDue(now = new Date()) {
+    const deck = state.vocabDeck;
+    if (!deck.summaryDay || deck.loading || deck.review.loading || vocabBackendBlocked()) {
+      return;
+    }
+    if (deck.summaryDay !== vocabLocalDayKey(now) || Date.parse(deck.summary.next_due_at) <= now.getTime()) {
+      // Start review fetches its own queue. A clock tick must leave the current session alone.
+      return loadDeck({ silent: true });
+    }
+  }
+
   async function loadReviewQueue({ silent = false } = {}) {
     resetReviewAudioState();
     lastAutoPlayedReviewAudioKey = "";
@@ -3816,8 +3828,9 @@ export function createVocabDeckController({
   }
 
   async function submitReview(rating) {
+    const review = state.vocabDeck.review;
     const card = currentReviewCard();
-    if (!card) {
+    if (!card || review.loading) {
       return;
     }
 
@@ -3827,7 +3840,9 @@ export function createVocabDeckController({
       return;
     }
 
-    state.vocabDeck.review.loading = true;
+    const requestId = ++review.requestId;
+    const isCurrent = () => state.vocabDeck.review === review && review.requestId === requestId && review.active;
+    review.loading = true;
     render();
 
     try {
@@ -3835,28 +3850,38 @@ export function createVocabDeckController({
         card_key: card.key,
         rating,
       });
+      if (!isCurrent()) {
+        // Exit cancels the session, but the server still committed this rating.
+        if (!state.vocabDeck.review.active) await loadDeck({ silent: true });
+        return;
+      }
+      review.loading = false;
+      if (currentReviewCard() !== card) {
+        render();
+        return;
+      }
       setDeckSummary(payload.summary);
-      const review = state.vocabDeck.review;
       review.completedCount = Math.min(
         Math.max(0, Number(review.sessionTotal) || review.cards.length),
         Math.max(0, Number(review.completedCount) || 0) + 1,
       );
-      state.vocabDeck.review.cards.splice(state.vocabDeck.review.currentIndex, 1);
-      if (state.vocabDeck.review.currentIndex >= state.vocabDeck.review.cards.length) {
-        state.vocabDeck.review.currentIndex = Math.max(0, state.vocabDeck.review.cards.length - 1);
-      }
-      state.vocabDeck.review.revealed = false;
+      review.cards.splice(review.currentIndex, 1);
+      review.currentIndex = Math.min(review.currentIndex, Math.max(0, review.cards.length - 1));
+      review.revealed = false;
       resetReviewAudioState();
-      state.vocabDeck.review.error = "";
-      state.vocabDeck.review.loading = false;
+      review.error = "";
       state.vocabDeck.needsRefresh = true;
       await loadDeck({ silent: true });
     } catch (error) {
-      state.vocabDeck.review.loading = false;
-      state.vocabDeck.review.error = error?.message || "Could not save review rating.";
-      setStatus(state.vocabDeck.review.error, "error");
+      if (!isCurrent()) {
+        return;
+      }
+      review.loading = false;
+      review.error = error?.message || "Could not save review rating.";
+      setStatus(review.error, "error");
     }
 
+    if (!isCurrent()) return;
     render();
     maybeAutoPlayReviewSentenceAudio();
   }
@@ -4157,6 +4182,7 @@ export function createVocabDeckController({
     loadDeck,
     loadReviewQueue,
     refreshData,
+    refreshIfDue,
     render,
     renderAddVocabDialog,
     renderDeleteVocabDialog,

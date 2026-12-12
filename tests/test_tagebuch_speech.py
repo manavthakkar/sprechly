@@ -74,6 +74,33 @@ class TagebuchSpeechTests(unittest.TestCase):
         self.assertGreater(len(self.audio_requests), requests_after_first)
         self.assertEqual(changed["content"], "Heute war ein schöner Tag.")
 
+    def test_failed_audio_replacement_keeps_the_old_recording_and_text(self):
+        item = server.create_tagebuch_speech_item("2026-09-26", "Eins. Zwei.")
+        folder = server.saved_item_dir(item["slug"])
+
+        def contents():
+            return {p.name: p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+        original = contents()
+        with (
+            mock.patch.object(server, "request_thorsten_audio", return_value=b"new audio"),
+            mock.patch.object(server, "write_file_atomic", side_effect=OSError("disk full")),
+            self.assertRaisesRegex(OSError, "disk full"),
+        ):
+            server.create_tagebuch_speech_item("2026-09-26", "Neu.")
+        self.assertEqual(contents(), original)
+        changed = server.create_tagebuch_speech_item("2026-09-26", "Neu.")
+        self.assertEqual(len(contents()), 2)
+        rewritten = server.write_saved_item(server.load_saved_item(item["slug"]))
+        self.assertEqual(rewritten["lines"][0]["audio_url"], changed["lines"][0]["audio_url"])
+        self.assertTrue(server.audio_storage_path_from_url(changed["lines"][0]["audio_url"]).is_file())
+
+    def test_failed_first_audio_save_can_be_retried(self):
+        with mock.patch.object(server, "write_file_atomic", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                server.create_tagebuch_speech_item("2026-09-26", "Neu.")
+        self.assertTrue(server.create_tagebuch_speech_item("2026-09-26", "Neu.")["has_audio"])
+
     def test_voice_is_the_one_asked_for_or_an_installed_one(self):
         self.ready_voices = {"thorsten-low", "thorsten-high"}
         self.assertEqual(server.ready_thorsten_voices(), ["thorsten-low", "thorsten-high"])

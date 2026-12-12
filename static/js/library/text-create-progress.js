@@ -4,6 +4,14 @@
 
 export const TEXT_CREATE_PROGRESS_POLL_MS = 500;
 
+// How often, and for how many failed lookups in a row, to check on a create
+// request whose response never arrived.
+const LOST_RESPONSE_CHECK_MS = 1000;
+const LOST_RESPONSE_MAX_FAILED_CHECKS = 3;
+
+const UNVERIFIED_SAVE_MESSAGE = "Lost contact with Sprechly, so it is not clear whether the text was saved. "
+  + "Check the Library before trying again.";
+
 export function textCreateOperationId(viewport = globalThis, prefix = "create") {
   const cryptoSource = viewport?.crypto || globalThis.crypto;
   if (typeof cryptoSource?.randomUUID === "function") {
@@ -72,5 +80,51 @@ export function createTextCreateProgressPoller({
     schedule(operationId, generation);
   }
 
-  return { start, stop };
+  // Check the original job before offering a retry that could bill the learner twice.
+  async function recover(operationId, refreshLibrary) {
+    stop();
+    const recovery = generation;
+    let failedChecks = 0;
+    while (api?.getLibraryTextCreateProgress && failedChecks < LOST_RESPONSE_MAX_FAILED_CHECKS) {
+      await new Promise((resolve) => viewport.setTimeout(resolve, LOST_RESPONSE_CHECK_MS));
+      if (generation !== recovery) {
+        return;
+      }
+      let progress;
+      try {
+        progress = await api.getLibraryTextCreateProgress(operationId);
+      } catch (_error) {
+        failedChecks += 1;
+        continue;
+      }
+      if (generation !== recovery) {
+        return;
+      }
+      failedChecks = 0;
+      if (progress?.active) {
+        onProgress(progress);
+        continue;
+      }
+      if (progress?.phase === "complete") {
+        try {
+          await refreshLibrary();
+        } catch (_error) {
+          // A failed refresh does not undo a confirmed save.
+        }
+        if (generation === recovery) {
+          return { saved: true, message: "Your text was saved to the library." };
+        }
+        return;
+      }
+      if (progress?.phase === "error") {
+        return { saved: false, message: progress.error || "Could not generate the text." };
+      }
+      break;
+    }
+    if (generation === recovery) {
+      return { saved: false, message: UNVERIFIED_SAVE_MESSAGE };
+    }
+  }
+
+  return { start, stop, recover };
 }

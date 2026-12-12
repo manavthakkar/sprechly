@@ -1,4 +1,11 @@
+import sqlite3
 from http import HTTPStatus
+
+
+def _storage_error(handler):
+    handler.respond_json(
+        HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Could not read or save speaking stats. Check your stats files."},
+    )
 
 
 def handle_stats_summary_request(handler, query):
@@ -17,6 +24,8 @@ def handle_stats_summary_request(handler, query):
             selected_month=selected_month,
             today_value=today_value,
         )
+    except (OSError, ValueError, TypeError, OverflowError):
+        return _storage_error(handler)
     except RuntimeError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return
@@ -30,27 +39,28 @@ def handle_stats_log_request(handler):
     if parse_error:
         handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
         return
+    if not isinstance(payload, dict):
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Request body must be a JSON object."})
+        return
 
     try:
         date_value = payload.get("date")
-        speaking_seconds = app.coerce_non_negative_int(payload.get("speaking_seconds"), "speaking_seconds")
-        session_increment = app.coerce_non_negative_int(payload.get("session_increment", 0), "session_increment")
+        log = {
+            "speaking_seconds": app.coerce_non_negative_int(payload.get("speaking_seconds"), "speaking_seconds"),
+            "session_increment": app.coerce_non_negative_int(payload.get("session_increment", 0), "session_increment"),
+        }
+        if "log_id" in payload:
+            log["log_id"] = payload["log_id"]
         if app.coerce_bool_default(payload.get("carry_over_previous_day"), False):
-            result = app.merge_stats_log_with_carry_over(
-                date_value,
-                speaking_seconds=speaking_seconds,
-                session_increment=session_increment,
-            )
+            result = app.merge_stats_log_with_carry_over(date_value, **log)
         else:
             result = {
-                "bucket": app.merge_stats_log(
-                    date_value,
-                    speaking_seconds=speaking_seconds,
-                    session_increment=session_increment,
-                ),
+                "bucket": app.merge_stats_log(date_value, **log),
                 "carried_bucket": None,
                 "carried_seconds": 0,
             }
+    except (OSError, sqlite3.Error, ValueError, TypeError, OverflowError):
+        return _storage_error(handler)
     except RuntimeError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return
@@ -67,6 +77,8 @@ def handle_stats_streak_goal_request(handler):
 
     try:
         goal_minutes = app.update_stats_streak_goal(payload.get("goal_minutes"))
+    except (OSError, ValueError, TypeError, OverflowError):
+        return _storage_error(handler)
     except RuntimeError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return

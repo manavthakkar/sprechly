@@ -55,6 +55,56 @@ class FrontendGoalCarryOverTests(unittest.TestCase):
         self.assertEqual(result["met"], {"seconds": 30, "finishingYesterday": False})
         self.assertEqual(result["closed"], {"seconds": 5, "finishingYesterday": False})
 
+    def test_delayed_log_cannot_double_or_roll_back_a_refreshed_summary(self):
+        result = self.run_node_script(
+            """
+                const { applyDayBucketToStatsSummary } = await import("./static/js/stats/summary-bucket.js");
+                const today = {date: "2026-11-19", speaking_seconds: 34, session_count: 1};
+                const yesterday = {date: "2026-11-18", speaking_seconds: 600, session_count: 2};
+                const keys = {todayKey: today.date, yesterdayKey: yesterday.date};
+                const summary = {
+                  relative_days: {today: {...today}, yesterday: {...yesterday}},
+                  periods: {week: {days: [{...yesterday}, {...today}]}},
+                  total_speaking_seconds: 634,
+                };
+                const apply = (bucket, addedSeconds) =>
+                  applyDayBucketToStatsSummary(summary, bucket, {...keys, addedSeconds});
+                apply(today, 34);
+                apply(yesterday, 20);
+                apply({...today, speaking_seconds: 12, session_count: 0}, 12);
+                console.log(JSON.stringify(summary));
+            """
+        )
+        self.assertEqual(result["total_speaking_seconds"], 634)
+        self.assertEqual(result["relative_days"]["today"]["speaking_seconds"], 34)
+        self.assertEqual(result["relative_days"]["today"]["session_count"], 1)
+        self.assertEqual([day["speaking_seconds"] for day in result["periods"]["week"]["days"]], [600, 34])
+
+    def test_first_log_after_midnight_moves_yesterday_and_credits_the_split_once(self):
+        result = self.run_node_script(
+            """
+                const { applyDayBucketToStatsSummary } = await import("./static/js/stats/summary-bucket.js");
+                const keys = {todayKey: "2026-11-19", yesterdayKey: "2026-11-18"};
+                const prior = {date: keys.yesterdayKey, speaking_seconds: 580, session_count: 1, is_today: true};
+                const summary = {
+                  relative_days: {today: {...prior}},
+                  periods: {week: {days: [prior, {date: keys.todayKey, speaking_seconds: 0, session_count: 0}]}},
+                  total_speaking_seconds: 580,
+                };
+                for (let i = 0; i < 2; i++) {
+                  applyDayBucketToStatsSummary(summary, {date: keys.yesterdayKey, speaking_seconds: 600, session_count: 2},
+                    {...keys, addedSeconds: 20});
+                  applyDayBucketToStatsSummary(summary, {date: keys.todayKey, speaking_seconds: 10, session_count: 0},
+                    {...keys, addedSeconds: 10});
+                }
+                console.log(JSON.stringify(summary));
+            """
+        )
+        self.assertEqual(result["total_speaking_seconds"], 610)
+        self.assertEqual(result["relative_days"]["yesterday"]["session_count"], 2)
+        self.assertEqual(result["relative_days"]["today"]["speaking_seconds"], 10)
+        self.assertEqual([day["is_today"] for day in result["periods"]["week"]["days"]], [False, True])
+
     def test_earlier_days_bucket_updates_a_summary_loaded_before_midnight(self):
         result = self.run_node_script(
             """

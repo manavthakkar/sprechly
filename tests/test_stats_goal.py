@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -24,6 +25,62 @@ class StatsGoalTests(unittest.TestCase):
 
     def read_stats_store(self):
         return json.loads(self.stats_path.read_text(encoding="utf-8"))
+
+    def test_interrupted_log_keeps_previous_stats(self):
+        server.merge_stats_log("2026-05-07", 600)
+        before = self.stats_path.read_bytes()
+        with mock.patch("sprechly.file_storage.os.fsync", side_effect=OSError("disk full")):
+            with self.assertRaisesRegex(OSError, "disk full"):
+                server.merge_stats_log("2026-05-08", 30)
+        self.assertEqual(self.stats_path.read_bytes(), before)
+
+    def test_log_retry_credits_seconds_and_session_once_even_after_more_logs(self):
+        server.merge_stats_log("2026-05-07", 560, 1, log_id="first")
+        for _ in range(2):
+            server.merge_stats_log("2026-05-07", 10, 0)
+        first = server.merge_stats_log_with_carry_over("2026-05-08", 30, 1, log_id="second")
+        self.assertEqual(first["carried_seconds"], 20)
+        before = self.stats_path.read_bytes()
+        server.merge_stats_log("2026-05-07", 560, 1, log_id="first")
+        repeat = server.merge_stats_log_with_carry_over("2026-05-08", 30, 1, log_id="second")
+        self.assertEqual(repeat, first)
+        self.assertEqual(self.stats_path.read_bytes(), before)
+        self.assertEqual(repeat["carried_bucket"]["session_count"], 2)
+
+    def test_earliest_carry_destination_does_not_break_streaks(self):
+        server.merge_stats_log_with_carry_over("0001-01-02", 1200, 1)
+        summary = server.build_stats_summary(today_value="2026-03-05")
+        self.assertEqual(summary["streaks"]["longest_days"], 2)
+
+    def test_failed_write_does_not_consume_log_id(self):
+        with mock.patch.object(server, "write_file_atomic", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                server.merge_stats_log("2026-05-07", 30, 1, log_id="retry")
+        saved = server.merge_stats_log("2026-05-07", 30, 1, log_id="retry")
+        self.assertEqual(saved["speaking_seconds"], 30)
+
+    def test_receipt_archive_preserves_carry_over_and_survives_interrupted_rollover(self):
+        server.merge_stats_log("2026-05-07", 580, 1, log_id="first")
+        original = server.merge_stats_log_with_carry_over("2026-05-08", 30, 1, log_id="split")
+        self.assertEqual(original["carried_seconds"], 20)
+        store = self.read_stats_store()
+        store["log_receipts"].update({f"old-{i}": 0 for i in range(1000)})
+        self.write_stats_store(store)
+        with mock.patch.object(server, "write_file_atomic", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                server.merge_stats_log("2026-05-08", 12, log_id="new")
+        self.assertEqual(self.read_stats_store(), store)
+        self.assertEqual(server.merge_stats_log("2026-05-08", 12, log_id="new")["speaking_seconds"], 22)
+        archived = self.read_stats_store()
+        self.assertEqual(archived["log_receipts"], {"new": 0})
+        self.assertEqual(server.merge_stats_log("2026-05-07", 580, 1, log_id="first")["session_count"], 2)
+        retry = server.merge_stats_log_with_carry_over("2026-05-08", 30, 1, log_id="split")
+        self.assertEqual(retry["carried_seconds"], 20)
+        self.assertEqual(self.read_stats_store(), archived)
+        self.stats_path.with_suffix(".receipts.sqlite3").rename(self.stats_path.with_suffix(".backup"))
+        with self.assertRaises(sqlite3.OperationalError):
+            server.merge_stats_log("2026-05-08", 12, log_id="first")
+        self.assertEqual(self.read_stats_store(), archived)
 
     def test_default_goal_remains_ten_minutes_when_setting_is_missing(self):
         summary = server.build_stats_summary(

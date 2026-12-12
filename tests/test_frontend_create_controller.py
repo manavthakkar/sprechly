@@ -4658,9 +4658,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["replaceSlugBeforeSave"], "")
         self.assertNotIn("replace_slug", result["payload"])
 
-    def test_audio_creation_progress_polling_updates_line_count(self):
-        result = self.run_node_script(
-            """
+    AUDIO_CONTROLLER_HARNESS = """
                 class HTMLElement {
                   constructor() {
                     this.hidden = false;
@@ -4761,6 +4759,10 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const createPromise = new Promise((resolve) => {
                   resolveCreate = resolve;
                 });
+                let create = () => createPromise;
+                let progress;
+                let refresh = async () => {};
+                const editor = new HTMLElement();
                 const controller = createLibraryCreateController({
                   state,
                   refs: {
@@ -4776,9 +4778,10 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   api: {
                     async createLibraryFromText(payload) {
                       payloads.push(payload);
-                      return createPromise;
+                      return create();
                     },
                     async getLibraryTextCreateProgress(operationId) {
+                      if (progress) return progress(operationId);
                       return {
                         operation_id: operationId,
                         active: true,
@@ -4788,12 +4791,12 @@ class FrontendCreateControllerTests(unittest.TestCase):
                       };
                     },
                   },
-                  root: {},
+                  root: { getElementById: id => id === "savedCreateLayout" ? editor : null },
                   viewport,
                   callbacks: {
                     loadItemIntoPractice() {},
                     normalizeSavedPreviewItem: (item) => item,
-                    refreshLibrary: async () => {},
+                    refreshLibrary: () => refresh(),
                     renderSavedLibraryList() {},
                     renderSuggestedTagPicker() {},
                     scheduleSavedLibraryLayoutUpdate() {},
@@ -4812,6 +4815,74 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   },
                 });
 
+    """
+
+    def test_audio_creation_clears_a_saved_draft_if_refresh_fails(self):
+        result = self.run_node_script(self.AUDIO_CONTROLLER_HARNESS + """
+            refresh = async () => { throw new Error("Refresh failed"); };
+            const first = controller.createFromText();
+            const second = controller.createFromText();
+            const locked = editor.inert;
+            resolveCreate({ slug: "demo", title: "Demo" });
+            await Promise.all([first, second]);
+            console.log(JSON.stringify({
+              locked, unlocked: editor.inert === false,
+              count: payloads.length, text: textInput.value, disabled: saveTextButton.disabled,
+              status: state.sourceStatus, busy: state.creatingText,
+            }));
+        """)
+        self.assertTrue(result["locked"])
+        self.assertTrue(result["unlocked"])
+        self.assertEqual(result["count"], 1)
+        self.assertEqual(result["text"], "")
+        self.assertTrue(result["disabled"])
+        self.assertFalse(result["busy"])
+        self.assertIn("saved", result["status"].lower())
+        self.assertIn("Refresh failed", result["status"])
+
+    def test_audio_creation_checks_the_same_job_after_losing_the_reply(self):
+        result = self.run_node_script(self.AUDIO_CONTROLLER_HARNESS + """
+            viewport.setTimeout = (fn, delay) => delay === 1000 ? setTimeout(fn, 0) : 1;
+            create = async () => { throw new TypeError("Failed to fetch"); };
+            const checks = [];
+            progress = (id) => {
+              checks.push(id);
+              return checks.length === 1 ? { active: true, phase: "saving" } : { phase: "complete" };
+            };
+            refresh = async () => { throw new Error("Offline"); };
+            await controller.createFromText();
+            console.log(JSON.stringify({
+              checks, count: payloads.length, text: textInput.value, disabled: saveTextButton.disabled,
+              status: state.sourceStatus, busy: state.creatingText,
+            }));
+        """)
+        self.assertEqual(result["checks"], ["create-progress-test"] * 2)
+        self.assertEqual(result["count"], 1)
+        self.assertEqual(result["text"], "")
+        self.assertTrue(result["disabled"])
+        self.assertFalse(result["busy"])
+        self.assertIn("saved to the library", result["status"])
+
+    def test_audio_creation_keeps_draft_on_unverified_save_and_server_error(self):
+        result = self.run_node_script(self.AUDIO_CONTROLLER_HARNESS + """
+            viewport.setTimeout = (fn, delay) => delay === 1000 ? setTimeout(fn, 0) : 1;
+            create = async () => ({});
+            let checks = 0;
+            progress = () => { checks++; return {}; };
+            await controller.createFromText();
+            const warning = state.sourceStatus;
+            create = async () => { throw Object.assign(new Error("Speech failed"), { status: 502 }); };
+            await controller.createFromText();
+            console.log(JSON.stringify({ warning, checks, text: textInput.value, status: state.sourceStatus }));
+        """)
+        self.assertIn("Check the Library before trying again", result["warning"])
+        self.assertEqual(result["checks"], 1)
+        self.assertEqual(result["text"], "Satz 1. Satz 2.")
+        self.assertEqual(result["status"], "Speech failed")
+
+    def test_audio_creation_progress_polling_updates_line_count(self):
+        result = self.run_node_script(
+            self.AUDIO_CONTROLLER_HARNESS + """
                 const task = controller.createFromText();
                 await Promise.resolve();
                 const beforePoll = {

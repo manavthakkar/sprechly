@@ -13,7 +13,8 @@ import sys
 import tempfile
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from contextlib import suppress
+from datetime import date, datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock, RLock, Thread
@@ -35,6 +36,7 @@ from sprechly import tts as tts_service
 from sprechly import vocab as vocab_service
 from sprechly import youtube_import as youtube_import_service
 from sprechly.file_storage import write_file_atomic
+from sprechly.log_receipts import previous_receipt, receipt_fields, validate_log_id
 from sprechly.http_handler import SprechlyHandler, configure_handler_runtime
 from sprechly.config import (
     ASSET_ROOT,
@@ -66,6 +68,7 @@ from sprechly.config import (
     RESPONSES_API_TIMEOUT_SECONDS,
     RESPONSES_API_URL,
     ROOT,
+    SPEECH_API_TIMEOUT_SECONDS,
     SPEECH_API_URL,
     SPEECH_FORMAT,
     STATS_PATH,
@@ -124,6 +127,7 @@ LIBRARY_LOCK = Lock()
 # Serializes read-modify-write updates of saved items so concurrent saves don't overwrite each other.
 # Lock order, to avoid deadlocks: TAGEBUCH_LOCK, then SAVED_ITEM_UPDATE_LOCK, then LIBRARY_LOCK.
 SAVED_ITEM_UPDATE_LOCK = RLock()
+AUDIO_REPLACEMENTS_RUNNING = set()
 # Slugs with an English translation running, so a second tab cannot start (and pay for) another.
 ENGLISH_TRANSLATIONS_RUNNING = set()
 ENGLISH_TRANSLATIONS_LOCK = Lock()
@@ -588,7 +592,7 @@ def saved_item_reservation_marker(slug):
     return saved_item_dir(slug) / SAVED_ITEM_RESERVATION_FILENAME
 
 
-def parse_saved_item_reservation_created_at(value):
+def parse_saved_item_timestamp(value):
     timestamp = clean_text(value)
     if not timestamp:
         return None
@@ -596,11 +600,11 @@ def parse_saved_item_reservation_created_at(value):
         timestamp = f"{timestamp[:-1]}+00:00"
     try:
         created_at = datetime.fromisoformat(timestamp)
-    except ValueError:
+        if created_at.tzinfo is None:
+            return created_at.replace(tzinfo=timezone.utc)
+        return created_at.astimezone(timezone.utc)
+    except (ValueError, OverflowError):
         return None
-    if created_at.tzinfo is None:
-        return created_at.replace(tzinfo=timezone.utc)
-    return created_at.astimezone(timezone.utc)
 
 
 def saved_item_reservation_is_stale(slug):
@@ -615,7 +619,7 @@ def saved_item_reservation_is_stale(slug):
         return True
     if clean_text(payload.get("session_id")) == LIBRARY_RESERVATION_SESSION_ID:
         return False
-    created_at = parse_saved_item_reservation_created_at(payload.get("created_at"))
+    created_at = parse_saved_item_timestamp(payload.get("created_at"))
     if created_at is None:
         return True
     return utc_now() - created_at > timedelta(seconds=SAVED_ITEM_RESERVATION_TTL_SECONDS)
@@ -785,10 +789,10 @@ def load_saved_library_entries():
         else:
             try:
                 payload = normalize_saved_item(
-                    json.loads(raw.decode("utf-8")),
+                    read_saved_item_json(path, raw),
                     slug_hint=path.parent.name,
                 )
-            except (json.JSONDecodeError, UnicodeDecodeError):
+            except (OSError, json.JSONDecodeError, UnicodeDecodeError):
                 continue
             with SAVED_LIBRARY_ENTRY_CACHE_LOCK:
                 SAVED_LIBRARY_ENTRY_CACHE[cache_key] = (digest, payload)
@@ -873,6 +877,16 @@ def normalize_line_speech_meanings(items):
     )
 
 
+def read_saved_item_json(path, data=None):
+    raw = json.loads(data.decode("utf-8") if data is not None else path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise OSError("Invalid library item.")
+    if not clean_text(raw.get("created_at")):
+        # Legacy items need the same identity in every tab until their first save.
+        raw["created_at"] = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()
+    return raw
+
+
 def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
     return library_service.normalize_saved_item(
         payload,
@@ -894,7 +908,7 @@ def attach_saved_item_audio_versions(item):
     return library_service.attach_saved_item_audio_versions(item, library_dir=LIBRARY_DIR)
 
 
-def localize_saved_item_lines(slug, lines, default_voice=None, instructions=None):
+def localize_saved_item_lines(slug, lines, default_voice=None, instructions=None, *, new_audio):
     localized_lines = []
     keep_filenames = set()
     audio_dir = saved_item_audio_dir(slug)
@@ -911,9 +925,17 @@ def localize_saved_item_lines(slug, lines, default_voice=None, instructions=None
         selected_voice = normalize_saved_voice_name(localized.get("voice") or default_voice)
         localized["voice"] = selected_voice
 
+        if staged_audio_path and (source_path is None or not source_path.is_file()):
+            raise RuntimeError("Generated audio is missing.")
         if source_path is not None and source_path.exists():
             audio_dir.mkdir(parents=True, exist_ok=True)
             if source_path.resolve() != target_path.resolve():
+                # The current item.json must still point to intact audio until its replacement commits.
+                if target_path.exists():
+                    filename = f"{uuid.uuid4().hex}-{filename}"
+                    localized["audio_filename"] = filename
+                    target_path = audio_dir / filename
+                new_audio.append(target_path)
                 if staged_audio_path:
                     shutil.move(str(source_path), str(target_path))
                 else:
@@ -926,17 +948,7 @@ def localize_saved_item_lines(slug, lines, default_voice=None, instructions=None
 
         localized_lines.append(localized)
 
-    if audio_dir.exists():
-        for path in audio_dir.iterdir():
-            if not path.is_file() or path.name in keep_filenames:
-                continue
-            path.unlink()
-        try:
-            audio_dir.rmdir()
-        except OSError:
-            pass
-
-    return localized_lines
+    return localized_lines, keep_filenames
 
 
 # Serialized so the audio versions returned describe the files this write left.
@@ -944,17 +956,36 @@ def localize_saved_item_lines(slug, lines, default_voice=None, instructions=None
 def write_saved_item(item):
     normalized = normalize_saved_item(item, slug_hint=item.get("slug") if isinstance(item, dict) else "")
     normalized["tags"] = canonicalize_library_tags(normalized.get("tags"))
-    normalized["lines"] = localize_saved_item_lines(
-        normalized["slug"],
-        normalized.get("lines"),
-        default_voice=normalized.get("voice"),
-        instructions=normalized.get("prompt"),
-    )
-    normalized["line_count"] = len(normalized["lines"])
     path = saved_item_path(normalized["slug"])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    stored = {key: value for key, value in normalized.items() if key not in {"speech_word_state", "pending_meaning_count"}}
-    write_file_atomic(path, json.dumps(stored, ensure_ascii=False, indent=2))
+    audio_dir = saved_item_audio_dir(normalized["slug"])
+    new_item = not path.parent.exists()
+    new_audio = []
+    try:
+        normalized["lines"], keep_filenames = localize_saved_item_lines(
+            normalized["slug"], normalized.get("lines"), default_voice=normalized.get("voice"),
+            instructions=normalized.get("prompt"), new_audio=new_audio,
+        )
+        normalized["line_count"] = len(normalized["lines"])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        stored = {key: value for key, value in normalized.items() if key not in {"speech_word_state", "pending_meaning_count"}}
+        write_file_atomic(path, json.dumps(stored, ensure_ascii=False, indent=2))
+    except Exception:
+        for target in new_audio:
+            with suppress(OSError):
+                target.unlink()
+        if new_item:
+            with suppress(OSError):
+                audio_dir.rmdir()
+            with suppress(OSError):
+                path.parent.rmdir()
+        raise
+
+    # Cleanup cannot turn a committed save into a failed request.
+    with suppress(OSError):
+        for target in audio_dir.iterdir():
+            if target.is_file() and target.name not in keep_filenames:
+                target.unlink()
+        audio_dir.rmdir()
     return attach_saved_item_audio_versions(normalized)
 
 
@@ -1007,52 +1038,60 @@ def stats_streak_threshold_seconds(store):
 
 
 def load_stats_store():
-    if not STATS_PATH.exists():
-        return default_stats_store()
-
     try:
         payload = json.loads(STATS_PATH.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise RuntimeError("Stats data is invalid.") from exc
-
-    daily = payload.get("daily")
-    if not isinstance(daily, dict):
-        payload["daily"] = {}
+    except FileNotFoundError:
+        return default_stats_store()
+    except (ValueError, RecursionError) as exc:
+        raise OSError("Stats data is invalid.") from exc
+    if (not isinstance(payload, dict) or not isinstance(payload.setdefault("daily", {}), dict)
+            or any(not isinstance(day, dict) for day in payload["daily"].values())):
+        raise OSError("Stats data is invalid.")
     payload["streak_threshold_seconds"] = stats_streak_threshold_seconds(payload)
     return payload
 
 
 def save_stats_store(payload):
     payload["updated_at"] = utc_now_iso()
-    STATS_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_file_atomic(STATS_PATH, json.dumps(payload, ensure_ascii=False, indent=2))
 
 
-def merge_stats_log(date_value, speaking_seconds, session_increment=0):
-    with STATS_LOCK:
-        store = load_stats_store()
-        bucket = add_to_stats_bucket(
-            store.setdefault("daily", {}),
-            normalize_stats_date(date_value).isoformat(),
-            speaking_seconds,
-            session_increment,
-            utc_now_iso(),
-        )
-        save_stats_store(store)
-        return bucket
+def merge_stats_log(date_value, speaking_seconds, session_increment=0, *, log_id=None):
+    return record_stats_log(date_value, speaking_seconds, session_increment, log_id, carry_over=False)["bucket"]
 
 
-def merge_stats_log_with_carry_over(date_value, speaking_seconds, session_increment=0):
+def merge_stats_log_with_carry_over(date_value, speaking_seconds, session_increment=0, *, log_id=None):
     """Log late-night practice, finishing the previous day's goal first."""
+    return record_stats_log(date_value, speaking_seconds, session_increment, log_id, carry_over=True)
+
+
+def record_stats_log(date_value, speaking_seconds, session_increment, log_id, *, carry_over):
+    log_date = normalize_stats_date(date_value)
+    if carry_over and log_date == date.min:
+        raise RuntimeError("Stats date has no previous day for carry-over.")
+    date_key = log_date.isoformat()
+    if log_id is not None:
+        validate_log_id(log_id)
     with STATS_LOCK:
         store = load_stats_store()
-        result = merge_carry_over_into_daily(
-            store.setdefault("daily", {}),
-            normalize_stats_date(date_value),
-            speaking_seconds,
-            session_increment,
-            stats_streak_threshold_seconds(store),
-            utc_now_iso(),
-        )
+        daily = store["daily"]
+        # Commit the receipt and its original split with the seconds, even if the reply is lost.
+        carried = previous_receipt(store, STATS_PATH, log_id) if log_id is not None else None
+        if carried is not None:
+            return {
+                "bucket": daily.get(date_key) or {"date": date_key, "speaking_seconds": 0, "session_count": 0},
+                "carried_bucket": daily.get((log_date - timedelta(days=1)).isoformat()) if carried else None,
+                "carried_seconds": carried,
+            }
+        if carry_over:
+            result = merge_carry_over_into_daily(
+                daily, log_date, speaking_seconds, session_increment, stats_streak_threshold_seconds(store), utc_now_iso(),
+            )
+        else:
+            bucket = add_to_stats_bucket(daily, date_key, speaking_seconds, session_increment, utc_now_iso())
+            result = {"bucket": bucket, "carried_bucket": None, "carried_seconds": 0}
+        if log_id is not None:
+            store["log_receipts"][log_id] = result["carried_seconds"]
         save_stats_store(store)
         return result
 
@@ -1442,6 +1481,7 @@ def request_tts_audio(text, voice=None, instructions=None):
         default_voice=DEFAULT_VOICE_NAME,
         default_instructions=DEFAULT_VOICE_INSTRUCTIONS,
         speech_api_url=SPEECH_API_URL,
+        timeout_seconds=SPEECH_API_TIMEOUT_SECONDS,
         voice_model=VOICE_MODEL,
         speech_format=SPEECH_FORMAT,
     )
@@ -1885,13 +1925,6 @@ def ensure_libretranslate_running():
     host = parsed.hostname or "127.0.0.1"
     port = parsed.port or 5000
     uv = require_uv_binary()
-    update_local_provider_progress(
-        active=True,
-        phase="starting_libretranslate",
-        current=0,
-        total=0,
-        percent=None,
-    )
     process = subprocess.Popen(
         [
             uv,
@@ -1943,6 +1976,7 @@ def install_local_provider_voice(voice, force=False):
                 download_provider_file(downloads["model"], model_path, "downloading_model", selected_voice, force=force)
                 download_provider_file(downloads["config"], config_path, "downloading_config", selected_voice, force=force)
             install_libretranslate_translation_package()
+            update_local_provider_progress(phase="starting_libretranslate", current=0, total=0, percent=None)
             ensure_libretranslate_running()
             update_local_provider_progress(
                 active=False,
@@ -1975,7 +2009,9 @@ def ensure_local_provider_ready(voice):
         if translation_status["managed"]:
             raise ValueError(f"Download the {LIBRETRANSLATE_TRANSLATION_LABEL} model before generating local practice.")
         raise ValueError(f"LibreTranslate is not reachable at {libretranslate_base_url()}.")
-    ensure_libretranslate_running()
+    # An on-demand start is part of generation, not a new setup operation.
+    with LOCAL_PROVIDER_INSTALL_LOCK:
+        ensure_libretranslate_running()
 
 
 def normalize_text_create_provider(provider):
@@ -2480,7 +2516,7 @@ def save_practice_item(
 
     path = saved_item_path(slug)
     if path.exists():
-        existing = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=slug)
+        existing = normalize_saved_item(read_saved_item_json(path), slug_hint=slug)
         item["created_at"] = existing.get("created_at", now)
         if tags is None:
             item["tags"] = normalize_library_tags(existing.get("tags"))
@@ -2490,6 +2526,7 @@ def save_practice_item(
         item["last_practiced_at"] = existing.get("last_practiced_at") or ""
         item["practice_count"] = coerce_non_negative_int_default(existing.get("practice_count"), 0)
         item["practice_seconds"] = coerce_non_negative_int_default(existing.get("practice_seconds"), 0)
+        item.update(receipt_fields(existing))
 
     return write_saved_item(item)
 
@@ -2505,7 +2542,7 @@ def replacement_audio_generation_target(replace_slug):
     if not path.exists():
         raise ValueError("Saved speech text not found.")
 
-    item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
+    item = normalize_saved_item(read_saved_item_json(path), slug_hint=candidate)
     if clean_text(item.get("source_type")).lower() != "speech":
         raise ValueError("Only speech-mode texts can be replaced with generated audio.")
     if any(clean_text(line.get("audio_url")) for line in item.get("lines") or [] if isinstance(line, dict)):
@@ -2603,9 +2640,17 @@ def save_replacement_practice_item(
     normalize_voice_name_fn=None,
     script=None,
 ):
-    # Audio generation takes minutes, so reread the item under the update lock: favorite,
-    # practice stats, meanings and marks changed meanwhile are kept, and a deleted item is not revived.
-    existing = replacement_audio_generation_target(existing["slug"])
+    # The slug can be reused while audio is being made. Keep edits made since the job started.
+    original = existing
+    existing = replacement_audio_generation_target(original["slug"])
+    if existing["created_at"] != original["created_at"] or existing["content"] != original["content"]:
+        raise ValueError("The saved text changed during audio generation. Reopen it and try again.")
+    if existing["title"] != original["title"]:
+        title = existing["title"]
+    if existing["tags"] != original["tags"]:
+        tags = existing["tags"]
+    if existing["source"] != original["source"]:
+        source = existing["source"]
     if script is not None:
         attach_speech_meanings_to_replacement_lines(existing, lines, script)
     now = utc_now_iso()
@@ -2633,6 +2678,7 @@ def save_replacement_practice_item(
         "last_practiced_at": existing.get("last_practiced_at") or "",
         "practice_count": coerce_non_negative_int_default(existing.get("practice_count"), 0),
         "practice_seconds": coerce_non_negative_int_default(existing.get("practice_seconds"), 0),
+        **receipt_fields(existing),
         "line_count": len(lines),
         "word_count": library_service.saved_item_word_count(lines),
         "content": preserved_content,
@@ -2667,9 +2713,6 @@ def create_item_from_text(
     # read in the same local voice.
     local_conversation = local_provider and coerce_bool_default(keep_local_conversation, False)
     selected_voice = normalize_thorsten_voice_name(voice) if local_provider else normalize_voice_name(voice)
-    if local_provider:
-        ensure_local_provider_ready(selected_voice)
-    replacement_target = replacement_audio_generation_target(replace_slug)
     if local_conversation and coerce_bool_default(conversation_enabled, False):
         # Every turn gets the local voice, so the speakers come from the text
         # itself: one renamed or added there needs no voice of its own.
@@ -2693,36 +2736,31 @@ def create_item_from_text(
                 for speaker in resolved_input["speaker_voices"]
             ]
     german_sentences = [line["german"] for line in line_blueprints]
-    if progress_callback:
-        progress_callback({
-            "active": True,
-            "phase": "translating",
-            "current": 0,
-            "total": len(line_blueprints),
-        })
-    translate_kwargs = {}
-    if progress_callback:
-        translate_kwargs["progress_callback"] = progress_callback
-    english_sentences = translate_sentences_for_provider(
-        german_sentences,
-        provider=text_provider,
-        **translate_kwargs,
-    )
-    for blueprint, english in zip(line_blueprints, english_sentences):
-        blueprint["english"] = english
-
-    requested_title = derive_title(title, german_sentences)
-    # A new item reserves its slug now, before the slow audio work, so a
-    # concurrent create with the same title gets a different slug instead of
-    # overwriting this one.
-    reserved_slug = replacement_target is None
-    if reserved_slug:
-        resolved_title, slug = reserve_saved_item_identity(requested_title)
-    else:
-        resolved_title = clean_text(title) or replacement_target.get("title") or requested_title
-        slug = replacement_target["slug"]
+    slug = None
+    with SAVED_ITEM_UPDATE_LOCK:
+        replacement_target = replacement_audio_generation_target(replace_slug)
+        if replacement_target is not None:
+            slug = replacement_target["slug"]
+            if slug in AUDIO_REPLACEMENTS_RUNNING:
+                raise ValueError("Audio is already being generated for this text.")
+            AUDIO_REPLACEMENTS_RUNNING.add(slug)
     item_saved = False
     try:
+        if local_provider:
+            ensure_local_provider_ready(selected_voice)
+        notify_text_create_translation_progress(progress_callback, 0, len(line_blueprints))
+        translate_kwargs = {"progress_callback": progress_callback} if progress_callback else {}
+        english_sentences = translate_sentences_for_provider(
+            german_sentences, provider=text_provider, **translate_kwargs,
+        )
+        for blueprint, english in zip(line_blueprints, english_sentences):
+            blueprint["english"] = english
+
+        requested_title = derive_title(title, german_sentences)
+        if replacement_target is None:
+            resolved_title, slug = reserve_saved_item_identity(requested_title)
+        else:
+            resolved_title = clean_text(title) or replacement_target.get("title") or requested_title
         resolved_instructions = resolve_voice_instructions(instructions)
         # Cleanup errors are ignored: the staging folder is removed after the
         # item is saved, and a leftover temp folder must not report a saved
@@ -2803,7 +2841,10 @@ def create_item_from_text(
             clear_saved_item_reservation(slug)
             return saved
     finally:
-        if reserved_slug and not item_saved:
+        if replacement_target is not None:
+            with SAVED_ITEM_UPDATE_LOCK:
+                AUDIO_REPLACEMENTS_RUNNING.discard(slug)
+        elif slug and not item_saved:
             discard_saved_item_reservation(slug)
 
 
@@ -3106,7 +3147,7 @@ def save_english_translation(item, lines, segments, progress_callback=None):
         if not stored_path.exists():
             raise ValueError("The text was deleted during translation.")
         stored = normalize_saved_item(
-            json.loads(stored_path.read_text(encoding="utf-8")),
+            read_saved_item_json(stored_path),
             slug_hint=item["slug"],
         )
         stored_lines = stored.get("lines") or []
@@ -3410,7 +3451,7 @@ def load_saved_item(slug):
     if not path.exists():
         raise RuntimeError("Saved practice not found.")
     item = normalize_saved_item(
-        json.loads(path.read_text(encoding="utf-8")),
+        read_saved_item_json(path),
         slug_hint=candidate,
         tag_catalog=library_tag_catalog(),
     )
@@ -3426,7 +3467,7 @@ def save_saved_item_playback_progress(slug, word_index=0, total_words=0, positio
     item_path = saved_item_path(candidate)
     if not item_path.exists():
         raise RuntimeError("Saved practice not found.")
-    item = normalize_saved_item(json.loads(item_path.read_text(encoding="utf-8")), slug_hint=candidate)
+    item = normalize_saved_item(read_saved_item_json(item_path), slug_hint=candidate)
     if not saved_item_is_timed_external_transcript(item):
         raise RuntimeError("Playback progress is only available for timed transcripts.")
 
@@ -3572,23 +3613,35 @@ def saved_item_has_conversation_audio(item, audio_voices=None):
 
 
 @serialized_saved_item_update
-def mark_saved_item_practiced(slug, practice_seconds=0, count_session=True):
-    candidate = clean_text(slug)
-    if not candidate:
-        raise RuntimeError("Saved practice slug is required.")
-
+def mark_saved_item_practiced(slug, practice_seconds=0, count_session=True, *, log_id=None,
+                              created_at=None, practiced_at=None):
+    candidate = validated_saved_delete_slug(slug)
+    if log_id is not None:
+        validate_log_id(log_id)
+        seconds = coerce_non_negative_int(practice_seconds if practice_seconds is not None else 0, "practice_seconds")
+    else:
+        seconds = coerce_non_negative_int_default(practice_seconds, 0)
     path = saved_item_path(candidate)
-    if not path.exists():
-        raise RuntimeError("Saved practice not found.")
-
-    item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
-    item["last_practiced_at"] = utc_now_iso()
+    try:
+        raw = read_saved_item_json(path)
+    except FileNotFoundError:
+        if log_id is not None:
+            return None
+        raise RuntimeError("Saved practice not found.") from None
+    item = normalize_saved_item(raw, slug_hint=candidate)
+    if log_id is not None:
+        if created_at and item["created_at"] != created_at:
+            return None  # The original was deleted and the slug has been reused.
+        if previous_receipt(item, path, log_id) is not None:
+            return item
+        item["log_receipts"][log_id] = 0
+    when = parse_saved_item_timestamp(practiced_at) or utc_now()
+    previous = parse_saved_item_timestamp(item["last_practiced_at"])
+    if previous is None or when > previous:
+        item["last_practiced_at"] = when.isoformat()
     if coerce_bool_default(count_session, True):
         item["practice_count"] = coerce_non_negative_int_default(item.get("practice_count"), 0) + 1
-    item["practice_seconds"] = (
-        coerce_non_negative_int_default(item.get("practice_seconds"), 0)
-        + coerce_non_negative_int_default(practice_seconds, 0)
-    )
+    item["practice_seconds"] = coerce_non_negative_int_default(item.get("practice_seconds"), 0) + seconds
     return write_saved_item(item)
 
 
@@ -3602,7 +3655,7 @@ def update_saved_item_metadata(slug, tags=None, favorite=None, source=None, titl
     if not path.exists():
         raise RuntimeError("Saved practice not found.")
 
-    item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
+    item = normalize_saved_item(read_saved_item_json(path), slug_hint=candidate)
     if title is not None:
         normalized_title = clean_text(title)
         if normalized_title:
@@ -3634,7 +3687,7 @@ def update_saved_item_line_note(slug, line_id, note_markdown):
     if resolved_line_id < 0:
         raise RuntimeError("Saved practice line is invalid.")
 
-    item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
+    item = normalize_saved_item(read_saved_item_json(path), slug_hint=candidate)
     target_line = None
     for line in item.get("lines", []):
         if coerce_non_negative_int_default(line.get("id"), 0) == resolved_line_id:
@@ -4095,7 +4148,7 @@ def update_saved_item_transcript_word(slug, line_id, word_index, replacement, ex
     normalized_replacement = normalize_transcript_word_replacement(replacement)
     normalized_expected = clean_text(expected_word)
 
-    item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
+    item = normalize_saved_item(read_saved_item_json(path), slug_hint=candidate)
     playback_progress = saved_item_playback_progress(candidate)
     if not saved_item_is_timed_external_transcript(item):
         raise RuntimeError("Only timed imported transcripts can be corrected word by word.")
@@ -4304,7 +4357,7 @@ def load_saved_item_speech_word_target(slug, line_id, key, token_index, word, su
     if not normalized_key:
         raise RuntimeError("Speech meaning key is required.")
 
-    item = normalize_saved_item(json.loads(path.read_text(encoding="utf-8")), slug_hint=candidate)
+    item = normalize_saved_item(read_saved_item_json(path), slug_hint=candidate)
     target_line = None
     for line in item.get("lines", []):
         if coerce_non_negative_int_default(line.get("id"), 0) == resolved_line_id:

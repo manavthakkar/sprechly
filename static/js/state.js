@@ -77,6 +77,7 @@ export function emptyStatsSummary(year = currentCalendarYear()) {
 function emptyVocabSummary() {
   return {
     counted_on: "",
+    next_due_at: "",
     total: 0,
     due: 0,
     new: 0,
@@ -382,7 +383,6 @@ export function createAppState(domRefs = {}) {
     statsRequestId: 0,
     statsSessionCounted: false,
     libraryPracticeTracked: false,
-    libraryPracticeTracking: false,
     vocab: {
       mode: "transcript",
       word: "",

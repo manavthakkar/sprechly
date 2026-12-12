@@ -518,22 +518,28 @@ class ChatGPTAuth:
         self.check_request_account(account_id)
         return account_id, token, model
 
-    def check_request_account(self, account_id):
+    def _load_for_account(self, account_id):
         data = self._load()
-        account = data["accounts"].get(data["active_account_id"], {})
+        account = data["accounts"].get(account_id, {})
         if data["active_account_id"] != account_id or not self._account_ready(account):
             raise ChatGPTAuthError("The ChatGPT account changed during this request. Please try again.")
+        return data
+
+    def check_request_account(self, account_id):
+        self._load_for_account(account_id)
 
     def refresh_request_token(self, account_id, token):
         # expected_account_id makes access_token fail if the account changed.
         return self.access_token(rejected_token=token, expected_account_id=account_id)
 
     def set_model(self, model):
-        if not any(m["slug"] == model for m in self.models()):
+        models, catalog_data, _ = self._models()
+        account_id = catalog_data["active_account_id"]
+        if not any(m["slug"] == model for m in models):
             raise ValueError("Choose a model available to your ChatGPT account.")
         with self.lock, credential_lock(self.directory):
-            data = self._load()
-            data["accounts"][data["active_account_id"]]["model"] = model
+            data = self._load_for_account(account_id)
+            data["accounts"][account_id]["model"] = model
             self._save(data)
         return self.status()
 

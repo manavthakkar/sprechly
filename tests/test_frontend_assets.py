@@ -154,9 +154,10 @@ class FrontendAssetTests(unittest.TestCase):
 
         tracking_guard = app.index("if (state.listeningModeEnabled) {", app.index("async function logSpeakingWindow"))
         stats_write = app.index("statsLogQueue.enqueue({", tracking_guard)
-        library_write = app.index("void markCurrentItemPracticed(", stats_write)
+        library_write = app.index("slug: librarySlug,", stats_write)
         self.assertLess(tracking_guard, stats_write)
         self.assertLess(tracking_guard, library_write)
+        self.assertIn("sendSpeakingWindow(getSprechlyApi(), payload, applyLibraryPractice, onLogged)", app)
         self.assertIn("state.listeningModeEnabled || !currentSessionIsSpeech()", app)
         self.assertIn("return !state.listeningModeEnabled", app)
         tabs_css = (STATIC_CSS_DIR / "components" / "tabs.css").read_text(encoding="utf-8")
@@ -235,7 +236,7 @@ class FrontendAssetTests(unittest.TestCase):
         app = (STATIC_JS_DIR / "app.js").read_text(encoding="utf-8")
         log = app[app.index("async function logSpeakingWindow("):]
         log = log[:log.index("\n}\n")]
-        self.assertRegex(log, r"else if \(result\?\.bucket\) \{[^}]*applyDayBucketToLoadedStats\(result\.bucket")
+        self.assertIn("applyDayBucketToLoadedStats(result.bucket, speakingSeconds - carriedSeconds)", log)
 
     def test_generating_audio_waits_for_a_running_create_job(self):
         app = (STATIC_JS_DIR / "app.js").read_text(encoding="utf-8")

@@ -18,6 +18,99 @@ class QuietThreadingHTTPServer(ThreadingHTTPServer):
 
 
 class ApiContractSmokeTests(unittest.TestCase):
+    def assert_post_error(self, path, payload, status):
+        req = Request(f"{self.base_url}{path}", data=json.dumps(payload).encode(),
+                      headers={"Content-Type": "application/json"})
+        with self.assertRaises(HTTPError) as failed:
+            urlopen(req, timeout=5)
+        with failed.exception as response:
+            self.assertEqual(response.code, status)
+            self.assertIn("error", json.load(response))
+
+    def test_log_retries_after_damaged_storage_and_rejects_bad_input(self):
+        log = {"date": "2026-05-08", "speaking_seconds": 45, "log_id": "retry-1"}
+        self.stats_path.write_bytes(b'{"daily":')
+        for data, status in (
+            (log, 503),
+            ({**log, "date": "wrong"}, 400),
+            ({**log, "speaking_seconds": "1e309"}, 400),
+            ({**log, "session_increment": "1e309"}, 400),
+            ({**log, "date": "0001-01-01", "carry_over_previous_day": True}, 400),
+        ):
+            self.assert_post_error("/api/stats/log", data, status)
+        self.assertEqual(self.stats_path.read_bytes(), b'{"daily":')
+        self.stats_path.write_text('{"daily": {}}')
+        for _ in range(2):
+            result = self.request_json("POST", "/api/stats/log", log)
+            self.assertEqual(result["bucket"]["speaking_seconds"], 45)
+
+    def test_restored_practice_handles_invalid_seconds_and_time_zone_overflow(self):
+        item = server.create_speech_text_item("Rede", "Guten Tag.")
+        practice = {"slug": item["slug"], "log_id": "rede-1", "practice_seconds": "1e309",
+                    "practiced_at": "0001-01-01T00:00:00+02:00"}
+        self.assert_post_error("/api/library/practice", practice, 400)
+        practice["practice_seconds"] = 34
+        now = datetime(2026, 5, 8, 10, tzinfo=timezone.utc)
+        with mock.patch.object(server, "utc_now", return_value=now):
+            saved = self.request_json("POST", "/api/library/practice", practice)
+        self.assertEqual(saved["last_practiced_at"], now.isoformat())
+        self.assertEqual(saved["practice_seconds"], 34)
+        self.assertEqual(saved, self.request_json("POST", "/api/library/practice", practice))
+
+    def test_restored_practice_credits_only_the_original_text_once(self):
+        item = server.create_speech_text_item("Rede", "Guten Tag.")
+        practice = {"slug": item["slug"], "created_at": item["created_at"], "practice_seconds": 34,
+                    "practiced_at": "2026-05-08T10:00:00Z", "count_session": True, "log_id": "rede-1"}
+        def send(**fields):
+            return self.request_json("POST", "/api/library/practice", {**practice, **fields})
+
+        with mock.patch("sprechly.log_receipts.RECEIPT_BATCH", 1):
+            first = send()
+            self.assertEqual(first["practice_seconds"], 34)
+            self.assertEqual(first, send())
+            second = send(log_id="rede-2", count_session=False, practiced_at="2026-05-06T09:00:00Z")
+            server.update_saved_item_metadata(item["slug"], title="Neu")
+            self.assertEqual(second, send())
+            self.assertEqual(second["practice_count"], 1)
+            self.assertEqual(second["practice_seconds"], 68)
+            self.assertEqual(second["last_practiced_at"], first["last_practiced_at"])
+        server.delete_saved_item(item["slug"])
+        self.assertTrue(send()["skipped"])
+        recreated = server.create_speech_text_item("Rede", "Guten Tag.")
+        self.assertEqual(item["slug"], recreated["slug"])
+        self.assertTrue(send()["skipped"])
+        self.assertEqual(server.load_saved_item(item["slug"])["practice_seconds"], 0)
+
+    def test_damaged_card_is_named_in_deck_and_review_errors(self):
+        path = self.vocab_dir / "kaputt.json"
+        for contents in (
+            b'{broken', b'\xff', b'[]',
+            b'{"word":"Haus","srs":{"fsrs":{"version":99}}}',
+            b'{"word":"Haus","srs":{"interval_days":1e999}}',
+            b'{"word":"Haus","srs":{"status":"review","interval_days":10000000}}',
+            b'{"word":"Haus","srs":{"due_at":"0001-01-01T00:00:00+02:00"}}',
+            b'{"word":"Haus","srs":{"due_at":"2026-03-32T00:00:00Z"}}',
+            b'{"word":"Haus","srs":{"last_reviewed_at":"yesterday"}}',
+            b'{"word":"Haus","review_history":[{"due_at":"broken"}]}',
+            b'{"word":"Haus","contexts":[{"context":"Ein Haus.","saved_at":"broken"}]}',
+            b'{"word":"Haus","review_history":[{"reviewed_at":"0001-01-01T00:00:00+02:00"}]}',
+            b'{"word":"Haus","review_history":{}}',
+            b'{"word":"Haus","review_history":[false]}',
+            b'{"word":"Haus","review_history":[{"rating":"broken"}]}',
+            b'{"word":"Haus","review_history":[{"rating":"good","interval_days":"broken"}]}',
+            b'{"word":"Haus","review_history":[{"rating":"again","interval_days":{}}]}',
+            b'{"word":"Haus","review_history":[{"rating":"hard","interval_days":"Infinity"}]}',
+        ):
+            path.write_bytes(contents)
+            for endpoint in ("deck", "review"):
+                with self.subTest(contents=contents, endpoint=endpoint):
+                    with self.assertRaises(HTTPError) as failed:
+                        urlopen(f"{self.base_url}/api/vocab/{endpoint}", timeout=5)
+                    with failed.exception as response:
+                        self.assertEqual(response.code, 400)
+                        self.assertEqual(json.load(response), {"error": "Saved vocabulary card file is invalid: kaputt.json"})
+                    self.assertEqual(path.read_bytes(), contents)
+
     def test_vocab_fsrs_previews_migration_and_saved_progress(self):
         now = datetime(2026, 3, 1, 12, tzinfo=timezone.utc)
         card = vocab.default_vocab_card("schreien", "schrie", card_id="smokefsrs", now_iso_fn=lambda: now.isoformat())
@@ -492,11 +585,9 @@ class ApiContractSmokeTests(unittest.TestCase):
         self.assertEqual(practice["practice_count"], 1)
         self.assertEqual(practice["practice_seconds"], 30)
 
-        self.request_json(
-            "POST",
-            "/api/stats/log",
-            {"date": "2026-05-08", "speaking_seconds": 30, "session_increment": 1},
-        )
+        log = {"date": "2026-05-08", "speaking_seconds": 30, "session_increment": 1, "log_id": "smoke-1"}
+        for _ in range(2):
+            self.request_json("POST", "/api/stats/log", log)
         stats = self.request_json("GET", "/api/stats/summary?year=2026&month=05&today=2026-05-08")
         self.assertEqual(stats["total_speaking_seconds"], 30)
         self.assertEqual(stats["streaks"]["threshold_seconds"], 600)
@@ -507,11 +598,9 @@ class ApiContractSmokeTests(unittest.TestCase):
         stats = self.request_json("GET", "/api/stats/summary?year=2026&month=05&today=2026-05-08")
         self.assertEqual(stats["streaks"]["threshold_seconds"], 300)
 
-        carried_log = self.request_json(
-            "POST",
-            "/api/stats/log",
-            {"date": "2026-05-09", "speaking_seconds": 300, "carry_over_previous_day": True},
-        )
+        carry = {"date": "2026-05-09", "speaking_seconds": 300, "carry_over_previous_day": True, "log_id": "smoke-2"}
+        carried_log = self.request_json("POST", "/api/stats/log", carry)
+        self.assertEqual(self.request_json("POST", "/api/stats/log", carry), carried_log)
         self.assertEqual(carried_log["carried_seconds"], 270)
         self.assertEqual(carried_log["carried_bucket"]["date"], "2026-05-08")
         self.assertEqual(carried_log["bucket"]["speaking_seconds"], 30)

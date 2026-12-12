@@ -10,6 +10,28 @@ from sprechly import vocab
 
 
 class VocabModuleTests(unittest.TestCase):
+    def test_legacy_history_keeps_optional_and_numeric_string_intervals(self):
+        history = vocab.normalize_vocab_review_history([{"rating": "good"}, {"interval_days": "1.25"}])
+        self.assertEqual([entry["interval_days"] for entry in history], [0, 1.25])
+
+    def test_card_read_errors_name_only_the_file_and_prevent_writes(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cards_dir = Path(tmpdir) / "cards"
+            cards_dir.mkdir()
+            path = cards_dir / "mein-wort.json"
+            path.write_text('{"word":"Haus"}')
+            with mock.patch.object(Path, "read_text", side_effect=PermissionError(str(path))):
+                with self.assertRaisesRegex(RuntimeError, r"^Saved vocabulary card file is invalid: mein-wort\.json$"):
+                    vocab.load_vocab_deck_card_from_path(path)
+            for invalid in ("oops", -1, "NaN", 10 ** 400, True, []):
+                with self.subTest(invalid=invalid):
+                    original = json.dumps({"word": "Haus", "review_history": [{"interval_days": invalid}]})
+                    path.write_text(original)
+                    with self.assertRaisesRegex(RuntimeError, path.name):
+                        vocab.submit_vocab_review("Haus", "good", cards_dir=cards_dir)
+                    self.assertEqual(path.read_text(), original)
+                    self.assertFalse((cards_dir.parent / "fsrs-backup-v1").exists())
+
     def test_builds_vocab_paths_from_injected_root(self):
         root = Path("/tmp/sprechly-vocab-test")
 
@@ -83,6 +105,23 @@ class VocabModuleTests(unittest.TestCase):
 
         self.assertEqual(summary["added_today"], 0)
         self.assertEqual(summary["counted_on"], now.astimezone().date().isoformat())
+
+    def test_summary_reports_the_next_due_time_across_filters(self):
+        now = datetime(2026, 1, 2, 12, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as tmp:
+            for minutes in (10, 0, 1):
+                word = f"Wort{minutes}"
+                card = vocab.default_vocab_card(word, word, now_iso_fn=now.isoformat)
+                card["srs"]["due_at"] = (now + timedelta(minutes=minutes)).isoformat()
+                vocab.save_vocab_deck_card(card, cards_dir=Path(tmp))
+            result = vocab.list_vocab_cards(query="missing", bucket="due", cards_dir=Path(tmp), utc_now_fn=lambda: now)
+            self.assertEqual(result["cards"], [])
+            self.assertEqual(result["summary"]["due"], 1)
+            self.assertEqual(result["summary"]["next_due_at"], (now + timedelta(minutes=1)).isoformat())
+            now += timedelta(minutes=10)
+            summary = vocab.due_vocab_cards(cards_dir=Path(tmp), utc_now_fn=lambda: now)["summary"]
+            self.assertEqual(summary["due"], 3)
+            self.assertEqual(summary["next_due_at"], "")
 
     def test_summary_ignores_a_card_with_no_usable_created_stamp(self):
         now = datetime(2026, 1, 2, 12, tzinfo=timezone.utc)
@@ -204,6 +243,26 @@ class VocabModuleTests(unittest.TestCase):
         self.assertEqual(reviewed["review_history"][0]["rating"], "good")
         self.assertEqual(reviewed["review_history"][0]["from_status"], "new")
         self.assertIn(reviewed["srs"]["status"], {"learning", "review"})
+
+    def test_newest_context_survives_the_limit_and_case_edits(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cards_dir = Path(tmpdir) / "cards"
+            for day in range(1, 26):
+                vocab.save_vocab_card(
+                    "Haus", "Haus", f"Haus {day}.", source_title="Demo", meaning_markdown="old",
+                    cards_dir=cards_dir, now_iso_fn=lambda: f"2026-01-{day:02d}T12:00:00+00:00",
+                )
+            card = vocab.list_vocab_cards(cards_dir=cards_dir)["cards"][0]
+            self.assertEqual([c["context"] for c in card["contexts"]], [f"Haus {i}." for i in range(25, 1, -1)])
+            vocab.save_vocab_card(
+                "Haus", "Haus", "haus 2.", source_title="DEMO", meaning_markdown="new",
+                cards_dir=cards_dir, now_iso_fn=lambda: "2026-01-26T12:00:00+00:00",
+            )
+            contexts = vocab.list_vocab_cards(cards_dir=cards_dir)["cards"][0]["contexts"]
+            self.assertEqual(len(contexts), 24)
+            self.assertEqual(contexts[0]["context"], "haus 2.")
+            self.assertEqual(contexts[0]["meaning_markdown"], "new")
+            self.assertEqual(contexts[-1]["context"], "Haus 3.")
 
     def test_delete_vocab_card_removes_duplicate_files_for_same_key(self):
         with tempfile.TemporaryDirectory() as tmpdir:

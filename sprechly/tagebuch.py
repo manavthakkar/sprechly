@@ -105,11 +105,7 @@ def save_tagebuch_entry(payload, entries_dir=TAGEBUCH_ENTRIES_DIR, now_iso_fn=No
     now_iso = now_iso_fn or utc_now_iso
     normalized = normalize_tagebuch_entry(payload, now_iso_fn=now_iso)
 
-    existing = None
-    try:
-        existing = load_tagebuch_entry(normalized["date"], entries_dir=entries_dir, now_iso_fn=now_iso)
-    except RuntimeError:
-        existing = None
+    existing = load_tagebuch_entry(normalized["date"], entries_dir=entries_dir, now_iso_fn=now_iso)
     if existing:
         normalized["created_at"] = existing["created_at"]
     normalized["updated_at"] = now_iso()

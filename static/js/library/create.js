@@ -1466,6 +1466,9 @@ export function createLibraryCreateController({
   }
 
   function syncCreateButtonState() {
+    // Keep progress visible, but lock everything a confirmed save will clear.
+    const editor = root.getElementById?.("savedCreateLayout");
+    if (editor) editor.inert = state.creatingText;
     syncCreateProviderUi();
     // Also catches text the browser restored into the field without an
     // input event.
@@ -1771,6 +1774,9 @@ export function createLibraryCreateController({
   }
 
   async function createFromText() {
+    if (state.creatingText) {
+      return;
+    }
     const title = String(titleInput?.value || "").trim();
     const text = createSourceText();
     const localProvider = createUsesLocalProvider();
@@ -1808,6 +1814,7 @@ export function createLibraryCreateController({
       ? Math.max(0, Number(state.createPreview.lineCount) || state.createPreview.lines.length)
       : 0;
     const progressOperation = startCreateAudioProgress(progressTotal);
+    let item;
 
     try {
       const requestedTags = tagEditorValues(state.createTags, tagsInput);
@@ -1846,7 +1853,25 @@ export function createLibraryCreateController({
         payload.source = requestedSource;
       }
 
-      const item = await api.createLibraryFromText(payload);
+      try {
+        item = await api.createLibraryFromText(payload);
+      } catch (error) {
+        if (error?.status) {
+          throw error;
+        }
+      }
+      if (!item?.slug) {
+        setSourceStatus("Checking whether the text was saved…");
+        const result = await createAudioProgressPoller.recover(progressOperation.operationId, refreshLibrary);
+        if (result?.saved) {
+          resetCreateTextComposer({ provider: state.createProvider });
+        }
+        if (result) {
+          setSourceStatus(result.message);
+        }
+        return;
+      }
+      stopCreateAudioProgressPolling();
       state.savedLibrary.query = "";
       state.savedLibrary.tag = "";
       await refreshLibrary();
@@ -1855,12 +1880,18 @@ export function createLibraryCreateController({
       const savedItem = normalizeSavedPreviewItem(item);
       setSavedPreviewItem(savedItem);
       loadItemIntoPractice(savedItem);
-      setSourceStatus(`Saved "${item.title}" • Future practice will use the saved copy`);
       resetCreateTextComposer();
+      setSourceStatus(`Saved "${item.title}" • Future practice will use the saved copy`);
       setSetupView("library");
       setActiveTab("practice");
     } catch (error) {
-      setSourceStatus(error?.message || String(error));
+      const message = error?.message || String(error);
+      if (item?.slug) {
+        resetCreateTextComposer({ provider: state.createProvider });
+        setSourceStatus(`Saved "${item.title || title}" to the library, but could not open it. ${message}`);
+      } else {
+        setSourceStatus(message);
+      }
     } finally {
       state.creatingText = false;
       resetCreateAudioProgress({ invalidate: true });

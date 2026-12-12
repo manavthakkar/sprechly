@@ -4,6 +4,7 @@ from urllib.parse import quote
 from sprechly.config import (
     DEFAULT_VOICE_INSTRUCTIONS,
     DEFAULT_VOICE_NAME,
+    SPEECH_API_TIMEOUT_SECONDS,
     SPEECH_API_URL,
     SPEECH_FORMAT,
     SUPPORTED_VOICE_OPTIONS,
@@ -94,6 +95,7 @@ def request_tts_audio(
     speech_api_url=SPEECH_API_URL,
     voice_model=VOICE_MODEL,
     speech_format=SPEECH_FORMAT,
+    timeout_seconds=SPEECH_API_TIMEOUT_SECONDS,
 ):
     payload = speech_request_payload(
         text,
@@ -115,7 +117,7 @@ def request_tts_audio(
     }
     if post_json_fn is None:
         raise RuntimeError("post_json_fn is required.")
-    return post_json_fn(speech_api_url, request_body)
+    return post_json_fn(speech_api_url, request_body, timeout_seconds=timeout_seconds)
 
 
 def voice_preview_asset_filename(

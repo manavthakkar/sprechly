@@ -17,7 +17,7 @@ function cleanText(value) {
 }
 
 function wordKey(word) {
-  return word.toLocaleLowerCase("de");
+  return word.toLocaleLowerCase("de").replaceAll("ß", "ss");
 }
 
 // Only a loopback address is accepted, which is all the host permissions cover.
@@ -97,11 +97,63 @@ function clearSentence(id) {
   });
 }
 
-function removeWords(ids) {
-  const targets = new Set(ids);
+function removeWord(id) {
   return serial(async () => {
     const pending = await getPending();
-    await setPending(pending.filter((item) => !targets.has(item.id)));
+    await setPending(pending.filter((item) => item.id !== id));
+  });
+}
+
+// A response can be lost after the basket write. Remember which sentence may
+// have arrived, without retaining its text after the learner removes it.
+async function sentenceHash(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function prepareSend(server, basket) {
+  return serial(async () => {
+    const pending = await getPending();
+    const replaceIds = [];
+    for (const item of pending) {
+      const remote = basket.find(entry => wordKey(entry.word) === wordKey(item.word));
+      if (item.sentence) {
+        item.attempt = { server, hash: await sentenceHash(item.sentence) };
+        item.replace_id = remote?.id;
+      } else if (remote?.id && (!item.replace_id || remote.id === item.replace_id)) {
+        const matches = item.attempt
+          ? item.attempt.server === server && item.attempt.hash === await sentenceHash(remote.sentence || "")
+          : item.replace_id === remote.id; // A clear queued by 0.1.3.
+        if (matches) replaceIds.push(remote.id);
+      }
+    }
+    if (pending.some(item => item.sentence)) await chrome.storage.local.set({ pending });
+    return { pending, replaceIds };
+  });
+}
+
+function acknowledgeSentWords(sent, basket) {
+  const byId = new Map(sent.map((item) => [item.id, item]));
+  return serial(async () => {
+    const remaining = [];
+    let unconfirmed = 0;
+    for (const item of await getPending()) {
+      const previous = byId.get(item.id);
+      if (previous?.word === item.word) {
+        const remote = basket.find(entry => wordKey(entry.word) === wordKey(item.word));
+        if (previous.sentence === item.sentence) {
+          // A plain word may keep an existing sentence. An explicit clear must be visible.
+          const wordOnly = !item.sentence && !item.attempt && !item.replace_id;
+          if (remote && (wordOnly || cleanText(remote.sentence) === item.sentence)) continue;
+          unconfirmed++;
+        } else if (!item.sentence && remote?.sentence === previous.sentence) {
+          item.replace_id = remote.id;
+        }
+      }
+      remaining.push(item);
+    }
+    await setPending(remaining);
+    return unconfirmed;
   });
 }
 
@@ -119,28 +171,38 @@ async function request(url, options = {}) {
 // Sends everything waiting. Returns { state, sent } where state is
 // "empty", "sent", "offline" (Sprechly is not running there) or "error".
 async function sendPending() {
-  const pending = await getPending();
-  if (!pending.length) return { state: "empty", sent: 0 };
+  if (!(await getPending()).length) return { state: "empty", sent: 0 };
   const server = await getServer();
+  let result, pending;
   try {
     // Something else may be listening on the port; only Sprechly answers with a basket.
     const probe = await request(`${server}/api/vocab/basket`);
     if (!probe.ok || !Array.isArray(probe.body?.items)) return { state: "offline", sent: 0 };
-    const result = await request(`${server}/api/vocab/basket/add`, {
+    const prepared = await prepareSend(server, probe.body.items);
+    pending = prepared.pending;
+    if (!pending.length) return { state: "empty", sent: 0 };
+    result = await request(`${server}/api/vocab/basket/add`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         words: pending.map((item) => item.word),
         sentences: pending.map((item) => item.sentence || ""),
+        ...(prepared.replaceIds.length ? { replace_ids: prepared.replaceIds } : {}),
       }),
     });
-    if (!result.ok || !result.body?.ok) {
+    if (!result.ok || !result.body?.ok || !Array.isArray(result.body.items)) {
       return { state: "error", sent: 0, error: cleanText(result.body?.error) || "Sprechly did not accept the words." };
     }
   } catch {
     return { state: "offline", sent: 0 };
   }
-  await removeWords(pending.map((item) => item.id));
+  const unconfirmed = await acknowledgeSentWords(pending, result.body.items);
+  if (unconfirmed) {
+    return {
+      state: "error", sent: pending.length - unconfirmed,
+      error: "A basket entry differs. Check it in Sprechly. The word is still waiting here.",
+    };
+  }
   return { state: "sent", sent: pending.length };
 }
 
@@ -154,41 +216,75 @@ function flush() {
 }
 
 // Runs inside the page: the selected text and the sentence around it.
-function readSelection() {
-  const tidy = (value) => value.replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, "").replace(/\s+/g, " ");
+function readSelection(menuText = "") {
+  const tidy = (value) => value.replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, "").replace(/[^\S\n]+/g, " ");
+  const selection = window.getSelection();
+  const selected = tidy(selection?.toString() || "").trim();
+  let word = tidy(menuText).trim() || selected;
   try {
-    // Text before the selection and from its start on, from the page or from a text field.
-    let before = "";
-    let rest = "";
-    let word = "";
-    const selection = window.getSelection();
+    let text;
+    let offset;
     const field = document.activeElement;
     const inField = field && typeof field.value === "string" && typeof field.selectionStart === "number";
     if (inField && field.selectionEnd > field.selectionStart) {
       // A text field's selection is not part of the page's ranges, so it is read from its value.
-      word = tidy(field.value.slice(field.selectionStart, field.selectionEnd)).trim();
-      before = field.value.slice(0, field.selectionStart);
-      rest = field.value.slice(field.selectionStart);
-    } else if (selection && selection.rangeCount && selection.toString().trim()) {
-      word = tidy(selection.toString()).trim();
-      const range = selection.getRangeAt(0);
-      let block = range.commonAncestorContainer;
+      const fieldWord = tidy(field.value.slice(field.selectionStart, field.selectionEnd)).trim();
+      if (menuText && fieldWord !== word) return { word, sentence: "" };
+      word = fieldWord;
+      text = tidy(field.value);
+      offset = tidy(field.value.slice(0, field.selectionStart)).length;
+    } else {
+      if (!word) return { word, sentence: "" };
+      // Some webmail viewers collapse the selection while the menu is open.
+      // In that case only use a unique match in the focused message, never the whole page.
+      if (selected && selected !== word) return { word, sentence: "" };
+      const range = selected && selection.rangeCount ? selection.getRangeAt(0) : null;
+      let block = range ? range.commonAncestorContainer : field;
+      if (!block || (!range && (inField || block === document.body || block === document.documentElement))) {
+        return { word, sentence: "" };
+      }
       if (block.nodeType !== Node.ELEMENT_NODE) block = block.parentElement;
-      const blockTags = /^(P|LI|DIV|TD|TH|BLOCKQUOTE|H[1-6]|ARTICLE|SECTION|DD|DT|FIGCAPTION|PRE|BODY)$/;
-      while (block && block.parentElement && !blockTags.test(block.tagName)) block = block.parentElement;
+      while (range && block?.parentElement && /^(inline|contents)/.test(getComputedStyle(block).display)) {
+        block = block.parentElement;
+      }
       if (!block) return { word, sentence: "" };
-      const lead = document.createRange();
-      lead.selectNodeContents(block);
-      lead.setEnd(range.startContainer, range.startOffset);
-      before = lead.toString();
-      rest = (block.textContent || "").slice(before.length);
+      // innerText keeps visible line breaks (including <br>) and omits hidden email previews.
+      text = tidy(block.innerText ?? block.textContent ?? "");
+      offset = text.indexOf(word);
+      if (offset < 0) return { word, sentence: "" };
+      if (offset !== text.lastIndexOf(word)) {
+        if (!range) return { word, sentence: "" };
+        // Range offsets refer to the raw DOM. Match occurrences, since rendered offsets differ.
+        const lead = document.createRange();
+        lead.selectNodeContents(block);
+        lead.setEnd(range.startContainer, range.startOffset);
+        const parts = text.split(word);
+        let before = lead.toString();
+        if (parts.length !== tidy(block.textContent).split(word).length) {
+          // Hidden newsletter previews can contain extra copies of the word.
+          const nodes = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+          const span = document.createRange();
+          let visible = "";
+          before = "";
+          while (nodes.nextNode()) {
+            const node = nodes.currentNode;
+            span.selectNodeContents(node);
+            if (!span.getClientRects().length || getComputedStyle(node.parentElement).visibility !== "visible") continue;
+            visible += node.data;
+            if (node === range.startContainer) before += node.data.slice(0, range.startOffset);
+            else if (lead.intersectsNode(node)) before += node.data;
+          }
+          if (parts.length !== tidy(visible).split(word).length) return { word, sentence: "" };
+        }
+        const occurrence = tidy(before).split(word).length;
+        offset = parts.slice(0, occurrence).join(word).length;
+      }
     }
     if (!word) return { word: "", sentence: "" };
     const windowSize = 1500;
-    // Line breaks in the markup would otherwise count as sentence ends.
-    const prefix = tidy(before.slice(-windowSize));
-    const offset = prefix.length;
-    const text = prefix + tidy(rest.slice(0, windowSize));
+    const start = Math.max(0, offset - windowSize);
+    text = text.slice(start, offset + windowSize);
+    offset -= start;
     // The segmenter stops after abbreviations and ordinals ("z. B.", "ca.", "3."); join those back.
     // A lone capital only counts inside such a chain, so "Plan B." still ends its sentence.
     const abbreviation =
@@ -200,19 +296,30 @@ function readSelection() {
       else parts.push({ index: part.index, text: part.segment });
     }
     const found = parts.find((part) => offset >= part.index && offset < part.index + part.text.length);
-    const sentence = found ? found.text.trim() : "";
-    return { word, sentence: sentence.length > 600 || !sentence.includes(word) ? "" : sentence };
+    if (!found || !found.text.includes(word)) return { word, sentence: "" };
+    let sentence = found.text.trim();
+    if (sentence.length > 600) {
+      // Some emails have no sentence breaks. Keep a short excerpt around the selected occurrence.
+      const at = offset - found.index;
+      const left = found.text.slice(0, at);
+      const right = found.text.slice(at + word.length);
+      const prefix = left.length > 160 ? "… " + left.slice(-160).replace(/^\S*\s*/, "") : left;
+      const suffix = right.length > 160 ? right.slice(0, 160).replace(/\s*\S*$/, "") + " …" : right;
+      sentence = (prefix + word + suffix).trim();
+    }
+    return { word, sentence };
   } catch {
-    const selection = window.getSelection();
-    return { word: selection ? tidy(selection.toString()).trim() : "", sentence: "" };
+    return { word, sentence: "" };
   }
 }
 
-async function selectionFromTab(tabId, frameId) {
+async function selectionFromTab(tabId, frameId, menuText = "") {
   if (tabId === undefined || tabId < 0) return null;
   try {
     const target = frameId === undefined ? { tabId, allFrames: true } : { tabId, frameIds: [frameId] };
-    const results = await chrome.scripting.executeScript({ target, func: readSelection });
+    // Only the clicked frame should receive the menu selection.
+    const args = frameId === undefined ? [] : [menuText];
+    const results = await chrome.scripting.executeScript({ target, func: readSelection, args });
     return results.map((entry) => entry.result).find((picked) => picked?.word) || null;
   } catch {
     // Pages the extension may not script (PDF viewer, browser pages, other-site frames).
@@ -221,7 +328,7 @@ async function selectionFromTab(tabId, frameId) {
 }
 
 async function saveSelection(tab, frameId, fallbackText = "", withSentence = true) {
-  const picked = await selectionFromTab(tab?.id, frameId);
+  const picked = await selectionFromTab(tab?.id, frameId, fallbackText);
   const word = picked?.word || fallbackText;
   if (!cleanText(word)) {
     // A shortcut on a page that cannot be read (PDF viewer, browser pages) has nothing to save.
@@ -284,7 +391,7 @@ async function handleMessage(message) {
       await clearSentence(message.id);
       return { pending: await getPending() };
     case "remove":
-      await removeWords([message.id]);
+      await removeWord(message.id);
       return { pending: await getPending() };
     case "send": {
       const result = await flush();

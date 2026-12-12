@@ -21,17 +21,10 @@ const AI_TEXT_PHASE_LABELS = {
   error: "Failed",
 };
 
-// How often, and for how many failed lookups in a row, to check on a create
-// request whose response never arrived.
-const LOST_RESPONSE_CHECK_MS = 1000;
-const LOST_RESPONSE_MAX_FAILED_CHECKS = 3;
-
 const LOCAL_APP_ONLY_MESSAGE = "Generate with AI works only when Sprechly is opened on this computer "
   + "(127.0.0.1 or localhost).";
 const LOCAL_CHECK_PENDING_MESSAGE = "Checking the local voice. Try again in a moment.";
 const CHOOSE_AUDIO_MESSAGE = "Choose the audio first.";
-const UNVERIFIED_SAVE_MESSAGE = "Lost contact with Sprechly, so it is not clear whether the text was saved. "
-  + "Check the Library before trying again.";
 
 // Writes a German text from a description through the connected ChatGPT plan
 // and saves it with local audio, OpenAI audio, or as a speech script.
@@ -467,63 +460,6 @@ export function createLibraryAiCreateController({
     setActiveTab("practice");
   }
 
-  function wait(ms) {
-    return new Promise((resolve) => {
-      viewport.setTimeout(resolve, ms);
-    });
-  }
-
-  // The create request got no answer (e.g. the connection dropped), so the
-  // server may still have saved the text. Ask its progress entry before
-  // offering a retry that could save, and bill, the same text twice.
-  async function settleLostResponse(operationId, requestId) {
-    let failedChecks = 0;
-    while (requestId === aiState().requestId) {
-      await wait(LOST_RESPONSE_CHECK_MS);
-      if (requestId !== aiState().requestId) {
-        return;
-      }
-      let progress = null;
-      try {
-        progress = await api.getLibraryTextCreateProgress(operationId);
-      } catch (_error) {
-        failedChecks += 1;
-        if (failedChecks >= LOST_RESPONSE_MAX_FAILED_CHECKS) {
-          break;
-        }
-        continue;
-      }
-      if (requestId !== aiState().requestId) {
-        return;
-      }
-      failedChecks = 0;
-      const phase = String(progress?.phase || "");
-      if (progress?.active) {
-        applyProgress(progress);
-        continue;
-      }
-      if (phase === "complete") {
-        try {
-          await refreshLibrary();
-        } catch (_error) {
-          // The status below still tells the learner where to look.
-        }
-        if (requestId === aiState().requestId) {
-          finishWithStatus("Your text was saved to the library.");
-        }
-        return;
-      }
-      if (phase === "error") {
-        finishWithStatus(progress?.error || "Could not generate the text.", { error: true, keepDraft: true });
-        return;
-      }
-      break;
-    }
-    if (requestId === aiState().requestId) {
-      finishWithStatus(UNVERIFIED_SAVE_MESSAGE, { error: true, keepDraft: true });
-    }
-  }
-
   async function startAiText() {
     if (aiState().loading) {
       return;
@@ -569,7 +505,6 @@ export function createLibraryAiCreateController({
       if (requestId !== aiState().requestId) {
         return;
       }
-      progressPoller.stop();
       if (error?.status) {
         // The server answered with an error, so nothing was saved: keep the
         // description so the learner can retry.
@@ -582,7 +517,10 @@ export function createLibraryAiCreateController({
       }
       setAiStatus("Checking whether the text was saved…");
       syncAiComposer();
-      await settleLostResponse(id, requestId);
+      const result = await progressPoller.recover(id, refreshLibrary);
+      if (result && requestId === aiState().requestId) {
+        finishWithStatus(result.message, { error: !result.saved, keepDraft: !result.saved });
+      }
       return;
     }
     if (requestId !== aiState().requestId) {

@@ -27,6 +27,29 @@ class TruncatedResponse:
 
 
 class LocalProviderRuntimeTests(unittest.TestCase):
+    def test_on_demand_libretranslate_start_never_leaves_setup_busy(self):
+        for failure in (None, "spawn", "wait"):
+            with (
+                self.subTest(failure=failure),
+                mock.patch.object(server, "LOCAL_PROVIDER_PROGRESS", {"active": False}),
+                mock.patch.object(server, "LOCAL_LIBRETRANSLATE_PROCESS", None),
+                mock.patch.object(server, "LIBRETRANSLATE_MANAGED", True),
+                mock.patch.object(server, "local_provider_libretranslate_ready", return_value=False),
+                mock.patch.object(server, "libretranslate_translation_status", return_value={"installed": True}),
+                mock.patch.object(server, "require_uv_binary", return_value="uv"),
+                mock.patch.object(server, "local_provider_tool_env", return_value={}),
+                mock.patch.object(server.subprocess, "Popen") as spawn,
+                mock.patch.object(server, "wait_for_local_libretranslate") as wait,
+            ):
+                if failure:
+                    (spawn if failure == "spawn" else wait).side_effect = RuntimeError(failure)
+                    with self.assertRaisesRegex(RuntimeError, failure):
+                        server.ensure_libretranslate_running()
+                else:
+                    server.ensure_libretranslate_running()
+                    wait.assert_called_once()
+                self.assertFalse(server.local_provider_progress()["active"])
+
     def test_local_provider_status_reports_installed_voice_ready(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)

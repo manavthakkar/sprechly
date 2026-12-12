@@ -1,3 +1,4 @@
+import json
 import unittest
 import tempfile
 from pathlib import Path
@@ -336,6 +337,7 @@ class TextCreationTests(unittest.TestCase):
         def fake_build_lines(line_blueprints, slug, staging_audio_dir, instructions=None, progress_callback=None):
             # A practice session finishes while the audio is being generated.
             server.mark_saved_item_practiced(slug, practice_seconds=30)
+            server.update_saved_item_metadata(slug, title="Neue Rede", tags=["Neu"], source="Buch")
             staging_audio_dir.mkdir(parents=True, exist_ok=True)
             lines = []
             for index, blueprint in enumerate(line_blueprints, start=1):
@@ -422,6 +424,9 @@ class TextCreationTests(unittest.TestCase):
                 )
 
                 self.assertEqual(updated["slug"], existing["slug"])
+                self.assertEqual(updated["title"], "Neue Rede")
+                self.assertEqual(updated["tags"], ["Neu"])
+                self.assertEqual(updated["source"], "Buch")
                 self.assertEqual(updated["source_type"], "manual")
                 self.assertTrue(updated["has_audio"])
                 self.assertTrue(updated["favorite"])
@@ -433,6 +438,79 @@ class TextCreationTests(unittest.TestCase):
                 self.assertEqual(updated["lines"][0]["speech_meanings"][0]["key"], "welt")
                 self.assertEqual(updated["lines"][1]["speech_meanings"][0]["key"], "zweite")
                 self.assertTrue((library_dir / "rede" / "audio" / "001.mp3").exists())
+
+    def test_legacy_replacement_keeps_practice_during_generation(self):
+        with (
+            tempfile.TemporaryDirectory() as tmpdir,
+            mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir) / "library"),
+            mock.patch.object(server, "CACHE_DIR", Path(tmpdir)),
+            mock.patch.object(server, "translate_sentences", return_value=["Hello."]),
+        ):
+            item = server.create_speech_text_item("Rede", "Guten Tag.")
+            path = server.saved_item_path(item["slug"])
+            raw = json.loads(path.read_text())
+            del raw["created_at"]
+            path.write_text(json.dumps(raw))
+
+            def practice(*args, **kwargs):
+                server.mark_saved_item_practiced(item["slug"], 30)
+                return b"audio"
+
+            with mock.patch.object(server, "request_tts_audio", side_effect=practice):
+                saved = server.create_item_from_text("Rede", "Guten Tag.", "alloy", replace_slug=item["slug"])
+            self.assertTrue(saved["has_audio"])
+            self.assertEqual(saved["practice_seconds"], 30)
+
+    def test_replacement_does_not_overwrite_recreated_text(self):
+        with (
+            tempfile.TemporaryDirectory() as tmpdir,
+            mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir) / "library"),
+            mock.patch.object(server, "CACHE_DIR", Path(tmpdir)),
+        ):
+            original = server.create_speech_text_item("Rede", "Guten Tag.")
+
+            def recreate(*args, **kwargs):
+                server.delete_saved_item(original["slug"])
+                server.create_speech_text_item("Rede", "Guten Tag.", tags=["Neu"])
+                return b"old audio"
+
+            with (
+                mock.patch.object(server, "translate_sentences", return_value=["Hello."]),
+                mock.patch.object(server, "request_tts_audio", side_effect=recreate),
+                self.assertRaisesRegex(ValueError, "changed"),
+            ):
+                server.create_item_from_text("Rede", "Guten Tag.", "alloy", replace_slug=original["slug"])
+            current = server.load_saved_item(original["slug"])
+            self.assertEqual(current["tags"], ["Neu"])
+            self.assertFalse(current["has_audio"])
+            self.assertFalse(server.saved_item_audio_dir(original["slug"]).exists())
+
+    def test_replacement_rejects_overlapping_generation_and_releases_after_failure(self):
+        with (
+            tempfile.TemporaryDirectory() as tmpdir,
+            mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir) / "library"),
+            mock.patch.object(server, "CACHE_DIR", Path(tmpdir)),
+            mock.patch.object(server, "translate_sentences", return_value=["Hello."]) as translate,
+            mock.patch.object(server, "request_tts_audio") as audio,
+        ):
+            item = server.create_speech_text_item("Rede", "Hallo.")
+
+            def generate():
+                return server.create_item_from_text("Reden", "Hallo.", "alloy", replace_slug=item["slug"])
+
+            def overlap(*args, **kwargs):
+                audio.return_value = b"audio"
+                audio.side_effect = None
+                with self.assertRaisesRegex(ValueError, "already"):
+                    generate()
+                raise RuntimeError("speech failed")
+
+            audio.side_effect = overlap
+            with self.assertRaisesRegex(RuntimeError, "speech failed"):
+                generate()
+            translate.assert_called_once()
+            audio.assert_called_once()
+            self.assertEqual(generate()["title"], "Reden")
 
     def test_create_item_from_text_rejects_replacing_audio_backed_item(self):
         with tempfile.TemporaryDirectory() as tmpdir:

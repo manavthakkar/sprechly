@@ -268,6 +268,26 @@ class ChatGPTAuthTests(unittest.TestCase):
         reloaded = ChatGPTAuth(self.auth.directory, urlopen_fn=self.urlopen)
         self.assertEqual(reloaded.selected_model(), "second")
 
+    def test_model_selection_rechecks_account_after_catalog_lookup(self):
+        self.login()
+        models = self.auth._models
+        other = ChatGPTAuth(self.auth.directory, urlopen_fn=self.urlopen)
+
+        def switch_account():
+            self.subject = "another-person"
+            self.login()
+
+        for change in (switch_account, other.disconnect):
+            def lookup(refresh=False):
+                catalog = models(refresh)
+                change()
+                return catalog
+
+            with self.subTest(change=change.__name__), mock.patch.object(self.auth, "_models", side_effect=lookup):
+                with self.assertRaisesRegex(ChatGPTAuthError, "account changed"):
+                    self.auth.set_model("second")
+                self.assertTrue(all(not account["model"] for account in other._load()["accounts"].values()))
+
     def test_refresh_rotation_is_serialized_across_instances(self):
         self.login()
         data = self.auth._load()
