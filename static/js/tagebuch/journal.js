@@ -251,6 +251,7 @@ export function createTagebuchController({
     tagebuchDeleteButton,
     tagebuchStatus,
     tagebuchSaveState,
+    tagebuchAskChatgptButton,
     tagebuchError,
     deleteTagebuchDialog,
     deleteTagebuchDialogText,
@@ -868,6 +869,7 @@ export function createTagebuchController({
     if (tagebuchCopyPromptButton instanceof HTMLButtonElement) {
       tagebuchCopyPromptButton.disabled = journal.pending || !hasEntry;
     }
+    renderFeedbackButton();
     if (tagebuchDeleteButton instanceof HTMLButtonElement) {
       const isSaved = isSelectedEntrySaved();
       tagebuchDeleteButton.disabled = journal.pending || !isSaved;
@@ -1104,6 +1106,78 @@ export function createTagebuchController({
       copiedFlashTimer = null;
       show(false);
     }, COPIED_FLASH_MS);
+  }
+
+  // "Get feedback" sends the same prompt as Copy prompt to the connected
+  // ChatGPT plan and applies the reply as if it had been pasted. It shows
+  // only while ChatGPT is ready; Copy prompt stays for the manual way.
+  let feedbackPending = false;
+
+  function renderFeedbackButton() {
+    if (!(tagebuchAskChatgptButton instanceof HTMLButtonElement)) {
+      return;
+    }
+    const journal = journalState();
+    const hasEntry = Boolean(journal.draft.entryText.trim());
+    // ai_ready only says the plan is connected; the route also refuses pages
+    // not opened on this computer (e.g. over the LAN), as Generate with AI does.
+    tagebuchAskChatgptButton.hidden = !state.serverStatus?.ai_ready
+      || state.serverStatus?.local_app_request === false;
+    tagebuchAskChatgptButton.disabled = journal.pending || feedbackPending || !hasEntry;
+    tagebuchAskChatgptButton.classList?.toggle("button-loading", feedbackPending);
+    const label = tagebuchAskChatgptButton.querySelector?.(".tagebuch-feedback-label");
+    if (label) {
+      label.textContent = feedbackPending ? "Getting feedback…" : "Get feedback";
+    }
+  }
+
+  function feedbackSnapshot(draft) {
+    return JSON.stringify([
+      draft?.entryText, draft?.rawResponse, draft?.correctedText, draft?.betterText, draft?.notesMarkdown,
+    ]);
+  }
+
+  async function askChatgptFeedback() {
+    const journal = journalState();
+    if (journal.pending || feedbackPending) {
+      return;
+    }
+    const prompt = buildTagebuchPrompt(journal.draft.entryText);
+    if (!prompt) {
+      setStatus("Write something before asking for feedback.");
+      focusEntryInput();
+      return;
+    }
+    // The reply belongs to the day, the words and the feedback it was asked
+    // for: a day that is loading, an edit, or a reply pasted meanwhile wins.
+    const date = journal.selectedDate;
+    const askedDraft = journal.draft;
+    const snapshot = feedbackSnapshot(askedDraft);
+    feedbackPending = true;
+    journal.error = "";
+    journal.status = "";
+    renderStatus();
+    renderFeedbackButton();
+    try {
+      const payload = await api.getTagebuchFeedback(prompt);
+      const current = journalState();
+      if (
+        current.pending
+        || current.selectedDate !== date
+        || current.draft !== askedDraft
+        || feedbackSnapshot(current.draft) !== snapshot
+      ) {
+        setStatus("The page changed while the feedback was on its way, so it was not applied. Ask again.");
+        return;
+      }
+      holdPastedResponse(payload?.raw_response);
+      applyPastedResponse();
+    } catch (error) {
+      setError(error?.message || "Could not get feedback. Try again.");
+    } finally {
+      feedbackPending = false;
+      renderFeedbackButton();
+    }
   }
 
   async function copyPrompt() {
@@ -1474,6 +1548,12 @@ export function createTagebuchController({
       });
     }
 
+    if (tagebuchAskChatgptButton instanceof HTMLButtonElement) {
+      tagebuchAskChatgptButton.addEventListener("click", () => {
+        void askChatgptFeedback();
+      });
+    }
+
     if (tagebuchCopyPromptButton instanceof HTMLButtonElement) {
       tagebuchCopyPromptButton.addEventListener("click", () => {
         void copyPrompt();
@@ -1569,8 +1649,10 @@ export function createTagebuchController({
   }
 
   return {
+    askChatgptFeedback,
     bindEvents,
     copyPrompt,
+    renderFeedbackButton,
     openEntry,
     refreshEntries,
     renderPanel,

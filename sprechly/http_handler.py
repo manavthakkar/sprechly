@@ -500,6 +500,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/tagebuch/delete":
             self.handle_tagebuch_delete_request()
             return
+        if self.path == "/api/tagebuch/feedback":
+            self.handle_tagebuch_feedback_request()
+            return
         if self.path == "/api/tagebuch/speech":
             self.handle_tagebuch_speech_request()
             return
@@ -625,6 +628,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_tagebuch_delete_request(self):
         tagebuch_routes.handle_tagebuch_delete_request(self)
+
+    def handle_tagebuch_feedback_request(self):
+        tagebuch_routes.handle_tagebuch_feedback_request(self)
 
     def handle_tagebuch_speech_voices_request(self):
         tagebuch_routes.handle_tagebuch_speech_voices_request(self)

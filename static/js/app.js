@@ -180,6 +180,7 @@ const {
   tagebuchDeleteButton,
   tagebuchStatus,
   tagebuchSaveState,
+  tagebuchAskChatgptButton,
   tagebuchError,
   deleteTagebuchDialog,
   deleteTagebuchDialogText,
@@ -1105,6 +1106,7 @@ const tagebuchController = createTagebuchController({
     tagebuchDeleteButton,
     tagebuchStatus,
     tagebuchSaveState,
+    tagebuchAskChatgptButton,
     tagebuchError,
     deleteTagebuchDialog,
     deleteTagebuchDialogText,
@@ -8522,6 +8524,7 @@ async function loadServerStatus({ connectionChange = false } = {}) {
     }
     renderVocabDeck();
     renderOpenAiKeyStatus();
+    tagebuchController?.renderFeedbackButton();
     speechMeaningsController.syncSpeechMeaningAiReadiness();
     speechEnglishPaneController?.render();
     syncCreateButtonState();

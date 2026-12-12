@@ -243,6 +243,22 @@ def call_responses_text(
     return cleaner(text)
 
 
+def generate_tagebuch_feedback_markdown(prompt, call_responses_text_fn=None):
+    """The tutor's reply to the Tagebuch prompt, as Markdown with its three headings."""
+    prompt_text = clean_multiline_text(prompt)
+    if not prompt_text:
+        raise ValueError("Write something before asking for feedback.")
+    system_prompt = (
+        "You are a German tutor correcting a learner's diary entry. "
+        "Follow the learner's prompt exactly and return Markdown only. "
+        "Do not wrap the response in a code fence."
+    )
+    answer = (call_responses_text_fn or call_responses_text)(system_prompt, prompt_text)
+    if not answer:
+        raise RuntimeError("The feedback reply was empty. Try again.")
+    return answer
+
+
 def generate_vocab_meaning_markdown(
     prompt,
     call_responses_text_fn=None,

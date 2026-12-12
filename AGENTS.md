@@ -44,6 +44,7 @@ This root `AGENTS.md` applies to the entire repository. If a future subdirectory
 - Full item responses also give each line with stored audio a server-derived `audio_version` (the audio file's mtime, size and inode, never persisted). The frontend uses it as the line's `audio_cache_key`, so item edits that leave the audio alone keep its URL. The item's `updated_at` is only a fallback.
 - Shared transcript tokenization lives in `sprechly/text_processing.py`; `sprechly/speech_words.py` resolves stored annotations against the current script.
 - Tagebuch restores pending drafts from localStorage on reopening. Preserve unreadable entries, and keep the previous audio files until the new item JSON commits.
+- Tagebuch `Get feedback` (shown only when `ai_ready` and `local_app_request`) sends the Copy prompt text to `POST /api/tagebuch/feedback` (`{prompt}` → `{raw_response}`; local app only, via `sprechly/routes/request_guard.py`), which asks the connected ChatGPT plan, and applies the reply like a pasted one. A reply is not applied if the day, the text or the feedback changed meanwhile, or a day is still loading.
 - `static/css/main.css`: CSS entrypoint.
 - `static/css/**`: theme tokens, base rules, layout, shared components, and feature styles.
 

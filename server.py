@@ -1290,6 +1290,15 @@ def generate_vocab_meaning_markdown(prompt):
     return openai_service.generate_vocab_meaning_markdown(prompt, call_responses_text_fn=call_responses_text)
 
 
+def create_tagebuch_feedback(prompt):
+    """Asks the connected ChatGPT plan for the Tagebuch tutor's reply."""
+    raw_response = openai_service.generate_tagebuch_feedback_markdown(
+        clean_multiline_text(prompt),
+        call_responses_text_fn=call_responses_text,
+    )
+    return {"raw_response": raw_response}
+
+
 def create_vocab_meaning(word, surface_word, context, prompt):
     normalized_word = clean_text(word)
     normalized_context = clean_text(context)

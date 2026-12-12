@@ -60,13 +60,14 @@ class FrontendTagebuchTests(unittest.TestCase):
               const input = new HTMLTextAreaElement();
               const confirm = new HTMLButtonElement();
               const saveState = new HTMLElement();
+              const feedbackButton = new HTMLButtonElement();
               const controller = createTagebuchController({ state, api,
                 refs: { tagebuchEntryInput: input, confirmDeleteTagebuchButton: confirm,
-                        tagebuchSaveState: saveState },
+                        tagebuchSaveState: saveState, tagebuchAskChatgptButton: feedbackButton },
                 root, windowRef: { localStorage }, openInSpeechMode,
               });
               controller.bindEvents();
-              return { state, root, input, confirm, controller, saveState,
+              return { state, root, input, confirm, controller, saveState, feedbackButton,
                 type(text) { input.value = text; input.listeners.input(); },
                 hide() { root.visibilityState = "hidden"; root.listeners.visibilitychange(); },
               };
@@ -124,6 +125,72 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(result["during"], {"text": "Saving…", "hidden": False})
         self.assertEqual(result["after"], {"text": "Saved", "hidden": False})
         self.assertEqual(result["failed"], {"text": "", "hidden": True, "error": "Offline."})
+
+    def test_get_feedback_applies_the_plan_reply_unless_the_text_changed(self):
+        result = self.run_persistence_script("""
+            const reply = "## Korrigierter Text\\nHeute bin ich müde.\\n\\n## Bessere Version\\nHeute bin ich ziemlich müde.\\n\\n## Anmerkungen\\n- Keine Fehler.";
+            let release, fail;
+            const prompts = [];
+            const page = make({
+              getTagebuchFeedback(prompt) {
+                prompts.push(prompt);
+                return new Promise((resolve, reject) => { release = resolve; fail = reject; });
+              },
+              async saveTagebuchEntry() {},
+              async listTagebuchEntries() { return { entries: [] }; },
+            });
+            page.type("Heute ich bin müde.");
+            const asking = page.controller.askChatgptFeedback();
+            release({ raw_response: reply }); await asking;
+            const applied = {
+              corrected: page.state.tagebuch.draft.correctedText,
+              better: page.state.tagebuch.draft.betterText,
+              promptHasEntry: prompts[0].includes("Heute ich bin müde."),
+            };
+            const second = page.controller.askChatgptFeedback();
+            page.type("Heute ich bin sehr müde.");
+            release({ raw_response: "## Korrigierter Text\\nAnders." }); await second;
+            const changed = { corrected: page.state.tagebuch.draft.correctedText, status: page.state.tagebuch.status };
+            const third = page.controller.askChatgptFeedback();
+            fail(new Error("ChatGPT is not connected.")); await third;
+            const error = page.state.tagebuch.error;
+
+            // A reply pasted by hand while the request ran is kept.
+            const pasted = page.controller.askChatgptFeedback();
+            page.state.tagebuch.draft.rawResponse = "## Korrigierter Text\\nMeine Version.";
+            release({ raw_response: "## Korrigierter Text\\nServer." }); await pasted;
+            const keptPaste = page.state.tagebuch.draft.rawResponse;
+
+            // A day that is still loading when the reply comes is not written over.
+            const loading = page.controller.askChatgptFeedback();
+            page.state.tagebuch.pending = true;
+            release({ raw_response: "## Korrigierter Text\\nServer." }); await loading;
+            page.state.tagebuch.pending = false;
+            const loadingStatus = page.state.tagebuch.status;
+
+            // Shown only with ChatGPT ready, on this computer.
+            page.controller.renderFeedbackButton();
+            const hiddenWithoutStatus = page.feedbackButton.hidden;
+            page.state.serverStatus = { ai_ready: true, local_app_request: true };
+            page.controller.renderFeedbackButton();
+            const shownWhenReady = !page.feedbackButton.hidden;
+            page.state.serverStatus = { ai_ready: true, local_app_request: false };
+            page.controller.renderFeedbackButton();
+            const hiddenOverLan = page.feedbackButton.hidden;
+            console.log(JSON.stringify({ applied, changed, error, keptPaste, loadingStatus,
+              hiddenWithoutStatus, shownWhenReady, hiddenOverLan }));
+        """)
+        self.assertEqual(result["applied"], {
+            "corrected": "Heute bin ich müde.", "better": "Heute bin ich ziemlich müde.", "promptHasEntry": True,
+        })
+        self.assertEqual(result["changed"]["corrected"], "Heute bin ich müde.")
+        self.assertIn("page changed", result["changed"]["status"])
+        self.assertEqual(result["error"], "ChatGPT is not connected.")
+        self.assertEqual(result["keptPaste"], "## Korrigierter Text\nMeine Version.")
+        self.assertIn("page changed", result["loadingStatus"])
+        self.assertTrue(result["hiddenWithoutStatus"])
+        self.assertTrue(result["shownWhenReady"])
+        self.assertTrue(result["hiddenOverLan"])
 
     def test_switching_days_waits_for_queued_saves_and_keeps_failed_drafts(self):
         result = self.run_persistence_script("""

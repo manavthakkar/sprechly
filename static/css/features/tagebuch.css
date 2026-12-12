@@ -1214,3 +1214,35 @@
     grid-row: auto;
   }
 }
+
+/* "Get feedback": a labelled button beside the page's icon buttons, so the
+   way to a correction is visible without knowing the copy icon. */
+.tagebuch-face-header-actions .tagebuch-feedback-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 0;
+  height: 26px;
+  margin-right: 6px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-text);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.tagebuch-face-header-actions .tagebuch-feedback-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  transform: none;
+}
+
+.tagebuch-feedback-button svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}

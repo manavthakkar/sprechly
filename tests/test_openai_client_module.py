@@ -87,6 +87,30 @@ class OpenAIClientModuleTests(unittest.TestCase):
         self.assertIn("German tutor", result)
         self.assertTrue(result.endswith("Meaning prompt"))
 
+    def test_tagebuch_feedback_asks_once_and_needs_a_prompt_and_a_reply(self):
+        calls = []
+
+        def fake_call(system_prompt, prompt):
+            calls.append((system_prompt, prompt))
+            return "## Korrigierter Text\nHallo."
+
+        self.assertEqual(
+            openai_client.generate_tagebuch_feedback_markdown("  Korrigiere bitte.  ", call_responses_text_fn=fake_call),
+            "## Korrigierter Text\nHallo.",
+        )
+        self.assertEqual(len(calls), 1)
+        self.assertIn("diary entry", calls[0][0])
+        self.assertEqual(calls[0][1], "Korrigiere bitte.")
+        with self.assertRaises(ValueError):
+            openai_client.generate_tagebuch_feedback_markdown("   ", call_responses_text_fn=fake_call)
+        with self.assertRaises(RuntimeError):
+            openai_client.generate_tagebuch_feedback_markdown("Text", call_responses_text_fn=lambda *_: "")
+
+    def test_server_tagebuch_feedback_uses_the_plan_text_call(self):
+        with mock.patch.object(server, "call_responses_text", return_value="## Anmerkungen\n- Keine Fehler.") as call:
+            self.assertEqual(server.create_tagebuch_feedback("Prompt"), {"raw_response": "## Anmerkungen\n- Keine Fehler."})
+        call.assert_called_once()
+
     def test_server_wrappers_keep_patch_points(self):
         with (
             mock.patch.object(server, "post_json", return_value=b'{"output_text": "ok"}') as post_json_mock,

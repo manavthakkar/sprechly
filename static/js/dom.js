@@ -90,6 +90,7 @@ export function queryDomRefs(root = document) {
     tagebuchDeleteButton: queryOne(root, "#tagebuchDeleteButton"),
     tagebuchStatus: queryOne(root, "#tagebuchStatus"),
     tagebuchSaveState: queryOne(root, "#tagebuchSaveState"),
+    tagebuchAskChatgptButton: queryOne(root, "#tagebuchAskChatgptButton"),
     tagebuchError: queryOne(root, "#tagebuchError"),
     deleteTagebuchDialog: queryOne(root, "#deleteTagebuchDialog"),
     deleteTagebuchDialogText: queryOne(root, "#deleteTagebuchDialogText"),

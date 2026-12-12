@@ -1,5 +1,7 @@
 from http import HTTPStatus
 
+from sprechly.routes.request_guard import require_local_app_request
+
 
 def handle_tagebuch_entries_request(handler):
     try:
@@ -35,6 +37,32 @@ def handle_tagebuch_save_request(handler):
         return
 
     handler.respond_json(HTTPStatus.OK, {"ok": True, "entry": entry})
+
+
+def handle_tagebuch_feedback_request(handler):
+    # Feedback spends the user's ChatGPT plan, so only the local app's own
+    # pages may ask for it.
+    if not require_local_app_request(
+        handler,
+        mutation=True,
+        error_message="Tagebuch feedback is available only from the local Sprechly app.",
+    ):
+        return
+    payload, parse_error = handler.read_json_body()
+    if parse_error:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+        return
+
+    try:
+        result = handler.app.create_tagebuch_feedback(str(payload.get("prompt") or ""))
+    except ValueError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+        return
+
+    handler.respond_json(HTTPStatus.OK, result)
 
 
 def handle_tagebuch_delete_request(handler):

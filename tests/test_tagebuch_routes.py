@@ -1,5 +1,6 @@
 import unittest
 from http import HTTPStatus
+from unittest import mock
 
 from sprechly.routes import tagebuch_routes
 
@@ -12,6 +13,8 @@ class FakeTagebuchApp:
         self.load_calls = []
         self.save_calls = []
         self.delete_calls = []
+        self.feedback_calls = []
+        self.feedback_error = None
 
     def list_tagebuch_entries(self):
         self.list_calls += 1
@@ -30,6 +33,12 @@ class FakeTagebuchApp:
         if self.error:
             raise RuntimeError(self.error)
         return {"date": payload.get("date"), "entry_text": payload.get("entry_text")}
+
+    def create_tagebuch_feedback(self, prompt):
+        self.feedback_calls.append(prompt)
+        if self.feedback_error:
+            raise self.feedback_error
+        return {"raw_response": "## Korrigierter Text\nHallo."}
 
     def delete_tagebuch_entry(self, date_value):
         self.delete_calls.append(date_value)
@@ -162,3 +171,31 @@ class TagebuchRoutesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TagebuchFeedbackRouteTests(unittest.TestCase):
+    def run_feedback(self, app=None, body=None, local=True):
+        handler = FakeTagebuchHandler(app=app, body={"prompt": "Korrigiere bitte."} if body is None else body)
+        with mock.patch.object(tagebuch_routes, "require_local_app_request", return_value=local) as guard:
+            tagebuch_routes.handle_tagebuch_feedback_request(handler)
+        return handler, guard
+
+    def test_feedback_request_forwards_the_prompt_and_returns_the_reply(self):
+        handler, guard = self.run_feedback()
+        self.assertEqual(handler.app.feedback_calls, ["Korrigiere bitte."])
+        self.assertEqual(handler.responses, [(HTTPStatus.OK, {"raw_response": "## Korrigierter Text\nHallo."})])
+        self.assertTrue(guard.call_args.kwargs["mutation"])
+
+    def test_feedback_request_is_only_for_the_local_app(self):
+        handler, _guard = self.run_feedback(local=False)
+        self.assertEqual(handler.app.feedback_calls, [])
+        self.assertEqual(handler.responses, [])
+
+    def test_feedback_request_reports_a_missing_prompt_and_a_failed_reply(self):
+        app = FakeTagebuchApp()
+        app.feedback_error = ValueError("Write something before asking for feedback.")
+        handler, _guard = self.run_feedback(app=app)
+        self.assertEqual(handler.responses[0][0], HTTPStatus.BAD_REQUEST)
+        app.feedback_error = RuntimeError("ChatGPT is not connected.")
+        handler, _guard = self.run_feedback(app=app)
+        self.assertEqual(handler.responses, [(HTTPStatus.BAD_GATEWAY, {"error": "ChatGPT is not connected."})])

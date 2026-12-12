@@ -336,6 +336,11 @@ export function deleteTagebuchEntry(date, { keepalive = false } = {}) {
   return fetchJson("/api/tagebuch/delete", { date }, "POST", { keepalive: Boolean(keepalive) });
 }
 
+// The tutor's reply to the Tagebuch prompt, from the connected ChatGPT plan.
+export function getTagebuchFeedback(prompt) {
+  return fetchJson("/api/tagebuch/feedback", { prompt }, "POST");
+}
+
 export function listTagebuchSpeechVoices() {
   return fetchJson("/api/tagebuch/speech-voices");
 }
