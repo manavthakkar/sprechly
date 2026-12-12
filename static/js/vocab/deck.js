@@ -2699,6 +2699,17 @@ export function createVocabDeckController({
       // "Write" opens the editor in place of the Generate pane.
       dialogState.generatePrompt = false;
     }
+    // Keep the preview at the editor's height (even after a manual resize) so
+    // switching views does not make the dialog jump.
+    if (
+      previewMode
+      && addVocabMeaningInput instanceof HTMLElement
+      && addVocabMeaningPreview instanceof HTMLElement
+      && !addVocabMeaningInput.hidden
+      && addVocabMeaningInput.offsetHeight > 0
+    ) {
+      addVocabMeaningPreview.style.height = `${addVocabMeaningInput.offsetHeight}px`;
+    }
     dialogState.previewMode = previewMode;
     renderAddVocabDialog();
     if (!previewMode) {

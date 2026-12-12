@@ -1116,7 +1116,7 @@
   align-content: center;
   justify-items: center;
   gap: 16px;
-  height: 210px;
+  height: 300px;
   padding: 16px 24px;
 }
 
@@ -1163,7 +1163,7 @@
 
 .add-vocab-dialog-card .add-vocab-meaning-input {
   display: block;
-  height: 210px;
+  height: 300px;
   min-height: 150px;
   padding: 16px;
   border: 0;
@@ -1173,6 +1173,7 @@
 }
 
 .add-vocab-editor .add-vocab-meaning-preview {
+  /* Same height as the meaning editor, so Preview does not resize the dialog. */
   height: 300px;
   border: 0;
   border-radius: 0;
