@@ -115,18 +115,18 @@
      panel on a picture background does the same, since the scene behind the
      gap can be too bright for the title. */
   :root[data-theme="light"] .practice-panel,
-  :root[data-theme="dark"]:is([data-background="aurora"], [data-background="landscape"], [data-background="waves"], [data-background="midnight"]) .practice-panel {
+  :root[data-theme="dark"]:not([data-background="minimal"]) .practice-panel {
     --practice-panel-title-overhang: 28px;
   }
 
   :root[data-theme="light"] .practice-panel::before,
-  :root[data-theme="dark"]:is([data-background="aurora"], [data-background="landscape"], [data-background="waves"], [data-background="midnight"]) .practice-panel::before {
+  :root[data-theme="dark"]:not([data-background="minimal"]) .practice-panel::before {
     -webkit-mask: none;
     mask: none;
   }
 
   :root[data-theme="light"] .practice-panel-title,
-  :root[data-theme="dark"]:is([data-background="aurora"], [data-background="landscape"], [data-background="waves"], [data-background="midnight"]) .practice-panel-title {
+  :root[data-theme="dark"]:not([data-background="minimal"]) .practice-panel-title {
     left: auto;
     padding: 5px 14px;
     border: 1px solid var(--border);
@@ -137,12 +137,12 @@
 
   :root[data-theme="light"] .practice-panel-title::before,
   :root[data-theme="light"] .practice-panel-title::after,
-  :root[data-theme="dark"]:is([data-background="aurora"], [data-background="landscape"], [data-background="waves"], [data-background="midnight"]) .practice-panel-title::before,
-  :root[data-theme="dark"]:is([data-background="aurora"], [data-background="landscape"], [data-background="waves"], [data-background="midnight"]) .practice-panel-title::after {
+  :root[data-theme="dark"]:not([data-background="minimal"]) .practice-panel-title::before,
+  :root[data-theme="dark"]:not([data-background="minimal"]) .practice-panel-title::after {
     display: none;
   }
 
-  :root[data-theme="dark"]:is([data-background="aurora"], [data-background="landscape"], [data-background="waves"], [data-background="midnight"]) .practice-panel-title {
+  :root[data-theme="dark"]:not([data-background="minimal"]) .practice-panel-title {
     color: var(--accent-bright);
     box-shadow: 0 6px 16px rgba(2, 7, 17, 0.32);
   }

@@ -15,7 +15,7 @@
           : "dark";
         document.documentElement.dataset.theme = theme;
         const background = window.localStorage.getItem("sprechly-background");
-        if (background) document.documentElement.dataset.background = background;
+        if (background && background !== "waves") document.documentElement.dataset.background = background;
         // Apply the app width before first paint, as static/js/shell-resize.js
         // will: full width (the default) or a saved drag zoom.
         const fullWidth = window.localStorage.getItem("sprechly-app-shell-full-width") !== "false";
@@ -2211,8 +2211,12 @@
                 <span>German landscape</span>
               </label>
               <label class="background-choice">
-                <input type="radio" name="background" value="waves" />
-                <span>Sound waves</span>
+                <input type="radio" name="background" value="forest" />
+                <span>Firefly forest</span>
+              </label>
+              <label class="background-choice">
+                <input type="radio" name="background" value="berlin" />
+                <span>Berlin sunset</span>
               </label>
               <label class="background-choice">
                 <input type="radio" name="background" value="midnight" />

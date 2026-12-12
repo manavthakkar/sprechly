@@ -815,13 +815,12 @@
 
 .background-gallery {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
 
 .background-choice {
   display: grid;
-  grid-column: span 2;
   grid-template-rows: auto 1fr;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -832,20 +831,12 @@
   font-weight: 600;
 }
 
-.background-choice:nth-child(-n+2) {
-  grid-column: span 3;
-}
-
 .background-choice input {
   appearance: none;
   width: 100%;
-  height: 116px;
+  height: 128px;
   margin: 0;
   cursor: pointer;
-}
-
-.background-choice:nth-child(-n+2) input {
-  height: 148px;
 }
 
 .background-choice span {
@@ -900,16 +891,11 @@
     gap: 10px;
   }
 
-  .background-gallery .background-choice {
-    grid-column: span 1;
+  .background-choice {
     font-size: 0.84rem;
   }
 
-  .background-gallery .background-choice:first-child {
-    grid-column: 1 / -1;
-  }
-
-  .background-gallery .background-choice input {
+  .background-choice input {
     height: 94px;
   }
 

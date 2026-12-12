@@ -93,7 +93,7 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           const { data, choices, toggle } = load();
           assert.equal(data.background, 'aurora');
           assert.equal(data.ambientMotion, 'false');
-          assert.equal(choices.length, 5);
+          assert.equal(choices.length, 6);
           toggle.click();
           for (const choice of choices) {
             choice.change();
@@ -105,6 +105,8 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           }
           toggle.click();
           assert.equal(load().data.ambientMotion, 'false');
+          stored.set('sprechly-background', 'waves');
+          assert.equal(load().data.background, 'aurora');
           stored.set('sprechly-background', 'unknown');
           assert.equal(load().data.background, 'aurora');
         """

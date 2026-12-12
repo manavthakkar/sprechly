@@ -35,12 +35,14 @@ body::before,
   --scene: #485e83 url("../backgrounds/alps.svg") center / 100% 100% no-repeat;
 }
 
-:root[data-background="waves"],
-.background-choice input[value="waves"] {
-  --scene:
-    url("../backgrounds/waves.svg") center / 100% 100% no-repeat,
-    radial-gradient(ellipse at 2% 68%, #124670, transparent 56%),
-    linear-gradient(120deg, #0d163a, #111436 60%, #423075);
+:root[data-background="forest"],
+.background-choice input[value="forest"] {
+  --scene: #095056 url("../backgrounds/forest.svg") center / 100% 100% no-repeat;
+}
+
+:root[data-background="berlin"],
+.background-choice input[value="berlin"] {
+  --scene: #833f70 url("../backgrounds/berlin.svg") center / 100% 100% no-repeat;
 }
 
 :root[data-background="midnight"],
