@@ -55,7 +55,6 @@ h1 {
   --daily-goal-progress-width: 2px;
   --daily-goal-progress-color: var(--accent);
   --daily-goal-progress-complete-color: var(--accent-bright);
-  --daily-goal-progress-svg-outset: 0px;
   display: flex;
   position: relative;
   align-items: center;
@@ -150,10 +149,10 @@ h1 {
 
 .daily-goal-progress-svg {
   position: absolute;
-  inset: calc(-1 * var(--daily-goal-progress-svg-outset));
+  inset: 0;
   z-index: 3;
-  width: calc(100% + var(--daily-goal-progress-svg-outset) + var(--daily-goal-progress-svg-outset));
-  height: calc(100% + var(--daily-goal-progress-svg-outset) + var(--daily-goal-progress-svg-outset));
+  width: 100%;
+  height: 100%;
   opacity: 0;
   overflow: visible;
   pointer-events: none;
@@ -167,8 +166,10 @@ h1 {
   filter: brightness(1.6) drop-shadow(0 0 4px var(--accent));
 }
 
-:root[data-theme="light"] .app-header {
-  --daily-goal-progress-svg-outset: 1px;
+:root[data-theme="dark"][data-background="landscape"] .daily-goal-progress-svg {
+  --daily-goal-progress-color: var(--accent-bright);
+  --daily-goal-progress-complete-color: var(--accent-dark);
+  filter: drop-shadow(0 0 1px var(--surface-strong));
 }
 
 .daily-goal-progress-path {
@@ -184,6 +185,7 @@ h1 {
 
 .app-header.daily-goal-complete .daily-goal-progress-svg {
   opacity: 1;
+  stroke-dasharray: none;
 }
 
 .app-header.daily-goal-complete .daily-goal-progress-path {

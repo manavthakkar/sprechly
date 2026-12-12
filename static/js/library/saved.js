@@ -1499,6 +1499,8 @@ export function createSavedLibraryController({
       ? "No audio available for this text"
       : "Open in Repeat mode");
     loadSavedButton.setAttribute("aria-label", loadSavedButton.title);
+    // Texts that cannot open in Repeat mode offer only the Speech button.
+    loadSavedButton.hidden = Boolean(activeItem) && (activeItemIsTimedImport || !activeItemHasAudio);
     if (openSavedSpeechButton instanceof HTMLButtonElement) {
       openSavedSpeechButton.disabled = previewDisabled;
       openSavedSpeechButton.hidden = !activeItem;

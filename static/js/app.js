@@ -1243,40 +1243,29 @@ function setDailyGoalHeaderProgressPath() {
 
   const headerStyle = window.getComputedStyle(appHeader);
   const progressWidth = Number.parseFloat(headerStyle.getPropertyValue("--daily-goal-progress-width")) || 2;
-  const svgOutset = Number.parseFloat(headerStyle.getPropertyValue("--daily-goal-progress-svg-outset")) || 0;
-  const width = Math.max(1, appHeader.clientWidth + (svgOutset * 2));
-  const height = Math.max(1, appHeader.clientHeight + (svgOutset * 2));
-  const strokeOffset = progressWidth / 2;
-  const radiusOffset = svgOutset > 0
-    ? (Number.parseFloat(headerStyle.borderTopWidth) || 0) - svgOutset + strokeOffset
-    : strokeOffset;
-  const left = strokeOffset;
-  const top = strokeOffset;
-  const right = width - strokeOffset;
-  const bottom = height - strokeOffset;
-  const radius = Math.max(
-    0,
-    Math.min(
-      Number.parseFloat(headerStyle.borderTopLeftRadius) - radiusOffset,
-      (right - left) / 2,
-      (bottom - top) / 2,
-    ),
-  );
-  const midY = height / 2;
+  // The SVG starts inside the border. Align the stroke's outer edge with the header.
+  const border = Number.parseFloat(headerStyle.borderTopWidth) || 0;
+  const inset = progressWidth / 2 - border;
+  const svgStyle = window.getComputedStyle(dailyGoalProgressSvg);
+  const width = Number.parseFloat(svgStyle.width);
+  const height = Number.parseFloat(svgStyle.height);
+  const right = width - inset;
+  const bottom = height - inset;
+  const radius = Math.max(0, Math.min(
+    Number.parseFloat(headerStyle.borderTopLeftRadius) - progressWidth / 2,
+    width / 2 - inset,
+    height / 2 - inset,
+  ));
+  const arc = `A ${radius} ${radius} 0 0 1`;
   const pathData = [
-    `M ${left.toFixed(2)} ${midY.toFixed(2)}`,
-    `L ${left.toFixed(2)} ${(top + radius).toFixed(2)}`,
-    `Q ${left.toFixed(2)} ${top.toFixed(2)} ${(left + radius).toFixed(2)} ${top.toFixed(2)}`,
-    `L ${(right - radius).toFixed(2)} ${top.toFixed(2)}`,
-    `Q ${right.toFixed(2)} ${top.toFixed(2)} ${right.toFixed(2)} ${(top + radius).toFixed(2)}`,
-    `L ${right.toFixed(2)} ${(bottom - radius).toFixed(2)}`,
-    `Q ${right.toFixed(2)} ${bottom.toFixed(2)} ${(right - radius).toFixed(2)} ${bottom.toFixed(2)}`,
-    `L ${(left + radius).toFixed(2)} ${bottom.toFixed(2)}`,
-    `Q ${left.toFixed(2)} ${bottom.toFixed(2)} ${left.toFixed(2)} ${(bottom - radius).toFixed(2)}`,
-    `L ${left.toFixed(2)} ${midY.toFixed(2)}`,
+    `M ${inset} ${height / 2}`,
+    `V ${inset + radius} ${arc} ${inset + radius} ${inset}`,
+    `H ${right - radius} ${arc} ${right} ${inset + radius}`,
+    `V ${bottom - radius} ${arc} ${right - radius} ${bottom}`,
+    `H ${inset + radius} ${arc} ${inset} ${bottom - radius}`,
+    "Z",
   ].join(" ");
 
-  dailyGoalProgressSvg.setAttribute("viewBox", `0 0 ${width.toFixed(2)} ${height.toFixed(2)}`);
   dailyGoalProgressPath.setAttribute("d", pathData);
   dailyGoalProgressPath.setAttribute("pathLength", "1");
   dailyGoalProgressPath.style.strokeWidth = `${progressWidth}px`;
