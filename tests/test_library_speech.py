@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -87,21 +88,40 @@ class LibrarySpeechTextTests(unittest.TestCase):
                 item = server.create_speech_text_item(title="Alpha", text="Ich spreche Deutsch.")
                 first = server.list_saved_items()
                 item_path = library_dir / item["slug"] / "item.json"
-                payload = json.loads(item_path.read_text(encoding="utf-8"))
-                payload["title"] = "Omega"
-                # Same byte length as before, so only the content hash can tell.
-                item_path.write_text(json.dumps(payload), encoding="utf-8")
+                # An atomic replacement can have the same size and mtime.
+                stat = item_path.stat()
+                replacement = item_path.with_suffix(".tmp")
+                replacement.write_bytes(item_path.read_bytes().replace(b"Alpha", b"Omega"))
+                os.utime(replacement, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+                replacement.replace(item_path)
                 renamed = server.list_saved_items()
                 renamed_title = renamed[0]["title"]
                 renamed[0]["title"] = "mutated by caller"
                 after_mutation = server.list_saved_items()
+                item_path.write_bytes(item_path.read_bytes().replace(b"Omega", b"Delta"))
+                edited = server.list_saved_items()
                 item_path.unlink()
                 removed = server.list_saved_items()
 
             self.assertEqual(first[0]["title"], "Alpha")
             self.assertEqual(renamed_title, "Omega")
             self.assertEqual(after_mutation[0]["title"], "Omega")
+            self.assertEqual(edited[0]["title"], "Delta")
             self.assertEqual(removed, [])
+
+    def test_practice_only_reads_the_changed_library_item_after_warmup(self):
+        with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
+            item = server.create_speech_text_item("Alpha", "Ich spreche Deutsch.")
+            server.create_speech_text_item("Beta", "Guten Tag.")
+            server.list_saved_items()
+            with mock.patch.object(Path, "open", autospec=True, side_effect=Path.open) as opened:
+                server.list_saved_items()
+                opened.assert_not_called()
+                server.mark_saved_item_practiced(item["slug"], practice_seconds=34)
+                listed = server.list_saved_items()
+                reads = [call.args[0] for call in opened.call_args_list if call.args[0].name == "item.json"]
+            self.assertEqual(reads, [server.saved_item_path(item["slug"])] * 2)
+            self.assertEqual({row["title"]: row["practice_seconds"] for row in listed}, {"Alpha": 34, "Beta": 0})
 
     def test_create_speech_text_item_saves_conversation_lines_without_audio(self):
         with tempfile.TemporaryDirectory() as tmpdir:

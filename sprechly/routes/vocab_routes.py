@@ -31,6 +31,7 @@ def handle_vocab_deck_request(handler, query):
         payload = handler.app.list_vocab_cards(
             query=query.get("q", [""])[0],
             bucket=query.get("bucket", ["all"])[0],
+            include_review_delays=query.get("review_delays", ["1"])[0] != "0",
         )
     except RuntimeError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

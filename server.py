@@ -1,7 +1,6 @@
 import argparse
 import atexit
 import functools
-import hashlib
 import io
 import json
 import os
@@ -765,8 +764,7 @@ def normalize_library_tags(value):
     return library_service.normalize_library_tags(value)
 
 
-# Normalizing every item (including all word timings) dominates library
-# listing, so results are reused while an item file's bytes are unchanged.
+# Reuse normalized word timings and marks without rereading unchanged transcripts.
 SAVED_LIBRARY_ENTRY_CACHE = {}
 SAVED_LIBRARY_ENTRY_CACHE_LOCK = Lock()
 
@@ -778,24 +776,25 @@ def load_saved_library_entries():
         cache_key = str(path)
         seen_paths.add(cache_key)
         try:
-            raw = path.read_bytes()
+            stat = path.stat()
         except OSError:
             continue
-        digest = hashlib.blake2b(raw, digest_size=16).digest()
+        # The inode catches atomic replacement, ctime covers edits with a restored mtime.
+        signature = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
         with SAVED_LIBRARY_ENTRY_CACHE_LOCK:
             cached = SAVED_LIBRARY_ENTRY_CACHE.get(cache_key)
-        if cached and cached[0] == digest:
+        if cached and cached[0] == signature:
             payload = cached[1]
         else:
             try:
                 payload = normalize_saved_item(
-                    read_saved_item_json(path, raw),
+                    read_saved_item_json(path),
                     slug_hint=path.parent.name,
                 )
             except (OSError, json.JSONDecodeError, UnicodeDecodeError):
                 continue
             with SAVED_LIBRARY_ENTRY_CACHE_LOCK:
-                SAVED_LIBRARY_ENTRY_CACHE[cache_key] = (digest, payload)
+                SAVED_LIBRARY_ENTRY_CACHE[cache_key] = (signature, payload)
         # Shallow copy so callers can't change the cached entry's top-level fields.
         items.append(dict(payload))
     with SAVED_LIBRARY_ENTRY_CACHE_LOCK:
@@ -877,8 +876,8 @@ def normalize_line_speech_meanings(items):
     )
 
 
-def read_saved_item_json(path, data=None):
-    raw = json.loads(data.decode("utf-8") if data is not None else path.read_text(encoding="utf-8"))
+def read_saved_item_json(path):
+    raw = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         raise OSError("Invalid library item.")
     if not clean_text(raw.get("created_at")):
@@ -1318,11 +1317,12 @@ def vocab_deck_card_path(card_id):
     return vocab_service.vocab_deck_card_path(card_id, cards_dir=VOCAB_DECK_CARDS_DIR)
 
 
-def list_vocab_cards(query="", bucket="all"):
+def list_vocab_cards(query="", bucket="all", *, include_review_delays=True):
     with VOCAB_DECK_LOCK:
         return vocab_service.list_vocab_cards(
             query=query,
             bucket=bucket,
+            include_review_delays=include_review_delays,
             cards_dir=VOCAB_DECK_CARDS_DIR,
             now_iso_fn=utc_now_iso,
             utc_now_fn=utc_now,

@@ -274,8 +274,8 @@ export function saveLibraryPlaybackProgress(
   );
 }
 
-export function getVocabDeck({ query = "", q = query, bucket = "all" } = {}) {
-  return fetchJson(withQuery("/api/vocab/deck", { q, bucket }));
+export function getVocabDeck({ query = "", q = query, bucket = "all", reviewDelays = true } = {}) {
+  return fetchJson(withQuery("/api/vocab/deck", { q, bucket, review_delays: reviewDelays ? undefined : 0 }));
 }
 
 export function getVocabReview({ limit = 20 } = {}) {

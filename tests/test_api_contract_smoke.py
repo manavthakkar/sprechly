@@ -139,6 +139,7 @@ class ApiContractSmokeTests(unittest.TestCase):
 
     def setUp(self):
         self.tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmpdir.cleanup)
         self.root = Path(self.tmpdir.name)
         self.library_dir = self.root / "library"
         self.cache_dir = self.root / "cache"
@@ -153,7 +154,7 @@ class ApiContractSmokeTests(unittest.TestCase):
         self.stats_path.parent.mkdir(parents=True, exist_ok=True)
         self.grammar_dir.mkdir(parents=True, exist_ok=True)
 
-        self.patchers = [
+        patchers = [
             mock.patch.object(server, "CHATGPT_AUTH_DIR", self.root / "chatgpt"),
             mock.patch.object(server, "LIBRARY_DIR", self.library_dir),
             mock.patch.object(server, "CACHE_DIR", self.cache_dir),
@@ -178,21 +179,17 @@ class ApiContractSmokeTests(unittest.TestCase):
             mock.patch.object(server, "schedule_vocab_review_audio_generation", lambda *_args, **_kwargs: None),
             mock.patch.object(server, "build_lines_with_staged_audio", self.fake_build_lines_with_staged_audio),
         ]
-        for patcher in self.patchers:
+        for patcher in patchers:
             patcher.start()
+            self.addCleanup(patcher.stop)
 
         self.httpd = QuietThreadingHTTPServer(("127.0.0.1", 0), server.SprechlyHandler)
+        self.addCleanup(self.httpd.server_close)
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
+        self.addCleanup(self.thread.join, timeout=5)
+        self.addCleanup(self.httpd.shutdown)
         self.base_url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
-
-    def tearDown(self):
-        self.httpd.shutdown()
-        self.thread.join(timeout=5)
-        self.httpd.server_close()
-        for patcher in reversed(self.patchers):
-            patcher.stop()
-        self.tmpdir.cleanup()
 
     def fake_build_lines_with_staged_audio(
         self,
@@ -630,8 +627,16 @@ class ApiContractSmokeTests(unittest.TestCase):
         )
         card_key = saved_card["card"]["key"]
 
-        deck = self.request_json("GET", "/api/vocab/deck?q=Rauchtestwort&bucket=all")
+        # Compare the same local day even when the requests span midnight.
+        with mock.patch.object(server, "utc_now", return_value=server.utc_now()):
+            deck = self.request_json("GET", "/api/vocab/deck?q=Rauchtestwort&bucket=all")
+            with mock.patch.object(vocab.vocab_fsrs, "review_delays_seconds", return_value={}) as preview:
+                browse = self.request_json("GET", "/api/vocab/deck?q=Rauchtestwort&bucket=all&review_delays=0")
+                preview.assert_not_called()
         self.assertEqual(deck["cards"][0]["key"], card_key)
+        self.assertIn("good", deck["cards"][0]["review_delays_seconds"])
+        self.assertEqual(browse["cards"], [{**deck["cards"][0], "review_delays_seconds": {}}])
+        self.assertEqual(browse["summary"], deck["summary"])
 
         review_queue = self.request_json("GET", "/api/vocab/review?limit=5")
         self.assertTrue(any(card["key"] == card_key for card in review_queue["cards"]))
@@ -720,6 +725,22 @@ class ApiContractSmokeTests(unittest.TestCase):
 
         deleted_audio = self.request_json("POST", "/api/library/delete", {"slug": audio_item["slug"]})
         self.assertTrue(deleted_audio["ok"])
+
+
+class ApiContractSetupTests(unittest.TestCase):
+    def test_failed_bind_restores_runtime_and_removes_temporary_data(self):
+        original_dir = server.LIBRARY_DIR
+        original_translate = server.translate_sentences
+        original_logger = server.SprechlyHandler.log_message
+        case = ApiContractSmokeTests("test_live_http_api_contracts_with_temporary_data")
+        with mock.patch(f"{__name__}.QuietThreadingHTTPServer", side_effect=OSError("test bind failed")):
+            result = case.run()
+        self.assertEqual(len(result.errors), 1)
+        self.assertIn("test bind failed", result.errors[0][1])
+        self.assertIs(server.LIBRARY_DIR, original_dir)
+        self.assertIs(server.translate_sentences, original_translate)
+        self.assertIs(server.SprechlyHandler.log_message, original_logger)
+        self.assertFalse(case.root.exists())
 
 
 if __name__ == "__main__":

@@ -1787,6 +1787,9 @@ export function createVocabDeckController({
     vocabCardAutoplayButton,
   } = refs;
   let searchDebounceTimer = null;
+  let pendingDeck = null;
+  let latestSummaryId = 0;
+  let browseUpdatedAt;
   let eventsBound = false;
   let lastAutoPlayedReviewAudioKey = "";
   let reviewAudioAutoplayTimer = null;
@@ -1863,13 +1866,11 @@ export function createVocabDeckController({
     }
   }
 
-  // Every deck status write goes through setStatus, so this is what the deck
-  // shows; a closed Add vocabulary job only clears a message it posted itself.
-  let deckStatusText = "";
-  let addVocabPostedStatus = "";
+  // Each message has its own identity so a late reply can only clear the one it saw.
+  let deckStatus = {};
 
-  function setStatus(text, tone = "") {
-    deckStatusText = String(text || "").trim();
+  function setStatus(text, tone = "", { fromAddVocab = false, basketIds = null } = {}) {
+    deckStatus = { fromAddVocab, basketIds };
     deckRenderer.setStatus(text, tone);
   }
 
@@ -1982,8 +1983,12 @@ export function createVocabDeckController({
   }
 
   function endReviewSession(options) {
-    clearReviewAudioAutoplayTimer();
+    resetReviewAudioState();
     deckRenderer.endReviewSession(options);
+    if (state.vocabDeck.needsRefresh) {
+      return loadDeck({ silent: true });
+    }
+    render();
   }
 
   function syncFilterUi() {
@@ -2359,15 +2364,13 @@ export function createVocabDeckController({
       text = `${base} ${ADD_VOCAB_REOPEN_HINT}`;
       tone = "error";
     }
-    addVocabPostedStatus = text;
-    setStatus(text, tone);
+    setStatus(text, tone, { fromAddVocab: true });
   }
 
   function clearAddVocabBackgroundStatus() {
-    if (addVocabPostedStatus && deckStatusText === addVocabPostedStatus) {
+    if (deckStatus.fromAddVocab && !deckStatus.basketIds) {
       setStatus("");
     }
-    addVocabPostedStatus = "";
   }
 
   // Renders the dialog after a job step and, when it is closed, reports it.
@@ -3024,12 +3027,20 @@ export function createVocabDeckController({
     if (!items.length) {
       return;
     }
-    void Promise.resolve(onBasketItemsCarded(items.map((item) => item.id))).then((removed) => {
+    const basketIds = items.map((item) => item.id);
+    void Promise.resolve(onBasketItemsCarded(basketIds)).then((removed) => {
       if (removed === false) {
-        setStatus("The cards were saved, but their words could not be removed from the basket. Remove them there.", "error");
+        setStatus("The cards were saved, but their words could not be removed from the basket. Remove them there.",
+          "error", { fromAddVocab: true, basketIds });
         render();
       }
     });
+  }
+
+  function syncBasketWarning(currentIds) {
+    if (deckStatus.basketIds && !deckStatus.basketIds.some((id) => currentIds.has(id))) {
+      setStatus("");
+    }
   }
 
   // Takes the saved cards' basket items (see basketItemsFor) out of the dialog
@@ -3557,15 +3568,18 @@ export function createVocabDeckController({
     render();
   }
 
-  // Keep the server's counted day with the summary. Using the browser's
-  // callback day here would mislabel a response that crossed midnight.
-  function setDeckSummary(summary) {
+  // Browsing and review share counts. A successful write also supersedes
+  // any reads that started before the write finished.
+  function setDeckSummary(summary, requestId = ++state.vocabDeck.requestId) {
+    if (requestId < latestSummaryId) return false;
+    latestSummaryId = requestId;
     const normalizedSummary = normalizeVocabSummary(summary);
     state.vocabDeck.summary = normalizedSummary;
     state.vocabDeck.summaryDay = normalizedSummary.counted_on;
+    return true;
   }
 
-  async function loadDeck({ silent = false } = {}) {
+  async function loadDeck({ silent = false, force = false } = {}) {
     if (vocabBackendBlocked()) {
       state.vocabDeck.loading = false;
       state.vocabDeck.error = "";
@@ -3577,45 +3591,67 @@ export function createVocabDeckController({
       return;
     }
 
-    const requestId = ++state.vocabDeck.requestId;
+    const { query, bucket } = state.vocabDeck;
+    if (!force && pendingDeck && pendingDeck.id > latestSummaryId
+        && pendingDeck.query === query && pendingDeck.bucket === bucket) {
+      if (!silent) pendingDeck.silent = false;
+      render();
+      return pendingDeck.promise;
+    }
+
+    const request = { id: ++state.vocabDeck.requestId, query, bucket, silent };
+    pendingDeck = request;
+    try {
+      request.promise = fetchDeck(request);
+      return await request.promise;
+    } finally {
+      if (pendingDeck === request) pendingDeck = null;
+    }
+  }
+
+  async function fetchDeck(request) {
     state.vocabDeck.loading = true;
     state.vocabDeck.error = "";
-    if (!silent) {
+    if (!request.silent && !deckStatus.fromAddVocab) {
       setStatus("Loading saved vocabulary…");
     }
+    const statusAtStart = deckStatus;
     render();
 
     try {
       const payload = await api.getVocabDeck({
-        query: state.vocabDeck.query,
-        bucket: state.vocabDeck.bucket,
+        query: request.query,
+        bucket: request.bucket,
+        reviewDelays: false,
       });
-      if (requestId !== state.vocabDeck.requestId) {
-        return;
+      if (pendingDeck !== request) return;
+      if (!setDeckSummary(payload.summary, request.id)) {
+        // A newer review result also makes the old rows' due labels unreliable.
+        return loadDeck({ silent: request.silent });
       }
 
-      setDeckSummary(payload.summary);
       state.vocabDeck.cards = Array.isArray(payload.cards)
         ? payload.cards.map((card) => normalizeSavedVocabCard(card))
         : [];
+      browseUpdatedAt = payload.updated_at;
       state.vocabDeck.error = "";
       state.vocabDeck.loading = false;
-      state.vocabDeck.needsRefresh = false;
-      // A closed Add vocabulary job's message outlasts the reload it triggered.
+      // An earlier read can finish after Start review has deferred a new search.
+      state.vocabDeck.needsRefresh = request.query !== state.vocabDeck.query
+        || request.bucket !== state.vocabDeck.bucket;
       if (
-        !state.vocabDeck.review.loading
+        deckStatus === statusAtStart
+        && !deckStatus.fromAddVocab
+        && !state.vocabDeck.review.loading
         && !state.vocabDeck.review.error
-        && !(addVocabPostedStatus && deckStatusText === addVocabPostedStatus)
       ) {
         setStatus("");
       }
     } catch (error) {
-      if (requestId !== state.vocabDeck.requestId) {
-        return;
-      }
+      if (pendingDeck !== request) return;
       state.vocabDeck.loading = false;
       state.vocabDeck.error = error?.message || "Could not load saved cards.";
-      if (!silent) {
+      if (!request.silent) {
         setStatus(state.vocabDeck.error, "error");
       }
     }
@@ -3635,6 +3671,7 @@ export function createVocabDeckController({
   }
 
   async function loadReviewQueue({ silent = false } = {}) {
+    clearSearchDebounce();
     resetReviewAudioState();
     lastAutoPlayedReviewAudioKey = "";
     if (vocabBackendBlocked()) {
@@ -3653,6 +3690,8 @@ export function createVocabDeckController({
     }
 
     const requestId = ++state.vocabDeck.review.requestId;
+    const summaryId = ++state.vocabDeck.requestId;
+    const statusAtStart = deckStatus;
     state.vocabDeck.review.loading = true;
     state.vocabDeck.review.error = "";
     render();
@@ -3663,7 +3702,15 @@ export function createVocabDeckController({
         return;
       }
 
-      setDeckSummary(payload.summary);
+      const previous = state.vocabDeck.summary;
+      if (!setDeckSummary(payload.summary, summaryId)) {
+        return loadReviewQueue({ silent });
+      }
+      // Another tab can change which cards are due without changing the count.
+      if (browseUpdatedAt !== payload.updated_at || previous.due !== state.vocabDeck.summary.due
+          || previous.total !== state.vocabDeck.summary.total) {
+        state.vocabDeck.needsRefresh = true;
+      }
       const reviewCards = Array.isArray(payload.cards)
         ? payload.cards.map((card) => normalizeSavedVocabCard(card))
         : [];
@@ -3674,12 +3721,11 @@ export function createVocabDeckController({
       state.vocabDeck.review.sessionTotal = reviewCards.length;
       state.vocabDeck.review.error = "";
       state.vocabDeck.review.loading = false;
-      state.vocabDeck.needsRefresh = false;
-      if (!state.vocabDeck.loading) {
+      if (!state.vocabDeck.loading && deckStatus === statusAtStart && !deckStatus.fromAddVocab) {
         setStatus("");
       }
       if (state.vocabDeck.review.active && !state.vocabDeck.review.cards.length) {
-        endReviewSession({ cancelPending: false });
+        return endReviewSession({ cancelPending: false });
       }
     } catch (error) {
       if (requestId !== state.vocabDeck.review.requestId) {
@@ -3706,12 +3752,9 @@ export function createVocabDeckController({
       return;
     }
 
-    await Promise.all([
-      loadDeck({ silent }),
-      loadReviewQueue({ silent }),
-    ]);
-    state.vocabDeck.needsRefresh = false;
-    render();
+    // Returning to Vocab must not let a deferred search restart the pending queue.
+    if (state.vocabDeck.review.active && state.vocabDeck.review.loading) return;
+    return loadDeck({ silent });
   }
 
   async function playReviewSentenceAudio(sentenceText, { autoplay = false, detailCardKey = "" } = {}) {
@@ -3820,7 +3863,7 @@ export function createVocabDeckController({
       audioState.loading = false;
       audioState.playing = true;
       audioState.text = text;
-      setStatus("");
+      if (!deckStatus.fromAddVocab) setStatus("");
       render();
     } catch (error) {
       if (!requestIsCurrent()) {
@@ -3855,6 +3898,7 @@ export function createVocabDeckController({
     }
 
     const requestId = ++review.requestId;
+    const summaryId = ++state.vocabDeck.requestId;
     const isCurrent = () => state.vocabDeck.review === review && review.requestId === requestId && review.active;
     review.loading = true;
     render();
@@ -3865,9 +3909,11 @@ export function createVocabDeckController({
         rating,
       });
       if (!isCurrent()) {
-        // Exit cancels the session, but the server still committed this rating.
-        if (!state.vocabDeck.review.active) await loadDeck({ silent: true });
-        return;
+        if (state.vocabDeck.review.active) return;
+        // Keep the confirmed counts after Exit unless a newer result arrived.
+        setDeckSummary(payload.summary, summaryId);
+        state.vocabDeck.needsRefresh = true;
+        return loadDeck({ silent: true, force: true });
       }
       review.loading = false;
       if (currentReviewCard() !== card) {
@@ -3941,8 +3987,6 @@ export function createVocabDeckController({
 
     vocabEndReviewButton.addEventListener("click", () => {
       endReviewSession({ cancelPending: true });
-      resetReviewAudioState();
-      render();
     });
 
     if (vocabReviewAudioButton instanceof HTMLButtonElement) {
@@ -4238,6 +4282,8 @@ export function createVocabDeckController({
     renderAddVocabDialog,
     renderDeleteVocabDialog,
     closeAddVocabDialog,
+    setDeckSummary,
+    syncBasketWarning,
     askAddVocabAi,
     setAddVocabMode,
     copyAddVocabPrompt,

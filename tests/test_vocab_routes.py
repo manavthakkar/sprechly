@@ -84,7 +84,9 @@ class VocabRoutesTests(unittest.TestCase):
 
         vocab_routes.handle_vocab_deck_request(handler, {"q": ["Haus"], "bucket": ["due"]})
 
-        self.assertEqual(app.calls, [("list_vocab_cards", {"query": "Haus", "bucket": "due"})])
+        self.assertEqual(app.calls, [
+            ("list_vocab_cards", {"query": "Haus", "bucket": "due", "include_review_delays": True}),
+        ])
         self.assertEqual(handler.responses, [(HTTPStatus.OK, {"cards": [], "query": "Haus", "bucket": "due"})])
 
     def test_deck_route_reports_runtime_errors(self):

@@ -112,18 +112,15 @@ export function createVocabBasketController({
 
   function setItems(nextItems) {
     items = normalizeVocabBasketItems(nextItems);
-    // A newer load must not overwrite what a write just returned.
+    // Ignore any read started before this reply.
     loadRequestId += 1;
-    pruneSelection();
-  }
-
-  function pruneSelection() {
     const ids = new Set(items.map((item) => item.id));
     for (const id of selectedIds) {
       if (!ids.has(id)) {
         selectedIds.delete(id);
       }
     }
+    if (Array.isArray(nextItems)) callbacks.onItemIdsChanged?.(ids);
   }
 
   function selectedItems() {
@@ -324,7 +321,7 @@ export function createVocabBasketController({
       if (requestId !== loadRequestId) {
         return;
       }
-      items = normalizeVocabBasketItems(payload?.items);
+      setItems(payload?.items);
       setStatus("");
     } catch (error) {
       if (requestId !== loadRequestId) {

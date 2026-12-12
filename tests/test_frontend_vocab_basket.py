@@ -554,30 +554,83 @@ class FrontendVocabBasketTests(unittest.TestCase):
     def test_a_failed_basket_removal_shows_in_the_deck_status(self):
         self.run_script("""
           const { createVocabDeckController, createVocabDeckHelpers } = await import('./static/js/vocab/deck.js');
+          const { createVocabBasketController } = await import('./static/js/vocab/basket.js');
           const refs = {
             addVocabWordInput: new FakeElement('input'), addVocabSentenceInput: new FakeElement('textarea'),
             addVocabMeaningInput: new FakeElement('textarea'), addVocabDialogStatus: new FakeElement('p'),
             cancelAddVocabButton: new FakeButton(), confirmAddVocabButton: new FakeButton(),
           };
-          const state = { vocabDeck: { summary: {}, cards: [], review: { cards: [], active: false },
+          const state = { vocabDeck: { requestId: 0, summary: {}, cards: [], review: { requestId: 0, cards: [], active: false },
             deleteDialog: {}, detailDialog: {} } };
           const statuses = [];
+          let finishReload;
+          const card = { key: 'k1', word: 'Termin' };
           const controller = createVocabDeckController({
             state, refs, root: {}, windowRef,
             api: {
               async saveVocabCard(payload) { return { card: { key: 'k1', word: payload.word } }; },
-              async getVocabDeck() { return { cards: [], summary: {} }; },
+              async getVocabDeck() {
+                if (!finishReload) await new Promise(resolve => { finishReload = resolve; });
+                return { cards: [card], summary: { due: 1 } };
+              },
+              async getVocabReview() { return { cards: [card], summary: { due: 1 } }; },
             },
             helpers: createVocabDeckHelpers({ root: {} }),
-            renderer: { setStatus(text, tone) { statuses.push([text, tone]); }, render() {} },
-            onBasketItemsCarded: async () => false,
+            renderer: { setStatus(text, tone) { statuses.push([text, tone]); }, render() {}, currentReviewCard: () => card },
+            onBasketItemsCarded: ids => basket.remove(ids),
           });
-          controller.openAddVocabDialog({ basketItems: [{ id: 'b1', word: 'Termin' }] });
+          const termin = { id: 'b1', word: 'Termin' };
+          const other = { id: 'b2', word: 'Haus' };
+          let items = [termin, other];
+          let failRemoval = true;
+          const basket = createVocabBasketController({
+            refs: {}, windowRef,
+            callbacks: { onItemIdsChanged: controller.syncBasketWarning },
+            api: {
+              async getVocabBasket() { return { items }; },
+              async deleteVocabBasketItems(ids) {
+                if (failRemoval) throw new Error('offline');
+                items = items.filter(item => !ids.includes(item.id));
+                return { items };
+              },
+            },
+          });
+          await basket.load();
+          controller.openAddVocabDialog({ basketItems: [termin] });
           refs.addVocabMeaningInput.value = '**appointment**';
           await controller.submitAddVocabCard();
           await new Promise(resolve => setImmediate(resolve));
+          assert.match(statuses.at(-1)[0], /could not be removed from the basket/);
+          state.vocabDeck.review.active = true;
+          await controller.loadReviewQueue();
+          finishReload();
+          await new Promise(resolve => setImmediate(resolve));
+          assert.equal(state.vocabDeck.cards[0].word, 'Termin');
           assert.deepEqual(statuses.at(-1)[1], 'error');
           assert.match(statuses.at(-1)[0], /could not be removed from the basket/);
+          assert.equal(await basket.remove('b1'), false);
+          failRemoval = false;
+          await basket.remove('b2');
+          assert.match(statuses.at(-1)[0], /could not be removed from the basket/);
+          await basket.remove('b1');
+          assert.equal(statuses.at(-1)[0], '');
+          assert.equal(state.vocabDeck.review.active, true);
+
+          // A fresh load can also confirm removal elsewhere. Keep a newer error intact.
+          for (const newerMessage of ['', 'Cannot play audio.']) {
+            items = [termin, other];
+            await basket.load();
+            failRemoval = true;
+            controller.openAddVocabDialog({ basketItems: [termin] });
+            refs.addVocabMeaningInput.value = '**appointment**';
+            await controller.submitAddVocabCard();
+            await new Promise(resolve => setImmediate(resolve));
+            assert.match(statuses.at(-1)[0], /could not be removed from the basket/);
+            if (newerMessage) controller.setStatus(newerMessage, 'error');
+            items = [other];
+            await basket.load();
+            assert.equal(statuses.at(-1)[0], newerMessage);
+          }
         """)
 
     def test_basket_stays_open_when_the_card_dialog_cannot_open(self):

@@ -58,12 +58,51 @@ class VocabModuleTests(unittest.TestCase):
         with mock.patch.object(vocab, "load_vocab_deck_store", return_value=store):
             complete_queue = vocab.due_vocab_cards(limit="all", utc_now_fn=lambda: now)
             capped_queue = vocab.due_vocab_cards(limit=188, utc_now_fn=lambda: now)
+            with mock.patch.object(vocab.vocab_fsrs, "review_delays_seconds",
+                                   wraps=vocab.vocab_fsrs.review_delays_seconds) as preview:
+                limited = vocab.due_vocab_cards(limit=20, utc_now_fn=lambda: now)
+                self.assertEqual(preview.call_count, 20)
 
+        self.assertEqual(limited["cards"], complete_queue["cards"][:20])
+        self.assertEqual(limited["summary"], complete_queue["summary"])
         self.assertEqual(complete_queue["summary"]["due"], 188)
         self.assertEqual(len(complete_queue["cards"]), 188)
         self.assertEqual(complete_queue["limit"], 188)
         self.assertEqual(len(capped_queue["cards"]), 100)
         self.assertEqual(capped_queue["limit"], 100)
+
+    def test_deck_and_queue_normalize_each_stored_card_once(self):
+        now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as tmp:
+            cards_dir = Path(tmp)
+            for word in ("Haus", "Baum"):
+                card = vocab.default_vocab_card(word, word, now_iso_fn=now.isoformat)
+                vocab.save_vocab_deck_card(card, cards_dir=cards_dir)
+            for read in (vocab.list_vocab_cards, vocab.due_vocab_cards):
+                with self.subTest(read=read.__name__), mock.patch.object(
+                    vocab, "normalize_vocab_card", wraps=vocab.normalize_vocab_card,
+                ) as normalize:
+                    result = read(cards_dir=cards_dir, utc_now_fn=lambda: now)
+                    self.assertEqual([card["word"] for card in result["cards"]], ["Baum", "Haus"])
+                    self.assertEqual(normalize.call_count, 2)
+
+    def test_card_becoming_due_during_a_read_agrees_with_the_summary(self):
+        now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        due = now + timedelta(milliseconds=5)
+        card = vocab.default_vocab_card("Haus", "Haus", now_iso_fn=now.isoformat)
+        card["srs"]["due_at"] = due.isoformat()
+        with tempfile.TemporaryDirectory() as tmp:
+            vocab.save_vocab_deck_card(card, cards_dir=Path(tmp))
+            for read in (vocab.list_vocab_cards, vocab.due_vocab_cards):
+                with self.subTest(read=read.__name__):
+                    ticks = iter([now])
+                    result = read(cards_dir=Path(tmp), utc_now_fn=lambda: next(ticks, due))
+                    self.assertEqual(result["summary"]["due"], 0)
+                    self.assertEqual(result["summary"]["next_due_at"], due.isoformat())
+                    self.assertFalse(any(card["is_due"] for card in result["cards"]))
+                    ready = read(cards_dir=Path(tmp), utc_now_fn=lambda: due)
+                    self.assertEqual(ready["summary"]["due"], 1)
+                    self.assertTrue(ready["cards"][0]["is_due"])
 
     def test_summary_counts_words_added_on_the_local_day(self):
         # 00:30 UTC on the 2nd is still the 1st in any timezone behind UTC,

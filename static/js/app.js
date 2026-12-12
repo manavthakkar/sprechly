@@ -5186,10 +5186,7 @@ const vocabDeckHelpers = createVocabDeckHelpers({
   root: document,
 });
 
-const {
-  normalizeVocabSummary,
-  normalizeSavedVocabCard,
-} = vocabDeckHelpers;
+const { normalizeSavedVocabCard } = vocabDeckHelpers;
 
 const vocabDeckRefs = {
   vocabDeckPanel,
@@ -5294,6 +5291,7 @@ const vocabBasketController = createVocabBasketController({
   api: getSprechlyApi(),
   refs: sprechlyDomRefs,
   callbacks: {
+    onItemIdsChanged: vocabDeckController.syncBasketWarning,
     // Basket words only lack a meaning, so the AI prompt is copied right away.
     // Returns { opened }, with the reason when the dialog stays closed.
     openAddCards: (basketItems) => {
@@ -6277,9 +6275,7 @@ function upsertSavedVocabDeckCard(card, summary = null) {
   }
 
   if (summary) {
-    const normalizedSummary = normalizeVocabSummary(summary);
-    state.vocabDeck.summary = normalizedSummary;
-    state.vocabDeck.summaryDay = normalizedSummary.counted_on;
+    vocabDeckController.setDeckSummary(summary);
     renderVocabTabIndicators();
   }
 
@@ -6362,7 +6358,7 @@ async function lookupSavedVocabCardForActiveCandidate(candidate, requestId, look
 
   try {
     const query = candidate.word || candidate.surfaceWord || candidate.context;
-    const payload = await getSprechlyApi().getVocabDeck({ query, bucket: "all" });
+    const payload = await getSprechlyApi().getVocabDeck({ query, bucket: "all", reviewDelays: false });
     if (
       requestId !== state.vocab.requestId
       || lookupId !== state.vocab.saveStateLookupId
@@ -9538,7 +9534,9 @@ async function init() {
     renderSavedPreview();
     setSourceStatus(error?.message || sprechlyApi.NETWORK_ERROR_MESSAGE);
   }
-  await refreshVocabDeckData({ silent: true });
+  if (state.vocabDeck.needsRefresh) {
+    await refreshVocabDeckData({ silent: true });
+  }
   await refreshStatsSummary({ silent: true });
   renderAppInfoStreakGoalControls();
   renderAppInfoDailyGoalProgressControl();

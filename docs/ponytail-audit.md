@@ -4,7 +4,7 @@ The 2026-12-11 audit reviewed `8a471ba` for one learner running a local server w
 
 Keep the numbers stable. Mark an item fixed after its regression check passes and record the verification below.
 
-**16 of 20 fixed.** Four findings remain open, starting with #17.
+**19 of 20 fixed.** Only #20 remains open.
 
 The [follow-up code review](#follow-up-code-review) has its own numbering. All nine findings are fixed. The bundled Firefox extension includes the fixes for review #2 and #7.
 
@@ -35,9 +35,9 @@ The [final focused review](#final-focused-review) found two more issues in pract
 | 14 | Fixed | Recheck the account under the credential lock before saving a model selection. | `sprechly/chatgpt_auth.py` · `set_model` |
 | 15 | Fixed | Give paid speech requests a finite timeout so a stalled provider cannot block creation indefinitely. | `sprechly/tts.py` · `request_tts_audio` |
 | 16 | Fixed | Report a damaged card by name in both deck and review responses, including invalid history values. | `sprechly/vocab.py`, `sprechly/routes/vocab_routes.py` |
-| 17 | Open | Avoid loading the deck twice and computing all 1,000 scheduling previews for a 20-card queue. | `sprechly/vocab.py` · `due_vocab_cards`, `static/js/vocab/deck.js` · `refreshData` |
-| 18 | Open | A practice update reread 50 MB across 100 synthetic items. Avoid reading unchanged files to check the cache. | `server.py` · `load_saved_library_entries` |
-| 19 | Open | Register cleanup as each test patch starts so a failed socket bind cannot contaminate later tests. | `tests/test_api_contract_smoke.py` · `setUp` |
+| 17 | Fixed | Avoid loading the deck twice and computing all 1,000 scheduling previews for a 20-card queue. | `sprechly/vocab.py` · `due_vocab_cards`, `static/js/vocab/deck.js` · `refreshData` |
+| 18 | Fixed | A practice update reread 50 MB across 100 synthetic items. Avoid reading unchanged files to check the cache. | `server.py` · `load_saved_library_entries` |
+| 19 | Fixed | Register cleanup as each test patch starts so a failed socket bind cannot contaminate later tests. | `tests/test_api_contract_smoke.py` · `setUp` |
 
 ## Nice to have
 
@@ -121,7 +121,7 @@ The reported word was already missing its sentence in the waiting list, before s
 
 ## Final focused review
 
-2026-12-12 — Checked the fixes for one learner with overlapping tabs, delayed responses and pending practice logs. The original audit items #17–20 remain open.
+2026-12-12 — Checked the fixes for one learner with overlapping tabs, delayed responses and pending practice logs. The original audit items #17–20 were still open at this point.
 
 1. **Fixed double counting on screen.** Refreshing Stats during a delayed Library save could show one 34-second session as 68 seconds and two sessions. The server had stored the right totals. The header now clears pending time when Stats confirms the write. Today and yesterday use the same server counts, and late replies cannot add the same seconds again or move a day backwards. The browser keeps the record until the Library write finishes.
 2. **Fixed retries for invalid logs.** An overflowing duration or a carry-over date without a previous day could block the next valid log. The server now reports bad input as HTTP 400 and keeps HTTP 503 for retryable storage errors. An invalid practice timestamp uses the existing fallback to server time. Streak calculations also handle the earliest valid carry-over destination.
@@ -133,3 +133,42 @@ The reported word was already missing its sentence in the waiting list, before s
 **Extension** — The bundled 0.1.4 file still has the signed package's SHA-256 digest. All ten source files match apart from manifest formatting. The packaged script passed the capture and sync tests.
 
 **Verification** — All 876 tests passed with `.venv/bin/python -B -m unittest discover -s tests`, including API and frontend checks. `git diff --check` passed.
+
+## 2026-12-12 — Fixed audit #17–19
+
+- **#17** Browsing makes one deck request and skips rating previews. Start review still loads all due cards. With 1,000 due cards, a 20-card request computed 20 previews, down from 1,000, and returned the same first 20 cards and full summary. One timestamp keeps due counts, cards and labels consistent. Checked 12 limit values and all five browse filters.
+- **#18** A warm Library checks file identity, size and timestamps before reading an item. With 100 synthetic 500 KB files, a practice save read 0.5 MB instead of 50.5 MB. Listing unchanged items read no JSON. Checks covered atomic replacement, an in-place edit with the old modification time, deletion, damage and repair.
+- **#19** The API smoke tests register cleanup as each resource is acquired. Simulated failures during the fifth patch, socket binding and thread startup restored the original runtime and removed temporary data. The thread failure also closed the listener without waiting for a thread that never started.
+
+**Firefox** — An isolated profile made one deck request at startup. Searching for one word then starting review opened all 23 due cards. Space revealed all four rating intervals, 3 advanced one card, and Exit restored the filter. The remaining count was 22. Providers were mocked.
+
+**Verification** — All 882 tests passed with `.venv/bin/python -B -m unittest discover -s tests`, including the frontend asset and API smoke tests. `git diff --check` passed.
+
+### 2026-12-12 — Review of #17–19
+
+1. **Fixed stale due counts.** Browse and review now share an order for summary updates. If a newer result has already arrived, the older read retries so its rows and the counts agree. In Firefox, another client rated the last due card while a search was pending. The badge stayed hidden and Start review stayed disabled after the late reply and the next clock check.
+2. **Fixed duplicate startup reads.** Opening Vocab during a delayed startup request now shares that request. Firefox made one deck request. Tests also covered changes to search and filters, a save during a pending read, and recovery after a failed request.
+3. **Removed duplicate card processing.** The deck and queue reuse validated cards. Browsing 1,000 synthetic cards with three examples and twelve reviews each made 1,000 normalization calls, down from 2,000. In four runs per version, median time fell from 302 ms to 221 ms with identical responses. A 20-card queue still checked the full deck and returned 20 cards.
+4. **Fixed the midnight test.** Both deck requests in the API comparison share one clock value. With the simulated local clock crossing midnight between requests, both responses used the same date and the comparison passed.
+
+**Basket warning** — The full suite caught a deck refresh clearing a newer warning when a card was saved but its basket entry could not be removed. The refresh now preserves that message. With removal forced to fail in Firefox, the saved card appeared, the basket still held one word and the warning stayed visible after the delayed refresh.
+
+**Verification** — All 885 tests passed with `.venv/bin/python -B -m unittest discover -s tests`. The filtered 23-card review, keyboard shortcuts and Exit passed again in an isolated Firefox profile with temporary data and mocked providers. `git diff --check` passed.
+
+### 2026-12-12 — Final review of #17–19
+
+1. **Fixed stale card labels.** If the review queue reports changed cards or counts, returning to browse refreshes the current search and filter. This also covers a review that closes immediately because nothing is due. With another client rating the last card, Firefox showed zero due and “Due in 10m” in both reply orders.
+2. **Kept basket warnings visible.** Background refreshes and retries leave the save action's warning alone. In Firefox the message survived a delayed deck reply, an automatic retry and Exit. The card was saved and the basket still held the word.
+3. **Removed the duplicate review request.** Start review cancels the pending search timer. Exit applies the search if it still needs a refresh. In Firefox, one click with 120 due cards made one queue request and calculated 120 previews, down from two requests and 240 previews.
+
+**Additional checks** — An unchanged deck needed no extra read on Exit. Checks also passed when a card became due, a card changed or was deleted, review was canceled while loading, a rating refreshed the pending search, or Exit shared an unfinished read.
+
+**Verification** — All 887 tests passed with `.venv/bin/python -B -m unittest discover -s tests`. Isolated Firefox profiles with temporary data and mocked providers passed all three cases and the filtered 23-card keyboard review. `git diff --check` passed.
+
+### 2026-12-12 — Retry and tab-switch checks for #17–19
+
+1. **Recovered after a failed deck refresh.** When a rating finishes after Exit, the confirmed counts apply unless a newer result arrived. In Firefox the due count stayed at zero after a failed read. Returning to Vocab reloaded the list and showed “Due in 10m”. The server recorded one rating.
+2. **Cleared resolved basket warnings.** A successful basket read or write clears the warning once all affected IDs are gone. Firefox confirmed that a manual removal cleared the warning and a later search left it hidden. A two-word check kept the warning through a partial retry, an outdated empty response and a failed read, then cleared it with an unrelated word still in the basket. A newer error stayed visible.
+3. **Kept the pending search through tab switches.** In Firefox, leaving and returning to Vocab while review loaded made one queue request with 120 previews for 120 cards. Exit applied the original search once. The filtered 23-card keyboard review also passed.
+
+**Verification** — All 888 tests passed with `.venv/bin/python -B -m unittest discover -s tests`. The browser checks used isolated Firefox profiles, temporary data and mocked providers. `git diff --check` passed.

@@ -750,9 +750,12 @@ def find_vocab_card_for_surface_context(cards, selected_word, surface_word, cont
 
 
 def serialize_vocab_card(card, utc_now_fn=None):
-    normalized = normalize_vocab_card(card, now_iso_fn=None)
+    return _serialize_normalized_card(normalize_vocab_card(card), utc_now_fn=utc_now_fn)
+
+
+def _serialize_normalized_card(normalized, utc_now_fn=None, *, include_review_delays=True):
     now = (utc_now_fn or utc_now)()
-    review_delays = vocab_fsrs.review_delays_seconds(normalized, now)
+    review_delays = vocab_fsrs.review_delays_seconds(normalized, now) if include_review_delays else {}
     return {
         "id": normalized["id"],
         "key": normalized["key"],
@@ -773,17 +776,18 @@ def serialize_vocab_card(card, utc_now_fn=None):
         "created_at": normalized["created_at"],
         "updated_at": normalized["updated_at"],
         "bucket": vocab_card_bucket(normalized),
-        "is_due": vocab_card_is_due(normalized, utc_now_fn=utc_now_fn),
+        "is_due": vocab_card_is_due(normalized, now=now, utc_now_fn=utc_now_fn),
         "srs": normalized["srs"],
         "review_delays_seconds": review_delays,
     }
 
 
 def vocab_card_sort_key(card, utc_now_fn=None):
+    due = vocab_card_due_at(card, utc_now_fn=utc_now_fn)
     return (
-        0 if vocab_card_is_due(card, utc_now_fn=utc_now_fn) else 1,
+        0 if due <= (utc_now_fn or utc_now)() else 1,
         vocab_card_bucket(card),
-        vocab_card_due_at(card, utc_now_fn=utc_now_fn).isoformat(),
+        due.isoformat(),
         card.get("word", "").casefold(),
     )
 
@@ -861,29 +865,45 @@ def vocab_card_in_bucket(card, bucket, now=None, utc_now_fn=None):
     return vocab_card_bucket(card) == bucket
 
 
-def list_vocab_cards(query="", bucket="all", cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, utc_now_fn=None):
+def _vocab_card_results(cards_dir, now_iso_fn, utc_now_fn, *, bucket, query="", limit=None, include_review_delays=True):
+    store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn)
+    cards = store["cards"].values()
+    now = (utc_now_fn or utc_now)()
+
+    # A card can become due mid-request. Keep the summary, queue and labels in sync.
+    def request_time():
+        return now
+
+    visible = [
+        card for card in cards
+        if vocab_card_in_bucket(card, bucket, now=now, utc_now_fn=request_time)
+        and vocab_card_matches_query(card, query)
+    ]
+    visible.sort(key=lambda card: vocab_card_sort_key(card, utc_now_fn=request_time))
+    if limit is not None:
+        del visible[limit:]
+
+    return {
+        "summary": build_vocab_deck_summary(cards, utc_now_fn=request_time),
+        "cards": [
+            _serialize_normalized_card(card, utc_now_fn=request_time, include_review_delays=include_review_delays)
+            for card in visible
+        ],
+        "updated_at": store.get("updated_at") or (now_iso_fn or utc_now_iso)(),
+    }
+
+
+def list_vocab_cards(query="", bucket="all", cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, utc_now_fn=None,
+                     *, include_review_delays=True):
     normalized_bucket = clean_text(bucket).lower() or "all"
     if normalized_bucket not in VOCAB_BROWSE_BUCKETS:
         raise RuntimeError("Vocabulary filter must be one of all, due, new, learning, or review.")
 
-    store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn)
-    cards = [normalize_vocab_card(card, now_iso_fn=now_iso_fn) for card in store["cards"].values()]
-    summary = build_vocab_deck_summary(cards, utc_now_fn=utc_now_fn)
-    now = (utc_now_fn or utc_now)()
-    visible_cards = [
-        serialize_vocab_card(card, utc_now_fn=utc_now_fn)
-        for card in sorted(cards, key=lambda item: vocab_card_sort_key(item, utc_now_fn=utc_now_fn))
-        if vocab_card_in_bucket(card, normalized_bucket, now=now, utc_now_fn=utc_now_fn)
-        and vocab_card_matches_query(card, query)
-    ]
-
-    return {
-        "summary": summary,
-        "cards": visible_cards,
-        "query": clean_text(query),
-        "bucket": normalized_bucket,
-        "updated_at": store.get("updated_at") or (now_iso_fn or utc_now_iso)(),
-    }
+    result = _vocab_card_results(
+        cards_dir, now_iso_fn, utc_now_fn,
+        bucket=normalized_bucket, query=query, include_review_delays=include_review_delays,
+    )
+    return {**result, "query": clean_text(query), "bucket": normalized_bucket}
 
 
 def due_vocab_cards(limit=20, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, utc_now_fn=None):
@@ -896,22 +916,8 @@ def due_vocab_cards(limit=20, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, u
         except (TypeError, ValueError):
             max_cards = 20
 
-    store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn)
-    cards = [normalize_vocab_card(card, now_iso_fn=now_iso_fn) for card in store["cards"].values()]
-    due_cards = [
-        serialize_vocab_card(card, utc_now_fn=utc_now_fn)
-        for card in sorted(cards, key=lambda item: vocab_card_sort_key(item, utc_now_fn=utc_now_fn))
-        if vocab_card_is_due(card, utc_now_fn=utc_now_fn)
-    ]
-    if max_cards is not None:
-        due_cards = due_cards[:max_cards]
-
-    return {
-        "summary": build_vocab_deck_summary(cards, utc_now_fn=utc_now_fn),
-        "cards": due_cards,
-        "limit": max_cards if max_cards is not None else len(due_cards),
-        "updated_at": store.get("updated_at") or (now_iso_fn or utc_now_iso)(),
-    }
+    result = _vocab_card_results(cards_dir, now_iso_fn, utc_now_fn, bucket="due", limit=max_cards)
+    return {**result, "limit": max_cards if max_cards is not None else len(result["cards"])}
 
 
 def save_vocab_card(
@@ -1010,8 +1016,8 @@ def save_vocab_card(
     store["cards"][key] = saved_card
 
     return {
-        "card": serialize_vocab_card(saved_card, utc_now_fn=utc_now_fn),
-        "summary": build_vocab_deck_summary(list(store["cards"].values()), utc_now_fn=utc_now_fn),
+        "card": _serialize_normalized_card(saved_card, utc_now_fn=utc_now_fn),
+        "summary": build_vocab_deck_summary(store["cards"].values(), utc_now_fn=utc_now_fn),
     }
 
 
@@ -1072,10 +1078,9 @@ def submit_vocab_review(card_key, rating, cards_dir=VOCAB_DECK_CARDS_DIR, now_is
     saved_card = save_vocab_deck_card(updated_card, cards_dir=cards_dir, now_iso_fn=now_iso_fn, path=path)
     store["cards"][normalized_key] = saved_card
 
-    cards = [normalize_vocab_card(value, now_iso_fn=now_iso_fn) for value in store["cards"].values()]
     return {
-        "card": serialize_vocab_card(saved_card, utc_now_fn=utc_now_fn),
-        "summary": build_vocab_deck_summary(cards, utc_now_fn=utc_now_fn),
+        "card": _serialize_normalized_card(saved_card, utc_now_fn=utc_now_fn),
+        "summary": build_vocab_deck_summary(store["cards"].values(), utc_now_fn=utc_now_fn),
     }
 
 
@@ -1113,6 +1118,6 @@ def delete_vocab_card(card_key, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None,
     return {
         "ok": True,
         "key": normalized_key,
-        "card": serialize_vocab_card(normalized, utc_now_fn=utc_now_fn),
-        "summary": build_vocab_deck_summary(list(remaining_store["cards"].values()), utc_now_fn=utc_now_fn),
+        "card": _serialize_normalized_card(normalized, utc_now_fn=utc_now_fn),
+        "summary": build_vocab_deck_summary(remaining_store["cards"].values(), utc_now_fn=utc_now_fn),
     }
