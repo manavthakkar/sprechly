@@ -911,7 +911,8 @@ export function createSpeechPlaybackController({
     const metrics = isHTMLElement(container) ? speechScrollMetrics(container) : null;
     const copy = metrics?.copy || null;
 
-    if (!isHTMLElement(container) || !isHTMLElement(copy) || !speechAutoscrollEnabled()) {
+    // Removing the end spacer can force the browser to scroll up near the last line.
+    if (!isHTMLElement(container) || !isHTMLElement(copy) || !currentSessionIsSpeech()) {
       if (isHTMLElement(copy)) {
         copy.style.paddingTop = "";
         copy.style.paddingBottom = "";
@@ -1120,7 +1121,7 @@ export function createSpeechPlaybackController({
     ensureSpeechContinuousScroll();
   }
 
-  function syncSpeechContinuousScroll({ preserveTransition = false } = {}) {
+  function syncSpeechContinuousScroll({ preserveTransition = false, easeIn = false } = {}) {
     if (preserveTransition) {
       if (state.speechScrollFrame) {
         windowRef.cancelAnimationFrame(state.speechScrollFrame);
@@ -1134,6 +1135,7 @@ export function createSpeechPlaybackController({
       return;
     }
 
+    let resumeFrom;
     const step = (timestamp) => {
       if (!speechAutoscrollEnabled() || !currentSessionIsSpeech() || !state.speech.playing) {
         state.speechScrollFrame = null;
@@ -1189,7 +1191,13 @@ export function createSpeechPlaybackController({
         ? Math.max(0, Math.min((timestamp - state.speechTickStartedAt) / intervalMs, 1))
         : 0);
 
-      const targetTop = currentTarget + ((nextTarget - currentTarget) * progress);
+      let targetTop = currentTarget + ((nextTarget - currentTarget) * progress);
+      if (easeIn) {
+        resumeFrom ??= { top: container.scrollTop, time: timestamp };
+        const eased = easeSpeechScrollTransition((timestamp - resumeFrom.time) / 180);
+        targetTop = resumeFrom.top + (targetTop - resumeFrom.top) * eased;
+        easeIn = eased < 1;
+      }
       if (Math.abs(container.scrollTop - targetTop) >= 0.1) {
         container.scrollTop = targetTop;
       }
@@ -1224,7 +1232,7 @@ export function createSpeechPlaybackController({
 
     const targetScrollTop = speechTargetScrollTop(container, word);
     if (behavior === "smooth" && state.speech.playing) {
-      syncSpeechContinuousScroll();
+      ensureSpeechContinuousScroll();
       return;
     }
 
@@ -1494,14 +1502,8 @@ export function createSpeechPlaybackController({
     state.speech.autoscrollEnabled = Boolean(enabled);
     syncSpeechScrollPadding();
     syncSpeechAutoscrollToggle();
-
-    if (!currentSessionIsSpeech() || !state.speech.autoscrollEnabled) {
-      return;
-    }
-
-    centerSpeechFocusWord({
-      behavior: state.speech.playing ? "smooth" : "auto",
-      force: true,
+    syncSpeechContinuousScroll({
+      easeIn: !windowRef.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
     });
   }
 

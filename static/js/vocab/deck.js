@@ -5,6 +5,7 @@ import {
   withoutSentenceTranslation,
 } from "../speech/meanings.js";
 import { ASK_AI_UNAVAILABLE_MESSAGE, setTextWithSettingsLink } from "../chatgpt.js";
+import { animateFeedback, revealMeaning } from "../motion.js";
 import { normalizeVocabBasketItems } from "./basket.js";
 import { bindVocabWordListPaste, normalizeVocabSentence, parseManualVocabWords } from "./word-list.js";
 import {
@@ -1314,6 +1315,13 @@ export function createVocabDeckRenderer({
     const review = state.vocabDeck.review;
     const card = currentReviewCard();
     const backendBlocked = vocabBackendBlocked();
+    // Keep the answer, scroll position and progress intact until the rating commits.
+    const savingRating = Boolean(card && review.revealed && review.loading && !backendBlocked);
+    vocabRatingButtons.setAttribute?.("aria-busy", String(savingRating));
+    if (savingRating) {
+      for (const button of vocabRatingButtonList) button.disabled = true;
+      return;
+    }
     const cardContent = vocabReviewCardContent instanceof HTMLElement
       ? vocabReviewCardContent
       : vocabReviewCard;
@@ -2975,6 +2983,9 @@ export function createVocabDeckController({
       // Saving stays with the learner; a closed dialog keeps the answer as a draft.
       renderAddVocabJob();
     }
+    if (dialogState.open && dialogState.previewMode && !dialogState.jobFailed) {
+      revealMeaning(addVocabMeaningPreview);
+    }
     focusAddVocabAction(nextFocus, { unlessClosing: true });
   }
 
@@ -4100,6 +4111,7 @@ export function createVocabDeckController({
         if (!rating) {
           return;
         }
+        animateFeedback(button, [{ scale: "0.96" }, { scale: "1" }], 110);
         await submitReview(rating);
       });
     }

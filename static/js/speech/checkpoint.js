@@ -1,4 +1,5 @@
 import { SPEECH_CHECKPOINTS_STORAGE_KEY } from "../preferences.js";
+import { popIcon } from "../motion.js";
 
 const SPEECH_CHECKPOINT_LINE_TOLERANCE_PX = 2;
 
@@ -342,6 +343,7 @@ export function createSpeechCheckpointController({
     ));
     hideHover();
     positionCheckpointDot(wordIndex);
+    popIcon(checkpointDot);
     syncButton(wordIndex);
     return true;
   }

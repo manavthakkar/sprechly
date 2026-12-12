@@ -116,7 +116,9 @@ class FrontendSpeechCheckpointTests(unittest.TestCase):
             """
                 const { createSpeechCheckpointController } = await import("./static/js/speech/checkpoint.js");
 
+                let pops = 0;
                 class FakeElement {
+                  animate() { pops++; }
                   constructor(top = 0) {
                     this.top = top; this.style = {}; this.dataset = {}; this.hidden = false; this.children = [];
                     this.offsetHeight = 100; this.disabled = false;
@@ -159,13 +161,16 @@ class FrontendSpeechCheckpointTests(unittest.TestCase):
                 });
 
                 const results = {};
+                controller.render();
                 results.set = controller.toggleAtLineOfWord(4);
                 results.afterSet = controller.checkpointWordIndex();
                 results.buttonEnabled = !button.disabled;
                 results.moved = controller.toggleAtLineOfWord(1) && controller.checkpointWordIndex();
                 results.removed = controller.toggleAtLineOfWord(2) && controller.checkpointWordIndex();
                 results.missingWord = controller.toggleAtLineOfWord(9);
+                globalThis.matchMedia = query => ({ matches: query === "(prefers-reduced-motion: reduce)" });
                 controller.toggleAtLineOfWord(4);
+                results.pops = pops;
                 words.forEach((word) => { word.laidOut = false; });
                 results.hiddenText = controller.toggleAtLineOfWord(1);
                 results.keptCheckpoint = controller.checkpointWordIndex();
@@ -182,6 +187,7 @@ class FrontendSpeechCheckpointTests(unittest.TestCase):
             result,
             {
                 "set": True, "afterSet": 3, "buttonEnabled": True, "moved": 0, "removed": None,
+                "pops": 2,
                 "missingWord": False, "hiddenText": False, "keptCheckpoint": 3,
                 # Each toggle says what it did; one that could not act says nothing.
                 "announced": ["Checkpoint set", "Checkpoint set", "Checkpoint removed", "Checkpoint set"],

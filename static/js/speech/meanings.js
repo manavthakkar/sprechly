@@ -1,5 +1,6 @@
 import { ASK_AI_UNAVAILABLE_MESSAGE, setTextWithSettingsLink } from "../chatgpt.js";
 import { itemIsYouTubeImport } from "../library/source-kind.js";
+import { revealMeaning } from "../motion.js";
 
 // Sentences longer than this many words get the trim slider in the meaning panel.
 const SENTENCE_TRIM_MIN_WORDS = 12;
@@ -2151,7 +2152,7 @@ export function createSpeechMeaningsController({
     }
   }
 
-  async function saveSpeechMeaningForActiveWord() {
+  async function saveSpeechMeaningForActiveWord({ keepLoading = false } = {}) {
     if (!vocabMeaningActive()) {
       return;
     }
@@ -2191,9 +2192,12 @@ export function createSpeechMeaningsController({
     state.vocab.meaning.saving = true;
     state.vocab.meaning.status = "";
     state.vocab.meaning.error = false;
-    renderContextPanel();
-    if (savesMeaning) {
-      focusSaveAsFlashcardButton();
+    // Keep the Ask AI loading panel in place until the preview can fade in.
+    if (!keepLoading) {
+      renderContextPanel();
+      if (savesMeaning) {
+        focusSaveAsFlashcardButton();
+      }
     }
 
     const saved = await persistSpeechMeaningPayload(payload);
@@ -2359,7 +2363,7 @@ export function createSpeechMeaningsController({
 
     if (entry.status === "fulfilled") {
       state.vocab.meaning.asking = false;
-      state.vocab.meaning.viewMode = currentSessionIsSpeech() ? "edit" : "preview";
+      state.vocab.meaning.viewMode = "preview";
       applySpeechMeaningPayload(entry.payload);
       return true;
     }
@@ -2381,6 +2385,7 @@ export function createSpeechMeaningsController({
   function watchSpeechMeaningRequest(entry, key) {
     const vocabRequestId = state.vocab.requestId;
     const requestId = state.vocab.meaning.requestId + 1;
+    const wasPending = entry.status === "pending";
     state.vocab.meaning.requestId = requestId;
 
     const finish = async () => {
@@ -2396,13 +2401,17 @@ export function createSpeechMeaningsController({
         // Save the generated meaning through the same path as the Save
         // button, including its success state and flashcard focus.
         syncActiveVocabSaveState();
-        await saveSpeechMeaningForActiveWord();
+        await saveSpeechMeaningForActiveWord({ keepLoading: wasPending });
+        if (currentSpeechMeaningMatchesRequest(key, vocabRequestId, requestId) && !state.vocab.meaning.error) {
+          const panel = currentSessionIsSpeech() ? speechControlPanel : controlPanel;
+          revealMeaning(panel?.querySelector?.("[data-role='speech-meaning-preview']"));
+        }
       } else {
         renderContextPanel();
       }
     };
 
-    if (entry.status !== "pending") {
+    if (!wasPending) {
       return finish();
     }
 

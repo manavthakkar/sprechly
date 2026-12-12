@@ -1136,7 +1136,7 @@
   height: 11px;
   border-radius: 50%;
   background: var(--speech-checkpoint);
-  transform: translate(-50%, -50%);
+  translate: -50% -50%;
   pointer-events: none;
 }
 

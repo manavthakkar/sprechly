@@ -1572,6 +1572,55 @@
   gap: 14px;
 }
 
+.vocab-review-complete::before {
+  content: "";
+  width: 15px;
+  height: 28px;
+  margin-bottom: 8px;
+  border: solid var(--success);
+  border-width: 0 4px 4px 0;
+  border-radius: 2px;
+  rotate: 45deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The content wrapper survives audio updates and background deck refreshes. */
+  .vocab-review-card.is-review-prompt .vocab-review-card-content {
+    animation: review-next 160ms ease-out;
+  }
+
+  .vocab-review-card.is-revealed .vocab-review-card-content {
+    transform-origin: top;
+    animation: review-answer 170ms ease-out;
+  }
+
+  .vocab-review-card.is-review-complete .vocab-review-card-content {
+    animation: review-finish 320ms cubic-bezier(0.2, 0.9, 0.3, 1.25);
+  }
+
+  .vocab-rating-buttons > button:active:not(:disabled) {
+    scale: 0.96;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vocab-review-progress-fill {
+    transition: none;
+  }
+}
+
+@keyframes review-next {
+  from { opacity: 0; translate: 12px 0; }
+}
+
+@keyframes review-answer {
+  from { opacity: 0; scale: 1 0.98; }
+}
+
+@keyframes review-finish {
+  from { opacity: 0; scale: 0.94; }
+}
+
 .vocab-review-complete-count {
   color: var(--text);
   font-size: clamp(2rem, 4.4vw, 3.1rem);

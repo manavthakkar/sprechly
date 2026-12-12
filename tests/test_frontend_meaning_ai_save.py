@@ -30,7 +30,7 @@ function harness({ speech = true } = {}) {
     context: line.german, requestId: 1,
   });
   const ai = deferred(), save = deferred();
-  const aiCalls = [], saves = [], timers = new Map();
+  const aiCalls = [], saves = [], timers = new Map(), views = [];
   let nextTimer = 0, focusCount = 0, cardCalls = 0, button;
   const document = { activeElement: null, querySelector: () => null };
   class HTMLElement {}
@@ -47,7 +47,13 @@ function harness({ speech = true } = {}) {
       document.activeElement = this;
     }
   }
-  const panel = { querySelector: selector => selector === "button[data-action='save-vocab']" ? button : null };
+  const panel = {
+    querySelector(selector) {
+      if (selector === "button[data-action='save-vocab']") return button;
+      if (selector === "[data-role='speech-meaning-preview']") return { animate() { views.push('fade'); } };
+      return null;
+    },
+  };
   const controller = createSpeechMeaningsController({
     state, helpers: createSpeechMeaningHelpers(),
     refs: { speechControlPanel: panel, controlPanel: panel },
@@ -67,6 +73,8 @@ function harness({ speech = true } = {}) {
       clearVocabSaveState() { state.vocab.saveState = ''; },
       saveCurrentVocabCard() { cardCalls++; },
       renderContextPanel() {
+        const meaning = state.vocab.meaning;
+        views.push(meaning.asking ? 'loading' : meaning.viewMode);
         document.activeElement = null;
         button = new HTMLButtonElement();
         button.disabled = state.vocab.meaning.asking
@@ -81,7 +89,7 @@ function harness({ speech = true } = {}) {
     },
   });
   return {
-    state, line, controller, ai, save, aiCalls, saves, timers, document,
+    state, line, controller, ai, save, aiCalls, saves, timers, document, views,
     get button() { return button; },
     get focusCount() { return focusCount; },
     get cardCalls() { return cardCalls; },
@@ -120,7 +128,10 @@ class FrontendMeaningAiSaveTests(unittest.TestCase):
             assert.equal(h.saves[0].context, h.line.german);
             assert.equal(h.saves[0].line_id, 4);
             assert.equal(h.state.vocab.meaning.saving, true);
+            assert.deepEqual(h.views, ['loading']);
             h.finishSave(); await asking;
+            assert.ok(!h.views.includes('edit'));
+            assert.deepEqual(h.views.slice(-2), ['preview', 'fade']);
             assert.equal(h.state.vocab.meaning.asking, false);
             assert.equal(h.state.vocab.meaning.saving, false);
             assert.equal(h.state.vocab.meaning.viewMode, 'preview');
@@ -143,6 +154,7 @@ class FrontendMeaningAiSaveTests(unittest.TestCase):
           assert.equal(h.state.vocab.meaning.error, true);
           assert.equal(h.state.vocab.meaning.status, 'Disk is full');
           assert.equal(h.state.vocab.meaning.saving, false);
+          assert.ok(!h.views.includes('fade'));
           assert.equal(h.controller.speechMeaningReadyForFlashcard(), false);
           assert.equal(h.cardCalls, 0);
         """)
@@ -182,6 +194,7 @@ class FrontendMeaningAiSaveTests(unittest.TestCase):
           assert.equal(h.aiCalls.length, 1);
           assert.equal(h.saves.length, 1);
           assert.equal(h.saves[0].word, 'haus');
+          assert.equal(h.views.at(-1), 'preview', 'a cached answer should replace the previous word immediately');
           h.finishSave(); await flush();
           assert.equal(h.controller.speechMeaningReadyForFlashcard(), true);
           assert.equal(h.document.activeElement, h.button);

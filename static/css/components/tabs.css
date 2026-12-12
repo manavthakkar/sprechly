@@ -87,7 +87,7 @@
      out in words. */
   pointer-events: none;
   transform: translateY(-50%);
-  animation: tab-daily-word-warning-nudge 1.8s ease-in-out infinite;
+  animation: tab-daily-word-warning-nudge 600ms ease-in-out;
 }
 
 /* An author display beats the browser's own rule for [hidden], so the
@@ -102,9 +102,6 @@
   height: 17px;
 }
 
-/* Moves rather than flashes: enough to catch the eye from the corner of
-   it, not enough to make the page tiring while it is up. Each frame has
-   to restate the centring offset, or the animation would drop it. */
 @keyframes tab-daily-word-warning-nudge {
   0%,
   100% {
@@ -196,6 +193,23 @@
 
 .tab-panel[hidden] {
   display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The layout code measures the panels and Library views by their screen position. */
+  .tab-panel > .panel:not(.saved-panel) > *,
+  .saved-library-toolbar,
+  .saved-browser-layout > *,
+  .saved-create-view > * {
+    animation: tab-content-enter 160ms ease-out;
+  }
+}
+
+@keyframes tab-content-enter {
+  from {
+    opacity: 0.4;
+    translate: 0 4px;
+  }
 }
 
 @media (max-width: 720px) {

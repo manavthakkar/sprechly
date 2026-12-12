@@ -388,7 +388,7 @@ body.youtube-columns-is-resizing * {
   color: var(--recording-color);
   opacity: 0;
   visibility: hidden;
-  box-shadow: 0 0 0 0 var(--mic-ring-end);
+  position: relative;
 }
 
 .recording-indicator svg {
@@ -399,7 +399,18 @@ body.youtube-columns-is-resizing * {
 .recording-indicator.active {
   opacity: 1;
   visibility: visible;
-  animation: mic-blink 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .recording-indicator.active::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border: 2px solid currentColor;
+    border-radius: inherit;
+    pointer-events: none;
+    animation: mic-ring 480ms ease-out forwards;
+  }
 }
 
 .pill {
@@ -1130,17 +1141,9 @@ body.youtube-columns-is-resizing * {
   font-size: 0.95rem;
 }
 
-@keyframes mic-blink {
-  0%,
-  100% {
-    opacity: 1;
-    box-shadow: 0 0 0 0 var(--mic-ring-start);
-  }
-
-  50% {
-    opacity: 0.45;
-    box-shadow: 0 0 0 6px var(--mic-ring-end);
-  }
+@keyframes mic-ring {
+  from { opacity: 0.6; }
+  to { opacity: 0; scale: 1.5; }
 }
 
 @media (min-width: 721px) {

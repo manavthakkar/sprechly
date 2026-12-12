@@ -152,7 +152,14 @@ h1 {
   opacity: 0;
   overflow: visible;
   pointer-events: none;
+  stroke-dasharray: var(--daily-goal-progress-ratio) 1;
   transition: opacity 160ms ease;
+}
+
+.daily-goal-sweep {
+  opacity: 0;
+  stroke-dasharray: 0.1 0.9;
+  filter: brightness(1.6) drop-shadow(0 0 4px var(--accent));
 }
 
 :root[data-theme="light"] .app-header {

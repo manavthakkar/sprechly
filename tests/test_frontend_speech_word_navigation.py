@@ -151,6 +151,40 @@ class FrontendSpeechWordNavigationTests(unittest.TestCase):
             )
         self.assertEqual(completed.returncode, 0, completed.stderr)
 
+    def test_autoscroll_toggle_preserves_paused_position_and_end_spacing(self):
+        self.run_node_script("""
+          state.speech.playing = false;
+          state.speech.autoscrollEnabled = true;
+          playback.syncSpeechScrollPadding();
+          const spacer = copy.style.paddingBottom;
+          assert.ok(parseFloat(spacer) > 0);
+          card.scrollTop = 350;
+          playback.setSpeechAutoscrollEnabled(false);
+          assert.equal(copy.style.paddingBottom, spacer);
+          assert.equal(card.scrollTop, 350);
+          playback.setSpeechAutoscrollEnabled(true);
+          assert.equal(card.scrollTop, 350);
+        """)
+
+    def test_autoscroll_rejoins_moving_audio_smoothly_and_stops_immediately(self):
+        self.run_node_script("""
+          let frame;
+          windowRef.requestAnimationFrame = callback => { frame = callback; return 1; };
+          windowRef.cancelAnimationFrame = () => { frame = null; };
+          card.scrollTop = 100;
+          playback.setSpeechAutoscrollEnabled(true);
+          frame(1000);
+          assert.equal(card.scrollTop, 100);
+          frame(1060);
+          assert.ok(card.scrollTop > 100 && card.scrollTop < 205);
+          audio.currentTime = 15;
+          frame(1250);
+          assert.equal(card.scrollTop, 230);
+          playback.setSpeechAutoscrollEnabled(false);
+          assert.equal(frame, null);
+          assert.equal(card.scrollTop, 230);
+        """)
+
     def test_pause_navigate_mark_unmark_and_resume_keep_media_at_selected_word(self):
         self.run_node_script("""
           await press(' ');

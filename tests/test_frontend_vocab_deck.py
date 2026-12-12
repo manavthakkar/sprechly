@@ -3482,20 +3482,21 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 const ratingCopy = element();
                 ratingCopy.className = "vocab-rating-copy";
                 ratingButton.append(ratingCopy);
+                const review = {
+                  active: true,
+                  loading: false,
+                  error: "",
+                  cards: [card],
+                  currentIndex: 0,
+                  revealed: true,
+                  completedCount: 0,
+                  sessionTotal: 1,
+                };
                 const renderer = createVocabDeckRenderer({
                   state: {
                     vocabDeck: {
                       summary: { total: 1, due: 1, new: 1, learning: 0, review: 0 },
-                      review: {
-                        active: true,
-                        loading: false,
-                        error: "",
-                        cards: [card],
-                        currentIndex: 0,
-                        revealed: true,
-                        completedCount: 0,
-                        sessionTotal: 1,
-                      },
+                      review,
                     },
                   },
                   helpers: createVocabDeckHelpers({ root }),
@@ -3518,10 +3519,16 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 });
 
                 renderer.renderReviewCard();
+                const answer = cardContent.children[0];
+                const enabledBeforeSave = !ratingButton.disabled;
+                review.loading = true;
+                renderer.renderReviewCard();
 
                 console.log(JSON.stringify({
                   heading: heading.textContent,
                   ratingCopy: ratingCopy.textContent,
+                  lockedWhileSaving: enabledBeforeSave && ratingButton.disabled,
+                  sameAnswer: answer === cardContent.children[0],
                   text: cardContent.textContent,
                 }));
             """
@@ -3529,6 +3536,8 @@ class FrontendVocabDeckTests(unittest.TestCase):
 
         self.assertEqual(result["heading"], "gehen")
         self.assertEqual(result["ratingCopy"], "in 10 min")
+        self.assertTrue(result["lockedWhileSaving"])
+        self.assertTrue(result["sameAnswer"])
         self.assertIn("Seen as ginge", result["text"])
         self.assertNotIn("gehen", result["text"])
         self.assertIn("A saved hidden answer.", result["text"])

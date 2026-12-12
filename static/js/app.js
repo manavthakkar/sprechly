@@ -27,6 +27,7 @@ import {
 } from "./library/audio-provider.js";
 import { createLibraryTagsController } from "./library/tags.js";
 import { renderMarkdownPreview } from "./markdown.js";
+import { animateFeedback, popIcon } from "./motion.js";
 import { createNavigationController } from "./navigation.js";
 import { createPracticeGrammarController } from "./practice/grammar.js";
 import {
@@ -679,6 +680,7 @@ let appInfoLogoTargetCache = null;
 let appInfoStreakGoalPending = false;
 let dailyGoalHeaderResizeObserver = null;
 let dailyGoalHeaderProgressFrame = null;
+let lastCompletedGoalDate = "";
 const pendingSpeakingByDate = new Map();
 let carryOverBoundaryTimer = null;
 const statsLogQueue = createStatsLogQueue({
@@ -1220,7 +1222,7 @@ function formatDailyGoalDuration(seconds) {
   return `${minutes}m ${remainder}s`;
 }
 
-function setDailyGoalHeaderProgressPath(progressRatio) {
+function setDailyGoalHeaderProgressPath() {
   if (!(dailyGoalProgressSvg instanceof SVGElement) || !(dailyGoalProgressPath instanceof SVGPathElement)) {
     return;
   }
@@ -1264,10 +1266,6 @@ function setDailyGoalHeaderProgressPath(progressRatio) {
   dailyGoalProgressPath.setAttribute("d", pathData);
   dailyGoalProgressPath.setAttribute("pathLength", "1");
   dailyGoalProgressPath.style.strokeWidth = `${progressWidth}px`;
-
-  const normalizedRatio = Math.min(1, Math.max(0, Number(progressRatio) || 0));
-  dailyGoalProgressPath.style.strokeDasharray = `${normalizedRatio.toFixed(4)} 1`;
-  dailyGoalProgressPath.style.strokeDashoffset = "0";
 }
 
 function liveSpeechStatsSeconds() {
@@ -1320,7 +1318,8 @@ function renderDailyGoalHeaderProgress() {
     return;
   }
 
-  const newSeconds = (pendingSpeakingByDate.get(statsDashboardController.statsDateKey()) || 0)
+  const todayKey = statsDashboardController.statsDateKey();
+  const newSeconds = (pendingSpeakingByDate.get(todayKey) || 0)
     + liveSpeechStatsSeconds()
     + liveAudioPracticeRepeatSeconds();
   const thresholdSeconds = dailyGoalThresholdSecondsFromSummary();
@@ -1338,9 +1337,21 @@ function renderDailyGoalHeaderProgress() {
   const progressText = `${goalLabel}: ${formatDailyGoalDuration(todaySeconds)} of ${formatDailyGoalDuration(thresholdSeconds)}`;
 
   appHeader.style.setProperty("--daily-goal-progress-ratio", progressRatio.toFixed(4));
-  setDailyGoalHeaderProgressPath(progressRatio);
+  setDailyGoalHeaderProgressPath();
   appHeader.classList.toggle("has-daily-goal-progress", todaySeconds > 0);
   appHeader.classList.toggle("daily-goal-complete", progressRatio >= 1);
+  if (state.statsSummaryLoaded && progressRatio >= 1) {
+    const goalDate = finishingYesterday ? statsYesterdayDateKey() : todayKey;
+    if (newSeconds > 0 && goalDate !== lastCompletedGoalDate) {
+      animateFeedback(dailyGoalProgressSvg.querySelector(".daily-goal-sweep"), [
+        { strokeDashoffset: "0", opacity: 0 },
+        { strokeDashoffset: "-0.15", opacity: 1, offset: 0.15 },
+        { strokeDashoffset: "-0.85", opacity: 1, offset: 0.85 },
+        { strokeDashoffset: "-1", opacity: 0 },
+      ], 750);
+    }
+    lastCompletedGoalDate = goalDate;
+  }
   appHeader.title = progressRatio >= 1 ? `${progressText} complete` : progressText;
   appHeader.setAttribute("aria-label", progressRatio >= 1
     ? `Sprechly navigation. ${progressText} complete.`
@@ -5377,6 +5388,7 @@ async function saveCurrentVocabCard() {
     }
     : null;
 
+  let meaningSave;
   try {
     const payload = await getSprechlyApi().saveVocabCard({
       word: saveWord,
@@ -5400,7 +5412,7 @@ async function saveCurrentVocabCard() {
     if (sharedMeaningPayload) {
       applySpeechMeaningPayloadLocally(sharedMeaningPayload);
       if (sharedMeaningPayload.slug) {
-        void persistSpeechMeaningPayload(sharedMeaningPayload);
+        meaningSave = persistSpeechMeaningPayload(sharedMeaningPayload);
       }
     }
     if (state.activeTab === "vocab") {
@@ -5419,6 +5431,11 @@ async function saveCurrentVocabCard() {
 
   if (activeVocabSaveCandidateMatches(saveRequestId, saveCandidate)) {
     renderContextPanel();
+  }
+  // The meaning save rebuilds the sidebar, including the bookmark.
+  await meaningSave;
+  if (state.vocab.saveState === "saved" && activeVocabSaveCandidateMatches(saveRequestId, saveCandidate)) {
+    popIcon(practiceTabPanel.querySelector("[data-action='save-vocab'].is-saved svg"));
   }
 }
 
