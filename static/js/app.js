@@ -76,6 +76,7 @@ import {
 } from "./speech/meanings.js";
 import { createSpeechCheckpointController } from "./speech/checkpoint.js";
 import { createSpeechEnglishPaneController } from "./speech/english-pane.js";
+import { createSpeechSpeakerLabel, createSpeechSpeakerNamesController } from "./speech/speaker-names.js";
 import { createSpeechShortcutHandler } from "./speech/shortcuts.js";
 import { createVocabBasketController } from "./vocab/basket.js";
 import { createSpeechLayoutController } from "./speech/layout.js";
@@ -600,6 +601,17 @@ const SPEECH_CONVERSATION_TURN_BACKGROUNDS = [
   "color-mix(in srgb, var(--recording-color) 12%, transparent)",
   "color-mix(in srgb, var(--muted) 12%, transparent)",
 ];
+// Speaker name colours, in the same order as the turn backgrounds.
+const SPEECH_CONVERSATION_SPEAKER_COLORS = [
+  "var(--accent)",
+  "var(--grammar-neuter)",
+  "var(--grammar-feminine)",
+  "var(--grammar-masculine)",
+  "var(--grammar-plural)",
+  "var(--stats-heat-2)",
+  "var(--recording-color)",
+  "var(--muted)",
+].map((color) => `color-mix(in srgb, ${color} 78%, var(--text))`);
 const speechMeaningHelpers = createSpeechMeaningHelpers({
   normalizePracticeLineNote,
   normalizeVocabLemma,
@@ -1429,6 +1441,7 @@ function applyDayBucketToLoadedStats(bucket, addedSeconds) {
 
 let youtubeVideoController = null;
 let speechEnglishPaneController = null;
+let speechSpeakerNamesController = null;
 
 const speechPlaybackController = createSpeechPlaybackController({
   state,
@@ -1510,6 +1523,7 @@ const speechLayoutController = createSpeechLayoutController({
   },
 });
 
+speechSpeakerNamesController = createSpeechSpeakerNamesController({ refs: sprechlyDomRefs });
 speechEnglishPaneController = createSpeechEnglishPaneController({
   refs: sprechlyDomRefs,
   callbacks: {
@@ -5738,6 +5752,7 @@ function speechConversationTurnsForRender(line, german, tokenized) {
   const turns = line.speech_conversation_turns
     .map((turn) => ({
       speaker_slot: Number(turn?.speaker_slot),
+      speaker_name: String(turn?.speaker_name || "").trim(),
       start_char_index: Math.max(0, Number(turn?.start_char_index) || 0),
       end_char_index: Math.max(0, Number(turn?.end_char_index) || 0),
       start_word_index: Math.max(0, Number(turn?.start_word_index) || 0),
@@ -5831,6 +5846,7 @@ function createPracticeGermanFragment(
 
   const conversationTurns = speechConversationTurnsForRender(line, german, tokenized);
   if (interactive && conversationTurns.length) {
+    let previousSpeakerName = "";
     for (const turn of conversationTurns) {
       const turnElement = document.createElement("div");
       const speakerSlot = Number(turn.speaker_slot);
@@ -5852,6 +5868,14 @@ function createPracticeGermanFragment(
           ],
         );
       }
+      const speakerName = hasSpeakerSlot ? String(turn.speaker_name || "").trim() : "";
+      if (speakerName && speakerName !== previousSpeakerName) {
+        turnElement.append(createSpeechSpeakerLabel(
+          speakerName,
+          SPEECH_CONVERSATION_SPEAKER_COLORS[speakerSlot % SPEECH_CONVERSATION_SPEAKER_COLORS.length],
+        ));
+      }
+      previousSpeakerName = speakerName;
       for (const segment of tokenized.segments) {
         if (segment.start >= turn.start_char_index && segment.end <= turn.end_char_index) {
           appendSegment(turnElement, segment);
@@ -5878,6 +5902,7 @@ function renderSentenceWords(german, line = null) {
     showGrammarHints: state.showGrammarHintsMain,
   }));
   sentenceCard.append(copy);
+  speechSpeakerNamesController?.sync();
   syncSpeechFullscreenUi();
 }
 
