@@ -55,6 +55,10 @@
   --row-hover-bg: rgba(142, 170, 207, 0.04);
   --accent-text: #f39a5b;
   --success: #4ade80;
+  --rating-again: #ff8a7a;
+  --rating-hard: #f5b14c;
+  --rating-good: #4ade80;
+  --rating-easy: #6aa8ff;
   --slider-track: rgba(142, 170, 207, 0.18);
   --slider-thumb: #ffbd9a;
   --slider-thumb-shadow: 0 4px 10px rgba(0, 0, 0, 0.28);
@@ -206,6 +210,10 @@
   --row-hover-bg: rgba(44, 92, 164, 0.03);
   --accent-text: #a84510;
   --success: #16a34a;
+  --rating-again: #c8452c;
+  --rating-hard: #c57a12;
+  --rating-good: #16a34a;
+  --rating-easy: #2f6fd6;
   --slider-track: rgba(44, 92, 164, 0.18);
   --slider-thumb: var(--accent);
   --slider-thumb-shadow: 0 2px 6px rgba(31, 84, 170, 0.28);

@@ -502,12 +502,32 @@ export function vocabDailyWordNotificationState(summary, { deckReady = true } = 
   };
 }
 
-function formatVocabReviewDayDelay(days) {
-  const value = Math.max(1, Number(days) || 1);
-  const rounded = value < 10
-    ? Math.round(value * 10) / 10
-    : Math.round(value);
-  return `${String(rounded).replace(/\.0$/, "")}d`;
+function plural(value, unit) {
+  return `${value} ${unit}${value === 1 ? "" : "s"}`;
+}
+
+// A delay in seconds as people say it: "1 min", "3 hours", "12 days",
+// "4 months", "1.5 years". Whole numbers below a year; months from 45 days.
+export function formatVocabReviewDelay(seconds) {
+  const value = Number(seconds);
+  if (!Number.isFinite(value) || value <= 0) {
+    return "";
+  }
+  if (value < 3600) {
+    return `${Math.max(1, Math.round(value / 60))} min`;
+  }
+  if (value < 86400) {
+    return plural(Math.max(1, Math.round(value / 3600)), "hour");
+  }
+  const days = value / 86400;
+  if (days < 45) {
+    return plural(Math.max(1, Math.round(days)), "day");
+  }
+  if (days < 365) {
+    return plural(Math.max(2, Math.round(days / 30.44)), "month");
+  }
+  const years = Math.round(days / 365 * 2) / 2;
+  return `${String(years).replace(/\.0$/, "")} year${years === 1 ? "" : "s"}`;
 }
 
 export function vocabReviewDelayLabel(card, rating) {
@@ -517,23 +537,16 @@ export function vocabReviewDelayLabel(card, rating) {
   }
 
   const seconds = card.review_delays_seconds?.[normalizedRating];
-  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) {
+  if (typeof seconds !== "number") {
     return "";
   }
-  if (seconds < 3600) {
-    return `${Math.round(seconds / 60 * 10) / 10}m`;
-  }
-  if (seconds < 86400) {
-    return `${Math.round(seconds / 3600 * 10) / 10}h`;
-  }
-  return formatVocabReviewDayDelay(seconds / 86400);
+  return formatVocabReviewDelay(seconds);
 }
 
-export function vocabReviewRatingTitle(card, rating) {
-  const normalizedRating = String(rating || "").trim().toLowerCase();
-  const title = VOCAB_REVIEW_RATING_TITLES[normalizedRating] || "";
-  const delay = vocabReviewDelayLabel(card, normalizedRating);
-  return delay ? `${title} (${delay})` : title;
+// The second line of a rating button: when the card comes back.
+export function vocabReviewRatingDelayCopy(card, rating) {
+  const delay = vocabReviewDelayLabel(card, rating);
+  return delay ? `in ${delay}` : "";
 }
 
 function defaultNormalizePracticeLineNote(value) {
@@ -806,7 +819,7 @@ export function createVocabDeckRenderer({
     vocabReviewProgress,
     vocabReviewProgressCount,
     vocabReviewProgressFill,
-    vocabReviewProgressPercent,
+    vocabReviewNextDue,
     vocabReviewCard,
     vocabReviewCardContent,
     vocabRevealButton,
@@ -1279,21 +1292,16 @@ export function createVocabDeckRenderer({
     if (vocabReviewProgressFill instanceof HTMLElement) {
       vocabReviewProgressFill.style.width = `${Math.max(0, Math.min(100, snapshot.percent))}%`;
     }
-    if (vocabReviewProgressPercent instanceof HTMLElement) {
-      vocabReviewProgressPercent.textContent = `${snapshot.percent}% complete`;
-    }
   }
 
   function syncRatingButtonLabels(card) {
     for (const button of vocabRatingButtonList) {
       const rating = String(button?.dataset?.vocabRating || "").trim();
-      const title = vocabReviewRatingTitle(card, rating);
-      if (!title) {
-        continue;
-      }
-      const titleElement = button.querySelector?.(".vocab-rating-title");
-      if (titleElement instanceof HTMLElement) {
-        titleElement.textContent = title;
+      const copy = vocabReviewRatingDelayCopy(card, rating);
+      const copyElement = button.querySelector?.(".vocab-rating-copy");
+      if (copyElement instanceof HTMLElement) {
+        copyElement.textContent = copy;
+        copyElement.hidden = !copy;
       }
     }
   }
@@ -1448,6 +1456,11 @@ export function createVocabDeckRenderer({
         let promotedSourceShown = false;
         if (promotedSentenceText) {
           const sentenceSection = createVocabReviewSection("Sentence");
+          const replayButton = root.createElement("button");
+          replayButton.type = "button";
+          replayButton.className = "vocab-review-audio-button vocab-review-replay-button";
+          renderVocabSentenceAudioButton(replayButton, promotedSentenceText, !backendBlocked);
+          sentenceSection.querySelector?.(".field-label")?.append(replayButton);
           const sentenceBlock = root.createElement("div");
           sentenceBlock.className = "vocab-review-context";
 
@@ -1534,6 +1547,22 @@ export function createVocabDeckRenderer({
     vocabEndReviewButton.disabled = backendBlocked || !review.active;
     vocabEndReviewButton.textContent = sessionComplete ? "End review" : "Exit review";
     vocabStartReviewButton.disabled = backendBlocked || review.loading || review.active || state.vocabDeck.summary.due === 0;
+    renderNextDue();
+  }
+
+  // Beside a disabled Start review: why, and when the next card is due.
+  function renderNextDue(now = Date.now()) {
+    if (!(vocabReviewNextDue instanceof HTMLElement)) {
+      return;
+    }
+    const summary = state.vocabDeck.summary;
+    const show = !vocabBackendBlocked() && !state.vocabDeck.review.active
+      && Boolean(state.vocabDeck.summaryDay) && summary.total > 0 && summary.due === 0;
+    const delay = formatVocabReviewDelay((Date.parse(summary.next_due_at) - now) / 1000);
+    vocabReviewNextDue.textContent = show
+      ? (delay ? `Nothing due · next card in ${delay}` : "Nothing due right now")
+      : "";
+    vocabReviewNextDue.hidden = !show;
   }
 
   function renderCardList() {
@@ -1679,6 +1708,7 @@ export function createVocabDeckRenderer({
     syncFilterUi,
     renderSummary,
     renderReviewCard,
+    renderNextDue,
     renderCardList,
     renderVocabCardDialog,
     render,
@@ -1744,6 +1774,7 @@ export function createVocabDeckController({
     vocabStartReviewButton,
     vocabAddButton,
     vocabRevealButton,
+    vocabReviewCardContent,
     vocabReviewAudioButton,
     vocabEndReviewButton,
     vocabRatingButtons,
@@ -1971,7 +2002,8 @@ export function createVocabDeckController({
       const dialogState = vocabCardDetailDialogState();
       return dialogState.open && dialogState.key === detailCardKey;
     }
-    if (!state.vocabDeck.review.active || state.vocabDeck.review.revealed) {
+    // Revealing starts a new request ID, so a request from the front ends there.
+    if (!state.vocabDeck.review.active) {
       return false;
     }
     const card = currentReviewCard();
@@ -3660,6 +3692,7 @@ export function createVocabDeckController({
   }
 
   function refreshIfDue(now = new Date()) {
+    deckRenderer.renderNextDue?.(now.getTime());
     const deck = state.vocabDeck;
     if (!deck.summaryDay || deck.loading || deck.review.loading || vocabBackendBlocked()) {
       return;
@@ -3770,9 +3803,10 @@ export function createVocabDeckController({
     const card = detailCardKey
       ? [...state.vocabDeck.cards, ...state.vocabDeck.review.cards].find((item) => item.key === detailCardKey)
       : currentReviewCard();
+    // Autoplay is for the card's front; a click also replays it after reveal.
     if (!card || (detailCardKey
       ? !dialogState.open || dialogState.key !== detailCardKey
-      : state.vocabDeck.review.revealed)) {
+      : autoplay && state.vocabDeck.review.revealed)) {
       return;
     }
     const cardKey = String(card.key || "").trim();
@@ -3987,6 +4021,16 @@ export function createVocabDeckController({
 
     vocabEndReviewButton.addEventListener("click", () => {
       endReviewSession({ cancelPending: true });
+    });
+
+    vocabReviewCardContent?.addEventListener?.("click", (event) => {
+      const replay = event.target?.closest?.(".vocab-review-replay-button");
+      if (!(replay instanceof HTMLButtonElement)) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      void playReviewSentenceAudio(replay.dataset.vocabReviewAudioText || "");
     });
 
     if (vocabReviewAudioButton instanceof HTMLButtonElement) {

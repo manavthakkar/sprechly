@@ -392,7 +392,7 @@ export function queryDomRefs(root = document) {
     vocabReviewProgress: queryOne(root, "#vocabReviewProgress"),
     vocabReviewProgressCount: queryOne(root, "#vocabReviewProgressCount"),
     vocabReviewProgressFill: queryOne(root, "#vocabReviewProgressFill"),
-    vocabReviewProgressPercent: queryOne(root, "#vocabReviewProgressPercent"),
+    vocabReviewNextDue: queryOne(root, "#vocabReviewNextDue"),
     vocabReviewCard: queryOne(root, "#vocabReviewCard"),
     vocabReviewCardContent: queryOne(root, "#vocabReviewCardContent"),
     vocabRevealButton: queryOne(root, "#vocabRevealButton"),

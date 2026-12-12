@@ -1350,7 +1350,6 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 const progress = element();
                 const progressCount = element();
                 const progressFill = element();
-                const progressPercent = element();
                 const card = element();
                 const cardContent = element();
                 const revealButton = element();
@@ -1385,7 +1384,6 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     vocabReviewProgress: progress,
                     vocabReviewProgressCount: progressCount,
                     vocabReviewProgressFill: progressFill,
-                    vocabReviewProgressPercent: progressPercent,
                     vocabReviewCard: card,
                     vocabReviewCardContent: cardContent,
                     vocabRevealButton: revealButton,
@@ -1405,7 +1403,6 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   cardText: cardContent.textContent,
                   endButtonText: endButton.textContent,
                   progressCount: progressCount.textContent,
-                  progressPercent: progressPercent.textContent,
                   completeClass: card.classList.has("is-review-complete"),
                 }));
             """
@@ -1419,7 +1416,6 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertNotIn("Exit review when you are ready to browse your deck.", result["cardText"])
         self.assertEqual(result["endButtonText"], "End review")
         self.assertEqual(result["progressCount"], "4 / 4")
-        self.assertEqual(result["progressPercent"], "100% complete")
         self.assertTrue(result["completeClass"])
 
     def test_review_prompt_sentence_renders_reveal_row_audio_button_when_sentence_exists(self):
@@ -1684,6 +1680,9 @@ class FrontendVocabDeckTests(unittest.TestCase):
 
     def test_review_audio_button_click_fetches_and_plays_sentence_audio(self):
         self.check_sentence_audio_button_playback(detail_preview=False)
+
+    def test_revealed_review_replay_button_fetches_and_plays_sentence_audio(self):
+        self.check_sentence_audio_button_playback(detail_preview=False, revealed_replay=True)
 
     def test_card_dialog_audio_button_fetches_plays_and_stops_sentence_audio(self):
         self.check_sentence_audio_button_playback(detail_preview=True)
@@ -2006,10 +2005,13 @@ class FrontendVocabDeckTests(unittest.TestCase):
             with self.subTest(behavior=behavior):
                 self.assertTrue(passed)
 
-    def check_sentence_audio_button_playback(self, detail_preview, finish="stop", fail_first=False):
+    def check_sentence_audio_button_playback(self, detail_preview, finish="stop", fail_first=False,
+                                             revealed_replay=False):
         result = self.run_node_script(
             """
                 const detailPreview = DETAIL_PREVIEW;
+                // The speaker beside the revealed card's Sentence label, clicked through the card.
+                const revealedReplay = REVEALED_REPLAY;
                 const finish = FINISH;
                 const failFirst = FAIL_FIRST;
                 globalThis.HTMLElement = class HTMLElement {};
@@ -2055,7 +2057,11 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     this.listeners[name] = callback;
                   }
                   closest(selector) {
-                    return ["[data-vocab-review-audio='sentence']", "[data-vocab-card-audio-key]"].includes(selector) ? this : null;
+                    return [
+                      "[data-vocab-review-audio='sentence']",
+                      "[data-vocab-card-audio-key]",
+                      ".vocab-review-replay-button",
+                    ].includes(selector) ? this : null;
                   }
                 }
 
@@ -2076,6 +2082,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 const dialog = new FakeDialog();
                 const button = () => new FakeButton();
                 const reviewCard = new FakeElement();
+                const reviewCardContent = new FakeElement();
                 const audioButton = new FakeButton();
                 audioButton.dataset.vocabReviewAudioText = "Das Haus ist alt.";
                 audioButton.dataset.vocabCardAudioKey = detailPreview ? "haus" : "";
@@ -2122,7 +2129,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                       error: "",
                       requestId: 0,
                       active: !detailPreview,
-                      revealed: detailPreview,
+                      revealed: detailPreview || revealedReplay,
                       currentIndex: 0,
                       completedCount: 0,
                       sessionTotal: 1,
@@ -2166,8 +2173,9 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   refs: {
                     vocabStartReviewButton: button(),
                     vocabReviewCard: reviewCard,
+                    vocabReviewCardContent: reviewCardContent,
                     vocabRevealButton: button(),
-                    vocabReviewAudioButton: detailPreview ? button() : audioButton,
+                    vocabReviewAudioButton: detailPreview || revealedReplay ? button() : audioButton,
                     vocabEndReviewButton: button(),
                     vocabRatingButtonList: [],
                     vocabSearchInput: new FakeElement(),
@@ -2204,7 +2212,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 });
 
                 controller.bindEvents();
-                const clickAudio = audioButton.listeners.click;
+                const clickAudio = revealedReplay ? reviewCardContent.listeners.click : audioButton.listeners.click;
                 clickAudio({
                   target: audioButton,
                   preventDefault() {},
@@ -2256,6 +2264,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
             """.replace("DETAIL_PREVIEW", json.dumps(detail_preview))
             .replace("FINISH", json.dumps(finish))
             .replace("FAIL_FIRST", json.dumps(fail_first))
+            .replace("REVEALED_REPLAY", json.dumps(revealed_replay))
         )
 
         self.assertEqual(result["audioCalls"], [{"text": "Das Haus ist alt."}] * (2 if fail_first else 1))
@@ -3219,11 +3228,11 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertEqual(result["shortFontSize"], "")
         self.assertIn("2 all cards shown", result["meta"])
 
-    def test_vocab_review_rating_titles_include_srs_delay(self):
+    def test_vocab_review_rating_buttons_say_when_the_card_returns(self):
         result = self.run_node_script(
             """
                 const {
-                  vocabReviewRatingTitle,
+                  vocabReviewRatingDelayCopy,
                 } = await import("./static/js/vocab/deck.js");
 
                 const newCard = {
@@ -3255,35 +3264,35 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 };
 
                 console.log(JSON.stringify({
-                  newAgain: vocabReviewRatingTitle(newCard, "again"),
-                  newHard: vocabReviewRatingTitle(newCard, "hard"),
-                  newGood: vocabReviewRatingTitle(newCard, "good"),
-                  newEasy: vocabReviewRatingTitle(newCard, "easy"),
-                  learningGood: vocabReviewRatingTitle(graduatingLearningCard, "good"),
-                  reviewAgain: vocabReviewRatingTitle(reviewCard, "again"),
-                  reviewHard: vocabReviewRatingTitle(reviewCard, "hard"),
-                  reviewGood: vocabReviewRatingTitle(reviewCard, "good"),
-                  reviewEasy: vocabReviewRatingTitle(reviewCard, "easy"),
-                  empty: vocabReviewRatingTitle(null, "good"),
+                  newAgain: vocabReviewRatingDelayCopy(newCard, "again"),
+                  newHard: vocabReviewRatingDelayCopy(newCard, "hard"),
+                  newGood: vocabReviewRatingDelayCopy(newCard, "good"),
+                  newEasy: vocabReviewRatingDelayCopy(newCard, "easy"),
+                  learningGood: vocabReviewRatingDelayCopy(graduatingLearningCard, "good"),
+                  reviewAgain: vocabReviewRatingDelayCopy(reviewCard, "again"),
+                  reviewHard: vocabReviewRatingDelayCopy(reviewCard, "hard"),
+                  reviewGood: vocabReviewRatingDelayCopy(reviewCard, "good"),
+                  reviewEasy: vocabReviewRatingDelayCopy(reviewCard, "easy"),
+                  empty: vocabReviewRatingDelayCopy(null, "good"),
                 }));
             """
         )
 
-        self.assertEqual(result["newAgain"], "I don't know (1m)")
-        self.assertEqual(result["newHard"], "Hard (5.5m)")
-        self.assertEqual(result["newGood"], "Good (10m)")
-        self.assertEqual(result["newEasy"], "Easy (8d)")
-        self.assertEqual(result["learningGood"], "Good (4d)")
-        self.assertEqual(result["reviewAgain"], "I don't know (1d)")
-        self.assertEqual(result["reviewHard"], "Hard (2d)")
-        self.assertEqual(result["reviewGood"], "Good (5d)")
-        self.assertEqual(result["reviewEasy"], "Easy (8d)")
-        self.assertEqual(result["empty"], "Good")
+        self.assertEqual(result["newAgain"], "in 1 min")
+        self.assertEqual(result["newHard"], "in 6 min")
+        self.assertEqual(result["newGood"], "in 10 min")
+        self.assertEqual(result["newEasy"], "in 8 days")
+        self.assertEqual(result["learningGood"], "in 4 days")
+        self.assertEqual(result["reviewAgain"], "in 1 day")
+        self.assertEqual(result["reviewHard"], "in 2 days")
+        self.assertEqual(result["reviewGood"], "in 5 days")
+        self.assertEqual(result["reviewEasy"], "in 8 days")
+        self.assertEqual(result["empty"], "")
 
     def test_review_titles_preserve_server_previews_through_card_normalization(self):
         result = self.run_node_script(
             """
-                const { vocabReviewRatingTitle, createVocabDeckHelpers } = await import("./static/js/vocab/deck.js");
+                const { vocabReviewRatingDelayCopy, createVocabDeckHelpers } = await import("./static/js/vocab/deck.js");
                 const helpers = createVocabDeckHelpers({ root: {} });
                 const card = helpers.normalizeSavedVocabCard({
                   word: "schreien",
@@ -3292,20 +3301,74 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 });
                 console.log(JSON.stringify({
                   titles: ["again", "hard", "good", "easy"].map(
-                    rating => vocabReviewRatingTitle(card, rating),
+                    rating => vocabReviewRatingDelayCopy(card, rating),
                   ),
                   memory: card.srs.fsrs,
-                  missing: vocabReviewRatingTitle({ srs: { status: "review", interval_days: 22 } }, "hard"),
-                  invalid: [null, -1, "3", Infinity].map(hard => vocabReviewRatingTitle({ review_delays_seconds: { hard } }, "hard")),
-                  hours: vocabReviewRatingTitle({ review_delays_seconds: { hard: 5400 } }, "hard"),
+                  missing: vocabReviewRatingDelayCopy({ srs: { status: "review", interval_days: 22 } }, "hard"),
+                  invalid: [null, -1, "3", Infinity].map(hard => vocabReviewRatingDelayCopy({ review_delays_seconds: { hard } }, "hard")),
+                  hours: vocabReviewRatingDelayCopy({ review_delays_seconds: { hard: 5400 } }, "hard"),
                 }));
             """
         )
-        self.assertEqual(result["titles"], ["I don't know (2d)", "Hard (48d)", "Good (64d)", "Easy (102d)"])
+        self.assertEqual(result["titles"], ["in 2 days", "in 2 months", "in 2 months", "in 3 months"])
         self.assertEqual(result["memory"], {"version": 1, "stability": 22, "difficulty": 5})
-        self.assertEqual(result["missing"], "Hard")
-        self.assertEqual(result["invalid"], ["Hard"] * 4)
-        self.assertEqual(result["hours"], "Hard (1.5h)")
+        self.assertEqual(result["missing"], "")
+        self.assertEqual(result["invalid"], [""] * 4)
+        self.assertEqual(result["hours"], "in 2 hours")
+
+    def test_nothing_due_says_when_the_next_card_is_due(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                const { createVocabDeckHelpers, createVocabDeckRenderer } = await import("./static/js/vocab/deck.js");
+                const line = new HTMLElement();
+                const now = Date.parse("2026-12-12T10:00:00Z");
+                const state = {
+                  vocabDeck: {
+                    summaryDay: "2026-12-12",
+                    summary: { total: 3, due: 0, next_due_at: "2026-12-12T14:10:00Z" },
+                    review: { active: false },
+                  },
+                };
+                const renderer = createVocabDeckRenderer({
+                  state, helpers: createVocabDeckHelpers({ root: {} }), root: {},
+                  refs: { vocabReviewNextDue: line },
+                });
+                const read = () => ({ text: line.textContent, hidden: line.hidden });
+                renderer.renderNextDue(now);
+                const nothingDue = read();
+                state.vocabDeck.summary.next_due_at = "";
+                renderer.renderNextDue(now);
+                const noTime = read();
+                state.vocabDeck.summary.due = 2;
+                renderer.renderNextDue(now);
+                const due = read();
+                state.vocabDeck.summary = { total: 0, due: 0 };
+                renderer.renderNextDue(now);
+                const empty = read();
+                console.log(JSON.stringify({ nothingDue, noTime, due, empty }));
+            """
+        )
+        self.assertEqual(result["nothingDue"], {"text": "Nothing due · next card in 4 hours", "hidden": False})
+        self.assertEqual(result["noTime"], {"text": "Nothing due right now", "hidden": False})
+        self.assertEqual(result["due"], {"text": "", "hidden": True})
+        self.assertEqual(result["empty"], {"text": "", "hidden": True})
+
+    def test_review_delays_are_rounded_and_spelled_out(self):
+        result = self.run_node_script(
+            """
+                const { formatVocabReviewDelay } = await import("./static/js/vocab/deck.js");
+                const day = 86400;
+                console.log(JSON.stringify([
+                  0, 30, 90, 2700, 5400, 30000, day, 3.4 * day, 44 * day, 45 * day, 200 * day,
+                  365 * day, 500 * day, 1000 * day, Infinity, NaN,
+                ].map(formatVocabReviewDelay)));
+            """
+        )
+        self.assertEqual(result, [
+            "", "1 min", "2 min", "45 min", "2 hours", "8 hours", "1 day", "3 days", "44 days",
+            "2 months", "7 months", "1 year", "1.5 years", "2.5 years", "", "",
+        ])
 
     def test_revealed_review_preserves_hidden_context_meaning_without_sentence(self):
         result = self.run_node_script(
@@ -3377,12 +3440,12 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     this._textContent = "";
                   }
                   querySelector(selector) {
-                    if (selector !== ".vocab-rating-title") {
+                    if (selector !== ".vocab-rating-copy") {
                       return null;
                     }
                     return this.children.find((child) => (
                       child instanceof FakeElement
-                      && String(child.className || "").split(/\\s+/).includes("vocab-rating-title")
+                      && String(child.className || "").split(/\\s+/).includes("vocab-rating-copy")
                     )) || null;
                   }
                 }
@@ -3416,9 +3479,9 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 const cardContent = element();
                 const ratingButton = element();
                 ratingButton.dataset.vocabRating = "good";
-                const ratingTitle = element();
-                ratingTitle.className = "vocab-rating-title";
-                ratingButton.append(ratingTitle);
+                const ratingCopy = element();
+                ratingCopy.className = "vocab-rating-copy";
+                ratingButton.append(ratingCopy);
                 const renderer = createVocabDeckRenderer({
                   state: {
                     vocabDeck: {
@@ -3458,14 +3521,14 @@ class FrontendVocabDeckTests(unittest.TestCase):
 
                 console.log(JSON.stringify({
                   heading: heading.textContent,
-                  ratingTitle: ratingTitle.textContent,
+                  ratingCopy: ratingCopy.textContent,
                   text: cardContent.textContent,
                 }));
             """
         )
 
         self.assertEqual(result["heading"], "gehen")
-        self.assertEqual(result["ratingTitle"], "Good (10m)")
+        self.assertEqual(result["ratingCopy"], "in 10 min")
         self.assertIn("Seen as ginge", result["text"])
         self.assertNotIn("gehen", result["text"])
         self.assertIn("A saved hidden answer.", result["text"])
