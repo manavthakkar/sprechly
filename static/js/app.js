@@ -1,6 +1,7 @@
 import * as sprechlyApi from "./api.js";
 import { createChatGPTController } from "./chatgpt.js";
 import { createSettingsTabs } from "./settings-tabs.js";
+import { bindBackgroundSettings } from "./backgrounds.js";
 import {
   audioBufferToWavBlob,
   mediaRecorderOptions,
@@ -8870,6 +8871,7 @@ if (confirmGenerateAudioButton instanceof HTMLButtonElement) {
 
 chatgptController.bindEvents();
 settingsTabs.bindEvents();
+bindBackgroundSettings(appInfoDialog);
 libraryCreateController.bindEvents();
 librarySpeechCreateController.bindEvents();
 libraryYoutubeCreateController.bindEvents();

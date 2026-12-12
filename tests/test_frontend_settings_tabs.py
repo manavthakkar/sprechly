@@ -61,6 +61,63 @@ assert.equal(panels.panelGeneral.hidden, true);
 
 
 class FrontendSettingsTabsTests(unittest.TestCase):
+    def test_background_and_ambient_motion_are_independent_browser_preferences(self):
+        if not shutil.which("node"):
+            self.skipTest("Node is required for the background controls")
+        script = r"""
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          import { runInNewContext } from 'node:vm';
+          import { bindBackgroundSettings } from './backgrounds.js';
+
+          const html = readFileSync('index.html', 'utf8');
+          const stored = new Map();
+          globalThis.window = { localStorage: {
+            getItem: key => stored.get(key) ?? null,
+            setItem: (key, value) => stored.set(key, value),
+          } };
+          function load() {
+            const root = { dataset: { background: 'aurora' } };
+            const document = { documentElement: root };
+            runInNewContext(html.match(/<script>([^]*?)<\/script>/)[1], { window, document });
+            const listeners = { addEventListener(type, fn) { this[type] = fn; } };
+            const choices = Array.from(html.matchAll(/name="background" value="(\w+)"( checked)?/g),
+              ([, value, checked]) => ({ ...listeners, value, defaultChecked: Boolean(checked) }));
+            const toggle = { ...listeners, setAttribute(name, value) { this[name] = value; } };
+            bindBackgroundSettings({
+              ownerDocument: document, querySelectorAll: () => choices, querySelector: () => toggle,
+            });
+            assert.equal(choices.find(choice => choice.checked).value, root.dataset.background);
+            return { data: root.dataset, choices, toggle };
+          }
+          const { data, choices, toggle } = load();
+          assert.equal(data.background, 'aurora');
+          assert.equal(data.ambientMotion, 'false');
+          assert.equal(choices.length, 5);
+          toggle.click();
+          for (const choice of choices) {
+            choice.change();
+            assert.equal(data.background, choice.value);
+            assert.equal(data.ambientMotion, 'true');
+            const restored = load();
+            assert.equal(restored.data.background, choice.value);
+            assert.equal(restored.toggle['aria-pressed'], 'true');
+          }
+          toggle.click();
+          assert.equal(load().data.ambientMotion, 'false');
+          stored.set('sprechly-background', 'unknown');
+          assert.equal(load().data.background, 'aurora');
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            for name in ("preferences.js", "backgrounds.js"):
+                shutil.copy(ROOT / "static/js" / name, path)
+            shutil.copy(ROOT / "index.html", path)
+            (path / "package.json").write_text('{"type":"module"}', encoding="utf-8")
+            result = subprocess.run(["node", "--input-type=module", "-e", script], cwd=path,
+                                    capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_tabs_switch_panels_by_click_keyboard_and_opener(self):
         if not shutil.which("node"):
             self.skipTest("Node is required for the settings tabs")

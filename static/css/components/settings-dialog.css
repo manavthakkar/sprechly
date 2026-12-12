@@ -363,6 +363,7 @@
 
 /* Setting rows */
 
+.app-info-ambient-motion,
 .app-info-streak-goal,
 .app-info-daily-goal-progress,
 .app-info-listening-mode,
@@ -809,6 +810,113 @@
   font-size: 0.86rem;
 }
 
+/* Background */
+
+.background-gallery {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.background-choice {
+  display: grid;
+  grid-column: span 2;
+  grid-template-rows: auto 1fr;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-strong);
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.background-choice:nth-child(-n+2) {
+  grid-column: span 3;
+}
+
+.background-choice input {
+  appearance: none;
+  width: 100%;
+  height: 116px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.background-choice:nth-child(-n+2) input {
+  height: 148px;
+}
+
+.background-choice span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 11px 13px;
+}
+
+.background-choice span::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+
+.background-choice:hover {
+  border-color: var(--muted);
+}
+
+.background-choice:has(:checked) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.background-choice input:checked + span::after {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 3px var(--surface-strong);
+}
+
+.background-choice:has(:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+#ambientMotionDescription span:last-child {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ambientMotionDescription span:first-child { display: none; }
+  #ambientMotionDescription span:last-child { display: inline; }
+}
+
+@media (max-width: 860px) {
+  .background-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .background-gallery .background-choice {
+    grid-column: span 1;
+    font-size: 0.84rem;
+  }
+
+  .background-gallery .background-choice:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .background-gallery .background-choice input {
+    height: 94px;
+  }
+
+  .background-choice span {
+    padding: 9px;
+  }
+}
+
 /* Voice */
 
 .app-info-voice-options {
@@ -888,6 +996,11 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .app-info-dialog-card .app-info-tab {
+    gap: 7px;
+    padding: 0 8px;
+  }
+
   /* The status card and project links stay reachable as one compact row. */
   .app-info-sidebar-footer {
     display: flex;
@@ -916,6 +1029,7 @@
     padding: 16px 16px 20px;
   }
 
+  .app-info-ambient-motion,
   .app-info-streak-goal,
   .app-info-daily-goal-progress,
   .app-info-listening-mode,
@@ -939,6 +1053,7 @@
     grid-row: 1;
   }
 
+  .app-info-ambient-motion,
   .app-info-daily-goal-progress,
   .app-info-listening-mode,
   .app-info-goal-carry-over,

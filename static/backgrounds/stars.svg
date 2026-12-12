@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1600 960">
+  <defs>
+    <radialGradient id="halo">
+      <stop stop-color="#b6e4ff" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#8ec2ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tail">
+      <stop stop-color="#f0fcff"/>
+      <stop offset="1" stop-color="#94d5ff" stop-opacity="0"/>
+    </linearGradient>
+    <g id="cluster" stroke="#d4e5ff" stroke-linecap="round" fill="none">
+      <path stroke-width="2" opacity=".55" d="M36 17h0M88 473h0M103 403h0M148 68h0M456 29h0M389 91h0M721 213h0M308 378h0M207 157h0M67 184h0M161 390h0M583 135h0M619 180h0M690 460h0M395 338h0M71 331h0M380 196h0M493 244h0M755 31h0M159 352h0M542 354h0M432 411h0M587 480h0M702 91h0M25 156h0M765 357h0M665 167h0M538 71h0M228 271h0M272 25h0"/>
+      <path stroke-width="3" opacity=".85" d="M63 119h0M314 286h0M600 221h0M458 360h0M196 205h0M31 264h0M96 51h0M735 153h0M632 406h0M490 97h0"/>
+    </g>
+    <path id="spark" fill="#c6dfff" d="M0-9Q.6-1 6 0 .6 1 0 9-.6 1-6 0-1-1 0-9"/>
+  </defs>
+  <use xlink:href="#cluster"/>
+  <use xlink:href="#cluster" transform="translate(860 -25) scale(1.16 1.15)"/>
+  <use xlink:href="#cluster" transform="translate(880 997) scale(-1.15 -1)"/>
+  <use xlink:href="#cluster" transform="translate(830 1009) scale(1.28 -1.02)" opacity=".7"/>
+  <circle cx="1448" cy="228" r="205" fill="url(#halo)"/>
+  <path fill="#e1efff" d="M1447 169a59 59 0 1 0 57 77 63 63 0 0 1-57-77Z"/>
+  <use xlink:href="#spark" x="118" y="287"/>
+  <use xlink:href="#spark" x="224" y="818"/>
+  <use xlink:href="#spark" x="1259" y="732"/>
+  <path d="M1130 218 1438 39" stroke="url(#tail)" stroke-width="2" stroke-linecap="round"/>
+</svg>

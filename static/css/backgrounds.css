@@ -1,0 +1,73 @@
+/* Share the same artwork between the fixed canvas and the Settings swatches. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+body::before,
+.background-choice input {
+  background: var(--scene, var(--body-background));
+}
+
+:root[data-background="aurora"],
+.background-choice input[value="aurora"] {
+  --scene:
+    url("../backgrounds/grain.svg"),
+    radial-gradient(ellipse 66% 94% at -8% 0%, #051c49 6%, #096190 35%, #31c9c4 48%, #2887c899 58%, transparent 76%),
+    radial-gradient(ellipse 82% 85% at 112% 94%, #100e3e 25%, #5340bb 46%, #ac75eb 53%, #7169ea99 61%, transparent 80%),
+    linear-gradient(138deg, #18abbc, #1d428c 36%, #131d51 58%, #423097);
+}
+
+:root[data-theme="light"][data-background="aurora"],
+:root[data-theme="light"] .background-choice input[value="aurora"] {
+  --scene:
+    url("../backgrounds/grain.svg"),
+    radial-gradient(ellipse 66% 94% at -8% 0%, #5596ed, #65dadc 38%, #b4fff3 50%, transparent 75%),
+    radial-gradient(ellipse 82% 85% at 112% 94%, #7462d6 23%, #bfa7fa 47%, #f5dcff 54%, transparent 80%),
+    linear-gradient(138deg, #74deee, #789df7 40%, #a493f4 82%);
+}
+
+:root[data-background="landscape"],
+.background-choice input[value="landscape"] {
+  --scene: #485e83 url("../backgrounds/alps.svg") center / 100% 100% no-repeat;
+}
+
+:root[data-background="waves"],
+.background-choice input[value="waves"] {
+  --scene:
+    url("../backgrounds/waves.svg") center / 100% 100% no-repeat,
+    radial-gradient(ellipse at 2% 68%, #124670, transparent 56%),
+    linear-gradient(120deg, #0d163a, #111436 60%, #423075);
+}
+
+:root[data-background="midnight"],
+.background-choice input[value="midnight"] {
+  --scene:
+    url("../backgrounds/stars.svg") center / cover no-repeat,
+    radial-gradient(ellipse 65% 85% at 95% -10%, #355788, transparent 75%),
+    radial-gradient(ellipse 80% 75% at 0% 115%, #21376f, transparent 80%),
+    #050c20;
+}
+
+:root[data-background="minimal"],
+.background-choice input[value="minimal"] {
+  --scene: url("../backgrounds/grain.svg"), var(--body-background);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-ambient-motion="true"] body::before {
+    animation: background-drift 32s ease-in-out infinite alternate;
+  }
+
+  :root[data-ambient-motion="true"] body:has(#practiceTabPanel:not([hidden]))::before {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes background-drift {
+  from { transform: none; }
+  to { transform: translate(-2%, 1%) scale(1.09); }
+}

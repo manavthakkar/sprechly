@@ -29,7 +29,8 @@
   border-radius: 16px;
   border-color: transparent;
   background: transparent;
-  color: var(--muted);
+  /* The glass header lets more of the scene through than the panels do. */
+  color: color-mix(in srgb, var(--text) 60%, var(--muted));
   font-size: 0.92rem;
   letter-spacing: clamp(0.03em, 0.06vw, 0.08em);
   text-transform: uppercase;
@@ -170,10 +171,6 @@
   background: var(--tab-active-bg);
   color: var(--tab-active-text);
   box-shadow: var(--tab-active-shadow);
-}
-
-:root:not([data-theme="dark"]) .tab-review-count {
-  color: var(--accent);
 }
 
 .tab-button.active .tab-review-count,
