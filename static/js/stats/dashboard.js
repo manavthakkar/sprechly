@@ -798,9 +798,10 @@ export function createStatsDashboardController({
       currentStreakNote.textContent = `Days in a row with at least ${formatStreakGoalMinutes(summary.streaks.threshold_seconds)} of speaking.`;
     }
 
-    todayPeriodMeta.textContent = todayBucket?.date
-      ? formatStatsDateLabel(todayBucket.date)
-      : "Today";
+    const goalNote = summary.streaks.threshold_seconds
+      ? ` · goal ${formatStreakGoalMinutes(summary.streaks.threshold_seconds)}`
+      : "";
+    todayPeriodMeta.textContent = `${todayBucket?.date ? formatStatsDateLabel(todayBucket.date) : "Today"}${goalNote}`;
     yesterdayPeriodMeta.textContent = yesterdayBucket?.date
       ? formatStatsDateLabel(yesterdayBucket.date)
       : "Yesterday";

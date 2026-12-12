@@ -105,7 +105,10 @@
         <button id="vocabTabButton" class="tab-button" type="button" role="tab" aria-selected="false"
           aria-controls="vocabTabPanel" tabindex="-1">
           <span class="tab-button-label vocab-tab-label">
-            <span id="vocabTabDailyWordWarning" class="tab-daily-word-warning" aria-hidden="true" hidden>&#9888;&#65039;</span>
+            <span id="vocabTabDailyWordWarning" class="tab-daily-word-warning" aria-hidden="true" hidden><svg viewBox="0 0 24 24"
+                focusable="false"><path d="M12 4 21 19.5H3Z" fill="none" stroke="currentColor" stroke-width="1.9"
+                  stroke-linejoin="round"></path><path d="M12 10v4.2" fill="none" stroke="currentColor" stroke-width="1.9"
+                  stroke-linecap="round"></path><circle cx="12" cy="16.9" r="1.1" fill="currentColor"></circle></svg></span>
             Vocab
           </span>
           <span id="vocabTabReviewCount" class="tab-review-count" aria-hidden="true" hidden></span>
@@ -1580,7 +1583,7 @@
       <section class="panel stats-panel">
         <p id="statsError" class="stats-error hidden"></p>
         <p id="statsEmpty" class="stats-empty" hidden>
-          Complete a few speaking windows in Practice to start building your history.
+          Your speaking time shows here after you practice a text.
         </p>
 
         <div class="stats-grid" aria-label="Speaking totals and streaks">
@@ -2052,7 +2055,7 @@
                   </div>
                   <div class="app-info-streak-goal-controls" role="group" aria-label="Daily speaking goal controls">
                     <button id="appInfoStreakGoalDecreaseButton" type="button" aria-label="Decrease daily speaking goal"
-                      title="Decrease daily speaking goal">-</button>
+                      title="Decrease daily speaking goal">−</button>
                     <strong id="appInfoStreakGoalValue" aria-live="polite">10 min</strong>
                     <button id="appInfoStreakGoalIncreaseButton" type="button" aria-label="Increase daily speaking goal"
                       title="Increase daily speaking goal">+</button>
@@ -2350,6 +2353,7 @@
                   </div>
                   <p class="app-info-control-description">Billed through the OpenAI API with
                     <code>OPENAI_API_KEY</code>, not your plan.</p>
+                  <p id="appInfoOpenAiKeyStatus" class="app-info-key-status" hidden></p>
                 </div>
               </div>
               <p class="app-info-group-note">Choose a voice each time you create audio.</p>
@@ -2723,7 +2727,7 @@
         </label>
       </fieldset>
       <p id="generateAudioWarningText" class="app-dialog-copy app-dialog-warning" hidden>
-        ⚠️ Any unsaved recording will be lost.
+        Any unsaved recording will be lost.
       </p>
       <div class="controls app-dialog-actions">
         <button id="cancelGenerateAudioButton" type="button">Cancel</button>

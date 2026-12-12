@@ -55,6 +55,7 @@
   --row-hover-bg: rgba(142, 170, 207, 0.04);
   --accent-text: #f39a5b;
   --success: #4ade80;
+  --warning: #f5b14c;
   --rating-again: #ff8a7a;
   --rating-hard: #f5b14c;
   --rating-good: #4ade80;
@@ -210,6 +211,7 @@
   --row-hover-bg: rgba(44, 92, 164, 0.03);
   --accent-text: #a84510;
   --success: #16a34a;
+  --warning: #c57a12;
   --rating-again: #c8452c;
   --rating-hard: #c57a12;
   --rating-good: #16a34a;

@@ -54,6 +54,11 @@
   background: var(--stats-error-bg);
 }
 
+/* Having no stats yet is not an error. */
+.stats-empty {
+  background: var(--surface-strong);
+}
+
 .stats-error {
   border-color: color-mix(in srgb, var(--error) 30%, var(--stats-border));
   color: var(--error);

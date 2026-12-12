@@ -445,6 +445,7 @@ export function queryDomRefs(root = document) {
     vocabBasketDialogCount: queryOne(root, "#vocabBasketDialogCount"),
     vocabBasketDialogStatus: queryOne(root, "#vocabBasketDialogStatus"),
     vocabBasketUndo: queryOne(root, "#vocabBasketUndo"),
+    appInfoOpenAiKeyStatus: queryOne(root, "#appInfoOpenAiKeyStatus"),
     vocabBasketAddForm: queryOne(root, "#vocabBasketAddForm"),
     vocabBasketWordInput: queryOne(root, "#vocabBasketWordInput"),
     vocabBasketSentenceInput: queryOne(root, "#vocabBasketSentenceInput"),

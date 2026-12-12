@@ -462,16 +462,15 @@
   line-height: 1;
 }
 
-.app-info-dialog-card .app-info-streak-goal-controls button:first-child {
+/* Minus and plus look alike: neither step is the "main" one. */
+.app-info-dialog-card .app-info-streak-goal-controls button {
   border-color: transparent;
   background: transparent;
   color: var(--text);
 }
 
-.app-info-dialog-card .app-info-streak-goal-controls button:last-child {
-  border-color: transparent;
-  background: var(--button-primary-bg);
-  color: var(--button-primary-text);
+.app-info-dialog-card .app-info-streak-goal-controls button:hover:not(:disabled) {
+  background: var(--button-hover-bg);
 }
 
 .app-info-toggle-row {
@@ -1014,4 +1013,26 @@
   background: var(--pill-bg);
   color: var(--text);
   font: 600 0.8rem/1 var(--font-body);
+}
+
+/* Whether OPENAI_API_KEY is set, under the OpenAI TTS card's description. */
+.app-info-key-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.app-info-key-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+.app-info-key-status.is-ready::before {
+  background: var(--success);
 }

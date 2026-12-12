@@ -81,7 +81,7 @@
   right: calc(100% + 20px);
   top: 50%;
   display: block;
-  font-size: 0.84em;
+  color: var(--warning);
   line-height: 1;
   /* Hover belongs to the button underneath, whose title spells the sign
      out in words. */
@@ -94,6 +94,12 @@
    attribute has to be said again here or the sign never goes away. */
 .tab-daily-word-warning[hidden] {
   display: none;
+}
+
+.tab-daily-word-warning svg {
+  display: block;
+  width: 17px;
+  height: 17px;
 }
 
 /* Moves rather than flashes: enough to catch the eye from the corner of

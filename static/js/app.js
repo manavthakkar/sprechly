@@ -518,6 +518,7 @@ const {
   vocabCardAutoplayButton,
   statsUpdatedAt,
   statsError,
+  appInfoOpenAiKeyStatus,
   statsEmpty,
   statsYearSelect,
   totalSpeakingValue,
@@ -986,7 +987,7 @@ function supportsGenerateAudioDialogElement() {
 }
 
 const GENERATE_AUDIO_DIALOG_TEXT = "This text has no audio yet.";
-const GENERATE_AUDIO_RECORDING_LOSS_TEXT = "⚠️ Any unsaved recording will be lost.";
+const GENERATE_AUDIO_RECORDING_LOSS_TEXT = "Any unsaved recording will be lost.";
 const GENERATE_AUDIO_PROVIDER_LOCAL = "thorsten_libretranslate";
 const GENERATE_AUDIO_PROVIDER_OPENAI = "openai";
 
@@ -8462,6 +8463,18 @@ async function endSpeechPractice() {
   }
 }
 
+// Whether the server found OPENAI_API_KEY, shown on the OpenAI TTS card in Settings.
+function renderOpenAiKeyStatus() {
+  if (!(appInfoOpenAiKeyStatus instanceof HTMLElement)) {
+    return;
+  }
+  const status = state.serverStatus;
+  const known = Boolean(status) && !status.unreachable;
+  appInfoOpenAiKeyStatus.hidden = !known;
+  appInfoOpenAiKeyStatus.classList.toggle("is-ready", Boolean(status?.api_key_present));
+  appInfoOpenAiKeyStatus.textContent = status?.api_key_present ? "Key found" : "No key set, so OpenAI TTS is off";
+}
+
 async function loadServerStatus({ connectionChange = false } = {}) {
   try {
     const payload = await getSprechlyApi().getSystemStatus();
@@ -8508,6 +8521,7 @@ async function loadServerStatus({ connectionChange = false } = {}) {
       setVocabDeckStatus("");
     }
     renderVocabDeck();
+    renderOpenAiKeyStatus();
     speechMeaningsController.syncSpeechMeaningAiReadiness();
     speechEnglishPaneController?.render();
     syncCreateButtonState();
