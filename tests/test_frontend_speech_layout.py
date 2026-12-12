@@ -50,6 +50,10 @@ function setup({ ratio = null, swapped = false, storageFails = false, width = 10
   if (ratio !== null) storage.set(ratioKey, String(ratio));
   const windowRef = new Element();
   windowRef.document = { body: new Element() };
+  const timers = [];
+  windowRef.setTimeout = callback => timers.push(callback);
+  windowRef.runTimers = () => timers.splice(0).forEach(callback => callback());
+  windowRef.clearTimeout = () => {};
   windowRef.localStorage = {
     getItem(key) { if (storageFails) throw Error('blocked'); return storage.get(key) ?? null; },
     setItem(key, value) { if (storageFails) throw Error('blocked'); storage.set(key, value); },
@@ -57,8 +61,8 @@ function setup({ ratio = null, swapped = false, storageFails = false, width = 10
   windowRef.matchMedia = () => ({ get matches() { return desktop; } });
   windowRef.getComputedStyle = () => ({ columnGap: '8px', getPropertyValue: () => `${defaultWidth}px` });
   globalThis.window = windowRef;
-  const layout = new Element(), controls = new Element(), handle = new Element(), swap = new Element();
-  const reading = new Element();
+  const layout = new Element(), controls = new Element(), handle = new Element();
+  const reading = new Element(), grip = new Element();
   layout.children = [reading, handle, controls];
   function controlWidth() {
     const ratio = Number.parseFloat(layout.properties.get('--youtube-controls-track'));
@@ -67,19 +71,29 @@ function setup({ ratio = null, swapped = false, storageFails = false, width = 10
   Object.defineProperty(layout, 'clientWidth', { get: () => visible ? width : 0 });
   layout.getBoundingClientRect = () => ({ left: 100, right: 100 + (visible ? width * zoom : 0),
     width: visible ? width * zoom : 0 });
-  controls.getBoundingClientRect = () => ({ width: visible ? controlWidth() * zoom : 0 });
+  controls.getBoundingClientRect = () => {
+    const controlsWidth = visible ? controlWidth() * zoom : 0;
+    const left = layout.classList.contains('speech-columns-swapped') ? 100 : 100 + width * zoom - controlsWidth;
+    return { left, width: controlsWidth };
+  };
+  reading.getBoundingClientRect = () => {
+    const controlsWidth = controlWidth() * zoom, readingWidth = (width - 28) * zoom - controlsWidth;
+    const left = layout.classList.contains('speech-columns-swapped') ? 100 + width * zoom - readingWidth : 100;
+    return { left, right: left + readingWidth, width: readingWidth };
+  };
   handle.getBoundingClientRect = () => {
     const firstWidth = layout.classList.contains('speech-columns-swapped') ? controlWidth() : width - 28 - controlWidth();
     return { left: 100 + (firstWidth + 8) * zoom, width: 12 * zoom };
   };
   const controller = createSpeechLayoutController({
     refs: { practiceLayout: layout, practiceControlsColumn: controls,
-      youtubeColumnsResizeHandle: handle, speechColumnsSwapButton: swap },
+      youtubeColumnsResizeHandle: handle,
+      practiceReadingColumn: reading, speechColumnsDragHandle: grip },
     callbacks: { currentItem: () => item, currentSessionIsSpeech: () => speech,
       onLayoutChange: () => changes++ }, windowRef,
   });
   controller.bindEvents(); controller.render();
-  return { controller, layout, controls, handle, swap, windowRef, storage,
+  return { controller, layout, controls, reading, handle, grip, windowRef, storage,
     setItem(value) { item = value; }, setSpeech(value) { speech = value; },
     setDesktop(value) { desktop = value; }, setWidth(value) { width = value; },
     setDefaultWidth(value) { defaultWidth = value; },
@@ -128,7 +142,7 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
             assert.equal(h.handle.hidden, false); near(h.controlWidth, 972 * 0.45);
           }
           h.setSpeech(false); h.controller.render();
-          assert.equal(h.handle.hidden, true); assert.equal(h.swap.hidden, true);
+          assert.equal(h.handle.hidden, true); assert.equal(h.grip.hidden, true);
           h.setSpeech(true); h.setDesktop(false); h.controller.render();
           assert.equal(h.handle.hidden, true);
         """)
@@ -157,16 +171,55 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
     def test_swapped_columns_reverse_drag_direction_without_moving_media_dom(self):
         self.run_script("""
           const h = setup(); const children = [...h.layout.children];
-          h.swap.emit('click'); assert.equal(h.layout.classList.contains('speech-columns-swapped'), true);
+          h.grip.emit('click'); h.windowRef.runTimers(); assert.equal(h.layout.classList.contains('speech-columns-swapped'), true);
           const center = h.handle.getBoundingClientRect().left + 6;
           h.startDrag(); h.windowRef.emit('pointermove', { clientX: center + 120 });
           near(h.controlWidth, 480);
           h.windowRef.emit('pointermove', { clientX: 2000 }); near(h.controlWidth, 486);
           h.windowRef.emit('pointerup');
           assert.deepEqual(h.layout.children, children);
-          h.swap.emit('click'); near(h.controlWidth, 486);
+          h.grip.emit('click'); h.windowRef.runTimers(); near(h.controlWidth, 486);
           assert.equal(h.layout.classList.contains('speech-columns-swapped'), false);
           assert.deepEqual(h.layout.children, children);
+        """)
+
+    def test_grip_drag_past_the_middle_or_click_swaps_columns(self):
+        self.run_script("""
+          const h = setup(); const swapped = () => h.layout.classList.contains('speech-columns-swapped');
+          assert.equal(h.grip.hidden, false); assert(h.grip.attributes['aria-label'].includes('left'));
+          const drag = (from, to) => {
+            h.grip.emit('pointerdown', { clientX: from });
+            h.grip.emit('pointermove', { clientX: to }); h.grip.emit('pointerup', { clientX: to });
+            h.grip.emit('click'); h.windowRef.runTimers();
+          };
+          drag(900, 700); assert.equal(swapped(), false);
+          assert.equal(h.layout.classList.contains('is-dragging-column'), false);
+          drag(900, 300); assert.equal(swapped(), true);
+          assert.equal(h.storage.get('sprechly-speech-columns-swapped'), 'true');
+          assert(h.grip.attributes['aria-label'].includes('right'));
+          h.grip.emit('pointerdown', { clientX: 300 }); h.grip.emit('pointerup', { clientX: 302 });
+          h.grip.emit('click'); assert.equal(swapped(), false);
+          h.setSpeech(false); h.controller.render(); assert.equal(h.grip.hidden, true);
+          h.grip.emit('click'); assert.equal(swapped(), false);
+        """)
+
+    def test_cancelled_grip_drag_never_swaps_even_if_released_over_the_grip(self):
+        self.run_script("""
+          const h = setup(); const swapped = () => h.layout.classList.contains('speech-columns-swapped');
+          const escape = { key: 'Escape', preventDefault() {}, stopPropagation() {} };
+          h.grip.emit('pointerdown', { clientX: 900 }); h.grip.emit('pointermove', { clientX: 300 });
+          h.windowRef.emit('keydown', escape);
+          h.grip.emit('pointerup', { clientX: 300 }); h.grip.emit('click'); h.windowRef.runTimers();
+          assert.equal(swapped(), false);
+          h.grip.emit('click'); assert.equal(swapped(), true);
+          h.grip.emit('pointerdown', { clientX: 300 }); h.grip.emit('pointermove', { clientX: 900 });
+          h.windowRef.emit('resize'); assert.equal(h.layout.classList.contains('is-dragging-column'), false);
+          h.grip.emit('pointerup', { clientX: 900 }); h.grip.emit('click');
+          assert.equal(swapped(), true);
+          h.grip.emit('pointerdown', { clientX: 300 }); h.grip.emit('pointermove', { clientX: 900 });
+          h.grip.emit('pointerup', { clientX: 900 });
+          assert.equal(swapped(), false);
+          h.grip.emit('keydown', { key: 'Enter' }); h.grip.emit('click'); assert.equal(swapped(), true);
         """)
 
     def test_keyboard_and_double_click_provide_equal_widths_and_physical_arrow_direction(self):
@@ -175,7 +228,7 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
           assert.equal(h.handle.emit('keydown', { key: 'End' }).prevented, true);
           near(h.controlWidth, 486); assert.equal(h.handle.attributes['aria-valuetext'], 'Control panel 50%, text 50%');
           h.handle.emit('keydown', { key: 'ArrowRight' }); near(h.controlWidth, 972 * 0.48);
-          h.swap.emit('click'); h.handle.emit('keydown', { key: 'ArrowLeft' }); near(h.controlWidth, 972 * 0.46);
+          h.grip.emit('click'); h.windowRef.runTimers(); h.handle.emit('keydown', { key: 'ArrowLeft' }); near(h.controlWidth, 972 * 0.46);
           h.handle.emit('keydown', { key: 'Home' }); near(h.controlWidth, 360);
           h.handle.emit('dblclick'); near(h.controlWidth, 486);
           assert.equal(h.storage.get(ratioKey), '0.5');

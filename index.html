@@ -1004,15 +1004,6 @@
                         stroke-width="1.8" d="m12.5 20.5 4-9.5 4 9.5M14 17h5"></path>
                     </svg>
                   </button>
-                  <button id="speechColumnsSwapButton" class="toggle-card-info-button" type="button" hidden
-                    aria-label="Move text to the right" title="Move text to the right" aria-pressed="false">
-                    <svg class="toggle-card-info-icon" viewBox="0 0 384.962 384.962" aria-hidden="true" focusable="false">
-                      <path fill="currentColor"
-                        d="M40.942,156.619h187.589c6.641,0,12.03-5.438,12.03-12.151c0-6.713-5.39-12.151-12.03-12.151H40.942l62.558-63.46c4.704-4.752,4.704-12.439,0-17.179c-4.704-4.752-12.319-4.752-17.011,0l-82.997,84.2c-4.632,4.68-4.68,12.512,0,17.191l83.009,84.2c4.704,4.752,12.319,4.74,17.011,0c4.704-4.74,4.704-12.439,0-17.179L40.942,156.619z"></path>
-                      <path fill="currentColor"
-                        d="M381.472,231.904l-83.009-84.2c-4.704-4.752-12.319-4.74-17.011,0c-4.704,4.74-4.704,12.439,0,17.179l62.558,63.46H156.421c-6.641,0-12.03,5.438-12.03,12.151c0,6.713,5.39,12.151,12.03,12.151H344.01l-62.558,63.46c-4.704,4.752-4.704,12.439,0,17.179c4.704,4.752,12.319,4.752,17.011,0l82.997-84.2C386.104,244.416,386.152,236.584,381.472,231.904z"></path>
-                    </svg>
-                  </button>
                   <button id="grammarLegendButton" class="toggle-card-info-button" type="button" hidden
                     aria-label="Grammar dictionary settings" title="Grammar dictionary settings">
                     <svg class="toggle-card-info-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
@@ -1077,6 +1068,11 @@
             title="Drag to resize. Arrow keys adjust width; End sets equal widths." hidden></div>
 
           <div class="practice-controls-column">
+            <button id="speechColumnsDragHandle" class="column-drag-handle" type="button" hidden
+              aria-label="Drag or click to move the controls to the left"
+              title="Drag or click to move the controls to the left">
+              <span class="column-drag-handle-grip" aria-hidden="true"></span>
+            </button>
             <section class="control-panel">
               <div class="control-panel-header">
                 <div class="control-panel-header-actions">

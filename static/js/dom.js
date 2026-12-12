@@ -284,7 +284,7 @@ export function queryDomRefs(root = document) {
     sentenceCard: queryOne(root, "#sentenceCard"),
     speechFullscreenButton: queryOne(root, "#speechFullscreenButton"),
     speechCheckpointButton: queryOne(root, "#speechCheckpointButton"),
-    speechColumnsSwapButton: queryOne(root, "#speechColumnsSwapButton"),
+    speechColumnsDragHandle: queryOne(root, "#speechColumnsDragHandle"),
     speechEnglishToggleButton: queryOne(root, "#speechEnglishToggleButton"),
     speechEnglishPane: queryOne(root, "#speechEnglishPane"),
     englishTranslationDialog: queryOne(root, "#englishTranslationDialog"),

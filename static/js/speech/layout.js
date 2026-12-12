@@ -6,6 +6,7 @@ import {
   storedNumberPreference,
   YOUTUBE_CONTROL_COLUMN_RATIO_STORAGE_KEY,
 } from "../preferences.js";
+import { createColumnDragController } from "./column-drag.js";
 import { youtubeVideoIdForImportedItem } from "./youtube-video.js";
 
 const KEYBOARD_RATIO_STEP = 0.02;
@@ -17,8 +18,9 @@ function savedRatio(value) {
 export function createSpeechLayoutController({ refs = {}, callbacks = {}, windowRef = window } = {}) {
   const {
     practiceLayout,
+    practiceReadingColumn,
     practiceControlsColumn,
-    speechColumnsSwapButton,
+    speechColumnsDragHandle,
     youtubeColumnsResizeHandle: handle,
   } = refs;
   const {
@@ -30,6 +32,15 @@ export function createSpeechLayoutController({ refs = {}, callbacks = {}, window
   let preferredRatio = storedNumberPreference(YOUTUBE_CONTROL_COLUMN_RATIO_STORAGE_KEY, null, savedRatio);
   const desktopQuery = windowRef.matchMedia("(min-width: 721px)");
   let activeDrag = null;
+  const columnDrag = createColumnDragController({
+    practiceLayout,
+    readingColumn: practiceReadingColumn,
+    controlsColumn: practiceControlsColumn,
+    handle: speechColumnsDragHandle,
+    enabled: () => currentSessionIsSpeech() && desktopQuery.matches,
+    swap: toggleSwapped,
+    windowRef,
+  });
 
   function canResize() {
     return Boolean(practiceLayout && practiceControlsColumn && handle && desktopQuery.matches
@@ -111,13 +122,13 @@ export function createSpeechLayoutController({ refs = {}, callbacks = {}, window
   function render() {
     const available = currentSessionIsSpeech();
     practiceLayout?.classList.toggle("speech-columns-swapped", available && swapped);
-    if (speechColumnsSwapButton) {
-      const label = swapped ? "Move text to the left" : "Move text to the right";
-      speechColumnsSwapButton.hidden = !available;
-      speechColumnsSwapButton.disabled = !available;
-      speechColumnsSwapButton.setAttribute("aria-pressed", available && swapped ? "true" : "false");
-      speechColumnsSwapButton.setAttribute("aria-label", label);
-      speechColumnsSwapButton.title = label;
+    if (speechColumnsDragHandle) {
+      const label = swapped ? "Drag or click to move the controls to the right"
+        : "Drag or click to move the controls to the left";
+      speechColumnsDragHandle.hidden = !available;
+      speechColumnsDragHandle.disabled = !available;
+      speechColumnsDragHandle.setAttribute("aria-label", label);
+      speechColumnsDragHandle.title = label;
     }
     const resizable = canResize();
     practiceLayout?.classList.toggle("youtube-columns-resizable", resizable);
@@ -140,17 +151,19 @@ export function createSpeechLayoutController({ refs = {}, callbacks = {}, window
     }
   }
 
+  function toggleSwapped() {
+    if (!currentSessionIsSpeech()) {
+      return;
+    }
+    endDrag();
+    swapped = !swapped;
+    persistBooleanPreference(SPEECH_COLUMNS_SWAPPED_STORAGE_KEY, swapped);
+    render();
+    onLayoutChange();
+  }
+
   function bindEvents() {
-    speechColumnsSwapButton?.addEventListener("click", () => {
-      if (!currentSessionIsSpeech()) {
-        return;
-      }
-      endDrag();
-      swapped = !swapped;
-      persistBooleanPreference(SPEECH_COLUMNS_SWAPPED_STORAGE_KEY, swapped);
-      render();
-      onLayoutChange();
-    });
+    columnDrag.bindEvents();
     handle?.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || !canResize()) {
         return;
@@ -196,6 +209,7 @@ export function createSpeechLayoutController({ refs = {}, callbacks = {}, window
     windowRef.addEventListener("blur", endDrag);
     windowRef.addEventListener("resize", () => {
       endDrag();
+      columnDrag.cancel();
       render();
       onLayoutChange();
     });

@@ -590,10 +590,6 @@
   font-size: 0.85rem;
 }
 
-#speechColumnsSwapButton[aria-pressed="true"] {
-  color: var(--accent);
-}
-
 #speechEnglishToggleButton[aria-pressed="true"] {
   color: var(--accent);
 }

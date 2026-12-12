@@ -280,9 +280,9 @@ class FrontendYouTubeVideoTests(unittest.TestCase):
         label = parser.nodes["practiceSidebarLabel"]
         self.assertIn("practice-panel", label["parent"]["attrs"]["class"].split())
         self.assertIs(toggle["parent"]["parent"], parser.nodes["speechControlPanel"])
-        swap = parser.nodes["speechColumnsSwapButton"]
-        siblings = swap["parent"]["children"]
-        self.assertIs(siblings[siblings.index(swap) + 1], parser.nodes["grammarLegendButton"])
+        self.assertNotIn("speechColumnsSwapButton", parser.nodes)
+        grip = parser.nodes["speechColumnsDragHandle"]
+        self.assertIn("practice-controls-column", grip["parent"]["attrs"]["class"].split())
         self.assertEqual(toggle["attrs"]["aria-controls"], "youtubeVideoPanel")
         panel = parser.nodes["youtubeVideoPanel"]
         self.assertIs(panel["parent"], parser.nodes["speechControlPanel"])
