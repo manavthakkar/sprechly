@@ -179,6 +179,7 @@ const {
   tagebuchWeekDays,
   tagebuchDeleteButton,
   tagebuchStatus,
+  tagebuchSaveState,
   tagebuchError,
   deleteTagebuchDialog,
   deleteTagebuchDialogText,
@@ -1102,6 +1103,7 @@ const tagebuchController = createTagebuchController({
     tagebuchWeekDays,
     tagebuchDeleteButton,
     tagebuchStatus,
+    tagebuchSaveState,
     tagebuchError,
     deleteTagebuchDialog,
     deleteTagebuchDialogText,
@@ -1525,6 +1527,7 @@ const speechCheckpointController = createSpeechCheckpointController({
     },
     speechWordCount: () => speechWordCount(),
     speechWordElements: () => speechPlaybackController.speechWordElements(),
+    announce: (text) => flashSpeechStatus(text),
   },
 });
 
@@ -1611,7 +1614,6 @@ const practicePlaybackController = createPracticePlaybackController({
     setRecordingStatus,
     setSentenceCard,
     setSessionStatus,
-    setSourceStatus,
     setBrandLogoSpeaking,
     startTurnProgress,
     startTurnRecording,

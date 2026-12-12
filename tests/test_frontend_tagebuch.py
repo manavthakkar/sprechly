@@ -59,12 +59,14 @@ class FrontendTagebuchTests(unittest.TestCase):
               const root = new HTMLElement();
               const input = new HTMLTextAreaElement();
               const confirm = new HTMLButtonElement();
+              const saveState = new HTMLElement();
               const controller = createTagebuchController({ state, api,
-                refs: { tagebuchEntryInput: input, confirmDeleteTagebuchButton: confirm },
+                refs: { tagebuchEntryInput: input, confirmDeleteTagebuchButton: confirm,
+                        tagebuchSaveState: saveState },
                 root, windowRef: { localStorage }, openInSpeechMode,
               });
               controller.bindEvents();
-              return { state, root, input, confirm, controller,
+              return { state, root, input, confirm, controller, saveState,
                 type(text) { input.value = text; input.listeners.input(); },
                 hide() { root.visibilityState = "hidden"; root.listeners.visibilitychange(); },
               };
@@ -97,6 +99,31 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(result["saves"][0]["date"], "2026-09-10")
         self.assertEqual(result["saves"][0]["entry_text"], "Latest revision")
         self.assertIsNone(result["remaining"])
+
+    def test_the_page_header_says_saving_then_saved(self):
+        result = self.run_persistence_script("""
+            let release, fail;
+            const page = make({
+              saveTagebuchEntry() { return new Promise((resolve, reject) => { release = resolve; fail = reject; }); },
+              async listTagebuchEntries() { return { entries: [] }; },
+            });
+            const read = () => ({ text: page.saveState.textContent, hidden: page.saveState.hidden });
+            page.type("Heute war gut.");
+            const saving = page.controller.saveEntry();
+            await tick();
+            const during = read();
+            release(); await saving;
+            const after = read();
+            page.type("Heute war sehr gut.");
+            const failing = page.controller.saveEntry();
+            await tick();
+            fail(new Error("Offline.")); await failing;
+            const failed = { ...read(), error: page.state.tagebuch.error };
+            console.log(JSON.stringify({ during, after, failed }));
+        """)
+        self.assertEqual(result["during"], {"text": "Saving…", "hidden": False})
+        self.assertEqual(result["after"], {"text": "Saved", "hidden": False})
+        self.assertEqual(result["failed"], {"text": "", "hidden": True, "error": "Offline."})
 
     def test_switching_days_waits_for_queued_saves_and_keeps_failed_drafts(self):
         result = self.run_persistence_script("""

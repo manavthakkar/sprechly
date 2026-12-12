@@ -47,7 +47,6 @@ export function createPracticePlaybackController({
     setRecordingStatus = noop,
     setSentenceCard = noop,
     setSessionStatus = noop,
-    setSourceStatus = noop,
     setBrandLogoSpeaking = noop,
     startTurnProgress = noop,
     startTurnRecording = noop,
@@ -384,7 +383,6 @@ export function createPracticePlaybackController({
 
   async function playLineLoopAt(index, { countPartialRepeatWindow = false } = {}) {
     if (!currentLines().length) {
-      setSourceStatus("Open or create a practice set first.");
       return;
     }
 
@@ -401,7 +399,6 @@ export function createPracticePlaybackController({
 
   async function restartSessionFromBeginning() {
     if (!currentLines().length) {
-      setSourceStatus("Open or create a practice set first.");
       return;
     }
 
@@ -533,7 +530,6 @@ export function createPracticePlaybackController({
 
     const lines = currentLines();
     if (!lines.length) {
-      setSourceStatus("Open or create a practice set first.");
       return;
     }
 

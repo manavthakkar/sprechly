@@ -112,6 +112,7 @@ export function createSpeechCheckpointController({
     jumpToWord = async () => {},
     speechWordCount = () => 0,
     speechWordElements = () => [],
+    announce = () => {},
   } = callbacks;
   const HTMLElementClass = windowRef.HTMLElement || globalThis.HTMLElement;
   let gutter = null;
@@ -283,12 +284,12 @@ export function createSpeechCheckpointController({
     event.preventDefault();
     event.stopPropagation();
     if (event.target instanceof windowRef.Element && event.target.closest(".speech-checkpoint-dot.is-set")) {
-      clear();
+      if (clear()) announce("Checkpoint removed");
       return;
     }
     const lineWord = lineWordIndexForPointer(event);
     if (lineWord >= 0) {
-      setAt(lineWord);
+      if (setAt(lineWord)) announce("Checkpoint set");
     }
   }
 
@@ -330,7 +331,7 @@ export function createSpeechCheckpointController({
     const slug = currentCheckpointSlug();
     const totalWords = speechWordCount();
     if (!available() || !Number.isInteger(wordIndex)) {
-      return;
+      return false;
     }
     persistCheckpoints(writeSpeechCheckpoint(
       storedCheckpoints(),
@@ -342,16 +343,18 @@ export function createSpeechCheckpointController({
     hideHover();
     positionCheckpointDot(wordIndex);
     syncButton(wordIndex);
+    return true;
   }
 
   function clear() {
     const slug = currentCheckpointSlug();
     if (!slug) {
-      return;
+      return false;
     }
     persistCheckpoints(writeSpeechCheckpoint(storedCheckpoints(), slug, -1, 0));
     positionCheckpointDot(null);
     syncButton(null);
+    return true;
   }
 
   // Toggles the checkpoint on the visual line holding `wordIndex` (the C key).
@@ -365,9 +368,9 @@ export function createSpeechCheckpointController({
     }
     const lineWord = lineStartForWord(wordIndex, boxReader(words, geometry(copy)));
     if (lineWord === checkpointWordIndex()) {
-      clear();
+      if (clear()) announce("Checkpoint removed");
     } else {
-      setAt(lineWord);
+      if (setAt(lineWord)) announce("Checkpoint set");
     }
     return true;
   }

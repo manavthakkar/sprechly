@@ -138,13 +138,16 @@ class FrontendSpeechCheckpointTests(unittest.TestCase):
                 const button = new FakeElement(0);
                 // Two visual lines: words 0-2 and 3-5.
                 const words = [5, 5, 5, 35, 35, 35].map((top) => new FakeElement(top));
+                const announced = [];
+                let slug = "demo";
                 const controller = createSpeechCheckpointController({
                   refs: { sentenceCard: card, speechCheckpointButton: button },
                   callbacks: {
-                    currentCheckpointSlug: () => "demo",
+                    currentCheckpointSlug: () => slug,
                     currentSessionIsSpeech: () => true,
                     speechWordCount: () => words.length,
                     speechWordElements: () => words,
+                    announce: (text) => announced.push(text),
                   },
                   windowRef: {
                     HTMLElement: FakeElement,
@@ -166,6 +169,11 @@ class FrontendSpeechCheckpointTests(unittest.TestCase):
                 words.forEach((word) => { word.laidOut = false; });
                 results.hiddenText = controller.toggleAtLineOfWord(1);
                 results.keptCheckpoint = controller.checkpointWordIndex();
+                results.announced = [...announced];
+                // Without a text to store it under, nothing is set or announced.
+                slug = "";
+                announced.length = 0;
+                results.withoutSlug = [controller.toggleAtLineOfWord(4), controller.toggleAtLineOfWord(4), [...announced]];
                 console.log(JSON.stringify(results));
             """
         )
@@ -175,6 +183,9 @@ class FrontendSpeechCheckpointTests(unittest.TestCase):
             {
                 "set": True, "afterSet": 3, "buttonEnabled": True, "moved": 0, "removed": None,
                 "missingWord": False, "hiddenText": False, "keptCheckpoint": 3,
+                # Each toggle says what it did; one that could not act says nothing.
+                "announced": ["Checkpoint set", "Checkpoint set", "Checkpoint removed", "Checkpoint set"],
+                "withoutSlug": [False, False, []],
             },
         )
 

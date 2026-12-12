@@ -58,6 +58,10 @@ const controller = createChatGPTController({
 });
 controller.bindEvents();
 async function flush() { for (let i = 0; i < 12; i++) await Promise.resolve(); }
+// Runs every pending timer once, such as a notice's fade.
+function runTimers() {
+  for (const [id, fn] of [...timers]) { timers.delete(id); fn(); }
+}
 async function pollOnce() {
   const [id, fn] = timers.entries().next().value;
   timers.delete(id); fn(); await flush();
@@ -89,13 +93,39 @@ class FrontendChatGPTTests(unittest.TestCase):
             accounts: [...status.accounts, { id: 'two', label: 'Account two' }], pending: false };
           await pollOnce();
           assert.equal(refs.chatgptAccountLabel.textContent, 'Account two');
-          assert.match(refs.chatgptStatus.textContent, /Connected/u);
-          assert.equal(alerts.length, 1);
+          assert.equal(alerts.length, 0, 'the welcome is a notice in the card, not a browser alert');
+          assert.match(refs.chatgptStatus.textContent, /using your ChatGPT plan/u);
+          runTimers();
+          assert.match(refs.chatgptStatus.textContent, /Connected/u, 'the welcome gives way to the normal status');
           status = { ...status, ready: false };
           await controller.refresh();
           refs.chatgptConnectButton.emit('click'); await flush();
           status = { ...status, ready: true, pending: false }; await pollOnce();
-          assert.equal(alerts.length, 1, 'welcome is only shown on first connection');
+          assert.doesNotMatch(refs.chatgptStatus.textContent, /using your ChatGPT plan/u,
+            'welcome is only shown on first connection');
+        """)
+
+    def test_welcome_waits_for_settings_to_be_open_and_survives_a_refresh(self):
+        self.run_script(r"""
+          const dialog = { open: false };
+          refs.chatgptStatus.closest = (selector) => (selector === 'dialog' ? dialog : null);
+          refs.chatgptDisconnectButton.emit('click'); await flush();
+          refs.chatgptConnectButton.emit('click'); await flush();
+          status = { ...status, connected: true, ready: true, pending: false };
+          await pollOnce();
+          assert.doesNotMatch(refs.chatgptStatus.textContent, /using your ChatGPT plan/u,
+            'nothing is shown into a closed Settings dialog');
+          assert.equal(storage.get('sprechly-chatgpt-welcome-one'), undefined, 'an unseen welcome is not marked as seen');
+          dialog.open = true;
+          await controller.refresh();
+          assert.match(refs.chatgptStatus.textContent, /using your ChatGPT plan/u, 'opening Settings shows it');
+          assert.equal(storage.get('sprechly-chatgpt-welcome-one'), 'true');
+          await controller.refresh();
+          assert.match(refs.chatgptStatus.textContent, /using your ChatGPT plan/u, 'a refresh leaves the notice up');
+          runTimers();
+          assert.match(refs.chatgptStatus.textContent, /Connected/u);
+          await controller.refresh();
+          assert.match(refs.chatgptStatus.textContent, /Connected/u, 'shown once');
         """)
 
     def test_model_selection_disconnect_and_popup_blocking(self):
@@ -105,6 +135,9 @@ class FrontendChatGPTTests(unittest.TestCase):
           refs.chatgptModelSelect.emit('change'); await flush();
           assert.deepEqual(calls.find(call => call[0] === 'model'), ['model', 'large']);
           assert.equal(refs.chatgptModelSelect.value, 'large');
+          assert.equal(refs.chatgptStatus.textContent, 'Model updated.');
+          runTimers();
+          assert.match(refs.chatgptStatus.textContent, /Connected/u, '"Model updated." goes away');
           refs.chatgptDisconnectButton.emit('click'); await flush();
           assert.equal(refs.chatgptModelField.hidden, true);
           assert.equal(refs.chatgptDisconnectButton.hidden, true);

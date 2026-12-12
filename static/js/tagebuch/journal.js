@@ -13,6 +13,8 @@ const CORRECTED_HEADING_RE = /^\s{0,3}#{1,6}\s+korrigierter\s+text\s*#*\s*$/iu;
 const BETTER_HEADING_RE = /^\s{0,3}#{1,6}\s+bessere\s+version\s*#*\s*$/iu;
 const NOTES_HEADING_RE = /^\s{0,3}#{1,6}\s+anmerkungen\s*#*\s*$/iu;
 const AUTOSAVE_DELAY_MS = 800;
+// How long "Saved" stays in the page header.
+const SAVED_STATE_MS = 2500;
 const COPIED_FLASH_MS = 2000;
 // Audio made before comes back almost at once; the spinner only shows once
 // the wait is long enough to be real.
@@ -248,6 +250,7 @@ export function createTagebuchController({
     tagebuchWeekDays,
     tagebuchDeleteButton,
     tagebuchStatus,
+    tagebuchSaveState,
     tagebuchError,
     deleteTagebuchDialog,
     deleteTagebuchDialogText,
@@ -308,6 +311,26 @@ export function createTagebuchController({
   function setStatus(message = "") {
     journalState().status = String(message || "");
     renderStatus();
+  }
+
+  // "Saving…" while a save runs, then "Saved" for a moment. A failed save
+  // shows in the error line instead.
+  let saveStateTimer = null;
+  function setSaveState(text) {
+    if (saveStateTimer !== null) {
+      clearTimeout(saveStateTimer);
+      saveStateTimer = null;
+    }
+    if (tagebuchSaveState instanceof HTMLElement) {
+      tagebuchSaveState.textContent = text;
+      tagebuchSaveState.hidden = !text;
+    }
+    if (text === "Saved") {
+      saveStateTimer = setTimeout(() => {
+        saveStateTimer = null;
+        setSaveState("");
+      }, SAVED_STATE_MS);
+    }
   }
 
   function renderStatus() {
@@ -1223,6 +1246,9 @@ export function createTagebuchController({
     unsavedChanges = false;
     const snapshot = preserveDraft();
     const payload = JSON.parse(snapshot);
+    if (!keepalive) {
+      setSaveState("Saving…");
+    }
 
     try {
       if (cleared) {
@@ -1238,8 +1264,13 @@ export function createTagebuchController({
     } catch (error) {
       unsavedChanges = true;
       journal.error = error?.message || "Could not save the entry.";
+      setSaveState("");
       renderStatus();
       return;
+    }
+    // Typing during the save is saved next; until then nothing is claimed.
+    if (!keepalive) {
+      setSaveState(unsavedChanges ? "" : "Saved");
     }
     // The list carries each day's count and correction flag. Only the list:
     // opening a day waits for this save, so it must not be started here.

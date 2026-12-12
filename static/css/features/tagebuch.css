@@ -677,6 +677,14 @@
 
 /* The page's own buttons are icons alone; their names show on hover and
    stay readable to screen readers. */
+/* "Saving…" / "Saved", left of the page's buttons. */
+.tagebuch-save-state {
+  padding-right: 8px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
 .tagebuch-face-header-actions .tagebuch-face-action {
   justify-content: center;
   width: 28px;

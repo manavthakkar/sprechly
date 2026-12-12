@@ -43,6 +43,8 @@ export function createChatGPTController({
   let refreshingModels = false;
   let noticeTimer = null;
   const welcomedAccounts = new Set();
+  // A welcome waiting for Settings to be open, so it is seen before it counts.
+  let pendingWelcomeKey = "";
 
   // True when the app's loaded status (appConnection: { connected, ready },
   // or null if not loaded) disagrees with this ChatGPT status.
@@ -167,13 +169,15 @@ export function createChatGPTController({
         stopPolling();
       }
       if (connection.ready && (forceModels || !connection.models?.length)) await loadModels({ force: forceModels });
-      message = "";
+      // A notice still on its timer stays; it clears itself.
+      if (noticeTimer === null) message = "";
     } catch (error) {
       message = error?.message || "Could not load the ChatGPT connection.";
     }
     // Reloading app status resets create-form state, so only do it when the
     // app's status is out of date (for example after a change in another tab).
     if (changed) await onConnectionChanged();
+    showPendingWelcome();
     render();
   }
 
@@ -181,13 +185,37 @@ export function createChatGPTController({
     const key = `sprechly-chatgpt-welcome-${connection.active_account_id}`;
     if (welcomedAccounts.has(key)) return;
     try {
-      if (viewport.localStorage.getItem(key) === "true") return;
+      if (viewport.localStorage.getItem(key) === "true") {
+        welcomedAccounts.add(key);
+        return;
+      }
+    } catch (_error) {
+      // Connection does not depend on browser preference storage.
+    }
+    pendingWelcomeKey = key;
+    showPendingWelcome();
+  }
+
+  // The ChatGPT card is on screen unless its Settings dialog is closed.
+  function cardVisible() {
+    const dialog = chatgptStatus?.closest?.("dialog");
+    return !dialog || Boolean(dialog.open);
+  }
+
+  // Shows a waiting welcome in the ChatGPT card, long enough to read, in place
+  // of a browser alert. Only then is the account marked as welcomed, so
+  // signing in with Settings closed keeps it for the next time they open.
+  function showPendingWelcome() {
+    if (!pendingWelcomeKey || !cardVisible() || !connection?.ready) return;
+    const key = pendingWelcomeKey;
+    pendingWelcomeKey = "";
+    welcomedAccounts.add(key);
+    try {
       viewport.localStorage.setItem(key, "true");
     } catch (_error) {
       // Connection does not depend on browser preference storage.
     }
-    welcomedAccounts.add(key);
-    viewport.alert("You’re using your ChatGPT plan. Eligible AI requests in Sprechly use your plan. Manage usage in ChatGPT Settings > Usage.");
+    showNotice("You’re using your ChatGPT plan. Eligible AI requests in Sprechly use your plan. Manage usage in ChatGPT Settings > Usage.", 12000);
   }
 
   async function poll() {
@@ -289,7 +317,7 @@ export function createChatGPTController({
   }
 
   // Shows a short-lived status message that gives way to the normal status.
-  function showNotice(text) {
+  function showNotice(text, duration = 4000) {
     if (noticeTimer !== null) viewport.clearTimeout(noticeTimer);
     message = text;
     noticeTimer = viewport.setTimeout(() => {
@@ -298,7 +326,7 @@ export function createChatGPTController({
         message = "";
         render();
       }
-    }, 4000);
+    }, duration);
   }
 
   async function refreshModels() {
@@ -329,7 +357,7 @@ export function createChatGPTController({
     render();
     try {
       connection = await api.setChatGPTModel(model);
-      message = "Model updated.";
+      showNotice("Model updated.");
     } catch (error) {
       message = error?.message || "Could not change the ChatGPT model.";
     } finally {
