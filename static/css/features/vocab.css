@@ -587,8 +587,12 @@
   margin-block: -6px -4px;
 }
 
-.vocab-basket-dialog-card .vocab-basket-section-label {
+.vocab-basket-dialog-card .vocab-basket-section-head {
   margin: 4px 28px -6px;
+}
+
+.vocab-basket-dialog-card .vocab-basket-section-head .vocab-basket-section-label {
+  margin: 0;
 }
 
 .vocab-basket-list {
@@ -744,7 +748,7 @@
   .vocab-basket-head,
   .vocab-basket-add-form,
   .vocab-basket-dialog-card > .app-dialog-status,
-  .vocab-basket-dialog-card .vocab-basket-section-label {
+  .vocab-basket-dialog-card .vocab-basket-section-head {
     margin-inline: 18px;
   }
 
@@ -1029,6 +1033,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  /* Keeps its height while Edit | Preview is hidden, so the dialog does not move. */
+  min-height: 47px;
+  box-sizing: border-box;
   padding: 6px 12px;
   border-bottom: 1px solid var(--divider);
 }
@@ -1037,6 +1044,12 @@
   display: inline-flex;
   gap: 2px;
   margin-right: auto;
+}
+
+/* While Edit | Preview is hidden, the next visible item takes its push to the right. */
+.add-vocab-view[hidden] ~ .add-vocab-regenerate-button:not([hidden]),
+.add-vocab-view[hidden] ~ .add-vocab-regenerate-button[hidden] + .add-vocab-markdown-hint {
+  margin-left: auto;
 }
 
 .add-vocab-markdown-hint {
@@ -2076,6 +2089,12 @@
   box-shadow: var(--vocab-card-due-shadow);
 }
 
+/* Hovering a tile warms its border and lifts its background a little. */
+.vocab-card-item:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--surface-strong) 70%, var(--surface));
+}
+
 /* The tile clips its button, so the tile itself shows the ring, inside its
    edge because the list clips too. */
 .vocab-card-item:has(.vocab-card-detail-button:focus-visible) {
@@ -2117,30 +2136,30 @@
 /* Bottom corner, so the word gets the tile's full width. */
 .vocab-card-delete-button {
   position: absolute;
-  right: 13px;
-  bottom: 13px;
+  right: 8px;
+  bottom: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  min-width: 22px;
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: 8px;
   background: transparent;
-  color: color-mix(in srgb, var(--muted) 68%, transparent);
+  color: color-mix(in srgb, var(--muted) 82%, transparent);
   cursor: pointer;
 }
 
 .vocab-card-delete-button:hover:not(:disabled) {
-  background: transparent;
-  color: color-mix(in srgb, var(--muted) 88%, var(--text));
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+  color: var(--error);
 }
 
 .vocab-card-delete-button svg {
-  width: 13px;
-  height: 13px;
+  width: 16px;
+  height: 16px;
   display: block;
 }
 
@@ -2476,4 +2495,42 @@
   .vocab-review-reveal-actions {
     min-height: 50px;
   }
+}
+
+/* The "Saved for later" label shares its row with "Removed … Undo", so the
+   list does not move when a word is removed. */
+.vocab-basket-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vocab-basket-undo {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.vocab-basket-undo[hidden] {
+  display: none;
+}
+
+/* "Undo" after a word is removed from the basket. */
+.vocab-basket-undo-button {
+  min-height: 0;
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.vocab-basket-undo-button:hover:not(:disabled) {
+  background: none;
+  transform: none;
 }

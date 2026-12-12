@@ -971,9 +971,13 @@ export function createVocabDeckRenderer({
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("aria-hidden", "true");
 
+    // The same trash can as the basket's remove button.
     const paths = [
-      "M6 6l12 12",
-      "M18 6 6 18",
+      "M4 7h16",
+      "M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2",
+      "M6.5 7l.8 12a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12",
+      "M10 11v6",
+      "M14 11v6",
     ];
 
     for (const d of paths) {
@@ -2272,6 +2276,11 @@ export function createVocabDeckController({
     if (addVocabWriteButton instanceof HTMLButtonElement) {
       addVocabWriteButton.disabled = dialogState.pending;
       addVocabWriteButton.setAttribute("aria-pressed", previewMode || generateVisible ? "false" : "true");
+      // Edit | Preview shows once there is a meaning to preview.
+      const viewGroup = addVocabWriteButton.parentElement;
+      if (viewGroup instanceof HTMLElement) {
+        viewGroup.hidden = !previewMode && !String(addVocabMeaningInput?.value || "").trim();
+      }
     }
     if (addVocabPreviewButton instanceof HTMLButtonElement) {
       addVocabPreviewButton.disabled = dialogState.pending || generateVisible;

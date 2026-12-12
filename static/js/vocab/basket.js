@@ -68,6 +68,7 @@ export function createVocabBasketController({
     vocabBasketDialog,
     vocabBasketList,
     vocabBasketDialogStatus,
+    vocabBasketUndo,
     vocabBasketDialogCount,
     vocabBasketAddForm,
     vocabBasketWordInput,
@@ -248,6 +249,10 @@ export function createVocabBasketController({
     }
   }
 
+  // The word last removed with its trash button, offered back beside the
+  // "Saved for later" label until the next change.
+  let undoItem = null;
+
   function setStatus(text, { fromForm = false, success = false } = {}) {
     status = text;
     statusFromForm = fromForm;
@@ -260,6 +265,42 @@ export function createVocabBasketController({
       vocabBasketDialogStatus.hidden = !status;
       vocabBasketDialogStatus.classList?.toggle("is-success", Boolean(status) && statusIsSuccess);
     }
+    if (isHTMLElement(vocabBasketUndo)) {
+      vocabBasketUndo.textContent = undoItem ? `Removed “${undoItem.word}”.` : "";
+      if (undoItem && typeof windowRef.document?.createElement === "function") {
+        const undoButton = windowRef.document.createElement("button");
+        undoButton.type = "button";
+        undoButton.className = "vocab-basket-undo-button";
+        undoButton.dataset.basketUndo = "true";
+        undoButton.textContent = "Undo";
+        vocabBasketUndo.append(undoButton);
+      }
+      vocabBasketUndo.hidden = !undoItem;
+    }
+  }
+
+  // Puts the removed word and its sentence back; it returns at the top, as
+  // the newest word.
+  function undoRemove() {
+    const item = undoItem;
+    if (!item) {
+      return Promise.resolve(false);
+    }
+    undoItem = null;
+    setStatus("");
+    render();
+    return queueWrite(async () => {
+      try {
+        const payload = await api.addVocabBasketItems([item.word], item.sentence || "");
+        setItems(payload?.items);
+        return true;
+      } catch (error) {
+        setStatus(error?.message || "Could not put the word back.");
+        return false;
+      } finally {
+        render();
+      }
+    });
   }
 
   function sentenceUnavailable() {
@@ -297,7 +338,7 @@ export function createVocabBasketController({
     if (isHTMLElement(vocabBasketAddButton)) {
       vocabBasketAddButton.disabled = adding;
       vocabBasketAddButton.classList.toggle("button-loading", adding);
-      vocabBasketAddButton.textContent = adding ? "Saving" : "Save";
+      vocabBasketAddButton.textContent = adding ? "Adding" : "Add";
     }
   }
 
@@ -341,6 +382,7 @@ export function createVocabBasketController({
   // Adds words and returns how many were new. A sentence only goes with a
   // single word; for a word already there it replaces the stored one.
   function add(words, sentence = "") {
+    undoItem = null;
     return queueWrite(async () => {
       const payload = await api.addVocabBasketItems(words, sentence);
       setItems(payload?.items);
@@ -409,9 +451,10 @@ export function createVocabBasketController({
 
   // Removes one id or several in one request. Resolves whether the request
   // succeeded (ids already gone count as removed).
-  function remove(idOrIds) {
+  function remove(idOrIds, { undoable = false } = {}) {
     const ids = (Array.isArray(idOrIds) ? idOrIds : [idOrIds])
       .filter((id) => id && !pendingIds.has(id));
+    const removedItem = undoable && ids.length === 1 ? items.find((item) => item.id === ids[0]) : null;
     if (!ids.length) {
       return Promise.resolve(false);
     }
@@ -424,6 +467,7 @@ export function createVocabBasketController({
         const payload = await api.deleteVocabBasketItems(ids);
         setItems(payload?.items);
         setStatus("");
+        undoItem = removedItem ? { word: removedItem.word, sentence: removedItem.sentence || "" } : null;
         return true;
       } catch (error) {
         setStatus(error?.message || "Could not remove the word.");
@@ -439,6 +483,7 @@ export function createVocabBasketController({
 
   function open() {
     setStatus("");
+    undoItem = null;
     resetSentenceTracking();
     render();
     if (dialogSupported() && !vocabBasketDialog.open) {
@@ -488,7 +533,7 @@ export function createVocabBasketController({
       return;
     }
     if (action === "remove") {
-      void remove(item.id);
+      void remove(item.id, { undoable: true });
       return;
     }
     openCards([item]);
@@ -509,6 +554,11 @@ export function createVocabBasketController({
     vocabBasketButton?.addEventListener("click", open);
     closeVocabBasketButton?.addEventListener("click", close);
     vocabBasketList?.addEventListener("click", handleListClick);
+    vocabBasketUndo?.addEventListener("click", (event) => {
+      if (event.target?.closest?.("[data-basket-undo]")) {
+        void undoRemove();
+      }
+    });
     vocabBasketSelectAll?.addEventListener("change", handleSelectAll);
     vocabBasketAddSelectedButton?.addEventListener("click", () => openCards(selectedItems()));
     vocabBasketAddForm?.addEventListener("submit", (event) => {

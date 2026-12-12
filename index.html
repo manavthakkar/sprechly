@@ -2535,7 +2535,7 @@
             <div class="add-vocab-editor-toolbar">
               <div class="add-vocab-view" role="group" aria-label="Meaning view">
                 <button id="addVocabWriteButton" class="add-vocab-view-button" type="button"
-                  aria-pressed="true">Write</button>
+                  aria-pressed="true">Edit</button>
                 <button id="addVocabPreviewButton" class="add-vocab-view-button add-vocab-preview-button" type="button"
                   aria-pressed="false">Preview</button>
               </div>
@@ -2613,14 +2613,17 @@
         <div class="vocab-basket-add-row">
           <input id="vocabBasketWordInput" class="vocab-basket-word-input" type="text" lang="de" autocomplete="off"
             autofocus aria-label="German word(s)" placeholder="Add a German word…" />
-          <button id="vocabBasketAddButton" class="vocab-basket-add-button" type="submit">Save</button>
+          <button id="vocabBasketAddButton" class="vocab-basket-add-button" type="submit">Add</button>
         </div>
         <input id="vocabBasketSentenceInput" class="vocab-basket-sentence-input" type="text" lang="de"
           autocomplete="off" aria-label="Sentence where you heard it" placeholder="Sentence where you heard it (optional)" />
       </form>
       <p id="vocabBasketDialogStatus" class="app-dialog-status" role="status" aria-live="polite" hidden></p>
 
-      <p class="field-label vocab-basket-section-label">Saved for later</p>
+      <div class="vocab-basket-section-head">
+        <p class="field-label vocab-basket-section-label">Saved for later</p>
+        <p id="vocabBasketUndo" class="vocab-basket-undo" role="status" aria-live="polite" hidden></p>
+      </div>
       <ul id="vocabBasketList" class="vocab-basket-list"></ul>
 
       <footer class="vocab-basket-footer">

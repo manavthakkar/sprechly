@@ -415,6 +415,55 @@ class FrontendVocabBasketTests(unittest.TestCase):
           assert.equal(vocabBasketButtonLabel(1), 'Basket: 1 word saved for later');
         """)
 
+    def test_a_removed_word_can_be_put_back_with_its_sentence(self):
+        self.run_script("""
+          const { createVocabBasketController } = await import('./static/js/vocab/basket.js');
+          let stored = [
+            { id: 'b2', word: 'Feierabend', sentence: '', created_at: '' },
+            { id: 'b1', word: 'Termin', sentence: 'Der Termin ist morgen.', created_at: '' },
+          ];
+          const calls = [];
+          const api = {
+            async getVocabBasket() { return { items: stored }; },
+            async addVocabBasketItems(words, sentence) {
+              calls.push(['add', words, sentence]);
+              stored = [{ id: 'n1', word: words[0], sentence }, ...stored];
+              return { items: stored, added: 1 };
+            },
+            async deleteVocabBasketItems(ids) {
+              calls.push(['delete', ids]);
+              stored = stored.filter(item => !ids.includes(item.id));
+              return { items: stored, deleted: ids.length };
+            },
+          };
+          const refs = {
+            vocabBasketButton: new FakeElement('button'), vocabBasketCount: new FakeElement('span'),
+            vocabBasketList: new FakeElement('ul'), vocabBasketDialogStatus: new FakeElement('p'),
+            vocabBasketUndo: new FakeElement('p'),
+          };
+          const basket = createVocabBasketController({ api, refs, windowRef, callbacks: {} });
+          basket.bindEvents();
+          await basket.load();
+          const flush = () => new Promise(resolve => setImmediate(resolve));
+          const removeButton = index => refs.vocabBasketList.children[index].children[2].children[1];
+          assert.equal(refs.vocabBasketUndo.hidden, true);
+
+          refs.vocabBasketList.events.get('click')({ target: removeButton(1) });
+          await flush();
+          assert.equal(refs.vocabBasketUndo.hidden, false);
+          assert.equal(refs.vocabBasketUndo.textContent, 'Removed “Termin”.');
+          const undoButton = refs.vocabBasketUndo.children.find(child => child.dataset?.basketUndo);
+          refs.vocabBasketUndo.events.get('click')({ target: undoButton });
+          await flush();
+          assert.deepEqual(calls.at(-1), ['add', ['Termin'], 'Der Termin ist morgen.']);
+          assert.equal(refs.vocabBasketUndo.hidden, true);
+          assert.deepEqual(basket.items().map(item => item.word), ['Termin', 'Feierabend']);
+
+          // Removals that are not a single trash click offer no Undo.
+          await basket.remove(['n1', 'b2']);
+          assert.equal(refs.vocabBasketUndo.hidden, true);
+        """)
+
     def test_removes_run_in_order_and_the_last_reply_wins(self):
         self.run_script("""
           const { createVocabBasketController } = await import('./static/js/vocab/basket.js');
