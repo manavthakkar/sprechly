@@ -952,7 +952,7 @@
   padding: 0;
 }
 
-/* The same microphone the library uses to open speech mode. */
+/* The same highlighted-word icon the library uses to open speech mode. */
 .tagebuch-speak-button svg {
   width: 14px;
   height: 14px;

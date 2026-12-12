@@ -2004,26 +2004,31 @@
   margin-inline: 0;
 }
 
+/* Icon plus the mode's name, so the choice reads without a tooltip. */
 .saved-preview-play-button.transport-button-primary,
 .saved-preview-speech-button {
-  width: 104px;
+  gap: 8px;
+  width: auto;
+  min-width: 104px;
   height: 54px;
+  padding: 0 24px 0 20px;
 }
 
-.saved-preview-play-button svg {
-  width: 32px;
-  height: 32px;
+.saved-preview-play-button svg,
+.saved-preview-speech-button svg {
+  width: 22px;
+  height: 22px;
+}
+
+.saved-preview-button-label {
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .saved-preview-speech-button {
   border-radius: 999px;
   color: var(--accent-dark);
-}
-
-.saved-preview-speech-button svg {
-  width: 28px;
-  height: 28px;
-  fill: currentColor;
 }
 
 @media (min-width: 721px) {
@@ -2048,7 +2053,7 @@
 
   .saved-preview-play-button.transport-button-primary,
   .saved-preview-speech-button {
-    width: 96px;
+    min-width: 96px;
     height: 48px;
   }
 }
@@ -2105,7 +2110,7 @@
 
   .saved-preview-play-button.transport-button-primary,
   .saved-preview-speech-button {
-    width: 92px;
+    min-width: 92px;
     height: 48px;
   }
 }
@@ -2113,7 +2118,7 @@
 @media (max-width: 480px) {
   .saved-preview-play-button.transport-button-primary,
   .saved-preview-speech-button {
-    width: 92px;
+    min-width: 92px;
   }
 }
 
