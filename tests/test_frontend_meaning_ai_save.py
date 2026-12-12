@@ -187,6 +187,43 @@ class FrontendMeaningAiSaveTests(unittest.TestCase):
           assert.equal(h.document.activeElement, h.button);
         """)
 
+    def test_connect_message_without_chatgpt_settles_once_connected(self):
+        self.run_script(r"""
+          const h = harness();
+          h.state.serverStatus = { ai_ready: false };
+          await h.controller.askSpeechMeaningAi();
+          assert.equal(h.aiCalls.length, 0);
+          assert.match(h.state.vocab.meaning.status, /Connect ChatGPT/);
+          assert.equal(h.state.vocab.meaning.error, true);
+          h.state.serverStatus = { ai_ready: true };
+          h.controller.syncSpeechMeaningAiReadiness();
+          assert.equal(h.state.vocab.meaning.status, '');
+          assert.equal(h.state.vocab.meaning.error, false);
+        """)
+
+    def test_answer_already_asked_for_is_applied_without_chatgpt(self):
+        self.run_script(r"""
+          const h = harness();
+          const asking = h.controller.askSpeechMeaningAi();
+          h.state.vocab.requestId++;
+          h.state.vocab.word = 'alt';
+          h.state.vocab.surfaceWord = 'alt';
+          h.state.vocab.tokenIndex = '3';
+          h.state.vocab.meaning = emptyVocabMeaningState();
+          h.ai.resolve(answer); await asking;
+          h.state.serverStatus = { ai_ready: false };
+          h.state.vocab.requestId++;
+          Object.assign(h.state.vocab, { word: 'haus', surfaceWord: 'Haus', tokenIndex: '1' });
+          h.state.vocab.meaning = emptyVocabMeaningState();
+          const resuming = h.controller.askSpeechMeaningAi();
+          await flush();
+          assert.equal(h.aiCalls.length, 1);
+          assert.doesNotMatch(h.state.vocab.meaning.status, /Connect ChatGPT/);
+          assert.equal(h.saves.length, 1);
+          h.finishSave(); await resuming;
+          assert.equal(h.controller.speechMeaningReadyForFlashcard(), true);
+        """)
+
     def test_applied_ai_answer_is_not_resumed_when_the_word_is_reactivated(self):
         self.run_script(r"""
           const h = harness();

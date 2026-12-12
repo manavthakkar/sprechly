@@ -1180,7 +1180,8 @@
   margin-top: 0;
 }
 
-.add-vocab-dialog-card .add-vocab-footer button {
+/* The footer's buttons, but not a "Sprechly settings" link in its status line. */
+.add-vocab-dialog-card .add-vocab-footer button:not(.settings-link) {
   min-width: 90px;
   min-height: 46px;
   padding: 0 22px;
@@ -1190,7 +1191,7 @@
   font-weight: 600;
 }
 
-.add-vocab-dialog-card .add-vocab-footer button:hover:not(:disabled) {
+.add-vocab-dialog-card .add-vocab-footer button:not(.settings-link):hover:not(:disabled) {
   background: var(--raised-bg);
 }
 

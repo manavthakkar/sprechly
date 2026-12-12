@@ -1,3 +1,4 @@
+import { ASK_AI_UNAVAILABLE_MESSAGE, setTextWithSettingsLink } from "../chatgpt.js";
 import { itemIsYouTubeImport } from "../library/source-kind.js";
 
 // Sentences longer than this many words get the trim slider in the meaning panel.
@@ -2554,6 +2555,14 @@ export function createSpeechMeaningsController({
       && withoutEmptySentenceTranslation(normalizePracticeLineNote(entry.payload?.meaning_markdown))
         !== currentSpeechMeaningSavedMarkdown();
     if (!entry || entry.status === "rejected" || appliedAnswerReplaced) {
+      // Say how to connect ChatGPT at once, without a request that would fail.
+      // An answer already asked for is still applied below.
+      if (!speechMeaningAiReady()) {
+        state.vocab.meaning.status = ASK_AI_UNAVAILABLE_MESSAGE;
+        state.vocab.meaning.error = true;
+        renderContextPanel();
+        return;
+      }
       entry = createSpeechMeaningRequest({
         key,
         word: requestWord,
@@ -2606,7 +2615,7 @@ export function createSpeechMeaningsController({
     const status = statusRoot?.querySelector("[data-role='speech-meaning-status']");
     if (isHTMLElement(status)) {
       const statusMessage = speechMeaningStatusMessage();
-      status.textContent = statusMessage;
+      setTextWithSettingsLink(status, statusMessage);
       status.classList.toggle("is-empty", !statusMessage);
       status.classList.toggle("is-error", state.vocab.meaning.error || vocabBackendBlocked());
       status.classList.remove("vocab-status-error");
@@ -2641,12 +2650,37 @@ export function createSpeechMeaningsController({
     return button;
   }
 
+  // Unknown until the app status loads; only a known "not ready" stops Ask AI.
+  function speechMeaningAiReady() {
+    return !state.serverStatus || Boolean(state.serverStatus.ai_ready);
+  }
+
+  // Called when the app status reloads: once ChatGPT is ready, the connect
+  // message is settled.
+  function syncSpeechMeaningAiReadiness() {
+    const meaningState = state.vocab.meaning;
+    if (!meaningState?.asking) {
+      const title = speechMeaningAiReady() ? "Ask AI" : ASK_AI_UNAVAILABLE_MESSAGE;
+      documentRef?.querySelectorAll?.("[data-action='ask-speech-meaning']").forEach((button) => {
+        button.title = title;
+      });
+    }
+    if (!speechMeaningAiReady() || meaningState?.status !== ASK_AI_UNAVAILABLE_MESSAGE) {
+      return;
+    }
+    meaningState.status = "";
+    meaningState.error = false;
+    renderContextPanel();
+  }
+
   function createSpeechMeaningAskButton(extraClass) {
     const meaningState = state.vocab.meaning;
     const button = createSpeechMeaningTransportButton({
       action: "ask-speech-meaning",
       label: meaningState.asking ? "Asking AI" : "Ask AI",
-      title: meaningState.asking ? loadingMessage : "Ask AI",
+      title: meaningState.asking
+        ? loadingMessage
+        : speechMeaningAiReady() ? "Ask AI" : ASK_AI_UNAVAILABLE_MESSAGE,
       disabled: vocabBackendBlocked()
         || meaningState.asking
         || meaningState.saving
@@ -3912,7 +3946,7 @@ export function createSpeechMeaningsController({
     const status = createElement("p");
     status.className = "notes-status speech-meaning-status";
     status.dataset.role = "speech-meaning-status";
-    status.textContent = statusMessage;
+    setTextWithSettingsLink(status, statusMessage);
     if (meaningState.error || backendBlocked) {
       status.classList.add("is-error");
     }
@@ -4050,7 +4084,7 @@ export function createSpeechMeaningsController({
     const status = createElement("p");
     status.className = "notes-status speech-meaning-status";
     status.dataset.role = "speech-meaning-status";
-    status.textContent = statusMessage;
+    setTextWithSettingsLink(status, statusMessage);
     if (meaningState.error || backendBlocked) {
       status.classList.add("is-error");
     }
@@ -4178,7 +4212,7 @@ export function createSpeechMeaningsController({
     meaningStatus.className = "vocab-meaning-status";
     meaningStatus.dataset.role = "speech-meaning-status";
     if (statusMessage) {
-      meaningStatus.textContent = statusMessage;
+      setTextWithSettingsLink(meaningStatus, statusMessage);
       if (state.vocab.meaning.error || backendBlocked) {
         meaningStatus.classList.add("is-error");
       }
@@ -4423,6 +4457,7 @@ export function createSpeechMeaningsController({
     navigateSpeechMeaning,
     navigatePendingSpeechMeaning,
     syncResolvedSpeechWordClasses,
+    syncSpeechMeaningAiReadiness,
     persistedSpeechMeaningForActiveWord,
     persistSpeechMeaningPayload,
     renderSpeechMeaningHeaderControls,

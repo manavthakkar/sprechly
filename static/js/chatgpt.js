@@ -1,6 +1,31 @@
 // Where user-facing messages send people to connect ChatGPT or pick a model.
 export const SETTINGS_LOCATION = "Sprechly settings";
 
+// Shown wherever Ask AI needs ChatGPT and it is not connected.
+export const ASK_AI_UNAVAILABLE_MESSAGE = `Connect ChatGPT in ${SETTINGS_LOCATION} to use Ask AI.`;
+
+// Shows a message, making its "Sprechly settings" a link that opens Settings on
+// the AI & voice tab (app.js handles [data-settings-open] outside Settings).
+// An unchanged message is left alone, so a focused link stays in place.
+export function setTextWithSettingsLink(element, text) {
+  const value = String(text ?? "");
+  const at = value.indexOf(SETTINGS_LOCATION);
+  const doc = element?.ownerDocument;
+  if (at < 0 || typeof doc?.createElement !== "function" || typeof element.replaceChildren !== "function") {
+    element.textContent = value;
+    return;
+  }
+  if (element.textContent === value && element.querySelector?.(".settings-link")) {
+    return;
+  }
+  const link = doc.createElement("button");
+  link.type = "button";
+  link.className = "settings-link";
+  link.dataset.settingsOpen = "ai";
+  link.textContent = SETTINGS_LOCATION;
+  element.replaceChildren(value.slice(0, at), link, value.slice(at + SETTINGS_LOCATION.length));
+}
+
 export function createChatGPTController({
   refs = {}, api, onConnectionChanged = async () => {}, appConnection = () => null, viewport = window,
 } = {}) {

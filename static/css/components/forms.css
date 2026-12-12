@@ -111,6 +111,25 @@ button.danger:hover:not(:disabled) {
   background: var(--button-danger-hover-bg);
 }
 
+/* A link inside a sentence, such as "Sprechly settings" in a message. */
+button.settings-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+button.settings-link:hover:not(:disabled) {
+  transform: none;
+  background: none;
+  text-decoration-thickness: 2px;
+}
+
 button.button-loading {
   display: inline-flex;
   align-items: center;

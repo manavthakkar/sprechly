@@ -8610,6 +8610,7 @@ async function loadServerStatus({ connectionChange = false } = {}) {
       setVocabDeckStatus("");
     }
     renderVocabDeck();
+    speechMeaningsController.syncSpeechMeaningAiReadiness();
     speechEnglishPaneController?.render();
     syncCreateButtonState();
     syncAiComposer();
@@ -9299,6 +9300,20 @@ window.addEventListener("keydown", (event) => {
 
   event.preventDefault();
   clearActiveVocabHelp();
+});
+
+// A [data-settings-open] outside Settings, such as the "Sprechly settings" link
+// in an Ask AI message, opens Settings on its tab. settings-tabs.js handles
+// the ones inside.
+document.addEventListener("click", (event) => {
+  const opener = event.target instanceof Element ? event.target.closest("[data-settings-open]") : null;
+  if (!opener || appInfoDialog.contains(opener)) {
+    return;
+  }
+  event.preventDefault();
+  openAppInfoDialog();
+  state.appInfoDialog.returnFocus = opener;
+  settingsTabs.select(opener.dataset.settingsOpen, { focus: true });
 });
 
 // "?" opens the list of shortcuts in Settings.

@@ -4,7 +4,7 @@ import {
   withoutEmptySentenceTranslation,
   withoutSentenceTranslation,
 } from "../speech/meanings.js";
-import { SETTINGS_LOCATION } from "../chatgpt.js";
+import { ASK_AI_UNAVAILABLE_MESSAGE, setTextWithSettingsLink } from "../chatgpt.js";
 import { normalizeVocabBasketItems } from "./basket.js";
 import { bindVocabWordListPaste, normalizeVocabSentence, parseManualVocabWords } from "./word-list.js";
 import {
@@ -48,7 +48,7 @@ const ADD_VOCAB_WORD_LANGUAGES = {
   },
 };
 const ADD_VOCAB_ENGLISH_WRITE_TITLE = "Switch the word to DE to write a meaning yourself";
-const ADD_VOCAB_AI_UNAVAILABLE_MESSAGE = `Connect ChatGPT in ${SETTINGS_LOCATION} to use Ask AI.`;
+const ADD_VOCAB_AI_UNAVAILABLE_MESSAGE = ASK_AI_UNAVAILABLE_MESSAGE;
 // How long "Close" keeps its meaning after a job ends, so a click aimed at it
 // cannot land on a "Cancel" that discards what just arrived.
 const ADD_VOCAB_CLOSE_GRACE_MS = 1500;
@@ -2264,7 +2264,7 @@ export function createVocabDeckController({
       } else if (!aiReady) {
         hint = ADD_VOCAB_AI_UNAVAILABLE_MESSAGE;
       }
-      addVocabGenerateHint.textContent = hint;
+      setTextWithSettingsLink(addVocabGenerateHint, hint);
     }
     // Without ChatGPT the buttons stay clickable to explain how to connect it.
     const askDisabled = dialogState.pending || !hasWords || vocabBackendBlocked();
@@ -2289,8 +2289,15 @@ export function createVocabDeckController({
         : dialogState.aiDraft ? "Regenerate" : "Generate";
     }
     if (addVocabDialogStatus instanceof HTMLElement) {
-      const status = String(dialogState.status || "").trim();
-      addVocabDialogStatus.textContent = status;
+      // The connect message is settled once ChatGPT is ready, and the hint
+      // already says it while the generate pane shows.
+      if (aiReady && dialogState.status === ADD_VOCAB_AI_UNAVAILABLE_MESSAGE) {
+        setAddVocabStatus("");
+      }
+      const status = generateVisible && dialogState.status === ADD_VOCAB_AI_UNAVAILABLE_MESSAGE
+        ? ""
+        : String(dialogState.status || "").trim();
+      setTextWithSettingsLink(addVocabDialogStatus, status);
       addVocabDialogStatus.hidden = !status;
       addVocabDialogStatus.classList.toggle("is-note", !dialogState.statusError);
     }
@@ -2796,10 +2803,13 @@ export function createVocabDeckController({
       return;
     }
     if (vocabBackendBlocked() || !state.serverStatus?.ai_ready) {
-      setAddVocabStatus(
-        vocabBackendBlocked() ? vocabBackendUnavailableMessage() : ADD_VOCAB_AI_UNAVAILABLE_MESSAGE,
-        { error: true },
-      );
+      // The generate pane's hint already says how to connect ChatGPT.
+      if (vocabBackendBlocked() || !addVocabGenerateVisible()) {
+        setAddVocabStatus(
+          vocabBackendBlocked() ? vocabBackendUnavailableMessage() : ADD_VOCAB_AI_UNAVAILABLE_MESSAGE,
+          { error: true },
+        );
+      }
       renderAddVocabDialog();
       return;
     }

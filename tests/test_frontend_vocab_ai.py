@@ -126,8 +126,15 @@ class FrontendVocabAiTests(unittest.TestCase):
           assert.match(h.refs.addVocabAskAiButton.title, /Connect ChatGPT/);
           await h.controller.askAddVocabAi();
           assert.equal(h.aiCalls.length, 0);
-          assert.match(h.refs.addVocabDialogStatus.textContent, /Connect ChatGPT/);
+          // The hint says it once; the footer status does not repeat it.
+          assert.doesNotMatch(h.refs.addVocabDialogStatus.textContent, /Connect ChatGPT/);
           assert.match(h.refs.addVocabGenerateHint.textContent, /Connect ChatGPT/);
+          // Connecting settles the message.
+          h.state.serverStatus = { ai_ready: true, api_key_present: true };
+          h.controller.renderAddVocabDialog();
+          assert.doesNotMatch(h.refs.addVocabGenerateHint.textContent, /Connect ChatGPT/);
+          assert.doesNotMatch(h.refs.addVocabDialogStatus.textContent, /Connect ChatGPT/);
+          h.state.serverStatus = { ai_ready: false, api_key_present: true };
           assert.equal(h.refs.confirmAddVocabButton.textContent, 'Save card');
           assert.equal(h.refs.confirmAddVocabButton.disabled, true);
           h.refs.addVocabModeWriteButton.listeners.click();
@@ -742,7 +749,7 @@ class FrontendVocabAiTests(unittest.TestCase):
           h.controller.openAddVocabDialog();
           h.state.serverStatus = { ai_ready: false };
           await h.controller.askAddVocabAi();
-          assert.match(h.refs.addVocabDialogStatus.textContent, /Connect ChatGPT/);
+          assert.match(h.refs.addVocabGenerateHint.textContent, /Connect ChatGPT/);
           h.escape();
           assert.equal(h.refs.addVocabWordInput.value, 'Haus, Baum');
           assert.match(h.controller.addVocabBusyMessage(), /waiting for its meaning.*retry/);
