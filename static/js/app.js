@@ -3873,10 +3873,6 @@ function speechRecordingEnabled() {
   return speechRecordingController.speechRecordingEnabled();
 }
 
-function speechRecordingUsesVideo() {
-  return speechRecordingController.speechRecordingUsesVideo();
-}
-
 function speechDraftUsesVideo() {
   return speechRecordingController.speechDraftUsesVideo();
 }
@@ -4016,38 +4012,6 @@ function syncSpeechRecordingToggle() {
 
 function syncEndSpeechButton() {
   speechPlaybackController.syncEndSpeechButton();
-}
-
-function buildSpeechPracticeItem(text) {
-  const script = normalizeSpeechScriptText(text);
-  return {
-    slug: "",
-    title: "Speech mode",
-    line_count: script ? 1 : 0,
-    updated_at: "",
-    source_type: "speech",
-    source: "",
-    tags: [],
-    favorite: false,
-    created_at: "",
-    last_practiced_at: "",
-    practice_count: 0,
-    practice_seconds: 0,
-    voice: "",
-    secondary_voice: "",
-    conversation_enabled: false,
-    prompt: "",
-    content: script,
-    lines: script
-      ? [{
-        id: 1,
-        german: script,
-        english: "",
-        audio_url: "",
-        voice: "",
-      }]
-      : [],
-  };
 }
 
 function flattenedSpeechWordEntriesForSavedItem(item, field, normalizeEntries) {
@@ -4551,10 +4515,6 @@ function practiceExpansionMode() {
   return "";
 }
 
-function speechFullscreenActive() {
-  return practiceExpansionMode() === "speech" && Boolean(state.speech.fullscreen);
-}
-
 function practiceExpansionActive() {
   const mode = practiceExpansionMode();
   if (mode === "speech") {
@@ -4633,12 +4593,6 @@ function syncSpeechFullscreenUi() {
   if (turnProgress instanceof HTMLElement) {
     turnProgress.classList.toggle("audio-cards-expanded", audioCardsSession && active);
   }
-}
-
-function setSpeechFullscreen(enabled) {
-  state.speech.fullscreen = currentSessionIsSpeech() && Boolean(enabled);
-  syncSpeechFullscreenUi();
-  schedulePracticeLayoutUpdate();
 }
 
 function setPracticeExpansion(enabled) {
@@ -5308,32 +5262,12 @@ function setVocabDeckStatus(text, tone = "") {
   vocabDeckController.setStatus(text, tone);
 }
 
-function currentVocabReviewCard() {
-  return vocabDeckController.currentReviewCard();
-}
-
-function endVocabReviewSession(options) {
-  vocabDeckController.endReviewSession(options);
-}
-
-function syncVocabFilterUi() {
-  vocabDeckController.syncFilterUi();
-}
-
 function renderVocabDeck() {
   vocabDeckController.render();
 }
 
 function stopVocabReviewAudio() {
   vocabDeckController.stopReviewSentenceAudio();
-}
-
-async function loadVocabDeck({ silent = false } = {}) {
-  await vocabDeckController.loadDeck({ silent });
-}
-
-async function loadVocabReviewQueue({ silent = false } = {}) {
-  await vocabDeckController.loadReviewQueue({ silent });
 }
 
 async function refreshVocabDeckData({ silent = false } = {}) {
@@ -5478,10 +5412,6 @@ async function copySpeechMeaningPrompt() {
 
 async function askSpeechMeaningAi() {
   await speechMeaningsController.askSpeechMeaningAi();
-}
-
-async function submitCurrentVocabReview(rating) {
-  await vocabDeckController.submitReview(rating);
 }
 
 function resetSessionRecordingPrompt() {
@@ -6041,36 +5971,6 @@ function normalizeVocabText(text) {
   return String(text || "").trim();
 }
 
-function normalizeVocabTextList(items, limit = 6) {
-  if (!Array.isArray(items)) {
-    return [];
-  }
-
-  const values = [];
-  const seen = new Set();
-
-  for (const item of items) {
-    const value = normalizeVocabText(item);
-    if (!value) {
-      continue;
-    }
-
-    const key = value.toLocaleLowerCase();
-    if (seen.has(key)) {
-      continue;
-    }
-
-    seen.add(key);
-    values.push(value);
-
-    if (values.length >= limit) {
-      break;
-    }
-  }
-
-  return values;
-}
-
 function currentContextSentence() {
   return currentLine()?.german || "";
 }
@@ -6469,13 +6369,6 @@ function setContextPanelMode(mode) {
 function clearContextHeaderActions() {
   contextHeaderActions.innerHTML = "";
   contextHeaderActions.hidden = true;
-}
-
-function currentVocabRequestMatches(requestId, word, context) {
-  return requestId === state.vocab.requestId
-    && state.vocab.mode === "vocab"
-    && state.vocab.word === word
-    && state.vocab.context === context;
 }
 
 function createVocabSection(title) {
@@ -7756,10 +7649,6 @@ async function ensureCaptureStream({ video = false } = {}) {
 
 async function ensureMicStream() {
   return ensureCaptureStream({ video: false });
-}
-
-async function ensureSpeechCaptureStream() {
-  return ensureCaptureStream({ video: speechRecordingUsesVideo() });
 }
 
 function syncSpeechRecordingPreview() {
