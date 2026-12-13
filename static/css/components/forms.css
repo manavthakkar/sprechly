@@ -1,8 +1,6 @@
 .field-label {
   margin: 0 0 10px;
   font-size: 0.82rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--accent-dark);
 }
 

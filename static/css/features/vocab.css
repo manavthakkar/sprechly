@@ -24,8 +24,6 @@
   font-size: 0.82rem;
   line-height: 1;
   font-weight: 400;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   transform: none;
 }
 
@@ -130,8 +128,6 @@
 .vocab-section-title {
   margin: 0;
   font-size: 0.84rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--vocab-title-color);
 }
 
@@ -281,8 +277,6 @@
   color: var(--accent-dark);
   font-size: 0.82rem;
   line-height: 1;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   transform: none;
 }
 
@@ -1317,8 +1311,6 @@
   color: var(--muted);
   font-size: 0.78rem;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .vocab-summary-value {
@@ -1531,8 +1523,6 @@
   color: var(--muted);
   font-size: 0.8rem;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .vocab-review-word {
@@ -2346,9 +2336,7 @@
   color: var(--muted);
   font-size: 0.74rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
   line-height: 1.1;
-  text-transform: uppercase;
   white-space: normal;
 }
 
