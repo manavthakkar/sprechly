@@ -64,17 +64,18 @@ export function createOpenAiKeyController({ refs, api, onChange = () => {}, onSt
     }
   }
 
-  async function run(request, doneText, pendingText = "") {
+  async function run(request, pendingText = "") {
     if (busy) return;
     busy = true;
     generation += 1;
     showMessage(pendingText);
     render();
     try {
-      await request();
+      const keyStatus = await request();
       if (input instanceof HTMLInputElement) input.value = "";
       replacing = false;
-      showMessage(doneText);
+      showMessage("");
+      render({ ...serverStatus, ...keyStatus });
       await onChange();
     } catch (error) {
       showMessage(error?.message || "Could not update the OpenAI API key.", { error: true });
@@ -93,7 +94,7 @@ export function createOpenAiKeyController({ refs, api, onChange = () => {}, onSt
         input?.focus();
         return;
       }
-      void run(() => api.saveOpenAiKey(key), "Key saved. OpenAI TTS is ready.", "Checking the key with OpenAI…");
+      void run(() => api.saveOpenAiKey(key), "Checking the key with OpenAI…");
     });
     replaceButton?.addEventListener("click", () => {
       replacing = true;
@@ -102,7 +103,7 @@ export function createOpenAiKeyController({ refs, api, onChange = () => {}, onSt
       input?.focus();
     });
     removeButton?.addEventListener("click", () => {
-      void run(() => api.removeOpenAiKey(), "");
+      void run(() => api.removeOpenAiKey());
     });
   }
 

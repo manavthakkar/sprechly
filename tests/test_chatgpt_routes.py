@@ -9,6 +9,7 @@ from unittest import mock
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import server
+from sprechly import config
 from sprechly.chatgpt_auth import ChatGPTAuth, ChatGPTAuthError, COOKIE_NAME
 from tests import test_chatgpt_auth as auth_tests
 
@@ -28,6 +29,7 @@ class ChatGPTRouteTests(unittest.TestCase):
         self.patchers = [
             mock.patch.object(server, "ASSET_ROOT", self.root),
             mock.patch.object(server, "CHATGPT_AUTH_DIR", self.auth.directory),
+            mock.patch.object(config, "OPENAI_KEY_PATH", self.root / "openai" / "api_key.json"),
             mock.patch.object(server, "get_chatgpt_auth", return_value=self.auth),
             mock.patch.object(server, "list_saved_items", return_value=[]),
             mock.patch.object(server, "thorsten_model_status", return_value={"ready": False}),
@@ -162,6 +164,17 @@ class ChatGPTRouteTests(unittest.TestCase):
                 with self.subTest(path=path, method=method):
                     self.assertEqual(self.request(method, path)[0], 404)
         self.assertEqual(self.request("GET", "/")[0], 200)
+
+    def test_openai_key_directory_and_temporary_writes_are_private(self):
+        directory = config.OPENAI_KEY_PATH.parent
+        directory.mkdir()
+        config.OPENAI_KEY_PATH.write_text("{}")
+        (directory / "api_key.test.tmp").write_text("{}")
+        (self.root / "alias").symlink_to(directory, target_is_directory=True)
+        for path in ("/openai/", "/openai/api_key.json", "/alias/api_key.json", "/openai/api_key.test.tmp"):
+            for method in ("GET", "HEAD"):
+                with self.subTest(path=path, method=method):
+                    self.assertEqual(self.request(method, path)[0], 404)
 
     def test_credential_directory_stays_private_after_its_symlink_is_repointed(self):
         link = self.root / "auth-link"

@@ -263,7 +263,8 @@ class FrontendNavigationTests(unittest.TestCase):
                   activeTab: "setup",
                   statsNeedsRefresh: false,
                   vocabDeck: { needsRefresh: false },
-                  tagebuch: { needsRefresh: true },
+                  // Startup already loaded the summaries. Opening Writing must still check for a draft.
+                  tagebuch: { needsRefresh: false },
                   sessionStatus: "idle",
                   speech: { playing: false },
                 };

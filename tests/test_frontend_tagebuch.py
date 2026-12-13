@@ -102,6 +102,42 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(result["saves"][0]["entry_text"], "Latest revision")
         self.assertIsNone(result["remaining"])
 
+    def test_startup_only_loads_summaries_and_recovery_cannot_replay_another_tabs_draft(self):
+        result = self.run_persistence_script("""
+            const writes = [];
+            const api = {
+              async listTagebuchEntries() { return { entries: [] }; },
+              async getTagebuchEntry() { return { entry: null }; },
+              async saveTagebuchEntry(payload) { writes.push(payload.entry_text); },
+              async deleteTagebuchEntry() { writes.push("deleted"); },
+            };
+            const first = make(api, "");
+            await first.controller.startNewEntry();
+            first.type("Heute");
+            const second = make(api, "");
+            await second.controller.refreshSummaries();
+            const startup = second.state.tagebuch.selectedDate;
+            await second.controller.refreshEntries();
+            const recovered = second.input.value;
+            first.type("Heute war ein guter Tag.");
+            await first.controller.flushAutosave();
+            await second.controller.flushAutosave();
+
+            first.type("");
+            const third = make(api, "");
+            await third.controller.refreshEntries();
+            first.type("Noch besser.");
+            third.hide();
+            await tick();
+            const pending = JSON.parse(storage.get(key)).entry_text;
+            await first.controller.flushAutosave();
+            console.log(JSON.stringify({ startup, recovered, writes, pending }));
+        """)
+        self.assertEqual(result, {
+            "startup": "", "recovered": "Heute", "pending": "Noch besser.",
+            "writes": ["Heute war ein guter Tag.", "Noch besser."],
+        })
+
     def test_the_page_header_says_saving_then_saved(self):
         result = self.run_persistence_script("""
             let release, fail;

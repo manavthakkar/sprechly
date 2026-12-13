@@ -9462,7 +9462,7 @@ window.addEventListener("beforeunload", () => {
 });
 
 async function init() {
-  void refreshTagebuchEntries();
+  void tagebuchController.refreshSummaries();
   void statsLogQueue.restore().then((restored) => {
     if (restored) void refreshStatsSummary({ silent: true });
   });

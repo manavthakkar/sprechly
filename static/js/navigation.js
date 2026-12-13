@@ -302,7 +302,7 @@ export function createNavigationController({
     if (state.activeTab === "vocab" && state.vocabDeck.needsRefresh) {
       await refreshVocabDeckData({ silent: false });
     }
-    if (state.activeTab === "tagebuch" && state.tagebuch.needsRefresh) {
+    if (state.activeTab === "tagebuch") {
       await refreshTagebuchEntries({ silent: false });
     }
   }

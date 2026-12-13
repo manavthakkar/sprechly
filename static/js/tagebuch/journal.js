@@ -284,6 +284,7 @@ export function createTagebuchController({
   let openingDate = null;
   let saveInFlight = null;
   let unsavedChanges = false;
+  let recoveredSnapshot = null;
   let latestSpeechRequest = 0;
   const savedDates = new Map();
   const feedbackJobs = new Map();
@@ -904,14 +905,18 @@ export function createTagebuchController({
     }
   }
 
-  async function refreshEntries({ silent = true } = {}) {
-    const journal = journalState();
-    const recovery = readPendingDraft();
-    if (recovery && !journal.selectedDate && !journal.pending) {
-      await openEntry(entryKey(recovery), { silent });
-    }
+  async function refreshSummaries() {
     await loadEntryList();
     renderPanel();
+  }
+
+  async function refreshEntries({ silent = true } = {}) {
+    const journal = journalState();
+    if (!journal.selectedDate && !journal.pending && !library?.hidden) {
+      const recovery = readPendingDraft();
+      if (recovery) await openEntry(entryKey(recovery), { silent });
+    }
+    if (journal.needsRefresh) await refreshSummaries();
   }
 
   async function openEntry(dateKey, { silent = true } = {}) {
@@ -971,7 +976,7 @@ export function createTagebuchController({
       applyEntry(recover ? recovery : entry, key);
       if (recover) {
         // An empty local draft is a pending deletion, too.
-        scheduleAutosave();
+        scheduleAutosave(recovery);
       }
       journal.face = "write";
       journal.error = feedbackErrors.get(key) || "";
@@ -1278,9 +1283,10 @@ export function createTagebuchController({
   }
 
   // Every change is written a moment after the typing pauses.
-  function scheduleAutosave() {
+  function scheduleAutosave(recovery = null) {
     unsavedChanges = true;
-    preserveDraft();
+    recoveredSnapshot = recovery ? JSON.stringify(recovery) : null;
+    if (!recovery) preserveDraft();
     clearAutosaveTimer();
     autosaveTimer = setTimeout(() => {
       autosaveTimer = null;
@@ -1319,7 +1325,13 @@ export function createTagebuchController({
     // undo brings the text back and the next save restores the entry.
     const cleared = !draft.entryText.trim();
     unsavedChanges = false;
-    const snapshot = preserveDraft();
+    // Another tab may have edited or saved this draft since we recovered it.
+    if (recoveredSnapshot && JSON.stringify(readPendingDraft()) !== recoveredSnapshot) {
+      setStatus("The draft changed in another tab. Reopen this writing to see the latest version.");
+      await refreshSummaries();
+      return;
+    }
+    const snapshot = recoveredSnapshot || preserveDraft();
     const payload = JSON.parse(snapshot);
     if (!keepalive) {
       setSaveState("Saving…");
@@ -1356,9 +1368,6 @@ export function createTagebuchController({
 
   async function flushAutosave({ keepalive = false } = {}) {
     clearAutosaveTimer();
-    if (keepalive && (unsavedChanges || saveInFlight)) {
-      preserveDraft();
-    }
     // Feedback and navigation can flush together. Claim an idle queue before yielding.
     while (saveInFlight) await saveInFlight;
     if (unsavedChanges) {
@@ -1429,7 +1438,7 @@ export function createTagebuchController({
       // saved again under another day.
       applyEntry(null, "");
       showView(library);
-      await refreshEntries();
+      await refreshSummaries();
     }
     renderPanel();
   }
@@ -1677,6 +1686,7 @@ export function createTagebuchController({
     renderFeedbackButton,
     openEntry,
     refreshEntries,
+    refreshSummaries,
     renderPanel,
     applyPastedResponse,
     saveEntry,

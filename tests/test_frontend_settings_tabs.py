@@ -61,6 +61,45 @@ assert.equal(panels.panelGeneral.hidden, true);
 
 
 class FrontendSettingsTabsTests(unittest.TestCase):
+    def test_saved_key_status_is_replaced_when_openai_rejects_it(self):
+        if not shutil.which("node"):
+            self.skipTest("Node is required for the OpenAI key controls")
+        script = r"""
+          import assert from 'node:assert/strict';
+          import { createOpenAiKeyController } from './openai-key.mjs';
+          globalThis.HTMLElement = class {
+            classList = { toggle() {} };
+            addEventListener(name, fn) { this[name] = fn; }
+          };
+          globalThis.HTMLInputElement = class extends HTMLElement {};
+          globalThis.HTMLButtonElement = class extends HTMLElement {};
+          globalThis.HTMLDetailsElement = class extends HTMLElement {};
+          const refs = { status: new HTMLElement(), message: new HTMLElement(),
+            form: new HTMLElement(), input: new HTMLInputElement() };
+          const saved = { api_key_source: 'saved', api_key_present: true };
+          const api = {
+            async saveOpenAiKey() { return saved; },
+            async getOpenAiKeyStatus() { return { ...saved, api_key_rejected: true }; },
+          };
+          const controller = createOpenAiKeyController({ refs, api });
+          controller.bindEvents();
+          controller.render({ local_app_request: true });
+          refs.input.value = 'test';
+          refs.form.submit({ preventDefault() {} });
+          await new Promise(resolve => setImmediate(resolve));
+          assert.match(refs.status.textContent, /Key saved/);
+          await controller.refresh();
+          assert.match(refs.status.textContent, /rejected/);
+          assert.ok(refs.message.hidden);
+          assert.equal(refs.form.hidden, false);
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            shutil.copy(ROOT / "static/js/openai-key.js", path / "openai-key.mjs")
+            result = subprocess.run(["node", "--input-type=module", "-e", script], cwd=path,
+                                    capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_background_and_ambient_motion_are_independent_browser_preferences(self):
         if not shutil.which("node"):
             self.skipTest("Node is required for the background controls")
