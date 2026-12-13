@@ -98,10 +98,12 @@ def normalize_topic(topic):
         raise RuntimeError("Tags must be a list.")
     unique = {}
     for tag in tags:
-        if not isinstance(tag, str) or len(tag.strip()) > 50 or "," in tag:
-            raise RuntimeError("Use up to 50 characters per tag.")
-        if tag.strip():
-            unique.setdefault(tag.strip().casefold(), tag.strip())
+        if not isinstance(tag, str) or "," in tag:
+            raise RuntimeError("Tags must be text without commas.")
+        # Trim long tags instead of refusing them, so a tag can never block saving the writing.
+        tag = tag.strip()[:50].strip()
+        if tag:
+            unique.setdefault(tag.casefold(), tag)
     result["tags"] = list(unique.values())
     return result
 

@@ -577,6 +577,29 @@ class FrontendTagebuchTests(unittest.TestCase):
         )
         self.assertTrue(result["subHeadings"]["matchedHeadings"])
 
+    def test_server_and_editor_split_feedback_the_same_way(self):
+        # The server saves feedback that arrives after you leave; the editor shows it.
+        from sprechly.tagebuch import feedback_fields
+
+        replies = [
+            "## Korrigierter Text\nA.\n## Bessere Version\nB.\n## Anmerkungen\n- C.",
+            "## Korrigierter Text\nA.\n### Grammatik\n- C.",
+            "# KORRIGIERTER TEXT #\nA.\n## Anmerkungen\n- C.\n## Korrigierter Text\nX.\n## Bessere Version\nB.",
+            "Alles gut, keine Fehler.",
+            "Intro\n## Anmerkungen\n- C.",
+        ]
+        result = self.run_node_script(
+            "const { tagebuchCorrectionFromMarkdown } = await import('./static/js/tagebuch/journal.js');"
+            f"console.log(JSON.stringify({json.dumps(replies)}.map(tagebuchCorrectionFromMarkdown)));"
+        )
+        for reply, editor in zip(replies, result):
+            with self.subTest(reply=reply):
+                server = feedback_fields(reply)
+                self.assertEqual(
+                    [server["corrected_text"], server["better_text"], server["notes_markdown"]],
+                    [editor["correctedText"], editor["betterText"], editor["notesMarkdown"]],
+                )
+
     def test_correction_parser_splits_out_the_better_version(self):
         result = self.run_node_script(
             """

@@ -353,6 +353,9 @@ class ApiContractSmokeTests(unittest.TestCase):
         self.assertEqual(server.load_tagebuch_entry(key)["entry_text"], "Anders.")
         self.assertIsNone(ask(lambda: server.delete_tagebuch_entry(key)))
         self.assertIsNone(server.load_tagebuch_entry(key))
+        # A bad ID is the request's fault (400), not the AI service's (502).
+        with self.assertRaisesRegex(ValueError, "Invalid writing ID"):
+            server.create_tagebuch_feedback("Bitte", date_value="2026-09-10-bad", updated_at="x")
 
     def test_edit_topic_supplies_missing_translation_without_rewriting_attempt(self):
         url = "/api/tagebuch/topics"

@@ -37,6 +37,13 @@ class TagebuchModuleTests(unittest.TestCase):
             tagebuch.generate_writing_topic("Letter", "A2", lambda *_: {"title": "Letter"})
         self.assertFalse(self.entries_dir.exists())
 
+    def test_long_tags_are_trimmed_so_the_writing_still_saves(self):
+        entry = self.save({
+            "id": "2026-09-10-0123456789abcdef", "date": "2026-09-10", "entry_text": "Text",
+            "topic": {"title": "Letter", "tags": ["x" * 80, " Work "]},
+        })
+        self.assertEqual(entry["topic"]["tags"], ["x" * 50, "Work"])
+
     def test_edit_only_replaces_the_original_and_rejects_stale_or_duplicate_edits(self):
         def save(topic):
             return tagebuch.writing_topics(self.entries_dir, topic)

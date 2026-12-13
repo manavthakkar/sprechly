@@ -1307,7 +1307,11 @@ def generate_vocab_meaning_markdown(prompt):
 def create_tagebuch_feedback(prompt, *, date_value=None, updated_at=None):
     """Asks the connected ChatGPT plan for the Tagebuch tutor's reply."""
     if date_value is not None:
-        original = load_tagebuch_entry(date_value)
+        try:
+            original = load_tagebuch_entry(date_value)
+        except RuntimeError as exc:
+            # A bad ID or damaged file is the request's problem, not the AI service's.
+            raise ValueError(str(exc)) from exc
         if not original or original["updated_at"] != updated_at:
             raise ValueError("This writing has changed. Reopen it before asking for feedback.")
 
