@@ -52,7 +52,7 @@ input:is([type="text"], [type="url"], [type="search"], [type="number"]):focus-vi
 }
 
 ::-webkit-scrollbar-track {
-  margin: 14px;
+  margin: 12px;
   background: transparent;
 }
 

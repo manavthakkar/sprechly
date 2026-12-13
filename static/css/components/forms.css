@@ -1,5 +1,5 @@
 .field-label {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   font-size: 0.82rem;
   color: var(--accent-dark);
 }
@@ -14,7 +14,7 @@ input[type="url"],
 input[type="file"],
 select {
   width: 100%;
-  padding: 16px 18px;
+  padding: 16px 16px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface-strong);
@@ -23,7 +23,7 @@ select {
 
 input[type="file"]::file-selector-button {
   margin-right: 12px;
-  padding: 10px 14px;
+  padding: 8px 12px;
   border: 1px solid var(--button-border);
   border-radius: 999px;
   background: var(--button-bg);
@@ -61,7 +61,7 @@ textarea {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 .input-actions {
@@ -132,7 +132,7 @@ button.button-loading {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 button.button-loading::before {
@@ -150,7 +150,7 @@ button.button-loading::before {
 }
 
 .saved-preview-status:not(:empty) {
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 /* While a text is in the preview, a message such as "Details saved" floats
@@ -163,7 +163,7 @@ button.button-loading::before {
   width: max-content;
   max-width: calc(100% - 48px);
   margin: 0;
-  padding: 8px 14px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface-strong);
@@ -179,7 +179,7 @@ button.button-loading::before {
 
 .preload-status {
   min-height: 1.5em;
-  margin: 14px 0 0;
+  margin: 12px 0 0;
   color: var(--muted);
 }
 

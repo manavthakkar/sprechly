@@ -204,9 +204,9 @@ h1 {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: auto;
-  padding: 10px 18px 10px 14px;
+  padding: 8px 16px 8px 12px;
   border: 0;
   border-radius: 12px;
   background: transparent;
@@ -504,8 +504,8 @@ h1 {
   display: inline-flex;
   flex: 0 0 auto;
   height: 40px;
-  margin-left: 10px;
-  padding: 0 14px 0 20px;
+  margin-left: 8px;
+  padding: 0 12px 0 20px;
   align-items: center;
   justify-content: center;
   border: 0;
@@ -567,7 +567,7 @@ h1 {
 }
 
 .panel-body {
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 @media (min-width: 721px) {
@@ -649,7 +649,7 @@ h1 {
   .app-brand {
     width: 100%;
     justify-content: center;
-    padding: 10px 14px 12px;
+    padding: 8px 12px 12px;
     border-right: 0;
     border-bottom: 1px solid var(--brand-divider);
   }
@@ -677,10 +677,10 @@ h1 {
   .app-fullscreen-clock {
     height: 40px;
     margin-left: 6px;
-    padding: 0 10px 0 16px;
+    padding: 0 8px 0 16px;
   }
 
   .panel {
-    padding: 18px;
+    padding: 16px;
   }
 }

@@ -42,7 +42,7 @@
 .app-info-dialog-card select {
   width: auto;
   min-width: 0;
-  padding: 10px 14px;
+  padding: 8px 12px;
   border-color: var(--border);
   border-radius: 12px;
   background-color: var(--field-bg);
@@ -55,9 +55,9 @@
 .app-info-sidebar {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
   min-height: 0;
-  padding: 26px 16px 16px;
+  padding: 24px 16px 16px;
   border-right: 1px solid var(--divider);
   background: var(--sidebar-bg);
 }
@@ -176,7 +176,7 @@
 .app-info-dialog-card .chatgpt-summary {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
   padding: 12px;
   border: 1px solid var(--divider);
@@ -196,7 +196,7 @@
   flex: 0 0 auto;
   width: 8px;
   height: 8px;
-  margin-top: 5px;
+  margin-top: 4px;
   border-radius: 999px;
   background: var(--muted);
 }
@@ -303,14 +303,14 @@
 .app-info-panel-header {
   display: grid;
   gap: 6px;
-  padding: 26px 84px 18px 28px;
+  padding: 24px 84px 16px 28px;
   border-bottom: 1px solid var(--divider);
 }
 
 .app-info-panel-body {
   display: grid;
   align-content: start;
-  gap: 22px;
+  gap: 20px;
   min-width: 0;
   min-height: 0;
   padding: 20px 28px 28px;
@@ -329,7 +329,7 @@
 
 .app-info-group {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -373,7 +373,7 @@
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   min-height: 64px;
   padding: 12px 16px;
 }
@@ -434,7 +434,7 @@
   grid-template-columns: 32px minmax(64px, auto) 32px;
   align-items: center;
   gap: 6px;
-  padding: 3px;
+  padding: 4px;
   border: 1px solid var(--divider);
   border-radius: 999px;
   background: var(--field-bg);
@@ -545,13 +545,13 @@
 
 .chatgpt-settings {
   gap: 12px;
-  padding: 18px;
+  padding: 16px;
 }
 
 .chatgpt-connect-intro {
   display: grid;
   justify-items: start;
-  gap: 14px;
+  gap: 12px;
 }
 
 .chatgpt-connect-icon {
@@ -603,7 +603,7 @@
 }
 
 .chatgpt-connected-pill {
-  padding: 3px 10px;
+  padding: 4px 8px;
   border: 1px solid color-mix(in srgb, var(--success) 45%, transparent);
   border-radius: 999px;
   background: color-mix(in srgb, var(--success) 12%, transparent);
@@ -625,7 +625,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 16px;
+  gap: 8px 16px;
 }
 
 /* Connected: account and status on the left; the badge, then Manage usage
@@ -660,7 +660,7 @@
 .chatgpt-settings[data-state="ready"] .chatgpt-actions {
   grid-area: actions;
   justify-content: flex-end;
-  gap: 6px 14px;
+  gap: 6px 12px;
 }
 
 .chatgpt-settings[data-state="ready"] .chatgpt-disconnect-button {
@@ -674,7 +674,7 @@
 }
 
 .app-info-dialog-card #chatgptConnectButton {
-  padding: 10px 18px;
+  padding: 8px 16px;
   border-color: transparent;
   background: var(--button-primary-bg);
   color: var(--button-primary-text);
@@ -692,7 +692,7 @@
 .chatgpt-usage-link {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   color: var(--muted);
   font-size: 0.86rem;
   text-decoration: none;
@@ -802,7 +802,7 @@
 }
 
 .chatgpt-model-placeholder-value {
-  padding: 9px 14px;
+  padding: 8px 12px;
   border: 1px solid var(--divider);
   border-radius: 12px;
   color: var(--muted);
@@ -814,7 +814,7 @@
 .background-gallery {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
 }
 
 .background-choice {
@@ -842,7 +842,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 11px 13px;
+  padding: 12px 12px;
 }
 
 .background-choice span::after {
@@ -886,7 +886,7 @@
 @media (max-width: 860px) {
   .background-gallery {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: 8px;
   }
 
   .background-choice {
@@ -898,7 +898,7 @@
   }
 
   .background-choice span {
-    padding: 9px;
+    padding: 8px;
   }
 }
 
@@ -914,7 +914,7 @@
   display: grid;
   align-content: start;
   gap: 8px;
-  padding: 14px 16px;
+  padding: 12px 16px;
   border: 1px solid var(--divider);
   border-radius: 12px;
   background: var(--surface-strong);
@@ -967,8 +967,8 @@
   }
 
   .app-info-sidebar {
-    gap: 14px;
-    padding: 18px 16px 12px;
+    gap: 12px;
+    padding: 16px 16px 12px;
     border-right: 0;
     border-bottom: 1px solid var(--divider);
   }
@@ -982,7 +982,7 @@
   }
 
   .app-info-dialog-card .app-info-tab {
-    gap: 7px;
+    gap: 8px;
     padding: 0 8px;
   }
 
@@ -997,7 +997,7 @@
   .app-info-dialog-card .chatgpt-summary {
     flex: 1 1 auto;
     min-width: 0;
-    padding: 8px 10px;
+    padding: 8px 8px;
   }
 
   .app-info-dialog-card .app-info-dialog-close-button {
@@ -1006,11 +1006,11 @@
   }
 
   .app-info-panel-header {
-    padding: 18px 16px 14px;
+    padding: 16px 16px 12px;
   }
 
   .app-info-panel-body {
-    gap: 18px;
+    gap: 16px;
     padding: 16px 16px 20px;
   }
 
@@ -1024,8 +1024,8 @@
   .app-info-vocab-review-notifications,
   .app-info-scroll-sensitivity {
     grid-template-columns: 36px minmax(0, 1fr);
-    gap: 10px 12px;
-    padding: 12px 14px;
+    gap: 8px 12px;
+    padding: 12px 12px;
   }
 
   .app-info-streak-goal-controls,
@@ -1078,7 +1078,7 @@
   justify-content: space-between;
   gap: 16px;
   min-height: 48px;
-  padding: 10px 16px;
+  padding: 8px 16px;
 }
 
 .app-info-shortcut + .app-info-shortcut {
@@ -1121,7 +1121,7 @@
 .app-info-key-status {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   margin: 8px 0 0;
   color: var(--muted);
   font-size: 0.82rem;
@@ -1151,7 +1151,7 @@
   justify-content: space-between;
   gap: 12px;
   min-height: 48px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   color: var(--text);
   font-size: 0.92rem;
   font-weight: 600;
@@ -1185,7 +1185,7 @@
 .app-info-guide-body {
   display: grid;
   gap: 8px;
-  padding: 0 16px 14px;
+  padding: 0 16px 12px;
   color: var(--muted);
   font-size: 0.88rem;
   line-height: 1.5;
@@ -1206,7 +1206,7 @@
 .app-info-guide-list {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 6px 14px;
+  gap: 6px 12px;
 }
 
 .app-info-guide-list dt {
@@ -1263,7 +1263,7 @@
 /* OpenAI API key card, below the voice options */
 
 .app-info-key-card {
-  gap: 14px;
+  gap: 12px;
   padding: 16px;
 }
 
@@ -1281,8 +1281,8 @@
 .app-info-key-status {
   display: flex;
   align-items: flex-start;
-  gap: 7px;
-  margin: 3px 0 0;
+  gap: 8px;
+  margin: 4px 0 0;
   color: var(--muted);
   font-size: 0.84rem;
   line-height: 1.4;
@@ -1312,7 +1312,7 @@
 }
 
 .app-info-dialog-card .app-info-key-button {
-  padding: 8px 14px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--field-bg);
@@ -1352,7 +1352,7 @@
 .app-info-dialog-card .app-info-key-form input {
   flex: 1 1 auto;
   min-width: 0;
-  padding: 10px 14px;
+  padding: 8px 12px;
   border: 1px solid var(--field-border);
   border-radius: 12px;
   background: var(--field-bg);
@@ -1377,7 +1377,7 @@
 
 .app-info-dialog-card .app-info-key-form button {
   flex: 0 0 auto;
-  padding: 10px 18px;
+  padding: 8px 16px;
   border-color: transparent;
   border-radius: 12px;
   background: var(--button-primary-bg);
@@ -1397,8 +1397,8 @@
 .app-info-key-trust {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 8px;
+  padding: 8px 12px;
   border: 1px solid color-mix(in srgb, var(--success) 22%, var(--divider));
   border-radius: 12px;
   background: color-mix(in srgb, var(--success) 7%, transparent);
@@ -1472,7 +1472,7 @@
 
 .app-info-key-env-body {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   padding: 0 16px 16px;
   color: var(--muted);
   font-size: 0.82rem;

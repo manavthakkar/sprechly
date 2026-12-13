@@ -5,7 +5,7 @@
   flex-direction: column;
   min-height: 0;
   height: 100%;
-  padding: 18px;
+  padding: 16px;
   border-radius: 16px;
   border: 1px solid var(--control-panel-border);
   background: var(--control-panel-bg);
@@ -30,12 +30,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .control-panel-header-actions button {
-  padding: 6px 10px;
+  padding: 6px 8px;
   font-size: 0.82rem;
   line-height: 1.1;
   letter-spacing: 0.04em;
@@ -85,7 +85,7 @@
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .control-panel.notes-mode .control-panel-header-actions,
@@ -139,7 +139,7 @@
 
 .control-panel.notes-mode,
 .control-panel.meaning-mode {
-  padding: 14px;
+  padding: 12px;
 }
 
 /* The meaning panel's top row holds the back button and one pill with the session's
@@ -233,7 +233,7 @@
   --transport-compact-button: 26px;
   --transport-compact-primary: 30px;
   justify-content: center;
-  gap: 3px;
+  gap: 4px;
   width: fit-content;
   padding: 2px 4px;
 }
@@ -257,7 +257,7 @@
    matching the bar's dividers. */
 .control-panel.meaning-mode .control-panel-header-actions .notes-mode-toggle {
   gap: 2px;
-  padding: 2px 4px 2px 7px;
+  padding: 2px 4px 2px 8px;
   border: none;
   border-radius: 0;
   background:
@@ -270,7 +270,7 @@
 .control-panel.meaning-mode .notes-mode-toggle button {
   min-width: 0;
   min-height: 0;
-  padding: 4px 10px;
+  padding: 4px 8px;
   font-size: 0.78rem;
 }
 
@@ -300,7 +300,7 @@
 
 .control-panel-content {
   display: grid;
-  gap: 18px;
+  gap: 16px;
 }
 
 .control-panel-content[hidden] {
@@ -316,9 +316,9 @@
 .control-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-height: 100%;
-  padding: 14px 16px;
+  padding: 12px 16px;
   border-radius: 12px;
   border: 1px solid var(--card-border);
   background: var(--control-card-bg);
@@ -404,7 +404,7 @@ button.switch[aria-pressed="true"]::after {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 14px 12px;
+  padding: 12px 12px;
 }
 
 /* Speech recording cycles Off, Audio and Video, so it names its mode. */
@@ -461,8 +461,8 @@ button.switch[aria-pressed="true"]::after {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  margin-bottom: 18px;
-  padding: 14px 16px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
   border-radius: 999px;
   border: 1px solid var(--transport-bar-border);
   background: var(--transport-bar-bg);
@@ -555,11 +555,11 @@ button.switch[aria-pressed="true"]::after {
   .control-panel:not(.notes-mode) #transportBar {
     --transport-compact-button: 31px;
     --transport-compact-primary: 38px;
-    gap: 3px;
+    gap: 4px;
   }
 
   .control-panel:not(.notes-mode) #transportBar .transport-divider {
-    margin: 0 3px;
+    margin: 0 4px;
   }
 }
 
@@ -571,10 +571,10 @@ button.switch[aria-pressed="true"]::after {
 .control-panel.notes-mode .transport-bar {
   box-sizing: border-box;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
   width: fit-content;
   max-width: 100%;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   padding: 6px 8px;
 }
 
@@ -586,7 +586,7 @@ button.switch[aria-pressed="true"]::after {
 .control-panel.notes-mode .transport-divider {
   width: 1px;
   height: 24px;
-  margin: 0 5px;
+  margin: 0 4px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--transport-bar-border) 82%, var(--text) 18%);
   opacity: 0.9;
@@ -611,7 +611,7 @@ button.switch[aria-pressed="true"]::after {
 
 .control-panel.notes-mode .notes-panel,
 .control-panel.meaning-mode .speech-meaning-content {
-  gap: 14px;
+  gap: 12px;
 }
 
 #playPauseButton[data-mode="play"] .transport-icon-pause,
@@ -625,7 +625,7 @@ button.switch[aria-pressed="true"]::after {
 }
 
 .session-recording-panel {
-  margin-top: 18px;
+  margin-top: 16px;
   padding: 16px;
   border-radius: 12px;
   border: 1px solid var(--control-panel-border);
@@ -645,7 +645,7 @@ button.switch[aria-pressed="true"]::after {
 
 .session-recording-video {
   width: 100%;
-  margin-top: 14px;
+  margin-top: 12px;
   border-radius: 12px;
   background: rgba(0, 0, 0, 0.82);
   aspect-ratio: 4 / 3;
@@ -660,7 +660,7 @@ button.switch[aria-pressed="true"]::after {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 .session-recording-actions button {
@@ -715,7 +715,7 @@ button.switch[aria-pressed="true"]::after {
 @media (min-width: 1100px) {
   .transport-bar {
     gap: 12px;
-    padding: 14px 16px;
+    padding: 12px 16px;
   }
 
   .transport-button {

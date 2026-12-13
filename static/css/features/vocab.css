@@ -2,7 +2,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: nowrap;
   flex: 1 1 auto;
   min-width: 0;
@@ -31,7 +31,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -48,7 +48,7 @@
 
 .context-header-actions > .notes-mode-toggle button {
   min-width: 52px;
-  padding: 4px 10px;
+  padding: 4px 8px;
   font-size: 0.82rem;
   line-height: 1;
   letter-spacing: 0.04em;
@@ -83,7 +83,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 14px 16px;
+  padding: 12px 16px;
   border-radius: 12px;
   border: 1px solid var(--card-border);
   background: var(--vocab-content-bg);
@@ -107,7 +107,7 @@
 
 .vocab-content-meaning .speech-meaning-controls {
   margin-top: auto;
-  padding-top: 10px;
+  padding-top: 8px;
 }
 
 .vocab-content-meaning .speech-meaning-library-save-button {
@@ -163,7 +163,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px 14px;
+  padding: 12px 12px;
   border-radius: 12px;
   border: 1px solid var(--vocab-usage-border);
   background: var(--vocab-usage-bg);
@@ -201,7 +201,7 @@
 }
 
 .vocab-review-markdown {
-  padding: 12px 14px;
+  padding: 12px 12px;
   border-radius: 12px;
   border: 1px solid var(--vocab-usage-border);
   background: var(--vocab-usage-bg);
@@ -221,7 +221,7 @@
   align-items: center;
   justify-content: center;
   min-width: 0;
-  padding: 10px 28px;
+  padding: 8px 28px;
 }
 
 .vocab-header-utility {
@@ -270,7 +270,7 @@
   align-items: center;
   justify-content: center;
   min-inline-size: 9ch;
-  padding: 4px 10px;
+  padding: 4px 8px;
   border: 1px solid var(--vocab-chip-border);
   border-radius: 12px;
   background: var(--vocab-chip-bg);
@@ -326,7 +326,7 @@
 .vocab-deck-panel {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
   min-height: 0;
   margin-bottom: 0;
   overflow: hidden;
@@ -336,7 +336,7 @@
   flex: 0 0 auto;
   display: flex;
   justify-content: space-between;
-  gap: 18px;
+  gap: 16px;
   align-items: flex-start;
 }
 
@@ -375,7 +375,7 @@
 .vocab-deck-actions {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
   justify-content: flex-end;
 }
@@ -421,7 +421,7 @@
   right: -6px;
   min-width: 20px;
   height: 20px;
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: 999px;
   background: var(--button-primary-bg);
   color: var(--button-primary-text);
@@ -472,11 +472,11 @@
 .vocab-basket-heading {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .vocab-basket-pill {
-  padding: 2px 10px;
+  padding: 2px 8px;
   border-radius: 999px;
   background: var(--pill-bg);
   color: var(--pill-text);
@@ -502,7 +502,7 @@
 
 .vocab-basket-add-form {
   display: grid;
-  padding: 8px 8px 8px 18px;
+  padding: 8px 8px 8px 16px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
@@ -516,7 +516,7 @@
 .vocab-basket-add-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--card-border);
 }
@@ -561,7 +561,7 @@
   align-items: center;
   gap: 8px;
   width: auto;
-  padding: 10px 18px;
+  padding: 8px 16px;
   border-radius: 12px;
 }
 
@@ -599,7 +599,7 @@
   gap: 4px;
   min-height: 120px;
   margin: 0;
-  padding: 0 14px 12px;
+  padding: 0 12px 12px;
   overflow: auto;
   list-style: none;
 }
@@ -607,8 +607,8 @@
 .vocab-basket-item {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 12px 14px;
+  gap: 12px;
+  padding: 12px 12px;
   border-radius: 12px;
 }
 
@@ -620,7 +620,7 @@
 .vocab-basket-select-all {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   color: var(--text);
   cursor: pointer;
 }
@@ -672,7 +672,7 @@
 
 .vocab-basket-card-button {
   width: auto;
-  padding: 7px 16px;
+  padding: 8px 16px;
   border-radius: 12px;
   background: transparent;
   color: var(--accent-dark);
@@ -717,7 +717,7 @@
 }
 
 .vocab-basket-empty {
-  padding: 12px 14px;
+  padding: 12px 12px;
   color: var(--muted);
   line-height: 1.6;
 }
@@ -727,7 +727,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 28px 22px;
+  padding: 16px 28px 20px;
   border-top: 1px solid var(--card-border);
 }
 
@@ -746,11 +746,11 @@
   .vocab-basket-add-form,
   .vocab-basket-dialog-card > .app-dialog-status,
   .vocab-basket-dialog-card .vocab-basket-section-head {
-    margin-inline: 18px;
+    margin-inline: 16px;
   }
 
   .vocab-basket-head {
-    padding-top: 22px;
+    padding-top: 20px;
   }
 
   .vocab-basket-close-button {
@@ -763,15 +763,15 @@
 
   .vocab-basket-item {
     flex-wrap: wrap;
-    gap: 10px 12px;
+    gap: 8px 12px;
   }
 
   .vocab-basket-item-actions {
-    margin-left: 30px;
+    margin-left: 28px;
   }
 
   .vocab-basket-footer {
-    padding-inline: 18px;
+    padding-inline: 16px;
   }
 }
 
@@ -811,7 +811,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 20px 12px 28px;
+  padding: 12px 20px 12px 28px;
   border-bottom: 1px solid var(--divider);
 }
 
@@ -840,7 +840,7 @@
 .add-vocab-field {
   display: grid;
   min-width: 0;
-  gap: 9px;
+  gap: 8px;
 }
 
 .add-vocab-dialog-card .field-label {
@@ -876,13 +876,13 @@
 .add-vocab-word-control {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   padding-left: 12px;
 }
 
 .add-vocab-language-badge {
   flex: 0 0 auto;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border-radius: 7px;
   background: color-mix(in srgb, var(--accent-bright) 16%, transparent);
   color: var(--accent-text);
@@ -924,7 +924,7 @@
 
 .add-vocab-word-control input[type="text"] {
   min-width: 0;
-  padding: 14px 16px 14px 0;
+  padding: 12px 16px 12px 0;
   border: 0;
   outline: none;
   background: transparent;
@@ -941,7 +941,7 @@
 
 .add-vocab-dialog-card .add-vocab-sentence-input {
   min-height: 72px;
-  padding: 14px 16px;
+  padding: 12px 16px;
   resize: vertical;
 }
 
@@ -969,7 +969,7 @@
 
 .add-vocab-mode {
   display: inline-flex;
-  padding: 3px;
+  padding: 4px;
   border: 1px solid var(--field-border);
   border-radius: 12px;
   background: var(--field-bg);
@@ -980,10 +980,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
   width: auto;
   min-height: 34px;
-  padding: 0 14px;
+  padding: 0 12px;
   border: 0;
   border-radius: 9px;
   background: transparent;
@@ -1028,7 +1028,7 @@
 .add-vocab-editor-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   /* Keeps its height while Edit | Preview is hidden, so the dialog does not move. */
   min-height: 47px;
   box-sizing: border-box;
@@ -1051,7 +1051,7 @@
 .add-vocab-markdown-hint {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   color: var(--muted);
   font-size: 0.8rem;
 }
@@ -1094,7 +1094,7 @@
 .add-vocab-dialog-card .add-vocab-regenerate-button {
   width: auto;
   min-height: 30px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -1129,7 +1129,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   width: auto;
   min-height: 44px;
   padding: 0 20px;
@@ -1198,7 +1198,7 @@
 .add-vocab-dialog-card .add-vocab-footer button:not(.settings-link) {
   min-width: 90px;
   min-height: 46px;
-  padding: 0 22px;
+  padding: 0 20px;
   border: 1px solid var(--field-border);
   background: transparent;
   color: var(--text);
@@ -1235,16 +1235,16 @@
   }
 
   .add-vocab-header {
-    padding: 10px 12px 8px 18px;
+    padding: 8px 12px 8px 16px;
   }
 
   .add-vocab-body {
     gap: 16px;
-    padding: 16px 18px 6px;
+    padding: 16px 16px 6px;
   }
 
   .add-vocab-footer {
-    padding: 12px 18px 18px;
+    padding: 12px 16px 16px;
   }
 
   .add-vocab-footer .app-dialog-actions {
@@ -1258,7 +1258,7 @@
   }
 
   .add-vocab-dialog-card .add-vocab-view-button {
-    padding: 0 11px;
+    padding: 0 12px;
   }
 
   .add-vocab-markdown-hint {
@@ -1268,7 +1268,7 @@
 
 .vocab-deck-status {
   flex: 0 0 auto;
-  padding: 12px 14px;
+  padding: 12px 12px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface-strong);
@@ -1284,7 +1284,7 @@
   flex: 0 0 auto;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
 }
 
 .vocab-summary-grid[hidden],
@@ -1297,7 +1297,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 18px;
+  padding: 16px;
   border: 1px solid var(--border);
   border-radius: 16px;
   background: var(--surface-strong);
@@ -1366,7 +1366,7 @@
   flex: 0 0 auto;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 18px;
+  gap: 16px;
 }
 
 .vocab-review-heading {
@@ -1384,7 +1384,7 @@
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .vocab-review-autoplay-button {
@@ -1405,7 +1405,7 @@
   flex: 0 0 auto;
   width: auto;
   min-width: 116px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   border-radius: 12px;
 }
 
@@ -1455,9 +1455,9 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   min-height: 0;
-  padding: 22px;
+  padding: 20px;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -1470,11 +1470,10 @@
 .vocab-deck-panel.is-review-active .vocab-review-card {
   flex: 1 1 auto;
   min-height: 0;
-  padding: clamp(26px, 4vw, 56px);
+  padding: clamp(24px, 4vw, 56px);
   border: 1px solid var(--border);
   border-radius: 16px;
   background:
-    radial-gradient(circle at center 20%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 34%),
     linear-gradient(145deg, color-mix(in srgb, var(--surface) 96%, transparent), color-mix(in srgb, var(--surface-strong) 94%, transparent));
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
@@ -1537,7 +1536,7 @@
   align-items: center;
   width: min(680px, 100%);
   margin: auto;
-  gap: 14px;
+  gap: 12px;
 }
 
 .vocab-review-prompt.is-revealed {
@@ -1562,7 +1561,7 @@
   justify-content: center;
   width: min(560px, 100%);
   margin: auto;
-  gap: 14px;
+  gap: 12px;
 }
 
 .vocab-review-complete::before {
@@ -1642,7 +1641,7 @@
 .vocab-review-prompt-sentence {
   width: 100%;
   max-width: 64ch;
-  padding: 14px 16px;
+  padding: 12px 16px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: color-mix(in srgb, var(--surface-strong) 72%, transparent);
@@ -1652,7 +1651,7 @@
 }
 
 .vocab-deck-panel.is-review-active .vocab-review-prompt-sentence.is-long {
-  padding: 10px 14px;
+  padding: 8px 12px;
   font-size: clamp(0.92rem, 1.05vw, 1.08rem);
   line-height: 1.4;
 }
@@ -1712,8 +1711,8 @@
 .vocab-review-section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-top: 14px;
+  gap: 8px;
+  padding-top: 12px;
   border-top: 1px solid var(--border);
 }
 
@@ -1789,7 +1788,7 @@
 .vocab-review-controls {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 /* Full-width reveal bar shown before the answer; the rating buttons replace it after reveal. */
@@ -1824,7 +1823,7 @@
 .vocab-review-reveal-button {
   flex: 1 1 auto;
   min-width: 0;
-  padding: 10px 20px;
+  padding: 8px 20px;
   font-weight: 650;
 }
 
@@ -1865,7 +1864,7 @@
 .vocab-rating-buttons {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
 }
 
 /* Revealing focuses the row itself (see deck.js); it needs no ring. */
@@ -1878,7 +1877,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
   min-height: 56px;
   padding: 8px 12px;
@@ -1933,7 +1932,7 @@
 .vocab-review-section .field-label:has(> .vocab-review-replay-button) {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 /* Its negative margin keeps the label's line height, so nothing moves. */
@@ -1965,7 +1964,7 @@
   flex: 0 0 auto;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
+  gap: 16px;
   align-items: center;
 }
 
@@ -2007,7 +2006,7 @@
 .vocab-search-field input {
   width: 100%;
   min-height: 56px;
-  padding: 14px 48px 14px 52px;
+  padding: 12px 48px 12px 52px;
   border-radius: 12px;
   border-color: var(--border);
   background: var(--surface-strong);
@@ -2022,7 +2021,7 @@
   gap: 6px;
   min-width: 0;
   max-width: 100%;
-  padding: 7px;
+  padding: 8px;
   overflow-x: auto;
   overflow-y: hidden;
   border: 1px solid var(--border);
@@ -2035,7 +2034,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
   width: 100%;
   min-width: 0;
   min-height: 42px;
@@ -2096,13 +2095,13 @@
   grid-template-columns: repeat(auto-fill, var(--vocab-card-column));
   align-content: start;
   justify-content: stretch;
-  gap: 18px;
+  gap: 16px;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   margin-right: -12px;
-  padding: 0 12px 10px 0;
+  padding: 0 12px 8px 0;
 }
 
 .vocab-card-list > .vocab-empty-copy {
@@ -2148,12 +2147,12 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 14px;
+  gap: 12px;
   width: 100%;
   height: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 14px;
+  padding: 12px;
   border: 0;
   border-radius: inherit;
   background: transparent;
@@ -2330,7 +2329,7 @@
 .vocab-card-badge {
   max-width: 100%;
   min-height: 24px;
-  padding: 5px 9px;
+  padding: 4px 8px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--muted) 10%, transparent);
   color: var(--muted);
@@ -2365,11 +2364,11 @@
 .vocab-card-contexts {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .vocab-card-context {
-  padding: 12px 14px;
+  padding: 12px 12px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface-strong);
@@ -2433,17 +2432,17 @@
   .vocab-review-panel,
   .vocab-browser-panel,
   .vocab-review-card {
-    padding: 18px;
+    padding: 16px;
   }
 
   .vocab-deck-panel.is-review-active .vocab-review-card {
     min-height: 52dvh;
-    padding: 24px 18px;
+    padding: 24px 16px;
   }
 
   .vocab-rating-buttons {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: 8px;
   }
 
 
@@ -2528,7 +2527,7 @@
   }
 
   .vocab-rating-buttons {
-    gap: 10px;
+    gap: 8px;
   }
 
   .vocab-rating-buttons > button,

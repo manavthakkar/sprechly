@@ -1,12 +1,12 @@
 .speech-meaning-content {
-  gap: 14px;
+  gap: 12px;
 }
 
 /* The right padding keeps the sentence clear of the disclosure toggle in the
    bottom-right corner. */
 .speech-meaning-context {
   position: relative;
-  padding-right: 30px;
+  padding-right: 28px;
 }
 
 /* The word row reaches into the card's padding so the actions sit 10px from
@@ -584,7 +584,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-size: 0.85rem;
 }
 
@@ -641,9 +641,9 @@
 .speech-recording-preview-card {
   width: 100%;
   margin-top: auto;
-  padding-top: 18px;
+  padding-top: 16px;
   display: grid;
-  gap: 10px;
+  gap: 8px;
   align-self: stretch;
 }
 
@@ -727,7 +727,7 @@
   gap: 8px;
   min-width: max-content;
   min-height: 0;
-  padding: calc(7px + 24px * (var(--speech-controls-scale, 1) - 1)) 14px;
+  padding: calc(8px + 24px * (var(--speech-controls-scale, 1) - 1)) 12px;
   border-radius: 10px;
   transition: border-color 160ms ease, background-color 160ms ease;
 }
@@ -873,7 +873,7 @@
 .speech-control-panel:not(.meaning-mode) .speech-control-actions:has(> #youtubeVideoToggleButton:not([hidden])) {
   --speech-bar-button: 32px;
   --speech-bar-primary: 40px;
-  gap: 3px;
+  gap: 4px;
 }
 
 .speech-control-panel:not(.meaning-mode) .speech-control-actions > .transport-button {
@@ -891,7 +891,7 @@
 }
 
 .speech-control-panel:not(.meaning-mode) .speech-control-actions .speech-transport-speed {
-  gap: 3px;
+  gap: 4px;
 }
 
 .speech-control-panel:not(.meaning-mode) .speech-control-actions .speech-speed-value {
@@ -900,14 +900,14 @@
 
 .speech-control-panel:not(.meaning-mode) .speech-control-actions .speech-meaning-control-divider {
   flex: 0 0 auto;
-  margin: 0 3px;
+  margin: 0 4px;
 }
 
 @media (max-width: 1099px) {
   .speech-control-panel:not(.meaning-mode) .speech-control-actions {
     --speech-bar-button: 31px;
     --speech-bar-primary: 38px;
-    gap: 3px;
+    gap: 4px;
   }
 
   .speech-control-panel:not(.meaning-mode) .speech-control-actions:has(> #youtubeVideoToggleButton:not([hidden])) {
@@ -945,7 +945,7 @@
 .speech-meaning-control-divider {
   width: 1px;
   height: 26px;
-  margin: 0 5px;
+  margin: 0 4px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--transport-bar-border) 82%, var(--text) 18%);
   opacity: 0.9;
@@ -995,7 +995,7 @@
 /* In the meaning panel the bar shares the top row with the back button and the
    Edit/Preview toggle (see controls.css), so its buttons shrink to fit. */
 .speech-control-panel.meaning-mode .speech-control-actions {
-  gap: 3px;
+  gap: 4px;
   padding: 2px 4px;
 }
 
@@ -1208,7 +1208,7 @@
 .speech-mark-overlay-badge {
   bottom: calc(100% + 8px);
   left: 50%;
-  padding: 4px 11px;
+  padding: 4px 12px;
   border-radius: 999px;
   color: #fff;
   background: var(--accent);

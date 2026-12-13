@@ -1,12 +1,12 @@
 .chip-editor {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 
 .chip-input-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 
 .chip-list {
@@ -25,14 +25,14 @@
 .chip-input-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: 8px;
 }
 
 .topic-chip {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 6px 8px;
   border-radius: 999px;
   border: 1px solid var(--button-border);
   background: var(--button-bg);

@@ -128,7 +128,7 @@
   :root[data-theme="light"] .practice-panel-title,
   :root[data-theme="dark"]:not([data-background="minimal"]) .practice-panel-title {
     left: auto;
-    padding: 5px 14px;
+    padding: 4px 12px;
     border: 1px solid var(--border);
     border-radius: 999px;
     background: var(--surface-strong);
@@ -357,7 +357,7 @@ body.practice-column-is-dragging * {
 }
 
 .practice-reading-column.audio-cards-expanded .turn-progress {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .practice-controls-column {
@@ -374,7 +374,7 @@ body.practice-column-is-dragging * {
 .status-meta {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
@@ -533,7 +533,7 @@ body.practice-column-is-dragging * {
 .translation-card {
   position: relative;
   margin-top: 12px;
-  padding: 22px 24px;
+  padding: 20px 24px;
   border-radius: 16px;
   border: 1px solid var(--card-border);
   overflow: hidden;
@@ -638,7 +638,7 @@ body.practice-column-is-dragging * {
 .practice-reading-column.speech-mode .practice-status-row {
   flex-direction: row;
   align-items: center;
-  padding: 14px 50px 0 24px;
+  padding: 12px 50px 0 24px;
 }
 
 .practice-reading-column.speech-mode .practice-status-copy {
@@ -728,7 +728,7 @@ body.practice-column-is-dragging * {
 
 #grammarExistingPanel {
   display: grid;
-  gap: 18px;
+  gap: 16px;
   margin-top: 4px;
 }
 
@@ -798,8 +798,8 @@ body.practice-column-is-dragging * {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 14px;
-  padding: 12px 14px;
+  gap: 12px;
+  padding: 12px 12px;
   border-radius: 12px;
   border: 1px solid var(--card-border);
   background: var(--translation-bg);
@@ -825,7 +825,7 @@ body.practice-column-is-dragging * {
 }
 
 .grammar-dialog-setting-note {
-  margin-top: 3px;
+  margin-top: 4px;
   color: var(--muted);
   font-size: 0.84rem;
   line-height: 1.4;
@@ -846,7 +846,7 @@ body.practice-column-is-dragging * {
 .grammar-legend-item {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-size: 1rem;
 }
 
@@ -1060,7 +1060,7 @@ body.practice-column-is-dragging * {
 }
 
 .transcript-header {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   align-items: baseline;
   flex-wrap: nowrap;
 }
@@ -1151,7 +1151,7 @@ body.practice-column-is-dragging * {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-height: 0;
   max-height: none;
   overflow-y: auto;
@@ -1163,7 +1163,7 @@ body.practice-column-is-dragging * {
   grid-template-columns: 34px 1fr;
   gap: 12px;
   align-items: start;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-radius: 12px;
   background: var(--transcript-line-bg);
   color: var(--muted);
