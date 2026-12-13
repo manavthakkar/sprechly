@@ -3361,13 +3361,13 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 const day = 86400;
                 console.log(JSON.stringify([
                   0, 30, 90, 2700, 5400, 30000, day, 3.4 * day, 44 * day, 45 * day, 200 * day,
-                  365 * day, 500 * day, 1000 * day, Infinity, NaN,
+                  355 * day, 364 * day, 365 * day, 500 * day, 1000 * day, Infinity, NaN,
                 ].map(formatVocabReviewDelay)));
             """
         )
         self.assertEqual(result, [
             "", "1 min", "2 min", "45 min", "2 hours", "8 hours", "1 day", "3 days", "44 days",
-            "2 months", "7 months", "1 year", "1.5 years", "2.5 years", "", "",
+            "2 months", "7 months", "11 months", "11 months", "1 year", "1.5 years", "2.5 years", "", "",
         ])
 
     def test_revealed_review_preserves_hidden_context_meaning_without_sentence(self):
