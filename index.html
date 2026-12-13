@@ -1809,11 +1809,6 @@
               </label>
               <select id="topicTag" aria-label="Topic category"><option value="">All categories</option></select>
               <select id="topicLevel" aria-label="Topic level"><option value="">All levels</option></select>
-              <div class="writing-english">
-                <span id="topicEnglishLabel">English</span>
-                <button id="topicEnglish" class="switch" type="button" aria-pressed="false"
-                  aria-labelledby="topicEnglishLabel">Off</button>
-              </div>
             </div>
             <div id="topicList" class="writing-topics"></div>
           </div>
@@ -1884,6 +1879,10 @@
                never wanted at once, so they share it as two sides of one page.
                Both stay in the DOM, so neither draft is lost in a turn. -->
           <div id="tagebuchFlip" class="tagebuch-flip">
+            <button type="button" class="column-drag-handle writing-column-grip"
+              aria-label="Drag or click to swap the columns" title="Drag or click to swap the columns">
+              <span class="column-drag-handle-grip" aria-hidden="true"></span>
+            </button>
             <div class="tagebuch-flip-faces">
               <section id="tagebuchWriteFace" class="tagebuch-flip-face" aria-label="Your entry">
                 <div class="tagebuch-face-header">
@@ -1960,6 +1959,10 @@
 
           <div id="tagebuchReview" class="tagebuch-review" hidden>
             <section class="tagebuch-pane tagebuch-corrected-pane">
+              <button type="button" class="column-drag-handle writing-column-grip"
+                aria-label="Drag or click to swap the columns" title="Drag or click to swap the columns">
+                <span class="column-drag-handle-grip" aria-hidden="true"></span>
+              </button>
               <div class="field-label tagebuch-pane-label tagebuch-corrected-label tagebuch-version-strip">
                 <div class="tagebuch-version-tabs" role="tablist" aria-label="Version">
                   <button id="tagebuchCorrectedTab" class="tagebuch-version-tab active" type="button" role="tab"
@@ -2009,6 +2012,39 @@
       <div class="controls app-dialog-actions">
         <button id="cancelDeleteTagebuchButton" type="button">Cancel</button>
         <button id="confirmDeleteTagebuchButton" type="button" class="danger">Delete</button>
+      </div>
+    </section>
+  </dialog>
+
+  <dialog id="topicPreviewDialog" class="app-dialog" aria-labelledby="topicPreviewTitle"
+    aria-describedby="topicPreviewTask">
+    <section class="app-dialog-card topic-preview-card">
+      <div class="topic-preview-head">
+        <div>
+          <div id="topicPreviewMeta" class="topic-preview-meta"></div>
+          <h2 id="topicPreviewTitle" class="app-dialog-title"></h2>
+        </div>
+        <button id="closeTopicPreviewButton" class="dialog-close-button" type="button" aria-label="Close"
+          title="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M6 6l12 12" />
+            <path d="M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+      <div class="topic-preview-text">
+        <div>
+          <span>Deutsch</span>
+          <p id="topicPreviewTask" lang="de"></p>
+        </div>
+        <div id="topicPreviewEnglish">
+          <span>English</span>
+          <p></p>
+        </div>
+      </div>
+
+      <div class="controls app-dialog-actions">
+        <button id="startTopicPreviewButton" type="button" class="primary" autofocus>Start writing</button>
       </div>
     </section>
   </dialog>

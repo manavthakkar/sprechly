@@ -1,9 +1,11 @@
 import { enhanceSelects } from "../select-menu.js";
+import { createColumnDragController } from "../speech/column-drag.js";
 import { createTopicPicker, fillOptions, LEVELS, matchesTopic, parseTags, TOPICS, topicTags } from "./topics.js";
 import {
   TAGEBUCH_NOTES_OPEN_STORAGE_KEY,
   TAGEBUCH_SPEECH_VOICE_STORAGE_KEY,
   TAGEBUCH_DRAFT_STORAGE_KEY,
+  WRITING_COLUMNS_SWAPPED_STORAGE_KEY,
   persistBooleanPreference,
   persistStringPreference,
   storedBooleanPreference,
@@ -1459,6 +1461,36 @@ export function createTagebuchController({
     renderPanel();
   }
 
+  // With feedback, your text and the corrected text sit side by side; the grip
+  // on either one drags or clicks them into the other order, as in Speech mode.
+  function bindColumnSwap() {
+    const workspace = tagebuchFlip?.closest?.(".tagebuch-workspace");
+    const corrected = workspace?.querySelector(".tagebuch-corrected-pane");
+    if (!workspace || !corrected || !windowRef) {
+      return;
+    }
+    let swapped = storedBooleanPreference(WRITING_COLUMNS_SWAPPED_STORAGE_KEY, false);
+    workspace.classList.toggle("writing-columns-swapped", swapped);
+    const swap = () => {
+      swapped = !swapped;
+      workspace.classList.toggle("writing-columns-swapped", swapped);
+      persistBooleanPreference(WRITING_COLUMNS_SWAPPED_STORAGE_KEY, swapped);
+    };
+    for (const [column, other] of [[corrected, tagebuchFlip], [tagebuchFlip, corrected]]) {
+      const handle = column.querySelector(":scope > .writing-column-grip");
+      // The grips only show while the columns sit side by side.
+      const enabled = () => Boolean(handle?.getClientRects().length);
+      // The grabbed column stays in front while it moves and settles.
+      handle?.addEventListener("pointerdown", () => {
+        column.classList.add("writing-column-grabbed");
+        other.classList.remove("writing-column-grabbed");
+      });
+      createColumnDragController({
+        practiceLayout: workspace, readingColumn: other, controlsColumn: column, handle, enabled, swap, windowRef,
+      }).bindEvents();
+    }
+  }
+
   function bindEvents() {
     if (eventsBound) {
       return;
@@ -1563,6 +1595,8 @@ export function createTagebuchController({
         closeVoiceMenu();
       });
     }
+
+    bindColumnSwap();
 
     // The remarks stay folded or open the way they were last left.
     if (tagebuchNotesPane instanceof HTMLElement) {

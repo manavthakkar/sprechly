@@ -170,6 +170,11 @@
   align-items: center;
 }
 
+/* Browse topics has no fourth filter (the English switch was removed). */
+#writingBrowse .writing-filters {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 13rem) minmax(0, 11rem);
+}
+
 .writing-browser .vocab-search-field input {
   width: 100%;
   min-height: 56px;
@@ -202,20 +207,6 @@
   margin-top: 0;
   padding: 3px;
   overflow: auto;
-}
-
-.writing-english {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 56px;
-  padding: 0 16px 0 18px;
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  background: var(--surface-strong);
-  box-shadow: var(--vocab-control-shadow);
-  font-size: 0.95rem;
-  white-space: nowrap;
 }
 
 /* Pill like Vocab's Exit review; beats the square .writing-row button rule. */
@@ -267,6 +258,10 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   }
 
+  #writingBrowse .writing-filters {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
   .writing-browser .vocab-search-field {
     grid-column: 1 / -1;
   }
@@ -309,9 +304,119 @@
   overflow-wrap: anywhere;
 }
 
+/* Every card is the same size; long text is cut and shown in full in the preview. */
 .writing-topic {
   align-content: start;
   justify-content: stretch;
+  height: 210px;
+  overflow: hidden;
+}
+
+.writing-topic strong,
+.writing-topic span[lang] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.writing-topic span[lang] {
+  -webkit-line-clamp: 4;
+}
+
+/* Many tags stay on one line, so they never push the task past the card's edge. */
+.writing-topic > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#topicPreviewDialog {
+  width: min(calc(100vw - 32px), 860px);
+  max-width: 860px;
+}
+
+.topic-preview-card {
+  gap: 18px;
+  padding: 26px 28px;
+}
+
+.topic-preview-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.topic-preview-head > div {
+  display: grid;
+  gap: 10px;
+}
+
+.topic-preview-head .dialog-close-button {
+  margin: -8px -10px 0 0;
+}
+
+.topic-preview-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Level first in the accent, then the tags, as on the card. */
+.topic-preview-meta span {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.topic-preview-meta span:first-child {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-text);
+}
+
+#topicPreviewTitle {
+  font-size: 1.45rem;
+}
+
+/* German and English side by side in matching boxes; English is muted.
+   Flex lets German take the full width when a topic has no English. */
+.topic-preview-text {
+  display: flex;
+  gap: 12px;
+}
+
+.topic-preview-text > div {
+  display: grid;
+  flex: 1 1 0;
+  align-content: start;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.topic-preview-text span {
+  color: var(--accent-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.topic-preview-text p {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.98rem;
+  line-height: 1.65;
+  white-space: pre-line;
+}
+
+#topicPreviewEnglish p {
+  color: var(--muted);
 }
 
 .writing-saved-topic {
@@ -383,12 +488,6 @@
 .tagebuch-entry-body strong {
   color: var(--text);
   font-size: 1rem;
-}
-
-.writing-topic small {
-  padding-top: 8px;
-  border-top: 1px solid var(--card-border);
-  font-size: 0.84rem;
 }
 
 /* The topic form fills the picker like the Browse topics box; the two text
@@ -1384,6 +1483,43 @@
   .tagebuch-flip-faces {
     transition: none;
   }
+}
+
+/* Column swap ---------------------------------------------------------- */
+
+/* Each side-by-side column carries the Speech mode grip at its top edge;
+   dragging or clicking either swaps them. Stacked, there is nothing to swap. */
+.tagebuch-corrected-pane,
+.tagebuch-flip {
+  position: relative;
+}
+
+.writing-column-grip {
+  display: none;
+}
+
+@media (min-width: 981px) {
+  .tagebuch-workspace:has(.tagebuch-review:not([hidden])) .writing-column-grip {
+    display: flex;
+  }
+
+  .tagebuch-workspace.writing-columns-swapped:has(.tagebuch-review:not([hidden])) .tagebuch-corrected-pane {
+    grid-column: 2;
+  }
+
+  .tagebuch-workspace.writing-columns-swapped:has(.tagebuch-review:not([hidden])) .tagebuch-flip {
+    grid-column: 1;
+  }
+}
+
+/* The grabbed column passes over the other one. */
+.tagebuch-workspace:is(.is-dragging-column, .column-drag-settling) .writing-column-grabbed {
+  z-index: 5;
+}
+
+.tagebuch-workspace.is-dragging-column .writing-column-grabbed {
+  border-radius: 20px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
 }
 
 /* Stacked into one column there is no second axis to scroll along, so the

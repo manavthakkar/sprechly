@@ -94,7 +94,6 @@ export function createTopicPicker(root, api, start, back) {
   const search = root.getElementById("topicSearch");
   const tag = root.getElementById("topicTag");
   const level = root.getElementById("topicLevel");
-  const english = root.getElementById("topicEnglish");
   const list = root.getElementById("topicList");
   const modes = picker.querySelectorAll("[data-mode]");
   let saved = [];
@@ -103,6 +102,8 @@ export function createTopicPicker(root, api, start, back) {
   let busy = false;
   let deleting = null;
   const deleteDialog = root.getElementById("deleteTopicDialog");
+  const previewDialog = root.getElementById("topicPreviewDialog");
+  let previewing = null;
 
   // Generate exercise is the orange button only until an exercise is shown.
   function showExercise(show) {
@@ -115,24 +116,19 @@ export function createTopicPicker(root, api, start, back) {
     error.hidden = !message;
   }
 
-  function card(topic, translate) {
+  function card(topic) {
     const button = root.createElement("button");
     button.type = "button";
     button.className = "writing-topic";
     const meta = root.createElement("span");
-    meta.textContent = [topic.level, ...topic.tags.filter((tag) => tag !== topic.title)].filter(Boolean).join(" · ") || "Free writing";
+    meta.textContent = topicLabels(topic).join(" · ");
     const title = root.createElement("strong");
     title.textContent = topic.title;
     const task = root.createElement("span");
     task.lang = "de";
     task.textContent = topic.task;
     button.append(meta, title, task);
-    if (translate && topic.english) {
-      const translation = root.createElement("small");
-      translation.textContent = topic.english;
-      button.append(translation);
-    }
-    button.addEventListener("click", () => start(topic));
+    button.addEventListener("click", () => showPreview(topic));
     if (mode !== "saved") return button;
 
     const wrapper = root.createElement("div");
@@ -149,6 +145,30 @@ export function createTopicPicker(root, api, start, back) {
     actions.append(edit, remove);
     wrapper.append(button, actions);
     return wrapper;
+  }
+
+  function topicLabels(topic) {
+    const labels = [topic.level, ...topic.tags.filter((tag) => tag !== topic.title)].filter(Boolean);
+    return labels.length ? labels : ["Free writing"];
+  }
+
+  // Cards show a fixed-size excerpt; the full topic opens here before writing starts.
+  function showPreview(topic) {
+    previewing = topic;
+    root.getElementById("topicPreviewMeta").replaceChildren(...topicLabels(topic).map((text) => {
+      const pill = root.createElement("span");
+      pill.textContent = text;
+      return pill;
+    }));
+    root.getElementById("topicPreviewTitle").textContent = topic.title;
+    const task = root.getElementById("topicPreviewTask");
+    task.textContent = topic.task;
+    // My topics may have no task; an empty Deutsch box looks broken.
+    task.parentElement.hidden = !topic.task;
+    const englishPane = root.getElementById("topicPreviewEnglish");
+    englishPane.hidden = !topic.english;
+    englishPane.querySelector("p").textContent = topic.english || "";
+    previewDialog.showModal();
   }
 
   function iconButton(className, label, paths) {
@@ -174,7 +194,7 @@ export function createTopicPicker(root, api, start, back) {
   function renderTopics() {
     const topics = mode === "saved" ? saved : TOPICS;
     const filtered = topics.filter((topic) => matchesTopic(topic, search.value, tag.value, level.value));
-    list.replaceChildren(...filtered.map((topic) => card(topic, english.getAttribute("aria-pressed") === "true")));
+    list.replaceChildren(...filtered.map(card));
     if (!filtered.length) list.textContent = topics.length
       ? "No topics match these filters."
       : "Save a topic to use it again here.";
@@ -243,14 +263,17 @@ export function createTopicPicker(root, api, start, back) {
   }
   search.addEventListener("input", renderTopics);
   for (const field of [tag, level]) field.addEventListener("change", renderTopics);
-  english.addEventListener("click", () => {
-    const on = english.getAttribute("aria-pressed") !== "true";
-    english.setAttribute("aria-pressed", String(on));
-    english.textContent = on ? "On" : "Off";
-    renderTopics();
-  });
   root.getElementById("writingCancel").addEventListener("click", back);
   cancelEdit.addEventListener("click", () => showMode("saved"));
+  root.getElementById("closeTopicPreviewButton").addEventListener("click", () => previewDialog.close());
+  // The card fills the dialog, so only a backdrop click lands on the dialog itself.
+  previewDialog.addEventListener("click", (event) => {
+    if (event.target === previewDialog) previewDialog.close();
+  });
+  root.getElementById("startTopicPreviewButton").addEventListener("click", () => {
+    previewDialog.close();
+    void start(previewing);
+  });
   root.getElementById("cancelDeleteTopicButton").addEventListener("click", () => deleteDialog.close());
   root.getElementById("confirmDeleteTopicButton").addEventListener("click", () => {
     const topic = deleting;
@@ -299,7 +322,7 @@ export function createTopicPicker(root, api, start, back) {
   });
 
   root.querySelector("#writingSuggestions .writing-topics").replaceChildren(
-    ...TOPICS.slice(0, 3).map((topic) => card(topic, false)),
+    ...TOPICS.slice(0, 3).map(card),
   );
 
   return {
