@@ -1,6 +1,7 @@
 import { enhanceSelects } from "../select-menu.js";
 import { createColumnDragController } from "../speech/column-drag.js";
 import { createTopicPicker, fillOptions, LEVELS, matchesTopic, parseTags, TOPICS, topicTags } from "./topics.js";
+import { renderTagChipList } from "../library/tags.js";
 import {
   TAGEBUCH_NOTES_OPEN_STORAGE_KEY,
   TAGEBUCH_SPEECH_VOICE_STORAGE_KEY,
@@ -274,6 +275,9 @@ export function createTagebuchController({
   const brief = byId("writingBrief");
   const picker = byId("writingPicker");
   const tags = byId("writingTags");
+  const tagList = byId("writingTagList");
+  const langButtons = [...(byId("writingTranslation")?.querySelectorAll("[data-writing-lang]") || [])];
+  let showEnglish = false;
   const tagFilter = byId("writingTag");
   const levelFilter = byId("writingLevel");
   const feedbackButtons = [...(byId("writingFeedback")?.querySelectorAll("[data-writing-feedback]") || [])];
@@ -782,6 +786,7 @@ export function createTagebuchController({
     const { draft } = journal;
     if (editor) {
       tags.disabled = journal.pending;
+      renderTags();
       byId("writingRetry").disabled = journal.pending || !draft.entryText.trim();
       tagebuchToggleEntriesButton.disabled = journal.pending;
     }
@@ -872,6 +877,60 @@ export function createTagebuchController({
     renderStatus();
   }
 
+  // The task in the chosen language; lines starting with "- " become a list.
+  function renderTask() {
+    const journal = journalState();
+    const task = byId("writingTask");
+    const text = (showEnglish && journal.topicEnglish) || journal.topic.task || "";
+    task.lang = showEnglish && journal.topicEnglish ? "en" : "de";
+    task.replaceChildren();
+    let list = null;
+    for (const line of text.split("\n").map((value) => value.trim()).filter(Boolean)) {
+      const point = line.match(/^[-•*]\s+(.*)$/u);
+      if (point) {
+        if (!list) {
+          list = root.createElement("ul");
+          task.append(list);
+        }
+        const item = root.createElement("li");
+        item.textContent = point[1];
+        list.append(item);
+      } else {
+        list = null;
+        const paragraph = root.createElement("p");
+        paragraph.textContent = line;
+        task.append(paragraph);
+      }
+    }
+    for (const button of langButtons) {
+      button.setAttribute("aria-pressed", String((button.dataset.writingLang === "en") === showEnglish));
+    }
+  }
+
+  // Redrawing replaces the buttons, which would swallow a click in progress, so only redraw on a change.
+  let renderedTagsKey = "";
+  function renderTags() {
+    const { topic, pending } = journalState();
+    const key = JSON.stringify([topic?.tags || [], pending]);
+    if (key === renderedTagsKey) return;
+    renderedTagsKey = key;
+    renderTagChipList(tagList, topic?.tags || [], "remove-writing-tag", pending, "");
+  }
+
+  function addTypedTags() {
+    const typed = parseTags(tags.value);
+    tags.value = "";
+    if (!typed.length) return;
+    const journal = journalState();
+    journal.topic.tags = parseTags([...journal.topic.tags, ...typed].join(","));
+    tagsChanged();
+  }
+
+  function tagsChanged() {
+    renderTags();
+    if (journalState().draft.entryText.trim()) scheduleAutosave();
+  }
+
   function applyEntry(entry, dateKey, topic = entry?.topic || TOPICS[0]) {
     const journal = journalState();
     latestSpeechRequest += 1;
@@ -882,12 +941,11 @@ export function createTagebuchController({
       showView(editor);
       byId("writingTitle").textContent = [topic.title, topic.level].filter(Boolean).join(" · ");
       byId("writingDate").textContent = formatTagebuchShortDateLabel(journal.selectedDate.slice(0, 10));
-      byId("writingTask").textContent = topic.task || "";
-      const translation = byId("writingTranslation");
-      translation.hidden = !journal.topicEnglish;
-      translation.open = false;
-      translation.querySelector("p").textContent = journal.topicEnglish;
-      tags.value = topic.tags.join(", ");
+      byId("writingTranslation").hidden = !journal.topicEnglish;
+      showEnglish = false;
+      renderTask();
+      tags.value = "";
+      renderTags();
     }
     savedDates.clear();
     if (journal.selectedDate) savedDates.set(journal.selectedDate, Boolean(entry));
@@ -1516,10 +1574,30 @@ export function createTagebuchController({
         const { topic, topicEnglish } = journalState();
         void startNewEntry({ ...topic, english: topicEnglish });
       });
-      tags.addEventListener("input", () => {
+      for (const button of langButtons) {
+        button.addEventListener("click", () => {
+          showEnglish = button.dataset.writingLang === "en";
+          renderTask();
+        });
+      }
+      // Enter, a comma or leaving the field turns the typed text into tags.
+      tags.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === ",") {
+          event.preventDefault();
+          addTypedTags();
+        }
+      });
+      tags.addEventListener("blur", addTypedTags);
+      // Keep focus in the tag field while pressing a ×, so its blur does not redraw the pills mid-click.
+      tagList.addEventListener("mousedown", (event) => {
+        if (event.target.closest?.("[data-action='remove-writing-tag']")) event.preventDefault();
+      });
+      tagList.addEventListener("click", (event) => {
+        const button = event.target.closest?.("[data-action='remove-writing-tag']");
+        if (!button) return;
         const journal = journalState();
-        journal.topic.tags = parseTags(tags.value);
-        if (journal.draft.entryText.trim()) scheduleAutosave();
+        journal.topic.tags = journal.topic.tags.filter((_, index) => index !== Number(button.dataset.tagIndex));
+        tagsChanged();
       });
     }
 
@@ -1527,7 +1605,8 @@ export function createTagebuchController({
     if (typeof root.addEventListener === "function") {
       root.addEventListener("visibilitychange", () => {
         if (root.visibilityState === "hidden") {
-          // keepalive lets the save finish even if the tab is closing.
+          // A tag still being typed counts too. keepalive lets the save finish even if the tab is closing.
+          if (tags) addTypedTags();
           void flushAutosave({ keepalive: true });
         }
       });

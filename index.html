@@ -1860,18 +1860,25 @@
             <button id="tagebuchDeleteButton" class="tagebuch-icon-button" type="button"
               aria-label="Delete this entry" title="Delete this entry">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M5 7h14M10 7V5.5A1.5 1.5 0 0 1 11.5 4h1A1.5 1.5 0 0 1 14 5.5V7m-7 0 .8 11.2A1.8 1.8 0 0 0 9.6 20h4.8a1.8 1.8 0 0 0 1.8-1.8L17 7"
+                <path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6.5 7l.8 12a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12M10 11v6M14 11v6"
                   fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
                   stroke-width="1.8"></path>
               </svg>
             </button>
           </div>
-          <div id="writingBrief" class="writing-row writing-brief">
-            <div>
-              <p id="writingTask" lang="de"></p>
-              <details id="writingTranslation"><summary>English</summary><p></p></details>
+          <div id="writingBrief" class="writing-brief">
+            <div id="writingTask" lang="de"></div>
+            <div class="writing-brief-footer">
+              <div id="writingTranslation" class="writing-lang-switch" role="group" aria-label="Task language">
+                <button type="button" data-writing-lang="de" aria-pressed="true">DE</button>
+                <button type="button" data-writing-lang="en" aria-pressed="false">EN</button>
+              </div>
+              <div class="writing-tags">
+                <div id="writingTagList" class="writing-tag-list"></div>
+                <input id="writingTags" type="text" placeholder="+ Tag" aria-label="Add a tag"
+                  title="Type a tag and press Enter">
+              </div>
             </div>
-            <label>Tags <input id="writingTags" type="text" placeholder="Separate tags with commas"></label>
           </div>
 
           <div class="tagebuch-workspace">
