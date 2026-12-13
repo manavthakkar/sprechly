@@ -61,6 +61,62 @@ assert.equal(panels.panelGeneral.hidden, true);
 
 
 class FrontendSettingsTabsTests(unittest.TestCase):
+    def test_dictionary_retry_and_independent_practice_colours(self):
+        if not shutil.which("node"):
+            self.skipTest("Node is required for the dictionary controls")
+        script = r"""
+          import assert from 'node:assert/strict';
+          import { createPracticeGrammarController } from './grammar.mjs';
+          globalThis.HTMLElement = globalThis.HTMLButtonElement = class {
+            classList = { toggle() {} };
+            addEventListener(name, fn) { this[name] = fn; }
+            setAttribute(name, value) { this[name] = value; }
+          };
+          const refs = {};
+          for (const id of ['grammarMainToggleButton', 'grammarTranscriptToggleButton', 'speechGrammarToggleButton',
+            'sentenceCard', 'transcriptList', 'grammarLegendButton', 'grammarCloseButton', 'grammarDownloadButton',
+            'grammarReinstallButton', 'grammarDictionaryPanel', 'grammarDictionaryMeta', 'grammarLegendDialogText',
+            'appInfoDictionaryDescription']) refs[id] = new HTMLElement();
+          const state = {
+            grammarDictionary: { requestId: 0 }, grammarHintCache: new Map(), grammarHintPendingKeys: new Set(),
+            showGrammarHintsMain: true, showGrammarHintsTranscript: true,
+          };
+          let poll, fail;
+          const controller = createPracticeGrammarController({
+            state, refs, root: {},
+            viewport: { setTimeout(fn) { poll = fn; }, clearTimeout() {} },
+            api: {
+              getGrammarStatus: async () => ({ operation: { active: true } }),
+              downloadGrammarDictionary: () => new Promise((_, reject) => { fail = reject; }),
+            },
+            callbacks: { currentLines: () => [{ german: 'Das Haus.' }] },
+          });
+          controller.bindEvents();
+          const pending = refs.grammarDownloadButton.click();
+          await poll();
+          fail(new Error('Offline'));
+          await pending;
+          assert.equal(refs.grammarDownloadButton.disabled, false);
+          assert.equal(state.grammarDictionary.status, 'Offline');
+
+          state.grammarDictionary.metadata = { installed: true };
+          state.grammarHintCache.set('Das Haus.', { highlights: [{}] });
+          controller.renderGrammarLegendDialog();
+          assert.equal(refs.grammarLegendButton.textContent, 'Manage');
+          await refs.speechGrammarToggleButton.click();
+          assert.equal(refs.grammarMainToggleButton['aria-pressed'], 'false');
+          assert.equal(refs.grammarTranscriptToggleButton['aria-pressed'], 'true');
+          await refs.grammarTranscriptToggleButton.click();
+          await refs.grammarMainToggleButton.click();
+          assert.equal(refs.speechGrammarToggleButton['aria-pressed'], 'true');
+          assert.equal(refs.grammarTranscriptToggleButton['aria-pressed'], 'false');
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            shutil.copy(ROOT / "static/js/practice/grammar.js", Path(directory) / "grammar.mjs")
+            result = subprocess.run(["node", "--input-type=module", "-e", script], cwd=directory,
+                                    capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_saved_key_status_is_replaced_when_openai_rejects_it(self):
         if not shutil.which("node"):
             self.skipTest("Node is required for the OpenAI key controls")

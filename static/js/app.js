@@ -385,20 +385,6 @@ const {
   sentenceCard,
   speechFullscreenButton,
   speechCheckpointButton,
-  grammarLegendButton,
-  grammarLegendDialog,
-  grammarLegendDialogTitle,
-  grammarLegendDialogText,
-  grammarDialogStatus,
-  grammarDictionaryPanel,
-  grammarDictionaryMeta,
-  grammarDownloadProgress,
-  grammarDownloadProgressBar,
-  grammarDownloadButton,
-  grammarReinstallButton,
-  grammarExistingPanel,
-  grammarMainToggleButton,
-  grammarTranscriptToggleButton,
   turnProgress,
   turnProgressFill,
   translationCard,
@@ -1595,7 +1581,7 @@ const speechShortcutHandler = createSpeechShortcutHandler({
       }
       // A YouTube text without English yet: say how to make it, since E never starts a translation.
       if (speechEnglishPaneController.englishMissing()) {
-        flashSpeechStatus("No English yet. Use the translate button to make it");
+        flashSpeechStatus("No English yet. Use Translate in the controls.");
         return true;
       }
       return false;
@@ -1748,29 +1734,12 @@ async function handleNextAction() {
 
 const practiceGrammarController = createPracticeGrammarController({
   state,
-  refs: {
-    grammarLegendButton,
-    grammarLegendDialog,
-    grammarLegendDialogTitle,
-    grammarLegendDialogText,
-    grammarDialogStatus,
-    grammarDictionaryPanel,
-    grammarDictionaryMeta,
-    grammarDownloadProgress,
-    grammarDownloadProgressBar,
-    grammarDownloadButton,
-    grammarReinstallButton,
-    grammarExistingPanel,
-    grammarMainToggleButton,
-    grammarTranscriptToggleButton,
-    sentenceCard,
-  },
+  refs: sprechlyDomRefs,
   api: getSprechlyApi(),
   callbacks: {
     currentLine,
     currentLines,
-    currentSessionIsSpeech,
-    pausePlaybackForGrammarDialog,
+    pausePlaybackForGrammarDialog: () => pauseActivePractice(),
     refreshTranscriptIfVisible,
     setSentenceCardFromLine,
   },
@@ -1787,14 +1756,6 @@ function grammarHintsForLine(line) {
 
 function resetGrammarDictionaryState(options = {}) {
   practiceGrammarController.resetGrammarDictionaryState(options);
-}
-
-function renderGrammarHintDialogControls() {
-  practiceGrammarController.renderGrammarHintDialogControls();
-}
-
-function renderGrammarLegendButton(line, muted = false) {
-  practiceGrammarController.renderGrammarLegendButton(line, muted);
 }
 
 function closeGrammarLegendDialog(options = {}) {
@@ -5814,11 +5775,11 @@ function speechConversationTurnsForRender(line, german, tokenized) {
 function createPracticeGermanFragment(
   german,
   line,
-  { interactive = false, className = "", showGrammarHints = false } = {},
+  { interactive = false, className = "" } = {},
 ) {
   const fragment = document.createDocumentFragment();
   const tokenized = tokenizePracticeGerman(german);
-  const hints = showGrammarHints ? grammarHintsForLine(line) : null;
+  const hints = grammarHintsForLine(line);
   const highlightMap = grammarHintMap(hints);
   const speechMeaningLookup = interactive
     ? createSpeechMeaningRenderLookup(line, german, tokenized)
@@ -5920,7 +5881,6 @@ function renderSentenceWords(german, line = null) {
   copy.className = "sentence-card-copy";
   copy.append(createPracticeGermanFragment(german, line, {
     interactive: true,
-    showGrammarHints: state.showGrammarHintsMain,
   }));
   sentenceCard.append(copy);
   speechSpeakerNamesController?.sync();
@@ -6812,27 +6772,6 @@ async function pausePlaybackForRecordedTurnPreview() {
   }
 }
 
-async function pausePlaybackForGrammarDialog() {
-  if (currentSessionIsSpeech() && state.speech.playing) {
-    await pauseSpeechWordPlayback();
-    return;
-  }
-
-  if (state.compareSourceAudioPlaying) {
-    await cancelCompareSourceAudioPlayback();
-    return;
-  }
-
-  if (state.sessionRecordingMode && state.isPlayingSessionRecording) {
-    pauseSessionRecordingPlayback();
-    return;
-  }
-
-  if (state.sessionStatus === "running") {
-    await pauseCurrentSession();
-  }
-}
-
 function setSentenceCard(german, english, muted = false, line = null, { preserveVocabHelp = false } = {}) {
   if (!preserveVocabHelp) {
     clearActiveVocabHelp();
@@ -6852,7 +6791,6 @@ function setSentenceCard(german, english, muted = false, line = null, { preserve
   appendPracticeCardVisibilityToggle(sentenceCard, "german", muted, line, german);
   syncPracticeRecallContextVisibility();
   sentenceCard.classList.toggle("vocab-ready", Boolean(currentContextSentence()) && !muted);
-  renderGrammarLegendButton(line, muted);
   renderSentenceCompareControl();
   syncSelectedSentenceWord();
   speechCheckpointController.render();
@@ -7132,7 +7070,7 @@ function updateSliderLabels() {
   syncSpeechRecordingToggle();
   syncEndSpeechButton();
   syncSpeechSpeedControl();
-  renderGrammarHintDialogControls();
+  practiceGrammarController.renderGrammarControls();
 }
 
 function updateSliderInteractivity() {
@@ -7287,7 +7225,6 @@ function renderTranscript({ suppressActiveLineScroll = false } = {}) {
     german.className = "transcript-text";
     german.append(createPracticeGermanFragment(line.german, line, {
       className: "transcript-token",
-      showGrammarHints: state.showGrammarHintsTranscript,
     }));
 
     const english = document.createElement("p");

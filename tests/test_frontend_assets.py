@@ -84,6 +84,21 @@ def resolve_graph(entrypoint, root, import_parser):
 
 
 class FrontendAssetTests(unittest.TestCase):
+    def test_practice_switches_and_dictionary_settings(self):
+        index = (ROOT / "index.html").read_text(encoding="utf-8")
+        repeat = index.split('id="controlPanelContent"')[1].split('id="speechControlPanel"')[0]
+        speech = index.split('class="speech-control-settings"')[1].split('id="notesPanelContent"')[0]
+        settings = index.split('id="appInfoGroupPractice"')[1].split('id="appInfoGroupDisplay"')[0]
+        for panel, buttons in (
+            (repeat, ("grammarMainToggleButton", "grammarTranscriptToggleButton")),
+            (speech, ("speechEnglishToggleButton", "speechGrammarToggleButton")),
+        ):
+            for button in buttons:
+                self.assertIn(f'id="{button}" class="switch"', panel)
+                self.assertEqual(index.count(f'id="{button}"'), 1)
+        self.assertIn('id="grammarLegendButton"', settings)
+        self.assertEqual(index.count('id="grammarLegendButton"'), 1)
+
     def test_library_filter_allows_both_a_type_and_a_tag(self):
         index = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertRegex(index, r'<select id="savedTagPicker"[^>]*\bmultiple\b')

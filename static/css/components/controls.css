@@ -419,37 +419,30 @@ button.switch[aria-pressed="true"]::after {
   color: var(--accent-dark);
 }
 
-.toggle-card-info-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 30px;
-  width: 30px;
-  min-width: 30px;
-  height: 30px;
-  aspect-ratio: 1 / 1;
-  padding: 0;
-  border-radius: 999px;
-  border-color: var(--card-border);
-  background: transparent;
-  color: var(--accent-dark);
-  font-size: 0.8rem;
-  font-weight: 700;
-  line-height: 1;
+.noun-colour-card {
+  min-height: 52px;
+  padding-block: 6px;
 }
 
-.toggle-card-info-button[hidden] {
-  display: none !important;
+.noun-colour-card span {
+  line-height: 1.15;
 }
 
-.toggle-card-info-button:hover:not(:disabled) {
-  background: transparent;
-}
-
-.toggle-card-info-icon {
+.noun-colour-card small {
   display: block;
-  width: 17px;
-  height: 17px;
+  margin-top: 2px;
+  font-size: 0.78rem;
+}
+
+@media (min-width: 721px) and (max-width: 1099px) {
+  .control-grid .noun-colour-card {
+    gap: 4px;
+  }
+
+  .control-grid .noun-colour-card small {
+    font-size: 0.73rem;
+    letter-spacing: -0.02em;
+  }
 }
 
 .control-panel.session-ended .toggle-card {

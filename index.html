@@ -44,6 +44,10 @@
     <span></span><span></span><span></span><span></span>
   </div>
   <svg class="icon-sprite" aria-hidden="true" focusable="false" width="0" height="0">
+    <symbol id="iconNounDictionary" viewBox="0 0 32 32">
+      <path fill="currentColor"
+        d="M30,25 C30,26.104 29.073,26.656 28,27 C28,27 22.557,28.515 17,29.977 L17,5 L28,2 C29.104,2 30,2.896 30,4 L30,25 L30,25 Z M15,29.998 C9.538,28.53 4,27 4,27 C2.864,26.688 2,26.104 2,25 L2,4 C2,2.896 2.896,2 4,2 L15,5 L15,29.998 L15,29.998 Z M28,0 C28,0 22.211,1.594 16.95,3 C16.291,3.025 15.627,3 14.967,3 C9.955,1.656 4,0 4,0 C1.791,0 0,1.791 0,4 L0,25 C0,27.209 1.885,28.313 4,29 C4,29 9.393,30.5 14.967,32 L16.992,32 C22.612,30.5 28,29 28,29 C30.053,28.469 32,27.209 32,25 L32,4 C32,1.791 30.209,0 28,0 L28,0 Z"></path>
+    </symbol>
     <!-- Lines of text with one highlighted word, like Speech mode's reading highlight. -->
     <symbol id="iconSpeechMode" viewBox="0 0 24 24">
       <path d="M3.5 6h17M3.5 18h11M3.5 12h3M18.5 12h2" fill="none" stroke="currentColor" stroke-width="2"
@@ -1000,24 +1004,6 @@
                       </path>
                     </svg>
                   </span>
-                  <button id="speechEnglishToggleButton" class="toggle-card-info-button speech-english-toggle-button"
-                    type="button" hidden disabled aria-pressed="false" aria-label="Show English text"
-                    title="Show English text">
-                    <svg class="toggle-card-info-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                      <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
-                        stroke-width="1.8" d="M3.5 5.5h9M8 3.5v2M10.5 5.5c-.6 3.6-3.2 6.4-6.5 7.8M6 8.5c1 1.9 2.6 3.4 4.6 4.3"></path>
-                      <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
-                        stroke-width="1.8" d="m12.5 20.5 4-9.5 4 9.5M14 17h5"></path>
-                    </svg>
-                  </button>
-                  <button id="grammarLegendButton" class="toggle-card-info-button" type="button" hidden
-                    aria-label="Grammar dictionary settings" title="Grammar dictionary settings">
-                    <svg class="toggle-card-info-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-                      <path fill="currentColor"
-                        d="M30,25 C30,26.104 29.073,26.656 28,27 C28,27 22.557,28.515 17,29.977 L17,5 L28,2 C29.104,2 30,2.896 30,4 L30,25 L30,25 Z M15,29.998 C9.538,28.53 4,27 4,27 C2.864,26.688 2,26.104 2,25 L2,4 C2,2.896 2.896,2 4,2 L15,5 L15,29.998 L15,29.998 Z M28,0 C28,0 22.211,1.594 16.95,3 C16.291,3.025 15.627,3 14.967,3 C9.955,1.656 4,0 4,0 C1.791,0 0,1.791 0,4 L0,25 C0,27.209 1.885,28.313 4,29 C4,29 9.393,30.5 14.967,32 L16.992,32 C22.612,30.5 28,29 28,29 C30.053,28.469 32,27.209 32,25 L32,4 C32,1.791 30.209,0 28,0 L28,0 Z">
-                      </path>
-                    </svg>
-                  </button>
                   <span id="progressPill" class="pill">0 / 0</span>
                   <button id="speechFullscreenButton" class="speech-fullscreen-button" type="button" data-mode="expand"
                     aria-label="Expand speech text" aria-pressed="false" title="Expand speech text" hidden>
@@ -1272,6 +1258,18 @@
                     <span>Autoplay</span>
                     <button id="autoplayToggleButton" class="switch" type="button">Off</button>
                   </div>
+
+                  <div class="control-card toggle-card noun-colour-card">
+                    <span id="grammarMainToggleLabel">Colour nouns <small>in the sentence</small></span>
+                    <button id="grammarMainToggleButton" class="switch" type="button" disabled
+                      aria-labelledby="grammarMainToggleLabel" aria-pressed="false">Off</button>
+                  </div>
+
+                  <div class="control-card toggle-card noun-colour-card">
+                    <span id="grammarTranscriptToggleLabel">Colour nouns <small>in the transcript</small></span>
+                    <button id="grammarTranscriptToggleButton" class="switch" type="button" disabled
+                      aria-labelledby="grammarTranscriptToggleLabel" aria-pressed="false">Off</button>
+                  </div>
                 </div>
 
               </div>
@@ -1407,6 +1405,18 @@
                   <div class="control-card toggle-card speech-meaning-pause-card">
                     <span>Meaning pause</span>
                     <button id="speechMeaningPauseToggleButton" class="switch" type="button" aria-pressed="false">Off</button>
+                  </div>
+
+                  <div class="control-card toggle-card speech-english-card" hidden>
+                    <span>Show English</span>
+                    <button id="speechEnglishToggleButton" class="switch" type="button" hidden disabled
+                      aria-label="Show English text" aria-pressed="false" aria-controls="speechEnglishPane">Off</button>
+                  </div>
+
+                  <div class="control-card toggle-card noun-colour-card">
+                    <span id="speechGrammarToggleLabel">Colour nouns <small>by gender</small></span>
+                    <button id="speechGrammarToggleButton" class="switch" type="button" disabled
+                      aria-labelledby="speechGrammarToggleLabel" aria-pressed="false">Off</button>
                   </div>
 
                   <div id="speechSpeakerNamesCard" class="control-card toggle-card speech-speaker-names-card" hidden>
@@ -2249,6 +2259,17 @@
                       aria-pressed="false">Off</button>
                   </div>
                 </div>
+                <div class="app-info-dictionary" role="group" aria-labelledby="appInfoDictionaryLabel">
+                  <span class="app-info-control-icon" aria-hidden="true">
+                    <svg focusable="false"><use href="#iconNounDictionary"></use></svg>
+                  </span>
+                  <div class="app-info-control-main">
+                    <span id="appInfoDictionaryLabel" class="field-label">Noun dictionary</span>
+                    <p id="appInfoDictionaryDescription" class="app-info-control-description"></p>
+                  </div>
+                  <button id="grammarLegendButton" class="app-info-key-button" type="button"
+                    aria-haspopup="dialog" aria-controls="grammarLegendDialog" disabled>Manage</button>
+                </div>
               </div>
             </section>
 
@@ -2654,17 +2675,17 @@
                 <details class="app-info-guide-item">
                   <summary>What is the English text?</summary>
                   <div class="app-info-guide-body">
-                    <p>In Speech mode, press <kbd>E</kbd> to show or hide the English of the current line. For YouTube
+                    <p>In Speech mode, use <strong>Show English</strong> or press <kbd>E</kbd> to toggle the current line’s translation. For YouTube
                       imports, the English translation is made only when you ask for it, through your ChatGPT plan.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
                   <summary>What is the noun dictionary?</summary>
                   <div class="app-info-guide-body">
-                    <p>A German noun list you download once from the book icon in Practice. Sprechly then colors nouns
-                      by gender: <strong>der</strong> masculine, <strong>die</strong> feminine, <strong>das</strong>
-                      neuter, and <strong>pl</strong> plural. When Sprechly is unsure, it leaves a word uncolored
-                      instead of guessing.</p>
+                    <p>Open <strong>General → Practice → Noun dictionary</strong> in Settings to download the
+                      dictionary or see the colour key. Use <strong>Colour nouns</strong> in Practice to underline
+                      nouns by gender. Repeat mode has separate switches for the sentence and transcript.
+                      When Sprechly is unsure, it leaves the noun unmarked.</p>
                   </div>
                 </details>
               </div>
@@ -3271,73 +3292,53 @@
 
   <dialog id="grammarLegendDialog" class="app-dialog" aria-labelledby="grammarLegendDialogTitle"
     aria-describedby="grammarLegendDialogText">
-    <section class="app-dialog-card">
-      <h2 id="grammarLegendDialogTitle" class="app-dialog-title">Noun dictionary</h2>
-      <p id="grammarLegendDialogText" class="app-dialog-copy">
-        Download a German noun list so Sprechly can show article hints while you practice.
-      </p>
-      <p id="grammarDialogStatus" class="app-dialog-status" hidden></p>
-
-      <section id="grammarDictionaryPanel" class="grammar-dialog-import">
-        <p id="grammarDictionaryMeta" class="grammar-dictionary-meta"></p>
-        <div id="grammarDownloadProgress" class="grammar-download-progress" hidden aria-hidden="true">
-          <span id="grammarDownloadProgressBar" class="grammar-download-progress-bar"></span>
+    <section class="app-dialog-card grammar-dialog-card">
+      <header class="grammar-dialog-header">
+        <span class="app-info-control-icon" aria-hidden="true">
+          <svg focusable="false"><use href="#iconNounDictionary"></use></svg>
+        </span>
+        <div>
+          <h2 id="grammarLegendDialogTitle" class="app-dialog-title">Noun dictionary</h2>
+          <p id="grammarDictionaryMeta" class="grammar-dictionary-meta"></p>
         </div>
-        <div class="controls app-dialog-actions">
-          <button id="grammarDownloadButton" type="button">Download dictionary</button>
+        <button id="grammarCloseButton" class="dialog-close-button" type="button" aria-label="Close noun dictionary">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
+      </header>
+
+      <p id="grammarLegendDialogText" class="app-dialog-copy"></p>
+      <div id="grammarLegend" class="grammar-legend" role="group" aria-label="Noun colour key">
+        <div class="grammar-legend-item">
+          Masculine
+          <strong lang="de">der <span class="grammar-token-gender grammar-token-gender-masculine">Baum</span></strong>
         </div>
-      </section>
-
-      <section id="grammarExistingPanel" hidden>
-        <p class="field-label">Legend</p>
-        <div id="grammarLegend" class="grammar-legend" aria-label="Grammar highlight legend">
-          <span class="grammar-legend-item">
-            <span class="grammar-legend-swatch grammar-legend-swatch-masculine" aria-hidden="true">der</span>
-            <span>Masculine</span>
-          </span>
-          <span class="grammar-legend-item">
-            <span class="grammar-legend-swatch grammar-legend-swatch-feminine" aria-hidden="true">die</span>
-            <span>Feminine</span>
-          </span>
-          <span class="grammar-legend-item">
-            <span class="grammar-legend-swatch grammar-legend-swatch-neuter" aria-hidden="true">das</span>
-            <span>Neuter</span>
-          </span>
-          <span class="grammar-legend-item">
-            <span class="grammar-legend-swatch grammar-legend-swatch-plural" aria-hidden="true">pl</span>
-            <span>Plural</span>
-          </span>
+        <div class="grammar-legend-item">
+          Feminine
+          <strong lang="de">die <span class="grammar-token-gender grammar-token-gender-feminine">Sonne</span></strong>
         </div>
-        <p class="grammar-dictionary-credit">
-          Dictionary credits: <span>@gambolputty/german-nouns</span> GitHub.
-        </p>
-
-        <div class="grammar-dialog-settings" aria-label="Grammar hint settings">
-          <p class="field-label">Show hints in</p>
-
-          <div class="grammar-dialog-setting">
-            <div class="grammar-dialog-setting-copy">
-              <p id="grammarMainToggleLabel" class="grammar-dialog-setting-label">Main text</p>
-              <p class="grammar-dialog-setting-note">Top German sentence card</p>
-            </div>
-            <button id="grammarMainToggleButton" class="switch" type="button"
-              aria-labelledby="grammarMainToggleLabel">On</button>
-          </div>
-
-          <div class="grammar-dialog-setting">
-            <div class="grammar-dialog-setting-copy">
-              <p id="grammarTranscriptToggleLabel" class="grammar-dialog-setting-label">Transcript</p>
-              <p class="grammar-dialog-setting-note">Transcript line list below</p>
-            </div>
-            <button id="grammarTranscriptToggleButton" class="switch" type="button"
-              aria-labelledby="grammarTranscriptToggleLabel">On</button>
-          </div>
+        <div class="grammar-legend-item">
+          Neuter
+          <strong lang="de">das <span class="grammar-token-gender grammar-token-gender-neuter">Haus</span></strong>
         </div>
-
-        <div class="controls app-dialog-actions">
-          <button id="grammarReinstallButton" type="button">Reinstall dictionary</button>
+        <div class="grammar-legend-item">
+          Plural
+          <strong lang="de">die <span class="grammar-token-gender grammar-token-gender-plural">Häuser</span></strong>
         </div>
-      </section>
+      </div>
+      <p class="grammar-dictionary-credit">Source · <a href="https://github.com/gambolputty/german-nouns"
+        target="_blank" rel="noopener noreferrer">gambolputty/german-nouns</a></p>
+
+      <p id="grammarDialogStatus" class="app-dialog-status" role="status" hidden></p>
+      <div id="grammarDownloadProgress" class="grammar-download-progress" hidden aria-hidden="true"
+        aria-label="Dictionary download">
+        <span id="grammarDownloadProgressBar" class="grammar-download-progress-bar"></span>
+      </div>
+      <div id="grammarDictionaryPanel" class="controls app-dialog-actions">
+        <button id="grammarDownloadButton" type="button" class="primary">Download dictionary</button>
+      </div>
+      <div id="grammarExistingPanel" class="controls app-dialog-actions" hidden>
+        <button id="grammarReinstallButton" type="button">Reinstall dictionary</button>
+      </div>
     </section>
   </dialog>
 

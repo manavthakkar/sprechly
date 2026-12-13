@@ -75,7 +75,9 @@ function setup({ snippets = null, stored = null, apiKey = true, dialog = true, l
   Object.defineProperty(pane, 'scrollHeight', {
     get: () => contentHeight(Number.parseFloat(pane.children[0]?.style.fontSize) || 1),
   });
-  const refs = { speechEnglishPane: pane, speechEnglishToggleButton: button };
+  const card = new Element(), label = new Element('span');
+  card.querySelector = selector => selector === 'span' ? label : null;
+  const refs = { speechEnglishPane: pane, speechEnglishToggleButton: button, speechEnglishCard: card };
   if (dialog) {
     Object.assign(refs, {
       englishTranslationDialog: new Dialog(), englishTranslationDialogText: new Element('p'),
@@ -103,7 +105,7 @@ function setup({ snippets = null, stored = null, apiKey = true, dialog = true, l
   controller.bindEvents();
   const flush = () => new Promise(resolve => setImmediate(resolve));
   return {
-    controller, panel, pane, button, refs, requests, storage, progress, flush,
+    controller, panel, pane, button, card, label, refs, requests, storage, progress, flush,
     get item() { return item; }, setItem(next) { item = next; },
     setSpeech(value) { speech = value; }, setWord(value) { wordIndex = value; }, setApiKey(value) { key = value; },
     setContentHeight(fn) { contentHeight = fn; },
@@ -249,6 +251,8 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
         self.run_script("""
           const h = setup({ apiKey: false });
           h.controller.render();
+          assert.equal(h.card.hidden, false);
+          assert.equal(h.label.textContent, 'Translate');
           assert.equal(h.button.hidden, false); assert.equal(h.button.disabled, true);
           assert.equal(h.button.title, 'Connect ChatGPT in Sprechly settings to translate to English');
           assert.equal(h.pane.hidden, true);
@@ -258,8 +262,10 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           const saved = setup({ snippets: SNIPPETS, apiKey: false }); saved.controller.render();
           assert.equal(saved.button.disabled, false); assert.equal(saved.pane.hidden, false);
           h.setItem({ source_type: 'speech', lines: [] }); h.controller.render();
+          assert.equal(h.card.hidden, true);
           assert.equal(h.button.hidden, true);
           h.setItem(saved.item); h.setSpeech(false); h.controller.render();
+          assert.equal(h.card.hidden, true);
           assert.equal(h.button.hidden, true); assert.equal(h.pane.hidden, true);
         """)
 
@@ -413,6 +419,8 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           assert.equal(h.button.title, 'Translating to English… 40 / 157');
           h.finishTranslation.resolve({ ...h.item, lines: [{ ...h.item.lines[0], english_snippets: SNIPPETS }] });
           await h.flush();
+          assert.equal(h.label.textContent, 'Show English');
+          assert.equal(h.button.textContent, 'On');
           assert.deepEqual(h.shown(), ['One two']); assert.equal(h.button.disabled, false);
           assert.equal(h.button.attributes['aria-pressed'], 'true');
           assert.equal(h.storage.get('sprechly-speech-english-visible'), 'true');
