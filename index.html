@@ -1758,18 +1758,27 @@
               <span><b id="tagebuchStatWords">0</b> words</span>
               <span><b id="tagebuchStatMonth">0</b> this month</span>
             </div>
-            <div class="writing-row writing-filters">
-              <input id="tagebuchSearchInput" type="search" placeholder="Search writing, topics and feedback…" aria-label="Search writing">
-              <select id="writingTag" aria-label="Filter by tag"><option value="">All tags</option></select>
-              <select id="writingLevel" aria-label="Filter by level"><option value="">All levels</option></select>
-              <select id="writingFeedback" aria-label="Filter by feedback">
-                <option value="">All entries</option><option value="yes">With feedback</option><option value="no">Without feedback</option>
-              </select>
-            </div>
             <button id="tagebuchNewEntryButton" type="button" class="primary">+ New writing</button>
           </div>
-          <p id="tagebuchEntryListEmpty" class="tagebuch-entry-list-empty" hidden></p>
-          <ul id="tagebuchEntryList" class="tagebuch-entry-list"></ul>
+          <div class="writing-browser">
+            <div class="writing-filters">
+              <label class="vocab-search-field">
+                <input id="tagebuchSearchInput" type="search" placeholder="Search writing…" aria-label="Search writing, topics and feedback">
+              </label>
+              <select id="writingTag" aria-label="Filter by tag"><option value="">All tags</option></select>
+              <select id="writingLevel" aria-label="Filter by level"><option value="">All levels</option></select>
+              <div id="writingFeedback" class="vocab-filter-group" role="group" aria-label="Filter by feedback">
+                <button type="button" class="vocab-filter-button active" data-writing-feedback="" aria-pressed="true">
+                  <span class="vocab-filter-label">All</span><span class="vocab-filter-count">0</span></button>
+                <button type="button" class="vocab-filter-button" data-writing-feedback="yes" aria-pressed="false">
+                  <span class="vocab-filter-label">Feedback</span><span class="vocab-filter-count">0</span></button>
+                <button type="button" class="vocab-filter-button" data-writing-feedback="no" aria-pressed="false">
+                  <span class="vocab-filter-label">Draft</span><span class="vocab-filter-count">0</span></button>
+              </div>
+            </div>
+            <p id="tagebuchEntryListEmpty" class="tagebuch-entry-list-empty" hidden></p>
+            <ul id="tagebuchEntryList" class="tagebuch-entry-list"></ul>
+          </div>
           <div id="writingSuggestions" hidden>
             <h3>Pick a topic to start writing</h3>
             <div class="writing-topics"></div>
@@ -1777,22 +1786,34 @@
         </section>
 
         <section id="writingPicker" class="writing-view" aria-label="New writing" hidden>
-          <div class="writing-row">
-            <button type="button" id="writingCancel">← My writing</button>
+          <div class="writing-row writing-picker-head">
+            <button type="button" id="writingCancel" class="writing-back-button">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+              <span>My writing</span>
+            </button>
             <h2>New writing</h2>
+            <div class="writing-row writing-modes vocab-filter-group" role="group" aria-label="Topic source">
+              <button type="button" class="vocab-filter-button" data-mode="browse">Browse topics</button>
+              <button type="button" class="vocab-filter-button" data-mode="saved">My topics</button>
+              <button type="button" class="vocab-filter-button" data-mode="custom">Create topic</button>
+              <button type="button" class="vocab-filter-button" data-mode="ai">Generate with AI</button>
+            </div>
           </div>
-          <div class="writing-row writing-modes">
-            <button type="button" data-mode="browse">Browse topics</button>
-            <button type="button" data-mode="saved">My topics</button>
-            <button type="button" data-mode="custom">Create topic</button>
-            <button type="button" data-mode="ai">Generate with AI</button>
-          </div>
-          <div id="writingBrowse">
-            <div class="writing-row writing-filters">
-              <input id="topicSearch" type="search" placeholder="Search topics…" aria-label="Search topics">
+          <div id="writingBrowse" class="writing-browser">
+            <div class="writing-filters">
+              <label class="vocab-search-field">
+                <input id="topicSearch" type="search" placeholder="Search topics…" aria-label="Search topics">
+              </label>
               <select id="topicTag" aria-label="Topic category"><option value="">All categories</option></select>
               <select id="topicLevel" aria-label="Topic level"><option value="">All levels</option></select>
-              <label><input id="topicEnglish" type="checkbox"> Show English</label>
+              <div class="writing-english">
+                <span id="topicEnglishLabel">English</span>
+                <button id="topicEnglish" class="switch" type="button" aria-pressed="false"
+                  aria-labelledby="topicEnglishLabel">Off</button>
+              </div>
             </div>
             <div id="topicList" class="writing-topics"></div>
           </div>
@@ -1804,10 +1825,10 @@
               <button type="button" id="generateTopic">Generate exercise</button>
             </div>
             <fieldset>
-              <label>Title<input name="title" type="text" required maxlength="120" placeholder="A weekend in Hamburg"></label>
-              <label>Writing task (optional)<textarea name="task" rows="3" maxlength="2000" placeholder="What would you like to write about?"></textarea></label>
-              <label>English translation (optional)<textarea name="english" rows="2" maxlength="2000"></textarea></label>
-              <label>Tags, separated by commas<input name="tags" type="text" placeholder="Travel, Letter, Informal"></label>
+              <label class="writing-field-title">Title<input name="title" type="text" required maxlength="120" placeholder="A weekend in Hamburg"></label>
+              <label class="writing-field-task">Writing task (optional)<textarea name="task" rows="3" maxlength="2000" placeholder="What would you like to write about?"></textarea></label>
+              <label class="writing-field-english">English translation (optional)<textarea name="english" rows="2" maxlength="2000"></textarea></label>
+              <label class="writing-field-tags">Tags, separated by commas<input name="tags" type="text" placeholder="Travel, Letter, Informal"></label>
               <div class="writing-row">
                 <button type="button" id="cancelTopicEdit" hidden>Cancel</button>
                 <button type="submit" value="save">Save topic</button>
@@ -1820,7 +1841,13 @@
 
         <div id="writingEditor" class="tagebuch-detail" hidden>
           <div class="writing-row">
-            <button type="button" id="tagebuchToggleEntriesButton">← My writing</button>
+            <button type="button" id="tagebuchToggleEntriesButton" class="writing-back-button">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+              <span>My writing</span>
+            </button>
             <h2 class="writing-topic-heading">
               <button id="writingDetailsToggle" type="button" aria-expanded="true" aria-controls="writingBrief"
                 title="Show or hide the task, English translation and tags">

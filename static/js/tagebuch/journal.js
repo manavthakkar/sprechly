@@ -273,7 +273,8 @@ export function createTagebuchController({
   const tags = byId("writingTags");
   const tagFilter = byId("writingTag");
   const levelFilter = byId("writingLevel");
-  const feedbackFilter = byId("writingFeedback");
+  const feedbackButtons = [...(byId("writingFeedback")?.querySelectorAll("[data-writing-feedback]") || [])];
+  let feedbackFilter = "";
   let topicPicker;
   let activityDay = "";
   let latestListRequest = 0;
@@ -441,7 +442,16 @@ export function createTagebuchController({
     const journal = journalState();
     const entries = journal.entries || [];
     const query = journal.searchQuery || "";
-    const feedback = feedbackFilter?.value;
+    const feedback = feedbackFilter;
+    const withFeedback = entries.filter((entry) => entry.has_correction).length;
+    for (const button of feedbackButtons) {
+      const value = button.dataset.writingFeedback;
+      const active = value === feedback;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+      button.querySelector(".vocab-filter-count").textContent = String(
+        value === "yes" ? withFeedback : value === "no" ? entries.length - withFeedback : entries.length);
+    }
     const rows = entries.filter((entry) => (
       (!feedback || Boolean(entry.has_correction) === (feedback === "yes"))
       && matchesTopic(entry.topic || TOPICS[0], query, tagFilter?.value, levelFilter?.value,
@@ -453,6 +463,7 @@ export function createTagebuchController({
     }
     if (library) {
       byId("writingSuggestions").hidden = Boolean(entries.length) || journal.needsRefresh;
+      library.querySelector(".writing-browser").hidden = !byId("writingSuggestions").hidden;
       tagebuchEntryList.hidden = !rows.length;
     }
     tagebuchEntryList.replaceChildren();
@@ -474,22 +485,26 @@ export function createTagebuchController({
       body.append(title, preview);
       const labels = root.createElement("span");
       labels.className = "writing-labels";
-      for (const label of [topic.level, ...topic.tags].filter(Boolean)) {
+      // A tag that repeats the title (Daily Diary) adds nothing.
+      for (const label of [topic.level, ...topic.tags].filter((label) => label && label !== topic.title)) {
         const chip = root.createElement("span");
         chip.textContent = label;
         labels.append(chip);
       }
-      const date = root.createElement("span");
+      const meta = root.createElement("span");
+      meta.className = "tagebuch-entry-meta";
+      const date = root.createElement("b");
       date.textContent = formatTagebuchShortDateLabel(entry.date);
       const words = root.createElement("span");
       words.textContent = formatWordCount(entry.word_count || 0);
+      meta.append(date, words);
       const status = root.createElement("span");
       status.className = "tagebuch-entry-status";
       const key = entryKey(entry);
       const progress = feedbackJobs.has(key) ? "Checking…" : feedbackErrors.has(key) ? "Failed" : "";
       status.classList.toggle("corrected", !progress && Boolean(entry.has_correction));
       status.textContent = progress || (entry.has_correction ? "Feedback" : "Draft");
-      button.append(body, labels, date, words, status);
+      button.append(body, labels, meta, status);
       item.append(button);
       tagebuchEntryList.append(item);
     }
@@ -1454,8 +1469,14 @@ export function createTagebuchController({
     if (picker) {
       topicPicker = createTopicPicker(root, api, startNewEntry, returnToLibrary);
       fillOptions(levelFilter, LEVELS);
-      for (const filter of [tagFilter, levelFilter, feedbackFilter]) {
+      for (const filter of [tagFilter, levelFilter]) {
         filter.addEventListener("change", renderEntryList);
+      }
+      for (const button of feedbackButtons) {
+        button.addEventListener("click", () => {
+          feedbackFilter = button.dataset.writingFeedback;
+          renderEntryList();
+        });
       }
       byId("writingRetry").addEventListener("click", () => {
         const { topic, topicEnglish } = journalState();

@@ -1269,7 +1269,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                   dates: buttons.map((button) => button.dataset.tagebuchDate),
                   titles: buttons.map((button) => button.children[0].children[0].textContent),
                   previews: buttons.map((button) => button.children[0].children[1].textContent),
-                  metas: buttons.map((button) => button.children.slice(3).map((child) => child.textContent).join("|")),
+                  metas: buttons.map((button) => `${button.children[2].children[1].textContent}|${button.children[3].textContent}`),
                   emptyHidden: tagebuchEntryListEmpty.hidden,
                   entryInputValue: tagebuchEntryInput.value,
                   markdownCalls: previews,

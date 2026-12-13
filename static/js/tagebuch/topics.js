@@ -87,6 +87,12 @@ export function createTopicPicker(root, api, start, back) {
   let mode = "browse";
   let busy = false;
 
+  // Generate exercise is the orange button only until an exercise is shown.
+  function showExercise(show) {
+    exercise.hidden = !show;
+    generate.classList.toggle("primary", !show);
+  }
+
   function showError(message = "") {
     error.textContent = message;
     error.hidden = !message;
@@ -130,7 +136,7 @@ export function createTopicPicker(root, api, start, back) {
   function renderTopics() {
     const topics = mode === "saved" ? saved : TOPICS;
     const filtered = topics.filter((topic) => matchesTopic(topic, search.value, tag.value, level.value));
-    list.replaceChildren(...filtered.map((topic) => card(topic, english.checked)));
+    list.replaceChildren(...filtered.map((topic) => card(topic, english.getAttribute("aria-pressed") === "true")));
     if (!filtered.length) list.textContent = topics.length
       ? "No topics match these filters."
       : "Save a topic to use it again here.";
@@ -151,7 +157,7 @@ export function createTopicPicker(root, api, start, back) {
     form.hidden = !browse.hidden;
     generate.hidden = mode !== "ai";
     root.getElementById("writingCategory").hidden = generate.hidden;
-    exercise.hidden = mode === "ai";
+    showExercise(mode !== "ai");
     fields.level.options[0].hidden = mode === "ai";
     form.reset();
     root.getElementById("writingEditTitle").hidden = !editing;
@@ -195,7 +201,13 @@ export function createTopicPicker(root, api, start, back) {
       else if (button.dataset.mode !== mode) showMode(button.dataset.mode);
     });
   }
-  for (const field of [search, tag, level, english]) field.addEventListener("input", renderTopics);
+  for (const field of [search, tag, level]) field.addEventListener("input", renderTopics);
+  english.addEventListener("click", () => {
+    const on = english.getAttribute("aria-pressed") !== "true";
+    english.setAttribute("aria-pressed", String(on));
+    english.textContent = on ? "On" : "Off";
+    renderTopics();
+  });
   root.getElementById("writingCancel").addEventListener("click", back);
   cancelEdit.addEventListener("click", () => showMode("saved"));
   for (const category of topicTags(TOPICS)) fields.category.add(new Option(category, category));
@@ -205,7 +217,7 @@ export function createTopicPicker(root, api, start, back) {
 
   for (const field of [fields.category, fields.level]) {
     field.addEventListener("change", () => {
-      if (mode === "ai") exercise.hidden = true;
+      if (mode === "ai") showExercise(false);
     });
   }
 
@@ -214,7 +226,7 @@ export function createTopicPicker(root, api, start, back) {
     try {
       const { topic } = await api.generateWritingTopic(fields.category.value, fields.level.value);
       fillTopic(topic);
-      exercise.hidden = false;
+      showExercise(true);
     } finally {
       generate.textContent = "Generate exercise";
     }

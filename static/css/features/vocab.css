@@ -308,7 +308,9 @@
   color: var(--error);
 }
 
-.vocab-tab-panel {
+/* The Writing tab reuses the Vocab search box and filter group. */
+.vocab-tab-panel,
+.tagebuch-tab-panel {
   min-height: 0;
   --vocab-control-shadow: var(--tab-active-shadow);
   --vocab-filter-active-bg: color-mix(in srgb, var(--accent) 12%, var(--surface-strong));
@@ -317,7 +319,7 @@
   --vocab-card-due-shadow: 0 14px 30px rgba(0, 0, 0, 0.06);
 }
 
-:root[data-theme="light"] .vocab-tab-panel {
+:root[data-theme="light"] :is(.vocab-tab-panel, .tagebuch-tab-panel) {
   --vocab-control-shadow:
     0 10px 24px rgba(44, 92, 164, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.72);

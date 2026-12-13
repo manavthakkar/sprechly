@@ -127,43 +127,157 @@
   max-width: 100%;
 }
 
-.writing-toolbar .writing-filters {
-  order: 2;
-  flex-basis: 100%;
+/* The list header, search box and feedback filter follow the Vocab tab. */
+.writing-toolbar {
+  flex-wrap: nowrap;
+  align-items: baseline;
+  gap: 18px;
 }
 
-@media (min-width: 1150px) {
-  .writing-toolbar .writing-totals,
-  .writing-toolbar select {
-    flex: none;
+.writing-row.writing-toolbar h2 {
+  font-size: clamp(1.35rem, 3vw, 1.9rem);
+  font-weight: 700;
+}
+
+.writing-toolbar .writing-totals {
+  color: var(--muted);
+}
+
+.writing-row #tagebuchNewEntryButton {
+  align-self: center;
+  flex: none;
+  padding: 12px 20px;
+  border-radius: 999px;
+  font-size: 1rem;
+}
+
+.writing-browser {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--surface-strong);
+}
+
+.writing-browser .writing-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 13rem) minmax(0, 11rem) auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.writing-browser .vocab-search-field input {
+  width: 100%;
+  min-height: 56px;
+  padding: 14px 20px 14px 52px;
+  border-radius: 18px;
+  font-size: 0.95rem;
+}
+
+.writing-browser select {
+  width: 100%;
+  min-height: 56px;
+  padding-inline: 18px;
+  border-radius: 18px;
+  font-size: 0.95rem;
+  text-overflow: ellipsis;
+}
+
+.writing-browser .vocab-filter-group {
+  grid-template-columns: repeat(3, auto);
+}
+
+.writing-browser .vocab-filter-button {
+  padding: 8px 16px;
+}
+
+.writing-browser .writing-topics {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 0;
+  padding: 3px;
+  overflow: auto;
+}
+
+.writing-english {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 16px 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface-strong);
+  box-shadow: var(--vocab-control-shadow);
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+
+/* Pill like Vocab's Exit review; beats the square .writing-row button rule. */
+.writing-row .writing-back-button.writing-back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px 0 14px;
+  border-radius: 999px;
+  font-size: 0.95rem;
+}
+
+.writing-back-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.writing-picker-head {
+  gap: 18px;
+}
+
+.writing-picker-head h2 {
+  font-size: clamp(1.35rem, 3vw, 1.9rem);
+  font-weight: 700;
+}
+
+.writing-picker-head .writing-modes {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 6px;
+  margin-left: auto;
+  padding: 6px;
+}
+
+.writing-row.writing-modes .vocab-filter-button {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 12px;
+}
+
+.writing-row.writing-modes .vocab-filter-button[aria-pressed="true"] {
+  background: var(--vocab-filter-active-bg);
+  color: var(--accent-dark);
+}
+
+@media (max-width: 1149px) {
+  .writing-browser .writing-filters {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   }
 
-  .writing-toolbar .writing-filters {
-    order: 0;
-    flex: 1;
-    min-width: 0;
-    flex-wrap: nowrap;
-  }
-
-  #writingTag {
-    max-width: 10rem;
-  }
-
-  .writing-toolbar :is(input, select) {
-    text-overflow: ellipsis;
+  .writing-browser .vocab-search-field {
+    grid-column: 1 / -1;
   }
 }
 
-.writing-modes button[aria-pressed="true"],
 .writing-labels span {
   color: var(--accent-text);
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   background: color-mix(in srgb, var(--accent) 11%, transparent);
 }
 
-#writingBrowse,
-#writingSuggestions,
-#writingTopicForm {
+#writingSuggestions {
   overflow: auto;
   padding: 3px;
 }
@@ -218,7 +332,7 @@
 }
 
 #writingEditTitle {
-  margin-bottom: 12px;
+  margin: 0;
 }
 
 .writing-topic:hover:not(:disabled),
@@ -246,18 +360,119 @@
   font-size: 0.84rem;
 }
 
+/* The topic form fills the picker like the Browse topics box; the two text
+   boxes take the spare height. Generate with AI puts its row on top. */
 #writingTopicForm {
-  width: min(100%, 740px);
-  margin-inline: auto;
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "title title tags top"
+    "task task english english"
+    "actions actions actions actions";
+  gap: 16px 14px;
+  min-height: 0;
+  padding: 24px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--surface-strong);
 }
 
+#writingTopicForm:has(#writingEditTitle:not([hidden])) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "edit edit edit edit"
+    "title title tags top"
+    "task task english english"
+    "actions actions actions actions";
+}
+
+#writingTopicForm:has(#generateTopic:not([hidden])) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "top top top top"
+    "title title tags tags"
+    "task task english english"
+    "actions actions actions actions";
+}
+
+/* Before an exercise is generated only its controls show, centred. */
+#writingTopicForm:has(#generateTopic:not([hidden])):has(fieldset[hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: safe center;
+}
+
+#writingTopicForm:has(fieldset[hidden]) > .writing-row {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+#writingTopicForm:has(#generateTopic:not([hidden])):has(fieldset[hidden]) > .writing-row label {
+  flex: 0 0 14rem;
+}
+
+#writingTopicForm #generateTopic {
+  flex: none;
+  white-space: nowrap;
+}
+
+#writingEditTitle {
+  grid-area: edit;
+}
+
+#writingTopicForm > .writing-row {
+  grid-area: top;
+}
+
+#writingTopicForm > .writing-row label {
+  flex: 1 1 12rem;
+}
+
+#writingTopicForm:has(#generateTopic:not([hidden])) > .writing-row label {
+  flex: 0 1 14rem;
+}
+
+.writing-field-title { grid-area: title; }
+.writing-field-tags { grid-area: tags; }
+.writing-field-task { grid-area: task; }
+.writing-field-english { grid-area: english; }
+
 #writingTopicForm fieldset {
-  display: grid;
-  gap: 14px;
-  margin: 16px 0 0;
-  padding: 0;
-  border: none;
-  min-width: 0;
+  display: contents;
+}
+
+#writingTopicForm fieldset > .writing-row {
+  grid-area: actions;
+  justify-content: flex-end;
+}
+
+#writingTopicForm :is(input, select) {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 14px;
+}
+
+#writingTopicForm .writing-field-task,
+#writingTopicForm .writing-field-english {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+#writingTopicForm textarea {
+  width: 100%;
+  height: 100%;
+  min-height: 120px;
+  border-radius: 14px;
+  resize: none;
+}
+
+#writingTopicForm .writing-row button {
+  min-height: 48px;
+  padding: 12px 20px;
+  border-radius: 999px;
+  font-size: 0.95rem;
 }
 
 #writingTopicForm fieldset[hidden] {
@@ -267,13 +482,10 @@
 #writingTopicForm label:not([hidden]) {
   display: grid;
   gap: 6px;
-  font-size: 0.86rem;
+  font-size: 0.9rem;
   color: var(--muted);
 }
 
-#writingTopicForm textarea {
-  min-height: 64px;
-}
 
 #writingTopicForm .writing-row {
   align-items: end;
@@ -400,7 +612,8 @@
 }
 
 .tagebuch-entry-button {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 28%) 112px 86px 94px;
+  grid-template-columns: minmax(0, 1fr) fit-content(28%) 140px 94px;
+  column-gap: 24px;
   align-items: center;
   padding: 14px 18px;
 }
@@ -421,6 +634,24 @@
   flex-direction: column;
   gap: 5px;
   min-width: 0;
+}
+
+.tagebuch-entry-body strong {
+  color: var(--accent-text);
+  font-size: 1.08rem;
+}
+
+.tagebuch-entry-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 0.84rem;
+}
+
+.tagebuch-entry-meta b {
+  color: var(--text);
+  font-weight: 500;
 }
 
 .tagebuch-entry-preview {
