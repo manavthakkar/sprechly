@@ -81,12 +81,13 @@ class FrontendSettingsTabsTests(unittest.TestCase):
             grammarDictionary: { requestId: 0 }, grammarHintCache: new Map(), grammarHintPendingKeys: new Set(),
             showGrammarHintsMain: true, showGrammarHintsTranscript: true,
           };
-          let poll, fail;
+          let poll, fail, api, statusCalls = 0;
           const controller = createPracticeGrammarController({
             state, refs, root: {},
             viewport: { setTimeout(fn) { poll = fn; }, clearTimeout() {} },
-            api: {
-              getGrammarStatus: async () => ({ operation: { active: true } }),
+            api: api = {
+              // Active while downloading; idle and not installed once the failure is reloaded.
+              getGrammarStatus: async () => (++statusCalls === 1 ? { operation: { active: true } } : { installed: false }),
               downloadGrammarDictionary: () => new Promise((_, reject) => { fail = reject; }),
             },
             callbacks: { currentLines: () => [{ german: 'Das Haus.' }] },
@@ -96,6 +97,8 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           await poll();
           fail(new Error('Offline'));
           await pending;
+          await new Promise((resolve) => setImmediate(resolve));
+          assert.equal(statusCalls, 2);
           assert.equal(refs.grammarDownloadButton.disabled, false);
           assert.equal(state.grammarDictionary.status, 'Offline');
 
@@ -110,6 +113,12 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           await refs.grammarMainToggleButton.click();
           assert.equal(refs.speechGrammarToggleButton['aria-pressed'], 'true');
           assert.equal(refs.grammarTranscriptToggleButton['aria-pressed'], 'false');
+
+          // Unknown status (startup fetch failed): a click asks the server before offering a download.
+          state.grammarDictionary.metadata = null;
+          api.getGrammarStatus = async () => ({ installed: true });
+          await refs.grammarTranscriptToggleButton.click();
+          assert.equal(refs.grammarTranscriptToggleButton['aria-pressed'], 'true');
         """
         with tempfile.TemporaryDirectory() as directory:
             shutil.copy(ROOT / "static/js/practice/grammar.js", Path(directory) / "grammar.mjs")

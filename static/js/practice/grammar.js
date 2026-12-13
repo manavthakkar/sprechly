@@ -238,7 +238,9 @@ export function createPracticeGrammarController({
       if (requestId !== state.grammarDictionary.requestId) {
         return;
       }
-      setGrammarStatus(error?.message || "Could not load dictionary status.", { error: true });
+      if (!silent) {
+        setGrammarStatus(error?.message || "Could not load dictionary status.", { error: true });
+      }
     } finally {
       if (requestId !== state.grammarDictionary.requestId) {
         return;
@@ -279,8 +281,8 @@ export function createPracticeGrammarController({
       if (requestId !== state.grammarDictionary.requestId) {
         return;
       }
-      // The last progress reply can still say "active" after the download fails.
-      state.grammarDictionary.metadata = { ...dictionaryStatus(), operation: null };
+      // The server may have removed the old index before failing: reload its real status below.
+      state.grammarDictionary.metadata = null;
       setGrammarStatus(error?.message || "Could not download the dictionary.", { error: true });
     } finally {
       if (requestId !== state.grammarDictionary.requestId) {
@@ -290,6 +292,9 @@ export function createPracticeGrammarController({
       state.grammarDictionary.requestId += 1;
       state.grammarDictionary.downloading = false;
       renderGrammarLegendDialog();
+      if (!state.grammarDictionary.metadata) {
+        void refreshGrammarStatus({ silent: true });
+      }
     }
   }
 
@@ -498,6 +503,10 @@ export function createPracticeGrammarController({
     }
     for (const button of colourButtons) {
       button.addEventListener("click", async () => {
+        // Status unknown (startup fetch failed): ask again before offering a download.
+        if (!state.grammarDictionary.metadata) {
+          await refreshGrammarStatus({ silent: true });
+        }
         if (!dictionaryInstalled()) {
           await pausePlaybackForGrammarDialog();
           openGrammarLegendDialog(button);

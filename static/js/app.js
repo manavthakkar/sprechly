@@ -1739,7 +1739,7 @@ const practiceGrammarController = createPracticeGrammarController({
   callbacks: {
     currentLine,
     currentLines,
-    pausePlaybackForGrammarDialog: () => pauseActivePractice(),
+    pausePlaybackForGrammarDialog,
     refreshTranscriptIfVisible,
     setSentenceCardFromLine,
   },
@@ -6743,6 +6743,28 @@ function activateSpeechMeaningWordElement(wordElement) {
 async function pausePlaybackForVocabLookup() {
   if (currentSessionIsSpeech() && state.speech.playing) {
     await pauseSpeechWordPlayback({ resetAudio: false });
+    return;
+  }
+
+  if (state.sessionRecordingMode && state.isPlayingSessionRecording) {
+    pauseSessionRecordingPlayback();
+    return;
+  }
+
+  if (state.sessionStatus === "running") {
+    await pauseCurrentSession();
+  }
+}
+
+// Only pauses: the learner stays on Practice, unlike pauseActivePractice on leaving the tab.
+async function pausePlaybackForGrammarDialog() {
+  if (currentSessionIsSpeech() && state.speech.playing) {
+    await pauseSpeechWordPlayback();
+    return;
+  }
+
+  if (state.compareSourceAudioPlaying) {
+    await cancelCompareSourceAudioPlayback();
     return;
   }
 
