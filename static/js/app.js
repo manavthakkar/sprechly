@@ -9391,6 +9391,31 @@ window.addEventListener("keydown", async (event) => {
     return;
   }
 
+  const shortcutTab = letterShortcutAllowed && {
+    l: "setup",
+    p: "practice",
+    v: "vocab",
+    s: "stats",
+    w: "tagebuch",
+  }[event.key.toLowerCase()];
+  if (shortcutTab) {
+    event.preventDefault();
+    // A stray letter must not end a review or drop an unsaved meaning.
+    if (state.activeTab === "vocab" && state.vocabDeck.review.active) {
+      return;
+    }
+    if (
+      practiceTabIsVisible()
+      && (vocabMeaningActive() || speechMeaningActive())
+      && speechWordNavigationBlocked("Save or discard this meaning before switching tabs.")
+    ) {
+      return;
+    }
+    // No focus on the tab button, so Space and arrows keep controlling playback.
+    await activateTab(shortcutTab);
+    return;
+  }
+
   // Transport keys (Space, Left/Right) control practice playback, so other
   // tabs (e.g. a Vocab review) must not trigger them.
   if (!practiceTabIsVisible() || shouldIgnoreTransportShortcuts(event.target)) {
