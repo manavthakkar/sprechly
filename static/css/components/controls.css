@@ -6,7 +6,7 @@
   min-height: 0;
   height: 100%;
   padding: 18px;
-  border-radius: 22px;
+  border-radius: 16px;
   border: 1px solid var(--control-panel-border);
   background: var(--control-panel-bg);
   overflow: auto;
@@ -77,7 +77,7 @@
   grid-template-columns: repeat(2, auto);
   gap: 6px;
   padding: 4px;
-  border-radius: 999px;
+  border-radius: 16px;
 }
 
 .control-panel.notes-mode .control-panel-header,
@@ -111,6 +111,7 @@
 }
 
 #backToControlsButton.back-icon-button {
+  border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -292,7 +293,7 @@
   .control-panel.meaning-mode .control-panel-header-actions .notes-mode-toggle {
     padding: 2px;
     border: 1px solid var(--card-border);
-    border-radius: 999px;
+    border-radius: 16px;
     background: var(--surface-strong);
   }
 }
@@ -318,7 +319,7 @@
   gap: 10px;
   min-height: 100%;
   padding: 14px 16px;
-  border-radius: 18px;
+  border-radius: 12px;
   border: 1px solid var(--card-border);
   background: var(--control-card-bg);
 }
@@ -626,7 +627,7 @@ button.switch[aria-pressed="true"]::after {
 .session-recording-panel {
   margin-top: 18px;
   padding: 16px;
-  border-radius: 18px;
+  border-radius: 12px;
   border: 1px solid var(--control-panel-border);
   background: var(--session-recording-bg);
 }
@@ -645,7 +646,7 @@ button.switch[aria-pressed="true"]::after {
 .session-recording-video {
   width: 100%;
   margin-top: 14px;
-  border-radius: 16px;
+  border-radius: 12px;
   background: rgba(0, 0, 0, 0.82);
   aspect-ratio: 4 / 3;
   object-fit: cover;

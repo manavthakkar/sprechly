@@ -347,7 +347,7 @@
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--divider);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--surface-strong);
 }
 
@@ -822,7 +822,7 @@
   grid-template-rows: auto 1fr;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--surface-strong);
   cursor: pointer;
   font-size: 0.9rem;
@@ -916,7 +916,7 @@
   gap: 8px;
   padding: 14px 16px;
   border: 1px solid var(--divider);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--surface-strong);
 }
 

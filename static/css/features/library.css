@@ -74,7 +74,7 @@
   width: 100%;
   padding: 16px 44px 16px 18px;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: 12px;
   background: var(--surface-strong);
   color: var(--text);
   text-align: left;
@@ -128,7 +128,7 @@
   padding: 6px;
   overflow: auto;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: 12px;
   background: var(--surface-strong);
   box-shadow: var(--shadow);
 }
@@ -176,7 +176,7 @@
   width: 100%;
   min-width: 108px;
   padding: 16px 18px;
-  border-radius: 18px;
+  border-radius: 12px;
 }
 
 .saved-setup-view {
@@ -429,7 +429,7 @@
   min-width: 0;
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--surface-strong);
 }
 
@@ -464,7 +464,7 @@
   flex-direction: column;
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--surface-strong);
   overflow: hidden;
 }
@@ -661,7 +661,7 @@
   min-width: 0;
   padding: 16px;
   border: 1.5px dashed var(--border);
-  border-radius: 14px;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--surface-strong) 60%, transparent);
   cursor: pointer;
   transition:
@@ -758,7 +758,7 @@
   flex: 0 0 auto;
   padding: 7px 14px;
   border: 1px solid var(--button-border);
-  border-radius: 999px;
+  border-radius: 12px;
   background: var(--button-bg);
   color: var(--text);
   font-size: 0.85rem;
@@ -1145,7 +1145,7 @@
 .saved-create-conversation-panel {
   padding: 16px 18px;
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: 16px;
   background: var(--surface-strong);
   gap: 12px;
 }
@@ -1155,7 +1155,7 @@
   gap: 12px;
   padding: 16px 18px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--surface-strong);
 }
 
@@ -1491,7 +1491,7 @@
   gap: 7px;
   padding: 6px 12px;
   border: 1px solid var(--button-border);
-  border-radius: 999px;
+  border-radius: 12px;
   background: var(--button-bg);
   color: var(--text);
   font: inherit;
@@ -1607,7 +1607,7 @@
   position: relative;
   width: 100%;
   padding: 16px 18px;
-  border-radius: 22px;
+  border-radius: 16px;
   border: 1px solid var(--border);
   background: var(--surface-strong);
   color: var(--text);
@@ -1794,7 +1794,7 @@
 .saved-library-empty {
   padding: 18px;
   border: 1px dashed var(--border);
-  border-radius: 20px;
+  border-radius: 16px;
   background: var(--surface-strong);
 }
 
@@ -1802,7 +1802,7 @@
   margin-top: 0;
   padding: 18px;
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: 16px;
   background: var(--surface-strong);
   display: flex;
   flex-direction: column;
@@ -2018,6 +2018,7 @@
 .saved-preview-play-button.transport-button-primary,
 .saved-preview-speech-button {
   gap: 8px;
+  border-radius: 12px;
   width: auto;
   min-width: 104px;
   height: 54px;
@@ -2037,7 +2038,7 @@
 }
 
 .saved-preview-speech-button {
-  border-radius: 999px;
+  border-radius: 12px;
   color: var(--accent-dark);
 }
 

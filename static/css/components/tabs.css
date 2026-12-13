@@ -26,7 +26,7 @@
      row narrows keeps every label whole for far longer. */
   padding: 14px clamp(9px, 1.1vw, 18px);
   white-space: nowrap;
-  border-radius: 16px;
+  border-radius: 12px;
   border-color: transparent;
   background: transparent;
   /* The glass header lets more of the scene through than the panels do. */

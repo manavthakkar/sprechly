@@ -30,7 +30,7 @@
   align-items: center;
   gap: 8px;
   padding: 6px;
-  border-radius: 999px;
+  border-radius: 16px;
   border: 1px solid var(--card-border);
   background: var(--surface-strong);
 }
@@ -38,7 +38,7 @@
 .notes-mode-toggle button {
   width: auto;
   min-width: 68px;
-  border-radius: 999px;
+  border-radius: 10px;
 }
 
 .notes-mode-toggle button.active {
@@ -62,7 +62,7 @@
   height: 100%;
   padding: 14px 16px;
   border: 1px solid var(--card-border);
-  border-radius: 18px;
+  border-radius: 12px;
   background: var(--surface-strong);
   color: var(--text);
   font: inherit;
@@ -79,7 +79,7 @@
   flex: 1 1 auto;
   min-height: 0;
   padding: 16px;
-  border-radius: 18px;
+  border-radius: 12px;
   border: 1px solid var(--card-border);
   background: var(--surface-strong);
   color: var(--text);
@@ -177,7 +177,7 @@
 
 .notes-preview pre {
   padding: 14px 16px;
-  border-radius: 16px;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--surface) 60%, var(--accent) 6%);
   overflow: auto;
 }

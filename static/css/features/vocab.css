@@ -18,7 +18,7 @@
   flex: 0 0 auto;
   padding: 4px 8px;
   border: 1px solid var(--vocab-chip-border);
-  border-radius: 999px;
+  border-radius: 12px;
   background: var(--vocab-chip-bg);
   color: var(--muted);
   font-size: 0.82rem;
@@ -84,7 +84,7 @@
   flex-direction: column;
   gap: 12px;
   padding: 14px 16px;
-  border-radius: 16px;
+  border-radius: 12px;
   border: 1px solid var(--card-border);
   background: var(--vocab-content-bg);
 }
@@ -164,7 +164,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 12px 14px;
-  border-radius: 14px;
+  border-radius: 12px;
   border: 1px solid var(--vocab-usage-border);
   background: var(--vocab-usage-bg);
 }
@@ -202,7 +202,7 @@
 
 .vocab-review-markdown {
   padding: 12px 14px;
-  border-radius: 14px;
+  border-radius: 12px;
   border: 1px solid var(--vocab-usage-border);
   background: var(--vocab-usage-bg);
 }
@@ -272,7 +272,7 @@
   min-inline-size: 9ch;
   padding: 4px 10px;
   border: 1px solid var(--vocab-chip-border);
-  border-radius: 999px;
+  border-radius: 12px;
   background: var(--vocab-chip-bg);
   color: var(--accent-dark);
   font-size: 0.82rem;
@@ -381,6 +381,7 @@
 }
 
 .vocab-deck-icon-button {
+  border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -503,7 +504,7 @@
   display: grid;
   padding: 8px 8px 8px 18px;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: 12px;
   background: var(--surface);
 }
 
@@ -608,7 +609,7 @@
   align-items: center;
   gap: 14px;
   padding: 12px 14px;
-  border-radius: 14px;
+  border-radius: 12px;
 }
 
 .vocab-basket-item:hover,
@@ -672,7 +673,7 @@
 .vocab-basket-card-button {
   width: auto;
   padding: 7px 16px;
-  border-radius: 999px;
+  border-radius: 12px;
   background: transparent;
   color: var(--accent-dark);
   font-size: 0.9rem;
@@ -862,7 +863,7 @@
 .add-vocab-word-control,
 .add-vocab-editor {
   border: 1px solid var(--field-border);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--field-bg);
   color: var(--text);
 }
@@ -1270,7 +1271,7 @@
   flex: 0 0 auto;
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--surface-strong);
   color: var(--muted);
 }
@@ -1299,7 +1300,7 @@
   gap: 8px;
   padding: 18px;
   border: 1px solid var(--border);
-  border-radius: 22px;
+  border-radius: 16px;
   background: var(--surface-strong);
 }
 
@@ -1342,7 +1343,7 @@
   overflow: hidden;
   padding: 20px;
   border: 1px solid var(--border);
-  border-radius: 24px;
+  border-radius: 16px;
   background: var(--surface-strong);
 }
 
@@ -1406,7 +1407,7 @@
   width: auto;
   min-width: 116px;
   padding: 10px 16px;
-  border-radius: 999px;
+  border-radius: 12px;
 }
 
 .vocab-review-progress {
@@ -1462,7 +1463,7 @@
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   border: 1px solid var(--border);
-  border-radius: 26px;
+  border-radius: 16px;
   background: var(--surface);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
@@ -1472,7 +1473,7 @@
   min-height: 0;
   padding: clamp(26px, 4vw, 56px);
   border: 1px solid var(--border);
-  border-radius: 22px;
+  border-radius: 16px;
   background:
     radial-gradient(circle at center 20%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 34%),
     linear-gradient(145deg, color-mix(in srgb, var(--surface) 96%, transparent), color-mix(in srgb, var(--surface-strong) 94%, transparent));
@@ -1644,7 +1645,7 @@
   max-width: 64ch;
   padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--surface-strong) 72%, transparent);
   color: color-mix(in srgb, var(--text) 90%, var(--muted));
   font-size: clamp(1.05rem, 1.25vw, 1.25rem);
@@ -1798,7 +1799,7 @@
   align-items: stretch;
   min-width: 0;
   min-height: 56px;
-  border-radius: 14px;
+  border-radius: 12px;
   overflow: hidden;
 }
 
@@ -1882,7 +1883,7 @@
   min-width: 0;
   min-height: 56px;
   padding: 8px 12px;
-  border-radius: 14px;
+  border-radius: 12px;
   background: linear-gradient(145deg, color-mix(in srgb, var(--button-bg) 88%, transparent), color-mix(in srgb, var(--surface) 92%, transparent));
 }
 
@@ -2008,7 +2009,7 @@
   width: 100%;
   min-height: 56px;
   padding: 14px 48px 14px 52px;
-  border-radius: 18px;
+  border-radius: 12px;
   border-color: var(--border);
   background: var(--surface-strong);
   box-shadow: var(--vocab-control-shadow);
@@ -2026,7 +2027,7 @@
   overflow-x: auto;
   overflow-y: hidden;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: 12px;
   background: var(--surface-strong);
   box-shadow: var(--vocab-control-shadow);
 }
@@ -2118,7 +2119,7 @@
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 22px;
+  border-radius: 16px;
   background: var(--surface);
   transition:
     border-color 140ms ease,
@@ -2371,7 +2372,7 @@
 .vocab-card-context {
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: 12px;
   background: var(--surface-strong);
 }
 
