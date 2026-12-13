@@ -1639,8 +1639,8 @@
 
 .saved-library-head-side {
   position: absolute;
-  top: 16px;
-  right: 18px;
+  top: 8px;
+  right: 6.5px; /* centres the star over the media badge below */
   display: flex;
   align-items: center;
 }
