@@ -1304,13 +1304,27 @@ def generate_vocab_meaning_markdown(prompt):
     return openai_service.generate_vocab_meaning_markdown(prompt, call_responses_text_fn=call_responses_text)
 
 
-def create_tagebuch_feedback(prompt):
+def create_tagebuch_feedback(prompt, *, date_value=None, updated_at=None):
     """Asks the connected ChatGPT plan for the Tagebuch tutor's reply."""
+    if date_value is not None:
+        original = load_tagebuch_entry(date_value)
+        if not original or original["updated_at"] != updated_at:
+            raise ValueError("This writing has changed. Reopen it before asking for feedback.")
+
+    # Keep the network wait outside the lock so other attempts can be edited.
     raw_response = openai_service.generate_tagebuch_feedback_markdown(
         clean_multiline_text(prompt),
         call_responses_text_fn=call_responses_text,
     )
-    return {"raw_response": raw_response}
+    if date_value is None:
+        return {"raw_response": raw_response}
+    fields = tagebuch_service.feedback_fields(raw_response)
+    with TAGEBUCH_LOCK:
+        current = load_tagebuch_entry(date_value)
+        if not current or current["updated_at"] != updated_at or current["created_at"] != original["created_at"]:
+            return {"entry": None}
+        saved = save_tagebuch_entry({**current, **fields})
+    return {"raw_response": raw_response, "entry": saved}
 
 
 def create_vocab_meaning(word, surface_word, context, prompt):

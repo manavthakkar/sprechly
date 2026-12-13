@@ -349,8 +349,8 @@ export function deleteTagebuchEntry(date, { keepalive = false } = {}) {
 }
 
 // The tutor's reply to the Tagebuch prompt, from the connected ChatGPT plan.
-export function getTagebuchFeedback(prompt) {
-  return fetchJson("/api/tagebuch/feedback", { prompt }, "POST");
+export function getTagebuchFeedback(prompt, version) {
+  return fetchJson("/api/tagebuch/feedback", { prompt, ...version }, "POST");
 }
 
 export function listTagebuchSpeechVoices() {

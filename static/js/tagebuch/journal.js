@@ -286,6 +286,8 @@ export function createTagebuchController({
   let unsavedChanges = false;
   let latestSpeechRequest = 0;
   const savedDates = new Map();
+  const feedbackJobs = new Map();
+  const feedbackErrors = new Map();
 
   function journalState() {
     return state.tagebuch;
@@ -314,6 +316,7 @@ export function createTagebuchController({
         renderDraft();
         return;
       }
+      if (journal.error === feedbackErrors.get(journal.selectedDate)) journal.error = "";
       applyEntry(null, "");
     }
     journal.status = "";
@@ -481,8 +484,10 @@ export function createTagebuchController({
       words.textContent = formatWordCount(entry.word_count || 0);
       const status = root.createElement("span");
       status.className = "tagebuch-entry-status";
-      status.classList.toggle("corrected", Boolean(entry.has_correction));
-      status.textContent = entry.has_correction ? "Feedback" : "Draft";
+      const key = entryKey(entry);
+      const progress = feedbackJobs.has(key) ? "Checking…" : feedbackErrors.has(key) ? "Failed" : "";
+      status.classList.toggle("corrected", !progress && Boolean(entry.has_correction));
+      status.textContent = progress || (entry.has_correction ? "Feedback" : "Draft");
       button.append(body, labels, date, words, status);
       item.append(button);
       tagebuchEntryList.append(item);
@@ -733,6 +738,8 @@ export function createTagebuchController({
   // still holding that audio is told.
   function entryDeleted(date) {
     savedDates.set(date, false);
+    feedbackJobs.delete(date);
+    feedbackErrors.delete(date);
     latestSpeechRequest += 1;
     if (typeof onEntryDeleted === "function") {
       onEntryDeleted(date);
@@ -867,6 +874,7 @@ export function createTagebuchController({
     if (journal.selectedDate) savedDates.set(journal.selectedDate, Boolean(entry));
     journal.editingText = false;
     journal.draft = {
+      updatedAt: entry?.updated_at,
       entryText: entry?.entry_text || "",
       rawResponse: entry?.raw_response || "",
       correctedText: entry?.corrected_text || "",
@@ -877,7 +885,7 @@ export function createTagebuchController({
     showTopicDetails(!hasCorrection());
   }
 
-  async function loadEntryList() {
+  async function loadEntryList({ background = false } = {}) {
     const request = ++latestListRequest;
     const journal = journalState();
     try {
@@ -886,13 +894,13 @@ export function createTagebuchController({
       journal.entries = Array.isArray(payload?.entries) ? payload.entries : [];
       if (tagFilter) fillOptions(tagFilter, topicTags(journal.entries.map((entry) => entry.topic || TOPICS[0])));
       journal.needsRefresh = false;
-      journal.error = "";
+      if (!background) journal.error = "";
     } catch (error) {
       if (request !== latestListRequest) return;
       // The last list that loaded stays; emptying it would make saved days
       // look unsaved, and clearing one would then skip its delete.
       journal.needsRefresh = true;
-      journal.error = error?.message || "Could not load writing.";
+      if (!background) journal.error = error?.message || "Could not load writing.";
     }
   }
 
@@ -940,8 +948,11 @@ export function createTagebuchController({
     let entry = null;
     let loadError = null;
     try {
+      const job = feedbackJobs.get(key);
       const payload = await api.getTagebuchEntry(key);
       entry = payload?.entry;
+      // The reply may have saved after this read started.
+      if (job?.entry && entry?.updated_at === job.version) entry = { ...entry, ...job.entry };
     } catch (error) {
       loadError = error;
     }
@@ -963,7 +974,7 @@ export function createTagebuchController({
         scheduleAutosave();
       }
       journal.face = "write";
-      journal.error = "";
+      journal.error = feedbackErrors.get(key) || "";
       journal.status = "";
     }
     openingDate = null;
@@ -1032,7 +1043,7 @@ export function createTagebuchController({
 
   // Splitting the reply is the moment the correction appears, and the reply
   // itself has done its job: the page turns back to your own words.
-  function applyPastedResponse() {
+  function applyPastedResponse({ saved = false, focus = true } = {}) {
     const journal = journalState();
     const raw = journal.draft.rawResponse.trim();
     if (journal.pending || !raw) {
@@ -1055,8 +1066,8 @@ export function createTagebuchController({
     journal.face = "write";
     journal.editingText = false;
     renderPanel();
-    renderFace({ focus: true });
-    scheduleAutosave();
+    if (focus) renderFace({ focus: true });
+    if (!saved) scheduleAutosave();
     resetReviewScroll();
   }
 
@@ -1087,13 +1098,12 @@ export function createTagebuchController({
   // "Get feedback" sends the same prompt as Copy prompt to the connected
   // ChatGPT plan and applies the reply as if it had been pasted. It shows
   // only while ChatGPT is ready; Copy prompt stays for the manual way.
-  let feedbackPending = false;
-
   function renderFeedbackButton() {
     if (!(tagebuchAskChatgptButton instanceof HTMLButtonElement)) {
       return;
     }
     const journal = journalState();
+    const feedbackPending = feedbackJobs.has(journal.selectedDate);
     const hasEntry = Boolean(journal.draft.entryText.trim());
     // ai_ready only says the plan is connected; the route also refuses pages
     // not opened on this computer (e.g. over the LAN), as Generate with AI does.
@@ -1116,7 +1126,8 @@ export function createTagebuchController({
 
   async function askChatgptFeedback() {
     const journal = journalState();
-    if (journal.pending || feedbackPending) {
+    const date = journal.selectedDate;
+    if (journal.pending || feedbackJobs.has(date)) {
       return;
     }
     const prompt = buildTagebuchPrompt(journal.draft.entryText, journal.topic);
@@ -1126,34 +1137,51 @@ export function createTagebuchController({
       return;
     }
     // Only the unchanged attempt that requested feedback can receive it.
-    const date = journal.selectedDate;
     const askedDraft = journal.draft;
     const snapshot = feedbackSnapshot(askedDraft);
-    feedbackPending = true;
+    const job = {};
+    feedbackJobs.set(date, job);
+    feedbackErrors.delete(date);
     journal.error = "";
     journal.status = "";
     renderStatus();
     renderFeedbackButton();
     try {
-      const payload = await api.getTagebuchFeedback(prompt);
+      if (unsavedChanges || saveInFlight) await flushAutosave();
+      if (feedbackJobs.get(date) !== job || (journal.draft === askedDraft && unsavedChanges)) return;
+      if (feedbackSnapshot(askedDraft) !== snapshot) return;
+      job.version = askedDraft.updatedAt;
+      const payload = await api.getTagebuchFeedback(prompt, { date, updated_at: job.version });
+      if (feedbackJobs.get(date) !== job) return;
+      job.entry = payload.entry;
       const current = journalState();
+      if (current.selectedDate !== date || (current.pending && job.entry)) return;
+      if (job.entry && current.draft.updatedAt === job.entry.updated_at) return;
       if (
-        current.pending
-        || current.selectedDate !== date
-        || current.draft !== askedDraft
+        job.entry === null || current.pending
+        || current.draft.updatedAt !== job.version
         || buildTagebuchPrompt(current.draft.entryText, current.topic) !== prompt
-        || feedbackSnapshot(current.draft) !== snapshot
+        || unsavedChanges || saveInFlight
+        || (current.draft === askedDraft && feedbackSnapshot(current.draft) !== snapshot)
       ) {
         setStatus("The page changed while the feedback was on its way, so it was not applied. Ask again.");
         return;
       }
-      holdPastedResponse(payload?.raw_response);
-      applyPastedResponse();
+      if (job.entry) current.draft.updatedAt = job.entry.updated_at;
+      holdPastedResponse(payload.raw_response);
+      applyPastedResponse({ saved: Boolean(job.entry), focus: false });
     } catch (error) {
-      setError(error?.message || "Could not get feedback. Try again.");
+      if (feedbackJobs.get(date) !== job) return;
+      const message = error?.message || "Could not get feedback. Try again.";
+      feedbackErrors.set(date, message);
+      if (journal.selectedDate === date && !journal.pending) setError(message);
     } finally {
-      feedbackPending = false;
-      renderFeedbackButton();
+      if (feedbackJobs.get(date) === job) {
+        feedbackJobs.delete(date);
+        renderFeedbackButton();
+        if (job.entry) await loadEntryList({ background: true });
+        if (!library?.hidden) renderEntryList();
+      }
     }
   }
 
@@ -1260,12 +1288,6 @@ export function createTagebuchController({
     }, AUTOSAVE_DELAY_MS);
   }
 
-  async function waitForSaveInFlight() {
-    while (saveInFlight) {
-      await saveInFlight;
-    }
-  }
-
   // Writes the draft as it stands. Saves run one at a time, and the draft is
   // never replaced by the server's copy, so typing during a save is kept and
   // goes out with the next one.
@@ -1309,7 +1331,9 @@ export function createTagebuchController({
         await api.deleteTagebuchEntry(date, { keepalive });
         entryDeleted(date);
       } else {
-        await api.saveTagebuchEntry(payload, { keepalive });
+        const result = await api.saveTagebuchEntry(payload, { keepalive });
+        draft.updatedAt = result?.entry?.updated_at;
+        feedbackErrors.delete(date);
         savedDates.set(date, true);
       }
       acknowledgeDraft(snapshot);
@@ -1335,7 +1359,8 @@ export function createTagebuchController({
     if (keepalive && (unsavedChanges || saveInFlight)) {
       preserveDraft();
     }
-    await waitForSaveInFlight();
+    // Feedback and navigation can flush together. Claim an idle queue before yielding.
+    while (saveInFlight) await saveInFlight;
     if (unsavedChanges) {
       await saveEntry({ keepalive });
     }
@@ -1379,7 +1404,7 @@ export function createTagebuchController({
     latestSpeechRequest += 1;
     journal.pending = true;
     renderPanel();
-    await waitForSaveInFlight();
+    while (saveInFlight) await saveInFlight;
 
     try {
       await api.deleteTagebuchEntry(journal.selectedDate);
@@ -1389,7 +1414,7 @@ export function createTagebuchController({
         acknowledgeDraft(JSON.stringify(recovery));
       }
       entryDeleted(journal.selectedDate);
-      journal.status = "Entry deleted";
+      journal.status = "";
       journal.error = "";
     } catch (error) {
       unsavedChanges = unsavedChanges || hadUnsavedChanges;

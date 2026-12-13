@@ -89,10 +89,24 @@ def handle_tagebuch_feedback_request(handler):
         handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
         return
 
+    if not isinstance(payload, dict):
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Request body must be a JSON object."})
+        return
+    prompt = str(payload.get("prompt") or "")
     try:
-        result = handler.app.create_tagebuch_feedback(str(payload.get("prompt") or ""))
+        if "date" in payload or "updated_at" in payload:
+            if not payload.get("date") or not payload.get("updated_at"):
+                raise ValueError("Feedback requires a saved writing and its version.")
+            result = handler.app.create_tagebuch_feedback(
+                prompt, date_value=payload["date"], updated_at=payload["updated_at"],
+            )
+        else:
+            result = handler.app.create_tagebuch_feedback(prompt)
     except ValueError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+    except OSError:
+        handler.respond_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Could not save writing feedback."})
         return
     except RuntimeError as exc:
         handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})

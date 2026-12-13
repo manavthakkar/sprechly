@@ -327,6 +327,33 @@ class ApiContractSmokeTests(unittest.TestCase):
         remaining = self.request_json("GET", "/api/tagebuch/entry?date=" + ids[1])["entry"]
         self.assertEqual(remaining["topic"], saved)
 
+    def test_feedback_saves_only_to_the_submitted_writing_version(self):
+        key = "2026-09-10-abcdef0123456789"
+        draft = {"id": key, "date": key[:10], "entry_text": "Heute ich bin müde."}
+        reply = "## Korrigierter Text\nHeute bin ich müde.\n## Bessere Version\nIch bin müde.\n## Anmerkungen\n### Grammatik\n- Verb"
+
+        def ask(while_waiting=None):
+            def tutor(*_):
+                if while_waiting:
+                    while_waiting()
+                return reply
+
+            entry = self.request_json("POST", "/api/tagebuch/save", draft)["entry"]
+            payload = {"prompt": "Bitte korrigieren", "date": key, "updated_at": entry["updated_at"]}
+            with mock.patch.object(server, "call_responses_text", side_effect=tutor):
+                return self.request_json("POST", "/api/tagebuch/feedback", payload)["entry"]
+
+        saved = ask()
+        self.assertEqual(saved, server.load_tagebuch_entry(key))
+        self.assertEqual(saved["corrected_text"], "Heute bin ich müde.")
+        self.assertEqual(saved["better_text"], "Ich bin müde.")
+        self.assertEqual(saved["notes_markdown"], "### Grammatik\n- Verb")
+        self.assertEqual(saved["raw_response"], reply)
+        self.assertIsNone(ask(lambda: server.save_tagebuch_entry({**draft, "entry_text": "Anders."})))
+        self.assertEqual(server.load_tagebuch_entry(key)["entry_text"], "Anders.")
+        self.assertIsNone(ask(lambda: server.delete_tagebuch_entry(key)))
+        self.assertIsNone(server.load_tagebuch_entry(key))
+
     def test_edit_topic_supplies_missing_translation_without_rewriting_attempt(self):
         url = "/api/tagebuch/topics"
         original = self.request_json("POST", url, {

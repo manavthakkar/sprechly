@@ -142,6 +142,7 @@ class FrontendTagebuchTests(unittest.TestCase):
             });
             page.type("Heute ich bin müde.");
             const asking = page.controller.askChatgptFeedback();
+            await tick();
             release({ raw_response: reply }); await asking;
             const applied = {
               corrected: page.state.tagebuch.draft.correctedText,
@@ -149,10 +150,12 @@ class FrontendTagebuchTests(unittest.TestCase):
               promptHasEntry: prompts[0].includes("Heute ich bin müde."),
             };
             const second = page.controller.askChatgptFeedback();
+            await tick();
             page.type("Heute ich bin sehr müde.");
             release({ raw_response: "## Korrigierter Text\\nAnders." }); await second;
             const changed = { corrected: page.state.tagebuch.draft.correctedText, status: page.state.tagebuch.status };
             const third = page.controller.askChatgptFeedback();
+            await tick();
             fail(new Error("ChatGPT is not connected.")); await third;
             const error = page.state.tagebuch.error;
 
@@ -1225,6 +1228,51 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(result["markdownCalls"], ["Heute war es schoen.", "- Gut."])
         self.assertFalse(result["deleteDisabled"])
 
+    def test_background_feedback_stays_with_the_saved_attempt(self):
+        result = self.run_persistence_script("""
+            const date = "2026-09-10";
+            const other = "2026-09-11";
+            const entries = { [other]: { date: other, entry_text: "Morgen", updated_at: "two" } };
+            const requests = [];
+            let saves = 0;
+            let finish;
+            const app = make({
+              async saveTagebuchEntry(draft) {
+                saves++;
+                entries[date] = { ...draft, updated_at: "one" };
+                return { entry: entries[date] };
+              },
+              async listTagebuchEntries() { return { entries: Object.values(entries) }; },
+              async getTagebuchEntry(key) { return { entry: entries[key] }; },
+              async deleteTagebuchEntry(key) { delete entries[key]; },
+              getTagebuchFeedback(prompt, version) {
+                requests.push(version);
+                return new Promise(resolve => { finish = resolve; });
+              },
+            });
+            app.type("Heute");
+            const asking = app.controller.askChatgptFeedback();
+            await app.controller.openEntry(other);
+            const available = !app.feedbackButton.disabled;
+            const raw_response = "## Korrigierter Text\\nHeute.";
+            entries[date] = {...entries[date], raw_response, corrected_text: "Heute.", updated_at: "three"};
+            finish({ entry: entries[date], raw_response });
+            await asking;
+            const journal = app.state.tagebuch;
+            const untouched = journal.draft.entryText === "Morgen" && !journal.draft.correctedText && !journal.status;
+            const refreshed = journal.entries.some(entry => entry.updated_at === "three");
+            await app.controller.openEntry(date);
+            const corrected = journal.draft.correctedText;
+            app.confirm.listeners.click();
+            await tick();
+            console.log(JSON.stringify({ saves, requests, available, untouched, refreshed, corrected,
+              deleted: !journal.selectedDate && !journal.status && !journal.error }));
+        """)
+        self.assertEqual(result, {
+            "saves": 1, "requests": [{"date": "2026-09-10", "updated_at": "one"}],
+            "available": True, "untouched": True, "refreshed": True, "corrected": "Heute.", "deleted": True,
+        })
+
     def test_a_topic_can_be_attempted_twice_with_independent_drafts_and_feedback(self):
         result = self.run_persistence_script("""
             const { TOPICS } = await import("./static/js/tagebuch/topics.js");
@@ -1248,7 +1296,9 @@ class FrontendTagebuchTests(unittest.TestCase):
             await app.controller.flushAutosave();
             console.log(JSON.stringify({ saved, pending }));
         """)
-        first, second = result["saved"]
+        draft, first, second = result["saved"]
+        self.assertEqual(draft["id"], first["id"])
+        self.assertEqual(draft["corrected_text"], "")
         self.assertNotEqual(first["id"], second["id"])
         self.assertEqual(first["date"], second["date"])
         self.assertEqual(first["topic"]["tags"], ["Letter", "Formal"])

@@ -44,6 +44,34 @@ def normalize_tagebuch_text(value):
     return str(value or "").replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
+def feedback_fields(markdown):
+    """Split the tutor's Markdown like tagebuchCorrectionFromMarkdown in the editor."""
+    raw = normalize_tagebuch_text(markdown)
+    if not raw:
+        raise RuntimeError("The feedback reply was empty. Try again.")
+    headings = {
+        "korrigierter text": "corrected_text",
+        "bessere version": "better_text",
+        "anmerkungen": "notes_markdown",
+    }
+    sections = {}
+    current = None
+    for line in raw.split("\n"):
+        match = re.fullmatch(r"\s{0,3}#{1,6}\s+(.+)", line)
+        name = " ".join(match[1].rstrip().rstrip("#").lower().split()) if match else ""
+        if name in headings:
+            key = headings[name]
+            current = None if key in sections else sections.setdefault(key, [])
+        elif current is not None:
+            current.append(line)
+    return {
+        "raw_response": raw,
+        "corrected_text": "\n".join(sections.get("corrected_text", [])).strip(),
+        "better_text": "\n".join(sections.get("better_text", [])).strip(),
+        "notes_markdown": "\n".join(sections.get("notes_markdown", [])).strip() if sections else raw,
+    }
+
+
 def writing_key(value):
     # Older diary entries use their date alone. Each new attempt has its own suffix.
     key = str(value or "").strip()
