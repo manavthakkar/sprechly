@@ -267,6 +267,8 @@ export function createTagebuchController({
   const byId = (id) => root.getElementById?.(id);
   const library = byId("writingLibrary");
   const editor = byId("writingEditor");
+  const detailsToggle = byId("writingDetailsToggle");
+  const brief = byId("writingBrief");
   const picker = byId("writingPicker");
   const tags = byId("writingTags");
   const tagFilter = byId("writingTag");
@@ -292,6 +294,12 @@ export function createTagebuchController({
   function showView(view) {
     if (!library) return;
     for (const section of [library, editor, picker]) section.hidden = section !== view;
+  }
+
+  function showTopicDetails(show) {
+    if (!detailsToggle) return;
+    brief.hidden = !show;
+    detailsToggle.setAttribute("aria-expanded", String(show));
   }
 
   async function returnToLibrary() {
@@ -866,6 +874,7 @@ export function createTagebuchController({
       notesMarkdown: entry?.notes_markdown || "",
     };
     journal.reviewVersion = defaultReviewVersion();
+    showTopicDetails(!hasCorrection());
   }
 
   async function loadEntryList() {
@@ -960,6 +969,13 @@ export function createTagebuchController({
     openingDate = null;
     journal.pending = false;
     renderPanel();
+    if (hasCorrection()) resetReviewScroll();
+  }
+
+  function resetReviewScroll() {
+    for (const pane of [tagebuchEntryInput, tagebuchCorrectedPreview, tagebuchNotesPreview]) {
+      if (pane) pane.scrollTop = 0;
+    }
   }
 
   // Asking again for the day already showing, while another is loading,
@@ -1029,6 +1045,7 @@ export function createTagebuchController({
     journal.draft.betterText = betterText;
     journal.reviewVersion = defaultReviewVersion();
     journal.draft.notesMarkdown = notesMarkdown;
+    showTopicDetails(!hasCorrection());
     const foundAnyHeading = Boolean(correctedText || betterText) || notesMarkdown !== raw;
     journal.status = matchedHeadings
       ? ""
@@ -1040,11 +1057,7 @@ export function createTagebuchController({
     renderPanel();
     renderFace({ focus: true });
     scheduleAutosave();
-    // Your text and the corrected text are read against each other from
-    // the top.
-    if (tagebuchEntryInput instanceof HTMLElement) {
-      tagebuchEntryInput.scrollTop = 0;
-    }
+    resetReviewScroll();
   }
 
   // The button itself says the prompt was copied, then goes back.
@@ -1402,6 +1415,8 @@ export function createTagebuchController({
     }
     eventsBound = true;
 
+    detailsToggle?.addEventListener("click", () => showTopicDetails(brief.hidden));
+
     if (picker) {
       topicPicker = createTopicPicker(root, api, startNewEntry, returnToLibrary);
       fillOptions(levelFilter, LEVELS);
@@ -1619,7 +1634,11 @@ export function createTagebuchController({
         }
         void openEntry(dateKey, { silent: false }).then(() => {
           if (windowRef?.requestAnimationFrame) {
-            windowRef.requestAnimationFrame(focusEntryInput);
+            windowRef.requestAnimationFrame(() => {
+              if (journalState().selectedDate !== dateKey) return;
+              if (hasCorrection()) detailsToggle?.focus();
+              else focusEntryInput();
+            });
           }
         });
       });

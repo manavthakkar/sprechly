@@ -47,8 +47,48 @@
 }
 
 .writing-totals,
-#writingTitle {
+.writing-topic-heading {
   flex: 1;
+  min-width: 0;
+}
+
+#writingDetailsToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 4px 7px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+#writingDetailsToggle:focus-visible {
+  outline-offset: -2px;
+}
+
+#writingDetailsToggle:hover {
+  color: var(--accent-text);
+  transform: none;
+}
+
+#writingDetailsToggle svg {
+  width: 16px;
+  flex: none;
+  color: var(--accent-text);
+}
+
+#writingDetailsToggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+#writingDetailsToggle[aria-expanded="false"] #writingTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .writing-totals,
@@ -85,6 +125,33 @@
 
 .writing-filters select {
   max-width: 100%;
+}
+
+.writing-toolbar .writing-filters {
+  order: 2;
+  flex-basis: 100%;
+}
+
+@media (min-width: 1150px) {
+  .writing-toolbar .writing-totals,
+  .writing-toolbar select {
+    flex: none;
+  }
+
+  .writing-toolbar .writing-filters {
+    order: 0;
+    flex: 1;
+    min-width: 0;
+    flex-wrap: nowrap;
+  }
+
+  #writingTag {
+    max-width: 10rem;
+  }
+
+  .writing-toolbar :is(input, select) {
+    text-overflow: ellipsis;
+  }
 }
 
 .writing-modes button[aria-pressed="true"],
@@ -393,6 +460,21 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+}
+
+.tagebuch-detail:has(.writing-brief[hidden]) {
+  gap: 10px;
+}
+
+@media (min-width: 981px) {
+  .tagebuch-detail:has(.writing-brief[hidden]) .writing-row button {
+    height: 32px;
+    padding-block: 0;
+  }
+
+  .tagebuch-detail:has(.writing-brief[hidden]) .tagebuch-icon-button {
+    width: 32px;
+  }
 }
 
 .tagebuch-icon-button {
@@ -1071,7 +1153,7 @@
     min-height: auto;
   }
 
-  #writingTitle {
+  .writing-topic-heading {
     flex-basis: 155px;
   }
 

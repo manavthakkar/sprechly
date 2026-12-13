@@ -49,7 +49,7 @@ class FrontendTagebuchTests(unittest.TestCase):
               removeItem(k) { storage.delete(k); },
             };
             const tick = () => new Promise(resolve => setTimeout(resolve, 0));
-            function make(api, selectedDate = "2026-09-10", openInSpeechMode = () => {}) {
+            function make(api, selectedDate = "2026-09-10", openInSpeechMode = () => {}, nodes = {}) {
               const state = { tagebuch: {
                 selectedDate, entries: [], pending: false, error: "", status: "",
                 face: "write", reviewVersion: "better",
@@ -57,6 +57,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                          notesMarkdown: "", rawResponse: "" },
               } };
               const root = new HTMLElement();
+              root.getElementById = id => nodes[id];
               const input = new HTMLTextAreaElement();
               const confirm = new HTMLButtonElement();
               const saveState = new HTMLElement();
@@ -829,6 +830,34 @@ class FrontendTagebuchTests(unittest.TestCase):
 
         self.assertEqual(result["deletedCalls"], ["2026-09-26"])
         self.assertEqual(result["reported"], ["2026-09-26"])
+
+    def test_topic_details_fold_for_feedback_and_stay_open_when_requested(self):
+        result = self.run_persistence_script("""
+            const brief = new HTMLElement();
+            const toggle = new HTMLButtonElement();
+            toggle.setAttribute = (name, value) => { toggle[name] = value; };
+            const app = make({
+              async getTagebuchEntry(date) {
+                return {entry: {date, entry_text: "Gut.", corrected_text: date.endsWith("10") ? "Gut." : ""}};
+              },
+              async listTagebuchEntries() { return {entries: []}; },
+              async saveTagebuchEntry() {},
+            }, "", undefined, {writingBrief: brief, writingDetailsToggle: toggle});
+            const {controller} = app;
+            await controller.openEntry("2026-09-10");
+            const reviewed = brief.hidden;
+            toggle.listeners.click();
+            controller.setReviewVersion("corrected");
+            const reopened = [brief.hidden, toggle["aria-expanded"]];
+            await controller.openEntry("2026-09-11");
+            const draft = brief.hidden;
+            app.state.tagebuch.draft.rawResponse = "## Korrigierter Text\\nGut.\\n## Anmerkungen\\n- Gut.";
+            controller.applyPastedResponse();
+            await controller.flushAutosave();
+            console.log(JSON.stringify({ reviewed, reopened, draft, applied: [brief.hidden, toggle["aria-expanded"]] }));
+        """)
+        self.assertEqual(result, {"reviewed": True, "reopened": [False, "true"], "draft": False,
+                                  "applied": [True, "false"]})
 
     def test_a_corrected_day_opens_on_its_better_version(self):
         result = self.run_node_script(

@@ -1751,22 +1751,22 @@
         <p id="tagebuchError" class="tagebuch-error" role="alert" hidden></p>
         <p id="tagebuchStatus" class="tagebuch-status" role="status" hidden></p>
         <section id="writingLibrary" class="writing-view" aria-label="Writing library">
-          <div class="writing-row">
+          <div class="writing-row writing-toolbar">
             <h2>My writing</h2>
             <div class="writing-totals">
               <span><b id="tagebuchStatEntries">0</b> entries</span>
               <span><b id="tagebuchStatWords">0</b> words</span>
               <span><b id="tagebuchStatMonth">0</b> this month</span>
             </div>
+            <div class="writing-row writing-filters">
+              <input id="tagebuchSearchInput" type="search" placeholder="Search writing, topics and feedback…" aria-label="Search writing">
+              <select id="writingTag" aria-label="Filter by tag"><option value="">All tags</option></select>
+              <select id="writingLevel" aria-label="Filter by level"><option value="">All levels</option></select>
+              <select id="writingFeedback" aria-label="Filter by feedback">
+                <option value="">All entries</option><option value="yes">With feedback</option><option value="no">Without feedback</option>
+              </select>
+            </div>
             <button id="tagebuchNewEntryButton" type="button" class="primary">+ New writing</button>
-          </div>
-          <div class="writing-row writing-filters">
-            <input id="tagebuchSearchInput" type="search" placeholder="Search writing, topics and feedback…" aria-label="Search writing">
-            <select id="writingTag" aria-label="Filter by tag"><option value="">All tags</option></select>
-            <select id="writingLevel" aria-label="Filter by level"><option value="">All levels</option></select>
-            <select id="writingFeedback" aria-label="Filter by feedback">
-              <option value="">All entries</option><option value="yes">With feedback</option><option value="no">Without feedback</option>
-            </select>
           </div>
           <p id="tagebuchEntryListEmpty" class="tagebuch-entry-list-empty" hidden></p>
           <ul id="tagebuchEntryList" class="tagebuch-entry-list"></ul>
@@ -1821,10 +1821,20 @@
         <div id="writingEditor" class="tagebuch-detail" hidden>
           <div class="writing-row">
             <button type="button" id="tagebuchToggleEntriesButton">← My writing</button>
-            <h2 id="writingTitle"></h2>
+            <h2 class="writing-topic-heading">
+              <button id="writingDetailsToggle" type="button" aria-expanded="true" aria-controls="writingBrief"
+                title="Show or hide the task, English translation and tags">
+                <span id="writingTitle"></span>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round"></path>
+                </svg>
+              </button>
+            </h2>
             <span id="writingDate"></span>
             <span id="writingWordCount"></span>
-            <button type="button" id="writingRetry">Try again</button>
+            <button type="button" id="writingRetry"
+              title="Start a fresh attempt at the same topic. Your previous writing and feedback stay saved.">Try again</button>
             <button id="tagebuchDeleteButton" class="tagebuch-icon-button" type="button"
               aria-label="Delete this entry" title="Delete this entry">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1834,7 +1844,7 @@
               </svg>
             </button>
           </div>
-          <div class="writing-row writing-brief">
+          <div id="writingBrief" class="writing-row writing-brief">
             <div>
               <p id="writingTask" lang="de"></p>
               <details id="writingTranslation"><summary>English</summary><p></p></details>
