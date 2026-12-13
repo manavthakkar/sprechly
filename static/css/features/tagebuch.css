@@ -197,6 +197,7 @@
 
 .writing-browser .writing-topics {
   flex: 1 1 auto;
+  align-content: start;
   min-height: 0;
   margin-top: 0;
   padding: 3px;
@@ -319,16 +320,46 @@
 }
 
 .writing-saved-topic .writing-topic span:first-child {
-  padding-right: 60px;
+  padding-right: 80px;
 }
 
-.writing-edit-topic {
+/* Borderless icons like the delete button on Vocab cards. */
+.writing-topic-actions {
   position: absolute;
   top: 12px;
   right: 12px;
-  width: auto;
-  padding: 5px 12px;
-  font-size: 0.82rem;
+  display: flex;
+  gap: 2px;
+}
+
+.writing-topic-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: color-mix(in srgb, var(--muted) 82%, transparent);
+}
+
+.writing-topic-icon:hover:not(:disabled) {
+  transform: none;
+  background: var(--button-hover-bg);
+  color: var(--text);
+}
+
+.writing-delete-topic:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+  color: var(--error);
+}
+
+.writing-topic-icon svg {
+  display: block;
+  width: 16px;
+  height: 16px;
 }
 
 #writingEditTitle {
@@ -401,6 +432,8 @@
 /* Before an exercise is generated only its controls show, centred. */
 #writingTopicForm:has(#generateTopic:not([hidden])):has(fieldset[hidden]) {
   display: flex;
+  /* Nothing scrolls here, and the open category list may reach past the box. */
+  overflow: visible;
   align-items: center;
   justify-content: safe center;
 }
@@ -410,8 +443,10 @@
   flex-wrap: nowrap;
 }
 
+/* A width, not a flex-basis: Firefox sizes the centred row from widths. */
 #writingTopicForm:has(#generateTopic:not([hidden])):has(fieldset[hidden]) > .writing-row label {
-  flex: 0 0 14rem;
+  flex: none;
+  width: 14rem;
 }
 
 #writingTopicForm #generateTopic {
@@ -691,19 +726,22 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+  /* Room for the 1px hover lift, which the scroll box would clip. */
+  padding-top: 2px;
 }
 
 .tagebuch-detail:has(.writing-brief[hidden]) {
   gap: 10px;
 }
 
+/* The header buttons keep one size whether the topic details show or not. */
 @media (min-width: 981px) {
-  .tagebuch-detail:has(.writing-brief[hidden]) .writing-row button {
+  .tagebuch-detail > .writing-row:first-child button {
     height: 32px;
     padding-block: 0;
   }
 
-  .tagebuch-detail:has(.writing-brief[hidden]) .tagebuch-icon-button {
+  .tagebuch-detail .tagebuch-icon-button {
     width: 32px;
   }
 }
@@ -1448,4 +1486,44 @@
   stroke: currentColor;
   stroke-width: 1.6;
   stroke-linejoin: round;
+}
+
+/* Writing dropdowns use the Library menu (static/js/select-menu.js); these
+   restate the sizes the native selects had and undo the Writing button
+   rules for the menu's own buttons. */
+#tagebuchTabPanel .saved-library-native-select {
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+}
+
+.writing-browser .saved-library-menu-button {
+  min-height: 56px;
+  font-size: 0.95rem;
+}
+
+.writing-browser .saved-library-menu-option {
+  font-size: 0.95rem;
+}
+
+#writingTopicForm .writing-row .saved-library-menu-button {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 44px 12px 18px;
+  border-radius: 14px;
+  font-size: 0.95rem;
+}
+
+/* Shorter than Library's, so the list fits under the centred AI controls. */
+#writingTopicForm .saved-library-menu {
+  max-height: 220px;
+}
+
+#writingTopicForm .writing-row .saved-library-menu-option {
+  width: 100%;
+  min-height: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 0.95rem;
 }

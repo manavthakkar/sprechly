@@ -327,6 +327,10 @@ export function saveWritingTopic(topic) {
   return fetchJson("/api/tagebuch/topics", topic, "POST");
 }
 
+export function deleteWritingTopic(topic) {
+  return fetchJson("/api/tagebuch/topics/delete", topic, "POST");
+}
+
 export function generateWritingTopic(category, level) {
   return fetchJson("/api/tagebuch/generate-topic", { category, level }, "POST");
 }

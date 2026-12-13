@@ -377,6 +377,22 @@ class ApiContractSmokeTests(unittest.TestCase):
         self.assertEqual(entry["topic"], original)
         self.assertEqual(path.read_bytes(), before)
 
+    def test_delete_topic_keeps_other_topics_and_past_writing(self):
+        url = "/api/tagebuch/topics"
+        trip = self.request_json("POST", url, {"title": "My trip", "task": "Wie war die Reise?"})["topics"][0]
+        card = self.request_json("POST", url, {"title": "A card", "level": "A1"})["topics"][0]
+        key = "2026-09-10-abcdef0123456789"
+        self.request_json("POST", "/api/tagebuch/save", {
+            "id": key, "date": key[:10], "topic": trip, "entry_text": "Wunderbar!",
+        })
+        path = self.tagebuch_dir / f"{key}.json"
+        before = path.read_bytes()
+
+        self.assertEqual(self.request_json("POST", url + "/delete", trip)["topics"], [card])
+        self.assertEqual(self.request_json("GET", url)["topics"], [card])
+        self.assertEqual(path.read_bytes(), before)
+        self.assert_post_error(url + "/delete", trip, 400)
+
     def test_live_http_api_contracts_with_temporary_data(self):
         status = self.request_json("GET", "/api/status")
         self.assertTrue(status["ready"])

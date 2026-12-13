@@ -1,3 +1,18 @@
+import { enhanceSelects } from "../select-menu.js";
+
+// Library's pencil and the Vocab card bin.
+const EDIT_ICON = [
+  "M4.5 19.5 8.7 18.6 18.9 8.4a1.5 1.5 0 0 0 0-2.1l-1.2-1.2a1.5 1.5 0 0 0-2.1 0L5.4 15.3 4.5 19.5Z",
+  "M13.8 6.9 17.1 10.2",
+];
+const DELETE_ICON = [
+  "M4 7h16",
+  "M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2",
+  "M6.5 7l.8 12a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12",
+  "M10 11v6",
+  "M14 11v6",
+];
+
 export const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
 export const TOPICS = [
@@ -86,6 +101,8 @@ export function createTopicPicker(root, api, start, back) {
   let editing = null;
   let mode = "browse";
   let busy = false;
+  let deleting = null;
+  const deleteDialog = root.getElementById("deleteTopicDialog");
 
   // Generate exercise is the orange button only until an exercise is shown.
   function showExercise(show) {
@@ -120,17 +137,38 @@ export function createTopicPicker(root, api, start, back) {
 
     const wrapper = root.createElement("div");
     wrapper.className = "writing-saved-topic";
-    const edit = root.createElement("button");
-    edit.type = "button";
-    edit.className = "writing-edit-topic";
-    edit.textContent = "Edit";
-    edit.setAttribute("aria-label", `Edit ${topic.title}`);
+    const actions = root.createElement("div");
+    actions.className = "writing-topic-actions";
+    const edit = iconButton("writing-edit-topic", `Edit ${topic.title}`, EDIT_ICON);
     edit.addEventListener("click", () => {
       showMode("edit", topic);
       fields.title.focus();
     });
-    wrapper.append(button, edit);
+    const remove = iconButton("writing-delete-topic", `Delete ${topic.title}`, DELETE_ICON);
+    remove.addEventListener("click", () => askDelete(topic));
+    actions.append(edit, remove);
+    wrapper.append(button, actions);
     return wrapper;
+  }
+
+  function iconButton(className, label, paths) {
+    const button = root.createElement("button");
+    button.type = "button";
+    button.className = `writing-topic-icon ${className}`;
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    // Fixed icon markup, no user text.
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths.map((d) => (
+      `<path d="${d}" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+        stroke-width="1.8"></path>`)).join("")}</svg>`;
+    return button;
+  }
+
+  function askDelete(topic) {
+    deleting = topic;
+    deleteDialog.querySelector("p").textContent =
+      `“${topic.title}” will be removed from My topics. Writing you already did on it stays saved.`;
+    deleteDialog.showModal();
   }
 
   function renderTopics() {
@@ -167,11 +205,13 @@ export function createTopicPicker(root, api, start, back) {
     form.querySelector('button[value="start"]').hidden = Boolean(editing);
     if (editing) fillTopic(editing);
     if (mode === "ai") fields.level.value = "B1";
+    menus.sync();
     if (browse.hidden) return;
     search.value = "";
     level.value = "";
     tag.value = "";
     fillOptions(tag, topicTags(mode === "saved" ? saved : TOPICS));
+    menus.sync();
     renderTopics();
   }
 
@@ -201,7 +241,8 @@ export function createTopicPicker(root, api, start, back) {
       else if (button.dataset.mode !== mode) showMode(button.dataset.mode);
     });
   }
-  for (const field of [search, tag, level]) field.addEventListener("input", renderTopics);
+  search.addEventListener("input", renderTopics);
+  for (const field of [tag, level]) field.addEventListener("change", renderTopics);
   english.addEventListener("click", () => {
     const on = english.getAttribute("aria-pressed") !== "true";
     english.setAttribute("aria-pressed", String(on));
@@ -210,6 +251,16 @@ export function createTopicPicker(root, api, start, back) {
   });
   root.getElementById("writingCancel").addEventListener("click", back);
   cancelEdit.addEventListener("click", () => showMode("saved"));
+  root.getElementById("cancelDeleteTopicButton").addEventListener("click", () => deleteDialog.close());
+  root.getElementById("confirmDeleteTopicButton").addEventListener("click", () => {
+    const topic = deleting;
+    deleteDialog.close();
+    void run(async () => {
+      saved = (await api.deleteWritingTopic(topic)).topics;
+      showMode("saved");
+    });
+  });
+  const menus = enhanceSelects(root, [tag, level, fields.category, fields.level]);
   for (const category of topicTags(TOPICS)) fields.category.add(new Option(category, category));
   fields.level.add(new Option("Any level", ""));
   fillOptions(fields.level, LEVELS);
@@ -226,6 +277,7 @@ export function createTopicPicker(root, api, start, back) {
     try {
       const { topic } = await api.generateWritingTopic(fields.category.value, fields.level.value);
       fillTopic(topic);
+      menus.sync();
       showExercise(true);
     } finally {
       generate.textContent = "Generate exercise";

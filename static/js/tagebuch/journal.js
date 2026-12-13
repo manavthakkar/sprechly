@@ -1,3 +1,4 @@
+import { enhanceSelects } from "../select-menu.js";
 import { createTopicPicker, fillOptions, LEVELS, matchesTopic, parseTags, TOPICS, topicTags } from "./topics.js";
 import {
   TAGEBUCH_NOTES_OPEN_STORAGE_KEY,
@@ -1469,6 +1470,7 @@ export function createTagebuchController({
     if (picker) {
       topicPicker = createTopicPicker(root, api, startNewEntry, returnToLibrary);
       fillOptions(levelFilter, LEVELS);
+      enhanceSelects(root, [tagFilter, levelFilter]);
       for (const filter of [tagFilter, levelFilter]) {
         filter.addEventListener("change", renderEntryList);
       }

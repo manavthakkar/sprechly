@@ -1132,6 +1132,11 @@ def writing_topics(topic=None):
         return tagebuch_service.writing_topics(TAGEBUCH_ENTRIES_DIR, topic)
 
 
+def delete_writing_topic(topic):
+    with TAGEBUCH_LOCK:
+        return tagebuch_service.delete_writing_topic(TAGEBUCH_ENTRIES_DIR, topic)
+
+
 def generate_writing_topic(category, level):
     return tagebuch_service.generate_writing_topic(category, level, call_responses_json)
 

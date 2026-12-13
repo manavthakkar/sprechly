@@ -108,8 +108,18 @@ def normalize_topic(topic):
     return result
 
 
+def _topics_path(entries_dir):
+    return entries_dir / "topics" / "saved.json"
+
+
+def _write_topics(entries_dir, topics):
+    path = _topics_path(entries_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_file_atomic(path, json.dumps({"topics": topics}, ensure_ascii=False, indent=2))
+
+
 def writing_topics(entries_dir, new_topic=None):
-    path = entries_dir / "topics" / "saved.json"
+    path = _topics_path(entries_dir)
     topics = []
     if path.exists():
         saved = read_tagebuch_entry_payload(path).get("topics")
@@ -131,8 +141,17 @@ def writing_topics(entries_dir, new_topic=None):
             topics.insert(0, topic)
         else:
             return topics
-        path.parent.mkdir(parents=True, exist_ok=True)
-        write_file_atomic(path, json.dumps({"topics": topics}, ensure_ascii=False, indent=2))
+        _write_topics(entries_dir, topics)
+    return topics
+
+
+def delete_writing_topic(entries_dir, topic):
+    topics = writing_topics(entries_dir)
+    topic = normalize_topic(topic)
+    if topic not in topics:
+        raise RuntimeError("This topic has changed. Reopen My topics before deleting it.")
+    topics.remove(topic)
+    _write_topics(entries_dir, topics)
     return topics
 
 

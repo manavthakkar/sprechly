@@ -3,15 +3,15 @@ from http import HTTPStatus
 from sprechly.routes.request_guard import require_local_app_request
 
 
-def handle_topics_request(handler, *, save=False):
+def handle_topics_request(handler, *, save=False, delete=False):
     topic = None
-    if save:
+    if save or delete:
         topic, error = handler.read_json_body()
         if error or not isinstance(topic, dict):
             handler.respond_json(HTTPStatus.BAD_REQUEST, error or {"error": "A topic is required."})
             return
     try:
-        topics = handler.app.writing_topics(topic)
+        topics = handler.app.delete_writing_topic(topic) if delete else handler.app.writing_topics(topic)
     except RuntimeError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return
