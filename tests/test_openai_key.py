@@ -1,0 +1,178 @@
+import io
+import json
+import os
+import stat
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+from urllib.error import HTTPError, URLError
+
+from sprechly import config, openai_client, openai_key
+from sprechly.routes import system_routes
+
+
+class FakeResponse(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+
+def accepting_urlopen(request, timeout=None):
+    accepting_urlopen.request = request
+    return FakeResponse(b"{}")
+
+
+def rejecting_urlopen(request, timeout=None):
+    raise HTTPError(request.full_url, 401, "Unauthorized", {}, None)
+
+
+def offline_urlopen(request, timeout=None):
+    raise URLError("offline")
+
+
+class OpenAiKeyTests(unittest.TestCase):
+    def setUp(self):
+        self.path = Path(tempfile.mkdtemp()) / "openai" / "api_key.json"
+        patcher = mock.patch.object(config, "OPENAI_KEY_PATH", self.path)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        env = mock.patch.dict(os.environ, {}, clear=True)
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_saved_key_is_private_checked_and_removable(self):
+        self.assertEqual(openai_key.api_key_source(), "")
+        openai_key.save_api_key("  sk-good  ", urlopen_fn=accepting_urlopen)
+        self.assertEqual(accepting_urlopen.request.get_header("Authorization"), "Bearer sk-good")
+        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
+        self.assertEqual(openai_key.api_key(), "sk-good")
+        self.assertEqual(openai_key.api_key_source(), "saved")
+        openai_key.remove_api_key()
+        openai_key.remove_api_key()
+        self.assertEqual(openai_key.api_key(), "")
+
+    def test_environment_key_wins_over_saved_key(self):
+        openai_key.save_api_key("sk-saved", urlopen_fn=accepting_urlopen)
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-env"}):
+            self.assertEqual(openai_key.api_key(), "sk-env")
+            self.assertEqual(openai_key.api_key_source(), "environment")
+
+    def test_rejected_blank_or_unreachable_keys_are_not_saved(self):
+        with self.assertRaisesRegex(ValueError, "did not accept"):
+            openai_key.save_api_key("sk-bad", urlopen_fn=rejecting_urlopen)
+        for bad in ["", "   ", "sk with space", "x" * 600, None]:
+            with self.assertRaises(ValueError):
+                openai_key.save_api_key(bad, urlopen_fn=accepting_urlopen)
+        with self.assertRaisesRegex(RuntimeError, "Could not reach"):
+            openai_key.save_api_key("sk-good", urlopen_fn=offline_urlopen)
+        self.assertFalse(self.path.exists())
+
+    def test_key_rejected_during_use_is_reported_until_replaced(self):
+        self.addCleanup(openai_key.mark_rejected, "")
+        openai_key.save_api_key("sk-saved-key-1234", urlopen_fn=accepting_urlopen)
+        self.assertEqual(openai_key.key_status()["api_key_hint"], "1234")
+
+        def unauthorized(request, timeout=None):
+            raise HTTPError(request.full_url, 401, "Unauthorized", {}, io.BytesIO(b'{"error": {"code": "invalid_api_key"}}'))
+
+        with self.assertRaisesRegex(RuntimeError, "did not accept your API key"):
+            openai_client.post_json("https://api.openai.com/v1/audio/speech", {}, urlopen_fn=unauthorized)
+        self.assertTrue(openai_key.key_status()["api_key_rejected"])
+
+        openai_key.save_api_key("sk-other-key-5678", urlopen_fn=accepting_urlopen)
+        self.assertFalse(openai_key.key_status()["api_key_rejected"])
+        # Saving the same key again after OpenAI accepts it clears the flag too.
+        openai_key.mark_rejected("sk-other-key-5678")
+        openai_key.save_api_key("sk-other-key-5678", urlopen_fn=accepting_urlopen)
+        self.assertFalse(openai_key.key_status()["api_key_rejected"])
+
+    def test_restricted_key_without_model_list_permission_is_saved(self):
+        def forbidden(request, timeout=None):
+            raise HTTPError(request.full_url, 403, "Forbidden", {}, None)
+
+        openai_key.save_api_key("sk-restricted", urlopen_fn=forbidden)
+        self.assertEqual(openai_key.api_key(), "sk-restricted")
+
+    def test_rejected_environment_key_points_to_the_variable(self):
+        self.addCleanup(openai_key.mark_rejected, "")
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-env-key"}):
+            message = openai_client.openai_api_error(401, "", "sk-env-key")
+        self.assertIn("OPENAI_API_KEY", message)
+        self.assertNotIn("settings", message)
+
+    def test_api_errors_become_readable_messages(self):
+        quota = '{"error": {"type": "insufficient_quota", "message": "You exceeded your quota."}}'
+        self.assertIn("no credit left", openai_client.openai_api_error(429, quota, "sk-x"))
+        self.assertEqual(openai_client.openai_api_error(400, '{"error": {"message": "Bad voice."}}', "sk-x"), "Bad voice.")
+        self.assertEqual(openai_client.openai_api_error(500, "plain text", "sk-x"), "plain text")
+        self.assertFalse(openai_key.key_status()["api_key_rejected"])
+
+    def test_unreadable_file_counts_as_no_key(self):
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text("not json", encoding="utf-8")
+        self.assertEqual(openai_key.api_key(), "")
+
+
+class FakeHandler:
+    def __init__(self, payload):
+        self.payload = payload
+        self.responses = []
+
+    def read_json_body(self):
+        return self.payload, None
+
+    def respond_json(self, status, payload):
+        self.responses.append((status, payload))
+
+
+class OpenAiKeyRouteTests(unittest.TestCase):
+    def setUp(self):
+        self.path = Path(tempfile.mkdtemp()) / "api_key.json"
+        for patcher in (
+            mock.patch.object(config, "OPENAI_KEY_PATH", self.path),
+            mock.patch.dict(os.environ, {}, clear=True),
+            mock.patch.object(system_routes, "require_local_app_request", return_value=True),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_save_reports_source_but_never_the_key(self):
+        handler = FakeHandler({"api_key": "sk-good"})
+        with mock.patch.object(openai_key, "check_api_key"):
+            system_routes.handle_openai_key_request(handler, "/api/openai-key")
+        status, payload = handler.responses[0]
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["api_key_source"], "saved")
+        self.assertTrue(payload["api_key_present"])
+        self.assertNotIn("sk-good", json.dumps(payload))
+
+        handler = FakeHandler({})
+        system_routes.handle_openai_key_request(handler, "/api/openai-key/delete")
+        self.assertEqual(handler.responses[0][1]["api_key_present"], False)
+
+    def test_rejected_key_is_a_bad_request(self):
+        handler = FakeHandler({"api_key": "sk-bad"})
+        with mock.patch.object(openai_key, "check_api_key", side_effect=ValueError("OpenAI did not accept this API key.")):
+            system_routes.handle_openai_key_request(handler, "/api/openai-key")
+        self.assertEqual(handler.responses[0][0], 400)
+        self.assertFalse(self.path.exists())
+
+    def test_other_pages_cannot_read_the_key_status(self):
+        handler = FakeHandler({})
+        with mock.patch.object(system_routes, "require_local_app_request", return_value=False):
+            system_routes.handle_openai_key_status_request(handler)
+        self.assertEqual(handler.responses, [])
+
+    def test_other_pages_cannot_change_the_key(self):
+        handler = FakeHandler({"api_key": "sk-good"})
+        with mock.patch.object(system_routes, "require_local_app_request", return_value=False):
+            system_routes.handle_openai_key_request(handler, "/api/openai-key")
+        self.assertEqual(handler.responses, [])
+        self.assertFalse(self.path.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

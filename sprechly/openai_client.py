@@ -1,10 +1,10 @@
 import json
-import os
 import re
 from socket import timeout as SocketTimeout
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from sprechly import openai_key
 from sprechly.config import RESPONSES_API_TIMEOUT_SECONDS, RESPONSES_API_URL, SETTINGS_LOCATION, TEXT_MODEL
 from sprechly.text_processing import clean_multiline_text
 
@@ -13,9 +13,9 @@ JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
 
 
 def require_api_key():
-    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    api_key = openai_key.api_key()
     if not api_key:
-        raise RuntimeError("OPENAI_API_KEY is not set.")
+        raise RuntimeError(f"No OpenAI API key is set. Add one in {SETTINGS_LOCATION} under AI & voice.")
     return api_key
 
 
@@ -82,12 +82,32 @@ def post_json(url, payload, timeout_seconds=None, require_api_key_fn=None, urlop
         raise RuntimeError("OpenAI request timed out.") from exc
     except HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace").strip()
-        raise RuntimeError(detail or "OpenAI request failed.") from exc
+        raise RuntimeError(openai_api_error(exc.code, detail, api_key)) from exc
     except URLError as exc:
         reason = getattr(exc, "reason", None)
         if isinstance(reason, SocketTimeout):
             raise RuntimeError("OpenAI request timed out.") from exc
         raise RuntimeError("Could not reach the OpenAI API.") from exc
+
+
+def openai_api_error(status, detail, api_key):
+    """A message the learner can act on for a failed API-key request."""
+    try:
+        error = json.loads(detail).get("error") or {}
+    except (ValueError, AttributeError):
+        error = {}
+    if not isinstance(error, dict):
+        error = {}
+    if status == 401:
+        openai_key.mark_rejected(api_key)
+        if openai_key.api_key_source() == "environment":
+            return ("OpenAI did not accept the key in OPENAI_API_KEY. Set a new one and restart Sprechly, "
+                    "or choose Local TTS.")
+        return (f"OpenAI did not accept your API key. Replace it in {SETTINGS_LOCATION} under AI & voice, "
+                "or choose Local TTS.")
+    if "insufficient_quota" in {error.get("code"), error.get("type")}:
+        return "Your OpenAI account has no credit left for OpenAI TTS. Add credit with OpenAI, or choose Local TTS."
+    return str(error.get("message") or "").strip() or detail or "OpenAI request failed."
 
 
 def chatgpt_response_error(code):

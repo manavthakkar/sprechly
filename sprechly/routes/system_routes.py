@@ -1,13 +1,17 @@
-import os
 from http import HTTPStatus
 
+from sprechly import openai_key
 from sprechly.config import SETTINGS_LOCATION
-from sprechly.routes.request_guard import is_local_app_request
+from sprechly.routes.request_guard import is_local_app_request, require_local_app_request
 
 
 def handle_status_request(handler):
     app = handler.app
-    api_key_present = bool(os.environ.get("OPENAI_API_KEY", "").strip())
+    key_status = openai_key.key_status()
+    if not is_local_app_request(handler):
+        # The key's last characters stay with pages on this computer.
+        key_status["api_key_hint"] = ""
+    api_key_present = key_status["api_key_present"]
     try:
         chatgpt = app.get_chatgpt_auth().status()
     except (RuntimeError, OSError):
@@ -19,7 +23,7 @@ def handle_status_request(handler):
         vocab_review_audio_ready = False
     payload = {
         "ready": True,
-        "api_key_present": api_key_present,
+        **key_status,
         "ai_ready": chatgpt["ready"],
         "ai_provider": "chatgpt",
         "chatgpt_connected": chatgpt["connected"],
@@ -47,7 +51,7 @@ def handle_status_request(handler):
         )
     elif not api_key_present:
         payload["warning"] = (
-            "OPENAI_API_KEY is not set, so OpenAI TTS is unavailable. Local TTS still works."
+            "No OpenAI API key is set, so OpenAI TTS is unavailable. Local TTS still works."
         )
     handler.respond_json(HTTPStatus.OK, payload)
 
@@ -91,3 +95,40 @@ def handle_local_provider_install_request(handler):
         return
 
     handler.respond_json(HTTPStatus.OK, status)
+
+
+OPENAI_KEY_ROUTES = {"/api/openai-key", "/api/openai-key/delete"}
+
+
+def handle_openai_key_request(handler, route):
+    if not require_local_app_request(
+        handler,
+        mutation=True,
+        error_message="The OpenAI API key can be changed only from the local Sprechly app.",
+    ):
+        return
+    payload, error = handler.read_json_body()
+    if error or not isinstance(payload, dict):
+        handler.respond_json(HTTPStatus.BAD_REQUEST, error or {"error": "Expected a JSON object."})
+        return
+    try:
+        if route == "/api/openai-key/delete":
+            openai_key.remove_api_key()
+        else:
+            openai_key.save_api_key(payload.get("api_key"))
+    except ValueError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+        return
+    except OSError:
+        handler.respond_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Could not save the OpenAI API key. Please try again."})
+        return
+    handler.respond_json(HTTPStatus.OK, openai_key.key_status())
+
+
+def handle_openai_key_status_request(handler):
+    if not require_local_app_request(handler, error_message="The OpenAI API key is available only to the local Sprechly app."):
+        return
+    handler.respond_json(HTTPStatus.OK, openai_key.key_status())

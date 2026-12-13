@@ -1140,3 +1140,376 @@
 .app-info-key-status.is-ready::before {
   background: var(--success);
 }
+
+/* Guide */
+
+.app-info-guide-item + .app-info-guide-item {
+  border-top: 1px solid var(--divider);
+}
+
+.app-info-guide-item summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 16px;
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.app-info-guide-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.app-info-guide-item summary::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-right: 1.8px solid var(--muted);
+  border-bottom: 1.8px solid var(--muted);
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.15s ease;
+}
+
+.app-info-guide-item[open] summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.app-info-guide-item summary:hover {
+  background: var(--row-hover-bg);
+}
+
+.app-info-guide-body {
+  display: grid;
+  gap: 8px;
+  padding: 0 16px 14px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.app-info-guide-body :is(p, ol, ul, dl) {
+  margin: 0;
+}
+
+.app-info-guide-body ol {
+  padding-left: 1.2em;
+}
+
+.app-info-guide-body strong {
+  color: var(--text);
+}
+
+.app-info-guide-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 14px;
+}
+
+.app-info-guide-list dt {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.app-info-guide-list dd {
+  margin: 0;
+}
+
+.app-info-guide-icons {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.app-info-guide-icons li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.app-info-guide-icons svg {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  color: var(--text);
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.app-info-dialog-card .app-info-guide-link {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-bright);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.app-info-dialog-card .app-info-guide-link:hover:not(:disabled) {
+  transform: none;
+  background: none;
+}
+
+/* OpenAI API key card, below the voice options */
+
+.app-info-key-card {
+  gap: 14px;
+  padding: 16px;
+}
+
+.app-info-key-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.app-info-key-head .app-info-control-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.app-info-key-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.app-info-key-status[hidden] {
+  display: none;
+}
+
+.app-info-key-status.is-error {
+  color: var(--error);
+}
+
+.app-info-key-status.is-error::before {
+  background: var(--error);
+}
+
+.app-info-key-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.app-info-key-actions button[hidden] {
+  display: none;
+}
+
+.app-info-dialog-card .app-info-key-button {
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--field-bg);
+  color: var(--text);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.app-info-dialog-card .app-info-key-button:hover:not(:disabled) {
+  transform: none;
+  background: var(--row-hover-bg);
+}
+
+.app-info-dialog-card .app-info-key-remove-button {
+  padding: 8px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--error);
+  font-size: 0.86rem;
+}
+
+.app-info-dialog-card .app-info-key-remove-button:hover:not(:disabled) {
+  transform: none;
+  background: transparent;
+  text-decoration: underline;
+}
+
+.app-info-key-form {
+  display: flex;
+  gap: 8px;
+}
+
+.app-info-key-form[hidden] {
+  display: none;
+}
+
+.app-info-dialog-card .app-info-key-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--field-border);
+  border-radius: 12px;
+  background: var(--field-bg);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9rem;
+  letter-spacing: 0.02em;
+}
+
+.app-info-dialog-card .app-info-key-form input::placeholder {
+  color: var(--muted);
+}
+
+.app-info-dialog-card .app-info-key-form input:placeholder-shown {
+  font-family: inherit;
+  letter-spacing: 0;
+}
+
+.app-info-dialog-card .app-info-key-form input:focus-visible {
+  outline-offset: -1px;
+}
+
+.app-info-dialog-card .app-info-key-form button {
+  flex: 0 0 auto;
+  padding: 10px 18px;
+  border-color: transparent;
+  border-radius: 12px;
+  background: var(--button-primary-bg);
+  color: var(--button-primary-text);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.app-info-dialog-card .app-info-key-message {
+  margin: -4px 0 0;
+}
+
+.app-info-dialog-card .app-info-key-message.is-success {
+  color: var(--muted);
+}
+
+.app-info-key-trust {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--success) 22%, var(--divider));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--success) 7%, transparent);
+}
+
+.app-info-key-trust svg {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--success);
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.app-info-key-trust p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.app-info-key-trust a {
+  color: var(--accent-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.app-info-key-env {
+  border-top: 1px solid var(--divider);
+  margin: 0 -16px -16px;
+}
+
+.app-info-key-env summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  color: var(--text);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.app-info-key-env summary::-webkit-details-marker {
+  display: none;
+}
+
+.app-info-key-env summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 1.8px solid var(--muted);
+  border-bottom: 1.8px solid var(--muted);
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.15s ease;
+}
+
+.app-info-key-env[open] summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.app-info-key-env summary:hover {
+  background: var(--row-hover-bg);
+}
+
+.app-info-key-env-body {
+  display: grid;
+  gap: 10px;
+  padding: 0 16px 16px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.app-info-key-env-body p {
+  margin: 0;
+}
+
+.app-info-key-command {
+  display: grid;
+  gap: 4px;
+}
+
+.app-info-key-command span {
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.app-info-key-command code {
+  display: block;
+  padding: 8px 12px;
+  overflow-x: auto;
+  border: 1px solid var(--divider);
+  border-radius: 10px;
+  background: var(--surface-sunken);
+  color: var(--text);
+  font-size: 0.82rem;
+  white-space: nowrap;
+  user-select: all;
+}
+
+.app-info-key-status::before {
+  flex: 0 0 auto;
+  margin-top: 0.42em;
+}

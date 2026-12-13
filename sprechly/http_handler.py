@@ -244,7 +244,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         return super().translate_path(path)
 
     def end_headers(self):
-        if urlparse(self.path).path.startswith(("/api/chatgpt/", "/auth/chatgpt/")):
+        if urlparse(self.path).path.startswith(("/api/chatgpt/", "/auth/chatgpt/", "/api/openai-key")):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
         if self.static_library_media_request():
@@ -357,6 +357,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if route == "/api/status":
             self.handle_status_request()
             return
+        if route == "/api/openai-key":
+            system_routes.handle_openai_key_status_request(self)
+            return
         if route == "/api/stats/summary":
             self.handle_stats_summary_request(query)
             return
@@ -408,6 +411,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         if chatgpt_routes.handle_post(self, self.path):
+            return
+        if self.path in system_routes.OPENAI_KEY_ROUTES:
+            system_routes.handle_openai_key_request(self, self.path)
             return
         if self.path == "/api/stats/streak-goal":
             self.handle_stats_streak_goal_request()

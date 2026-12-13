@@ -853,7 +853,7 @@ class CreateItemFromDescriptionTests(unittest.TestCase):
             mock.patch.object(server, "require_api_key", side_effect=RuntimeError("OPENAI_API_KEY is not set.")),
             mock.patch.object(server, "call_responses_json") as call_mock,
         ):
-            with self.assertRaisesRegex(ValueError, "OPENAI_API_KEY"):
+            with self.assertRaisesRegex(ValueError, "needs an OpenAI API key"):
                 server.create_item_from_description("anything", provider="openai")
         call_mock.assert_not_called()
 

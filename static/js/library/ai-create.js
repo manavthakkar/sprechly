@@ -274,7 +274,7 @@ export function createLibraryAiCreateController({
     if (aiAudioOpenAiHint instanceof HTMLElement) {
       aiAudioOpenAiHint.textContent = openAiAvailable()
         ? openAiHintText
-        : "Needs OPENAI_API_KEY, which is billed separately.";
+        : "Needs your own OpenAI API key, which OpenAI bills.";
     }
     // The hints show on hover, which touch screens lack and a disabled
     // option never gets: say why an option is unavailable where it is seen.
@@ -285,7 +285,7 @@ export function createLibraryAiCreateController({
         unavailable.push(`Local TTS: ${localHint()}`);
       }
       if (state.serverStatus && !openAiAvailable()) {
-        unavailable.push("OpenAI TTS: Needs OPENAI_API_KEY, which is billed separately.");
+        unavailable.push("OpenAI TTS: Needs your own OpenAI API key, which OpenAI bills.");
       }
       aiAudioNotice.textContent = unavailable.join(" ");
       aiAudioNotice.hidden = unavailable.length === 0;

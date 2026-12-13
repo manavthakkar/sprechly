@@ -1488,7 +1488,7 @@ export function createLibraryCreateController({
       if (state.creatingText) {
         blockedReason = "";
       } else if (requiresOpenAi && !state.serverStatus?.api_key_present) {
-        blockedReason = "OpenAI TTS needs OPENAI_API_KEY. Choose Local TTS to make audio without it.";
+        blockedReason = "OpenAI TTS needs your own OpenAI API key. Choose Local TTS to make audio without it.";
       } else if (requiresOpenAi && !state.serverStatus?.ai_ready) {
         blockedReason = "Connect ChatGPT in Sprechly settings to translate the text.";
       } else if (localProviderBusy) {
@@ -1802,7 +1802,7 @@ export function createLibraryCreateController({
       return;
     }
     if (!localProvider && !state.serverStatus?.api_key_present) {
-      setSourceStatus("OpenAI audio requires OPENAI_API_KEY and separate API billing. Choose Local TTS to create audio locally.");
+      setSourceStatus("OpenAI audio needs your own OpenAI API key, which OpenAI bills. Choose Local TTS to create audio locally.");
       return;
     }
     if (!localProvider && !state.serverStatus?.ai_ready) {

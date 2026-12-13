@@ -360,3 +360,15 @@ export function listTagebuchSpeechVoices() {
 export function createTagebuchSpeech({ date, text, voice = "" }) {
   return fetchJson("/api/tagebuch/speech", { date, text, voice }, "POST");
 }
+
+export function saveOpenAiKey(apiKey) {
+  return fetchJson("/api/openai-key", { api_key: apiKey }, "POST");
+}
+
+export function removeOpenAiKey() {
+  return fetchJson("/api/openai-key/delete", {}, "POST");
+}
+
+export function getOpenAiKeyStatus() {
+  return fetchJson("/api/openai-key");
+}

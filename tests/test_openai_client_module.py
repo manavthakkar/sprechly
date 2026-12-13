@@ -1,13 +1,21 @@
 import json
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import server
-from sprechly import openai_client
+from sprechly import config, openai_client
 
 
 class OpenAIClientModuleTests(unittest.TestCase):
+    def setUp(self):
+        # A key saved in this checkout must not leak into the "no key" cases.
+        patcher = mock.patch.object(config, "OPENAI_KEY_PATH", Path(tempfile.mkdtemp()) / "missing.json")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_parses_response_text_and_json_objects(self):
         self.assertEqual(
             openai_client.read_response_text(
@@ -33,7 +41,7 @@ class OpenAIClientModuleTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "secret"}, clear=True):
             self.assertEqual(openai_client.require_api_key(), "secret")
         with mock.patch.dict(os.environ, {}, clear=True):
-            with self.assertRaisesRegex(RuntimeError, "OPENAI_API_KEY is not set"):
+            with self.assertRaisesRegex(RuntimeError, "No OpenAI API key is set"):
                 openai_client.require_api_key()
 
     def test_empty_json_reply_is_an_invalid_model_reply(self):

@@ -41,6 +41,7 @@ from sprechly.config import (
     ASSET_ROOT,
     CACHE_DIR,
     CHATGPT_AUTH_DIR,
+    SETTINGS_LOCATION,
     DATA_DIR,
     DEFAULT_THORSTEN_VOICE_OPTIONS,
     DEFAULT_VOICE_INSTRUCTIONS,
@@ -2928,7 +2929,7 @@ def create_item_from_description(description, provider=AI_TEXT_PROVIDER_NONE, pr
         try:
             require_api_key()
         except RuntimeError as exc:
-            raise ValueError("OpenAI TTS needs OPENAI_API_KEY. Choose Local TTS or No audio instead.") from exc
+            raise ValueError(f"OpenAI TTS needs an OpenAI API key. Add one in {SETTINGS_LOCATION}, or choose Local TTS or No audio instead.") from exc
 
     if progress_callback:
         progress_callback({"active": True, "phase": "writing", "current": 0, "total": 0})

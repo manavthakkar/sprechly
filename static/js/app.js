@@ -1,5 +1,6 @@
 import * as sprechlyApi from "./api.js";
 import { createChatGPTController } from "./chatgpt.js";
+import { createOpenAiKeyController } from "./openai-key.js";
 import { createSettingsTabs } from "./settings-tabs.js";
 import { bindBackgroundSettings } from "./backgrounds.js";
 import {
@@ -524,6 +525,13 @@ const {
   statsUpdatedAt,
   statsError,
   appInfoOpenAiKeyStatus,
+  appInfoOpenAiKeyForm,
+  appInfoOpenAiKeyInput,
+  appInfoOpenAiKeySaveButton,
+  appInfoOpenAiKeyRemoveButton,
+  appInfoOpenAiKeyReplaceButton,
+  appInfoOpenAiKeyEnv,
+  appInfoOpenAiKeyMessage,
   statsEmpty,
   statsYearSelect,
   totalSpeakingValue,
@@ -562,6 +570,28 @@ const chatgptController = createChatGPTController({
   appConnection: () => (state.serverStatus
     ? { connected: state.serverStatus.chatgpt_connected, ready: state.serverStatus.ai_ready }
     : null),
+});
+const openAiKeyController = createOpenAiKeyController({
+  refs: {
+    status: appInfoOpenAiKeyStatus,
+    form: appInfoOpenAiKeyForm,
+    input: appInfoOpenAiKeyInput,
+    saveButton: appInfoOpenAiKeySaveButton,
+    removeButton: appInfoOpenAiKeyRemoveButton,
+    replaceButton: appInfoOpenAiKeyReplaceButton,
+    envDetails: appInfoOpenAiKeyEnv,
+    message: appInfoOpenAiKeyMessage,
+  },
+  api: sprechlyApi,
+  // Refreshes which audio options can be chosen, without resetting the create form.
+  onChange: () => loadServerStatus({ connectionChange: true }),
+  onStatus: keyStatus => {
+    if (!state.serverStatus || state.serverStatus.unreachable) return;
+    const presenceChanged = Boolean(state.serverStatus.api_key_present) !== Boolean(keyStatus.api_key_present);
+    Object.assign(state.serverStatus, keyStatus);
+    // Create and Generate with AI offer OpenAI TTS only with a key.
+    if (presenceChanged) void loadServerStatus({ connectionChange: true });
+  },
 });
 const settingsTabs = createSettingsTabs({ root: appInfoDialog });
 // AI readiness the last time Settings opened with the app status loaded.
@@ -3135,6 +3165,7 @@ function closeAppInfoDialog({ restoreFocus = true } = {}) {
 
 function openAppInfoDialog() {
   void chatgptController.refresh();
+  void openAiKeyController.refresh();
   // Land on the ChatGPT controls, for "… in Sprechly settings" prompts, when AI
   // is not ready on the first open or has stopped working since the last one.
   // Otherwise keep the last tab, so people who never connect are not redirected.
@@ -8501,16 +8532,9 @@ async function endSpeechPractice() {
   }
 }
 
-// Whether the server found OPENAI_API_KEY, shown on the OpenAI TTS card in Settings.
+// Whether an OpenAI API key is set, shown on the OpenAI TTS card in Settings.
 function renderOpenAiKeyStatus() {
-  if (!(appInfoOpenAiKeyStatus instanceof HTMLElement)) {
-    return;
-  }
-  const status = state.serverStatus;
-  const known = Boolean(status) && !status.unreachable;
-  appInfoOpenAiKeyStatus.hidden = !known;
-  appInfoOpenAiKeyStatus.classList.toggle("is-ready", Boolean(status?.api_key_present));
-  appInfoOpenAiKeyStatus.textContent = status?.api_key_present ? "Key found" : "No key set, so OpenAI TTS is off";
+  openAiKeyController.render(state.serverStatus);
 }
 
 async function loadServerStatus({ connectionChange = false } = {}) {
@@ -8889,6 +8913,7 @@ if (confirmGenerateAudioButton instanceof HTMLButtonElement) {
 
 chatgptController.bindEvents();
 settingsTabs.bindEvents();
+openAiKeyController.bindEvents();
 bindBackgroundSettings(appInfoDialog);
 libraryCreateController.bindEvents();
 librarySpeechCreateController.bindEvents();

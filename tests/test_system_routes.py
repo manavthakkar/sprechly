@@ -1,9 +1,11 @@
 import os
+import tempfile
 import unittest
 from http import HTTPStatus
 from pathlib import Path
 from unittest import mock
 
+from sprechly import config
 from sprechly.routes import system_routes
 
 
@@ -66,6 +68,12 @@ class FakeServer:
 
 
 class SystemRoutesTests(unittest.TestCase):
+    def setUp(self):
+        # A key saved in this checkout must not leak into the "no key" cases.
+        patcher = mock.patch.object(config, "OPENAI_KEY_PATH", Path(tempfile.mkdtemp()) / "missing.json")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_status_reports_whether_the_page_may_use_loopback_only_actions(self):
         cases = {
             "this computer": (("127.0.0.1", 50000), "127.0.0.1:8000", True),
@@ -142,7 +150,18 @@ class SystemRoutesTests(unittest.TestCase):
         self.assertTrue(payload["ai_ready"])
         self.assertTrue(payload["chatgpt_connected"])
         self.assertFalse(payload["api_key_present"])
-        self.assertIn("OPENAI_API_KEY", payload["warning"])
+        self.assertIn("OpenAI API key", payload["warning"])
+
+    def test_status_hides_the_key_ending_from_other_devices(self):
+        for local, expected in ((True, "1234"), (False, "")):
+            with self.subTest(local=local):
+                handler = FakeHandler()
+                with (
+                    mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-env-key-1234"}, clear=True),
+                    mock.patch.object(system_routes, "is_local_app_request", return_value=local),
+                ):
+                    system_routes.handle_status_request(handler)
+                self.assertEqual(handler.responses[0][1]["api_key_hint"], expected)
 
     def test_status_omits_warning_with_subscription_and_api_key(self):
         handler = FakeHandler()
