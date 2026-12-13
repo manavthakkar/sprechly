@@ -398,7 +398,7 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(result[2]["item"]["tagebuch_date"], "2026-09-10")
         self.assertIsNone(result[2]["state"]["currentItem"])
         self.assertEqual(result[2]["state"]["recordings"], [])
-        self.assertEqual(result[2]["messages"], ["This Tagebuch entry was deleted."])
+        self.assertEqual(result[2]["messages"], ["This writing was deleted."])
 
     def test_older_save_cannot_clear_newer_recovery_copy_and_empty_draft_recovers(self):
         result = self.run_persistence_script("""
@@ -1174,17 +1174,11 @@ class FrontendTagebuchTests(unittest.TestCase):
                 controller.renderPanel();
 
                 const buttons = tagebuchEntryList.children.map((item) => item.children[0]);
-                const topText = (button) => button.children[0].children
-                  .map((child) => child.textContent).join("|");
-                const previewText = (button) => button.children[1].children[0].textContent;
-                const metaText = (button) => button.children[1].children[1].children
-                  .map((child) => child.textContent).join("|");
                 console.log(JSON.stringify({
                   dates: buttons.map((button) => button.dataset.tagebuchDate),
-                  activeFlags: buttons.map((button) => button.classList.names.has("active")),
-                  tops: buttons.map(topText),
-                  previews: buttons.map(previewText),
-                  metas: buttons.map(metaText),
+                  titles: buttons.map((button) => button.children[0].children[0].textContent),
+                  previews: buttons.map((button) => button.children[0].children[1].textContent),
+                  metas: buttons.map((button) => button.children.slice(3).map((child) => child.textContent).join("|")),
                   emptyHidden: tagebuchEntryListEmpty.hidden,
                   entryInputValue: tagebuchEntryInput.value,
                   markdownCalls: previews,
@@ -1194,196 +1188,94 @@ class FrontendTagebuchTests(unittest.TestCase):
         )
 
         self.assertEqual(result["dates"], ["2026-09-10", "2026-09-08"])
-        self.assertEqual(result["activeFlags"], [True, False])
-        self.assertEqual(result["tops"], ["10|Sep", "8|Sep"])
-        self.assertEqual(result["metas"], ["4 words|Corrected", "1 word|Draft"])
+        self.assertEqual(result["titles"], ["Daily Diary", "Daily Diary"])
+        self.assertEqual(result["previews"], ["Heute war es schoen", "Gestern"])
+        self.assertEqual(result["metas"], ["4 words|Feedback", "1 word|Draft"])
         self.assertTrue(result["emptyHidden"])
         self.assertEqual(result["entryInputValue"], "Heute war es schoen.")
         self.assertEqual(result["markdownCalls"], ["Heute war es schoen.", "- Gut."])
         self.assertFalse(result["deleteDisabled"])
 
-    def test_the_selected_card_counts_live_and_autosaves(self):
-        result = self.run_node_script(
-            """
-                globalThis.HTMLElement = class HTMLElement {};
-                class FakeNode extends HTMLElement {
-                  constructor(tag) {
-                    super();
-                    this.tag = tag;
-                    this.children = [];
-                    this.className = "";
-                    this.textContent = "";
-                    this.dataset = {};
-                    this.hidden = false;
-                    this.attributes = {};
-                    this.listeners = {};
-                    this.classList = {
-                      names: new Set(),
-                      toggle: (name, on) => {
-                        if (on) { this.classList.names.add(name); } else { this.classList.names.delete(name); }
-                      },
-                    };
-                  }
-                  append(...nodes) { for (const node of nodes) { this.children.push(node); node.parent = this; } }
-                  replaceChildren() { this.children = []; }
-                  setAttribute(name, value) { this.attributes[name] = String(value); }
-                  addEventListener(name, fn) { this.listeners[name] = fn; }
-                  before(...nodes) { for (const node of nodes) { node.parent = "rail"; } }
-                }
-                globalThis.HTMLButtonElement = class HTMLButtonElement extends FakeNode {
-                  constructor() { super("button"); }
-                };
-                globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends FakeNode {
-                  constructor() { super("textarea"); this.value = ""; }
-                };
+    def test_a_topic_can_be_attempted_twice_with_independent_drafts_and_feedback(self):
+        result = self.run_persistence_script("""
+            const { TOPICS } = await import("./static/js/tagebuch/topics.js");
+            const saved = [];
+            const app = make({
+              async saveTagebuchEntry(payload) { saved.push(payload); },
+              async listTagebuchEntries() { return { entries: saved }; },
+              async getTagebuchFeedback(prompt) {
+                if (!prompt.includes("A complaint to the city") || !prompt.includes("B1")) throw Error(prompt);
+                return {raw_response: "## Korrigierter Text\\nHallo!\\n## Anmerkungen\\n- Gut."};
+              },
+            }, "");
+            const topic = TOPICS.find(t => t.title === "A complaint to the city");
+            await app.controller.startNewEntry(topic);
+            app.type("Hallo");
+            await app.controller.askChatgptFeedback();
+            await app.controller.flushAutosave();
+            await app.controller.startNewEntry(topic);
+            app.type("Guten Tag!");
+            const pending = JSON.parse(storage.get(key));
+            await app.controller.flushAutosave();
+            console.log(JSON.stringify({ saved, pending }));
+        """)
+        first, second = result["saved"]
+        self.assertNotEqual(first["id"], second["id"])
+        self.assertEqual(first["date"], second["date"])
+        self.assertEqual(first["topic"]["tags"], ["Letter", "Formal"])
+        self.assertEqual(first["corrected_text"], "Hallo!")
+        self.assertEqual(second["corrected_text"], "")
+        self.assertEqual(result["pending"], second)
 
-                const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
+    def test_writing_filters_and_daily_activity(self):
+        result = self.run_node_script("""
+            const { writingActivity } = await import("./static/js/tagebuch/journal.js");
+            const { matchesTopic, TOPICS } = await import("./static/js/tagebuch/topics.js");
+            const entries = [
+              {date: "2026-09-10", word_count: 7}, {date: "2026-09-10", word_count: 10},
+              {date: "2026-09-09", word_count: 3},
+            ];
+            console.log(JSON.stringify({
+              today: writingActivity(entries, "2026-09-10"),
+              tomorrow: writingActivity(entries, "2026-09-11"),
+              gap: writingActivity(entries, "2026-09-12"),
+              topics: TOPICS.filter(t => matchesTopic(t, "STREETLIGHTS", "Letter", "B1")).map(t => t.title),
+            }));
+        """)
+        self.assertEqual(result["today"], {"done": True, "days": 2, "streak": 2, "todayWords": 17})
+        self.assertEqual(result["tomorrow"], {"done": False, "days": 2, "streak": 2, "todayWords": 0})
+        self.assertEqual(result["gap"]["streak"], 0)
+        self.assertEqual(result["topics"], ["A complaint to the city"])
 
-                const tagebuchEntryList = new FakeNode("ul");
-                const tagebuchEntryInput = new HTMLTextAreaElement();
-                const tagebuchDeleteButton = new HTMLButtonElement();
-                const tagebuchNewEntryButton = new HTMLButtonElement();
-                const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-                const saves = [];
-                const deletes = [];
-                const saved = {};
-                const seeded = [{ date: "2026-09-08", preview: "Gestern", word_count: 1, has_correction: false }];
-                let releaseFirstSave;
-                const firstSaveHeld = new Promise((resolve) => { releaseFirstSave = resolve; });
-                const state = {
-                  tagebuch: {
-                    needsRefresh: false,
-                    entries: [{ date: "2026-09-08", preview: "Gestern", word_count: 1, has_correction: false }],
-                    selectedDate: "2026-09-10",
-                    face: "write",
-                    entriesCollapsed: false,
-                    draft: { entryText: "", rawResponse: "", correctedText: "", notesMarkdown: "" },
-                    pending: false,
-                    status: "",
-                    error: "",
-                  },
-                };
-
-                const controller = createTagebuchController({
-                  state,
-                  api: {
-                    async saveTagebuchEntry(payload) {
-                      saves.push(payload.entry_text);
-                      if (saves.length === 1) { await firstSaveHeld; }
-                      saved[payload.date] = payload.entry_text;
-                      return { entry: payload };
-                    },
-                    async deleteTagebuchEntry(date) {
-                      deletes.push(date);
-                      delete saved[date];
-                      return { ok: true };
-                    },
-                    async listTagebuchEntries() {
-                      const own = Object.entries(saved).map(([date, text]) => ({
-                        date, word_count: text.split(/\\s+/).length, has_correction: false,
-                      }));
-                      return { entries: [...own, ...seeded].sort((l, r) => r.date.localeCompare(l.date)) };
-                    },
-                  },
-                  refs: {
-                    tagebuchEntryList,
-                    tagebuchEntryInput,
-                    tagebuchDeleteButton,
-                    tagebuchNewEntryButton,
-                  },
-                  root: { createElement: (tag) => new FakeNode(tag) },
-                  windowRef: {},
-                  writeClipboardText() {},
-                  renderMarkdownPreview() {},
-                });
-                controller.bindEvents();
-                controller.renderPanel();
-
-                const cards = () => tagebuchEntryList.children;
-                const draftCard = cards()[0];
-                const countNode = draftCard.children[0].children[1].children[1].children[0];
-
-                tagebuchEntryInput.value = "Heute war es sehr schoen";
-                tagebuchEntryInput.listeners.input();
-                const typedCount = countNode.textContent;
-
-                const actions = draftCard.children[1];
-                const beforeSave = {
-                  dates: cards().map((card) => card.children[0].dataset.tagebuchDate),
-                  status: draftCard.children[0].children[1].children[1].children[1].textContent,
-                  preview: draftCard.children[0].children[1].children[0].textContent,
-                  active: draftCard.classList.names.has("active"),
-                  savesYet: saves.length,
-                  deleteHidden: tagebuchDeleteButton.hidden,
-                };
-
-                // The pause starts a save; typing while it is out goes in the next one.
-                await sleep(900);
-                tagebuchEntryInput.value = "Heute war es sehr schoen und warm";
-                tagebuchEntryInput.listeners.input();
-                releaseFirstSave();
-                await sleep(900);
-                await controller.flushAutosave();
-                const savedCard = cards()[0];
-                const afterSave = {
-                  saves,
-                  draft: state.tagebuch.draft.entryText,
-                  count: cards()[0].children[0].children[1].children[1].children[0].textContent,
-                  status: cards()[0].children[0].children[1].children[1].children[1].textContent,
-                  cardCount: cards().length,
-                  topParts: savedCard.children[0].children[0].children.length,
-                  preview: savedCard.children[0].children[1].children[0].textContent,
-                  deleteHidden: tagebuchDeleteButton.hidden,
-                  deleteInCard: tagebuchDeleteButton.parent === savedCard.children[1],
-                };
-
-                // Clearing the page removes the day but keeps the draft's card.
-                tagebuchEntryInput.value = "   ";
-                tagebuchEntryInput.listeners.input();
-                await sleep(900);
-                await controller.flushAutosave();
-                const cleared = {
-                  deletes,
-                  saveCount: saves.length,
-                  dates: cards().map((card) => card.children[0].dataset.tagebuchDate),
-                  count: cards()[0].children[0].children[1].children[1].children[0].textContent,
-                  deleteHidden: tagebuchDeleteButton.hidden,
-                };
-
-                controller.setEntriesCollapsed(true, { persist: false });
-                const folded = {
-                  deleteInCard: tagebuchDeleteButton.parent === cards()[0].children[1],
-                };
-
-                console.log(JSON.stringify({ typedCount, beforeSave, afterSave, cleared, folded }));
-            """
-        )
-
-        self.assertEqual(result["typedCount"], "5 words")
-        self.assertEqual(result["beforeSave"]["dates"], ["2026-09-10", "2026-09-08"])
-        self.assertEqual(result["beforeSave"]["status"], "Draft")
-        self.assertEqual(result["beforeSave"]["preview"], "Heute war es sehr schoen")
-        self.assertTrue(result["beforeSave"]["active"])
-        self.assertEqual(result["beforeSave"]["savesYet"], 0)
-        self.assertTrue(result["beforeSave"]["deleteHidden"])
-        self.assertEqual(
-            result["afterSave"]["saves"],
-            ["Heute war es sehr schoen", "Heute war es sehr schoen und warm"],
-        )
-        self.assertEqual(result["afterSave"]["draft"], "Heute war es sehr schoen und warm")
-        self.assertEqual(result["afterSave"]["count"], "7 words")
-        self.assertEqual(result["afterSave"]["status"], "Draft")
-        self.assertEqual(result["afterSave"]["cardCount"], 2)
-        self.assertEqual(result["afterSave"]["topParts"], 2)
-        self.assertEqual(result["afterSave"]["preview"], "Heute war es sehr schoen und warm")
-        self.assertFalse(result["afterSave"]["deleteHidden"])
-        self.assertTrue(result["afterSave"]["deleteInCard"])
-        self.assertEqual(result["cleared"]["deletes"], ["2026-09-10"])
-        self.assertEqual(result["cleared"]["saveCount"], 2)
-        self.assertEqual(result["cleared"]["dates"], ["2026-09-10", "2026-09-08"])
-        self.assertEqual(result["cleared"]["count"], "0 words")
-        self.assertTrue(result["cleared"]["deleteHidden"])
-        self.assertTrue(result["folded"]["deleteInCard"])
+    def test_live_word_count_and_autosave_during_ongoing_save(self):
+        result = self.run_persistence_script("""
+            const saves = [];
+            const deletes = [];
+            let release;
+            const app = make({
+              async saveTagebuchEntry(payload) {
+                saves.push(payload.entry_text);
+                if (saves.length === 1) await new Promise(resolve => { release = resolve; });
+              },
+              async deleteTagebuchEntry(id) { deletes.push(id); },
+              async listTagebuchEntries() { return {entries: []}; },
+            });
+            const count = new HTMLElement();
+            app.root.getElementById = id => id === "writingWordCount" ? count : null;
+            app.type("Ein erster Versuch");
+            const live = count.textContent;
+            await new Promise(resolve => setTimeout(resolve, 900));
+            app.type("Ein zweiter Versuch");
+            release();
+            await app.controller.flushAutosave();
+            app.type("   ");
+            await app.controller.flushAutosave();
+            console.log(JSON.stringify({live, saves, deletes, cleared: count.textContent}));
+        """)
+        self.assertEqual(result["live"], "3 words")
+        self.assertEqual(result["saves"], ["Ein erster Versuch", "Ein zweiter Versuch"])
+        self.assertEqual(result["deletes"], ["2026-09-10"])
+        self.assertEqual(result["cleared"], "0 words")
 
     def test_the_page_flips_to_the_reply_and_the_correction_waits_for_one(self):
         result = self.run_node_script(
@@ -1663,7 +1555,7 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(result["applied"]["applyLabel"], "Update feedback")
         self.assertEqual(result["rendered"], ["Heute war es schoen.", "- Gut."])
 
-    def test_the_entries_column_folds_away_and_remembers_it(self):
+    def test_the_notes_pane_remembers_its_open_state(self):
         result = self.run_node_script(
             """
                 globalThis.HTMLElement = class HTMLElement {};
@@ -1684,16 +1576,6 @@ class FrontendTagebuchTests(unittest.TestCase):
 
                 const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
 
-                const tagebuchPanel = new (class extends HTMLElement {
-                  constructor() {
-                    super();
-                    this.classList = {
-                      names: new Set(),
-                      toggle: (n, on) => { on ? this.classList.names.add(n) : this.classList.names.delete(n); },
-                    };
-                  }
-                })();
-                const tagebuchToggleEntriesButton = new HTMLButtonElement();
                 const tagebuchNotesPane = new (class extends HTMLElement {
                   constructor() { super(); this.open = false; this.listeners = {}; }
                   addEventListener(n, fn) { this.listeners[n] = fn; }
@@ -1702,12 +1584,11 @@ class FrontendTagebuchTests(unittest.TestCase):
                 const make = () => createTagebuchController({
                   state: { tagebuch: {
                     needsRefresh: false, entries: [], selectedDate: "", face: "write",
-                    entriesCollapsed: false,
                     draft: { entryText: "", rawResponse: "", correctedText: "", notesMarkdown: "" },
                     pending: false, status: "", error: "",
                   } },
                   api: {},
-                  refs: { tagebuchPanel, tagebuchToggleEntriesButton, tagebuchNotesPane },
+                  refs: { tagebuchNotesPane },
                   root: {},
                   windowRef: {},
                   writeClipboardText() {},
@@ -1716,10 +1597,6 @@ class FrontendTagebuchTests(unittest.TestCase):
 
                 const snap = (label) => ({
                   label,
-                  collapsed: tagebuchPanel.classList.names.has("entries-collapsed"),
-                  expanded: tagebuchToggleEntriesButton.attributes["aria-expanded"],
-                  title: tagebuchToggleEntriesButton.title,
-                  stored: stored["sprechly-tagebuch-entries-collapsed"] ?? null,
                   notesOpen: tagebuchNotesPane.open,
                   notesStored: stored["sprechly-tagebuch-notes-open"] ?? null,
                 });
@@ -1728,7 +1605,6 @@ class FrontendTagebuchTests(unittest.TestCase):
                 first.bindEvents();
                 const open = snap("open");
 
-                tagebuchToggleEntriesButton.listeners.click();
                 tagebuchNotesPane.open = true;
                 tagebuchNotesPane.listeners.toggle();
                 const folded = snap("folded");
@@ -1744,19 +1620,6 @@ class FrontendTagebuchTests(unittest.TestCase):
                 console.log(JSON.stringify({ open, folded, remembered }));
             """
         )
-
-        self.assertEqual(result["open"]["collapsed"], False)
-        self.assertEqual(result["open"]["expanded"], "true")
-        self.assertEqual(result["open"]["title"], "Hide entries")
-        self.assertIsNone(result["open"]["stored"])
-
-        self.assertEqual(result["folded"]["collapsed"], True)
-        self.assertEqual(result["folded"]["expanded"], "false")
-        self.assertEqual(result["folded"]["title"], "Show entries")
-        self.assertEqual(result["folded"]["stored"], "true")
-
-        self.assertEqual(result["remembered"]["collapsed"], True)
-        self.assertEqual(result["remembered"]["expanded"], "false")
 
         # The remarks start folded, and come back the way they were left.
         self.assertFalse(result["open"]["notesOpen"])

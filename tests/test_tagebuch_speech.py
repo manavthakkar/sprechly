@@ -136,6 +136,16 @@ class TagebuchSpeechTests(unittest.TestCase):
         self.assertTrue(server.delete_tagebuch_entry("2026-09-26"))
         self.assertFalse((self.library_dir / "tagebuch-2026-09-26").exists())
 
+    def test_same_day_attempts_have_separate_audio(self):
+        keys = ["2026-09-26-" + char * 16 for char in "ab"]
+        for key in keys:
+            server.save_tagebuch_entry({"id": key, "date": "2026-09-26", "entry_text": "Gut."})
+            item = server.create_tagebuch_speech_item(key, "Gut.")
+            self.assertEqual(item["tagebuch_date"], key)
+        server.delete_tagebuch_entry(keys[0])
+        self.assertFalse((self.library_dir / ("tagebuch-" + keys[0])).exists())
+        self.assertTrue((self.library_dir / ("tagebuch-" + keys[1]) / "item.json").exists())
+
     def test_deleting_diary_audio_takes_the_item_lock_before_the_library_lock(self):
         server.create_tagebuch_speech_item("2026-09-26", "Ich habe gekocht.")
         # A transcript correction holds the item lock and then saves playback progress under the

@@ -662,7 +662,7 @@ def saved_item_is_hidden(item):
 
 
 def tagebuch_speech_slug(date_value):
-    return f"tagebuch-{tagebuch_service.normalize_tagebuch_date(date_value)}"
+    return f"tagebuch-{tagebuch_service.writing_key(date_value)}"
 
 
 def allocate_saved_item_identity(title):
@@ -1126,6 +1126,15 @@ def delete_vocab_basket_items(item_ids):
         return vocab_basket_service.delete_basket_items(item_ids, path=VOCAB_BASKET_PATH)
 
 
+def writing_topics(topic=None):
+    with TAGEBUCH_LOCK:
+        return tagebuch_service.writing_topics(TAGEBUCH_ENTRIES_DIR, topic)
+
+
+def generate_writing_topic(category, level):
+    return tagebuch_service.generate_writing_topic(category, level, call_responses_json)
+
+
 def list_tagebuch_entries():
     with TAGEBUCH_LOCK:
         return tagebuch_service.list_tagebuch_entries(
@@ -1136,11 +1145,16 @@ def list_tagebuch_entries():
 
 def load_tagebuch_entry(date_value):
     with TAGEBUCH_LOCK:
-        return tagebuch_service.load_tagebuch_entry(
+        entry = tagebuch_service.load_tagebuch_entry(
             date_value,
             entries_dir=TAGEBUCH_ENTRIES_DIR,
             now_iso_fn=utc_now_iso,
         )
+        if entry:
+            translation = tagebuch_service.missing_topic_translation(entry.get("topic"), TAGEBUCH_ENTRIES_DIR)
+            if translation:
+                entry["topic_english"] = translation
+        return entry
 
 
 def save_tagebuch_entry(payload):
@@ -2964,12 +2978,12 @@ def resolve_tagebuch_speech_voice(voice=None):
 def create_tagebuch_speech_item(date_value, text, voice=None):
     """Speak a Tagebuch text with a local voice, kept out of the library.
 
-    Each day has one item, so asking again for the same text and voice
+    Each attempt has one item, so asking again for the same text and voice
     reuses its audio, and a changed text or voice replaces it. Only the voice
     is needed, not the translation service, so no English is generated.
     """
     try:
-        date_key = tagebuch_service.normalize_tagebuch_date(date_value)
+        date_key = tagebuch_service.writing_key(date_value)
     except RuntimeError as exc:
         raise ValueError(str(exc)) from exc
     script = clean_multiline_text(text)
@@ -3008,7 +3022,7 @@ def build_tagebuch_speech_item(date_key, script, voice, slug, generation):
         blueprint["voice"] = voice
         blueprint["english"] = ""
 
-    title = f"Tagebuch {date_key[8:10]}.{date_key[5:7]}.{date_key[0:4]}"
+    title = f"Writing {date_key[8:10]}.{date_key[5:7]}.{date_key[0:4]}"
     with tempfile.TemporaryDirectory(
         prefix=f"sprechly-{slug}-",
         dir=str(CACHE_DIR),
@@ -3041,7 +3055,7 @@ def build_tagebuch_speech_item(date_key, script, voice, slug, generation):
 
 
 def delete_tagebuch_speech_item(date_value):
-    date_key = tagebuch_service.normalize_tagebuch_date(date_value)
+    date_key = tagebuch_service.writing_key(date_value)
     slug = tagebuch_speech_slug(date_key)
     with TAGEBUCH_LOCK, SAVED_ITEM_UPDATE_LOCK, LIBRARY_LOCK:
         TAGEBUCH_SPEECH_GENERATIONS.pop(date_key, None)

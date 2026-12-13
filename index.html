@@ -145,7 +145,13 @@
         </button>
         <button id="tagebuchTabButton" class="tab-button" type="button" role="tab" aria-selected="false"
           aria-controls="tagebuchTabPanel" tabindex="-1">
-          <span class="tab-button-label">Tagebuch</span>
+          <span class="tab-button-label vocab-tab-label">
+            <span id="writingWarning" class="tab-daily-word-warning" aria-hidden="true" hidden><svg viewBox="0 0 24 24"
+                focusable="false"><path d="M12 4 21 19.5H3Z" fill="none" stroke="currentColor" stroke-width="1.9"
+                  stroke-linejoin="round"></path><path d="M12 10v4.2" fill="none" stroke="currentColor" stroke-width="1.9"
+                  stroke-linecap="round"></path><circle cx="12" cy="16.9" r="1.1" fill="currentColor"></circle></svg></span>
+            Writing
+          </span>
         </button>
       </div>
 
@@ -1638,6 +1644,26 @@
 
         </div>
 
+        <section class="stats-card writing-activity" aria-label="Writing activity">
+          <div>
+            <span class="stats-label">Lifetime writing</span>
+            <strong id="writingLifetime" class="stats-value">—</strong>
+            <p id="writingActivity" class="stats-note"></p>
+          </div>
+          <div>
+            <span class="stats-label">Writing today</span>
+            <strong id="writingToday" class="stats-value">—</strong>
+            <p id="writingStreak" class="stats-note"></p>
+          </div>
+          <section class="tagebuch-week" aria-labelledby="tagebuchWeekTitle">
+            <div class="tagebuch-week-top">
+              <span id="tagebuchWeekTitle">This week</span>
+              <b id="tagebuchWeekCount">0 / 7 days</b>
+            </div>
+            <ol id="tagebuchWeekDays" class="tagebuch-week-days"></ol>
+          </section>
+        </section>
+
         <div class="stats-visual-grid" aria-label="Visual speaking charts">
           <article class="stats-visual-card">
             <div class="stats-visual-head">
@@ -1722,72 +1748,99 @@
     <section id="tagebuchTabPanel" class="tab-panel tagebuch-tab-panel" role="tabpanel"
       aria-labelledby="tagebuchTabButton" hidden>
       <section class="panel tagebuch-panel">
-        <aside class="tagebuch-entry-list-column" aria-label="Past entries">
-          <div class="tagebuch-entry-list-header">
-            <label class="tagebuch-search">
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"></circle>
-                <path d="m20 20-3.5-3.5" fill="none" stroke="currentColor" stroke-linecap="round"
-                  stroke-width="2"></path>
-              </svg>
-              <input id="tagebuchSearchInput" type="search" placeholder="Search entries…"
-                aria-label="Search entries" autocomplete="off" spellcheck="false">
-            </label>
-            <div class="tagebuch-entry-list-buttons">
-              <button id="tagebuchDeleteButton" class="tagebuch-icon-button" type="button"
-                aria-label="Delete this entry" title="Delete this entry">
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                  <path d="M5 7h14M10 7V5.5A1.5 1.5 0 0 1 11.5 4h1A1.5 1.5 0 0 1 14 5.5V7m-7 0 .8 11.2A1.8 1.8 0 0 0 9.6 20h4.8a1.8 1.8 0 0 0 1.8-1.8L17 7"
-                    fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
-                    stroke-width="1.8"></path>
-                </svg>
-              </button>
-              <button id="tagebuchNewEntryButton" class="tagebuch-icon-button tagebuch-bare-icon-button" type="button"
-                aria-label="Write today's entry" title="Write today's entry">
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                  <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-linecap="round"
-                    stroke-width="1.8"></path>
-                </svg>
-              </button>
-              <button id="tagebuchToggleEntriesButton" class="tagebuch-icon-button tagebuch-bare-icon-button" type="button"
-                aria-expanded="true" aria-controls="tagebuchEntryList" aria-label="Hide entries"
-                title="Hide entries">
-                <svg class="tagebuch-toggle-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                  <rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor"
-                    stroke-width="1.8"></rect>
-                  <path d="M9 4v16M15 10l-2 2 2 2" fill="none" stroke="currentColor" stroke-linecap="round"
-                    stroke-linejoin="round" stroke-width="1.8"></path>
-                </svg>
-              </button>
+        <p id="tagebuchError" class="tagebuch-error" role="alert" hidden></p>
+        <p id="tagebuchStatus" class="tagebuch-status" role="status" hidden></p>
+        <section id="writingLibrary" class="writing-view" aria-label="Writing library">
+          <div class="writing-row">
+            <h2>My writing</h2>
+            <div class="writing-totals">
+              <span><b id="tagebuchStatEntries">0</b> entries</span>
+              <span><b id="tagebuchStatWords">0</b> words</span>
+              <span><b id="tagebuchStatMonth">0</b> this month</span>
             </div>
+            <button id="tagebuchNewEntryButton" type="button" class="primary">+ New writing</button>
           </div>
-          <div class="tagebuch-stats" role="group" aria-label="Journal stats">
-            <p class="tagebuch-stat tagebuch-stat-highlight">
-              <b id="tagebuchStatEntries">0</b><span>entries</span>
-            </p>
-            <p class="tagebuch-stat">
-              <b id="tagebuchStatWords">0</b><span>words</span>
-            </p>
-            <p class="tagebuch-stat">
-              <b id="tagebuchStatMonth">0</b><span>this month</span>
-            </p>
+          <div class="writing-row writing-filters">
+            <input id="tagebuchSearchInput" type="search" placeholder="Search writing, topics and feedback…" aria-label="Search writing">
+            <select id="writingTag" aria-label="Filter by tag"><option value="">All tags</option></select>
+            <select id="writingLevel" aria-label="Filter by level"><option value="">All levels</option></select>
+            <select id="writingFeedback" aria-label="Filter by feedback">
+              <option value="">All entries</option><option value="yes">With feedback</option><option value="no">Without feedback</option>
+            </select>
           </div>
-          <p id="tagebuchEntryListEmpty" class="tagebuch-entry-list-empty">
-            Nothing written yet. Today's page is open beside this.
-          </p>
+          <p id="tagebuchEntryListEmpty" class="tagebuch-entry-list-empty" hidden></p>
           <ul id="tagebuchEntryList" class="tagebuch-entry-list"></ul>
-          <section class="tagebuch-week" aria-labelledby="tagebuchWeekTitle">
-            <div class="tagebuch-week-top">
-              <span id="tagebuchWeekTitle">This week</span>
-              <b id="tagebuchWeekCount">0 / 7 days</b>
-            </div>
-            <ol id="tagebuchWeekDays" class="tagebuch-week-days"></ol>
-          </section>
-        </aside>
+          <div id="writingSuggestions" hidden>
+            <h3>Pick a topic to start writing</h3>
+            <div class="writing-topics"></div>
+          </div>
+        </section>
 
-        <div class="tagebuch-detail">
-          <p id="tagebuchError" class="tagebuch-error" hidden></p>
-          <p id="tagebuchStatus" class="tagebuch-status" hidden></p>
+        <section id="writingPicker" class="writing-view" aria-label="New writing" hidden>
+          <div class="writing-row">
+            <button type="button" id="writingCancel">← My writing</button>
+            <h2>New writing</h2>
+          </div>
+          <div class="writing-row writing-modes">
+            <button type="button" data-mode="browse">Browse topics</button>
+            <button type="button" data-mode="saved">My topics</button>
+            <button type="button" data-mode="custom">Create topic</button>
+            <button type="button" data-mode="ai">Generate with AI</button>
+          </div>
+          <div id="writingBrowse">
+            <div class="writing-row writing-filters">
+              <input id="topicSearch" type="search" placeholder="Search topics…" aria-label="Search topics">
+              <select id="topicTag" aria-label="Topic category"><option value="">All categories</option></select>
+              <select id="topicLevel" aria-label="Topic level"><option value="">All levels</option></select>
+              <label><input id="topicEnglish" type="checkbox"> Show English</label>
+            </div>
+            <div id="topicList" class="writing-topics"></div>
+          </div>
+          <form id="writingTopicForm" hidden>
+            <h3 id="writingEditTitle" hidden>Edit topic</h3>
+            <div class="writing-row">
+              <label id="writingCategory">Category<select name="category"></select></label>
+              <label>CEFR level<select name="level"></select></label>
+              <button type="button" id="generateTopic">Generate exercise</button>
+            </div>
+            <fieldset>
+              <label>Title<input name="title" type="text" required maxlength="120" placeholder="A weekend in Hamburg"></label>
+              <label>Writing task (optional)<textarea name="task" rows="3" maxlength="2000" placeholder="What would you like to write about?"></textarea></label>
+              <label>English translation (optional)<textarea name="english" rows="2" maxlength="2000"></textarea></label>
+              <label>Tags, separated by commas<input name="tags" type="text" placeholder="Travel, Letter, Informal"></label>
+              <div class="writing-row">
+                <button type="button" id="cancelTopicEdit" hidden>Cancel</button>
+                <button type="submit" value="save">Save topic</button>
+                <button type="submit" value="start" class="primary">Save and write</button>
+              </div>
+            </fieldset>
+          </form>
+          <p id="writingTopicError" class="tagebuch-error" role="alert" hidden></p>
+        </section>
+
+        <div id="writingEditor" class="tagebuch-detail" hidden>
+          <div class="writing-row">
+            <button type="button" id="tagebuchToggleEntriesButton">← My writing</button>
+            <h2 id="writingTitle"></h2>
+            <span id="writingDate"></span>
+            <span id="writingWordCount"></span>
+            <button type="button" id="writingRetry">Try again</button>
+            <button id="tagebuchDeleteButton" class="tagebuch-icon-button" type="button"
+              aria-label="Delete this entry" title="Delete this entry">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M5 7h14M10 7V5.5A1.5 1.5 0 0 1 11.5 4h1A1.5 1.5 0 0 1 14 5.5V7m-7 0 .8 11.2A1.8 1.8 0 0 0 9.6 20h4.8a1.8 1.8 0 0 0 1.8-1.8L17 7"
+                  fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                  stroke-width="1.8"></path>
+              </svg>
+            </button>
+          </div>
+          <div class="writing-row writing-brief">
+            <div>
+              <p id="writingTask" lang="de"></p>
+              <details id="writingTranslation"><summary>English</summary><p></p></details>
+            </div>
+            <label>Tags <input id="writingTags" type="text" placeholder="Separate tags with commas"></label>
+          </div>
 
           <div class="tagebuch-workspace">
           <!-- Your writing and the tutor's reply want the same rectangle and are
@@ -1801,7 +1854,7 @@
                   <div class="tagebuch-face-actions tagebuch-face-header-actions">
                     <span id="tagebuchSaveState" class="tagebuch-save-state" aria-live="polite" hidden></span>
                     <button id="tagebuchAskChatgptButton" class="tagebuch-feedback-button" type="button"
-                      title="Send your text to your ChatGPT plan for corrections" hidden>
+                      title="Send your text, writing task and tags to your ChatGPT plan for feedback" hidden>
                       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <path d="M10 4.5c.6 3.8 2.2 5.4 6 6-3.8.6-5.4 2.2-6 6-.6-3.8-2.2-5.4-6-6 3.8-.6 5.4-2.2 6-6Z" />
                         <path d="M18 14.5c.3 1.6.9 2.2 2.5 2.5-1.6.3-2.2.9-2.5 2.5-.3-1.6-.9-2.2-2.5-2.5 1.6-.3 2.2-.9 2.5-2.5Z" />
@@ -1913,7 +1966,7 @@
   <dialog id="deleteTagebuchDialog" class="app-dialog" aria-labelledby="deleteTagebuchDialogTitle"
     aria-describedby="deleteTagebuchDialogText">
     <section class="app-dialog-card">
-      <h2 id="deleteTagebuchDialogTitle" class="app-dialog-title">Delete this Tagebuch entry?</h2>
+      <h2 id="deleteTagebuchDialogTitle" class="app-dialog-title">Delete this writing?</h2>
       <p id="deleteTagebuchDialogText" class="app-dialog-copy"></p>
 
       <div class="controls app-dialog-actions">

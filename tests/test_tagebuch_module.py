@@ -26,6 +26,31 @@ class TagebuchModuleTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     tagebuch.normalize_tagebuch_date(value)
 
+    def test_invalid_attempt_ids_and_topics_cannot_replace_entries(self):
+        for key in ("2026-09-10-../file", "2026-09-10-123", "2026-09-11-0123456789abcdef"):
+            with self.assertRaises(RuntimeError):
+                self.save({"id": key, "date": "2026-09-10", "entry_text": "Text"})
+        for topic in ({"title": "Test", "level": "A9"}, {"title": "Test", "tags": "Card"}, {}):
+            with self.assertRaises(RuntimeError):
+                tagebuch.writing_topics(self.entries_dir, topic)
+        with self.assertRaises(RuntimeError):
+            tagebuch.generate_writing_topic("Letter", "A2", lambda *_: {"title": "Letter"})
+        self.assertFalse(self.entries_dir.exists())
+
+    def test_edit_only_replaces_the_original_and_rejects_stale_or_duplicate_edits(self):
+        def save(topic):
+            return tagebuch.writing_topics(self.entries_dir, topic)
+
+        original = save({"title": "Letter"})[0]
+        other = save({"title": "Card"})[0]
+        edited = {**original, "title": "Formal letter", "level": "B2", "tags": ["Work"]}
+        self.assertEqual(save({**edited, "previous": original}), [other, edited])
+        with self.assertRaises(RuntimeError):
+            save({**original, "previous": original})
+        with self.assertRaises(RuntimeError):
+            save({**other, "previous": edited})
+        self.assertEqual(tagebuch.writing_topics(self.entries_dir), [other, edited])
+
     def test_save_and_load_round_trip_preserves_german_characters(self):
         entry_text = "Heute war es draußen sehr schön und ich habe viel geübt."
         saved = self.save(

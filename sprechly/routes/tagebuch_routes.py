@@ -3,6 +3,42 @@ from http import HTTPStatus
 from sprechly.routes.request_guard import require_local_app_request
 
 
+def handle_topics_request(handler, *, save=False):
+    topic = None
+    if save:
+        topic, error = handler.read_json_body()
+        if error or not isinstance(topic, dict):
+            handler.respond_json(HTTPStatus.BAD_REQUEST, error or {"error": "A topic is required."})
+            return
+    try:
+        topics = handler.app.writing_topics(topic)
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+    except OSError:
+        handler.respond_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Could not save writing topics."})
+        return
+    handler.respond_json(HTTPStatus.OK, {"topics": topics})
+
+
+def handle_generate_topic_request(handler):
+    if not require_local_app_request(handler, mutation=True):
+        return
+    payload, error = handler.read_json_body()
+    if error or not isinstance(payload, dict):
+        handler.respond_json(HTTPStatus.BAD_REQUEST, error or {"error": "A category and level are required."})
+        return
+    try:
+        topic = handler.app.generate_writing_topic(payload.get("category"), payload.get("level"))
+    except ValueError as exc:
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        return
+    except RuntimeError as exc:
+        handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+        return
+    handler.respond_json(HTTPStatus.OK, {"topic": topic})
+
+
 def handle_tagebuch_entries_request(handler):
     try:
         entries = handler.app.list_tagebuch_entries()
@@ -45,7 +81,7 @@ def handle_tagebuch_feedback_request(handler):
     if not require_local_app_request(
         handler,
         mutation=True,
-        error_message="Tagebuch feedback is available only from the local Sprechly app.",
+        error_message="Writing feedback is available only from the local Sprechly app.",
     ):
         return
     payload, parse_error = handler.read_json_body()

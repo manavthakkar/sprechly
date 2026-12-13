@@ -302,6 +302,51 @@ class ApiContractSmokeTests(unittest.TestCase):
                     urlopen(Request(url, headers={"Range": "bytes=200-"}), timeout=5)
                 self.assertEqual(invalid_range.exception.code, 416)
 
+    def test_writing_topics_and_independent_attempts(self):
+        with mock.patch.object(server, "call_responses_json", return_value={
+            "title": "Goodbye", "task": "Schreib eine Karte.", "english": "Write a card.",
+        }) as ask:
+            generated = self.request_json("POST", "/api/tagebuch/generate-topic", {"category": "Card", "level": "A2"})
+        self.assertIn("A2", ask.call_args.args[1])
+        self.assertEqual(self.request_json("GET", "/api/tagebuch/topics")["topics"], [])
+        topic = generated["topic"]
+        topic["tags"].extend(["Work", "card"])
+        saved = self.request_json("POST", "/api/tagebuch/topics", topic)["topics"][0]
+        self.assertEqual(saved["tags"], ["Card", "Work"])
+        self.assertEqual(self.request_json("GET", "/api/tagebuch/topics")["topics"], [saved])
+        date = "2026-09-10"
+        ids = [date + "-" + char * 16 for char in "ab"]
+        for key in ids:
+            self.request_json("POST", "/api/tagebuch/save", {
+                "id": key, "date": date, "topic": saved, "entry_text": "Liebe Anna", "notes_markdown": "Komma",
+            })
+        entries = self.request_json("GET", "/api/tagebuch/entries")["entries"]
+        self.assertEqual({entry["id"] for entry in entries}, set(ids))
+        self.assertIn("Komma", entries[0]["search_text"])
+        self.request_json("POST", "/api/tagebuch/delete", {"date": ids[0]})
+        remaining = self.request_json("GET", "/api/tagebuch/entry?date=" + ids[1])["entry"]
+        self.assertEqual(remaining["topic"], saved)
+
+    def test_edit_topic_supplies_missing_translation_without_rewriting_attempt(self):
+        url = "/api/tagebuch/topics"
+        original = self.request_json("POST", url, {
+            "title": "My trip", "task": "Wie war die Reise?", "tags": ["Travel"],
+        })["topics"][0]
+        key = "2026-09-10-abcdef0123456789"
+        self.request_json("POST", "/api/tagebuch/save", {
+            "id": key, "date": key[:10], "topic": original, "entry_text": "Wunderbar!",
+            "notes_markdown": "Gut.",
+        })
+        path = self.tagebuch_dir / f"{key}.json"
+        before = path.read_bytes()
+        edited = {**original, "english": "How was the trip?"}
+        self.request_json("POST", url, {**edited, "previous": original})
+        self.assertEqual(self.request_json("GET", url)["topics"], [edited])
+        entry = self.request_json("GET", "/api/tagebuch/entry?date=" + key)["entry"]
+        self.assertEqual(entry["topic_english"], edited["english"])
+        self.assertEqual(entry["topic"], original)
+        self.assertEqual(path.read_bytes(), before)
+
     def test_live_http_api_contracts_with_temporary_data(self):
         status = self.request_json("GET", "/api/status")
         self.assertTrue(status["ready"])

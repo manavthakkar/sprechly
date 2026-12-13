@@ -387,6 +387,8 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if route == "/api/vocab/basket":
             self.handle_vocab_basket_request()
             return
+        if route == "/api/tagebuch/topics":
+            return tagebuch_routes.handle_topics_request(self)
         if route == "/api/tagebuch/entries":
             self.handle_tagebuch_entries_request()
             return
@@ -494,6 +496,10 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/vocab/basket/delete":
             self.handle_vocab_basket_delete_request()
             return
+        if self.path == "/api/tagebuch/topics":
+            return tagebuch_routes.handle_topics_request(self, save=True)
+        if self.path == "/api/tagebuch/generate-topic":
+            return tagebuch_routes.handle_generate_topic_request(self)
         if self.path == "/api/tagebuch/save":
             self.handle_tagebuch_save_request()
             return

@@ -319,6 +319,18 @@ export function deleteVocabBasketItems(ids) {
   return fetchJson("/api/vocab/basket/delete", { ids }, "POST");
 }
 
+export function listWritingTopics() {
+  return fetchJson("/api/tagebuch/topics");
+}
+
+export function saveWritingTopic(topic) {
+  return fetchJson("/api/tagebuch/topics", topic, "POST");
+}
+
+export function generateWritingTopic(category, level) {
+  return fetchJson("/api/tagebuch/generate-topic", { category, level }, "POST");
+}
+
 export function listTagebuchEntries() {
   return fetchJson("/api/tagebuch/entries");
 }

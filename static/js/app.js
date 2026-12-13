@@ -1148,7 +1148,7 @@ async function openTagebuchSpeechItem(item) {
 // closed the way a deleted library text is.
 function closeDeletedTagebuchSpeechItem(date) {
   if (date && state.currentItem?.tagebuch_date === date) {
-    resetLoadedPracticeItem("This Tagebuch entry was deleted.");
+    resetLoadedPracticeItem("This writing was deleted.");
   }
 }
 
@@ -5308,7 +5308,8 @@ async function refreshVocabDeckData({ silent = false } = {}) {
   await vocabDeckController.refreshData({ silent });
 }
 
-function syncVocabDeckClock() {
+function syncDailyActivity() {
+  tagebuchController.syncDay();
   if (state.vocabDeck.summaryDay && !vocabDeckSummaryIsCurrent()) {
     renderVocabTabIndicators();
   }
@@ -9211,7 +9212,7 @@ window.addEventListener("resize", () => {
 });
 
 // Only fetch when the next review or midnight has arrived.
-window.setInterval(syncVocabDeckClock, VOCAB_DECK_CLOCK_POLL_MS);
+window.setInterval(syncDailyActivity, VOCAB_DECK_CLOCK_POLL_MS);
 
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
@@ -9221,7 +9222,7 @@ document.addEventListener("visibilitychange", () => {
   }
 
   syncSpeechPlayPauseButtonState();
-  syncVocabDeckClock();
+  syncDailyActivity();
 });
 
 window.addEventListener("blur", () => {
@@ -9230,7 +9231,7 @@ window.addEventListener("blur", () => {
 
 window.addEventListener("focus", () => {
   syncSpeechPlayPauseButtonState();
-  syncVocabDeckClock();
+  syncDailyActivity();
 });
 
 window.addEventListener("pagehide", () => {
@@ -9436,6 +9437,7 @@ window.addEventListener("beforeunload", () => {
 });
 
 async function init() {
+  void refreshTagebuchEntries();
   void statsLogQueue.restore().then((restored) => {
     if (restored) void refreshStatsSummary({ silent: true });
   });

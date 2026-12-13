@@ -249,7 +249,7 @@ def generate_tagebuch_feedback_markdown(prompt, call_responses_text_fn=None):
     if not prompt_text:
         raise ValueError("Write something before asking for feedback.")
     system_prompt = (
-        "You are a German tutor correcting a learner's diary entry. "
+        "You are a German tutor correcting a learner's German writing, such as a diary entry or letter. "
         "Follow the learner's prompt exactly and return Markdown only. "
         "Do not wrap the response in a code fence."
     )

@@ -471,9 +471,9 @@ export function createAppState(domRefs = {}) {
     tagebuch: {
       needsRefresh: true,
       entries: [],
-      selectedDate: "",
+      selectedDate: "", // Writing key (date plus attempt suffix, or date alone for older diaries).
       face: "write",
-      entriesCollapsed: false,
+      topic: null,
       searchQuery: "",
       editingText: false,
       reviewVersion: "corrected",

@@ -9,6 +9,7 @@ from sprechly.file_storage import write_file_atomic
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 PREVIEW_LENGTH = 120
 TAGEBUCH_ENTRY_VERSION = 1
+LEVELS = ("A1", "A2", "B1", "B2", "C1", "C2")
 
 
 def read_owned_speech_item(path, date_key):
@@ -43,8 +44,102 @@ def normalize_tagebuch_text(value):
     return str(value or "").replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
+def writing_key(value):
+    # Older diary entries use their date alone. Each new attempt has its own suffix.
+    key = str(value or "").strip()
+    if normalize_tagebuch_date(key[:10]) != key[:10]:
+        raise RuntimeError("Invalid writing ID.")
+    if len(key) != 10 and not re.fullmatch(r"-[a-f0-9]{16}", key[10:]):
+        raise RuntimeError("Invalid writing ID.")
+    return key
+
+
+def normalize_topic(topic):
+    if not isinstance(topic, dict):
+        raise RuntimeError("Invalid writing topic.")
+    result = {}
+    for key, limit in (("title", 120), ("task", 2000), ("english", 2000), ("level", 2)):
+        value = topic.get(key, "")
+        if not isinstance(value, str) or len(value.strip()) > limit:
+            raise RuntimeError(f"Invalid {key}. Use up to {limit} characters.")
+        result[key] = value.strip()
+    if not result["title"] or (result["level"] and result["level"] not in LEVELS):
+        raise RuntimeError("Use a title and a valid writing level.")
+    tags = topic.get("tags", [])
+    if not isinstance(tags, list):
+        raise RuntimeError("Tags must be a list.")
+    unique = {}
+    for tag in tags:
+        if not isinstance(tag, str) or len(tag.strip()) > 50 or "," in tag:
+            raise RuntimeError("Use up to 50 characters per tag.")
+        if tag.strip():
+            unique.setdefault(tag.strip().casefold(), tag.strip())
+    result["tags"] = list(unique.values())
+    return result
+
+
+def writing_topics(entries_dir, new_topic=None):
+    path = entries_dir / "topics" / "saved.json"
+    topics = []
+    if path.exists():
+        saved = read_tagebuch_entry_payload(path).get("topics")
+        if not isinstance(saved, list):
+            raise RuntimeError("Could not read saved writing topics.")
+        topics = [normalize_topic(topic) for topic in saved]
+    if new_topic is not None:
+        topic = normalize_topic(new_topic)
+        if "previous" in new_topic:
+            previous = normalize_topic(new_topic["previous"])
+            if previous not in topics:
+                raise RuntimeError("This topic has changed. Reopen My topics before editing it again.")
+            if topic == previous:
+                return topics
+            if topic in topics:
+                raise RuntimeError("Another saved topic already has these details.")
+            topics[topics.index(previous)] = topic
+        elif topic not in topics:
+            topics.insert(0, topic)
+        else:
+            return topics
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_file_atomic(path, json.dumps({"topics": topics}, ensure_ascii=False, indent=2))
+    return topics
+
+
+def missing_topic_translation(topic, entries_dir):
+    if not topic or topic["english"]:
+        return ""
+    try:
+        saved = writing_topics(entries_dir)
+    except RuntimeError:
+        # A damaged topic collection must not block opening existing writing.
+        return ""
+    matches = [item for item in saved if all(item[key] == topic[key] for key in ("title", "task", "level"))]
+    return matches[0]["english"] if len(matches) == 1 else ""
+
+
+def generate_writing_topic(category, level, call_responses_json):
+    if (not isinstance(category, str) or not 1 <= len(category.strip()) <= 50
+            or "," in category or level not in LEVELS):
+        raise ValueError("Choose a category and a CEFR level.")
+    data = call_responses_json(
+        "Create one fresh, realistic German writing exercise for the specified category and CEFR level. "
+        "Give a concrete situation, audience and points to cover. Do not write a sample answer. "
+        "Return only a JSON object with three strings: title (short English title), "
+        "task (instructions in German), english (English translation of the instructions).",
+        f"Category: {category.strip()}\nCEFR: {level}",
+    )
+    try:
+        topic = normalize_topic({**data, "level": level, "tags": [category.strip()]})
+        if topic["task"] and topic["english"]:
+            return topic
+    except (TypeError, RuntimeError):
+        pass
+    raise RuntimeError("The generated exercise was incomplete. Try generating another.")
+
+
 def tagebuch_entry_path(date_key, entries_dir=TAGEBUCH_ENTRIES_DIR):
-    return entries_dir / f"{normalize_tagebuch_date(date_key)}.json"
+    return entries_dir / f"{writing_key(date_key)}.json"
 
 
 def iter_tagebuch_entry_paths(entries_dir=TAGEBUCH_ENTRIES_DIR):
@@ -71,7 +166,15 @@ def normalize_tagebuch_entry(payload, fallback_date=None, now_iso_fn=None):
         raise RuntimeError("Tagebuch entry must be an object.")
 
     now_iso = now_iso_fn or utc_now_iso
-    date_key = normalize_tagebuch_date(payload.get("date") or fallback_date)
+    key = writing_key(payload.get("id", payload.get("date") or fallback_date))
+    date_key = normalize_tagebuch_date(payload.get("date") or key[:10])
+    if key[:10] != date_key or (fallback_date and key != fallback_date):
+        raise RuntimeError("Writing ID does not match the entry.")
+    metadata = {}
+    if key != date_key:
+        metadata["id"] = key
+    if "topic" in payload:
+        metadata["topic"] = normalize_topic(payload["topic"])
     entry_text = normalize_tagebuch_text(payload.get("entry_text"))
     if not entry_text:
         raise RuntimeError("Write something before saving the entry.")
@@ -80,6 +183,7 @@ def normalize_tagebuch_entry(payload, fallback_date=None, now_iso_fn=None):
     updated_at = str(payload.get("updated_at") or "").strip() or created_at
 
     return {
+        **metadata,
         "version": TAGEBUCH_ENTRY_VERSION,
         "date": date_key,
         "entry_text": entry_text,
@@ -105,13 +209,14 @@ def save_tagebuch_entry(payload, entries_dir=TAGEBUCH_ENTRIES_DIR, now_iso_fn=No
     now_iso = now_iso_fn or utc_now_iso
     normalized = normalize_tagebuch_entry(payload, now_iso_fn=now_iso)
 
-    existing = load_tagebuch_entry(normalized["date"], entries_dir=entries_dir, now_iso_fn=now_iso)
+    key = normalized.get("id", normalized["date"])
+    existing = load_tagebuch_entry(key, entries_dir=entries_dir, now_iso_fn=now_iso)
     if existing:
         normalized["created_at"] = existing["created_at"]
     normalized["updated_at"] = now_iso()
 
     entries_dir.mkdir(parents=True, exist_ok=True)
-    path = tagebuch_entry_path(normalized["date"], entries_dir=entries_dir)
+    path = tagebuch_entry_path(key, entries_dir=entries_dir)
     write_file_atomic(path, json.dumps(normalized, ensure_ascii=False, indent=2))
     return normalized
 
@@ -123,7 +228,10 @@ def tagebuch_entry_summary(entry):
         preview = f"{preview[:PREVIEW_LENGTH].rstrip()}..."
 
     return {
+        "id": entry.get("id", entry["date"]),
         "date": entry["date"],
+        "topic": entry.get("topic", {"title": "Daily Diary", "tags": ["Daily Diary"]}),
+        "created_at": entry["created_at"],
         "updated_at": entry.get("updated_at") or "",
         "has_correction": bool(
             entry.get("corrected_text") or entry.get("better_text") or entry.get("notes_markdown")
@@ -132,7 +240,7 @@ def tagebuch_entry_summary(entry):
         "preview": preview,
         "search_text": " ".join(
             part
-            for part in (entry_text, entry.get("corrected_text") or "", entry.get("better_text") or "")
+            for part in (entry_text, entry.get("corrected_text") or "", entry.get("better_text") or "", entry.get("notes_markdown"))
             if part
         ),
     }
@@ -148,7 +256,7 @@ def list_tagebuch_entries(entries_dir=TAGEBUCH_ENTRIES_DIR, now_iso_fn=None):
             continue
         summaries.append(tagebuch_entry_summary(entry))
 
-    summaries.sort(key=lambda summary: summary["date"], reverse=True)
+    summaries.sort(key=lambda summary: (summary["date"], summary["created_at"]), reverse=True)
     return summaries
 
 

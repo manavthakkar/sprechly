@@ -6,271 +6,254 @@
    vocab panels are, so the tab scrolls inside itself instead of growing
    the page. */
 .tagebuch-panel {
-  display: grid;
-  grid-template-columns: minmax(200px, 244px) minmax(0, 1fr);
-  gap: 18px;
-  align-items: stretch;
-  min-height: 0;
-  margin-bottom: 0;
-  overflow: hidden;
-}
-
-/* Sidebar ------------------------------------------------------------- */
-
-.tagebuch-entry-list-column {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  min-width: 0;
+  gap: 16px;
   min-height: 0;
-  padding-right: 16px;
-  border-right: 1px solid var(--card-border);
-  overflow: hidden;
+  margin-bottom: 0;
+  overflow: auto;
 }
 
-.tagebuch-entry-list-header {
+.tagebuch-panel [hidden] {
+  display: none;
+}
+
+.writing-view,
+.tagebuch-detail {
+  flex: 1 1 auto;
+}
+
+.writing-view {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 0;
+}
+
+.writing-row,
+.writing-totals,
+.writing-labels {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
-/* Open, the header is the same height as the boxes' strips beside it
-   (their 1px frame plus 32px), so the search bar lines up with them. */
-.tagebuch-panel:not(.entries-collapsed) .tagebuch-entry-list-header {
-  box-sizing: border-box;
-  height: 33px;
+.writing-row h2,
+.writing-view h3 {
+  margin: 0;
+  font-size: 1.18rem;
+  overflow-wrap: anywhere;
 }
 
-.tagebuch-panel:not(.entries-collapsed) .tagebuch-entry-list-buttons .tagebuch-icon-button {
-  width: 28px;
-  height: 28px;
+.writing-totals,
+#writingTitle {
+  flex: 1;
 }
 
-.tagebuch-panel:not(.entries-collapsed) .tagebuch-entry-list-buttons .tagebuch-icon-button svg {
-  width: 16px;
-  height: 16px;
-}
-
-.tagebuch-search {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--card-border);
-  border-radius: 9px;
-  background: var(--surface);
+.writing-totals,
+#writingDate,
+#writingWordCount,
+.writing-row label {
+  font-size: 0.86rem;
   color: var(--muted);
-  cursor: text;
 }
 
-.tagebuch-search:focus-within {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
-
-/* The entries column clips its overflow, so rings stay inside the controls. */
-.tagebuch-entry-button:focus-visible,
-.tagebuch-entry-list-column .tagebuch-icon-button:focus-visible {
-  outline-offset: -2px;
-}
-
-.tagebuch-search svg {
-  flex: 0 0 auto;
-  width: 13px;
-  height: 13px;
-}
-
-.tagebuch-search input {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  background: none;
+.writing-totals b {
   color: var(--text);
-  font: inherit;
+  font-weight: 600;
+}
+
+.writing-row button:not(.tagebuch-icon-button),
+.writing-view select,
+.writing-view input:not([type="checkbox"]),
+.writing-brief input,
+#writingTopicForm textarea {
+  width: auto;
+  min-width: 0;
+  padding: 10px 15px;
+  border-radius: 12px;
+  font-size: 0.9rem;
+}
+
+.writing-filters input[type="search"] {
+  flex: 1 1 240px;
+  border: 1px solid var(--border);
+  color: var(--text);
+  background: var(--surface-strong);
+}
+
+.writing-filters select {
+  max-width: 100%;
+}
+
+.writing-modes button[aria-pressed="true"],
+.writing-labels span {
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+
+#writingBrowse,
+#writingSuggestions,
+#writingTopicForm {
+  overflow: auto;
+  padding: 3px;
+}
+
+.writing-topics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.writing-topic,
+.tagebuch-entry-button {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 18px;
+  border-radius: 16px;
+  border: 1px solid var(--card-border);
+  background: var(--surface);
+  text-align: left;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.writing-topic {
+  align-content: start;
+  justify-content: stretch;
+}
+
+.writing-saved-topic {
+  position: relative;
+  display: grid;
+}
+
+.writing-saved-topic .writing-topic span:first-child {
+  padding-right: 60px;
+}
+
+.writing-edit-topic {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: auto;
+  padding: 5px 12px;
+  font-size: 0.82rem;
+}
+
+#writingEditTitle {
+  margin-bottom: 12px;
+}
+
+.writing-topic:hover:not(:disabled),
+.tagebuch-entry-button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  transform: none;
+}
+
+.writing-topic span:first-child {
+  color: var(--accent-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.writing-topic strong,
+.tagebuch-entry-body strong {
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.writing-topic small {
+  padding-top: 8px;
+  border-top: 1px solid var(--card-border);
   font-size: 0.84rem;
 }
 
-.tagebuch-search input::placeholder {
-  color: var(--muted);
+#writingTopicForm {
+  width: min(100%, 740px);
+  margin-inline: auto;
 }
 
-.tagebuch-entry-list-buttons {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tagebuch-toggle-icon {
-  transition: transform 220ms ease;
-}
-
-/* Folded, the column is a rail just wide enough for its two buttons, and
-   the chevron points the way back. */
-.tagebuch-panel.entries-collapsed {
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 12px;
-}
-
-/* The rail has a set width: sized from its contents, the scrolling list
-   does not count its cards and they were clipped. It reaches into the
-   panel's left padding so the badges sit midway between the card edge and
-   the divider. */
-.tagebuch-panel.entries-collapsed .tagebuch-entry-list-column {
-  width: 46px;
-  margin-left: -15px;
-  padding-right: 9px;
-}
-
-.tagebuch-panel.entries-collapsed .tagebuch-entry-list-header {
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.tagebuch-panel.entries-collapsed .tagebuch-entry-list-buttons {
-  flex-direction: column-reverse;
-  align-items: center;
-}
-
-.tagebuch-panel.entries-collapsed .tagebuch-entry-list-buttons .tagebuch-icon-button {
-  width: 32px;
-  height: 32px;
-}
-
-.tagebuch-panel.entries-collapsed .tagebuch-search,
-.tagebuch-panel.entries-collapsed .tagebuch-stats,
-.tagebuch-panel.entries-collapsed .tagebuch-week,
-.tagebuch-panel.entries-collapsed .tagebuch-entry-list-empty {
-  display: none;
-}
-
-/* Folded, each card is just its date badge, and the rail scrolls without a
-   visible bar so it stays narrow. */
-.tagebuch-panel.entries-collapsed .tagebuch-entry-list {
-  scrollbar-gutter: auto;
-  scrollbar-width: none;
-}
-
-.tagebuch-panel.entries-collapsed .tagebuch-entry-body,
-.tagebuch-panel.entries-collapsed .tagebuch-entry-actions,
-.tagebuch-panel.entries-collapsed .tagebuch-entry-item.active::before {
-  display: none;
-}
-
-/* The badge is a square here, and the open day is marked on the badge
-   itself rather than with a second frame around it. */
-.tagebuch-panel.entries-collapsed .tagebuch-entry-item,
-.tagebuch-panel.entries-collapsed .tagebuch-entry-item:hover,
-.tagebuch-panel.entries-collapsed .tagebuch-entry-item.active {
-  padding-right: 0;
-  border-color: transparent;
-  background: transparent;
-}
-
-.tagebuch-panel.entries-collapsed .tagebuch-entry-button {
-  justify-content: center;
-  padding: 0;
-}
-
-.tagebuch-panel.entries-collapsed .tagebuch-entry-badge {
-  box-sizing: border-box;
-  flex: 0 0 34px;
-  justify-content: center;
-  height: 34px;
-  padding: 0;
-  border: 1px solid transparent;
-  transition: background 150ms ease, border-color 150ms ease;
-}
-
-.tagebuch-panel.entries-collapsed .tagebuch-entry-item:hover .tagebuch-entry-badge {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
-.tagebuch-panel.entries-collapsed .tagebuch-entry-button.active .tagebuch-entry-badge {
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-}
-
-/* The rail has no spare width, so the focus ring is drawn on the badge,
-   inside the scrolling list's edges, rather than around the button. */
-.tagebuch-panel.entries-collapsed .tagebuch-entry-button:focus-visible {
-  outline: none;
-}
-
-.tagebuch-panel.entries-collapsed .tagebuch-entry-button:focus-visible .tagebuch-entry-badge {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -1px;
-}
-
-.tagebuch-panel.entries-collapsed .tagebuch-entry-list-buttons .tagebuch-icon-button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
-
-.tagebuch-panel.entries-collapsed .tagebuch-entry-badge-day {
-  font-size: 0.95rem;
-  line-height: 1;
-}
-
-.tagebuch-panel.entries-collapsed .tagebuch-entry-badge-month {
-  font-size: 0.58rem;
-  line-height: 1.2;
-}
-
-.tagebuch-panel.entries-collapsed .tagebuch-toggle-icon {
-  transform: rotate(180deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tagebuch-toggle-icon {
-    transition: none;
-  }
-}
-
-.tagebuch-stats {
+#writingTopicForm fieldset {
   display: grid;
-  flex: 0 0 auto;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.tagebuch-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+  gap: 14px;
+  margin: 16px 0 0;
+  padding: 0;
+  border: none;
   min-width: 0;
-  margin: 0;
-  padding: 7px 8px 6px;
-  border: 1px solid var(--card-border);
-  border-radius: 10px;
-  background: var(--surface);
 }
 
-.tagebuch-stat b {
-  font-size: 1.05rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+#writingTopicForm fieldset[hidden] {
+  display: none;
 }
 
-.tagebuch-stat span {
-  overflow: hidden;
+#writingTopicForm label:not([hidden]) {
+  display: grid;
+  gap: 6px;
+  font-size: 0.86rem;
   color: var(--muted);
-  font-size: 0.7rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.tagebuch-stat-highlight b {
-  color: var(--accent);
+#writingTopicForm textarea {
+  min-height: 64px;
 }
 
-/* The week at the foot of the column: a cell a day, filled once written. */
+#writingTopicForm .writing-row {
+  align-items: end;
+}
+
+.writing-brief {
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--card-border);
+  line-height: 1.5;
+  font-size: 0.92rem;
+}
+
+.writing-brief > div {
+  flex: 1 1 320px;
+  overflow-wrap: anywhere;
+}
+
+.writing-brief p {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.writing-brief summary {
+  cursor: pointer;
+  font-size: 0.84rem;
+  color: var(--accent-text);
+}
+
+.writing-brief input {
+  max-width: 100%;
+}
+
+.stats-card.writing-activity {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  flex: none;
+  min-height: 0;
+  align-items: center;
+}
+
+.writing-activity strong {
+  display: block;
+  margin-block: 6px;
+}
+
 .tagebuch-week {
   flex: 0 0 auto;
   padding: 10px;
@@ -349,91 +332,20 @@
   scrollbar-gutter: stable;
 }
 
-/* A dated page: a badge with the day, a line of what was written, and how
-   long it is and whether the tutor has read it. The selected card is tinted
-   rather than filled, so its own text stays the readable thing, and carries
-   the delete button beside it. */
-.tagebuch-entry-item {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  transition: background 150ms ease, border-color 150ms ease;
-}
-
-.tagebuch-entry-item:hover {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-}
-
-.tagebuch-entry-item.active {
-  padding-right: 6px;
-  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
-.tagebuch-entry-item.active::before {
-  content: "";
-  position: absolute;
-  top: 14px;
-  bottom: 14px;
-  left: 0;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--accent);
-}
-
 .tagebuch-entry-button {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: flex-start;
-  gap: 9px;
-  min-width: 0;
-  padding: 8px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-
-.tagebuch-entry-button:hover:not(:disabled) {
-  transform: none;
-  background: transparent;
-}
-
-.tagebuch-entry-badge {
-  display: flex;
-  flex: 0 0 34px;
-  flex-direction: column;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 28%) 112px 86px 94px;
   align-items: center;
-  padding: 5px 0 4px;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--text) 7%, transparent);
+  padding: 14px 18px;
 }
 
-.tagebuch-entry-button.active .tagebuch-entry-badge {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
+.writing-labels {
+  gap: 5px;
 }
 
-.tagebuch-entry-badge-day {
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.tagebuch-entry-button.active .tagebuch-entry-badge-day {
-  color: var(--accent);
-}
-
-.tagebuch-entry-badge-month {
-  color: var(--muted);
-  font-size: 0.63rem;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+.writing-labels span {
+  padding: 3px 9px;
+  border-radius: 8px;
+  font-size: 0.78rem;
 }
 
 .tagebuch-entry-body {
@@ -452,29 +364,6 @@
   white-space: nowrap;
 }
 
-.tagebuch-entry-preview.empty {
-  color: var(--muted);
-  font-style: italic;
-}
-
-.tagebuch-entry-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  color: var(--muted);
-  font-size: 0.72rem;
-  white-space: nowrap;
-}
-
-/* Wide enough for "999 words", so every card's status starts in the same
-   place. */
-.tagebuch-entry-word-count {
-  flex: 0 0 auto;
-  min-width: 9ch;
-  font-variant-numeric: tabular-nums;
-}
-
 .tagebuch-entry-status {
   display: inline-flex;
   align-items: center;
@@ -491,30 +380,6 @@
 
 .tagebuch-entry-status.corrected::before {
   background: var(--tagebuch-status-corrected);
-}
-
-.tagebuch-entry-actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-}
-
-.tagebuch-entry-actions .tagebuch-icon-button {
-  width: 28px;
-  height: 28px;
-}
-
-.tagebuch-entry-actions .tagebuch-icon-button svg {
-  width: 14px;
-  height: 14px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tagebuch-entry-item,
-  .tagebuch-entry-badge {
-    transition: none;
-  }
 }
 
 /* Detail -------------------------------------------------------------- */
@@ -1173,24 +1038,48 @@
 /* Stacked into one column there is no second axis to scroll along, so the
    panel takes the scrolling back and the two sections size to content. */
 @media (max-width: 980px) {
-  .tagebuch-panel {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 22px;
-    overflow: auto;
-    overscroll-behavior: contain;
-    scrollbar-gutter: stable;
+  .tagebuch-face-header,
+  .tagebuch-face-actions {
+    flex-wrap: wrap;
   }
 
-  .tagebuch-entry-list-column {
-    max-height: 300px;
-    padding-right: 0;
-    padding-bottom: 20px;
-    border-right: 0;
-    border-bottom: 1px solid var(--card-border);
+  .tagebuch-face-header {
+    row-gap: 4px;
+    padding-block: 4px;
   }
 
-  /* The panel scrolls here, so the column and its workspace size to what
-     is in them instead of being squeezed to fit. */
+  .tagebuch-face-actions.tagebuch-face-header-actions {
+    max-width: 100%;
+    justify-content: flex-end;
+  }
+
+  .tagebuch-entry-button {
+    grid-template-columns: repeat(3, auto);
+    justify-content: start;
+  }
+
+  .tagebuch-entry-body,
+  .writing-labels {
+    grid-column: 1 / -1;
+  }
+
+  .stats-card.writing-activity {
+    grid-template-columns: 1fr;
+  }
+
+  .writing-view {
+    min-height: auto;
+  }
+
+  #writingTitle {
+    flex-basis: 155px;
+  }
+
+  .writing-totals {
+    order: 1;
+    flex-basis: 100%;
+  }
+
   .tagebuch-detail {
     min-height: auto;
     overflow: visible;
@@ -1222,6 +1111,7 @@
   align-items: center;
   gap: 6px;
   min-height: 0;
+  width: auto;
   height: 26px;
   margin-right: 6px;
   padding: 0 10px;

@@ -1,0 +1,251 @@
+export const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
+
+export const TOPICS = [
+  ["Daily Diary", "", ["Daily Diary"],
+    "Was ist heute passiert? Wie hast du dich dabei gefühlt?",
+    "What happened today? How did you feel about it?"],
+  ["My last vacation", "A2", ["Travel", "Personal"],
+    "Wo warst du im letzten Urlaub? Beschreibe einen Tag, an den du dich besonders gern erinnerst.",
+    "Where did you go on your last vacation? Describe a day you remember fondly."],
+  ["A farewell card", "A1", ["Card", "Work"],
+    "Dein Kollege Leo zieht nach Berlin. Schreib ihm eine Karte. Bedanke dich und wünsche ihm Glück.",
+    "Your colleague Leo is moving to Berlin. Write him a card, thank him and wish him luck."],
+  ["A complaint to the city", "B1", ["Letter", "Formal"],
+    "Seit Wochen ist die Straßenbeleuchtung in deiner Straße kaputt. Schreibe dem zuständigen Amt. Erkläre das Problem, beschreibe die Folgen und bitte um eine Lösung.",
+    "The streetlights on your street have been broken for weeks. Write to the local authority. Explain the problem, describe its effects and request a solution."],
+  ["Christmas plans", "A1", ["Everyday life", "Personal"],
+    "Was machst du an Weihnachten? Wo bist du, wen triffst du und was gibt es zu essen?",
+    "What are your plans for Christmas? Where will you be, whom will you see and what will you eat?"],
+  ["A surprise birthday party", "A2", ["Planning", "Message"],
+    "Du planst eine Überraschungsparty für eine Freundin. Schreib der Gruppe, wann und wo ihr feiert. Wer bringt was mit?",
+    "You’re planning a surprise party for a friend. Tell the group when and where you’ll celebrate. Who will bring what?"],
+  ["My happiest memory", "B1", ["Personal", "Story"],
+    "Erzähle von deinem schönsten Erlebnis. Wer war dabei? Was macht diesen Moment für dich so besonders?",
+    "Tell the story of your happiest memory. Who was there? What makes that moment special to you?"],
+  ["A missed appointment", "A2", ["Email", "Formal"],
+    "Du hast deinen Zahnarzttermin verpasst. Entschuldige dich per E-Mail, nenne den Grund und schlage zwei neue Termine vor.",
+    "You missed a dentist appointment. Email an apology, explain why and suggest two new dates."],
+  ["An invitation to dinner", "A1", ["Invitation", "Message"],
+    "Lade einen Freund zum Abendessen ein. Sag ihm, wann er kommen soll, wo du wohnst und was du kochst.",
+    "Invite a friend to dinner. Tell him when to come, where you live and what you’re cooking."],
+  ["A job application", "B2", ["Letter", "Work", "Formal"],
+    "Bewirb dich um eine Stelle in einem Reisebüro. Begründe dein Interesse und zeige anhand eines Beispiels, wie du mit schwierigen Kunden umgehst.",
+    "Apply for a job at a travel agency. Explain your interest and give an example of how you handle difficult customers."],
+  ["Free public transport?", "B2", ["Opinion", "Travel"],
+    "Sollte der Nahverkehr kostenlos sein? Verfasse einen Forumsbeitrag, wäge Kosten und Nutzen ab und begründe deine Position.",
+    "Should local public transport be free? Write a forum post weighing the costs and benefits and justify your position."],
+  ["The four-day week", "C1", ["Opinion", "Work"],
+    "Verfasse für den Betriebsrat eine Stellungnahme zur Viertagewoche. Berücksichtige unterschiedliche Interessen und schlage Kriterien für einen Pilotversuch vor.",
+    "Write a position paper on the four-day week for the works council. Account for competing interests and propose criteria for a trial."],
+  ["A changing neighbourhood", "C1", ["Story", "Personal"],
+    "Schreibe für eine Lokalzeitung eine Reportage über den Wandel deines Viertels. Verknüpfe persönliche Beobachtungen mit den Perspektiven zweier Generationen.",
+    "Write a feature for a local newspaper about changes in your neighbourhood. Weave your observations together with the perspectives of two generations."],
+  ["The art of waiting", "C2", ["Essay", "Opinion"],
+    "Schreibe ein satirisches Feuilleton über das Warten im Zeitalter der Sofortlieferung. Entwickle aus einer Alltagsszene eine gesellschaftliche These und hinterfrage sie ironisch.",
+    "Write a satirical column on waiting in the age of instant delivery. Develop a social thesis from an everyday scene and question it with irony."],
+].map(([title, level, tags, task, english]) => ({ title, level, tags, task, english }));
+
+export function parseTags(value) {
+  return [...new Set(value.split(",").map((tag) => tag.trim()).filter(Boolean))];
+}
+
+export function topicTags(topics) {
+  return [...new Set(topics.flatMap((topic) => topic.tags))].sort((a, b) => a.localeCompare(b));
+}
+
+export function matchesTopic(topic, query, tag, level, extra = "") {
+  const text = [topic.title, topic.task, topic.english, ...topic.tags, extra].join(" ").toLocaleLowerCase();
+  return (!level || topic.level === level) && (!tag || topic.tags.includes(tag))
+    && text.includes(query.trim().toLocaleLowerCase());
+}
+
+export function fillOptions(select, values) {
+  const current = select.value;
+  select.options.length = 1;
+  for (const value of values) select.add(new Option(value, value));
+  select.value = values.includes(current) ? current : "";
+}
+
+export function createTopicPicker(root, api, start, back) {
+  const picker = root.getElementById("writingPicker");
+  const browse = root.getElementById("writingBrowse");
+  const form = root.getElementById("writingTopicForm");
+  const fields = form.elements;
+  const generate = root.getElementById("generateTopic");
+  const exercise = form.querySelector("fieldset");
+  const cancelEdit = root.getElementById("cancelTopicEdit");
+  const save = form.querySelector('button[value="save"]');
+  const error = root.getElementById("writingTopicError");
+  const search = root.getElementById("topicSearch");
+  const tag = root.getElementById("topicTag");
+  const level = root.getElementById("topicLevel");
+  const english = root.getElementById("topicEnglish");
+  const list = root.getElementById("topicList");
+  const modes = picker.querySelectorAll("[data-mode]");
+  let saved = [];
+  let editing = null;
+  let mode = "browse";
+  let busy = false;
+
+  function showError(message = "") {
+    error.textContent = message;
+    error.hidden = !message;
+  }
+
+  function card(topic, translate) {
+    const button = root.createElement("button");
+    button.type = "button";
+    button.className = "writing-topic";
+    const meta = root.createElement("span");
+    meta.textContent = [topic.level, ...topic.tags.filter((tag) => tag !== topic.title)].filter(Boolean).join(" · ") || "Free writing";
+    const title = root.createElement("strong");
+    title.textContent = topic.title;
+    const task = root.createElement("span");
+    task.lang = "de";
+    task.textContent = topic.task;
+    button.append(meta, title, task);
+    if (translate && topic.english) {
+      const translation = root.createElement("small");
+      translation.textContent = topic.english;
+      button.append(translation);
+    }
+    button.addEventListener("click", () => start(topic));
+    if (mode !== "saved") return button;
+
+    const wrapper = root.createElement("div");
+    wrapper.className = "writing-saved-topic";
+    const edit = root.createElement("button");
+    edit.type = "button";
+    edit.className = "writing-edit-topic";
+    edit.textContent = "Edit";
+    edit.setAttribute("aria-label", `Edit ${topic.title}`);
+    edit.addEventListener("click", () => {
+      showMode("edit", topic);
+      fields.title.focus();
+    });
+    wrapper.append(button, edit);
+    return wrapper;
+  }
+
+  function renderTopics() {
+    const topics = mode === "saved" ? saved : TOPICS;
+    const filtered = topics.filter((topic) => matchesTopic(topic, search.value, tag.value, level.value));
+    list.replaceChildren(...filtered.map((topic) => card(topic, english.checked)));
+    if (!filtered.length) list.textContent = topics.length
+      ? "No topics match these filters."
+      : "Save a topic to use it again here.";
+  }
+
+  function fillTopic(topic) {
+    for (const name of ["title", "task", "english", "level"]) fields[name].value = topic[name];
+    fields.tags.value = topic.tags.join(", ");
+  }
+
+  function showMode(next, original = null) {
+    mode = next;
+    editing = original;
+    showError();
+    const activeMode = editing ? "saved" : mode;
+    for (const button of modes) button.setAttribute("aria-pressed", String(button.dataset.mode === activeMode));
+    browse.hidden = mode !== "browse" && mode !== "saved";
+    form.hidden = !browse.hidden;
+    generate.hidden = mode !== "ai";
+    root.getElementById("writingCategory").hidden = generate.hidden;
+    exercise.hidden = mode === "ai";
+    fields.level.options[0].hidden = mode === "ai";
+    form.reset();
+    root.getElementById("writingEditTitle").hidden = !editing;
+    cancelEdit.hidden = !editing;
+    save.textContent = editing ? "Save changes" : "Save topic";
+    save.classList.toggle("primary", Boolean(editing));
+    form.querySelector('button[value="start"]').hidden = Boolean(editing);
+    if (editing) fillTopic(editing);
+    if (mode === "ai") fields.level.value = "B1";
+    if (browse.hidden) return;
+    search.value = "";
+    level.value = "";
+    tag.value = "";
+    fillOptions(tag, topicTags(mode === "saved" ? saved : TOPICS));
+    renderTopics();
+  }
+
+  async function run(action) {
+    if (busy) return;
+    busy = true;
+    showError();
+    for (const button of picker.querySelectorAll("button, input, select, textarea")) button.disabled = true;
+    try {
+      await action();
+    } catch (reason) {
+      showError(reason.message || "Could not load the writing topic.");
+    } finally {
+      busy = false;
+      for (const button of picker.querySelectorAll("button, input, select, textarea")) button.disabled = false;
+    }
+  }
+
+  async function loadSaved() {
+    saved = (await api.listWritingTopics()).topics;
+    showMode("saved");
+  }
+
+  for (const button of modes) {
+    button.addEventListener("click", () => {
+      if (button.dataset.mode === "saved") void run(loadSaved);
+      else if (button.dataset.mode !== mode) showMode(button.dataset.mode);
+    });
+  }
+  for (const field of [search, tag, level, english]) field.addEventListener("input", renderTopics);
+  root.getElementById("writingCancel").addEventListener("click", back);
+  cancelEdit.addEventListener("click", () => showMode("saved"));
+  for (const category of topicTags(TOPICS)) fields.category.add(new Option(category, category));
+  fields.level.add(new Option("Any level", ""));
+  fillOptions(fields.level, LEVELS);
+  fillOptions(level, LEVELS);
+
+  for (const field of [fields.category, fields.level]) {
+    field.addEventListener("change", () => {
+      if (mode === "ai") exercise.hidden = true;
+    });
+  }
+
+  generate.addEventListener("click", () => run(async () => {
+    generate.textContent = "Generating…";
+    try {
+      const { topic } = await api.generateWritingTopic(fields.category.value, fields.level.value);
+      fillTopic(topic);
+      exercise.hidden = false;
+    } finally {
+      generate.textContent = "Generate exercise";
+    }
+  }));
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (exercise.hidden) return;
+    const topic = {
+      title: fields.title.value.trim(), task: fields.task.value.trim(), english: fields.english.value.trim(),
+      level: fields.level.value, tags: parseTags(fields.tags.value),
+    };
+    void run(async () => {
+      saved = (await api.saveWritingTopic(editing ? { ...topic, previous: editing } : topic)).topics;
+      if (event.submitter?.value === "start") await start(topic);
+      else showMode("saved");
+    });
+  });
+
+  root.querySelector("#writingSuggestions .writing-topics").replaceChildren(
+    ...TOPICS.slice(0, 3).map((topic) => card(topic, false)),
+  );
+
+  return {
+    open() {
+      showMode("browse");
+      search.focus();
+    },
+    setAiReady(ready) {
+      picker.querySelector('[data-mode="ai"]').hidden = !ready;
+      if (!ready && mode === "ai") showMode("browse");
+    },
+  };
+}

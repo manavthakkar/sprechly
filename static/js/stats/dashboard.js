@@ -182,7 +182,7 @@ export function canRetreatStatsMonth(year = currentCalendarYear(), month = curre
 
 function formatStatsUpdatedAt(value) {
   if (!value) {
-    return "No stats yet";
+    return "No speaking stats yet";
   }
 
   const parsed = new Date(value);
@@ -810,7 +810,7 @@ export function createStatsDashboardController({
     yearlyPeriodMeta.textContent = year.active_days ? `${year.active_days} active days` : "Calendar year";
 
     const hasStats = summary.total_speaking_seconds > 0;
-    statsUpdatedAt.textContent = hasStats ? formatStatsUpdatedAt(summary.updated_at) : "No stats yet";
+    statsUpdatedAt.textContent = hasStats ? formatStatsUpdatedAt(summary.updated_at) : "No speaking stats yet";
     heatmapSubtitle.textContent = hasStats
       ? `${year.active_days} active days and ${formatDurationStat(year.speaking_seconds)} of speaking in ${summary.selected_year}.`
       : `No speaking recorded in ${summary.selected_year}.`;
