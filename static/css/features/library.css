@@ -1682,6 +1682,13 @@
   white-space: nowrap;
 }
 
+.saved-library-pending-meanings svg {
+  width: 15px;
+  height: 15px;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
 .saved-library-media-badge {
   display: inline-flex;
   align-items: center;

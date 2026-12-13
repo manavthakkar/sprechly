@@ -2773,7 +2773,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["during"]["generateTitle"], "Wait for the local voice to finish setting up.")
         self.assertEqual(result["after"]["generateTitle"], "")
         self.assertFalse(result["before"]["setupHidden"])
-        self.assertEqual(result["before"]["setupTitle"], "⚠ Thorsten High model is not downloaded")
+        self.assertEqual(result["before"]["setupTitle"], "Thorsten High model is not downloaded")
         self.assertEqual(result["before"]["setupStatus"], "First time download and setup can take a few minutes")
         self.assertNotIn("/tmp/de_DE-thorsten-high.onnx", result["before"]["setupTitle"])
         self.assertNotIn("/tmp/translation", result["before"]["setupStatus"])
@@ -2946,7 +2946,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertFalse(result["downloadHidden"])
         self.assertEqual(result["downloadText"], "Download German to English translation")
         self.assertTrue(result["generateDisabled"])
-        self.assertEqual(result["title"], "⚠ German to English translation model is not downloaded")
+        self.assertEqual(result["title"], "German to English translation model is not downloaded")
         self.assertEqual(result["status"], "")
 
     def test_thorsten_create_mode_retries_failed_local_setup_with_force(self):

@@ -702,7 +702,7 @@ export function createLibraryCreateController({
     const setupIsWarning = localProvider && localProviderSetupIsWarning();
     const setupText = localProvider ? localProviderSetupStatusText() : "";
     if (localProviderSetupTitle instanceof HTMLElement) {
-      localProviderSetupTitle.textContent = setupIsWarning && setupText ? `⚠ ${setupText}` : setupText;
+      localProviderSetupTitle.textContent = setupText;
       localProviderSetupTitle.classList?.toggle("is-warning", setupIsWarning);
     }
     if (localProviderSetupStatus instanceof HTMLElement) {

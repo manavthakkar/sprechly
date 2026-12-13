@@ -1220,6 +1220,13 @@
   transform: translate(-50%, 0);
 }
 
+.speech-mark-overlay-badge svg {
+  width: 15px;
+  height: 15px;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
 .speech-mark-overlay[data-state="unmarked"] .speech-mark-overlay-ring {
   border-color: var(--text);
 }

@@ -497,6 +497,12 @@ export function createSavedLibraryController({
   }
 
   // Outline star; CSS fills it when the text is a favorite.
+  // The same flag Speech mode uses to mark words for later.
+  const savedPendingMarkIcon = `
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M6 3.8v16.4M6 4.6h11.2l-2.4 3.9 2.4 3.9H6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+    </svg>
+  `;
   const savedFavoriteIcon = `
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path>
@@ -1115,7 +1121,8 @@ export function createSavedLibraryController({
       if (pendingCount > 0) {
         const pendingBadge = root.createElement("span");
         pendingBadge.className = "saved-library-pending-meanings";
-        pendingBadge.textContent = `⚑ ${pendingCount} meaning${pendingCount === 1 ? "" : "s"} pending`;
+        pendingBadge.innerHTML = savedPendingMarkIcon;
+        pendingBadge.append(root.createTextNode(`${pendingCount} meaning${pendingCount === 1 ? "" : "s"} pending`));
         wordCountBadge.append(pendingBadge);
       }
 

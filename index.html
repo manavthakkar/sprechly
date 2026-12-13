@@ -1564,7 +1564,7 @@
           <section class="vocab-browser-panel" aria-label="Browse vocabulary">
             <div class="vocab-browser-controls">
               <label class="vocab-search-field">
-                <input id="vocabSearchInput" type="text" aria-label="Search vocabulary" placeholder="Search words…" />
+                <input id="vocabSearchInput" type="text" aria-label="Search vocabulary" placeholder="Search words" />
                 <button id="vocabSearchClearButton" class="search-clear-button" type="button"
                   aria-label="Clear search" title="Clear search">&times;</button>
               </label>
@@ -1612,17 +1612,17 @@
           </article>
 
           <article class="stats-card stats-card-meta">
-            <label class="stats-year-picker">
+            <div class="stats-year-picker">
               <span class="field-label">Year</span>
               <select id="statsYearSelect" aria-label="Select stats year"></select>
-            </label>
+            </div>
             <p id="statsUpdatedAt" class="stats-updated">Loading stats…</p>
           </article>
 
           <article class="stats-card">
             <span class="stats-label">Current streak</span>
             <strong id="currentStreakValue" class="stats-value">0 days</strong>
-            <p id="currentStreakNote" class="stats-note">Days in a row with at least 10 minutes of speaking.</p>
+            <p id="currentStreakNote" class="stats-note">Days in a row with at least 10 minutes of speaking</p>
           </article>
 
           <article class="stats-card">
@@ -1758,12 +1758,12 @@
               <span><b id="tagebuchStatWords">0</b> words</span>
               <span><b id="tagebuchStatMonth">0</b> this month</span>
             </div>
-            <button id="tagebuchNewEntryButton" type="button" class="primary">+ New writing</button>
+            <button id="tagebuchNewEntryButton" type="button" class="primary">New writing</button>
           </div>
           <div class="writing-browser">
             <div class="writing-filters">
               <label class="vocab-search-field">
-                <input id="tagebuchSearchInput" type="search" placeholder="Search writing…" aria-label="Search writing, topics and feedback">
+                <input id="tagebuchSearchInput" type="search" placeholder="Search writing" aria-label="Search writing, topics and feedback">
               </label>
               <select id="writingTag" aria-label="Filter by tag"><option value="">All tags</option></select>
               <select id="writingLevel" aria-label="Filter by level"><option value="">All levels</option></select>
@@ -1805,7 +1805,7 @@
           <div id="writingBrowse" class="writing-browser">
             <div class="writing-filters">
               <label class="vocab-search-field">
-                <input id="topicSearch" type="search" placeholder="Search topics…" aria-label="Search topics">
+                <input id="topicSearch" type="search" placeholder="Search topics" aria-label="Search topics">
               </label>
               <select id="topicTag" aria-label="Topic category"><option value="">All categories</option></select>
               <select id="topicLevel" aria-label="Topic level"><option value="">All levels</option></select>

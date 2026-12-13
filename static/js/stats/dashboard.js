@@ -1,3 +1,4 @@
+import { enhanceSelects } from "../select-menu.js";
 import {
   STATS_MIN_YEAR,
   currentCalendarMonth,
@@ -585,6 +586,7 @@ export function createStatsDashboardController({
     statsHeatmap,
   } = refs;
   let eventsBound = false;
+  let yearMenu = null;
 
   function normalizeMonthSelection(year = state.statsSelectedYear, month = state.statsSelectedMonth) {
     return normalizeStatsMonthSelection(year, month);
@@ -621,6 +623,7 @@ export function createStatsDashboardController({
     }
 
     statsYearSelect.value = String(summary.selected_year);
+    yearMenu?.sync();
   }
 
   function syncSelectionFromSummary(summary = state.statsSummary) {
@@ -655,6 +658,7 @@ export function createStatsDashboardController({
         }
       }
       statsYearSelect.value = targetValue;
+      yearMenu?.sync();
     }
 
     if (statsPreviousMonthButton instanceof HTMLButtonElement) {
@@ -795,7 +799,7 @@ export function createStatsDashboardController({
     currentStreakValue.textContent = `${summary.streaks.current_days} day${summary.streaks.current_days === 1 ? "" : "s"}`;
     longestStreakValue.textContent = `${summary.streaks.longest_days} day${summary.streaks.longest_days === 1 ? "" : "s"}`;
     if (currentStreakNote) {
-      currentStreakNote.textContent = `Days in a row with at least ${formatStreakGoalMinutes(summary.streaks.threshold_seconds)} of speaking.`;
+      currentStreakNote.textContent = `Days in a row with at least ${formatStreakGoalMinutes(summary.streaks.threshold_seconds)} of speaking`;
     }
 
     const goalNote = summary.streaks.threshold_seconds
@@ -896,6 +900,7 @@ export function createStatsDashboardController({
     }
     eventsBound = true;
 
+    yearMenu = enhanceSelects(root, [statsYearSelect]);
     statsYearSelect.addEventListener("change", async () => {
       const selection = normalizeMonthSelection(
         Number(statsYearSelect.value) || currentCalendarYear(),

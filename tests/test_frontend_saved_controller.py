@@ -340,8 +340,8 @@ class FrontendSavedControllerTests(unittest.TestCase):
         )
         # The two parts are spaced by CSS, with no "•" to strand when they wrap.
         self.assertEqual(result["labels"], [
-            "120 words⚑ 4 meanings pending",
-            "120 words⚑ 1 meaning pending",
+            "120 words4 meanings pending",
+            "120 words1 meaning pending",
             "120 words",
         ])
 

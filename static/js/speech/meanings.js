@@ -3614,7 +3614,8 @@ export function createSpeechMeaningsController({
     overlay.style.height = `${rect.height}px`;
     overlay.style.transform = `translate(${rect.left}px, ${rect.top}px)`;
     overlay.dataset.state = marked ? "marked" : "unmarked";
-    badge.textContent = marked ? "\u2691 Marked" : "Unmarked";
+    badge.innerHTML = marked ? markIcon(true) : "";
+    badge.append(marked ? "Marked" : "Unmarked");
 
     const reduceMotion = Boolean(windowRef.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
     if (reduceMotion) {

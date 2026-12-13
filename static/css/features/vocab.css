@@ -942,7 +942,6 @@
 .add-vocab-dialog-card .add-vocab-sentence-input {
   min-height: 72px;
   padding: 14px 16px;
-  font-style: italic;
   resize: vertical;
 }
 
@@ -1589,7 +1588,7 @@
   }
 
   .vocab-review-card.is-review-complete .vocab-review-card-content {
-    animation: review-finish 320ms cubic-bezier(0.2, 0.9, 0.3, 1.25);
+    animation: review-finish 320ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .vocab-rating-buttons > button:active:not(:disabled) {
