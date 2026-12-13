@@ -136,6 +136,17 @@ h1 {
   border-radius: 0 0 10px 10px;
 }
 
+/* In Practice the panel's mode title ("Speech mode", "Repeat mode") sits
+   on its top edge right under the arrow, so the arrow is shorter there. */
+.app-shell:has(#practiceTabPanel:not([hidden]) > .practice-panel:not([hidden])) .app-header-expand-button {
+  height: 14px;
+}
+
+.app-shell:has(#practiceTabPanel:not([hidden]) > .practice-panel:not([hidden])) .app-header-expand-button .app-header-tab-icon {
+  width: 12px;
+  height: 12px;
+}
+
 /* Collapsed, the content keeps the shell's top padding, with the arrow
    inside that gap rather than adding to it. */
 .app-shell.app-header-collapsed .app-header {
