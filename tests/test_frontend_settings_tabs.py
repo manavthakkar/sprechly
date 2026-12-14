@@ -211,7 +211,7 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           assert.equal(data.background, 'aurora');
           assert.equal(data.ambientMotion, 'false');
           assert.deepEqual(choices.map(choice => choice.value),
-            ['aurora', 'landscape', 'forest', 'berlin', 'hamburg', 'tokyo', 'vice', 'midnight', 'minimal']);
+            ['forest', 'hamburg', 'tokyo', 'vice', 'landscape', 'berlin', 'aurora', 'midnight', 'minimal']);
           toggle.click();
           for (const choice of choices) {
             choice.change();
