@@ -54,6 +54,21 @@ body::before,
   --scene: #833f70 url("../backgrounds/berlin.svg") center / 100% 100% no-repeat;
 }
 
+:root[data-background="hamburg"],
+.background-choice input[value="hamburg"] {
+  --scene: #16446b url("../backgrounds/hamburg.svg") center / 100% 100% no-repeat;
+}
+
+:root[data-background="tokyo"],
+.background-choice input[value="tokyo"] {
+  --scene: #101534 url("../backgrounds/tokyo.svg") center / 100% 100% no-repeat;
+}
+
+:root[data-background="vice"],
+.background-choice input[value="vice"] {
+  --scene: #52135e url("../backgrounds/vice.svg") center / 100% 100% no-repeat;
+}
+
 :root[data-background="midnight"],
 .background-choice input[value="midnight"] {
   --stars: url("../backgrounds/stars.svg") center / cover no-repeat;
