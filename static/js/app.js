@@ -50,6 +50,7 @@ import {
   GRAMMAR_HINTS_MAIN_STORAGE_KEY,
   GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY,
   LISTENING_MODE_STORAGE_KEY,
+  REPEAT_ENGLISH_VISIBLE_STORAGE_KEY,
   loadPersistedGrammarHintSettings,
   normalizeTheme,
   persistBooleanPreference,
@@ -371,6 +372,8 @@ const {
   pauseIncreaseButton,
   repeatToggleButton,
   highlightToggleButton,
+  repeatEnglishCard,
+  repeatEnglishToggleButton,
   recordingToggleButton,
   autoplayToggleButton,
   previousButton,
@@ -584,6 +587,7 @@ const settingsTabs = createSettingsTabs({ root: appInfoDialog });
 let appInfoDialogLastAiReady = null;
 state.dailyGoalProgressEnabled = storedBooleanPreference(DAILY_GOAL_PROGRESS_STORAGE_KEY, true);
 state.listeningModeEnabled = storedBooleanPreference(LISTENING_MODE_STORAGE_KEY, false);
+state.repeatEnglishVisible = storedBooleanPreference(REPEAT_ENGLISH_VISIBLE_STORAGE_KEY, true);
 state.goalCarryOverEnabled = storedBooleanPreference(GOAL_CARRY_OVER_STORAGE_KEY, false);
 state.vocabReviewNotificationsEnabled = storedBooleanPreference(VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY, true);
 state.vocabReviewAudioAutoplayEnabled = storedBooleanPreference(VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY, true);
@@ -4661,9 +4665,19 @@ function renderPracticeReadingLayout() {
   }
   sentenceCard.classList.toggle("speech-session", speechSession);
   speechCheckpointController.render();
+  const hasTranslations = currentItemHasTranslations();
   if (translationCard instanceof HTMLElement) {
-    translationCard.hidden = speechSession || !currentItemHasTranslations();
+    translationCard.hidden = speechSession || !hasTranslations
+      || (!state.repeatEnglishVisible && currentLines().length > 0);
   }
+  if (repeatEnglishCard instanceof HTMLElement) {
+    repeatEnglishCard.hidden = !hasTranslations || !currentLines().length;
+  }
+  if (repeatEnglishToggleButton instanceof HTMLButtonElement) {
+    repeatEnglishToggleButton.textContent = state.repeatEnglishVisible ? "On" : "Off";
+    repeatEnglishToggleButton.setAttribute("aria-pressed", state.repeatEnglishVisible ? "true" : "false");
+  }
+  syncPracticeRecallContextVisibility();
   if (turnProgress instanceof HTMLElement) {
     turnProgress.hidden = speechSession;
   }
@@ -5944,6 +5958,7 @@ function practiceRecallContextBlurred() {
     && state.practiceCardVisibility.german === false
   ) || (
     englishToggle instanceof HTMLButtonElement
+    && !translationCard.hidden
     && state.practiceCardVisibility.english === false
   );
 }
@@ -9026,6 +9041,12 @@ repeatToggleButton.addEventListener("click", () => {
   state.repeatPlayback = !state.repeatPlayback;
   updateSliderLabels();
 });
+repeatEnglishToggleButton.addEventListener("click", () => {
+  state.repeatEnglishVisible = !state.repeatEnglishVisible;
+  persistBooleanPreference(REPEAT_ENGLISH_VISIBLE_STORAGE_KEY, state.repeatEnglishVisible);
+  renderPracticeReadingLayout();
+  schedulePracticeLayoutUpdate();
+});
 highlightToggleButton.addEventListener("click", () => {
   state.highlightPlayback = !state.highlightPlayback;
   const currentLine = currentLines()[state.currentIndex];
@@ -9304,6 +9325,19 @@ window.addEventListener("keydown", async (event) => {
   const letterShortcutAllowed = !letterShortcutBlocked(event.target);
 
   if (letterShortcutAllowed && await speechShortcutHandler.handleKey(event)) {
+    return;
+  }
+
+  if (
+    letterShortcutAllowed
+    && event.key.toLowerCase() === "e"
+    && practiceTabIsVisible()
+    && !currentSessionIsSpeech()
+    && currentLines().length > 0
+    && !repeatEnglishCard.hidden
+  ) {
+    event.preventDefault();
+    repeatEnglishToggleButton.click();
     return;
   }
 

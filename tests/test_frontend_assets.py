@@ -90,7 +90,7 @@ class FrontendAssetTests(unittest.TestCase):
         speech = index.split('class="speech-control-settings"')[1].split('id="notesPanelContent"')[0]
         settings = index.split('id="appInfoGroupPractice"')[1].split('id="appInfoGroupDisplay"')[0]
         for panel, buttons in (
-            (repeat, ("grammarMainToggleButton", "grammarTranscriptToggleButton")),
+            (repeat, ("repeatEnglishToggleButton", "grammarMainToggleButton", "grammarTranscriptToggleButton")),
             (speech, ("speechEnglishToggleButton", "speechGrammarToggleButton")),
         ):
             for button in buttons:

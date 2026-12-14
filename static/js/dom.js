@@ -270,6 +270,8 @@ export function queryDomRefs(root = document) {
     pauseIncreaseButton: queryOne(root, "#pauseIncreaseButton"),
     repeatToggleButton: queryOne(root, "#repeatToggleButton"),
     highlightToggleButton: queryOne(root, "#highlightToggleButton"),
+    repeatEnglishCard: queryOne(root, "#repeatEnglishCard"),
+    repeatEnglishToggleButton: queryOne(root, "#repeatEnglishToggleButton"),
     recordingToggleButton: queryOne(root, "#recordingToggleButton"),
     autoplayToggleButton: queryOne(root, "#autoplayToggleButton"),
     previousButton: queryOne(root, "#previousButton"),

@@ -1037,7 +1037,7 @@
                 <div id="contextHeaderActions" class="context-header-actions" hidden></div>
               </div>
               <button id="hideAudioContextButton" class="audio-context-hide-button" type="button"
-                data-action="hide-audio-context" aria-label="Hide context" title="Hide context" hidden>
+                data-action="hide-audio-context" aria-label="Hide transcript" title="Hide transcript" hidden>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M6.5 8.5 12 15.5l5.5-7" fill="currentColor"></path>
                 </svg>
@@ -1047,7 +1047,7 @@
               </div>
             </div>
             <button id="showAudioContextButton" class="audio-context-show-button" type="button"
-              aria-label="Show context" title="Show context" hidden>
+              aria-label="Show transcript" title="Show transcript" hidden>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M6.5 15.5 12 8.5l5.5 7" fill="currentColor"></path>
               </svg>
@@ -1269,6 +1269,13 @@
                     <span id="grammarTranscriptToggleLabel">Colour nouns <small>in the transcript</small></span>
                     <button id="grammarTranscriptToggleButton" class="switch" type="button" disabled
                       aria-labelledby="grammarTranscriptToggleLabel" aria-pressed="false">Off</button>
+                  </div>
+
+                  <div id="repeatEnglishCard" class="control-card toggle-card">
+                    <span>Show English</span>
+                    <button id="repeatEnglishToggleButton" class="switch" type="button" aria-label="Show English (E)"
+                      title="Show English (E)" aria-keyshortcuts="E"
+                      aria-pressed="true" aria-controls="translationCard">On</button>
                   </div>
                 </div>
 
@@ -2472,6 +2479,10 @@
                     <dd><kbd>←</kbd> <kbd>→</kbd></dd>
                   </div>
                   <div class="app-info-shortcut">
+                    <dt>Show or hide the English text</dt>
+                    <dd><kbd>E</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
                     <dt>Back to the controls</dt>
                     <dd><kbd>B</kbd></dd>
                   </div>
@@ -2675,7 +2686,7 @@
                 <details class="app-info-guide-item">
                   <summary>What is the English text?</summary>
                   <div class="app-info-guide-body">
-                    <p>In Speech mode, use <strong>Show English</strong> or press <kbd>E</kbd> to toggle the current line’s translation. For YouTube
+                    <p>In Repeat and Speech mode, use <strong>Show English</strong> or press <kbd>E</kbd> to show or hide the current line’s translation. For YouTube
                       imports, the English translation is made only when you ask for it, through your ChatGPT plan.</p>
                   </div>
                 </details>
