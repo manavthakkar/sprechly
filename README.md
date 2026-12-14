@@ -243,9 +243,11 @@ returning to `Practice` keeps its current mode and position.
 In Speech mode, use `Show English` or press E to toggle saved translations.
 In Repeat mode, use the eye on the translation card.
 
-Open `Settings → General → Practice → Noun dictionary` to download the
-dictionary or see the colour key. The `Colour nouns` switch underlines nouns
-by gender. Repeat mode has separate switches for the sentence and transcript.
+Select **ⓘ** to the left of the Practice progress counter to see the noun colour key
+with examples or download the dictionary. You can also manage it in
+`Settings → General → Practice → Noun dictionary`.
+Use `Colour nouns` to toggle underlines. Repeat mode has separate switches for
+the sentence and transcript.
 
 For each line, you can:
 

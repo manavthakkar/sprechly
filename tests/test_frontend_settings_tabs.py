@@ -71,26 +71,34 @@ class FrontendSettingsTabsTests(unittest.TestCase):
             classList = { toggle() {} };
             addEventListener(name, fn) { this[name] = fn; }
             setAttribute(name, value) { this[name] = value; }
+            focus() { this.focused = true; }
           };
-          const refs = {};
+          globalThis.HTMLDialogElement = class extends HTMLElement {
+            showModal() { this.open = true; }
+            close() { this.open = false; }
+          };
+          const refs = { grammarLegendDialog: new HTMLDialogElement() };
           for (const id of ['grammarMainToggleButton', 'grammarTranscriptToggleButton', 'speechGrammarToggleButton',
-            'sentenceCard', 'transcriptList', 'grammarLegendButton', 'grammarCloseButton', 'grammarDownloadButton',
-            'grammarReinstallButton', 'grammarDictionaryPanel', 'grammarDictionaryMeta', 'grammarLegendDialogText',
-            'appInfoDictionaryDescription']) refs[id] = new HTMLElement();
+            'sentenceCard', 'transcriptList', 'grammarLegendButton', 'practiceNounKeyButton', 'grammarCloseButton',
+            'grammarDownloadButton', 'grammarReinstallButton', 'grammarDictionaryPanel', 'grammarDictionaryMeta',
+            'grammarLegendDialogText', 'appInfoDictionaryDescription']) refs[id] = new HTMLElement();
           const state = {
             grammarDictionary: { requestId: 0 }, grammarHintCache: new Map(), grammarHintPendingKeys: new Set(),
             showGrammarHintsMain: true, showGrammarHintsTranscript: true,
           };
-          let poll, fail, api, statusCalls = 0;
+          let poll, fail, api, statusCalls = 0, paused = false;
           const controller = createPracticeGrammarController({
-            state, refs, root: {},
+            state, refs, root: { contains: () => true },
             viewport: { setTimeout(fn) { poll = fn; }, clearTimeout() {} },
             api: api = {
               // Active while downloading; idle and not installed once the failure is reloaded.
               getGrammarStatus: async () => (++statusCalls === 1 ? { operation: { active: true } } : { installed: false }),
               downloadGrammarDictionary: () => new Promise((_, reject) => { fail = reject; }),
             },
-            callbacks: { currentLines: () => [{ german: 'Das Haus.' }] },
+            callbacks: {
+              currentLines: () => [{ german: 'Das Haus.' }],
+              pausePlaybackForGrammarDialog() { paused = true; },
+            },
           });
           controller.bindEvents();
           const pending = refs.grammarDownloadButton.click();
@@ -106,6 +114,11 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           state.grammarHintCache.set('Das Haus.', { highlights: [{}] });
           controller.renderGrammarLegendDialog();
           assert.equal(refs.grammarLegendButton.textContent, 'Manage');
+          await refs.practiceNounKeyButton.click();
+          assert.ok(paused && refs.grammarLegendDialog.open);
+          assert.ok(state.showGrammarHintsMain && state.showGrammarHintsTranscript);
+          refs.grammarCloseButton.click();
+          assert.ok(refs.practiceNounKeyButton.focused);
           await refs.speechGrammarToggleButton.click();
           assert.equal(refs.grammarMainToggleButton['aria-pressed'], 'false');
           assert.equal(refs.grammarTranscriptToggleButton['aria-pressed'], 'true');

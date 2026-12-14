@@ -564,8 +564,9 @@ button.switch[aria-pressed="true"]::after {
 .control-panel.notes-mode .transport-bar {
   box-sizing: border-box;
   flex-wrap: wrap;
+  justify-content: space-between;
   gap: 4px;
-  width: fit-content;
+  width: 100%;
   max-width: 100%;
   margin-bottom: 8px;
   padding: 6px 8px;

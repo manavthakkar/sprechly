@@ -378,6 +378,7 @@ body.practice-column-is-dragging * {
   flex-shrink: 0;
 }
 
+.practice-noun-key,
 .speech-fullscreen-button {
   display: inline-flex;
   align-items: center;
@@ -399,6 +400,7 @@ body.practice-column-is-dragging * {
   display: none !important;
 }
 
+.practice-noun-key:hover:not(:disabled),
 .speech-fullscreen-button:hover:not(:disabled) {
   background: transparent;
   color: var(--text);
@@ -998,6 +1000,11 @@ body.practice-column-is-dragging * {
   border: 1px solid var(--card-border);
   background: var(--transcript-panel-bg);
   overflow: hidden;
+}
+
+/* Same gap below the timer bar as above it. */
+.turn-progress + .transcript-panel {
+  margin-top: 12px;
 }
 
 .transcript-panel[hidden] {

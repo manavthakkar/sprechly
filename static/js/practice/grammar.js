@@ -43,6 +43,7 @@ export function createPracticeGrammarController({
 } = {}) {
   const {
     grammarLegendButton,
+    practiceNounKeyButton,
     grammarLegendDialog,
     appInfoDictionaryDescription,
     grammarCloseButton,
@@ -426,7 +427,7 @@ export function createPracticeGrammarController({
     grammarDictionaryMeta.textContent = installed ? "Installed" : "One-time download";
     grammarDictionaryMeta.classList.toggle("is-installed", installed);
     grammarLegendDialogText.textContent = installed
-      ? "In Practice, turn on Colour nouns to see these underlines in the German text."
+      ? "Underlines show gender or plural. In “vor dem Haus”, the wavy line under Haus still means it’s neuter (das Haus)."
       : "Download the dictionary to underline nouns by gender in Practice. Your text stays on this device.";
     grammarDictionaryPanel.hidden = installed;
     renderGrammarDownloadProgress();
@@ -472,6 +473,11 @@ export function createPracticeGrammarController({
     }
   }
 
+  async function openPracticeNounKey(button) {
+    await pausePlaybackForGrammarDialog();
+    openGrammarLegendDialog(button);
+  }
+
   function bindEvents() {
     if (eventsBound) {
       return;
@@ -491,6 +497,7 @@ export function createPracticeGrammarController({
     }
     grammarCloseButton.addEventListener("click", () => closeGrammarLegendDialog());
     grammarLegendButton.addEventListener("click", () => openGrammarLegendDialog(grammarLegendButton));
+    practiceNounKeyButton.addEventListener("click", () => openPracticeNounKey(practiceNounKeyButton));
     if (grammarDownloadButton instanceof HTMLButtonElement) {
       grammarDownloadButton.addEventListener("click", async () => {
         await installGrammarDictionary();
@@ -508,9 +515,7 @@ export function createPracticeGrammarController({
           await refreshGrammarStatus({ silent: true });
         }
         if (!dictionaryInstalled()) {
-          await pausePlaybackForGrammarDialog();
-          openGrammarLegendDialog(button);
-          return;
+          return openPracticeNounKey(button);
         }
         if (button === grammarTranscriptToggleButton) {
           state.showGrammarHintsTranscript = !state.showGrammarHintsTranscript;
