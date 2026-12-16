@@ -210,10 +210,6 @@ export function createPracticeGrammarController({
     return currentLines().some((line) => lineHasGrammarHints(line));
   }
 
-  function currentItemSupportsGrammarHints() {
-    return Boolean(currentLines().length);
-  }
-
   async function refreshGrammarStatus({ silent = false } = {}) {
     if (!api?.getGrammarStatus) {
       return;
@@ -535,7 +531,6 @@ export function createPracticeGrammarController({
     bindEvents,
     closeGrammarLegendDialog,
     currentItemHasGrammarHints,
-    currentItemSupportsGrammarHints,
     grammarHintsForLine,
     lineHasGrammarHints,
     lookupGrammarHintsForLines,

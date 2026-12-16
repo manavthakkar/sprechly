@@ -240,8 +240,7 @@ Go to `Practice`.
 If no text is loaded, choose `Open Library` to select or create one. Once a text is loaded,
 returning to `Practice` keeps its current mode and position.
 
-In Speech mode, use `Show English` or press E to toggle saved translations.
-In Repeat mode, use the eye on the translation card.
+In Speech and Repeat mode, use `Show English` or press E to show or hide the translation.
 
 Select **ⓘ** to the left of the Practice progress counter to see the noun colour key
 with examples or download the dictionary. You can also manage it in

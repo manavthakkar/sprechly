@@ -6778,19 +6778,7 @@ async function pausePlaybackForGrammarDialog() {
     return;
   }
 
-  if (state.compareSourceAudioPlaying) {
-    await cancelCompareSourceAudioPlayback();
-    return;
-  }
-
-  if (state.sessionRecordingMode && state.isPlayingSessionRecording) {
-    pauseSessionRecordingPlayback();
-    return;
-  }
-
-  if (state.sessionStatus === "running") {
-    await pauseCurrentSession();
-  }
+  await pausePlaybackForRecordedTurnPreview();
 }
 
 async function pausePlaybackForRecordedTurnPreview() {

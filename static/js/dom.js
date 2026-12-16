@@ -307,7 +307,6 @@ export function queryDomRefs(root = document) {
     grammarLegendButton: queryOne(root, "#grammarLegendButton"),
     practiceNounKeyButton: queryOne(root, "#practiceNounKeyButton"),
     grammarLegendDialog: queryOne(root, "#grammarLegendDialog"),
-    grammarLegendDialogTitle: queryOne(root, "#grammarLegendDialogTitle"),
     grammarLegendDialogText: queryOne(root, "#grammarLegendDialogText"),
     grammarDialogStatus: queryOne(root, "#grammarDialogStatus"),
     grammarDictionaryPanel: queryOne(root, "#grammarDictionaryPanel"),
