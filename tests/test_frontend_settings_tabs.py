@@ -132,6 +132,22 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           api.getGrammarStatus = async () => ({ installed: true });
           await refs.grammarTranscriptToggleButton.click();
           assert.equal(refs.grammarTranscriptToggleButton['aria-pressed'], 'true');
+
+          // Retrying before the status reload after a failure answers must not leave Reinstall disabled.
+          state.grammarDictionary.metadata = { installed: false };
+          let answerReload;
+          api.getGrammarStatus = () => new Promise((resolve) => { answerReload = resolve; });
+          api.downloadGrammarDictionary = async () => { throw new Error('Offline'); };
+          await refs.grammarDownloadButton.click();
+          assert.ok(answerReload);
+          assert.equal(refs.grammarDownloadButton.disabled, false);
+          api.downloadGrammarDictionary = async () => ({ installed: true });
+          await refs.grammarDownloadButton.click();
+          answerReload({ installed: false });
+          await new Promise((resolve) => setImmediate(resolve));
+          assert.equal(state.grammarDictionary.metadata.installed, true);
+          assert.equal(refs.grammarReinstallButton.hidden, false);
+          assert.equal(refs.grammarReinstallButton.disabled, false);
         """
         with tempfile.TemporaryDirectory() as directory:
             shutil.copy(ROOT / "static/js/practice/grammar.js", Path(directory) / "grammar.mjs")

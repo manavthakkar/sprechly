@@ -262,6 +262,8 @@ export function createPracticeGrammarController({
 
     const requestId = state.grammarDictionary.requestId + 1;
     state.grammarDictionary.requestId = requestId;
+    // The new ID cancels any status request, so that request can no longer clear this.
+    state.grammarDictionary.loading = false;
     state.grammarDictionary.downloading = true;
     const fallbackText = reinstall ? "Reinstalling dictionary…" : "Downloading dictionary…";
     setGrammarStatus(fallbackText);
