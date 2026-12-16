@@ -226,6 +226,28 @@ class VocabFsrsTests(unittest.TestCase):
                     self.assertEqual(scheduled["srs"]["due_at"], expected_due.isoformat())
                 self.assertEqual(candidate, before)
 
+    def test_review_ratings_stay_a_day_apart_without_changing_memory(self):
+        card = self.legacy_card(interval=5)
+        card["srs"]["last_reviewed_at"] = (self.now - timedelta(days=5, hours=22)).isoformat()
+        for stability, difficulty, expected in (
+            (5.268327213049767, 9.950022161033006, [1, 7, 8, 9]),  # Hard and Good both round to 7
+            (22, 5, None),
+            (0.5, 10, None),
+        ):
+            with self.subTest(stability=stability):
+                card["srs"]["fsrs"] = {"version": 1, "stability": stability, "difficulty": difficulty, "initialization": "history"}
+                options, _ = vocab_fsrs.review_options(card, self.now)
+                days = [(options[name].due - self.now).days for name in vocab_fsrs.RATING_NAMES]
+                if expected:
+                    self.assertEqual(days, expected)
+                self.assertLess(days[1], days[2])
+                self.assertLess(days[2], days[3])
+                memory, _ = vocab_fsrs.card_for_review(card, self.now)
+                for value, name in enumerate(vocab_fsrs.RATING_NAMES, start=1):
+                    raw, _ = self.engine.review_card(memory, Rating(value), review_datetime=self.now)
+                    self.assertEqual(options[name].stability, raw.stability)
+                    self.assertEqual(options[name].difficulty, raw.difficulty)
+
     def test_invalid_memory_is_reported_instead_of_resetting_progress(self):
         for memory in ({"version": 99}, {"version": 1, "stability": float("nan"), "difficulty": 5}, {"version": 1, "stability": 22, "difficulty": 11}):
             with self.subTest(memory=memory):
