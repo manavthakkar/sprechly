@@ -50,6 +50,7 @@ import {
   GRAMMAR_HINTS_MAIN_STORAGE_KEY,
   GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY,
   LISTENING_MODE_STORAGE_KEY,
+  REPEAT_ENGLISH_VISIBLE_STORAGE_KEY,
   loadPersistedGrammarHintSettings,
   normalizeTheme,
   persistBooleanPreference,
@@ -371,6 +372,8 @@ const {
   pauseIncreaseButton,
   repeatToggleButton,
   highlightToggleButton,
+  repeatEnglishCard,
+  repeatEnglishToggleButton,
   recordingToggleButton,
   autoplayToggleButton,
   previousButton,
@@ -385,20 +388,6 @@ const {
   sentenceCard,
   speechFullscreenButton,
   speechCheckpointButton,
-  grammarLegendButton,
-  grammarLegendDialog,
-  grammarLegendDialogTitle,
-  grammarLegendDialogText,
-  grammarDialogStatus,
-  grammarDictionaryPanel,
-  grammarDictionaryMeta,
-  grammarDownloadProgress,
-  grammarDownloadProgressBar,
-  grammarDownloadButton,
-  grammarReinstallButton,
-  grammarExistingPanel,
-  grammarMainToggleButton,
-  grammarTranscriptToggleButton,
   turnProgress,
   turnProgressFill,
   translationCard,
@@ -598,6 +587,7 @@ const settingsTabs = createSettingsTabs({ root: appInfoDialog });
 let appInfoDialogLastAiReady = null;
 state.dailyGoalProgressEnabled = storedBooleanPreference(DAILY_GOAL_PROGRESS_STORAGE_KEY, true);
 state.listeningModeEnabled = storedBooleanPreference(LISTENING_MODE_STORAGE_KEY, false);
+state.repeatEnglishVisible = storedBooleanPreference(REPEAT_ENGLISH_VISIBLE_STORAGE_KEY, true);
 state.goalCarryOverEnabled = storedBooleanPreference(GOAL_CARRY_OVER_STORAGE_KEY, false);
 state.vocabReviewNotificationsEnabled = storedBooleanPreference(VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY, true);
 state.vocabReviewAudioAutoplayEnabled = storedBooleanPreference(VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY, true);
@@ -1595,7 +1585,7 @@ const speechShortcutHandler = createSpeechShortcutHandler({
       }
       // A YouTube text without English yet: say how to make it, since E never starts a translation.
       if (speechEnglishPaneController.englishMissing()) {
-        flashSpeechStatus("No English yet. Use the translate button to make it");
+        flashSpeechStatus("No English yet. Use Translate in the controls.");
         return true;
       }
       return false;
@@ -1748,28 +1738,11 @@ async function handleNextAction() {
 
 const practiceGrammarController = createPracticeGrammarController({
   state,
-  refs: {
-    grammarLegendButton,
-    grammarLegendDialog,
-    grammarLegendDialogTitle,
-    grammarLegendDialogText,
-    grammarDialogStatus,
-    grammarDictionaryPanel,
-    grammarDictionaryMeta,
-    grammarDownloadProgress,
-    grammarDownloadProgressBar,
-    grammarDownloadButton,
-    grammarReinstallButton,
-    grammarExistingPanel,
-    grammarMainToggleButton,
-    grammarTranscriptToggleButton,
-    sentenceCard,
-  },
+  refs: sprechlyDomRefs,
   api: getSprechlyApi(),
   callbacks: {
     currentLine,
     currentLines,
-    currentSessionIsSpeech,
     pausePlaybackForGrammarDialog,
     refreshTranscriptIfVisible,
     setSentenceCardFromLine,
@@ -1787,14 +1760,6 @@ function grammarHintsForLine(line) {
 
 function resetGrammarDictionaryState(options = {}) {
   practiceGrammarController.resetGrammarDictionaryState(options);
-}
-
-function renderGrammarHintDialogControls() {
-  practiceGrammarController.renderGrammarHintDialogControls();
-}
-
-function renderGrammarLegendButton(line, muted = false) {
-  practiceGrammarController.renderGrammarLegendButton(line, muted);
 }
 
 function closeGrammarLegendDialog(options = {}) {
@@ -4700,9 +4665,19 @@ function renderPracticeReadingLayout() {
   }
   sentenceCard.classList.toggle("speech-session", speechSession);
   speechCheckpointController.render();
+  const hasTranslations = currentItemHasTranslations();
   if (translationCard instanceof HTMLElement) {
-    translationCard.hidden = speechSession || !currentItemHasTranslations();
+    translationCard.hidden = speechSession || !hasTranslations
+      || (!state.repeatEnglishVisible && currentLines().length > 0);
   }
+  if (repeatEnglishCard instanceof HTMLElement) {
+    repeatEnglishCard.hidden = !hasTranslations || !currentLines().length;
+  }
+  if (repeatEnglishToggleButton instanceof HTMLButtonElement) {
+    repeatEnglishToggleButton.textContent = state.repeatEnglishVisible ? "On" : "Off";
+    repeatEnglishToggleButton.setAttribute("aria-pressed", state.repeatEnglishVisible ? "true" : "false");
+  }
+  syncPracticeRecallContextVisibility();
   if (turnProgress instanceof HTMLElement) {
     turnProgress.hidden = speechSession;
   }
@@ -5814,11 +5789,11 @@ function speechConversationTurnsForRender(line, german, tokenized) {
 function createPracticeGermanFragment(
   german,
   line,
-  { interactive = false, className = "", showGrammarHints = false } = {},
+  { interactive = false, className = "" } = {},
 ) {
   const fragment = document.createDocumentFragment();
   const tokenized = tokenizePracticeGerman(german);
-  const hints = showGrammarHints ? grammarHintsForLine(line) : null;
+  const hints = grammarHintsForLine(line);
   const highlightMap = grammarHintMap(hints);
   const speechMeaningLookup = interactive
     ? createSpeechMeaningRenderLookup(line, german, tokenized)
@@ -5920,7 +5895,6 @@ function renderSentenceWords(german, line = null) {
   copy.className = "sentence-card-copy";
   copy.append(createPracticeGermanFragment(german, line, {
     interactive: true,
-    showGrammarHints: state.showGrammarHintsMain,
   }));
   sentenceCard.append(copy);
   speechSpeakerNamesController?.sync();
@@ -5984,6 +5958,7 @@ function practiceRecallContextBlurred() {
     && state.practiceCardVisibility.german === false
   ) || (
     englishToggle instanceof HTMLButtonElement
+    && !translationCard.hidden
     && state.practiceCardVisibility.english === false
   );
 }
@@ -6796,28 +6771,17 @@ async function pausePlaybackForVocabLookup() {
   }
 }
 
-async function pausePlaybackForRecordedTurnPreview() {
-  if (state.compareSourceAudioPlaying) {
-    await cancelCompareSourceAudioPlayback();
-    return;
-  }
-
-  if (state.sessionRecordingMode && state.isPlayingSessionRecording) {
-    pauseSessionRecordingPlayback();
-    return;
-  }
-
-  if (state.sessionStatus === "running") {
-    await pauseCurrentSession();
-  }
-}
-
+// Only pauses: the learner stays on Practice, unlike pauseActivePractice on leaving the tab.
 async function pausePlaybackForGrammarDialog() {
   if (currentSessionIsSpeech() && state.speech.playing) {
     await pauseSpeechWordPlayback();
     return;
   }
 
+  await pausePlaybackForRecordedTurnPreview();
+}
+
+async function pausePlaybackForRecordedTurnPreview() {
   if (state.compareSourceAudioPlaying) {
     await cancelCompareSourceAudioPlayback();
     return;
@@ -6852,7 +6816,6 @@ function setSentenceCard(german, english, muted = false, line = null, { preserve
   appendPracticeCardVisibilityToggle(sentenceCard, "german", muted, line, german);
   syncPracticeRecallContextVisibility();
   sentenceCard.classList.toggle("vocab-ready", Boolean(currentContextSentence()) && !muted);
-  renderGrammarLegendButton(line, muted);
   renderSentenceCompareControl();
   syncSelectedSentenceWord();
   speechCheckpointController.render();
@@ -7132,7 +7095,7 @@ function updateSliderLabels() {
   syncSpeechRecordingToggle();
   syncEndSpeechButton();
   syncSpeechSpeedControl();
-  renderGrammarHintDialogControls();
+  practiceGrammarController.renderGrammarControls();
 }
 
 function updateSliderInteractivity() {
@@ -7287,7 +7250,6 @@ function renderTranscript({ suppressActiveLineScroll = false } = {}) {
     german.className = "transcript-text";
     german.append(createPracticeGermanFragment(line.german, line, {
       className: "transcript-token",
-      showGrammarHints: state.showGrammarHintsTranscript,
     }));
 
     const english = document.createElement("p");
@@ -9067,6 +9029,12 @@ repeatToggleButton.addEventListener("click", () => {
   state.repeatPlayback = !state.repeatPlayback;
   updateSliderLabels();
 });
+repeatEnglishToggleButton.addEventListener("click", () => {
+  state.repeatEnglishVisible = !state.repeatEnglishVisible;
+  persistBooleanPreference(REPEAT_ENGLISH_VISIBLE_STORAGE_KEY, state.repeatEnglishVisible);
+  renderPracticeReadingLayout();
+  schedulePracticeLayoutUpdate();
+});
 highlightToggleButton.addEventListener("click", () => {
   state.highlightPlayback = !state.highlightPlayback;
   const currentLine = currentLines()[state.currentIndex];
@@ -9345,6 +9313,19 @@ window.addEventListener("keydown", async (event) => {
   const letterShortcutAllowed = !letterShortcutBlocked(event.target);
 
   if (letterShortcutAllowed && await speechShortcutHandler.handleKey(event)) {
+    return;
+  }
+
+  if (
+    letterShortcutAllowed
+    && event.key.toLowerCase() === "e"
+    && practiceTabIsVisible()
+    && !currentSessionIsSpeech()
+    && currentLines().length > 0
+    && !repeatEnglishCard.hidden
+  ) {
+    event.preventDefault();
+    repeatEnglishToggleButton.click();
     return;
   }
 

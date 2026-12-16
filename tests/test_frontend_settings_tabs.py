@@ -61,6 +61,100 @@ assert.equal(panels.panelGeneral.hidden, true);
 
 
 class FrontendSettingsTabsTests(unittest.TestCase):
+    def test_dictionary_retry_and_independent_practice_colours(self):
+        if not shutil.which("node"):
+            self.skipTest("Node is required for the dictionary controls")
+        script = r"""
+          import assert from 'node:assert/strict';
+          import { createPracticeGrammarController } from './grammar.mjs';
+          globalThis.HTMLElement = globalThis.HTMLButtonElement = class {
+            classList = { toggle() {} };
+            addEventListener(name, fn) { this[name] = fn; }
+            setAttribute(name, value) { this[name] = value; }
+            focus() { this.focused = true; }
+          };
+          globalThis.HTMLDialogElement = class extends HTMLElement {
+            showModal() { this.open = true; }
+            close() { this.open = false; }
+          };
+          const refs = { grammarLegendDialog: new HTMLDialogElement() };
+          for (const id of ['grammarMainToggleButton', 'grammarTranscriptToggleButton', 'speechGrammarToggleButton',
+            'sentenceCard', 'transcriptList', 'grammarLegendButton', 'practiceNounKeyButton', 'grammarCloseButton',
+            'grammarDownloadButton', 'grammarReinstallButton', 'grammarDictionaryPanel', 'grammarDictionaryMeta',
+            'grammarLegendDialogText', 'appInfoDictionaryDescription']) refs[id] = new HTMLElement();
+          const state = {
+            grammarDictionary: { requestId: 0 }, grammarHintCache: new Map(), grammarHintPendingKeys: new Set(),
+            showGrammarHintsMain: true, showGrammarHintsTranscript: true,
+          };
+          let poll, fail, api, statusCalls = 0, paused = false;
+          const controller = createPracticeGrammarController({
+            state, refs, root: { contains: () => true },
+            viewport: { setTimeout(fn) { poll = fn; }, clearTimeout() {} },
+            api: api = {
+              // Active while downloading; idle and not installed once the failure is reloaded.
+              getGrammarStatus: async () => (++statusCalls === 1 ? { operation: { active: true } } : { installed: false }),
+              downloadGrammarDictionary: () => new Promise((_, reject) => { fail = reject; }),
+            },
+            callbacks: {
+              currentLines: () => [{ german: 'Das Haus.' }],
+              pausePlaybackForGrammarDialog() { paused = true; },
+            },
+          });
+          controller.bindEvents();
+          const pending = refs.grammarDownloadButton.click();
+          await poll();
+          fail(new Error('Offline'));
+          await pending;
+          await new Promise((resolve) => setImmediate(resolve));
+          assert.equal(statusCalls, 2);
+          assert.equal(refs.grammarDownloadButton.disabled, false);
+          assert.equal(state.grammarDictionary.status, 'Offline');
+
+          state.grammarDictionary.metadata = { installed: true };
+          state.grammarHintCache.set('Das Haus.', { highlights: [{}] });
+          controller.renderGrammarLegendDialog();
+          assert.equal(refs.grammarLegendButton.textContent, 'Manage');
+          await refs.practiceNounKeyButton.click();
+          assert.ok(paused && refs.grammarLegendDialog.open);
+          assert.ok(state.showGrammarHintsMain && state.showGrammarHintsTranscript);
+          refs.grammarCloseButton.click();
+          assert.ok(refs.practiceNounKeyButton.focused);
+          await refs.speechGrammarToggleButton.click();
+          assert.equal(refs.grammarMainToggleButton['aria-pressed'], 'false');
+          assert.equal(refs.grammarTranscriptToggleButton['aria-pressed'], 'true');
+          await refs.grammarTranscriptToggleButton.click();
+          await refs.grammarMainToggleButton.click();
+          assert.equal(refs.speechGrammarToggleButton['aria-pressed'], 'true');
+          assert.equal(refs.grammarTranscriptToggleButton['aria-pressed'], 'false');
+
+          // Unknown status (startup fetch failed): a click asks the server before offering a download.
+          state.grammarDictionary.metadata = null;
+          api.getGrammarStatus = async () => ({ installed: true });
+          await refs.grammarTranscriptToggleButton.click();
+          assert.equal(refs.grammarTranscriptToggleButton['aria-pressed'], 'true');
+
+          // Retrying before the status reload after a failure answers must not leave Reinstall disabled.
+          state.grammarDictionary.metadata = { installed: false };
+          let answerReload;
+          api.getGrammarStatus = () => new Promise((resolve) => { answerReload = resolve; });
+          api.downloadGrammarDictionary = async () => { throw new Error('Offline'); };
+          await refs.grammarDownloadButton.click();
+          assert.ok(answerReload);
+          assert.equal(refs.grammarDownloadButton.disabled, false);
+          api.downloadGrammarDictionary = async () => ({ installed: true });
+          await refs.grammarDownloadButton.click();
+          answerReload({ installed: false });
+          await new Promise((resolve) => setImmediate(resolve));
+          assert.equal(state.grammarDictionary.metadata.installed, true);
+          assert.equal(refs.grammarReinstallButton.hidden, false);
+          assert.equal(refs.grammarReinstallButton.disabled, false);
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            shutil.copy(ROOT / "static/js/practice/grammar.js", Path(directory) / "grammar.mjs")
+            result = subprocess.run(["node", "--input-type=module", "-e", script], cwd=directory,
+                                    capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_saved_key_status_is_replaced_when_openai_rejects_it(self):
         if not shutil.which("node"):
             self.skipTest("Node is required for the OpenAI key controls")
@@ -132,7 +226,8 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           const { data, choices, toggle } = load();
           assert.equal(data.background, 'aurora');
           assert.equal(data.ambientMotion, 'false');
-          assert.equal(choices.length, 6);
+          assert.deepEqual(choices.map(choice => choice.value),
+            ['forest', 'hamburg', 'tokyo', 'vice', 'landscape', 'berlin', 'aurora', 'midnight', 'minimal']);
           toggle.click();
           for (const choice of choices) {
             choice.change();

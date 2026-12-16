@@ -462,6 +462,7 @@
 
 .speech-control-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -588,15 +589,6 @@
   font-size: 0.85rem;
 }
 
-#speechEnglishToggleButton[aria-pressed="true"] {
-  color: var(--accent);
-}
-
-#speechEnglishToggleButton:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
 .speech-english-pane[hidden] {
   display: none !important;
 }
@@ -705,8 +697,8 @@
 
 /* With the video shown, each setting is one compact pill; its button covers the whole pill.
    Without the video, the settings keep their card style.
-   The pills sit four in a row, or two per row once four no longer fit (never three and one).
-   The threshold tracks the pills' one-row width: it follows the font size, grows with the
+   The six pills sit three or two per row, depending on the available width.
+   The threshold follows the font size, grows with the
    full-screen scale, and always leaves room for the Recording mode label, so switching
    Recording on never reflows the pills (or resizes the video). */
 .speech-control-panel.has-video .speech-control-settings {
@@ -720,7 +712,7 @@
 
 .speech-control-panel.has-video .speech-control-settings .toggle-card {
   position: relative;
-  flex: 1 1 clamp(0%, calc((var(--speech-settings-row-width) - 100%) * 999), calc(50% - 4px));
+  flex: 1 1 clamp(30%, calc((var(--speech-settings-row-width) - 100%) * 999), calc(50% - 4px));
   flex-direction: row;
   align-items: center;
   justify-content: flex-start;
@@ -739,6 +731,10 @@
   font-size: calc(0.82rem + 0.4rem * (var(--speech-controls-scale, 1) - 1));
   font-weight: 600;
   white-space: nowrap;
+}
+
+.speech-control-panel.has-video .noun-colour-card small {
+  display: none;
 }
 
 .speech-control-panel.has-video .speech-control-settings .toggle-card span::before {

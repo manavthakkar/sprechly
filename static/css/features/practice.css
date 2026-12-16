@@ -378,6 +378,7 @@ body.practice-column-is-dragging * {
   flex-shrink: 0;
 }
 
+.practice-noun-key,
 .speech-fullscreen-button {
   display: inline-flex;
   align-items: center;
@@ -399,6 +400,7 @@ body.practice-column-is-dragging * {
   display: none !important;
 }
 
+.practice-noun-key:hover:not(:disabled),
 .speech-fullscreen-button:hover:not(:disabled) {
   background: transparent;
   color: var(--text);
@@ -601,10 +603,6 @@ body.practice-column-is-dragging * {
   outline-offset: 1px;
 }
 
-.toggle-card-info-button:focus-visible {
-  outline-offset: 0;
-}
-
 .practice-card-visibility-toggle svg {
   width: 16px;
   height: 16px;
@@ -721,44 +719,88 @@ body.practice-column-is-dragging * {
   display: none;
 }
 
-.grammar-dialog-settings {
-  display: grid;
-  gap: 12px;
-}
-
-#grammarExistingPanel {
-  display: grid;
+.grammar-dialog-card {
+  background: var(--surface-sunken);
   gap: 16px;
-  margin-top: 4px;
 }
 
-#grammarExistingPanel[hidden] {
-  display: none !important;
-}
-
-.grammar-dialog-import {
+.grammar-dialog-header {
   display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
   gap: 12px;
 }
 
-.grammar-dialog-import[hidden] {
-  display: none !important;
+.grammar-dialog-header .app-info-control-icon {
+  color: var(--accent-text);
+  background: color-mix(in srgb, currentColor 14%, transparent);
 }
 
-.grammar-dialog-import-actions {
-  display: flex;
-  justify-content: center;
-}
-
-.grammar-dialog-import .app-dialog-actions {
-  justify-content: center;
-}
-
-.grammar-dictionary-meta {
+.grammar-dictionary-meta,
+.grammar-dictionary-credit {
   margin: 0;
   color: var(--muted);
-  font-size: 0.94rem;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.grammar-dictionary-meta.is-installed::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--success);
+  vertical-align: 1px;
+}
+
+.grammar-dialog-card .app-dialog-copy {
+  font-size: 0.92rem;
   line-height: 1.5;
+}
+
+.grammar-legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.grammar-legend-item {
+  display: grid;
+  gap: 5px;
+  padding: 14px 16px 18px;
+  border: 1px solid var(--divider);
+  border-radius: 12px;
+  background: var(--surface-strong);
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.grammar-legend-item strong {
+  color: var(--text);
+  font-size: 1.1rem;
+}
+
+.grammar-dictionary-credit a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+.grammar-dialog-card .app-dialog-actions {
+  margin: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--divider);
+}
+
+@media (max-width: 420px) {
+  .grammar-legend-item {
+    padding: 12px 10px 16px;
+  }
+
+  .grammar-legend-item strong {
+    font-size: 0.95rem;
+  }
 }
 
 .grammar-download-progress {
@@ -793,85 +835,8 @@ body.practice-column-is-dragging * {
   }
 }
 
-.grammar-dialog-setting {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--card-border);
-  background: var(--translation-bg);
-}
-
-.grammar-dialog-setting[hidden] {
-  display: none !important;
-}
-
-.grammar-dialog-setting-copy {
-  min-width: 0;
-}
-
-.grammar-dialog-setting-label,
-.grammar-dialog-setting-note {
-  margin: 0;
-}
-
-.grammar-dialog-setting-label {
-  color: var(--text);
-  font-size: 0.95rem;
-  font-weight: 600;
-}
-
-.grammar-dialog-setting-note {
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 0.84rem;
-  line-height: 1.4;
-}
-
-.grammar-legend {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px 24px;
-  margin: 0;
-  padding: 16px;
-  border-radius: 12px;
-  border: 1px solid var(--card-border);
-  background: var(--translation-bg);
-  color: var(--muted);
-}
-
-.grammar-legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 1rem;
-}
-
-.grammar-legend-swatch {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 3.5em;
-  padding: 0.32em 0.68em;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.34);
-  color: var(--text);
-  font-size: 1rem;
-  line-height: 1.1;
-}
-
-.grammar-dictionary-credit {
-  margin: -8px 0 0;
-  color: var(--muted);
-  font-size: 0.82rem;
-  line-height: 1.45;
-}
-
-.grammar-dictionary-credit span {
-  color: var(--text);
+.noun-colours-off .grammar-token-gender {
+  text-decoration: none;
 }
 
 .grammar-token {
@@ -885,40 +850,26 @@ body.practice-column-is-dragging * {
   text-decoration-skip-ink: none;
 }
 
-.grammar-legend-swatch-masculine,
-.grammar-legend-swatch-feminine,
-.grammar-legend-swatch-neuter,
-.grammar-legend-swatch-plural {
-  text-decoration-line: underline;
-  text-decoration-thickness: 0.18em;
-  text-underline-offset: 0.16em;
-  text-decoration-skip-ink: none;
-}
-
-.grammar-token-gender-masculine,
-.grammar-legend-swatch-masculine {
+.grammar-token-gender-masculine {
   text-decoration-color: var(--grammar-masculine);
   text-decoration-style: solid;
   text-decoration-thickness: 0.1em;
   text-underline-offset: 0.18em;
 }
 
-.grammar-token-gender-feminine,
-.grammar-legend-swatch-feminine {
+.grammar-token-gender-feminine {
   text-decoration-color: var(--grammar-feminine);
   text-decoration-style: dotted;
 }
 
-.grammar-token-gender-neuter,
-.grammar-legend-swatch-neuter {
+.grammar-token-gender-neuter {
   text-decoration-color: var(--grammar-neuter);
   text-decoration-style: wavy;
   text-decoration-thickness: 0.075em;
   text-underline-offset: 0.18em;
 }
 
-.grammar-token-gender-plural,
-.grammar-legend-swatch-plural {
+.grammar-token-gender-plural {
   text-decoration-color: var(--grammar-plural);
   text-decoration-style: dashed;
   text-decoration-thickness: 0.1em;
@@ -1049,6 +1000,11 @@ body.practice-column-is-dragging * {
   border: 1px solid var(--card-border);
   background: var(--transcript-panel-bg);
   overflow: hidden;
+}
+
+/* Same gap below the timer bar as above it. */
+.turn-progress + .transcript-panel {
+  margin-top: 12px;
 }
 
 .transcript-panel[hidden] {

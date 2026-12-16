@@ -197,8 +197,8 @@ a muted video synchronized with speech playback and becomes a small downward
 triangle to hide the video. If a download or local video fails,
 playback falls back to YouTube with a notice.
 Opening word help hides the video until you return to the controls.
-The arrow button beside the dictionary button swaps the text and controls
-columns on desktop and remembers your layout choice.
+In Speech mode, drag or click the grip above the controls to swap the text and controls
+columns on desktop. Sprechly remembers your layout choice.
 For YouTube texts on desktop, drag the divider between the columns to widen
 the control panel and video from their original width up to an equal 50/50 split.
 Double-click the divider or focus it and press End for equal widths; arrow keys adjust it.
@@ -239,6 +239,14 @@ Go to `Practice`.
 
 If no text is loaded, choose `Open Library` to select or create one. Once a text is loaded,
 returning to `Practice` keeps its current mode and position.
+
+In Speech and Repeat mode, use `Show English` or press E to show or hide the translation.
+
+Select **ⓘ** to the left of the Practice progress counter to see the noun colour key
+with examples or download the dictionary. You can also manage it in
+`Settings → General → Practice → Noun dictionary`.
+Use `Colour nouns` to toggle underlines. Repeat mode has separate switches for
+the sentence and transcript.
 
 For each line, you can:
 

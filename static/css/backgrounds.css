@@ -23,20 +23,7 @@ body::before,
 
 :root[data-background="aurora"],
 .background-choice input[value="aurora"] {
-  --scene:
-    url("../backgrounds/grain.svg"),
-    radial-gradient(ellipse 66% 94% at -8% 0%, #051c49 6%, #096190 35%, #31c9c4 48%, #2887c899 58%, transparent 76%),
-    radial-gradient(ellipse 82% 85% at 112% 94%, #100e3e 25%, #5340bb 46%, #ac75eb 53%, #7169ea99 61%, transparent 80%),
-    linear-gradient(138deg, #18abbc, #1d428c 36%, #131d51 58%, #423097);
-}
-
-:root[data-theme="light"][data-background="aurora"],
-:root[data-theme="light"] .background-choice input[value="aurora"] {
-  --scene:
-    url("../backgrounds/grain.svg"),
-    radial-gradient(ellipse 66% 94% at -8% 0%, #5596ed, #65dadc 38%, #b4fff3 50%, transparent 75%),
-    radial-gradient(ellipse 82% 85% at 112% 94%, #7462d6 23%, #bfa7fa 47%, #f5dcff 54%, transparent 80%),
-    linear-gradient(138deg, #74deee, #789df7 40%, #a493f4 82%);
+  --scene: #252342 url("../backgrounds/violet-dusk.webp") center / cover no-repeat;
 }
 
 :root[data-background="landscape"],
@@ -52,6 +39,21 @@ body::before,
 :root[data-background="berlin"],
 .background-choice input[value="berlin"] {
   --scene: #833f70 url("../backgrounds/berlin.svg") center / 100% 100% no-repeat;
+}
+
+:root[data-background="hamburg"],
+.background-choice input[value="hamburg"] {
+  --scene: #16446b url("../backgrounds/hamburg.svg") center / 100% 100% no-repeat;
+}
+
+:root[data-background="tokyo"],
+.background-choice input[value="tokyo"] {
+  --scene: #101534 url("../backgrounds/tokyo.svg") center / 100% 100% no-repeat;
+}
+
+:root[data-background="vice"],
+.background-choice input[value="vice"] {
+  --scene: #52135e url("../backgrounds/vice.svg") center / 100% 100% no-repeat;
 }
 
 :root[data-background="midnight"],

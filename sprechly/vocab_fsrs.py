@@ -106,13 +106,17 @@ def card_for_review(card, now):
 
 def review_options(card, now):
     engine = scheduler()
-    from fsrs import Rating
+    from fsrs import Rating, State
 
     fsrs_card, initialization = card_for_review(card, now)
     options = {}
     for value, name in enumerate(RATING_NAMES, start=1):
         reviewed, _ = engine.review_card(fsrs_card, Rating(value), review_datetime=now)
         options[name] = reviewed
+    if fsrs_card.state == State.Review:
+        # Whole-day rounding can tie ratings; like Anki, keep them a day apart.
+        for easier, harder in (("good", "hard"), ("easy", "good")):
+            options[easier].due = max(options[easier].due, options[harder].due + timedelta(days=1))
     return options, initialization
 
 

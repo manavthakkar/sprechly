@@ -365,6 +365,7 @@
 .app-info-streak-goal,
 .app-info-daily-goal-progress,
 .app-info-listening-mode,
+.app-info-dictionary,
 .app-info-goal-carry-over,
 .app-info-header-autohide,
 .app-info-full-width,
@@ -832,7 +833,7 @@
 .background-choice input {
   appearance: none;
   width: 100%;
-  height: 128px;
+  height: 94px;
   margin: 0;
   cursor: pointer;
 }
@@ -891,10 +892,6 @@
 
   .background-choice {
     font-size: 0.84rem;
-  }
-
-  .background-choice input {
-    height: 94px;
   }
 
   .background-choice span {
@@ -1018,6 +1015,7 @@
   .app-info-streak-goal,
   .app-info-daily-goal-progress,
   .app-info-listening-mode,
+  .app-info-dictionary,
   .app-info-goal-carry-over,
   .app-info-header-autohide,
   .app-info-full-width,
@@ -1042,6 +1040,7 @@
   .app-info-ambient-motion,
   .app-info-daily-goal-progress,
   .app-info-listening-mode,
+  .app-info-dictionary,
   .app-info-goal-carry-over,
   .app-info-header-autohide,
   .app-info-full-width,
