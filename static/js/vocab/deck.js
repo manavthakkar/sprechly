@@ -508,8 +508,8 @@ function plural(value, unit) {
 }
 
 // A delay in seconds as people say it: "1 min", "3 hours", "12 days",
-// "1.5 months", "4 months", "1.5 years". Months from 45 days, in halves below
-// 3 so Hard and Good stay apart, capped at 11 so "12 months" never sits beside "1 year".
+// "1.5 months", "4 months", "1.5 years". Months from 45 days, in halves so
+// Hard and Good tie less often, capped at 11 so "12 months" never sits beside "1 year".
 export function formatVocabReviewDelay(seconds) {
   const value = Number(seconds);
   if (!Number.isFinite(value) || value <= 0) {
@@ -527,7 +527,7 @@ export function formatVocabReviewDelay(seconds) {
   }
   if (days < 365) {
     const months = days / 30.44;
-    const rounded = months < 2.75 ? Math.round(months * 2) / 2 : Math.min(11, Math.round(months));
+    const rounded = Math.min(11, Math.round(months * 2) / 2);
     return `${rounded} month${rounded === 1 ? "" : "s"}`;
   }
   const years = Math.round(days / 365 * 2) / 2;
