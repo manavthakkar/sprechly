@@ -366,6 +366,7 @@ export function createSavedLibraryController({
   const LIBRARY_TAG_FILTER_PREFIX = "tag:";
   const LIBRARY_TYPE_FILTERS = {
     conversation: { label: "Conversations", plural: "conversations", matches: (item) => savedItemUsesConversationAudio(item) },
+    video: { label: "YouTube videos", plural: "YouTube videos", matches: (item) => savedItemIsYouTubeSource(item) },
     "with-audio": { label: "With audio", plural: "texts with audio", matches: (item) => savedItemHasAudio(item) },
     "without-audio": { label: "Without audio", plural: "texts without audio", matches: (item) => !savedItemHasAudio(item) },
   };
