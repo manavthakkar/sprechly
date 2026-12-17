@@ -30,6 +30,52 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         return json.loads(completed.stdout)
 
+    def test_empty_deck_shows_empty_state_in_place_of_search_and_list(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {};
+                globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+                class Element extends HTMLButtonElement {
+                  constructor() {
+                    super();
+                    this.hidden = false; this.disabled = false; this.children = []; this.dataset = {}; this.style = {};
+                    this.attributes = {}; this.textContent = ""; this.innerHTML = "";
+                    const values = new Set();
+                    this.classList = { add: (n) => values.add(n), remove: (n) => values.delete(n),
+                      toggle: (n, on) => (on ? values.add(n) : values.delete(n)), contains: (n) => values.has(n) };
+                    // Anything else render() calls is a no-op.
+                    return new Proxy(this, { get: (t, k) => (k in t ? t[k] : () => null) });
+                  }
+                  append(...nodes) { this.children.push(...nodes); }
+                  setAttribute(name, value) { this.attributes[name] = String(value); }
+                }
+                const { createVocabDeckHelpers, createVocabDeckRenderer } = await import("./static/js/vocab/deck.js");
+                const root = { createElement: () => new Element(), createElementNS: () => new Element() };
+                const refs = new Proxy({ vocabFilterButtons: [], vocabRatingButtonList: [] }, {
+                  get: (t, k) => (k in t ? t[k] : (t[k] = new Element())),
+                });
+                const summary = (total) => ({ total, due: 0, new: total, learning: 0, review: 0, next_due_at: "" });
+                const state = { vocabDeck: {
+                  summary: summary(0), summaryDay: "2026-12-17", cards: [], loading: false, error: "", query: "", bucket: "all",
+                  review: { active: false, loading: false, error: "", cards: [], currentIndex: 0 },
+                  detailDialog: { open: false, key: "" },
+                } };
+                const renderer = createVocabDeckRenderer({ state, refs, helpers: createVocabDeckHelpers({ root }), root });
+                const shown = () => ({ empty: !refs.vocabEmptyState.hidden, controls: !refs.vocabBrowserControls.hidden, list: !refs.vocabCardList.hidden });
+                renderer.render(); const empty = shown();
+                state.vocabDeck.loading = true; renderer.render(); const reloading = shown();
+                state.vocabDeck.loading = false; state.vocabDeck.summary = summary(1);
+                state.vocabDeck.cards = [{ key: "baum", word: "der Baum", contexts: [], srs: { due_at: "" } }]; renderer.render(); const oneCard = shown();
+                console.log(JSON.stringify({ empty, reloading, oneCard }));
+            """
+        )
+
+        hidden_list = {"empty": True, "controls": False, "list": False}
+        self.assertEqual(result["empty"], hidden_list)
+        # A background reload keeps the empty state instead of flashing the search and filters.
+        self.assertEqual(result["reloading"], hidden_list)
+        self.assertEqual(result["oneCard"], {"empty": False, "controls": True, "list": True})
+
     def test_manual_card_dialog_copies_prompt_previews_markdown_and_saves(self):
         result = self.run_node_script(
             """

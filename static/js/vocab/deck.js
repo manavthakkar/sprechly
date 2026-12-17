@@ -835,6 +835,7 @@ export function createVocabDeckRenderer({
     vocabBrowserControls,
     vocabSearchInput,
     vocabCardList,
+    vocabEmptyState,
     vocabFilterButtons,
     vocabRatingButtonList,
     vocabCardDialogContent,
@@ -1708,7 +1709,14 @@ export function createVocabDeckRenderer({
     if (vocabAddButton instanceof HTMLButtonElement) {
       vocabAddButton.disabled = backendBlocked || reviewActive;
     }
-    vocabBrowserControls.hidden = reviewActive;
+    // A deck with no cards at all gets the shared empty state in place of search and filters.
+    const deckEmpty = !reviewActive && !backendBlocked && !state.vocabDeck.error
+      && Boolean(state.vocabDeck.summaryDay) && !state.vocabDeck.summary.total;
+    vocabBrowserControls.hidden = reviewActive || deckEmpty;
+    vocabCardList.hidden = deckEmpty;
+    if (vocabEmptyState instanceof HTMLElement) {
+      vocabEmptyState.hidden = !deckEmpty;
+    }
     vocabSearchInput.disabled = backendBlocked || reviewActive;
     for (const button of vocabFilterButtons) {
       button.disabled = backendBlocked || reviewActive;
@@ -1797,6 +1805,7 @@ export function createVocabDeckController({
     vocabSearchInput,
     vocabSearchClearButton,
     vocabCardList,
+    vocabEmptyAddButton,
     vocabFilterButtons,
     deleteVocabDialog,
     deleteVocabDialogTitle,
@@ -4039,6 +4048,10 @@ export function createVocabDeckController({
         openAddVocabDialog();
       });
     }
+
+    vocabEmptyAddButton?.addEventListener("click", () => {
+      openAddVocabDialog();
+    });
 
     vocabRevealButton.addEventListener("click", () => {
       if (!currentReviewCard()) {

@@ -2573,3 +2573,9 @@
   background: none;
   transform: none;
 }
+
+/* No cards at all: the shared empty state (components/empty-state.css)
+   fills the browser panel. */
+.vocab-empty-state {
+  flex: 1 1 auto;
+}
