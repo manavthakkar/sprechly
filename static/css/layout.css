@@ -285,8 +285,8 @@ h1 {
 }
 
 .app-brand-logo-bar-1 {
-  --logo-bar-h: 76.10px;
-  --logo-bar-y: 26.84px;
+  --logo-bar-h: 71px;
+  --logo-bar-y: 32px;
   --logo-intro-delay: 288ms;
   --logo-pulse-scale: 1.18;
   --logo-pulse-offset: 0ms;
@@ -294,8 +294,8 @@ h1 {
 }
 
 .app-brand-logo-bar-2 {
-  --logo-bar-h: 44.60px;
-  --logo-bar-y: 189.59px;
+  --logo-bar-h: 43px;
+  --logo-bar-y: 177px;
   --logo-intro-delay: 224ms;
   --logo-pulse-scale: 1.22;
   --logo-pulse-offset: -420ms;
@@ -303,8 +303,8 @@ h1 {
 }
 
 .app-brand-logo-bar-3 {
-  --logo-bar-h: 131.25px;
-  --logo-bar-y: -0.10px;
+  --logo-bar-h: 140px;
+  --logo-bar-y: -6px;
   --logo-intro-delay: 96ms;
   --logo-pulse-scale: 1.17;
   --logo-pulse-offset: -140ms;
@@ -312,8 +312,8 @@ h1 {
 }
 
 .app-brand-logo-bar-4 {
-  --logo-bar-h: 59.05px;
-  --logo-bar-y: 190.90px;
+  --logo-bar-h: 50px;
+  --logo-bar-y: 196px;
   --logo-intro-delay: 192ms;
   --logo-pulse-scale: 1.2;
   --logo-pulse-offset: -560ms;
@@ -321,8 +321,8 @@ h1 {
 }
 
 .app-brand-logo-bar-5 {
-  --logo-bar-h: 79.42px;
-  --logo-bar-y: -21.10px;
+  --logo-bar-h: 65px;
+  --logo-bar-y: -16px;
   --logo-intro-delay: 32ms;
   --logo-pulse-scale: 1.18;
   --logo-pulse-offset: -260ms;
@@ -330,8 +330,8 @@ h1 {
 }
 
 .app-brand-logo-bar-6 {
-  --logo-bar-h: 62.33px;
-  --logo-bar-y: 86.53px;
+  --logo-bar-h: 58px;
+  --logo-bar-y: 91px;
   --logo-intro-delay: 0ms;
   --logo-pulse-scale: 1.25;
   --logo-pulse-offset: -700ms;
@@ -344,16 +344,16 @@ h1 {
 }
 
 .app-brand-logo-bar-7 {
-  --logo-bar-h: 79.42px;
-  --logo-bar-y: 181.68px;
+  --logo-bar-h: 65px;
+  --logo-bar-y: 191px;
   --logo-intro-delay: 64ms;
   --logo-pulse-scale: 1.18;
   --logo-pulse-offset: -350ms;
 }
 
 .app-brand-logo-bar-8 {
-  --logo-bar-h: 56.45px;
-  --logo-bar-y: -8.65px;
+  --logo-bar-h: 50px;
+  --logo-bar-y: -6px;
   --logo-intro-delay: 160ms;
   --logo-pulse-scale: 1.22;
   --logo-pulse-offset: -470ms;
@@ -361,16 +361,16 @@ h1 {
 }
 
 .app-brand-logo-bar-9 {
-  --logo-bar-h: 133.90px;
-  --logo-bar-y: 104.25px;
+  --logo-bar-h: 140px;
+  --logo-bar-y: 106px;
   --logo-intro-delay: 128ms;
   --logo-pulse-scale: 1.17;
   --logo-pulse-offset: -70ms;
 }
 
 .app-brand-logo-bar-10 {
-  --logo-bar-h: 40.70px;
-  --logo-bar-y: 6.45px;
+  --logo-bar-h: 43px;
+  --logo-bar-y: 20px;
   --logo-intro-delay: 320ms;
   --logo-pulse-scale: 1.24;
   --logo-pulse-offset: -630ms;
@@ -378,8 +378,8 @@ h1 {
 }
 
 .app-brand-logo-bar-11 {
-  --logo-bar-h: 79.42px;
-  --logo-bar-y: 125.90px;
+  --logo-bar-h: 71px;
+  --logo-bar-y: 137px;
   --logo-intro-delay: 256ms;
   --logo-pulse-scale: 1.2;
   --logo-pulse-offset: -280ms;
