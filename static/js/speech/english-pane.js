@@ -185,9 +185,6 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
       // A running translation of another text blocks starting a second one.
       disabled = Boolean(translating);
     }
-    if (card) {
-      card.querySelector("span").textContent = hasEnglish ? "Show English" : "Translate";
-    }
     toggleButton.textContent = hasEnglish && visible ? "On" : "Off";
     toggleButton.disabled = disabled;
     // E only shows or hides saved English, so it is not announced for the translate action.

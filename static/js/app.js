@@ -1589,7 +1589,7 @@ const speechShortcutHandler = createSpeechShortcutHandler({
       }
       // A YouTube text without English yet: say how to make it, since E never starts a translation.
       if (speechEnglishPaneController.englishMissing()) {
-        flashSpeechStatus("No English yet. Use Translate in the controls.");
+        flashSpeechStatus("No English yet. Use Show English in the controls.");
         return true;
       }
       return false;
