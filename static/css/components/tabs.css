@@ -73,49 +73,27 @@
   position: relative;
 }
 
-/* Keep the warning beside the label without shifting the tab contents.
-   Adding a word clears it. */
+/* A dot beside the label, kept out of the flow so the tab does not shift.
+   Adding a word (or writing today) clears it. */
 .tab-daily-word-warning {
   position: absolute;
-  right: calc(100% + 20px);
+  right: calc(100% + 8px);
   top: 50%;
   display: block;
-  color: var(--warning);
-  line-height: 1;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--warning);
   /* Hover belongs to the button underneath, whose title spells the sign
      out in words. */
   pointer-events: none;
   transform: translateY(-50%);
-  animation: tab-daily-word-warning-nudge 600ms ease-in-out;
 }
 
 /* An author display beats the browser's own rule for [hidden], so the
-   attribute has to be said again here or the sign never goes away. */
+   attribute has to be said again here or the dot never goes away. */
 .tab-daily-word-warning[hidden] {
   display: none;
-}
-
-.tab-daily-word-warning svg {
-  display: block;
-  width: 17px;
-  height: 17px;
-}
-
-@keyframes tab-daily-word-warning-nudge {
-  0%,
-  100% {
-    transform: translateY(-50%);
-  }
-
-  50% {
-    transform: translateY(calc(-50% - 2px));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tab-daily-word-warning {
-    animation: none;
-  }
 }
 
 .practice-tab-listening-mode-icon {
