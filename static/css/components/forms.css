@@ -75,12 +75,28 @@ button {
   background: var(--button-bg);
   color: var(--text);
   cursor: pointer;
-  transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
+  transition: transform 140ms ease, scale 100ms ease, background 140ms ease, border-color 140ms ease;
 }
 
 button:hover:not(:disabled) {
   transform: translateY(-1px);
   background: var(--button-hover-bg);
+}
+
+/* Press feedback: a slight give while held. Inline text links, menu rows and
+   the big clickable cards stay still. */
+@media (prefers-reduced-motion: no-preference) {
+  button:active:not(
+    :disabled,
+    .settings-link,
+    .saved-library-menu-option,
+    .vocab-card-detail-button,
+    .vocab-basket-card-button,
+    .tagebuch-entry-button,
+    .writing-topic
+  ) {
+    scale: 0.97;
+  }
 }
 
 button:disabled {
