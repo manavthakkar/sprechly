@@ -102,6 +102,7 @@ import {
 } from "./state.js";
 import { createAppShellResizeController } from "./shell-resize.js";
 import { createHeaderAutoHideController } from "./header-autohide.js";
+import { createServerStatusController } from "./server-status.js";
 import {
   createVocabDeckController,
   createVocabDeckHelpers,
@@ -125,6 +126,7 @@ const {
   appBrandLogo,
   appFullscreenClock,
   appFullscreenButton,
+  serverOfflineIndicator,
   appInfoDialog,
   appInfoDialogCloseButton,
   appInfoStreakGoalDecreaseButton,
@@ -9575,5 +9577,7 @@ const headerAutoHideController = createHeaderAutoHideController({
   expandButton: appHeaderExpandButton,
   onLayoutChange: scheduleAppLayoutUpdate,
 });
+
+createServerStatusController({ indicator: serverOfflineIndicator });
 
 init();

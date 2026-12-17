@@ -2,15 +2,37 @@
 // was stopped. A server error with its own message keeps that message.
 export const NETWORK_ERROR_MESSAGE = "Could not reach Sprechly. Check that it is still running.";
 
+// Whether the server answered the last request at all; the header's
+// Offline pill (server-status.js) follows it.
+const reachabilityListeners = new Set();
+let serverReachable = true;
+
+function setServerReachable(reachable) {
+  if (reachable === serverReachable) {
+    return;
+  }
+  serverReachable = reachable;
+  for (const listener of reachabilityListeners) {
+    listener(reachable);
+  }
+}
+
+export function onServerReachabilityChange(listener) {
+  reachabilityListeners.add(listener);
+}
+
 // Wraps each step that waits on the server (the request and reading its
 // reply), so an answer cut off partway reads the same as no answer.
 async function fromServer(step) {
   try {
-    return await step;
+    const result = await step;
+    setServerReachable(true);
+    return result;
   } catch (error) {
     if (error?.name === "AbortError") {
       throw error;
     }
+    setServerReachable(false);
     const networkError = new Error(NETWORK_ERROR_MESSAGE, { cause: error });
     networkError.network = true;
     throw networkError;
