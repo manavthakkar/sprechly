@@ -1,6 +1,19 @@
-import { persistBooleanPreference, persistStringPreference, storedBooleanPreference } from "./preferences.js";
+import {
+  persistBooleanPreference,
+  persistNumberPreference,
+  persistStringPreference,
+  storedBooleanPreference,
+  storedNumberPreference,
+} from "./preferences.js";
 
 const MOTION_KEY = "sprechly-ambient-motion";
+const WINDOW_OPACITY_KEY = "sprechly-window-opacity";
+const WINDOW_OPACITY_MIN = 40;
+
+export function normalizeWindowOpacity(value) {
+  const number = Math.round((Number(value) || 100) / 5) * 5;
+  return Number.isFinite(number) ? Math.min(100, Math.max(WINDOW_OPACITY_MIN, number)) : 100;
+}
 
 export function bindBackgroundSettings(dialog) {
   const root = dialog.ownerDocument.documentElement;
@@ -29,5 +42,31 @@ export function bindBackgroundSettings(dialog) {
     const enabled = root.dataset.ambientMotion !== "true";
     setMotion(enabled);
     persistBooleanPreference(MOTION_KEY, enabled);
+  });
+
+  // The head script in index.html applies the saved value before first paint.
+  const opacityInput = dialog.querySelector("#windowOpacityInput");
+  const opacityValue = dialog.querySelector("#windowOpacityValue");
+  function setWindowOpacity(value) {
+    const opacity = normalizeWindowOpacity(value);
+    opacityInput.value = String(opacity);
+    opacityInput.style.setProperty(
+      "--app-info-range-progress",
+      `${((opacity - WINDOW_OPACITY_MIN) / (100 - WINDOW_OPACITY_MIN)) * 100}%`,
+    );
+    opacityValue.textContent = `${opacity}%`;
+    if (opacity < 100) {
+      root.style.setProperty("--window-opacity", `${opacity}%`);
+      root.dataset.windowGlass = "";
+    } else {
+      root.style.removeProperty("--window-opacity");
+      delete root.dataset.windowGlass;
+    }
+    return opacity;
+  }
+
+  setWindowOpacity(storedNumberPreference(WINDOW_OPACITY_KEY, 100, normalizeWindowOpacity));
+  opacityInput.addEventListener("input", () => {
+    persistNumberPreference(WINDOW_OPACITY_KEY, setWindowOpacity(opacityInput.value));
   });
 }

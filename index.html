@@ -16,6 +16,12 @@
         document.documentElement.dataset.theme = theme;
         const background = window.localStorage.getItem("sprechly-background");
         if (background && background !== "waves") document.documentElement.dataset.background = background;
+        // Window opacity, as static/js/backgrounds.js applies it.
+        const windowOpacity = Number(window.localStorage.getItem("sprechly-window-opacity"));
+        if (windowOpacity >= 40 && windowOpacity < 100) {
+          document.documentElement.style.setProperty("--window-opacity", `${windowOpacity}%`);
+          document.documentElement.dataset.windowGlass = "";
+        }
         // Apply the app width before first paint, as static/js/shell-resize.js
         // will: full width (the default) or a saved drag zoom.
         const fullWidth = window.localStorage.getItem("sprechly-app-shell-full-width") !== "false";
@@ -2488,6 +2494,22 @@
                 <div class="app-info-toggle-row">
                   <button id="ambientMotionToggle" class="switch" type="button" aria-pressed="false"
                     aria-labelledby="ambientMotionLabel" aria-describedby="ambientMotionDescription">Off</button>
+                </div>
+              </div>
+              <div class="app-info-scroll-sensitivity app-info-window-opacity" role="group" aria-labelledby="windowOpacityLabel">
+                <span class="app-info-control-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false">
+                    <rect class="app-info-icon-stroke" x="3" y="4" width="18" height="16" rx="3" />
+                    <path class="app-info-icon-stroke" d="M3 9h18M9 20l9-11" />
+                  </svg>
+                </span>
+                <div class="app-info-control-main">
+                  <label id="windowOpacityLabel" class="field-label" for="windowOpacityInput">Window opacity</label>
+                  <p class="app-info-control-description">Lower it to let the background show through the top bar and main window.</p>
+                </div>
+                <div class="app-info-scroll-sensitivity-control">
+                  <input id="windowOpacityInput" type="range" min="40" max="100" step="5" value="100" />
+                  <strong id="windowOpacityValue" class="app-info-scroll-sensitivity-value" aria-live="polite">100%</strong>
                 </div>
               </div>
             </div>

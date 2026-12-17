@@ -309,6 +309,9 @@
 
 .app-info-panel-body {
   display: grid;
+  /* Rows keep their full height and the panel scrolls; otherwise a card
+     with overflow: hidden gets squeezed and clips its last row. */
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 20px;
   min-width: 0;

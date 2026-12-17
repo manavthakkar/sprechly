@@ -210,18 +210,24 @@ class FrontendSettingsTabsTests(unittest.TestCase):
             setItem: (key, value) => stored.set(key, value),
           } };
           function load() {
-            const root = { dataset: { background: 'aurora' } };
+            const style = { vars: {}, setProperty(name, value) { this.vars[name] = value; },
+              removeProperty(name) { delete this.vars[name]; } };
+            const root = { dataset: { background: 'aurora' }, style };
             const document = { documentElement: root };
             runInNewContext(html.match(/<script>([^]*?)<\/script>/)[1], { window, document });
             const listeners = { addEventListener(type, fn) { this[type] = fn; } };
             const choices = Array.from(html.matchAll(/name="background" value="(\w+)"( checked)?/g),
               ([, value, checked]) => ({ ...listeners, value, defaultChecked: Boolean(checked) }));
             const toggle = { ...listeners, setAttribute(name, value) { this[name] = value; } };
+            const opacity = { ...listeners, value: '100', style: { setProperty() {} } };
+            const opacityValue = {};
+            const controls = { '#ambientMotionToggle': toggle, '#windowOpacityInput': opacity,
+              '#windowOpacityValue': opacityValue };
             bindBackgroundSettings({
-              ownerDocument: document, querySelectorAll: () => choices, querySelector: () => toggle,
+              ownerDocument: document, querySelectorAll: () => choices, querySelector: id => controls[id],
             });
             assert.equal(choices.find(choice => choice.checked).value, root.dataset.background);
-            return { data: root.dataset, choices, toggle };
+            return { data: root.dataset, choices, toggle, opacity, opacityValue, vars: style.vars };
           }
           const { data, choices, toggle } = load();
           assert.equal(data.background, 'aurora');
@@ -239,6 +245,22 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           }
           toggle.click();
           assert.equal(load().data.ambientMotion, 'false');
+          // Window opacity: 100% (the default) changes nothing; lower values thin the windows.
+          const first = load();
+          assert.equal(first.opacityValue.textContent, '100%');
+          assert.equal('windowGlass' in first.data, false);
+          first.opacity.value = '72';
+          first.opacity.input();
+          assert.equal(stored.get('sprechly-window-opacity'), '70');
+          assert.equal(first.vars['--window-opacity'], '70%');
+          assert.equal(first.data.windowGlass, '');
+          const reloaded = load();
+          assert.equal(reloaded.opacity.value, '70');
+          assert.equal(reloaded.vars['--window-opacity'], '70%');
+          reloaded.opacity.value = '100';
+          reloaded.opacity.input();
+          assert.equal('windowGlass' in reloaded.data, false);
+          assert.equal(reloaded.vars['--window-opacity'], undefined);
           stored.set('sprechly-background', 'waves');
           assert.equal(load().data.background, 'aurora');
           stored.set('sprechly-background', 'unknown');
