@@ -489,10 +489,12 @@ export function vocabLocalDayKey(date = new Date()) {
 // landed, it was counted for today, and the backend is reachable.
 // Without it the warning would be up during startup and whenever the
 // vocab backend is unreachable - nagging over a count that is only zero
-// because nothing has been counted yet.
+// because nothing has been counted yet. An empty deck gets no warning
+// either: there is no habit to keep before the first card.
 export function vocabDailyWordNotificationState(summary, { deckReady = true } = {}) {
   const addedToday = Math.max(0, Number(summary?.added_today) || 0);
-  const show = Boolean(deckReady) && addedToday === 0;
+  const hasCards = Number(summary?.total) > 0;
+  const show = Boolean(deckReady) && hasCards && addedToday === 0;
   const message = "No word added today";
 
   return {

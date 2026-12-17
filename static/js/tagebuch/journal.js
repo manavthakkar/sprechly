@@ -415,10 +415,12 @@ export function createTagebuchController({
     if (byId("writingWarning") && !journalState().needsRefresh) {
       activityDay = tagebuchDateKey();
       const { done, days, todayWords, streak } = writingActivity(entries, activityDay);
-      byId("writingWarning").hidden = done;
+      // No reminder before the first saved entry: there is no habit to keep yet.
+      const remind = days > 0 && !done;
+      byId("writingWarning").hidden = !remind;
       const tab = byId("tagebuchTabButton");
-      tab.title = done ? "" : "No writing saved today";
-      tab.setAttribute("aria-label", done ? "Writing" : "Writing, no writing saved today");
+      tab.title = remind ? "No writing saved today" : "";
+      tab.setAttribute("aria-label", remind ? "Writing, no writing saved today" : "Writing");
       byId("writingLifetime").textContent = formatWordCount(words);
       const count = `${entries.length} ${entries.length === 1 ? "entry" : "entries"}`;
       byId("writingActivity").textContent = `${count} across ${days} ${days === 1 ? "day" : "days"}`;

@@ -3020,10 +3020,11 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 } = await import("./static/js/vocab/deck.js");
 
                 console.log(JSON.stringify({
-                  noneAdded: vocabDailyWordNotificationState({ added_today: 0 }, {}),
-                  oneAdded: vocabDailyWordNotificationState({ added_today: 1 }, {}),
-                  deckNotRead: vocabDailyWordNotificationState({ added_today: 0 }, { deckReady: false }),
-                  missingField: vocabDailyWordNotificationState({}, {}),
+                  noneAdded: vocabDailyWordNotificationState({ total: 3, added_today: 0 }, {}),
+                  oneAdded: vocabDailyWordNotificationState({ total: 3, added_today: 1 }, {}),
+                  deckNotRead: vocabDailyWordNotificationState({ total: 3, added_today: 0 }, { deckReady: false }),
+                  missingField: vocabDailyWordNotificationState({ total: 3 }, {}),
+                  emptyDeck: vocabDailyWordNotificationState({ total: 0, added_today: 0 }, {}),
                 }));
             """
         )
@@ -3037,6 +3038,9 @@ class FrontendVocabDeckTests(unittest.TestCase):
         # Nothing counted yet is not the same as nothing added.
         self.assertFalse(result["deckNotRead"]["show"])
         self.assertTrue(result["missingField"]["show"])
+        # No reminder before the first card.
+        self.assertFalse(result["emptyDeck"]["show"])
+        self.assertEqual(result["emptyDeck"]["title"], "")
 
     def test_deck_read_uses_the_servers_counted_day_for_its_freshness_stamp(self):
         # The daily-word warning reads this stamp to tell a fresh zero
