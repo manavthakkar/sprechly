@@ -1144,11 +1144,25 @@ def generate_writing_topic(category, level):
     return tagebuch_service.generate_writing_topic(category, level, call_responses_json)
 
 
+def tagebuch_speech_voice(entry):
+    """The voice of the audio made for the writing's current better version, or empty."""
+    script = clean_multiline_text(entry.get("better_text"))
+    if not script:
+        return ""
+    try:
+        with LIBRARY_LOCK:
+            item = saved_tagebuch_speech_item(entry.get("id") or entry["date"], script)
+    except (OSError, RuntimeError, ValueError):
+        return ""
+    return item["lines"][0].get("voice") or "" if item and item.get("lines") else ""
+
+
 def list_tagebuch_entries():
     with TAGEBUCH_LOCK:
         return tagebuch_service.list_tagebuch_entries(
             entries_dir=TAGEBUCH_ENTRIES_DIR,
             now_iso_fn=utc_now_iso,
+            speech_voice_fn=tagebuch_speech_voice,
         )
 
 

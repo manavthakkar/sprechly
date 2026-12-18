@@ -1265,7 +1265,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                   setAttribute(name, value) { this.attributes[name] = String(value); }
                 }
 
-                const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
+                const { createTagebuchController, tagebuchDateKey } = await import("./static/js/tagebuch/journal.js");
 
                 const tagebuchEntryList = new FakeNode("ul");
                 const tagebuchEntryListEmpty = new FakeNode("p");
@@ -1280,6 +1280,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                     entries: [
                       { date: "2026-09-10", preview: "Heute war es schoen", word_count: 4, has_correction: true },
                       { date: "2026-09-08", preview: "Gestern", word_count: 1, has_correction: false },
+                      { date: tagebuchDateKey(), preview: "Neu", word_count: 2, has_correction: true, speech_voice: "nova" },
                     ],
                     selectedDate: "2026-09-10",
                     draft: {
@@ -1317,7 +1318,11 @@ class FrontendTagebuchTests(unittest.TestCase):
                   dates: buttons.map((button) => button.dataset.tagebuchDate),
                   titles: buttons.map((button) => button.children[0].children[0].textContent),
                   previews: buttons.map((button) => button.children[0].children[1].textContent),
-                  metas: buttons.map((button) => `${button.children[2].children[1].textContent}|${button.children[3].textContent}`),
+                  metas: buttons.map((button) => (
+                    `${button.children[2].textContent}|${button.children[3].children[0].textContent}|${button.children[4].textContent}`
+                  )),
+                  audio: buttons.map((button) => button.children[0].children[0].children.map((icon) => icon.title)),
+                  today: tagebuchDateKey(),
                   emptyHidden: tagebuchEntryListEmpty.hidden,
                   entryInputValue: tagebuchEntryInput.value,
                   markdownCalls: previews,
@@ -1326,10 +1331,13 @@ class FrontendTagebuchTests(unittest.TestCase):
             """
         )
 
-        self.assertEqual(result["dates"], ["2026-09-10", "2026-09-08"])
-        self.assertEqual(result["titles"], ["Daily Diary", "Daily Diary"])
-        self.assertEqual(result["previews"], ["Heute war es schoen", "Gestern"])
-        self.assertEqual(result["metas"], ["4 words|Feedback", "1 word|Draft"])
+        self.assertEqual(result["dates"], ["2026-09-10", "2026-09-08", result["today"]])
+        self.assertEqual(result["titles"], ["Daily Diary"] * 3)
+        self.assertEqual(result["previews"], ["Heute war es schoen", "Gestern", "Neu"])
+        self.assertEqual(
+            result["metas"], ["4 words|10.09.26|Feedback", "1 word|08.09.26|Draft", "2 words|Today|Feedback"],
+        )
+        self.assertEqual(result["audio"], [[], [], ["Audio with Nova"]])
         self.assertTrue(result["emptyHidden"])
         self.assertEqual(result["entryInputValue"], "Heute war es schoen.")
         self.assertEqual(result["markdownCalls"], ["Heute war es schoen.", "- Gut."])

@@ -295,7 +295,7 @@ def tagebuch_entry_summary(entry):
     }
 
 
-def list_tagebuch_entries(entries_dir=TAGEBUCH_ENTRIES_DIR, now_iso_fn=None):
+def list_tagebuch_entries(entries_dir=TAGEBUCH_ENTRIES_DIR, now_iso_fn=None, speech_voice_fn=None):
     summaries = []
     for path in iter_tagebuch_entry_paths(entries_dir=entries_dir):
         try:
@@ -303,7 +303,10 @@ def list_tagebuch_entries(entries_dir=TAGEBUCH_ENTRIES_DIR, now_iso_fn=None):
             entry = normalize_tagebuch_entry(payload, fallback_date=path.stem, now_iso_fn=now_iso_fn)
         except RuntimeError:
             continue
-        summaries.append(tagebuch_entry_summary(entry))
+        summary = tagebuch_entry_summary(entry)
+        if speech_voice_fn:
+            summary["speech_voice"] = speech_voice_fn(entry)
+        summaries.append(summary)
 
     summaries.sort(key=lambda summary: (summary["date"], summary["created_at"]), reverse=True)
     return summaries

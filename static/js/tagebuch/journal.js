@@ -74,8 +74,8 @@ export function formatTagebuchShortDateLabel(dateKey) {
   try {
     return new Intl.DateTimeFormat("de-DE", {
       day: "2-digit",
-      month: "short",
-      year: "numeric",
+      month: "2-digit",
+      year: "2-digit",
     }).format(date);
   } catch {
     return key;
@@ -97,6 +97,8 @@ export function buildTagebuchWeek(dateKeys, todayKey = tagebuchDateKey()) {
   });
 }
 
+// The Library's icon for audio with one voice.
+const SPEAKER_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 9.5v5h3.3l4.2 3.3c.55.43 1.35.04 1.35-.67V6.87c0-.71-.8-1.1-1.35-.67L8.3 9.5H5z" fill="currentColor"></path><path d="M16.2 8.3a5 5 0 0 1 0 7.4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path></svg>`;
 const NO_LOCAL_VOICE_MESSAGE = "No local voice is installed. Download a Thorsten voice in Library > Create, or add an OpenAI API key in Settings.";
 
 // "thorsten-medium" reads as "Thorsten Medium".
@@ -475,7 +477,7 @@ export function createTagebuchController({
     const rows = entries.filter((entry) => (
       (!feedback || Boolean(entry.has_correction) === (feedback === "yes"))
       && matchesTopic(entry.topic || TOPICS[0], query, tagFilter?.value, levelFilter?.value,
-        `${entry.date} ${formatTagebuchShortDateLabel(entry.date)} ${entry.search_text || ""}`)
+        `${entry.date} ${formatTagebuchShortDateLabel(entry.date)} ${formatTagebuchDateLabel(entry.date)} ${entry.search_text || ""}`)
     ));
     if (tagebuchEntryListEmpty) {
       tagebuchEntryListEmpty.hidden = Boolean(rows.length) || !entries.length;
@@ -514,17 +516,32 @@ export function createTagebuchController({
       const meta = root.createElement("span");
       meta.className = "tagebuch-entry-meta";
       const date = root.createElement("b");
-      date.textContent = formatTagebuchShortDateLabel(entry.date);
+      const isToday = entry.date === tagebuchDateKey();
+      date.textContent = isToday ? "Today" : formatTagebuchShortDateLabel(entry.date);
+      if (isToday) {
+        date.className = "tagebuch-entry-today";
+        date.title = formatTagebuchShortDateLabel(entry.date);
+      }
       const words = root.createElement("span");
+      words.className = "tagebuch-entry-words";
       words.textContent = formatWordCount(entry.word_count || 0);
-      meta.append(date, words);
+      meta.append(date);
       const status = root.createElement("span");
       status.className = "tagebuch-entry-status";
       const key = entryKey(entry);
       const progress = feedbackJobs.has(key) ? "Checking…" : feedbackErrors.has(key) ? "Failed" : "";
       status.classList.toggle("corrected", !progress && Boolean(entry.has_correction));
       status.textContent = progress || (entry.has_correction ? "Feedback" : "Draft");
-      button.append(body, labels, meta, status);
+      if (entry.speech_voice) {
+        const audio = root.createElement("span");
+        audio.className = "tagebuch-entry-audio";
+        audio.title = `Audio with ${tagebuchVoiceLabel(entry.speech_voice)}`;
+        audio.setAttribute("role", "img");
+        audio.setAttribute("aria-label", audio.title);
+        audio.innerHTML = SPEAKER_ICON;
+        title.append(audio);
+      }
+      button.append(body, labels, words, meta, status);
       item.append(button);
       tagebuchEntryList.append(item);
     }
@@ -801,6 +818,8 @@ export function createTagebuchController({
         text,
         voice,
       });
+      const summary = (journal.entries || []).find((entry) => entryKey(entry) === date);
+      if (summary) summary.speech_voice = voice;
       if (isCurrent() && typeof openInSpeechMode === "function") {
         await openInSpeechMode(item);
       }

@@ -295,6 +295,18 @@ class TagebuchSpeechTests(unittest.TestCase):
         self.assertIsNone(server.find_tagebuch_speech_item("2026-09-26", "Besser."))
         self.assertEqual(len(self.audio_requests), requests)
 
+    def test_the_list_names_the_voice_only_while_the_audio_matches(self):
+        def listed():
+            return server.list_tagebuch_entries()[0]["speech_voice"]
+
+        entry = {"date": "2026-09-26", "entry_text": "Gut.", "better_text": "Sehr gut."}
+        server.save_tagebuch_entry(entry)
+        self.assertEqual(listed(), "")
+        server.create_tagebuch_speech_item("2026-09-26", "Sehr gut.")
+        self.assertEqual(listed(), "thorsten-medium")
+        server.save_tagebuch_entry({**entry, "better_text": "Ganz gut."})
+        self.assertEqual(listed(), "")
+
     def test_audio_that_cannot_be_deleted_keeps_the_writing_for_a_retry(self):
         server.save_tagebuch_entry({"date": "2026-09-26", "entry_text": "Gut."})
         with mock.patch.object(server, "request_tts_audio", return_value=b"mp3"):

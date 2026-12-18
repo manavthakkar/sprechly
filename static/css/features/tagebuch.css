@@ -841,7 +841,7 @@
 }
 
 .tagebuch-entry-button {
-  grid-template-columns: minmax(0, 1fr) fit-content(28%) 140px 94px;
+  grid-template-columns: minmax(0, 1fr) fit-content(28%) 72px 72px 94px;
   column-gap: 24px;
   align-items: center;
   padding: 12px 16px;
@@ -878,9 +878,35 @@
   font-size: 0.84rem;
 }
 
+.tagebuch-entry-words {
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
 .tagebuch-entry-meta b {
   color: var(--text);
   font-weight: 500;
+}
+
+.tagebuch-entry-meta .tagebuch-entry-today {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.tagebuch-entry-audio {
+  display: inline-flex;
+  margin-left: 6px;
+  color: var(--muted);
+  vertical-align: -3px;
+}
+
+.tagebuch-entry-audio svg {
+  width: 18px;
+  height: 18px;
 }
 
 .tagebuch-entry-preview {
@@ -1673,8 +1699,12 @@
   }
 
   .tagebuch-entry-button {
-    grid-template-columns: repeat(3, auto);
+    grid-template-columns: repeat(3, max-content) 1fr;
     justify-content: start;
+  }
+
+  .tagebuch-entry-words {
+    text-align: left;
   }
 
   .tagebuch-entry-body,
