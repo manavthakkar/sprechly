@@ -163,29 +163,71 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           import { createOpenAiKeyController } from './openai-key.mjs';
           globalThis.HTMLElement = class {
             classList = { toggle() {} };
+            setAttribute(name, value) { this[name] = value; }
             addEventListener(name, fn) { this[name] = fn; }
           };
           globalThis.HTMLInputElement = class extends HTMLElement {};
           globalThis.HTMLButtonElement = class extends HTMLElement {};
           globalThis.HTMLDetailsElement = class extends HTMLElement {};
-          const refs = { status: new HTMLElement(), message: new HTMLElement(),
+          const refs = { status: new HTMLElement(), message: new HTMLElement(), textToggle: new HTMLButtonElement(),
             form: new HTMLElement(), input: new HTMLInputElement() };
           const saved = { api_key_source: 'saved', api_key_present: true };
           const api = {
             async saveOpenAiKey() { return saved; },
             async getOpenAiKeyStatus() { return { ...saved, api_key_rejected: true }; },
           };
-          const controller = createOpenAiKeyController({ refs, api });
+          let changes = 0;
+          const controller = createOpenAiKeyController({ refs, api, onChange: () => changes++ });
           controller.bindEvents();
           controller.render({ local_app_request: true });
+          assert.ok(refs.textToggle.disabled);
           refs.input.value = 'test';
           refs.form.submit({ preventDefault() {} });
           await new Promise(resolve => setImmediate(resolve));
           assert.match(refs.status.textContent, /Key saved/);
+          assert.equal(changes, 1);
           await controller.refresh();
+          assert.equal(changes, 2);
           assert.match(refs.status.textContent, /rejected/);
           assert.ok(refs.message.hidden);
           assert.equal(refs.form.hidden, false);
+          await controller.refresh();
+          assert.equal(changes, 2);
+          api.getOpenAiKeyStatus = async () => ({ ...saved, api_key_rejected: false });
+          await controller.refresh();
+          assert.equal(changes, 3, "a replacement in another tab restores readiness");
+          assert.match(refs.status.textContent, /Key saved/);
+          const toggle = refs.textToggle;
+          assert.equal(toggle.disabled, false);
+          assert.equal(toggle["aria-pressed"], "false");
+          const calls = [];
+          api.setOpenAiKeyTextEnabled = async enabled => {
+            calls.push(enabled);
+            return { ...saved, api_key_text_enabled: enabled };
+          };
+          toggle.click();
+          assert.ok(toggle.disabled);
+          await new Promise(resolve => setImmediate(resolve));
+          assert.equal(toggle["aria-pressed"], "true");
+          assert.equal(changes, 4);
+          toggle.click();
+          await new Promise(resolve => setImmediate(resolve));
+          assert.deepEqual(calls, [true, false]);
+          assert.equal(toggle["aria-pressed"], "false");
+          assert.equal(changes, 5);
+          api.getOpenAiKeyStatus = async () => ({ ...saved, api_key_text_enabled: true });
+          await controller.refresh();
+          assert.equal(changes, 6);
+          assert.equal(toggle["aria-pressed"], "true");
+          controller.render({ ...saved, local_app_request: false });
+          assert.ok(toggle.disabled);
+          controller.render({ ...saved, api_key_source: "environment", local_app_request: true });
+          assert.equal(toggle.disabled, false);
+          api.setOpenAiKeyTextEnabled = async () => { throw new Error("Could not save"); };
+          toggle.click();
+          await new Promise(resolve => setImmediate(resolve));
+          assert.equal(toggle["aria-pressed"], "false");
+          assert.equal(refs.message.textContent, "Could not save");
         """
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)

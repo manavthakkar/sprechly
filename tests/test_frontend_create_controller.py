@@ -223,6 +223,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
           return input;
         }
         const description = new HTMLTextAreaElement();
+        const badge = new HTMLElement();
         const local = radio("thorsten_libretranslate");
         const openai = radio("openai");
         const none = radio("none");
@@ -244,6 +245,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         const controller = createLibraryAiCreateController({
           state,
           refs: {
+            chooseAiTextButton: { querySelector: () => badge },
             aiDescriptionInput: description,
             aiAudioLocal: local,
             aiAudioOpenAi: openai,
@@ -285,6 +287,23 @@ class FrontendCreateControllerTests(unittest.TestCase):
         });
         const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
     """
+
+    def test_ai_create_shows_text_charges_even_with_local_audio(self):
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: true, ai_provider: 'api_key', api_key_present: true }"
+        ).replace("LOCAL_STATUS", "{ voices: [{ ready: true }], libretranslate_ready: true }")
+        result = self.run_node_script(script + """
+            controller.openAiComposer();
+            await settle();
+            const key = { badge: badge.textContent, status: status.textContent };
+            state.serverStatus.ai_provider = "chatgpt";
+            controller.syncAiComposer();
+            console.log(JSON.stringify({ key, badge: badge.textContent, status: status.textContent }));
+        """)
+        self.assertIn("Paid API key", result["key"]["badge"])
+        self.assertIn("OpenAI bills", result["key"]["status"])
+        self.assertEqual(result["badge"], "ChatGPT plan")
+        self.assertEqual(result["status"], "")
 
     def test_ai_create_controller_defaults_to_local_and_opens_practice(self):
         script = self.AI_CONTROLLER_HARNESS.replace(

@@ -4,7 +4,7 @@ import {
   withoutEmptySentenceTranslation,
   withoutSentenceTranslation,
 } from "../speech/meanings.js";
-import { ASK_AI_UNAVAILABLE_MESSAGE, setTextWithSettingsLink } from "../chatgpt.js";
+import { aiUsageText, ASK_AI_UNAVAILABLE_MESSAGE, setTextWithSettingsLink } from "../chatgpt.js";
 import { animateFeedback, revealMeaning } from "../motion.js";
 import { normalizeVocabBasketItems } from "./basket.js";
 import { bindVocabWordListPaste, normalizeVocabSentence, parseManualVocabWords } from "./word-list.js";
@@ -2331,12 +2331,14 @@ export function createVocabDeckController({
         hint = "You can close this window. The meaning will be kept as a draft.";
       } else if (!aiReady) {
         hint = ADD_VOCAB_AI_UNAVAILABLE_MESSAGE;
+      } else if (state.serverStatus.ai_provider === "api_key") {
+        hint += ` ${aiUsageText(state.serverStatus.ai_provider)}`;
       }
       setTextWithSettingsLink(addVocabGenerateHint, hint);
     }
     // Without ChatGPT the buttons stay clickable to explain how to connect it.
     const askDisabled = dialogState.pending || !hasWords || vocabBackendBlocked();
-    const askTitle = aiReady ? "Uses your connected ChatGPT plan" : ADD_VOCAB_AI_UNAVAILABLE_MESSAGE;
+    const askTitle = aiReady ? aiUsageText(state.serverStatus.ai_provider) : ADD_VOCAB_AI_UNAVAILABLE_MESSAGE;
     if (addVocabAskAiButton instanceof HTMLButtonElement) {
       addVocabAskAiButton.disabled = askDisabled;
       addVocabAskAiButton.classList.toggle("button-loading", asking);

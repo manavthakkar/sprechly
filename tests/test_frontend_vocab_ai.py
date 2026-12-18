@@ -129,9 +129,15 @@ class FrontendVocabAiTests(unittest.TestCase):
           // The hint says it once; the footer status does not repeat it.
           assert.doesNotMatch(h.refs.addVocabDialogStatus.textContent, /Connect ChatGPT/);
           assert.match(h.refs.addVocabGenerateHint.textContent, /Connect ChatGPT/);
-          // Connecting settles the message.
-          h.state.serverStatus = { ai_ready: true, api_key_present: true };
+          h.state.serverStatus = { ai_ready: true, ai_provider: "api_key" };
           h.controller.renderAddVocabDialog();
+          assert.match(h.refs.addVocabAskAiButton.title, /OpenAI bills/);
+          assert.match(h.refs.addVocabRegenerateButton.title, /OpenAI bills/);
+          assert.match(h.refs.addVocabGenerateHint.textContent, /OpenAI bills/);
+          // Connecting settles the message.
+          h.state.serverStatus = { ai_ready: true, ai_provider: "chatgpt", api_key_present: true };
+          h.controller.renderAddVocabDialog();
+          assert.match(h.refs.addVocabAskAiButton.title, /ChatGPT plan/);
           assert.doesNotMatch(h.refs.addVocabGenerateHint.textContent, /Connect ChatGPT/);
           assert.doesNotMatch(h.refs.addVocabDialogStatus.textContent, /Connect ChatGPT/);
           h.state.serverStatus = { ai_ready: false, api_key_present: true };

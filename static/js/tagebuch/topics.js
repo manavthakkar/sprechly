@@ -330,7 +330,8 @@ export function createTopicPicker(root, api, start, back) {
       showMode("browse");
       search.focus();
     },
-    setAiReady(ready) {
+    setAiReady(ready, usage) {
+      generate.title = usage;
       picker.querySelector('[data-mode="ai"]').hidden = !ready;
       if (!ready && mode === "ai") showMode("browse");
     },

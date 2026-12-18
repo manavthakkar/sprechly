@@ -1,8 +1,11 @@
 """Checks for endpoints that only the local Sprechly app may call."""
 
 import ipaddress
+from functools import wraps
 from http import HTTPStatus
 from urllib.parse import urlparse
+
+from sprechly.openai_client import allow_billed_text, text_provider_pin, text_uses_api_key
 
 LOCAL_APP_ONLY_MESSAGE = "This action is available only from the local Sprechly app."
 
@@ -39,3 +42,29 @@ def require_local_app_request(handler, *, mutation=False, error_message=LOCAL_AP
         return True
     handler.respond_json(HTTPStatus.FORBIDDEN, {"error": error_message})
     return False
+
+
+def restrict_text_billing(route):
+    """Keep the caller's permission and first provider through every batch, even after a disconnect."""
+    @wraps(route)
+    def guarded(handler):
+        token = allow_billed_text.set(is_local_app_request(handler, mutation=True))
+        pin_token = text_provider_pin.set({})
+        try:
+            return route(handler)
+        finally:
+            text_provider_pin.reset(pin_token)
+            allow_billed_text.reset(token)
+
+    return guarded
+
+
+def refuse_billed_text_from_other_devices(handler):
+    """Respond 403 and return True when another device would spend the owner's
+    API key on AI text (no ChatGPT plan is connected)."""
+    if is_local_app_request(handler, mutation=True) or not text_uses_api_key(handler.app.get_chatgpt_auth()):
+        return False
+    handler.respond_json(HTTPStatus.FORBIDDEN, {
+        "error": "AI features on other devices need a connected ChatGPT plan.",
+    })
+    return True

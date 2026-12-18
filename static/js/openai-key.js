@@ -1,12 +1,10 @@
-// The OpenAI API key on the OpenAI TTS card in Settings. The server keeps the
-// key; the page only learns whether one is set, where from, whether OpenAI
-// turned it down, and its last characters.
+// The server keeps the key and remembers the AI text opt-in for that key.
 export function createOpenAiKeyController({ refs, api, onChange = () => {}, onStatus = () => {} }) {
-  const { status, form, input, saveButton, removeButton, replaceButton, envDetails, message } = refs;
+  const { status, form, input, saveButton, removeButton, replaceButton, textToggle, envDetails, message } = refs;
   let serverStatus = null;
   let busy = false;
   let replacing = false;
-  // Bumped by every save or remove, so an older status read cannot undo it.
+  // An older status read cannot undo a settings change.
   let generation = 0;
 
   function showMessage(text, { error = false } = {}) {
@@ -44,6 +42,12 @@ export function createOpenAiKeyController({ refs, api, onChange = () => {}, onSt
       replaceButton.hidden = !editable || source !== "saved" || rejected || replacing;
     }
     if (removeButton instanceof HTMLElement) removeButton.hidden = !editable || source !== "saved";
+    if (textToggle instanceof HTMLButtonElement) {
+      const enabled = Boolean(source && serverStatus.api_key_text_enabled);
+      textToggle.textContent = enabled ? "On" : "Off";
+      textToggle.setAttribute("aria-pressed", String(enabled));
+      textToggle.disabled = busy || !source || !serverStatus.local_app_request || (rejected && !enabled);
+    }
     if (envDetails instanceof HTMLDetailsElement && rejected && source === "environment") envDetails.open = true;
     for (const control of [saveButton, removeButton, replaceButton, input]) {
       if (control instanceof HTMLButtonElement || control instanceof HTMLInputElement) control.disabled = busy;
@@ -57,14 +61,17 @@ export function createOpenAiKeyController({ refs, api, onChange = () => {}, onSt
     try {
       const keyStatus = await api.getOpenAiKeyStatus();
       if (started !== generation || busy) return;
+      const readinessChanged = ["api_key_present", "api_key_rejected", "api_key_text_enabled"]
+        .some(field => Boolean(serverStatus[field]) !== Boolean(keyStatus[field]));
       onStatus(keyStatus);
       render({ ...serverStatus, ...keyStatus });
+      if (readinessChanged) await onChange();
     } catch (_error) {
       // Keep the last known status; the next open tries again.
     }
   }
 
-  async function run(request, pendingText = "") {
+  async function run(request, pendingText = "", keepDraft = false) {
     if (busy) return;
     busy = true;
     generation += 1;
@@ -72,8 +79,10 @@ export function createOpenAiKeyController({ refs, api, onChange = () => {}, onSt
     render();
     try {
       const keyStatus = await request();
-      if (input instanceof HTMLInputElement) input.value = "";
-      replacing = false;
+      if (!keepDraft) {
+        if (input instanceof HTMLInputElement) input.value = "";
+        replacing = false;
+      }
       showMessage("");
       render({ ...serverStatus, ...keyStatus });
       await onChange();
@@ -86,6 +95,10 @@ export function createOpenAiKeyController({ refs, api, onChange = () => {}, onSt
   }
 
   function bindEvents() {
+    textToggle?.addEventListener("click", () => {
+      const enabled = !serverStatus.api_key_text_enabled;
+      void run(() => api.setOpenAiKeyTextEnabled(enabled), "Saving AI text preference…", true);
+    });
     form?.addEventListener("submit", event => {
       event.preventDefault();
       const key = input instanceof HTMLInputElement ? input.value.trim() : "";

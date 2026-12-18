@@ -1,4 +1,4 @@
-import { SETTINGS_LOCATION } from "../chatgpt.js";
+import { AI_SETUP } from "../chatgpt.js";
 import { createTextCreateProgressPoller, textCreateOperationId } from "./text-create-progress.js";
 
 const EMPTY_CREATE_PREVIEW_SUMMARY = "Paste German text to preview the line breaks before generating audio and translations.";
@@ -1490,7 +1490,7 @@ export function createLibraryCreateController({
       } else if (requiresOpenAi && !state.serverStatus?.api_key_present) {
         blockedReason = "OpenAI TTS needs your own OpenAI API key. Choose Local TTS to make audio without it.";
       } else if (requiresOpenAi && !state.serverStatus?.ai_ready) {
-        blockedReason = "Connect ChatGPT in Sprechly settings to translate the text.";
+        blockedReason = `${AI_SETUP} to translate your text.`;
       } else if (localProviderBusy) {
         blockedReason = "Wait for the local voice to finish setting up.";
       } else if (!requiresOpenAi && !selectedLocalProviderReady()) {
@@ -1806,7 +1806,7 @@ export function createLibraryCreateController({
       return;
     }
     if (!localProvider && !state.serverStatus?.ai_ready) {
-      setSourceStatus(`Continue with ChatGPT in ${SETTINGS_LOCATION} to translate your text.`);
+      setSourceStatus(`${AI_SETUP} to translate your text.`);
       return;
     }
     if (localProvider && !selectedLocalProviderReady()) {

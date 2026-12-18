@@ -130,16 +130,78 @@ class SystemRoutesTests(unittest.TestCase):
         self.assertEqual(payload["vocab_review_audio_voice"], "thorsten-high")
         self.assertFalse(payload["vocab_review_audio_ready"])
 
-    def test_api_key_alone_does_not_enable_subscription_text_features(self):
+    def key_only_status(self, *, local=True, plan=None, rejected=False, enabled=True):
+        handler = FakeHandler()
+        if plan is not None:
+            handler.app.status = lambda: plan
+        with (
+            mock.patch.dict(os.environ, {"OPENAI_API_KEY": "secret"}, clear=True),
+            mock.patch.object(system_routes, "is_local_app_request", return_value=local),
+            mock.patch.object(system_routes.openai_key, "text_enabled", return_value=enabled),
+            mock.patch.object(system_routes.openai_key, "_rejected_key_hash",
+                              system_routes.openai_key._hash("secret") if rejected else ""),
+        ):
+            system_routes.handle_status_request(handler)
+        return handler.responses[0][1]
+
+    def test_api_key_needs_opt_in_for_text(self):
+        payload = self.key_only_status(enabled=False)
+        self.assertTrue(payload["api_key_present"])
+        self.assertFalse(payload["ai_ready"])
+        self.assertIn("Use my API key for AI text", payload["warning"])
+
+        payload = self.key_only_status()
+        self.assertTrue(payload["api_key_present"])
+        self.assertTrue(payload["ai_ready"])
+        self.assertEqual(payload["ai_provider"], "api_key")
+        self.assertFalse(payload["chatgpt_connected"])
+        self.assertNotIn("warning", payload)
+
+    def test_api_key_is_not_offered_while_a_plan_needs_attention(self):
+        payload = self.key_only_status(plan={"ready": False, "connected": True})
+        self.assertFalse(payload["ai_ready"])
+        self.assertEqual(payload["ai_provider"], "chatgpt")
+
+    def test_unreadable_connection_does_not_enable_billed_text(self):
+        with mock.patch.object(FakeApp, "status", side_effect=RuntimeError("Could not read")):
+            payload = self.key_only_status()
+        self.assertTrue(payload["api_key_present"])
+        self.assertFalse(payload["ai_ready"])
+        self.assertEqual(payload["ai_provider"], "chatgpt")
+        self.assertIn("Could not read", payload["warning"])
+
+    def test_rejected_api_key_does_not_enable_text_features(self):
+        payload = self.key_only_status(rejected=True)
+        self.assertFalse(payload["ai_ready"])
+        self.assertIn("warning", payload)
+
+    def test_api_key_is_not_offered_to_other_devices(self):
+        payload = self.key_only_status(local=False)
+        self.assertFalse(payload["ai_ready"])
+        self.assertEqual(payload["ai_provider"], "chatgpt")
+
+    def test_vocab_meaning_refuses_other_devices_when_only_the_key_would_pay(self):
+        from sprechly.routes import request_guard, vocab_routes
+
+        handler = FakeHandler()
+        handler.read_json_body = mock.Mock(side_effect=AssertionError("must refuse before reading"))
+        with (
+            mock.patch.dict(os.environ, {"OPENAI_API_KEY": "secret"}, clear=True),
+            mock.patch.object(request_guard, "is_local_app_request", return_value=False),
+            mock.patch.object(system_routes.openai_key, "text_enabled", return_value=True),
+        ):
+            vocab_routes.handle_vocab_meaning_request(handler)
+        self.assertEqual(handler.responses[0][0], HTTPStatus.FORBIDDEN)
+
+    def test_no_plan_and_no_key_asks_for_either(self):
         handler = FakeHandler()
 
-        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "secret"}, clear=True):
+        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(system_routes, "is_local_app_request", return_value=True):
             system_routes.handle_status_request(handler)
 
         _status, payload = handler.responses[0]
-        self.assertTrue(payload["api_key_present"])
         self.assertFalse(payload["ai_ready"])
-        self.assertIn("in Sprechly settings", payload["warning"])
+        self.assertIn("Use my API key for AI text", payload["warning"])
 
     def test_subscription_enables_text_features_without_an_api_key(self):
         handler = FakeHandler()
@@ -148,6 +210,7 @@ class SystemRoutesTests(unittest.TestCase):
             system_routes.handle_status_request(handler)
         _status, payload = handler.responses[0]
         self.assertTrue(payload["ai_ready"])
+        self.assertEqual(payload["ai_provider"], "chatgpt")
         self.assertTrue(payload["chatgpt_connected"])
         self.assertFalse(payload["api_key_present"])
         self.assertIn("OpenAI API key", payload["warning"])

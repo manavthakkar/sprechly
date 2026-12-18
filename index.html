@@ -1959,7 +1959,7 @@
                   <div class="tagebuch-face-actions tagebuch-face-header-actions">
                     <span id="tagebuchSaveState" class="tagebuch-save-state" aria-live="polite" hidden></span>
                     <button id="tagebuchAskChatgptButton" class="tagebuch-feedback-button" type="button"
-                      title="Send your text, writing task and tags to your ChatGPT plan for feedback" hidden>
+                      title="Send your text, writing task and tags for feedback" hidden>
                       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <path d="M10 4.5c.6 3.8 2.2 5.4 6 6-3.8.6-5.4 2.2-6 6-.6-3.8-2.2-5.4-6-6 3.8-.6 5.4-2.2 6-6Z" />
                         <path d="M18 14.5c.3 1.6.9 2.2 2.5 2.5-1.6.3-2.2.9-2.5 2.5-.3-1.6-.9-2.2-2.5-2.5 1.6-.3 2.2-.9 2.5-2.5Z" />
@@ -2224,7 +2224,7 @@
             <span class="chatgpt-summary-dot" aria-hidden="true"></span>
             <span class="chatgpt-summary-text">
               <strong id="chatgptSummaryTitle">ChatGPT not connected</strong>
-              <span id="chatgptSummaryDetail">AI features are off</span>
+              <span id="chatgptSummaryDetail">Connect to use your plan</span>
             </span>
           </button>
           <div class="app-info-dialog-links app-info-sidebar-links" aria-label="Project links">
@@ -2647,7 +2647,9 @@
                   <div class="app-info-guide-body">
                     <p>Sprechly itself is free.</p>
                     <p>Meanings, Ask AI, Generate with AI, English translations and Writing feedback use your ChatGPT
-                      plan. Connect it in <button class="app-info-guide-link" type="button" data-settings-open="ai">AI &amp; voice</button>.</p>
+                      plan. Connect it in <button class="app-info-guide-link" type="button" data-settings-open="ai">AI &amp; voice</button>.
+                      Without a connected plan, you can turn on <strong>Use my API key for AI text</strong> on this
+                      computer. It’s off by default. OpenAI bills each request when you use your key.</p>
                     <p>Local TTS makes audio on this computer at no cost. OpenAI TTS is optional and uses your own OpenAI
                       API key, so OpenAI bills you for it directly. Add the key on the OpenAI TTS card in
                       <button class="app-info-guide-link" type="button" data-settings-open="ai">AI &amp; voice</button>.</p>
@@ -2677,8 +2679,7 @@
                       <dt>Easy German Podcast</dt>
                       <dd>For Easy German members: import an episode&rsquo;s MP3 with its HTML transcript.</dd>
                       <dt>Generate with AI</dt>
-                      <dd>When you need a text or conversation about a topic at your level. Describe it, and your ChatGPT
-                        plan writes it.</dd>
+                      <dd>Describe a topic and your level to generate a text or conversation.</dd>
                     </dl>
                   </div>
                 </details>
@@ -2761,7 +2762,7 @@
                   <summary>What is the English text?</summary>
                   <div class="app-info-guide-body">
                     <p>In Repeat and Speech mode, use <strong>Show English</strong> or press <kbd>E</kbd> to show or hide the current line’s translation. For YouTube
-                      imports, the English translation is made only when you ask for it, through your ChatGPT plan.</p>
+                      imports, the English translation is made only when you ask for it.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
@@ -2825,7 +2826,7 @@
                   <summary>How does Writing work?</summary>
                   <div class="app-info-guide-body">
                     <p>Choose a topic, or write freely in the Daily Diary. Each attempt is saved under its date. Press
-                      <strong>Get feedback</strong> to have your ChatGPT plan correct your text. You can save your own
+                      <strong>Get feedback</strong> to have AI correct your text. You can save your own
                       topics, or generate new ones, and use them again later.</p>
                   </div>
                 </details>
@@ -2951,6 +2952,16 @@
                     placeholder="Paste your API key (sk-…)" aria-labelledby="appInfoOpenAiKeyLabel">
                   <button id="appInfoOpenAiKeySaveButton" class="primary" type="submit">Save key</button>
                 </form>
+                <div class="app-info-key-head">
+                  <div class="app-info-control-main">
+                    <span id="appInfoOpenAiKeyTextLabel" class="field-label">Use my API key for AI text</span>
+                    <p id="appInfoOpenAiKeyTextDescription" class="app-info-control-description">Used when ChatGPT
+                      isn’t connected. OpenAI bills each request.</p>
+                  </div>
+                  <button id="appInfoOpenAiKeyTextToggle" class="switch" type="button" disabled
+                    aria-labelledby="appInfoOpenAiKeyTextLabel" aria-describedby="appInfoOpenAiKeyTextDescription"
+                    aria-pressed="false">Off</button>
+                </div>
                 <p id="appInfoOpenAiKeyMessage" class="app-dialog-status app-info-key-message" role="status"
                   aria-live="polite" hidden></p>
                 <div class="app-info-key-trust">
@@ -2958,9 +2969,7 @@
                     <path d="M12 3.5 5 6.3v5.2c0 4.3 2.9 7.6 7 9 4.1-1.4 7-4.7 7-9V6.3z" />
                     <path d="m9 12 2.2 2.2L15.5 10" />
                   </svg>
-                  <p>Your key is saved only on this computer and sent only to OpenAI, to make OpenAI TTS audio.
-                    Sprechly never shows it in full or sends it anywhere else. Text features use your ChatGPT plan,
-                    not this key.
+                  <p>Your key stays on this computer and is sent only to OpenAI.
                     <a href="https://github.com/manavthakkar/sprechly/blob/main/sprechly/openai_key.py" target="_blank"
                       rel="noopener noreferrer">See the code</a></p>
                 </div>
@@ -3066,10 +3075,10 @@
               <button id="chooseAiTextButton" type="button">
                 <span class="create-choice-card-top">
                   <svg class="create-choice-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></svg>
-                  <span class="create-choice-badge">ChatGPT plan</span>
+                  <span class="create-choice-badge">AI text</span>
                 </span>
                 <span class="create-choice-name">Generate with AI</span>
-                <span class="create-choice-hint">Describe a text or conversation and your ChatGPT plan writes it.</span>
+                <span class="create-choice-hint">Describe the text or conversation you want to practice.</span>
               </button>
             </div>
           </section>
@@ -3366,7 +3375,7 @@
     <section class="app-dialog-card">
       <h2 id="englishTranslationDialogTitle" class="app-dialog-title">Translate this text to English?</h2>
       <p id="englishTranslationDialogText" class="app-dialog-copy">
-        Sprechly will send it through your connected ChatGPT plan, sentence by sentence, and save the English translation.
+        Sprechly will translate the text sentence by sentence and save the English translation.
       </p>
       <div class="controls app-dialog-actions">
         <button id="cancelEnglishTranslationButton" type="button">Cancel</button>

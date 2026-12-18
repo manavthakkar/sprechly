@@ -1,4 +1,4 @@
-import { ASK_AI_UNAVAILABLE_MESSAGE, setTextWithSettingsLink } from "../chatgpt.js";
+import { aiUsageText, ASK_AI_UNAVAILABLE_MESSAGE, setTextWithSettingsLink } from "../chatgpt.js";
 import { itemIsYouTubeImport } from "../library/source-kind.js";
 import { revealMeaning } from "../motion.js";
 
@@ -2664,12 +2664,15 @@ export function createSpeechMeaningsController({
     return !state.serverStatus || Boolean(state.serverStatus.ai_ready);
   }
 
-  // Called when the app status reloads: once ChatGPT is ready, the connect
-  // message is settled.
+  function speechMeaningAiTitle() {
+    if (!speechMeaningAiReady()) return ASK_AI_UNAVAILABLE_MESSAGE;
+    return state.serverStatus ? `Ask AI. ${aiUsageText(state.serverStatus.ai_provider)}` : "Ask AI";
+  }
+
   function syncSpeechMeaningAiReadiness() {
     const meaningState = state.vocab.meaning;
     if (!meaningState?.asking) {
-      const title = speechMeaningAiReady() ? "Ask AI" : ASK_AI_UNAVAILABLE_MESSAGE;
+      const title = speechMeaningAiTitle();
       documentRef?.querySelectorAll?.("[data-action='ask-speech-meaning']").forEach((button) => {
         button.title = title;
       });
@@ -2687,9 +2690,7 @@ export function createSpeechMeaningsController({
     const button = createSpeechMeaningTransportButton({
       action: "ask-speech-meaning",
       label: meaningState.asking ? "Asking AI" : "Ask AI",
-      title: meaningState.asking
-        ? loadingMessage
-        : speechMeaningAiReady() ? "Ask AI" : ASK_AI_UNAVAILABLE_MESSAGE,
+      title: meaningState.asking ? loadingMessage : speechMeaningAiTitle(),
       disabled: vocabBackendBlocked()
         || meaningState.asking
         || meaningState.saving

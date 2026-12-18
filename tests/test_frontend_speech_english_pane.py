@@ -44,7 +44,7 @@ class Dialog extends Element {
   close() { this.open = false; this.emit('close'); }
 }
 
-function setup({ snippets = null, stored = null, apiKey = true, dialog = true, lineEnglish = [] } = {}) {
+function setup({ snippets = null, stored = null, apiKey = true, provider = "chatgpt", dialog = true, lineEnglish = [] } = {}) {
   const storage = new Map();
   if (stored !== null) storage.set('sprechly-speech-english-visible', String(stored));
   const timers = new Map();
@@ -92,8 +92,9 @@ function setup({ snippets = null, stored = null, apiKey = true, dialog = true, l
       speechWordIndex: () => wordIndex,
       speechLineEnglish: () => lineEnglish,
       apiKeyPresent: () => key,
-      translateEnglish: (slug, progressId) => {
-        requests.push({ slug, progressId });
+      aiProvider: () => provider,
+      translateEnglish: (slug, progressId, provider) => {
+        requests.push({ slug, progressId, provider });
         return new Promise((resolve, reject) => { finishTranslation = { resolve, reject }; });
       },
       getProgress: async () => ({ ...progress }),
@@ -107,6 +108,7 @@ function setup({ snippets = null, stored = null, apiKey = true, dialog = true, l
   return {
     controller, panel, pane, button, card, label, refs, requests, storage, progress, flush,
     get item() { return item; }, setItem(next) { item = next; },
+    setProvider(value) { provider = value; },
     setSpeech(value) { speech = value; }, setWord(value) { wordIndex = value; }, setApiKey(value) { key = value; },
     setContentHeight(fn) { contentHeight = fn; },
     get layoutChanges() { return layoutChanges; },
@@ -252,9 +254,8 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           const h = setup({ apiKey: false });
           h.controller.render();
           assert.equal(h.card.hidden, false);
-          assert.equal(h.label.textContent, 'Translate');
           assert.equal(h.button.hidden, false); assert.equal(h.button.disabled, true);
-          assert.equal(h.button.title, 'Connect ChatGPT in Sprechly settings to translate to English');
+          assert.match(h.button.title, /Connect ChatGPT or enable paid AI text in Sprechly settings/);
           assert.equal(h.pane.hidden, true);
           h.button.emit('click'); await h.flush();
           assert.equal(h.refs.englishTranslationDialog.open, false); assert.equal(h.requests.length, 0);
@@ -403,6 +404,26 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           plain.button.emit('click'); await plain.flush(); assert.equal(plain.requests.length, 0);
         """)
 
+    def test_translation_discloses_api_charges_and_requires_current_provider(self):
+        self.run_script("""
+          const h = setup();
+          h.controller.render();
+          h.button.emit('click'); await h.flush();
+          h.setProvider("api_key");
+          h.refs.confirmEnglishTranslationButton.emit('click'); await h.flush();
+          assert.equal(h.requests.length, 0);
+          h.controller.render();
+          assert.match(h.button.title, /paid API key/);
+          h.button.emit('click'); await h.flush();
+          const text = h.refs.englishTranslationDialogText.textContent;
+          assert.match(text, /1,234 words.*OpenAI bills each request.*API key/su);
+          assert.doesNotMatch(text, /ChatGPT/);
+          h.refs.confirmEnglishTranslationButton.emit('click'); await h.flush();
+          assert.equal(h.requests.length, 1);
+          // The server refuses the job if the provider changes after this confirmation.
+          assert.equal(h.requests[0].provider, 'api_key');
+        """)
+
     def test_confirmed_translation_shows_progress_then_the_english(self):
         self.run_script("""
           const h = setup({ stored: false });
@@ -419,7 +440,6 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           assert.equal(h.button.title, 'Translating to English… 40 / 157');
           h.finishTranslation.resolve({ ...h.item, lines: [{ ...h.item.lines[0], english_snippets: SNIPPETS }] });
           await h.flush();
-          assert.equal(h.label.textContent, 'Show English');
           assert.equal(h.button.textContent, 'On');
           assert.deepEqual(h.shown(), ['One two']); assert.equal(h.button.disabled, false);
           assert.equal(h.button.attributes['aria-pressed'], 'true');

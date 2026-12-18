@@ -1,13 +1,18 @@
 import unittest
 import io
+import json
 from http import HTTPStatus
 from unittest import mock
 
+import server
+from sprechly import openai_key
 from sprechly.routes import library_routes
 
 
 class FakeLibraryApp:
     DEFAULT_VOICE_NAME = "alloy"
+    TEXT_CREATE_PROVIDER_OPENAI = server.TEXT_CREATE_PROVIDER_OPENAI
+    normalize_text_create_provider = staticmethod(server.normalize_text_create_provider)
 
     def __init__(self, error_method=None, error_type=RuntimeError):
         self.error_method = error_method
@@ -492,6 +497,124 @@ class LibraryRoutesTests(unittest.TestCase):
 
         self.assertEqual(app.calls[-1][0], "create_item_from_text")
         self.assertEqual(app.calls[-1][1]["replace_slug"], "rede")
+
+    @mock.patch.object(openai_key, "text_enabled", new=lambda key: True)
+    def test_remote_text_create_allows_only_local_providers_with_key_only(self):
+        app = FakeLibraryApp()
+        app.get_chatgpt_auth = mock.Mock()
+        app.get_chatgpt_auth().status.return_value = {"connected": False}
+        for provider in ("openai", "", "unknown", "local", "thorsten_libretranslate"):
+            with self.subTest(provider=provider), mock.patch.object(openai_key, "api_key", return_value="sk-test"):
+                handler = FakeLibraryHandler(app, {"text": "Hallo.", "provider": provider})
+                handler.client_address = ("192.168.1.20", 50000)
+                library_routes.handle_text_create_request(handler)
+                if provider in ("local", "thorsten_libretranslate"):
+                    self.assertEqual(handler.responses[0][0], HTTPStatus.OK)
+                else:
+                    self.assertEqual(handler.responses[0][0], HTTPStatus.FORBIDDEN)
+                    self.assertEqual(app.calls, [])
+
+    def test_remote_translation_cannot_switch_to_paid_key_between_batches(self):
+        handler = FakeLibraryHandler(body={"slug": "demo", "progress_id": "job"})
+        handler.client_address = ("192.168.1.20", 50000)
+        auth = mock.Mock()
+        auth.status.return_value = {"connected": True}
+        auth.request_credentials.return_value = ("account", "token", "model")
+        handler.app.get_chatgpt_auth = lambda: auth
+        handler.app.translate_saved_item_english = lambda slug, progress_callback: server.translate_sentences(
+            ["Hallo."] * (server.TRANSLATION_BATCH_SIZE + 1), progress_callback=progress_callback,
+        )
+
+        def first_batch(request, timeout):
+            auth.status.return_value = {"connected": False}
+            items = [{"id": i + 1, "english": "Hello."} for i in range(server.TRANSLATION_BATCH_SIZE)]
+            response = {"status": "completed", "output_text": json.dumps({"translations": items})}
+            event = json.dumps({"type": "response.completed", "response": response})
+            return io.BytesIO(f"data: {event}\n\n".encode())
+
+        with (
+            mock.patch.object(server, "get_chatgpt_auth", return_value=auth),
+            mock.patch.object(openai_key, "api_key", return_value="sk-test"),
+            mock.patch.object(openai_key, "text_enabled", return_value=True),
+            mock.patch.object(server, "urlopen", side_effect=first_batch) as opener,
+        ):
+            library_routes.handle_library_english_translation_request(handler)
+            opener.assert_called_once()
+            self.assertIn("other devices", handler.responses[0][1]["error"])
+            self.assertEqual(handler.app.calls[-1][1]["phase"], "error")
+
+    def _translation_with_provider_switch(self, handler, route=None, app_function="translate_saved_item_english"):
+        auth = mock.Mock()
+        auth.status.return_value = {"connected": True}
+        auth.request_credentials.return_value = ("account", "token", "model")
+        handler.app.get_chatgpt_auth = lambda: auth
+        setattr(handler.app, app_function, lambda *args, progress_callback=None, **kwargs: server.translate_sentences(
+            ["Hallo."] * (server.TRANSLATION_BATCH_SIZE + 1), progress_callback=progress_callback,
+        ))
+
+        def first_batch(request, timeout):
+            auth.status.return_value = {"connected": False}
+            items = [{"id": i + 1, "english": "Hello."} for i in range(server.TRANSLATION_BATCH_SIZE)]
+            response = {"status": "completed", "output_text": json.dumps({"translations": items})}
+            event = json.dumps({"type": "response.completed", "response": response})
+            return io.BytesIO(f"data: {event}\n\n".encode())
+
+        with (
+            mock.patch.object(server, "get_chatgpt_auth", return_value=auth),
+            mock.patch.object(openai_key, "api_key", return_value="sk-test"),
+            mock.patch.object(openai_key, "text_enabled", return_value=True),
+            mock.patch.object(server, "urlopen", side_effect=first_batch) as opener,
+        ):
+            (route or library_routes.handle_library_english_translation_request)(handler)
+        return opener
+
+    def test_local_translation_keeps_its_first_provider_across_batches(self):
+        handler = FakeLibraryHandler(body={"slug": "demo", "progress_id": "job"})
+        opener = self._translation_with_provider_switch(handler)
+        opener.assert_called_once()
+        self.assertEqual(handler.responses[0][0], HTTPStatus.BAD_GATEWAY)
+        self.assertIn("provider changed", handler.responses[0][1]["error"])
+
+    def test_generate_with_ai_keeps_its_first_provider_across_calls(self):
+        handler = FakeLibraryHandler(body={"description": "Ein Gespräch im Café"})
+        opener = self._translation_with_provider_switch(
+            handler, library_routes.handle_description_create_request, "create_item_from_description",
+        )
+        opener.assert_called_once()
+        self.assertEqual(handler.responses[0][0], HTTPStatus.BAD_GATEWAY)
+        self.assertIn("provider changed", handler.responses[0][1]["error"])
+
+    @mock.patch.object(openai_key, "text_enabled", new=lambda key: True)
+    def test_paid_translation_needs_the_confirmed_api_key_provider(self):
+        for body in ({"ai_provider": "chatgpt"}, {}, {"ai_provider": ["api_key"]}):
+            with self.subTest(body=body):
+                handler = FakeLibraryHandler(body={"slug": "demo", **body})
+                handler.app.get_chatgpt_auth = mock.Mock()
+                handler.app.get_chatgpt_auth().status.return_value = {"connected": False}
+                handler.app.translate_saved_item_english = (
+                    lambda slug, progress_callback: server.translate_sentences(["Hallo."])
+                )
+                with (
+                    mock.patch.object(server, "get_chatgpt_auth", new=handler.app.get_chatgpt_auth),
+                    mock.patch.object(openai_key, "api_key", return_value="sk-test"),
+                    mock.patch.object(server, "urlopen") as opener,
+                ):
+                    library_routes.handle_library_english_translation_request(handler)
+                opener.assert_not_called()
+                self.assertIn("provider changed", handler.responses[0][1]["error"])
+
+    @mock.patch.object(openai_key, "text_enabled", new=lambda key: True)
+    def test_paid_translation_needs_a_json_request_from_this_app(self):
+        for headers in (
+            {**LOCAL_JSON_HEADERS, "Content-Type": "text/plain"},
+            {**LOCAL_JSON_HEADERS, "Sec-Fetch-Site": "cross-site"},
+        ):
+            with self.subTest(headers=headers), mock.patch.object(openai_key, "api_key", return_value="sk-test"):
+                handler = FakeLibraryHandler(body={"slug": "demo"}, headers=headers)
+                handler.app.get_chatgpt_auth = mock.Mock()
+                handler.app.get_chatgpt_auth().status.return_value = {"connected": False}
+                library_routes.handle_library_english_translation_request(handler)
+                self.assertEqual(handler.responses[0][0], HTTPStatus.FORBIDDEN)
 
     def test_text_create_route_forwards_provider(self):
         app = FakeLibraryApp()

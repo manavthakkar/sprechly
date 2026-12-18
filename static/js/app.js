@@ -518,6 +518,7 @@ const {
   statsUpdatedAt,
   statsError,
   appInfoOpenAiKeyStatus,
+  appInfoOpenAiKeyTextToggle,
   appInfoOpenAiKeyForm,
   appInfoOpenAiKeyInput,
   appInfoOpenAiKeySaveButton,
@@ -561,12 +562,17 @@ const chatgptController = createChatGPTController({
   // create form or replace a create message the user is reading.
   onConnectionChanged: () => loadServerStatus({ connectionChange: true }),
   appConnection: () => (state.serverStatus
-    ? { connected: state.serverStatus.chatgpt_connected, ready: state.serverStatus.ai_ready }
+    // ai_ready is also true with only an API key; this card is about the plan.
+    ? {
+      connected: state.serverStatus.chatgpt_connected,
+      ready: state.serverStatus.ai_ready && state.serverStatus.ai_provider === "chatgpt",
+    }
     : null),
 });
 const openAiKeyController = createOpenAiKeyController({
   refs: {
     status: appInfoOpenAiKeyStatus,
+    textToggle: appInfoOpenAiKeyTextToggle,
     form: appInfoOpenAiKeyForm,
     input: appInfoOpenAiKeyInput,
     saveButton: appInfoOpenAiKeySaveButton,
@@ -576,14 +582,11 @@ const openAiKeyController = createOpenAiKeyController({
     message: appInfoOpenAiKeyMessage,
   },
   api: sprechlyApi,
-  // Refreshes which audio options can be chosen, without resetting the create form.
+  // Refresh AI readiness and audio options without resetting the create form.
   onChange: () => loadServerStatus({ connectionChange: true }),
   onStatus: keyStatus => {
     if (!state.serverStatus || state.serverStatus.unreachable) return;
-    const presenceChanged = Boolean(state.serverStatus.api_key_present) !== Boolean(keyStatus.api_key_present);
     Object.assign(state.serverStatus, keyStatus);
-    // Create and Generate with AI offer OpenAI TTS only with a key.
-    if (presenceChanged) void loadServerStatus({ connectionChange: true });
   },
 });
 const settingsTabs = createSettingsTabs({ root: appInfoDialog });
@@ -1545,7 +1548,8 @@ speechEnglishPaneController = createSpeechEnglishPaneController({
     speechWordIndex: () => state.speech.wordIndex,
     speechLineEnglish: () => speechPlaybackController.speechSourceLineEnglish(),
     apiKeyPresent: () => Boolean(state.serverStatus?.ai_ready),
-    translateEnglish: (slug, progressId) => getSprechlyApi().translateLibraryItemEnglish(slug, progressId),
+    aiProvider: () => state.serverStatus?.ai_provider,
+    translateEnglish: (slug, progressId, provider) => getSprechlyApi().translateLibraryItemEnglish(slug, progressId, provider),
     getProgress: (progressId) => getSprechlyApi().getLibraryTextCreateProgress(progressId),
     onItemUpdated: (item) => applyUpdatedSavedItem(item, { rerenderPractice: false }),
     onLayoutChange: schedulePracticeLayoutUpdate,
@@ -2251,6 +2255,7 @@ libraryEasyGermanCreateController = createLibraryEasyGermanCreateController({
 libraryAiCreateController = createLibraryAiCreateController({
   state,
   refs: {
+    chooseAiTextButton,
     aiDescriptionInput,
     aiAudioLocal,
     aiAudioOpenAi,

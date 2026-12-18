@@ -1,4 +1,4 @@
-import { SETTINGS_LOCATION } from "../chatgpt.js";
+import { AI_SETUP, aiUsageText } from "../chatgpt.js";
 import { createTextCreateProgressPoller, textCreateOperationId } from "./text-create-progress.js";
 
 function noop() {}
@@ -26,7 +26,7 @@ const LOCAL_APP_ONLY_MESSAGE = "Generate with AI works only when Sprechly is ope
 const LOCAL_CHECK_PENDING_MESSAGE = "Checking the local voice. Try again in a moment.";
 const CHOOSE_AUDIO_MESSAGE = "Choose the audio first.";
 
-// Writes a German text from a description through the connected ChatGPT plan
+// Writes a German text from a description
 // and saves it with local audio, OpenAI audio, or as a speech script.
 export function createLibraryAiCreateController({
   state,
@@ -64,6 +64,7 @@ export function createLibraryAiCreateController({
     syncSetupViewButtons = noop,
   } = callbacks;
 
+  const providerBadge = refs.chooseAiTextButton?.querySelector(".create-choice-badge");
   const localHintText = aiAudioLocalHint?.textContent.trim() || "";
   const openAiHintText = aiAudioOpenAiHint?.textContent.trim() || "";
   const startButtonLabel = startAiTextButton?.textContent.trim() || "Generate";
@@ -99,8 +100,6 @@ export function createLibraryAiCreateController({
     return Boolean(state.serverStatus?.unreachable);
   }
 
-  // ai_ready only says the plan is connected. The generate route also
-  // refuses pages that are not opened on this computer, e.g. over the LAN.
   function localAppRequest() {
     return state.serverStatus?.local_app_request !== false;
   }
@@ -118,7 +117,7 @@ export function createLibraryAiCreateController({
       return LOCAL_APP_ONLY_MESSAGE;
     }
     if (!aiReady()) {
-      return `Continue with ChatGPT in ${SETTINGS_LOCATION} to generate texts.`;
+      return `${AI_SETUP} to generate texts.`;
     }
     return "";
   }
@@ -252,6 +251,10 @@ export function createLibraryAiCreateController({
 
     ensureAvailableProvider();
 
+    const billed = state.serverStatus?.ai_provider === "api_key";
+    if (providerBadge) {
+      providerBadge.textContent = billed ? "Paid API key" : aiReady() ? "ChatGPT plan" : "AI text";
+    }
     if (aiDescriptionInput instanceof HTMLTextAreaElement) {
       aiDescriptionInput.disabled = loading;
     }
@@ -300,6 +303,9 @@ export function createLibraryAiCreateController({
     if (!status && !loading && unavailableChoiceReason()) {
       status = unavailableChoiceReason();
       statusIsError = true;
+    }
+    if (!status && !loading && billed) {
+      status = aiUsageText(state.serverStatus.ai_provider);
     }
     if (aiTextStatus instanceof HTMLElement) {
       aiTextStatus.textContent = status;

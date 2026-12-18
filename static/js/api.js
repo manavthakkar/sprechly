@@ -253,8 +253,8 @@ export function saveLibrarySpeechMark(payload) {
   return fetchJson("/api/library/speech-mark", payload, "POST");
 }
 
-export function translateLibraryItemEnglish(slug, progressId = "") {
-  return fetchJson("/api/library/english-translation", { slug, progress_id: progressId }, "POST");
+export function translateLibraryItemEnglish(slug, progressId = "", aiProvider = "") {
+  return fetchJson("/api/library/english-translation", { slug, progress_id: progressId, ai_provider: aiProvider }, "POST");
 }
 
 export function deleteLibraryItem(slug) {
@@ -389,6 +389,10 @@ export function createTagebuchSpeech({ date, text, voice = "" }) {
 
 export function saveOpenAiKey(apiKey) {
   return fetchJson("/api/openai-key", { api_key: apiKey }, "POST");
+}
+
+export function setOpenAiKeyTextEnabled(enabled) {
+  return fetchJson("/api/openai-key/text", { enabled }, "POST");
 }
 
 export function removeOpenAiKey() {

@@ -208,17 +208,21 @@ class FrontendTagebuchTests(unittest.TestCase):
             page.state.tagebuch.pending = false;
             const loadingStatus = page.state.tagebuch.status;
 
-            // Shown only with ChatGPT ready, on this computer.
+            // Shown only with AI ready on this computer.
             page.controller.renderFeedbackButton();
             const hiddenWithoutStatus = page.feedbackButton.hidden;
             page.state.serverStatus = { ai_ready: true, local_app_request: true };
             page.controller.renderFeedbackButton();
             const shownWhenReady = !page.feedbackButton.hidden;
+            const planTitle = page.feedbackButton.title;
+            page.state.serverStatus.ai_provider = "api_key";
+            page.controller.renderFeedbackButton();
+            const keyTitle = page.feedbackButton.title;
             page.state.serverStatus = { ai_ready: true, local_app_request: false };
             page.controller.renderFeedbackButton();
             const hiddenOverLan = page.feedbackButton.hidden;
             console.log(JSON.stringify({ applied, changed, error, keptPaste, loadingStatus,
-              hiddenWithoutStatus, shownWhenReady, hiddenOverLan }));
+              hiddenWithoutStatus, shownWhenReady, hiddenOverLan, planTitle, keyTitle }));
         """)
         self.assertEqual(result["applied"], {
             "corrected": "Heute bin ich müde.", "better": "Heute bin ich ziemlich müde.", "promptHasEntry": True,
@@ -230,6 +234,8 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertIn("page changed", result["loadingStatus"])
         self.assertTrue(result["hiddenWithoutStatus"])
         self.assertTrue(result["shownWhenReady"])
+        self.assertIn("ChatGPT plan", result["planTitle"])
+        self.assertIn("OpenAI bills", result["keyTitle"])
         self.assertTrue(result["hiddenOverLan"])
 
     def test_switching_days_waits_for_queued_saves_and_keeps_failed_drafts(self):

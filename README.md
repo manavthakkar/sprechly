@@ -19,8 +19,8 @@ You need:
 - Python 3
 - a dependency environment from `uv`, a virtual environment, or an installed
   Sprechly package, so the app can find its Python dependencies
-- an eligible ChatGPT Plus or Pro subscription for AI text generation, meanings,
-  and translations; connect it in the app after starting the server
+- a connected ChatGPT plan or an OpenAI API key with paid AI text enabled for
+  AI text generation, meanings, translations and Writing feedback
 - Local TTS for audio without API billing, or an optional `OPENAI_API_KEY` for
   the separately billed OpenAI TTS voices
 
@@ -75,8 +75,8 @@ same panel; **Manage usage** opens your ChatGPT usage settings. If you signed in
 without plan access, **Allow plan access** asks again. Sprechly uses one account
 at a time: to switch, choose **Disconnect** and sign in with the other account.
 
-AI text requests use your existing subscription allowance. They never fall back
-to a paid API key. When the allowance runs out or access is removed, Sprechly
+While ChatGPT is connected, AI text requests use your subscription allowance.
+When the allowance runs out or access is removed, Sprechly
 shows an error so you can manage your usage or reconnect. The integration uses
 OpenAI's [Sign in with ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source)
 preview for locally hosted apps.
@@ -89,11 +89,20 @@ computer as Sprechly. Tokens refresh automatically. **Disconnect** clears local
 tokens and attempts to revoke the session while retaining the registration and
 host ID for future sign-ins.
 
-ChatGPT plan access covers the text workflow. For audio, choose **Local TTS**.
-If you explicitly choose **OpenAI TTS**, set `OPENAI_API_KEY` before starting the
-server. Audio requests use separate API billing. Sprechly stops waiting after
+### Optional OpenAI API Key
+
+Save a key in **Settings → AI & voice** or set `OPENAI_API_KEY` before starting
+the server. The environment variable takes priority. By default, the key is
+only used for **OpenAI TTS**. Audio requests use separate API billing.
+Choose **Local TTS** for audio without API charges. Sprechly stops waiting after
 120 seconds of network inactivity and does not automatically retry the speech
-request. Translations still use your connected ChatGPT plan.
+request.
+
+To pay for AI text when ChatGPT is disconnected, turn on **Use my API key for
+AI text** in the same card. OpenAI bills each request. The server remembers
+this choice for the current key. A different key needs its own opt-in.
+Only browsers on the computer running Sprechly can use the key for AI text.
+Turning the switch off keeps OpenAI TTS available.
 
 ### Local TTS Mode
 

@@ -1,8 +1,14 @@
 // Where user-facing messages send people to connect ChatGPT or pick a model.
 export const SETTINGS_LOCATION = "Sprechly settings";
 
-// Shown wherever Ask AI needs ChatGPT and it is not connected.
-export const ASK_AI_UNAVAILABLE_MESSAGE = `Connect ChatGPT in ${SETTINGS_LOCATION} to use Ask AI.`;
+export function aiUsageText(provider) {
+  return provider === "api_key"
+    ? "OpenAI bills each request to your API key."
+    : "This counts toward your ChatGPT plan’s usage limits.";
+}
+
+export const AI_SETUP = `Connect ChatGPT or enable paid AI text in ${SETTINGS_LOCATION}`;
+export const ASK_AI_UNAVAILABLE_MESSAGE = `${AI_SETUP} to use Ask AI.`;
 
 // Shows a message, making its "Sprechly settings" a link that opens Settings on
 // the AI & voice tab (app.js handles [data-settings-open] outside Settings).
@@ -127,7 +133,7 @@ export function createChatGPTController({
       ready: ["ChatGPT connected", models.find(model => model.slug === selectedModel)?.display_name || "Your ChatGPT plan"],
       pending: ["Signing in…", "Finish in the ChatGPT window"],
       attention: ["ChatGPT needs plan access", "Allow it to turn on AI"],
-      disconnected: ["ChatGPT not connected", "AI features are off"],
+      disconnected: ["ChatGPT not connected", "Connect to use your plan"],
     }[state];
     if (chatgptSettings) chatgptSettings.dataset.state = state;
     if (chatgptSummary) chatgptSummary.dataset.state = state;

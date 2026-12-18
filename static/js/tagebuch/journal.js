@@ -1,3 +1,4 @@
+import { aiUsageText } from "../chatgpt.js";
 import { enhanceSelects } from "../select-menu.js";
 import { createColumnDragController } from "../speech/column-drag.js";
 import { createTopicPicker, fillOptions, LEVELS, matchesTopic, parseTags, TOPICS, topicTags } from "./topics.js";
@@ -1178,9 +1179,7 @@ export function createTagebuchController({
     }, COPIED_FLASH_MS);
   }
 
-  // "Get feedback" sends the same prompt as Copy prompt to the connected
-  // ChatGPT plan and applies the reply as if it had been pasted. It shows
-  // only while ChatGPT is ready; Copy prompt stays for the manual way.
+  // "Get feedback" sends the same prompt as Copy prompt and applies the reply as if pasted.
   function renderFeedbackButton() {
     if (!(tagebuchAskChatgptButton instanceof HTMLButtonElement)) {
       return;
@@ -1188,11 +1187,11 @@ export function createTagebuchController({
     const journal = journalState();
     const feedbackPending = feedbackJobs.has(journal.selectedDate);
     const hasEntry = Boolean(journal.draft.entryText.trim());
-    // ai_ready only says the plan is connected; the route also refuses pages
-    // not opened on this computer (e.g. over the LAN), as Generate with AI does.
+    const usage = aiUsageText(state.serverStatus?.ai_provider);
+    tagebuchAskChatgptButton.title = `Send your text, writing task and tags for feedback. ${usage}`;
     tagebuchAskChatgptButton.hidden = !state.serverStatus?.ai_ready
       || state.serverStatus?.local_app_request === false;
-    topicPicker?.setAiReady(!tagebuchAskChatgptButton.hidden);
+    topicPicker?.setAiReady(!tagebuchAskChatgptButton.hidden, usage);
     tagebuchAskChatgptButton.disabled = journal.pending || feedbackPending || !hasEntry;
     tagebuchAskChatgptButton.classList?.toggle("button-loading", feedbackPending);
     const label = tagebuchAskChatgptButton.querySelector?.(".tagebuch-feedback-label");

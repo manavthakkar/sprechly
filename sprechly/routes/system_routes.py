@@ -2,20 +2,23 @@ from http import HTTPStatus
 
 from sprechly import openai_key
 from sprechly.config import SETTINGS_LOCATION
+from sprechly.openai_client import text_key_ready
 from sprechly.routes.request_guard import is_local_app_request, require_local_app_request
 
 
 def handle_status_request(handler):
     app = handler.app
     key_status = openai_key.key_status()
-    if not is_local_app_request(handler):
+    local_app_request = is_local_app_request(handler)
+    if not local_app_request:
         # The key's last characters stay with pages on this computer.
         key_status["api_key_hint"] = ""
     api_key_present = key_status["api_key_present"]
     try:
         chatgpt = app.get_chatgpt_auth().status()
     except (RuntimeError, OSError):
-        chatgpt = {"ready": False, "connected": False}
+        chatgpt = {"ready": False, "connected": None}
+    uses_api_key = local_app_request and text_key_ready(chatgpt["connected"], key_status)
     vocab_review_audio_voice = app.DEFAULT_THORSTEN_VOICE_NAME
     try:
         vocab_review_audio_ready = bool(app.thorsten_model_status(vocab_review_audio_voice).get("ready"))
@@ -24,13 +27,10 @@ def handle_status_request(handler):
     payload = {
         "ready": True,
         **key_status,
-        "ai_ready": chatgpt["ready"],
-        "ai_provider": "chatgpt",
-        "chatgpt_connected": chatgpt["connected"],
-        # Whether this page may start loopback-only actions such as AI text
-        # generation. ai_ready only says the plan is connected; a page opened
-        # over the LAN is still refused.
-        "local_app_request": is_local_app_request(handler),
+        "ai_ready": chatgpt["ready"] or uses_api_key,
+        "ai_provider": "api_key" if uses_api_key else "chatgpt",
+        "chatgpt_connected": bool(chatgpt["connected"]),
+        "local_app_request": local_app_request,
         "cache_dir": str(app.CACHE_DIR),
         "voice_preview_dir": str(app.VOICE_PREVIEW_DIR),
         "library_dir": str(app.LIBRARY_DIR),
@@ -44,11 +44,15 @@ def handle_status_request(handler):
         "vocab_review_audio_ready": vocab_review_audio_ready,
         "default_voice_prompt": app.DEFAULT_VOICE_INSTRUCTIONS,
     }
-    if not chatgpt["ready"]:
+    if chatgpt["connected"] is None:
+        payload["warning"] = "Could not read the saved ChatGPT connection. AI text is unavailable."
+    elif not payload["ai_ready"] and local_app_request and not chatgpt["connected"]:
         payload["warning"] = (
-            f"Continue with ChatGPT in {SETTINGS_LOCATION} to use AI features. "
+            f"Connect ChatGPT or enable “Use my API key for AI text” in {SETTINGS_LOCATION} under AI & voice. "
             "You can still load saved practice and use Local TTS."
         )
+    elif not payload["ai_ready"]:
+        payload["warning"] = f"Connect ChatGPT in {SETTINGS_LOCATION} on this computer to use AI features."
     elif not api_key_present:
         payload["warning"] = (
             "No OpenAI API key is set, so OpenAI TTS is unavailable. Local TTS still works."
@@ -97,7 +101,7 @@ def handle_local_provider_install_request(handler):
     handler.respond_json(HTTPStatus.OK, status)
 
 
-OPENAI_KEY_ROUTES = {"/api/openai-key", "/api/openai-key/delete"}
+OPENAI_KEY_ROUTES = {"/api/openai-key", "/api/openai-key/delete", "/api/openai-key/text"}
 
 
 def handle_openai_key_request(handler, route):
@@ -114,6 +118,8 @@ def handle_openai_key_request(handler, route):
     try:
         if route == "/api/openai-key/delete":
             openai_key.remove_api_key()
+        elif route == "/api/openai-key/text":
+            openai_key.set_text_enabled(payload.get("enabled"))
         else:
             openai_key.save_api_key(payload.get("api_key"))
     except ValueError as exc:
@@ -123,7 +129,7 @@ def handle_openai_key_request(handler, route):
         handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
         return
     except OSError:
-        handler.respond_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Could not save the OpenAI API key. Please try again."})
+        handler.respond_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Could not save the OpenAI key settings. Please try again."})
         return
     handler.respond_json(HTTPStatus.OK, openai_key.key_status())
 

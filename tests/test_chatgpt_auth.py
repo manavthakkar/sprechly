@@ -1,3 +1,4 @@
+import http.client
 import io
 import json
 import os
@@ -523,6 +524,12 @@ class ChatGPTAuthTests(unittest.TestCase):
 
 
 class ChatGPTResponseTests(unittest.TestCase):
+    def setUp(self):
+        # Exercise provider selection with text billing explicitly allowed.
+        consent = mock.patch.object(openai_client.openai_key, "text_enabled", return_value=True)
+        consent.start()
+        self.addCleanup(consent.stop)
+
     @staticmethod
     def stream(*events):
         return io.BytesIO(b"".join(b"data: " + json.dumps(event).encode() + b"\r\n\r\n" for event in events))
@@ -543,8 +550,9 @@ class ChatGPTResponseTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     openai_client.read_chatgpt_stream(self.stream(*events))
 
-    def test_subscription_payload_and_one_401_refresh_without_api_fallback(self):
+    def test_subscription_payload_and_one_401_refresh_prefer_plan_over_api_key(self):
         auth = mock.Mock()
+        auth.status.return_value = {"ready": True, "connected": True}
         auth.request_credentials.return_value = ("account-one", "old", "account-model")
         auth.refresh_request_token.return_value = "new"
         calls = []
@@ -565,14 +573,117 @@ class ChatGPTResponseTests(unittest.TestCase):
         self.assertEqual(calls[-1].get_header("Authorization"), "Bearer new")
         auth.refresh_request_token.assert_called_with("account-one", "old")
 
-    def test_unconnected_text_request_does_not_use_configured_api_key(self):
+    def test_unconnected_text_request_without_api_key_asks_for_chatgpt(self):
         with tempfile.TemporaryDirectory() as directory:
             auth = ChatGPTAuth(Path(directory) / "auth")
             opener = mock.Mock()
-            with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "must-not-use"}):
+            with mock.patch.object(openai_client.openai_key, "api_key", return_value=""):
                 with self.assertRaisesRegex(RuntimeError, "Continue with ChatGPT"):
                     openai_client.post_json(openai_client.RESPONSES_API_URL, {}, chatgpt_auth=auth, urlopen_fn=opener)
             opener.assert_not_called()
+
+    def test_unconnected_text_request_falls_back_to_api_key(self):
+        with tempfile.TemporaryDirectory() as directory:
+            auth = ChatGPTAuth(Path(directory) / "auth")
+            calls = []
+
+            def opener(request, timeout=None):
+                calls.append(request)
+                return io.BytesIO(b'{"status": "completed", "output_text": "ok"}')
+
+            with mock.patch.object(openai_client.openai_key, "api_key", return_value="sk-test"):
+                result = openai_client.post_json(
+                    openai_client.RESPONSES_API_URL,
+                    {"model": "gpt-test", "stream": True, "input": []},
+                    chatgpt_auth=auth,
+                    urlopen_fn=opener,
+                )
+        self.assertEqual(json.loads(result)["output_text"], "ok")
+        self.assertEqual(calls[0].get_header("Authorization"), "Bearer sk-test")
+        payload = json.loads(calls[0].data)
+        self.assertEqual(payload["model"], "gpt-test")
+        self.assertFalse(payload["stream"])
+
+    def test_key_response_requires_completed_status_before_publishing_text(self):
+        auth = mock.Mock()
+        auth.status.return_value = {"connected": False}
+        for status in ("incomplete", "failed", "in_progress", None):
+            with self.subTest(status=status), mock.patch.object(openai_client.openai_key, "api_key", return_value="sk-test"):
+                result = {"output_text": "Partial"}
+                if status:
+                    result["status"] = status
+                opener = mock.Mock(return_value=io.BytesIO(json.dumps(result).encode()))
+                with self.assertRaisesRegex(RuntimeError, "did not complete"):
+                    openai_client.post_json(openai_client.RESPONSES_API_URL, {}, chatgpt_auth=auth, urlopen_fn=opener)
+
+    def test_interrupted_key_response_becomes_an_error_without_retry(self):
+        auth = mock.Mock()
+        auth.status.return_value = {"connected": False}
+        for error in (http.client.IncompleteRead(b"{"), ConnectionResetError()):
+            response = mock.MagicMock()
+            response.__enter__.return_value.read.side_effect = error
+            opener = mock.Mock(return_value=response)
+            with (
+                self.subTest(error=type(error).__name__),
+                mock.patch.object(openai_client.openai_key, "api_key", return_value="sk-test"),
+                mock.patch.object(openai_client.openai_key, "text_enabled", return_value=True),
+                self.assertRaisesRegex(RuntimeError, "interrupted"),
+            ):
+                openai_client.post_json(openai_client.RESPONSES_API_URL, {}, chatgpt_auth=auth, urlopen_fn=opener)
+            opener.assert_called_once()
+
+    def test_interrupted_error_body_still_becomes_an_error(self):
+        def failing_http_error(*_args, **_kwargs):
+            body = mock.Mock()
+            body.read.side_effect = http.client.IncompleteRead(b"{")
+            raise HTTPError(openai_client.RESPONSES_API_URL, 500, "Server Error", {}, body)
+
+        for connected in (False, True):
+            auth = mock.Mock()
+            auth.status.return_value = {"connected": connected}
+            auth.request_credentials.return_value = ("account", "token", "model")
+            with (
+                self.subTest(connected=connected),
+                mock.patch.object(openai_client.openai_key, "api_key", return_value="sk-test"),
+                mock.patch.object(openai_client.openai_key, "text_enabled", return_value=True),
+                self.assertRaises(RuntimeError),
+            ):
+                openai_client.post_json(
+                    openai_client.RESPONSES_API_URL, {}, chatgpt_auth=auth, urlopen_fn=failing_http_error,
+                )
+
+    def test_corrupt_connection_is_not_billed_to_the_api_key(self):
+        with tempfile.TemporaryDirectory() as directory:
+            auth = ChatGPTAuth(Path(directory))
+            auth.path.write_text("{", encoding="utf-8")
+            opener = mock.Mock()
+            with mock.patch.object(openai_client.openai_key, "api_key", return_value="sk-test"):
+                with self.assertRaisesRegex(ChatGPTAuthError, "Could not read"):
+                    openai_client.post_json(openai_client.RESPONSES_API_URL, {}, chatgpt_auth=auth, urlopen_fn=opener)
+            opener.assert_not_called()
+
+    def test_plan_needing_attention_is_not_billed_to_the_api_key(self):
+        auth = mock.Mock()
+        auth.status.return_value = {"ready": False, "connected": True}
+        auth.request_credentials.side_effect = RuntimeError("Continue with ChatGPT")
+        opener = mock.Mock()
+        with mock.patch.object(openai_client.openai_key, "api_key", return_value="sk-test"):
+            with self.assertRaisesRegex(RuntimeError, "Continue with ChatGPT"):
+                openai_client.post_json(openai_client.RESPONSES_API_URL, {}, chatgpt_auth=auth, urlopen_fn=opener)
+        opener.assert_not_called()
+
+    def test_rejected_api_key_is_not_used_for_text(self):
+        auth = mock.Mock()
+        auth.status.return_value = {"ready": False, "connected": False}
+        auth.request_credentials.side_effect = RuntimeError("Continue with ChatGPT")
+        opener = mock.Mock()
+        with (
+            mock.patch.object(openai_client.openai_key, "api_key", return_value="sk-test"),
+            mock.patch.object(openai_client.openai_key, "_rejected_key_hash", openai_client.openai_key._hash("sk-test")),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Continue with ChatGPT"):
+                openai_client.post_json(openai_client.RESPONSES_API_URL, {}, chatgpt_auth=auth, urlopen_fn=opener)
+        opener.assert_not_called()
 
     def test_response_prompt_uses_instructions_instead_of_system_messages(self):
         transport = mock.Mock(return_value=b'{"output_text": "ok"}')

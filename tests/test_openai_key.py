@@ -60,6 +60,50 @@ class OpenAiKeyTests(unittest.TestCase):
             self.assertEqual(openai_key.api_key(), "sk-env")
             self.assertEqual(openai_key.api_key_source(), "environment")
 
+    def test_text_opt_in_is_private_and_specific_to_the_active_key(self):
+        openai_key.save_api_key("sk-saved", urlopen_fn=accepting_urlopen)
+        self.assertFalse(openai_key.key_status()["api_key_text_enabled"])
+        openai_key.set_text_enabled(True)
+        self.assertTrue(openai_key.key_status()["api_key_text_enabled"])
+        path = self.path.with_name("text_key.sha256")
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertNotIn("sk-saved", path.read_text())
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-env"}):
+            self.assertFalse(openai_key.key_status()["api_key_text_enabled"])
+            openai_key.set_text_enabled(True)
+            self.assertTrue(openai_key.key_status()["api_key_text_enabled"])
+            self.assertNotIn("sk-env", path.read_text() + self.path.read_text())
+        self.assertFalse(openai_key.key_status()["api_key_text_enabled"])
+        openai_key.set_text_enabled(True)
+        openai_key.save_api_key("sk-new", urlopen_fn=accepting_urlopen)
+        self.assertFalse(openai_key.key_status()["api_key_text_enabled"])
+        openai_key.set_text_enabled(True)
+        openai_key.remove_api_key()
+        self.assertFalse(path.exists())
+
+    def test_unreadable_consent_and_key_change_before_send_block_text_only(self):
+        openai_key.save_api_key("sk-saved", urlopen_fn=accepting_urlopen)
+        self.path.with_name("text_key.sha256").write_bytes(b"\xff")
+        self.assertFalse(openai_key.key_status()["api_key_text_enabled"])
+        self.assertEqual(openai_client.require_api_key(), "sk-saved")
+        openai_key.set_text_enabled(True)
+        auth = mock.Mock()
+        auth.status.return_value = {"connected": False}
+        opener = mock.Mock()
+        with self.assertRaisesRegex(RuntimeError, "changed"):
+            openai_client.post_json(openai_client.RESPONSES_API_URL, {}, chatgpt_auth=auth,
+                                    require_api_key_fn=lambda: "sk-new", urlopen_fn=opener)
+        opener.assert_not_called()
+
+    def test_missing_or_rejected_key_cannot_enable_text(self):
+        with self.assertRaises(ValueError):
+            openai_key.set_text_enabled(True)
+        openai_key.save_api_key("sk-saved", urlopen_fn=accepting_urlopen)
+        with mock.patch.object(openai_key, "_rejected_key_hash", openai_key._hash("sk-saved")):
+            with self.assertRaises(ValueError):
+                openai_key.set_text_enabled(True)
+            openai_key.set_text_enabled(False)
+
     def test_rejected_blank_or_unreachable_keys_are_not_saved(self):
         with self.assertRaisesRegex(ValueError, "did not accept"):
             openai_key.save_api_key("sk-bad", urlopen_fn=rejecting_urlopen)

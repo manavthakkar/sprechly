@@ -2,7 +2,12 @@ import json
 import sqlite3
 from http import HTTPStatus
 
-from sprechly.routes.request_guard import require_local_app_request
+from sprechly.openai_client import pin_text_provider
+from sprechly.routes.request_guard import (
+    refuse_billed_text_from_other_devices,
+    require_local_app_request,
+    restrict_text_billing,
+)
 
 
 EASY_GERMAN_MAX_UPLOAD_BYTES = 512 * 1024 * 1024
@@ -110,12 +115,18 @@ def _respond_with_text_create_progress(handler, payload, create_fn):
     handler.respond_json(HTTPStatus.OK, item)
 
 
+@restrict_text_billing
 def handle_text_create_request(handler):
     app = handler.app
     payload, parse_error = handler.read_json_body()
     if parse_error:
         handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
         return
+
+    provider = str(payload.get("provider") or "")
+    if app.normalize_text_create_provider(provider) == app.TEXT_CREATE_PROVIDER_OPENAI:
+        if refuse_billed_text_from_other_devices(handler):
+            return
 
     create_kwargs = {
         "title": str(payload.get("title") or ""),
@@ -129,7 +140,7 @@ def handle_text_create_request(handler):
         "line_texts": payload.get("line_texts"),
         "tags": _merge_tags_from_payload(app, payload),
         "replace_slug": str(payload.get("replace_slug") or ""),
-        "provider": str(payload.get("provider") or ""),
+        "provider": provider,
         "keep_local_conversation": payload.get("keep_local_conversation") is True,
     }
 
@@ -141,6 +152,7 @@ def handle_text_create_request(handler):
     _respond_with_text_create_progress(handler, payload, create)
 
 
+@restrict_text_billing
 def handle_description_create_request(handler):
     app = handler.app
     # Generation spends the user's ChatGPT plan and may bill OpenAI TTS, so
@@ -402,8 +414,11 @@ def handle_library_speech_mark_request(handler):
     handler.respond_json(HTTPStatus.OK, item)
 
 
+@restrict_text_billing
 def handle_library_english_translation_request(handler):
     app = handler.app
+    if refuse_billed_text_from_other_devices(handler):
+        return
     payload, parse_error = handler.read_json_body()
     if parse_error:
         handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
@@ -411,6 +426,8 @@ def handle_library_english_translation_request(handler):
     if not isinstance(payload, dict):
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Request body must be a JSON object."})
         return
+    # The provider named in the confirmation; a different one fails before the first batch.
+    pin_text_provider(payload.get("ai_provider"))
 
     progress_id = str(payload.get("progress_id") or "")
     if progress_id:

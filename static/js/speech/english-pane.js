@@ -3,14 +3,13 @@ import {
   SPEECH_ENGLISH_VISIBLE_STORAGE_KEY,
   storedBooleanPreference,
 } from "../preferences.js";
-import { SETTINGS_LOCATION } from "../chatgpt.js";
+import { AI_SETUP, aiUsageText } from "../chatgpt.js";
 import { youtubeVideoIdForImportedItem } from "./youtube-video.js";
 
 const PROGRESS_POLL_MS = 800;
 const FIT_MIN_SCALE = 0.6;
 const FIT_STEP = 0.05;
-const TRANSLATE_LABEL = "Translate to English with ChatGPT";
-const NO_API_KEY_LABEL = `Connect ChatGPT in ${SETTINGS_LOCATION} to translate to English`;
+const NO_API_KEY_LABEL = `${AI_SETUP} to translate to English`;
 
 function translatingLabel({ current = 0, total = 0 } = {}) {
   return total > 0 ? `Translating to English… ${current} / ${total}` : "Translating to English…";
@@ -86,6 +85,7 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     // Word ranges of the text's lines with their saved English: [{ startWordIndex, endWordIndex, text }].
     speechLineEnglish = () => [],
     apiKeyPresent = () => false,
+    aiProvider = () => "chatgpt",
     translateEnglish = async () => null,
     getProgress = async () => null,
     onItemUpdated = () => {},
@@ -181,7 +181,8 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
       disabled = true;
     } else {
       const error = translateErrors.get(itemSlug(item));
-      label = error ? `${error} Click to try again.` : TRANSLATE_LABEL;
+      const provider = aiProvider() === "api_key" ? "OpenAI (paid API key)" : "ChatGPT";
+      label = error ? `${error} Click to try again.` : `Translate to English with ${provider}`;
       // A running translation of another text blocks starting a second one.
       disabled = Boolean(translating);
     }
@@ -370,8 +371,8 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
   function confirmationText(item) {
     const words = Math.max(0, Math.trunc(Number(item?.word_count) || 0));
     const size = words ? `This text has ${words.toLocaleString("en")} words. ` : "";
-    return `${size}Sprechly will translate it sentence by sentence through your connected ChatGPT plan and save the English translation. `
-      + "This counts toward your ChatGPT plan’s usage limits.";
+    return `${size}Sprechly will translate the text sentence by sentence and save the English translation. `
+      + aiUsageText(aiProvider());
   }
 
   function settleConfirmation(confirmed) {
@@ -426,7 +427,7 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     }, PROGRESS_POLL_MS);
   }
 
-  async function startTranslation(item) {
+  async function startTranslation(item, provider) {
     const slug = itemSlug(item);
     const progressId = `english-${slug}-${Date.now()}`.replace(/[^A-Za-z0-9_.-]/gu, "-").slice(0, 120);
     translateErrors.delete(slug);
@@ -434,7 +435,7 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     render();
     scheduleProgressPolling(progressId);
     try {
-      const updatedItem = await translateEnglish(slug, progressId);
+      const updatedItem = await translateEnglish(slug, progressId, provider);
       if (updatedItem && Array.isArray(updatedItem.lines)) {
         visible = true;
         persistBooleanPreference(SPEECH_ENGLISH_VISIBLE_STORAGE_KEY, visible);
@@ -477,13 +478,15 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
       return;
     }
     // Only one translation runs at a time.
+    const provider = aiProvider();
     if (translating || !apiKeyPresent() || !(await confirmTranslation(item))) {
       return;
     }
-    // The text may have changed while the dialog was open.
+    // A provider change needs a new confirmation.
+    if (!apiKeyPresent() || provider !== aiProvider()) return;
     const latest = youtubeItem();
     if (latest && !translating && itemSlug(latest) === itemSlug(item) && !englishSnippetsForItem(latest).length) {
-      await startTranslation(latest);
+      await startTranslation(latest, provider);
     }
   }
 

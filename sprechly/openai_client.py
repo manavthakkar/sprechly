@@ -1,5 +1,7 @@
 import json
 import re
+from contextvars import ContextVar
+from http.client import HTTPException
 from socket import timeout as SocketTimeout
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -10,6 +12,11 @@ from sprechly.text_processing import clean_multiline_text
 
 
 JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
+allow_billed_text = ContextVar("allow_billed_text", default=True)
+# restrict_text_billing gives each request a holder; its first text call fixes the provider.
+text_provider_pin = ContextVar("text_provider_pin", default=None)
+PROVIDER_CHANGED_MESSAGE = ("The AI provider changed while this request was running. "
+                            "Check AI & voice in Sprechly settings, then try again.")
 
 
 def require_api_key():
@@ -17,6 +24,29 @@ def require_api_key():
     if not api_key:
         raise RuntimeError(f"No OpenAI API key is set. Add one in {SETTINGS_LOCATION} under AI & voice.")
     return api_key
+
+
+def text_key_ready(connected, key_status=None):
+    if connected is not False:
+        return False
+    status = key_status or openai_key.key_status()
+    return status["api_key_present"] and status["api_key_text_enabled"] and not status["api_key_rejected"]
+
+
+def text_uses_api_key(chatgpt_auth):
+    try:
+        connected = chatgpt_auth.status().get("connected")
+    except (RuntimeError, OSError):
+        return False
+    return text_key_ready(connected)
+
+
+def pin_text_provider(provider):
+    """Fix the provider the learner confirmed, so a change fails before anything is charged.
+    Without a confirmed provider, only the ChatGPT plan may be used."""
+    pin = text_provider_pin.get()
+    if pin is not None:
+        pin["provider"] = provider if provider in ("chatgpt", "api_key") else "chatgpt"
 
 
 def read_response_text(payload):
@@ -57,10 +87,22 @@ def post_json(url, payload, timeout_seconds=None, require_api_key_fn=None, urlop
             from sprechly.config import CHATGPT_AUTH_DIR
 
             chatgpt_auth = shared_chatgpt_auth(str(CHATGPT_AUTH_DIR))
-        return post_chatgpt_response(payload, chatgpt_auth, timeout_seconds, urlopen_fn)
+        uses_key = text_uses_api_key(chatgpt_auth)
+        if uses_key and not allow_billed_text.get():
+            raise RuntimeError("AI features on other devices need a connected ChatGPT plan.")
+        provider = "api_key" if uses_key else "chatgpt"
+        pin = text_provider_pin.get()
+        if pin is not None and pin.setdefault("provider", provider) != provider:
+            raise RuntimeError(PROVIDER_CHANGED_MESSAGE)
+        if not uses_key:
+            return post_chatgpt_response(payload, chatgpt_auth, timeout_seconds, urlopen_fn)
+        payload = {**payload, "model": payload.get("model") or TEXT_MODEL, "stream": False}
     require_key = require_api_key_fn or require_api_key
     opener = urlopen_fn or urlopen
     api_key = require_key()
+    # A key replacement or opt-out may have happened since provider selection.
+    if url == RESPONSES_API_URL and not openai_key.text_enabled(api_key):
+        raise RuntimeError("API key access for AI text changed. Check AI & voice in Sprechly settings.")
     request = Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
@@ -77,17 +119,31 @@ def post_json(url, payload, timeout_seconds=None, require_api_key_fn=None, urlop
         else:
             response_context = opener(request, timeout=timeout_seconds)
         with response_context as response:
-            return response.read()
+            raw = response.read()
+        if url == RESPONSES_API_URL:
+            try:
+                result = json.loads(raw)
+            except ValueError as exc:
+                raise RuntimeError("OpenAI returned an invalid response.") from exc
+            if not isinstance(result, dict) or result.get("status") != "completed":
+                raise RuntimeError("OpenAI did not complete the request. Please try again.")
+        return raw
     except SocketTimeout as exc:
         raise RuntimeError("OpenAI request timed out.") from exc
     except HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace").strip()
+        try:
+            detail = exc.read().decode("utf-8", errors="replace").strip()
+        except (OSError, HTTPException):
+            detail = ""
         raise RuntimeError(openai_api_error(exc.code, detail, api_key)) from exc
     except URLError as exc:
         reason = getattr(exc, "reason", None)
         if isinstance(reason, SocketTimeout):
             raise RuntimeError("OpenAI request timed out.") from exc
         raise RuntimeError("Could not reach the OpenAI API.") from exc
+    except (OSError, HTTPException) as exc:
+        # A cut-off reply (IncompleteRead, reset). Not retried: it may already be billed.
+        raise RuntimeError("The connection to OpenAI was interrupted. Please try again.") from exc
 
 
 def openai_api_error(status, detail, api_key):
@@ -106,7 +162,7 @@ def openai_api_error(status, detail, api_key):
         return (f"OpenAI did not accept your API key. Replace it in {SETTINGS_LOCATION} under AI & voice, "
                 "or choose Local TTS.")
     if "insufficient_quota" in {error.get("code"), error.get("type")}:
-        return "Your OpenAI account has no credit left for OpenAI TTS. Add credit with OpenAI, or choose Local TTS."
+        return "Your OpenAI account has no credit left. Add credit with OpenAI, or choose Local TTS."
     return str(error.get("message") or "").strip() or detail or "OpenAI request failed."
 
 
@@ -195,14 +251,14 @@ def post_chatgpt_response(payload, auth, timeout_seconds=None, urlopen_fn=None):
             try:
                 error = json.loads(exc.read(64 * 1024)).get("error") or {}
                 code = error.get("code") if isinstance(error, dict) else ""
-            except (ValueError, AttributeError):
+            except (ValueError, AttributeError, OSError, HTTPException):
                 code = ""
             if exc.code == 429 and not code:
                 code = "rate_limit_exceeded"
             raise RuntimeError(chatgpt_response_error(code)) from None
         except SocketTimeout as exc:
             raise RuntimeError("ChatGPT request timed out. Please try again.") from exc
-        except (OSError, URLError) as exc:
+        except (OSError, URLError, HTTPException) as exc:
             raise RuntimeError("Could not reach ChatGPT. Please try again.") from exc
 
 

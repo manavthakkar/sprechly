@@ -1,5 +1,6 @@
 import unittest
 from http import HTTPStatus
+from unittest import mock
 
 from sprechly.routes import vocab_routes
 
@@ -157,6 +158,10 @@ class VocabRoutesTests(unittest.TestCase):
         )
 
     def test_meaning_route_reads_body_and_reports_value_or_runtime_errors(self):
+        # The other-devices guard has its own test in test_system_routes.
+        patcher = mock.patch.object(vocab_routes, "refuse_billed_text_from_other_devices", return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         body = {
             "word": "laufen",
             "surface_word": "läuft",

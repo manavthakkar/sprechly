@@ -1,5 +1,7 @@
 import http.client
+import io
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -94,6 +96,7 @@ class ChatGPTRouteTests(unittest.TestCase):
         ):
             with self.subTest(headers=headers):
                 self.assertEqual(self.request("POST", "/api/chatgpt/connect", {}, headers)[0], 403)
+                self.assertEqual(self.request("POST", "/api/openai-key/text", {"enabled": True}, headers)[0], 403)
         self.assertFalse(self.auth.path.exists())
 
     def test_callback_rejects_mismatched_cookie_without_logging_code(self):
@@ -164,6 +167,35 @@ class ChatGPTRouteTests(unittest.TestCase):
                 with self.subTest(path=path, method=method):
                     self.assertEqual(self.request(method, path)[0], 404)
         self.assertEqual(self.request("GET", "/")[0], 200)
+
+    @mock.patch.dict(os.environ, {"OPENAI_API_KEY": ""})
+    def test_legacy_tts_key_needs_explicit_text_consent_and_can_revoke_it(self):
+        config.OPENAI_KEY_PATH.parent.mkdir()
+        config.OPENAI_KEY_PATH.write_text('{"api_key":"sk-legacy"}')
+        route = "/api/openai-key/text"
+        for invalid in (None, 1, "true", []):
+            self.assertEqual(self.request("POST", route, {"enabled": invalid})[0], 400)
+        with mock.patch.object(server, "urlopen") as opener:
+            for enabled in (None, True, False):
+                if enabled is not None:
+                    status, _, raw = self.request("POST", route, {"enabled": enabled})
+                    self.assertEqual(status, 200)
+                    self.assertNotIn(b"sk-legacy", raw)
+                    self.assertIs(json.loads(raw)["api_key_text_enabled"], enabled)
+                state = json.loads(self.request("GET", "/api/status")[2])
+                self.assertTrue(state["api_key_present"])
+                self.assertEqual(state["ai_ready"], bool(enabled))
+                self.assertEqual(state["ai_provider"], "api_key" if enabled else "chatgpt")
+                if enabled:
+                    opener.return_value = io.BytesIO(b'{"status":"completed","output_text":"House"}')
+                    self.assertEqual(server.call_responses_text("Tutor", "Haus"), "House")
+                    opener.assert_called_once()
+                    opener.reset_mock()
+                else:
+                    with self.assertRaises(RuntimeError):
+                        server.call_responses_text("Tutor", "Haus")
+                    opener.assert_not_called()
+        self.assertEqual(server.require_api_key(), "sk-legacy")
 
     def test_openai_key_directory_and_temporary_writes_are_private(self):
         directory = config.OPENAI_KEY_PATH.parent

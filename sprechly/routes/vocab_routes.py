@@ -1,9 +1,13 @@
 from http import HTTPStatus
 
 from sprechly import vocab as vocab_service
+from sprechly.routes.request_guard import refuse_billed_text_from_other_devices, restrict_text_billing
 
 
+@restrict_text_billing
 def handle_vocab_meaning_request(handler):
+    if refuse_billed_text_from_other_devices(handler):
+        return
     payload, parse_error = handler.read_json_body()
     if parse_error:
         handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
