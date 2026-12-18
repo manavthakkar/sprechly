@@ -1,3 +1,9 @@
+// Whether this page may request paid OpenAI speech.
+export function openAiSpeechAvailable(serverStatus) {
+  return Boolean(serverStatus?.api_key_present && !serverStatus.api_key_rejected
+    && serverStatus.local_app_request !== false);
+}
+
 // The server keeps the key and remembers the AI text opt-in for that key.
 export function createOpenAiKeyController({ refs, api, onChange = () => {}, onStatus = () => {} }) {
   const { status, form, input, saveButton, removeButton, replaceButton, textToggle, envDetails, message } = refs;

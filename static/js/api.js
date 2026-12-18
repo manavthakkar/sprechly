@@ -383,6 +383,11 @@ export function listTagebuchSpeechVoices() {
   return fetchJson("/api/tagebuch/speech-voices");
 }
 
+// The audio already made for this exact text, or a null item. Never creates any.
+export function findTagebuchSpeech({ date, text }) {
+  return fetchJson("/api/tagebuch/speech", { date, text, existing_only: true }, "POST");
+}
+
 export function createTagebuchSpeech({ date, text, voice = "" }) {
   return fetchJson("/api/tagebuch/speech", { date, text, voice }, "POST");
 }

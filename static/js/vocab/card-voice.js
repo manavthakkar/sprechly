@@ -1,3 +1,4 @@
+import { openAiSpeechAvailable } from "../openai-key.js";
 import { enhanceSelects } from "../select-menu.js";
 import {
   persistStringPreference,
@@ -27,8 +28,7 @@ export function createCardVoiceSetting({ select, playPreview = () => {} }) {
   function render(serverStatus) {
     if (!menu) return;
     const voices = Array.isArray(serverStatus?.voice_options) ? serverStatus.voice_options : [];
-    keyUsable = Boolean(serverStatus?.api_key_present && !serverStatus.api_key_rejected
-      && serverStatus.local_app_request !== false);
+    keyUsable = openAiSpeechAvailable(serverStatus);
     let changed = false;
     const voicesKey = voices.join("\n");
     if (voicesKey !== renderedVoices) {

@@ -716,7 +716,15 @@ class FrontendTagebuchTests(unittest.TestCase):
 
                 const tagebuchSpeakButton = new HTMLButtonElement();
                 const tagebuchSpeakVoiceMenu = new HTMLElement();
-                tagebuchSpeakVoiceMenu.hidden = true;
+                const tagebuchVoiceDialog = {
+                  open: false,
+                  showModal() { this.open = true; },
+                  close() { this.open = false; },
+                };
+                const listedVoices = () => tagebuchSpeakVoiceMenu.children
+                  .filter((node) => node.className === "tagebuch-voice-row")
+                  .map((node) => node.children[1].dataset.voice);
+                let savedItem = null;
                 const root = {
                   createElement(tag) { return tag === "button" ? new HTMLButtonElement() : new HTMLElement(); },
                 };
@@ -748,6 +756,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                 const controller = createTagebuchController({
                   state,
                   api: {
+                    async findTagebuchSpeech() { return { item: savedItem }; },
                     async listTagebuchSpeechVoices() { return { voices }; },
                     async createTagebuchSpeech(payload) {
                       createCalls.push(payload);
@@ -757,7 +766,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                       return { slug: "tagebuch-2026-09-26" };
                     },
                   },
-                  refs: { tagebuchSpeakButton, tagebuchSpeakVoiceMenu },
+                  refs: { tagebuchSpeakButton, tagebuchSpeakVoiceMenu, tagebuchVoiceDialog },
                   root,
                   windowRef: {},
                   writeClipboardText() {},
@@ -781,25 +790,30 @@ class FrontendTagebuchTests(unittest.TestCase):
                   call: createCalls.at(-1),
                   opened: [...opened],
                   speaking: state.tagebuch.speaking,
-                  menuHidden: tagebuchSpeakVoiceMenu.hidden,
+                  menuHidden: !tagebuchVoiceDialog.open,
                 };
 
                 voices = ["thorsten-low", "thorsten-high"];
                 await controller.speakBetterVersion();
                 const menu = {
-                  hidden: tagebuchSpeakVoiceMenu.hidden,
-                  items: tagebuchSpeakVoiceMenu.children
-                    .filter((node) => node.dataset.voice)
-                    .map((node) => node.dataset.voice),
-                  expanded: tagebuchSpeakButton.attributes["aria-expanded"],
+                  hidden: !tagebuchVoiceDialog.open,
+                  items: listedVoices(),
                   callsBeforePick: createCalls.length,
                 };
                 await controller.startSpeech("thorsten-high");
                 const picked = {
                   call: createCalls.at(-1),
-                  menuHidden: tagebuchSpeakVoiceMenu.hidden,
-                  expanded: tagebuchSpeakButton.attributes["aria-expanded"] ?? null,
+                  menuHidden: !tagebuchVoiceDialog.open,
                 };
+
+                // Audio already made for this text opens without asking.
+                savedItem = { slug: "saved-audio" };
+                const callsBeforeSaved = createCalls.length;
+                await controller.speakBetterVersion();
+                const saved = {
+                  opened: opened.at(-1), dialog: tagebuchVoiceDialog.open, calls: createCalls.length - callsBeforeSaved,
+                };
+                savedItem = null;
 
                 createFails = true;
                 voices = ["thorsten-medium"];
@@ -811,8 +825,30 @@ class FrontendTagebuchTests(unittest.TestCase):
                   opened: opened.length,
                 };
 
+                createFails = false;
+                const callsBeforePaid = createCalls.length;
+                const paidMenu = async (serverStatus) => {
+                  state.serverStatus = serverStatus;
+                  await controller.speakBetterVersion();
+                  const hidden = !tagebuchVoiceDialog.open;
+                  const items = hidden ? [] : listedVoices();
+                  tagebuchVoiceDialog.close();
+                  return { items, hidden };
+                };
+                const key = { api_key_present: true, voice_options: ["nova"] };
+                const paid = await paidMenu(key);
+                voices = [];
+                const onlyPaid = await paidMenu(key);
+                // Without a usable menu, paid audio must not start either.
+                tagebuchVoiceDialog.showModal = undefined;
+                await controller.speakBetterVersion();
+                const noMenuError = state.tagebuch.error;
+                state.tagebuch.error = "";
+                const paidCalls = createCalls.length - callsBeforePaid;
+                const rejected = await paidMenu({ ...key, api_key_rejected: true });
+
                 console.log(JSON.stringify({
-                  onCorrected, onBetter, none, one, menu, picked, failed,
+                  onCorrected, onBetter, none, one, menu, picked, saved, failed, paid, onlyPaid, paidCalls, rejected, noMenuError,
                   label: tagebuchVoiceLabel("thorsten-medium"),
                 }));
             """
@@ -840,16 +876,22 @@ class FrontendTagebuchTests(unittest.TestCase):
         # Several installed: a menu asks first.
         self.assertFalse(result["menu"]["hidden"])
         self.assertEqual(result["menu"]["items"], ["thorsten-low", "thorsten-high"])
-        self.assertEqual(result["menu"]["expanded"], "true")
         self.assertEqual(result["menu"]["callsBeforePick"], 1)
         self.assertEqual(result["picked"]["call"]["voice"], "thorsten-high")
         self.assertTrue(result["picked"]["menuHidden"])
-        self.assertIsNone(result["picked"]["expanded"])
+        self.assertEqual(result["saved"], {"opened": "saved-audio", "dialog": False, "calls": 0})
+
+        # OpenAI voices join the menu, and paid audio never starts without a pick.
+        self.assertEqual(result["paid"], {"items": ["thorsten-medium", "nova"], "hidden": False})
+        self.assertEqual(result["onlyPaid"], {"items": ["nova"], "hidden": False})
+        self.assertEqual(result["paidCalls"], 0)
+        self.assertIn("Could not open the voice window", result["noMenuError"])
+        self.assertTrue(result["rejected"]["hidden"])
 
         self.assertEqual(result["failed"]["error"], "Piper failed.")
         self.assertFalse(result["failed"]["speaking"])
         self.assertFalse(result["failed"]["disabled"])
-        self.assertEqual(result["failed"]["opened"], 2)
+        self.assertEqual(result["failed"]["opened"], 3)
 
         self.assertEqual(result["label"], "Thorsten Medium")
 

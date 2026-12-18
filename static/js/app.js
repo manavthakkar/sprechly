@@ -176,6 +176,11 @@ const {
   tagebuchBetterTab,
   tagebuchSpeakButton,
   tagebuchSpeakVoiceMenu,
+  tagebuchChangeVoiceButton,
+  tagebuchVoiceDialog,
+  tagebuchVoiceDialogStatus,
+  cancelTagebuchVoiceButton,
+  confirmTagebuchVoiceButton,
   tagebuchCorrectedPreview,
   tagebuchNotesPreview,
   tagebuchNotesPane,
@@ -1141,6 +1146,11 @@ const tagebuchController = createTagebuchController({
     tagebuchBetterTab,
     tagebuchSpeakButton,
     tagebuchSpeakVoiceMenu,
+    tagebuchChangeVoiceButton,
+    tagebuchVoiceDialog,
+    tagebuchVoiceDialogStatus,
+    cancelTagebuchVoiceButton,
+    confirmTagebuchVoiceButton,
     tagebuchCorrectedPreview,
     tagebuchNotesPreview,
     tagebuchNotesPane,
@@ -1165,6 +1175,8 @@ const tagebuchController = createTagebuchController({
   writeClipboardText,
   renderMarkdownPreview,
   openInSpeechMode: openTagebuchSpeechItem,
+  playVoiceSample,
+  stopVoiceSample: stopVoicePreview,
   onEntryDeleted: closeDeletedTagebuchSpeechItem,
 });
 
@@ -7632,6 +7644,24 @@ async function playVoicePreview(voice) {
       return;
     }
     setSourceStatus(error?.message || String(error));
+  }
+}
+
+// OpenAI samples ship with the app; an installed local voice speaks one for free.
+async function playVoiceSample(voice) {
+  if (!/^thorsten/.test(voice)) {
+    await playVoicePreview(voice);
+    return;
+  }
+  stopVoicePreview();
+  const requestId = state.voicePreviewRequestId;
+  const blob = await getSprechlyApi().getVocabReviewAudio({ text: "Hallo! So klingt meine Stimme.", voice });
+  if (requestId !== state.voicePreviewRequestId) return;
+  const url = URL.createObjectURL(blob);
+  try {
+    await startPreviewAudio(url, { mode: "voice", objectUrl: url });
+  } catch (error) {
+    if (!previewPlaybackInterrupted(error)) throw error;
   }
 }
 

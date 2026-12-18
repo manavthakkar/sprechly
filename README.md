@@ -252,8 +252,8 @@ returning to `Practice` keeps its current mode and position.
 In Speech and Repeat mode, use `Show English` or press E to show or hide the translation.
 
 Select **ⓘ** to the left of the Practice progress counter to see the noun colour key
-with examples or download the dictionary. You can also manage it in
-`Settings → General → Practice → Noun dictionary`.
+with examples or download the noun list. You can also manage it in
+`Settings → General → Practice → Noun genders`.
 Use `Colour nouns` to toggle underlines. Repeat mode has separate switches for
 the sentence and transcript.
 

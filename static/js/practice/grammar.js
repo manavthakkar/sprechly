@@ -116,7 +116,7 @@ export function createPracticeGrammarController({
     const phase = String(operation.phase || "");
     const percent = operationProgressPercent(operation);
     if (phase === "downloading") {
-      return percent === null ? "Downloading dictionary…" : `Downloading dictionary… ${percent}%`;
+      return percent === null ? "Downloading noun list…" : `Downloading noun list… ${percent}%`;
     }
     if (phase === "preparing") {
       return "Preparing article hints…";
@@ -124,7 +124,7 @@ export function createPracticeGrammarController({
     if (phase === "finishing" || phase === "installing") {
       return "Finishing setup…";
     }
-    return fallbackText || "Setting up dictionary…";
+    return fallbackText || "Setting up noun list…";
   }
 
   function setGrammarStatus(text, { error = false } = {}) {
@@ -236,7 +236,7 @@ export function createPracticeGrammarController({
         return;
       }
       if (!silent) {
-        setGrammarStatus(error?.message || "Could not load dictionary status.", { error: true });
+        setGrammarStatus(error?.message || "Could not load the noun list status.", { error: true });
       }
     } finally {
       if (requestId !== state.grammarDictionary.requestId) {
@@ -261,7 +261,7 @@ export function createPracticeGrammarController({
     // The new ID cancels any status request, so that request can no longer clear this.
     state.grammarDictionary.loading = false;
     state.grammarDictionary.downloading = true;
-    const fallbackText = reinstall ? "Reinstalling dictionary…" : "Downloading dictionary…";
+    const fallbackText = reinstall ? "Reinstalling noun list…" : "Downloading noun list…";
     setGrammarStatus(fallbackText);
     renderGrammarLegendDialog();
     scheduleGrammarProgressPolling(requestId, fallbackText);
@@ -274,7 +274,7 @@ export function createPracticeGrammarController({
       state.grammarDictionary.metadata = status || {};
       state.grammarHintCache.clear();
       state.grammarHintPendingKeys.clear();
-      setGrammarStatus(reinstall ? "Dictionary reinstalled." : "Dictionary downloaded.");
+      setGrammarStatus(reinstall ? "Noun list reinstalled." : "Noun list downloaded.");
       void lookupGrammarHintsForLines(currentLines(), { force: true });
     } catch (error) {
       if (requestId !== state.grammarDictionary.requestId) {
@@ -282,7 +282,7 @@ export function createPracticeGrammarController({
       }
       // The server may have removed the old index before failing: reload its real status below.
       state.grammarDictionary.metadata = null;
-      setGrammarStatus(error?.message || "Could not download the dictionary.", { error: true });
+      setGrammarStatus(error?.message || "Could not download the noun list.", { error: true });
     } finally {
       if (requestId !== state.grammarDictionary.requestId) {
         return;
@@ -367,7 +367,7 @@ export function createPracticeGrammarController({
       button.textContent = on ? "On" : "Off";
       button.setAttribute("aria-pressed", String(on));
       button.disabled = installed ? !hintsAvailable : busy;
-      button.title = !installed ? "Open the noun dictionary to enable colours."
+      button.title = !installed ? "Download the noun list to enable colours."
         : hintsAvailable ? "Underline nouns by gender and mark plurals."
         : "No noun hints available for this text.";
     }
@@ -375,12 +375,12 @@ export function createPracticeGrammarController({
     if (grammarDownloadButton instanceof HTMLButtonElement) {
       grammarDownloadButton.hidden = installed;
       grammarDownloadButton.disabled = busy;
-      grammarDownloadButton.textContent = state.grammarDictionary.downloading && !installed ? "Downloading…" : "Download dictionary";
+      grammarDownloadButton.textContent = state.grammarDictionary.downloading && !installed ? "Downloading…" : "Download noun list";
     }
     if (grammarReinstallButton instanceof HTMLButtonElement) {
       grammarReinstallButton.hidden = !installed;
       grammarReinstallButton.disabled = busy;
-      grammarReinstallButton.textContent = state.grammarDictionary.downloading && installed ? "Reinstalling…" : "Reinstall dictionary";
+      grammarReinstallButton.textContent = state.grammarDictionary.downloading && installed ? "Reinstalling…" : "Reinstall noun list";
     }
   }
 
@@ -418,15 +418,15 @@ export function createPracticeGrammarController({
     const installed = dictionaryInstalled();
     grammarLegendButton.disabled = false;
     grammarLegendButton.textContent = installed ? "Manage" : "Download";
-    grammarLegendButton.setAttribute("aria-label", installed ? "Manage noun dictionary" : "Download noun dictionary");
+    grammarLegendButton.setAttribute("aria-label", installed ? "Manage noun genders" : "Download noun list");
     appInfoDictionaryDescription.textContent = installed
-      ? "View the colour key for der, die and das or reinstall the dictionary."
-      : "Download the dictionary to colour nouns by gender in Practice.";
+      ? "View the colour key for der, die and das or reinstall the noun list."
+      : "Download the noun list to colour nouns by gender in Practice.";
     grammarDictionaryMeta.textContent = installed ? "Installed" : "One-time download";
     grammarDictionaryMeta.classList.toggle("is-installed", installed);
     grammarLegendDialogText.textContent = installed
       ? "Underlines show gender or plural. In “vor dem Haus”, the wavy line under Haus still means it’s neuter (das Haus)."
-      : "Download the dictionary to underline nouns by gender in Practice. Your text stays on this device.";
+      : "Download the noun list to underline nouns by gender in Practice. Your text stays on this device.";
     grammarDictionaryPanel.hidden = installed;
     renderGrammarDownloadProgress();
     if (grammarExistingPanel instanceof HTMLElement) {

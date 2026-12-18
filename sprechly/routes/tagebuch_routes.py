@@ -149,11 +149,25 @@ def handle_tagebuch_speech_request(handler):
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Request body must be a JSON object."})
         return
 
+    if payload.get("existing_only") is True:
+        try:
+            item = handler.app.find_tagebuch_speech_item(payload.get("date"), str(payload.get("text") or ""))
+        except ValueError as exc:
+            handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        handler.respond_json(HTTPStatus.OK, {"item": item})
+        return
+
+    voice = str(payload.get("voice") or "").strip().lower()
+    # Only this computer's own page may spend the OpenAI key.
+    if voice in handler.app.SUPPORTED_VOICE_OPTIONS and not require_local_app_request(handler, mutation=True):
+        return
+
     try:
         item = handler.app.create_tagebuch_speech_item(
             payload.get("date"),
             str(payload.get("text") or ""),
-            voice=str(payload.get("voice") or ""),
+            voice=voice,
         )
     except ValueError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

@@ -1432,59 +1432,79 @@
   white-space: nowrap;
 }
 
-.tagebuch-speak-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  min-width: 170px;
-  padding: 6px;
-  border: 1px solid var(--card-border);
-  border-radius: 12px;
-  background: var(--surface-strong);
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--text) 14%, transparent);
-  color: var(--text);
-  font-size: 0.86rem;
-  letter-spacing: normal;
-  text-transform: none;
+/* As low as the speech icon, so both column headers match. */
+.tagebuch-change-voice {
+  min-height: 0;
+  margin-block: -2px;
 }
 
-.tagebuch-speak-menu[hidden] {
-  display: none;
+.tagebuch-change-voice svg {
+  width: 14px;
+  height: 14px;
 }
 
-.tagebuch-speak-menu-title {
-  margin: 2px 8px 6px;
+.tagebuch-voice-dialog {
+  width: min(calc(100vw - 32px), 520px);
+}
+
+.tagebuch-voice-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-height: min(56vh, 480px);
+  overflow-y: auto;
+}
+
+.tagebuch-voice-group {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
   color: var(--muted);
-  font-size: 0.74rem;
+  font-size: 0.84rem;
 }
 
-.tagebuch-speak-voice {
+.tagebuch-voice-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  padding-right: 4px;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+}
+
+.tagebuch-voice-row:has(input:checked) {
+  border-color: var(--accent);
+}
+
+.tagebuch-voice-row label {
+  display: flex;
+  flex: 1;
+  align-items: center;
   gap: 8px;
-  padding: 8px 8px;
+  min-height: 40px;
+  padding-left: 12px;
+  cursor: pointer;
+}
+
+.tagebuch-voice-row input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.tagebuch-voice-list .tagebuch-voice-play {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 50%;
   background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  white-space: nowrap;
+  color: var(--accent-bright);
 }
 
-.tagebuch-speak-voice:hover:not(:disabled),
-.tagebuch-speak-voice:focus-visible {
-  transform: none;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
-.tagebuch-speak-voice-last {
-  color: var(--muted);
-  font-size: 0.74rem;
+.tagebuch-voice-play svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
 }
 
 /* Same line height as your page, so the two read across line for line. */

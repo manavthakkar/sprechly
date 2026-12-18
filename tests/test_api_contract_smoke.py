@@ -800,6 +800,28 @@ class ApiContractSmokeTests(unittest.TestCase):
                 {"date": "2026-05-08", "text": "Heute war es draußen wunderschön.", "voice": speech_voices["voices"][0]},
             )
         self.assertEqual(tagebuch_speech["slug"], "tagebuch-2026-05-08")
+
+        found = self.request_json(
+            "POST",
+            "/api/tagebuch/speech",
+            {"date": "2026-05-08", "text": "Heute war es draußen wunderschön.", "existing_only": True},
+        )
+        self.assertEqual(found["item"]["slug"], "tagebuch-2026-05-08")
+        missing = {"date": "2026-05-08", "text": "Anders.", "existing_only": True}
+        self.assertIsNone(self.request_json("POST", "/api/tagebuch/speech", missing)["item"])
+
+        # Another site's page cannot spend the OpenAI key on Writing audio.
+        with mock.patch.object(server, "create_tagebuch_speech_item") as create_speech:
+            blocked_speech = Request(
+                f"{self.base_url}/api/tagebuch/speech",
+                data=json.dumps({"date": "2026-05-08", "text": "Gut.", "voice": " Nova "}).encode("utf-8"),
+                headers={"Content-Type": "application/json", "Origin": "https://evil.example"},
+            )
+            with self.assertRaises(HTTPError) as blocked:
+                urlopen(blocked_speech, timeout=5)
+            blocked.exception.close()
+            self.assertEqual(blocked.exception.code, 403)
+            create_speech.assert_not_called()
         self.assertTrue(tagebuch_speech["has_audio"])
         library_after_speech = self.request_json("GET", "/api/library/list")
         self.assertNotIn(

@@ -136,6 +136,8 @@ VOCAB_DECK_LOCK = Lock()
 TAGEBUCH_LOCK = RLock()
 VOCAB_BASKET_LOCK = Lock()
 TAGEBUCH_SPEECH_GENERATIONS = {}
+# How often each writing was deleted, so a request from before that caches nothing.
+TAGEBUCH_SPEECH_DELETIONS = {}
 VOCAB_REVIEW_AUDIO_PENDING_LOCK = Lock()
 VOCAB_REVIEW_AUDIO_PENDING = set()
 GRAMMAR_DICTIONARY_LOCK = Lock()
@@ -485,7 +487,7 @@ def download_grammar_dictionary():
             )
         except Exception as exc:
             update_grammar_dictionary_progress(active=False, phase="error")
-            raise RuntimeError("Could not download or index the noun dictionary.") from exc
+            raise RuntimeError("Could not download or index the noun list.") from exc
         update_grammar_dictionary_progress(active=False, phase="complete", percent=100)
         result["operation"] = grammar_dictionary_progress()
         return result
@@ -1175,13 +1177,12 @@ def save_tagebuch_entry(payload):
 
 def delete_tagebuch_entry(date_value):
     with TAGEBUCH_LOCK:
-        deleted = tagebuch_service.delete_tagebuch_entry(
+        # Audio first: if it cannot be removed, the writing stays and can be deleted again.
+        delete_tagebuch_speech_item(date_value)
+        return tagebuch_service.delete_tagebuch_entry(
             date_value,
             entries_dir=TAGEBUCH_ENTRIES_DIR,
         )
-        # Invalidate synthesis and remove audio before releasing the day lock.
-        delete_tagebuch_speech_item(date_value)
-    return deleted
 
 
 def build_stats_summary(selected_year=None, selected_month=None, today_value=None):
@@ -1406,21 +1407,27 @@ def request_vocab_review_audio(text, voice=None):
     )
 
 
+def request_cached_openai_audio(text, voice, cache_dir=None, write_cache_fn=None):
+    """A sentence in an OpenAI voice, paid for once: cached on disk and shared
+    with a matching request that is still running."""
+    selected_voice = normalize_voice_name(voice)
+    return vocab_service.request_vocab_review_audio(
+        text,
+        f"openai-{selected_voice}",
+        cache_dir=cache_dir or CACHE_DIR,
+        request_audio_fn=lambda value, voice=None: request_tts_audio(value, voice=selected_voice),
+        audio_format=SPEECH_FORMAT,
+        write_cache_fn=write_cache_fn,
+    )
+
+
 def request_vocab_sentence_audio(text, voice=None, openai_voice=""):
     """Returns (audio, format) for a card sentence. An OpenAI voice is tried
     first; any OpenAI failure falls back to Thorsten."""
     openai_error = ""
     if clean_text(openai_voice) and not openai_key.key_status()["api_key_rejected"]:
-        selected_openai_voice = normalize_voice_name(openai_voice)
         try:
-            audio = vocab_service.request_vocab_review_audio(
-                text,
-                f"openai-{selected_openai_voice}",
-                cache_dir=CACHE_DIR,
-                request_audio_fn=lambda value, voice=None: request_tts_audio(value, voice=selected_openai_voice),
-                audio_format=SPEECH_FORMAT,
-            )
-            return audio, SPEECH_FORMAT
+            return request_cached_openai_audio(text, openai_voice), SPEECH_FORMAT
         except RuntimeError as exc:
             if str(exc) == "Vocabulary review sentence is required.":
                 raise
@@ -3008,13 +3015,15 @@ def ready_thorsten_voices():
 
 
 def resolve_tagebuch_speech_voice(voice=None):
-    """The installed local voice to speak with: the one asked for, else the
-    default, else any installed one."""
+    """The voice to speak with: the OpenAI or local one asked for, else the
+    default local one, else any installed one."""
+    requested = clean_text(voice).lower()
+    if requested in SUPPORTED_VOICE_OPTIONS:
+        return requested
     ready = ready_thorsten_voices()
     if not ready:
         raise ValueError("No local voice is installed. Download a Thorsten voice in Library > Create first.")
 
-    requested = clean_text(voice).lower()
     if requested:
         if requested not in THORSTEN_VOICE_OPTIONS:
             raise ValueError("That local voice is not available.")
@@ -3027,13 +3036,22 @@ def resolve_tagebuch_speech_voice(voice=None):
     return ready[0]
 
 
-def create_tagebuch_speech_item(date_value, text, voice=None):
-    """Speak a Tagebuch text with a local voice, kept out of the library.
+def tagebuch_speech_cache_dir(date_key):
+    """Paid sentences of one writing, deleted with it."""
+    return CACHE_DIR / "tagebuch-speech" / date_key
 
-    Each attempt has one item, so asking again for the same text and voice
-    reuses its audio, and a changed text or voice replaces it. Only the voice
-    is needed, not the translation service, so no English is generated.
-    """
+
+def clear_tagebuch_speech_cache(date_key):
+    path = tagebuch_speech_cache_dir(date_key)
+    try:
+        shutil.rmtree(path)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        raise RuntimeError("Could not delete this writing's audio. Try again.") from exc
+
+
+def tagebuch_speech_request(date_value, text):
     try:
         date_key = tagebuch_service.writing_key(date_value)
     except RuntimeError as exc:
@@ -3041,34 +3059,81 @@ def create_tagebuch_speech_item(date_value, text, voice=None):
     script = clean_multiline_text(text)
     if not script:
         raise ValueError("There is no text to speak.")
+    return date_key, script
 
+
+def saved_tagebuch_speech_item(date_key, script, voice=None):
+    """The writing's audio if it still speaks this text, in this voice when one is given."""
+    slug = tagebuch_speech_slug(date_key)
+    existing = tagebuch_service.read_owned_speech_item(saved_item_path(slug), date_key)
+    if not existing:
+        return None
+    existing = normalize_saved_item(existing, slug_hint=slug)
+    if not existing.get("has_audio") or clean_multiline_text(existing.get("content")) != script:
+        return None
+    if voice and any(line.get("voice") != voice for line in existing.get("lines") or []):
+        return None
+    return existing
+
+
+def find_tagebuch_speech_item(date_value, text):
+    date_key, script = tagebuch_speech_request(date_value, text)
+    with TAGEBUCH_LOCK, LIBRARY_LOCK:
+        return saved_tagebuch_speech_item(date_key, script)
+
+
+def create_tagebuch_speech_item(date_value, text, voice=None):
+    """Speak a Tagebuch text with a local or OpenAI voice, kept out of the library.
+
+    Each attempt has one item, so asking again for the same text and voice
+    reuses its audio, and a changed text or voice replaces it. Only the voice
+    is needed, not the translation service, so no English is generated.
+    """
+    date_key, script = tagebuch_speech_request(date_value, text)
     voice = resolve_tagebuch_speech_voice(voice)
     slug = tagebuch_speech_slug(date_key)
-    path = saved_item_path(slug)
     with TAGEBUCH_LOCK, LIBRARY_LOCK:
-        existing = tagebuch_service.read_owned_speech_item(path, date_key)
+        existing = saved_tagebuch_speech_item(date_key, script, voice)
         if existing:
-            existing = normalize_saved_item(existing, slug_hint=slug)
-        if (
-            existing
-            and existing.get("has_audio")
-            and clean_multiline_text(existing.get("content")) == script
-            and all(line.get("voice") == voice for line in existing.get("lines") or [])
-        ):
             return existing
 
         generation = object()
         TAGEBUCH_SPEECH_GENERATIONS[date_key] = generation
+        deletions = TAGEBUCH_SPEECH_DELETIONS.get(date_key, 0)
 
     try:
-        return build_tagebuch_speech_item(date_key, script, voice, slug, generation)
+        return build_tagebuch_speech_item(date_key, script, voice, slug, generation, deletions)
     finally:
         with TAGEBUCH_LOCK:
             if TAGEBUCH_SPEECH_GENERATIONS.get(date_key) is generation:
                 del TAGEBUCH_SPEECH_GENERATIONS[date_key]
 
 
-def build_tagebuch_speech_item(date_key, script, voice, slug, generation):
+def build_tagebuch_speech_item(date_key, script, voice, slug, generation, deletions):
+    uses_openai = voice in SUPPORTED_VOICE_OPTIONS
+
+    def cache_audio(audio, path):
+        # Deletion holds the same lock, so a request from before it leaves nothing behind.
+        with TAGEBUCH_LOCK:
+            if TAGEBUCH_SPEECH_DELETIONS.get(date_key, 0) == deletions and not path.is_file():
+                vocab_service.write_vocab_review_audio_cache(audio, path)
+
+    def request_line_audio(text, voice=None, instructions=None):
+        # A deleted or replaced writing must not pay for its remaining sentences.
+        with TAGEBUCH_LOCK:
+            if TAGEBUCH_SPEECH_GENERATIONS.get(date_key) is not generation:
+                raise ValueError("Diary audio generation was cancelled.")
+        if uses_openai:
+            cache_dir = tagebuch_speech_cache_dir(date_key)
+            audio = request_cached_openai_audio(text, voice, cache_dir=cache_dir, write_cache_fn=cache_audio)
+            # Audio shared from a request that was deleted meanwhile is not cached yet.
+            with suppress(OSError):
+                cache_audio(audio, vocab_service.vocab_review_audio_cache_path(
+                    text, f"openai-{voice}", cache_dir=cache_dir, audio_format=SPEECH_FORMAT,
+                ))
+            return audio
+        return request_thorsten_audio(text, voice=voice, instructions=instructions)
+
     line_blueprints = build_line_blueprints_from_text(script, voice)["line_blueprints"]
     for blueprint in line_blueprints:
         blueprint["voice"] = voice
@@ -3084,8 +3149,8 @@ def build_tagebuch_speech_item(date_key, script, voice, slug, generation):
             line_blueprints,
             slug,
             Path(staging_dir) / "audio",
-            audio_request_fn=request_thorsten_audio,
-            audio_extension=THORSTEN_AUDIO_FORMAT,
+            audio_request_fn=request_line_audio,
+            audio_extension=SPEECH_FORMAT if uses_openai else THORSTEN_AUDIO_FORMAT,
             voice_normalize_fn=normalize_saved_voice_name,
         )
         with TAGEBUCH_LOCK, SAVED_ITEM_UPDATE_LOCK, LIBRARY_LOCK:
@@ -3099,7 +3164,9 @@ def build_tagebuch_speech_item(date_key, script, voice, slug, generation):
                 "manual",
                 voice=voice,
                 content=script,
-                audio_provider=TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE,
+                audio_provider=(
+                    TEXT_CREATE_PROVIDER_OPENAI if uses_openai else TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE
+                ),
                 normalize_voice_name_fn=normalize_saved_voice_name,
                 slug=slug,
                 tagebuch_date=date_key,
@@ -3111,6 +3178,8 @@ def delete_tagebuch_speech_item(date_value):
     slug = tagebuch_speech_slug(date_key)
     with TAGEBUCH_LOCK, SAVED_ITEM_UPDATE_LOCK, LIBRARY_LOCK:
         TAGEBUCH_SPEECH_GENERATIONS.pop(date_key, None)
+        TAGEBUCH_SPEECH_DELETIONS[date_key] = TAGEBUCH_SPEECH_DELETIONS.get(date_key, 0) + 1
+        clear_tagebuch_speech_cache(date_key)
         try:
             existing = tagebuch_service.read_owned_speech_item(saved_item_path(slug), date_key)
         except ValueError:

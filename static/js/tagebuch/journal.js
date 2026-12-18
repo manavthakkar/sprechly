@@ -1,3 +1,4 @@
+import { openAiSpeechAvailable } from "../openai-key.js";
 import { aiUsageText } from "../chatgpt.js";
 import { enhanceSelects } from "../select-menu.js";
 import { createColumnDragController } from "../speech/column-drag.js";
@@ -96,7 +97,7 @@ export function buildTagebuchWeek(dateKeys, todayKey = tagebuchDateKey()) {
   });
 }
 
-const NO_LOCAL_VOICE_MESSAGE = "No local voice is installed. Download a Thorsten voice in Library > Create first.";
+const NO_LOCAL_VOICE_MESSAGE = "No local voice is installed. Download a Thorsten voice in Library > Create, or add an OpenAI API key in Settings.";
 
 // "thorsten-medium" reads as "Thorsten Medium".
 export function tagebuchVoiceLabel(voice) {
@@ -224,6 +225,8 @@ export function createTagebuchController({
   writeClipboardText,
   renderMarkdownPreview,
   openInSpeechMode,
+  playVoiceSample,
+  stopVoiceSample,
   onEntryDeleted,
   root = document,
   windowRef = typeof window === "undefined" ? undefined : window,
@@ -246,6 +249,11 @@ export function createTagebuchController({
     tagebuchBetterTab,
     tagebuchSpeakButton,
     tagebuchSpeakVoiceMenu,
+    tagebuchChangeVoiceButton,
+    tagebuchVoiceDialog,
+    tagebuchVoiceDialogStatus,
+    cancelTagebuchVoiceButton,
+    confirmTagebuchVoiceButton,
     tagebuchCorrectedPreview,
     tagebuchNotesPreview,
     tagebuchNotesPane,
@@ -288,6 +296,8 @@ export function createTagebuchController({
   let latestListRequest = 0;
   let autosaveTimer = null;
   let copiedFlashTimer = null;
+  let selectedVoice = "";
+  let openingSpeech = false;
   let speakLoadingTimer = null;
   let latestOpenRequest = 0;
   let openingDate = null;
@@ -590,8 +600,8 @@ export function createTagebuchController({
   }
 
   // The better version is practiced aloud: its text becomes a speech
-  // session with audio from a local voice. With several voices installed a
-  // menu asks which one, the last one used first in mind.
+  // session. Audio already made for it opens at once; otherwise a dialog asks
+  // for the voice, the last one used first in mind.
   function speakAvailable() {
     const journal = journalState();
     return hasCorrection()
@@ -604,7 +614,11 @@ export function createTagebuchController({
     const journal = journalState();
     const available = speakAvailable();
     if (!available) {
-      closeVoiceMenu();
+      closeVoiceDialog();
+    }
+    if (tagebuchChangeVoiceButton instanceof HTMLButtonElement) {
+      tagebuchChangeVoiceButton.hidden = !available;
+      tagebuchChangeVoiceButton.disabled = journal.pending || Boolean(journal.speaking);
     }
     if (tagebuchSpeakButton instanceof HTMLButtonElement) {
       tagebuchSpeakButton.hidden = !available;
@@ -622,69 +636,108 @@ export function createTagebuchController({
     }
   }
 
-  function voiceMenuOpen() {
-    return tagebuchSpeakVoiceMenu instanceof HTMLElement && !tagebuchSpeakVoiceMenu.hidden;
-  }
-
-  function closeVoiceMenu({ focus = false } = {}) {
-    if (!voiceMenuOpen()) {
-      return;
-    }
-    tagebuchSpeakVoiceMenu.hidden = true;
-    tagebuchSpeakVoiceMenu.replaceChildren?.();
-    if (tagebuchSpeakButton instanceof HTMLElement) {
-      tagebuchSpeakButton.removeAttribute?.("aria-expanded");
-      if (focus) {
-        tagebuchSpeakButton.focus();
-      }
+  function closeVoiceDialog() {
+    if (tagebuchVoiceDialog?.open) {
+      tagebuchVoiceDialog.close();
     }
   }
 
-  function openVoiceMenu(voices) {
-    if (!(tagebuchSpeakVoiceMenu instanceof HTMLElement) || typeof root.createElement !== "function") {
-      void startSpeech(voices[0]);
+  function setVoiceDialogStatus(text = "") {
+    if (tagebuchVoiceDialogStatus instanceof HTMLElement) {
+      tagebuchVoiceDialogStatus.textContent = text;
+      tagebuchVoiceDialogStatus.hidden = !text;
+    }
+  }
+
+  function voiceRow(voice, checked) {
+    const row = root.createElement("div");
+    row.className = "tagebuch-voice-row";
+    const label = root.createElement("label");
+    const radio = root.createElement("input");
+    radio.type = "radio";
+    radio.name = "tagebuchVoice";
+    radio.value = voice;
+    radio.checked = checked;
+    const name = root.createElement("span");
+    name.textContent = tagebuchVoiceLabel(voice);
+    label.append(radio, name);
+    const play = root.createElement("button");
+    play.type = "button";
+    play.className = "tagebuch-voice-play";
+    play.dataset.voice = voice;
+    play.setAttribute("aria-label", `Play ${tagebuchVoiceLabel(voice)}`);
+    play.title = `Play ${tagebuchVoiceLabel(voice)}`;
+    play.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5.5v13l10.5-6.5z"></path></svg>';
+    row.append(label, play);
+    return row;
+  }
+
+  function openVoiceDialog(localVoices, openAiVoices) {
+    if (!(tagebuchSpeakVoiceMenu instanceof HTMLElement) || typeof tagebuchVoiceDialog?.showModal !== "function") {
+      setError("Could not open the voice window. Reload the page and try again.");
       return;
     }
-
+    const voices = [...localVoices, ...openAiVoices];
     const lastVoice = storedStringPreference(TAGEBUCH_SPEECH_VOICE_STORAGE_KEY, "");
-    const title = root.createElement("p");
-    title.className = "tagebuch-speak-menu-title";
-    title.textContent = "Speak with";
-    const items = voices.map((voice) => {
-      const item = root.createElement("button");
-      item.type = "button";
-      item.className = "tagebuch-speak-voice";
-      item.setAttribute("role", "menuitem");
-      item.dataset.voice = voice;
-      const name = root.createElement("span");
-      name.textContent = tagebuchVoiceLabel(voice);
-      item.append(name);
-      if (voice === lastVoice) {
-        const hint = root.createElement("span");
-        hint.className = "tagebuch-speak-voice-last";
-        hint.textContent = "Last used";
-        item.append(hint);
-      }
-      return item;
-    });
-    tagebuchSpeakVoiceMenu.replaceChildren(title, ...items);
-    tagebuchSpeakVoiceMenu.hidden = false;
-    if (tagebuchSpeakButton instanceof HTMLElement) {
-      tagebuchSpeakButton.setAttribute("aria-expanded", "true");
+    selectedVoice = voices.includes(lastVoice) ? lastVoice : voices[0];
+    const group = (title, groupVoices) => {
+      if (!groupVoices.length) return [];
+      const heading = root.createElement("p");
+      heading.className = "tagebuch-voice-group";
+      heading.textContent = title;
+      return [heading, ...groupVoices.map((voice) => voiceRow(voice, voice === selectedVoice))];
+    };
+    tagebuchSpeakVoiceMenu.replaceChildren(
+      ...group("Local TTS · free", localVoices),
+      ...group("OpenAI TTS · paid API key", openAiVoices),
+    );
+    setVoiceDialogStatus();
+    if (!tagebuchVoiceDialog.open) {
+      tagebuchVoiceDialog.showModal();
     }
-    const initial = items.find((item) => item.dataset.voice === lastVoice) || items[0];
-    initial?.focus();
   }
 
+  async function playSample(voice) {
+    setVoiceDialogStatus();
+    try {
+      await playVoiceSample?.(voice);
+    } catch (error) {
+      setVoiceDialogStatus(error?.message || "Could not play this voice.");
+    }
+  }
+
+  // Opens the audio already made for this text, or asks for a voice.
   async function speakBetterVersion() {
     const journal = journalState();
-    if (voiceMenuOpen()) {
-      closeVoiceMenu({ focus: true });
+    if (journal.pending || journal.speaking || openingSpeech || !speakAvailable()) {
       return;
     }
+    const date = journal.selectedDate;
+    const text = journal.draft.betterText;
+    openingSpeech = true;
+    try {
+      const item = (await api.findTagebuchSpeech({ date, text }))?.item;
+      if (journal.selectedDate !== date || journal.draft.betterText !== text || !speakAvailable()) {
+        return;
+      }
+      if (item) {
+        await openInSpeechMode?.(item);
+        return;
+      }
+      await chooseVoice({ startOnlyVoice: true });
+    } catch (error) {
+      setError(error?.message || "Could not open the audio.");
+    } finally {
+      openingSpeech = false;
+    }
+  }
+
+  async function chooseVoice({ startOnlyVoice = false } = {}) {
+    const journal = journalState();
     if (journal.pending || journal.speaking || !speakAvailable()) {
       return;
     }
+    const date = journal.selectedDate;
 
     let voices = [];
     try {
@@ -694,21 +747,26 @@ export function createTagebuchController({
       setError(error?.message || "Could not check the local voices.");
       return;
     }
+    if (journal.selectedDate !== date || !speakAvailable()) {
+      return;
+    }
 
-    if (!voices.length) {
+    const openAiVoices = openAiSpeechAvailable(state.serverStatus) ? state.serverStatus.voice_options || [] : [];
+    if (!voices.length && !openAiVoices.length) {
       setError(NO_LOCAL_VOICE_MESSAGE);
       return;
     }
-    if (voices.length === 1) {
+    // Paid audio always takes a confirmation in the dialog.
+    if (startOnlyVoice && voices.length === 1 && !openAiVoices.length) {
       await startSpeech(voices[0]);
       return;
     }
-    openVoiceMenu(voices);
+    openVoiceDialog(voices, openAiVoices);
   }
 
   async function startSpeech(voice) {
     const journal = journalState();
-    closeVoiceMenu();
+    closeVoiceDialog();
     if (journal.pending || journal.speaking || !speakAvailable()) {
       return;
     }
@@ -1639,42 +1697,31 @@ export function createTagebuchController({
       });
     }
 
-    if (tagebuchSpeakVoiceMenu instanceof HTMLElement) {
-      tagebuchSpeakVoiceMenu.addEventListener("click", (event) => {
-        const item = event.target?.closest?.(".tagebuch-speak-voice");
-        if (item?.dataset?.voice) {
-          void startSpeech(item.dataset.voice);
-        }
-      });
-      tagebuchSpeakVoiceMenu.addEventListener("keydown", (event) => {
-        const items = [...tagebuchSpeakVoiceMenu.querySelectorAll(".tagebuch-speak-voice")];
-        const index = items.indexOf(root.activeElement);
-        if (event.key === "Escape") {
-          event.preventDefault();
-          closeVoiceMenu({ focus: true });
-        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-          event.preventDefault();
-          const step = event.key === "ArrowDown" ? 1 : -1;
-          items[(index + step + items.length) % items.length]?.focus();
-        } else if (event.key === "Tab") {
-          closeVoiceMenu();
-        }
+    if (tagebuchChangeVoiceButton instanceof HTMLButtonElement) {
+      tagebuchChangeVoiceButton.addEventListener("click", () => {
+        void chooseVoice();
       });
     }
 
-    // A click anywhere else puts the menu of voices away.
-    if (typeof root.addEventListener === "function") {
-      root.addEventListener("pointerdown", (event) => {
-        if (!voiceMenuOpen()) {
-          return;
+    if (tagebuchSpeakVoiceMenu instanceof HTMLElement) {
+      tagebuchSpeakVoiceMenu.addEventListener("click", (event) => {
+        const voice = event.target?.closest?.(".tagebuch-voice-play")?.dataset.voice;
+        if (voice) {
+          void playSample(voice);
         }
-        const target = event.target;
-        if (tagebuchSpeakVoiceMenu.contains?.(target) || tagebuchSpeakButton?.contains?.(target)) {
-          return;
-        }
-        closeVoiceMenu();
+      });
+      tagebuchSpeakVoiceMenu.addEventListener("change", (event) => {
+        selectedVoice = event.target.value;
       });
     }
+
+    tagebuchVoiceDialog?.addEventListener("close", () => {
+      stopVoiceSample?.();
+    });
+    cancelTagebuchVoiceButton?.addEventListener("click", closeVoiceDialog);
+    confirmTagebuchVoiceButton?.addEventListener("click", () => {
+      void startSpeech(selectedVoice);
+    });
 
     bindColumnSwap();
 

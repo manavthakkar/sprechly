@@ -99,7 +99,7 @@ export function createChatGPTController({
     if (state === "attention") {
       return "Signed in without plan access. Choose Allow plan access and turn on ‘Use your ChatGPT plan’ to enable AI features.";
     }
-    return "Connect your ChatGPT Plus or Pro plan for meanings, text generation, and translation.";
+    return "Connect your paid ChatGPT plan for meanings, text generation, and translation.";
   }
 
   function render() {

@@ -2047,8 +2047,13 @@
                     </svg>
                     <span class="tagebuch-speak-label">Practice in Speech mode</span>
                   </button>
-                  <div id="tagebuchSpeakVoiceMenu" class="tagebuch-speak-menu" role="menu"
-                    aria-label="Choose a voice" hidden></div>
+                  <button id="tagebuchChangeVoiceButton" class="tagebuch-face-action tagebuch-change-voice" type="button"
+                    aria-label="Choose another voice" title="Choose another voice" aria-haspopup="dialog" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-linecap="round"
+                        stroke-linejoin="round" stroke-width="2"></path>
+                    </svg>
+                  </button>
                 </div>
               </div>
               <div id="tagebuchCorrectedPreview" class="notes-preview tagebuch-preview tagebuch-corrected-preview"
@@ -2072,6 +2077,20 @@
       </section>
     </section>
   </main>
+
+  <dialog id="tagebuchVoiceDialog" class="app-dialog tagebuch-voice-dialog" aria-labelledby="tagebuchVoiceDialogTitle"
+    aria-describedby="tagebuchVoiceDialogText">
+    <section class="app-dialog-card">
+      <h2 id="tagebuchVoiceDialogTitle" class="app-dialog-title">Choose a voice</h2>
+      <p id="tagebuchVoiceDialogText" class="app-dialog-copy">Press play to hear a voice. Samples are free.</p>
+      <div id="tagebuchSpeakVoiceMenu" class="tagebuch-voice-list"></div>
+      <p id="tagebuchVoiceDialogStatus" class="app-dialog-status" role="status" hidden></p>
+      <div class="controls app-dialog-actions">
+        <button id="cancelTagebuchVoiceButton" type="button">Cancel</button>
+        <button id="confirmTagebuchVoiceButton" type="button" class="primary">Create audio</button>
+      </div>
+    </section>
+  </dialog>
 
   <dialog id="deleteTagebuchDialog" class="app-dialog" aria-labelledby="deleteTagebuchDialogTitle"
     aria-describedby="deleteTagebuchDialogText">
@@ -2317,7 +2336,7 @@
                     <svg focusable="false"><use href="#iconNounDictionary"></use></svg>
                   </span>
                   <div class="app-info-control-main">
-                    <span id="appInfoDictionaryLabel" class="field-label">Noun dictionary</span>
+                    <span id="appInfoDictionaryLabel" class="field-label">Noun genders</span>
                     <p id="appInfoDictionaryDescription" class="app-info-control-description"></p>
                   </div>
                   <button id="grammarLegendButton" class="app-info-key-button" type="button"
@@ -2624,35 +2643,50 @@
                 <details class="app-info-guide-item">
                   <summary>What is Sprechly?</summary>
                   <div class="app-info-guide-body">
-                    <p>Sprechly helps you practice speaking German out loud. You practice with real texts and with your own,
-                      save the words you don&rsquo;t know as cards, review them, and write short texts. Your texts, cards and stats
-                      are saved on this computer. AI features send the text they work on to OpenAI.</p>
+                    <p>Sprechly helps you practice speaking German out loud. It is based on <strong>shadowing</strong>:
+                      you listen to a native speaker and imitate what they say, much like children learn to speak by
+                      imitating the people around them.</p>
+                    <p>In <strong>Repeat mode</strong>, you listen to a sentence, then say it back. In <strong>Speech
+                      mode</strong>, you speak along while the audio plays. Either way, you repeat what the speaker says.</p>
+                    <p>You practice with real texts and with your own, save the words you don&rsquo;t know as cards, review
+                      them, and write short texts. Your texts, cards and stats are saved on this computer.</p>
+                    <p>Some features use AI, for example to explain a word or correct your writing. They need a
+                      paid ChatGPT plan, or an OpenAI API key, which OpenAI bills per use. Without
+                      either, Sprechly prepares the question for word meanings and writing feedback: copy it
+                      into any AI chat, then paste the answer back.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
                   <summary>How should I use it?</summary>
                   <div class="app-info-guide-body">
                     <ol>
-                      <li><strong>Library:</strong> add a text, or pick one you saved.</li>
-                      <li><strong>Practice:</strong> read or repeat it aloud. Click words you don&rsquo;t know to see
-                        their meaning, and save the useful ones as cards.</li>
-                      <li><strong>Vocab:</strong> review the cards that are due.</li>
-                      <li><strong>Writing:</strong> write about a topic and get feedback.</li>
-                      <li><strong>Stats:</strong> check your speaking time against your daily speaking goal.</li>
+                      <li><strong>Library:</strong> Press <em>New</em> to add a German text. Paste your
+                        own, import a YouTube video, or let AI write one.</li>
+                      <li><strong>Practice:</strong> Start with <em>Repeat mode</em>: hear a sentence,
+                        then say it back. Then switch to <em>Speech mode</em> and speak along with the
+                        audio. Click a word you don&rsquo;t know to see or add its meaning, and save it as a
+                        card.</li>
+                      <li><strong>Vocab:</strong> Review your cards. With spaced repetition,
+                        each one comes back around the time you would forget it.</li>
+                      <li><strong>Writing:</strong> Pick a topic and write a few sentences. Press <em>Get
+                        feedback</em> to have AI correct them, or use <em>Copy prompt</em> to ask in
+                        any AI chat and paste the answer back. Then practice the improved version out loud.</li>
+                      <li><strong>Stats:</strong> See how long you spoke. Your daily goal starts at 10 minutes,
+                        and you can change it in <button class="app-info-guide-link" type="button"
+                        data-settings-open="general">General</button>.</li>
                     </ol>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
                   <summary>Do I need a ChatGPT or OpenAI account?</summary>
                   <div class="app-info-guide-body">
-                    <p>Sprechly itself is free.</p>
-                    <p>Meanings, Ask AI, Generate with AI, English translations and Writing feedback use your ChatGPT
-                      plan. Connect it in <button class="app-info-guide-link" type="button" data-settings-open="ai">AI &amp; voice</button>.
-                      Without a connected plan, you can turn on <strong>Use my API key for AI text</strong> on this
-                      computer. It’s off by default. OpenAI bills each request when you use your key.</p>
-                    <p>Local TTS makes audio on this computer at no cost. OpenAI TTS is optional and uses your own OpenAI
-                      API key, so OpenAI bills you for it directly. Add the key on the OpenAI TTS card in
-                      <button class="app-info-guide-link" type="button" data-settings-open="ai">AI &amp; voice</button>.</p>
+                    <p>No. You can listen, speak, review cards and write without one.</p>
+                    <p>With a paid ChatGPT plan or an OpenAI API key, AI can also write texts, explain words, translate videos
+                      and correct your writing inside Sprechly. Set it up in
+                      <button class="app-info-guide-link" type="button" data-settings-open="ai">AI &amp; voice</button>.
+                      With an API key, also turn on <em>Use my API key for AI text</em>.</p>
+                    <p>Audio is free with Local TTS, which runs on this computer. OpenAI TTS sounds more natural, but
+                      needs an API key.</p>
                   </div>
                 </details>
               </div>
@@ -2664,22 +2698,37 @@
                 <details class="app-info-guide-item">
                   <summary>Which creation type should I choose?</summary>
                   <div class="app-info-guide-body">
+                    <p><strong>You have a text.</strong> Paste it in. Local TTS and OpenAI TTS both read it aloud for
+                      you; only the voice is different.</p>
                     <dl class="app-info-guide-list">
                       <dt>Local TTS</dt>
-                      <dd>Free audio for your own text. Choose it by default.</dd>
+                      <dd>Free voice that runs on this computer.</dd>
                       <dt>OpenAI TTS</dt>
-                      <dd>More natural voices, and a different voice for each speaker in a conversation. Uses your own
-                        OpenAI API key, which OpenAI bills.</dd>
+                      <dd>More natural voices. In a conversation, each person gets their own voice. Needs an OpenAI
+                        API key.</dd>
                       <dt>Text for Speech mode</dt>
-                      <dd>For texts you read aloud yourself, such as long articles or notes. You can still create audio
-                        later.</dd>
+                      <dd>No audio. Use it for an article you found online, to look up words and practice reading it
+                        aloud.</dd>
+                    </dl>
+                    <p><strong>You want to hear native speakers.</strong> Import a recording, and the text comes with
+                      it.</p>
+                    <dl class="app-info-guide-list">
                       <dt>From YouTube</dt>
-                      <dd>Real spoken German from a video you like. Sprechly saves its transcript and audio, and the video
-                        plays alongside.</dd>
+                      <dd>Use a video you like. Repeat what the speakers say, look up their words and save them as
+                        cards.</dd>
                       <dt>Easy German Podcast</dt>
-                      <dd>For Easy German members: import an episode&rsquo;s MP3 with its HTML transcript.</dd>
+                      <dd>A very good podcast in natural German, which is why it has its own option here. Create an
+                        account at <a class="app-info-guide-link" href="https://www.easygerman.org/membership"
+                        target="_blank" rel="noopener noreferrer">Easy German</a>, download an episode&rsquo;s audio
+                        and transcript, then import them. One episode is free; the rest are for members. Sprechly is
+                        not affiliated with Easy German.</dd>
+                    </dl>
+                    <p><strong>You only have a topic.</strong> AI writes the text for you.</p>
+                    <dl class="app-info-guide-list">
                       <dt>Generate with AI</dt>
-                      <dd>Describe a topic and your level to generate a text or conversation.</dd>
+                      <dd>Describe what you want, such as buying bread at the bakery or a day in the life of an
+                        engineer. For a conversation, ask for one. Needs a paid ChatGPT plan or an OpenAI API
+                        key.</dd>
                     </dl>
                   </div>
                 </details>
@@ -2689,30 +2738,34 @@
                     <ul class="app-info-guide-icons">
                       <li>
                         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 9.5v5h3.3l4.2 3.3c.55.43 1.35.04 1.35-.67V6.87c0-.71-.8-1.1-1.35-.67L8.3 9.5H5z" fill="currentColor" stroke="none"></path><path d="M16.2 8.3a5 5 0 0 1 0 7.4"></path></svg>
-                        <span>Single voice audio</span>
+                        <span>Audio with one voice</span>
                       </li>
                       <li>
-                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 5.5h10v7h-5l-3 2.5v-2.5h-2z"></path><path d="M16.5 9.5h4v7h-2v2.5l-3-2.5h-5v-1.5"></path></svg>
-                        <span>Conversation audio, with turns for each speaker</span>
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M1.75 1A1.75 1.75 0 000 2.75v9.5C0 13.216.784 14 1.75 14H3v1.543a1.457 1.457 0 002.487 1.03L8.061 14h6.189A1.75 1.75 0 0016 12.25v-9.5A1.75 1.75 0 0014.25 1H1.75zM1.5 2.75a.25.25 0 01.25-.25h12.5a.25.25 0 01.25.25v9.5a.25.25 0 01-.25.25h-6.5a.75.75 0 00-.53.22L4.5 15.44v-2.19a.75.75 0 00-.75-.75h-2a.25.25 0 01-.25-.25v-9.5z"></path><path fill="currentColor" stroke="none" d="M22.5 8.75a.25.25 0 00-.25-.25h-3.5a.75.75 0 010-1.5h3.5c.966 0 1.75.784 1.75 1.75v9.5A1.75 1.75 0 0122.25 20H21v1.543a1.457 1.457 0 01-2.487 1.03L15.939 20H10.75A1.75 1.75 0 019 18.25v-1.465a.75.75 0 011.5 0v1.465c0 .138.112.25.25.25h5.5a.75.75 0 01.53.22l2.72 2.72v-2.19a.75.75 0 01.75-.75h2a.25.25 0 00.25-.25v-9.5z"></path></svg>
+                        <span>A conversation with several speakers</span>
                       </li>
                       <li>
                         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 5.5h12M6 9.5h12M6 13.5h9M6 17.5h7"></path></svg>
-                        <span>No audio: a text for Speech mode</span>
+                        <span>No audio. Opens in Speech mode</span>
                       </li>
                       <li>
                         <svg viewBox="0 -3 20 20" aria-hidden="true" focusable="false"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M7.988432 9.58588V3.97425c1.992206.93743 3.53517 1.84295 5.360031 2.81928-1.505112.83471-3.367825 1.77115-5.360031 2.79235M19.090998 1.18289C18.747343.73013 18.161634.37809 17.538073.26141 15.705243-.08664 4.270974-.08763 2.439141.26141c-.500044.09374-.945302.32012-1.327806.67216C-.50036 2.42947.004664 10.45151.393145 11.75096c.16336.56246.374534.96835.640494 1.23462.342659.35203.811824.59437 1.350716.70307 1.509096.31215 9.283682.48667 15.121843.04687.537896-.09374 1.014033-.34405 1.389597-.71105 1.490137-1.48992 1.388535-9.96273.195203-11.84158"></path></svg>
-                        <span>Imported from YouTube, with the video&rsquo;s own audio</span>
+                        <span>From YouTube</span>
                       </li>
                       <li>
                         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12a7 7 0 0 1 14 0v5a2 2 0 0 1-2 2h-2v-7h4M5 12h4v7H7a2 2 0 0 1-2-2v-5Z"></path></svg>
-                        <span>Easy German Podcast episode</span>
+                        <span>Easy German Podcast</span>
                       </li>
                       <li>
                         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg>
-                        <span>Favorite. Click it to add or remove a favorite.</span>
+                        <span>A favorite. Click the star to add or remove it</span>
+                      </li>
+                      <li>
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3.8v16.4M6 4.6h11.2l-2.4 3.9 2.4 3.9H6"></path></svg>
+                        <span>Words you marked for later that still need a meaning</span>
                       </li>
                     </ul>
-                    <p>Hover over an icon in the Library to see its voices.</p>
+                    <p>Hover over an audio icon in the Library to see which voices it uses.</p>
                   </div>
                 </details>
               </div>
@@ -2724,54 +2777,60 @@
                 <details class="app-info-guide-item">
                   <summary>Repeat mode or Speech mode?</summary>
                   <div class="app-info-guide-body">
-                    <p><strong>Repeat mode</strong> plays one sentence at a time and leaves a pause for you to repeat
-                      it. Use it to work on pronunciation and rhythm with short texts that have audio. You can record
-                      your takes.</p>
-                    <p><strong>Speech mode</strong> shows the whole text, highlights the words as the audio plays, or lets
-                      you read it aloud at your own pace. Use it for longer texts, YouTube videos, podcasts and texts without audio, and to
-                      collect new words as you go.</p>
-                    <p>Open a text with the play button for Repeat mode, or with <strong>Speech</strong> for Speech mode.
-                      Texts without audio open only in Speech mode.</p>
+                    <p><strong>Repeat mode</strong> plays one sentence, then pauses so you can say it back. Use it for
+                      short texts and to work on your pronunciation.</p>
+                    <p><strong>Speech mode</strong> plays the whole text while you speak along. Use it for longer texts.
+                      If there is no audio, you read aloud at your own pace.</p>
+                    <p>In the Library, press <em>Repeat</em> or <em>Speech</em> to open a text. Videos, podcasts and texts
+                      without audio open only in Speech mode. You can record yourself in both modes.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
                   <summary>What is a checkpoint?</summary>
                   <div class="app-info-guide-body">
-                    <p>A checkpoint marks where you stopped in a long text, so you can come back to it later. In Speech
-                      mode, click left of a line or press <kbd>C</kbd> to set or remove it. The checkpoint button jumps
-                      back to it. Each text has one checkpoint, saved in this browser.</p>
+                    <p>A checkpoint remembers where you stopped in a long text. In Speech mode, click to the left of a line
+                      or press <kbd>C</kbd> to set it. Do the same on that line to remove it.</p>
+                    <p>To continue later, press the checkpoint button next to the playback buttons. Each text has one
+                      checkpoint, so setting a new one replaces the old one.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
                   <summary>What does &ldquo;Mark for later&rdquo; do?</summary>
                   <div class="app-info-guide-body">
-                    <p>It flags a word you want to look up without stopping. Press <kbd>M</kbd> or use the flag in the
-                      meaning panel. The count next to the title shows how many marked words still need a meaning, and
-                      clicking it jumps to the next one. Saving a meaning for the word removes its mark.</p>
+                    <p>It flags a word you don&rsquo;t know, so you can keep speaking and look it up afterwards. In Speech
+                      mode, press <kbd>M</kbd> or click the flag in the meaning panel.</p>
+                    <p>The number next to the title shows how many marked words still need a meaning. Click it to jump to
+                      the next one. The mark goes away once you save a meaning.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
-                  <summary>What does the bookmark do?</summary>
+                  <summary>What does the bookmark icon do?</summary>
                   <div class="app-info-guide-body">
-                    <p>The bookmark in the meaning panel is <strong>Save as card</strong>. It turns the word, its meaning
-                      and its sentence into a vocab card for review. The word needs a meaning first. Write one yourself or
-                      use Ask AI. A filled bookmark means the word is already saved as a card.</p>
+                    <p>It saves a word as a card, with its meaning and sentence, so you can review it in Vocab. Click a word
+                      in Practice, and you&rsquo;ll find the icon in the panel that opens.</p>
+                    <p>The word needs a meaning first. Write one yourself or use <em>Ask AI</em>. Without a paid ChatGPT plan
+                      or an OpenAI API key, use the copy icon, <em>Copy meaning prompt</em>, to ask in any AI chat and
+                      paste the answer back.</p>
+                    <p>A filled icon means the word is already saved.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
-                  <summary>What is the English text?</summary>
+                  <summary>How do I see the English translation?</summary>
                   <div class="app-info-guide-body">
-                    <p>In Repeat and Speech mode, use <strong>Show English</strong> or press <kbd>E</kbd> to show or hide the current line’s translation. For YouTube
-                      imports, the English translation is made only when you ask for it.</p>
+                    <p>Turn on <em>Show English</em> in Practice, or press <kbd>E</kbd>. You see the translation of the
+                      sentence you are practicing.</p>
+                    <p>Texts with Local TTS or OpenAI TTS audio come with a translation. For a YouTube video, Sprechly first
+                      asks if you want to translate it. This needs a paid ChatGPT plan or an OpenAI API key. Easy German
+                      episodes and texts without audio have no translation.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
-                  <summary>What is the noun dictionary?</summary>
+                  <summary>How do I see if a noun is der, die or das?</summary>
                   <div class="app-info-guide-body">
-                    <p>In Practice, select the <strong>ⓘ</strong> beside the progress counter to see the noun colour key
-                      or download the dictionary. <strong>Colour nouns</strong> underlines nouns by gender and
-                      marks plurals. Repeat mode has separate switches for the sentence and transcript.
-                      When Sprechly is unsure, it leaves the noun unmarked.</p>
+                    <p>Turn on <em>Colour nouns</em> in Practice. Each noun gets an underline whose colour shows its gender,
+                      and plurals are marked too. Click <em>ⓘ</em> next to the progress counter to see which colour is
+                      which.</p>
+                    <p>The first time, click <em>ⓘ</em> and press <em>Download noun list</em>. If Sprechly is unsure about a noun, it leaves it unmarked.</p>
                   </div>
                 </details>
               </div>
@@ -2783,37 +2842,46 @@
                 <details class="app-info-guide-item">
                   <summary>How does Vocab review work?</summary>
                   <div class="app-info-guide-body">
-                    <p>Cards come back when you are about to forget them. After you reveal the answer, choose
-                      <strong>I don&rsquo;t know</strong>, <strong>Hard</strong>, <strong>Good</strong> or
-                      <strong>Easy</strong>. Each choice changes when the card comes back. The number on the Vocab tab
-                      shows how many cards are due.</p>
+                    <p>Press <em>Start review</em> and try to remember what the word means. Then press <em>Reveal answer</em>
+                      and choose how well you knew it: <em>I don&rsquo;t know</em>, <em>Hard</em>, <em>Good</em> or
+                      <em>Easy</em>.</p>
+                    <p>The better you knew it, the longer it takes until the card comes back. Each button shows how long. The
+                      number on the Vocab tab tells you how many cards are ready for review. A dot there means you haven&rsquo;t
+                      added a word today.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
                   <summary>What is the Basket?</summary>
                   <div class="app-info-guide-body">
-                    <p>The Basket in Vocab holds words you saved for later, without a meaning yet. You can type words
-                      into it or send them from the browser extension. When you are ready, select words and choose
-                      <strong>Create card</strong>. The words leave the Basket once their cards are made.</p>
+                    <p>It is for words you come across when you have no time to look them up. Put them in the Basket so you
+                      don&rsquo;t lose them.</p>
+                    <p>Open the Basket in Vocab and type the word. If you like, add the sentence where you found it. You can
+                      also send words from the browser extension.</p>
+                    <p>When you have time, select the words and press <em>Create card</em>. You add the meaning there. Once a
+                      word has a card, it leaves the Basket.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
                   <summary>What does the browser extension do?</summary>
                   <div class="app-info-guide-body">
-                    <p><strong>Sprechly Basket</strong> collects German words while you read on other websites. Select a
-                      word, right-click, and choose <strong>Save &ldquo;word&rdquo;</strong> or <strong>Save
-                      &ldquo;word&rdquo; with its sentence</strong>. You can also press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>
-                      to save the word with its sentence, or <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> to save only the word.
-                      The words go to your Basket, and words saved while Sprechly is closed are sent the next time it runs.</p>
-                    <p>For Firefox, install the file in Sprechly&rsquo;s <code>assets/browser-extension</code> folder.</p>
+                    <p>It sends German words from any website to your Basket, so you don&rsquo;t have to switch to Sprechly
+                      while you read. Select a word, right-click it, and open <em>Sprechly Basket</em>. Save just the word,
+                      or the word with its sentence.</p>
+                    <p>If Sprechly is closed, the words arrive the next time it runs.</p>
+                    <p>To install it in Firefox, open <code>about:addons</code>, click the gear, choose <em>Install Add-on
+                      From File</em>, and pick the file in Sprechly&rsquo;s <code>assets/browser-extension</code> folder.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
                   <summary>How do I add a card myself?</summary>
                   <div class="app-info-guide-body">
-                    <p>Use the add button in Vocab. Enter a word, and optionally a sentence. Then choose Ask AI or Write it
-                      myself. Switch the language badge to <strong>EN</strong> to type an English word: Sprechly
-                      finds the German word for you.</p>
+                    <p>In Vocab, press the <em>+</em> button next to <em>Start review</em>. Type a German word and, if you
+                      like, a sentence with it.</p>
+                    <p>For the meaning, choose <em>Ask AI</em> or <em>Write it myself</em>. Without a paid ChatGPT plan or an
+                      OpenAI API key, choose <em>Write it myself</em> and use the copy icon, <em>Copy meaning prompt</em>, to
+                      ask in any AI chat and paste the answer back.</p>
+                    <p>If you only know the English word, switch <em>DE</em> to <em>EN</em>, and <em>Ask AI</em> finds the
+                      German word for you.</p>
                   </div>
                 </details>
               </div>
@@ -2825,18 +2893,27 @@
                 <details class="app-info-guide-item">
                   <summary>How does Writing work?</summary>
                   <div class="app-info-guide-body">
-                    <p>Choose a topic, or write freely in the Daily Diary. Each attempt is saved under its date. Press
-                      <strong>Get feedback</strong> to have AI correct your text. You can save your own
-                      topics, or generate new ones, and use them again later.</p>
+                    <p>Press <em>New writing</em> and pick a topic, or choose <em>Daily Diary</em> to write about anything you
+                      like. You can also create your own topics.</p>
+                    <p>When you finish, press <em>Get feedback</em>. AI corrects your text, explains the mistakes and shows a
+                      more natural version. Without a paid ChatGPT plan or an OpenAI API key, press <em>Copy prompt</em>, ask
+                      in any AI chat, paste the answer back and press <em>Add feedback</em>.</p>
+                    <p>To speak the natural version out loud, open <em>Better</em> and click the <em>Practice in Speech
+                      mode</em> icon. Choose a free local voice or, if you added an OpenAI API key, a paid OpenAI voice. If
+                      you have neither, first create a text with Local TTS in the Library. The small arrow next to the icon
+                      lets you change the voice later.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
                   <summary>What counts toward my daily goal?</summary>
                   <div class="app-info-guide-body">
-                    <p>Speaking time in Practice counts toward the daily speaking goal you set in
-                      <button class="app-info-guide-link" type="button" data-settings-open="general">General</button>. Turn on Listening mode when you only listen, so
-                      the time is not counted. With Late-night carry-over on, practice between midnight and 1:00
-                      counts toward the previous day until its goal is reached.</p>
+                    <p>Only speaking time in Practice. In Repeat mode, the pauses where you speak count. In Speech mode, the
+                      time counts while the text is running.</p>
+                    <p>The goal starts at 10 minutes. You can change it in
+                      <button class="app-info-guide-link" type="button" data-settings-open="general">General</button>.</p>
+                    <p>If you only want to listen, turn on <em>Listening mode</em> in General, and the time isn&rsquo;t counted. If
+                      you practice late, turn on <em>Late-night carry-over</em>. Until 1:00, your time then finishes
+                      yesterday&rsquo;s goal first.</p>
                   </div>
                 </details>
               </div>
@@ -2870,7 +2947,7 @@
                     <span class="chatgpt-connected-pill">Connected</span>
                   </div>
                 </div>
-                <p id="chatgptStatus" class="app-info-control-description" role="status" aria-live="polite">Connect your ChatGPT Plus or Pro plan for AI features.</p>
+                <p id="chatgptStatus" class="app-info-control-description" role="status" aria-live="polite">Connect your paid ChatGPT plan for AI features.</p>
                 <div class="chatgpt-actions">
                   <button id="chatgptConnectButton" type="button" data-oai-siwc-button>Continue with ChatGPT</button>
                   <a class="chatgpt-usage-link" href="https://chatgpt.com/settings/usage" target="_blank"
@@ -3403,10 +3480,10 @@
           <svg focusable="false"><use href="#iconNounDictionary"></use></svg>
         </span>
         <div>
-          <h2 id="grammarLegendDialogTitle" class="app-dialog-title">Noun dictionary</h2>
+          <h2 id="grammarLegendDialogTitle" class="app-dialog-title">Noun genders</h2>
           <p id="grammarDictionaryMeta" class="grammar-dictionary-meta"></p>
         </div>
-        <button id="grammarCloseButton" class="dialog-close-button" type="button" aria-label="Close noun dictionary">
+        <button id="grammarCloseButton" class="dialog-close-button" type="button" aria-label="Close noun genders">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>
       </header>
@@ -3435,14 +3512,14 @@
 
       <p id="grammarDialogStatus" class="app-dialog-status" role="status" hidden></p>
       <div id="grammarDownloadProgress" class="grammar-download-progress" hidden aria-hidden="true"
-        aria-label="Dictionary download">
+        aria-label="Noun list download">
         <span id="grammarDownloadProgressBar" class="grammar-download-progress-bar"></span>
       </div>
       <div id="grammarDictionaryPanel" class="controls app-dialog-actions">
-        <button id="grammarDownloadButton" type="button" class="primary">Download dictionary</button>
+        <button id="grammarDownloadButton" type="button" class="primary">Download noun list</button>
       </div>
       <div id="grammarExistingPanel" class="controls app-dialog-actions" hidden>
-        <button id="grammarReinstallButton" type="button">Reinstall dictionary</button>
+        <button id="grammarReinstallButton" type="button">Reinstall noun list</button>
       </div>
     </section>
   </dialog>

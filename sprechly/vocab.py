@@ -269,6 +269,7 @@ def request_vocab_review_audio(
     cache_dir=CACHE_DIR,
     request_audio_fn=None,
     audio_format=THORSTEN_AUDIO_FORMAT,
+    write_cache_fn=None,
 ):
     normalized_text = normalize_vocab_review_audio_text(text)
     normalized_voice = normalize_vocab_review_audio_voice(voice)
@@ -286,7 +287,9 @@ def request_vocab_review_audio(
         return pending.result()
 
     try:
-        audio = _load_or_generate_review_audio(audio_path, normalized_text, normalized_voice, request_audio_fn)
+        audio = _load_or_generate_review_audio(
+            audio_path, normalized_text, normalized_voice, request_audio_fn, write_cache_fn,
+        )
         future.set_result(audio)
         return audio
     except BaseException as exc:
@@ -297,7 +300,7 @@ def request_vocab_review_audio(
             del _pending_review_audio[audio_path]
 
 
-def _load_or_generate_review_audio(audio_path, text, voice, request_audio_fn):
+def _load_or_generate_review_audio(audio_path, text, voice, request_audio_fn, write_cache_fn=None):
     try:
         return audio_path.read_bytes()
     except FileNotFoundError:
@@ -310,7 +313,7 @@ def _load_or_generate_review_audio(audio_path, text, voice, request_audio_fn):
 
     audio = request_audio_fn(text, voice=voice)
     try:
-        write_vocab_review_audio_cache(audio, audio_path)
+        (write_cache_fn or write_vocab_review_audio_cache)(audio, audio_path)
     except OSError:
         # A cache failure must not discard audio the learner already paid for.
         pass
