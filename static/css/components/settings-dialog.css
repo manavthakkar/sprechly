@@ -748,10 +748,6 @@
   display: none;
 }
 
-.chatgpt-model-field select {
-  max-width: 220px;
-}
-
 .app-info-dialog-card .chatgpt-refresh-button {
   display: inline-flex;
   align-items: center;
@@ -1059,7 +1055,7 @@
     grid-column: 1 / -1;
   }
 
-  .chatgpt-model-field select {
+  .app-info-dialog-card .chatgpt-model-field .saved-library-menu-field {
     max-width: none;
     width: 100%;
   }
@@ -1512,4 +1508,46 @@
 .app-info-key-status::before {
   flex: 0 0 auto;
   margin-top: 0.42em;
+}
+
+/* Settings dropdowns (AI model, card sentence voice) use the themed menu,
+   sized like the other Settings fields. Their cards must not clip the list. */
+.chatgpt-model-field,
+.app-info-key-card {
+  overflow: visible;
+}
+
+/* The key card's footer keeps the rounded bottom corners for its hover fill. */
+.app-info-key-env {
+  overflow: hidden;
+  border-radius: 0 0 12px 12px;
+}
+
+.app-info-dialog-card .saved-library-menu-field {
+  flex: 0 0 auto;
+  min-width: 150px;
+  max-width: 220px;
+}
+
+.app-info-dialog-card .saved-library-menu-button {
+  width: 100%;
+  padding: 8px 36px 8px 12px;
+  font-size: 0.92rem;
+}
+
+.app-info-dialog-card .saved-library-menu-button::after {
+  right: 14px;
+}
+
+.app-info-dialog-card .saved-library-menu-option {
+  min-height: 0;
+  padding: 8px 12px;
+  font-size: 0.92rem;
+}
+
+/* The card voice row sits near the bottom of the scrolling panel, so its
+   list opens upward. */
+.app-info-key-card .saved-library-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
 }

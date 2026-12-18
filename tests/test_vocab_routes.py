@@ -37,10 +37,10 @@ class FakeVocabApp:
         self.calls.append(("due_vocab_cards", kwargs))
         return {"cards": [], "limit": kwargs.get("limit")}
 
-    def request_vocab_review_audio(self, **kwargs):
-        self.calls.append(("request_vocab_review_audio", kwargs))
-        self._maybe_raise("request_vocab_review_audio")
-        return b"fake wav"
+    def request_vocab_sentence_audio(self, **kwargs):
+        self.calls.append(("request_vocab_sentence_audio", kwargs))
+        self._maybe_raise("request_vocab_sentence_audio")
+        return b"fake wav", self.THORSTEN_AUDIO_FORMAT
 
     def save_vocab_card(self, **kwargs):
         self.calls.append(("save_vocab_card", kwargs))
@@ -113,8 +113,17 @@ class VocabRoutesTests(unittest.TestCase):
 
         vocab_routes.handle_vocab_review_audio_request(handler)
 
-        self.assertEqual(app.calls, [("request_vocab_review_audio", body)])
+        self.assertEqual(app.calls, [("request_vocab_sentence_audio", {**body, "openai_voice": ""})])
         self.assertEqual(handler.byte_responses, [(HTTPStatus.OK, b"fake wav", "audio/wav", {})])
+
+    def test_review_audio_route_passes_openai_voice_only_for_local_page(self):
+        body = {"text": "Das Haus ist alt.", "openai_voice": "nova"}
+        for local, expected in ((True, "nova"), (False, "")):
+            app = FakeVocabApp()
+            handler = FakeVocabHandler(app, body)
+            with mock.patch.object(vocab_routes, "is_local_app_request", return_value=local):
+                vocab_routes.handle_vocab_review_audio_request(handler)
+            self.assertEqual(app.calls[0][1]["openai_voice"], expected)
 
     def test_review_audio_route_uses_configured_audio_content_type(self):
         body = {"text": "Das Haus ist alt.", "voice": "thorsten-high"}
@@ -129,7 +138,7 @@ class VocabRoutesTests(unittest.TestCase):
         body = {"text": "", "voice": "thorsten-high"}
         handler = FakeVocabHandler(
             FakeVocabApp(
-                error_method="request_vocab_review_audio",
+                error_method="request_vocab_sentence_audio",
                 error_message="Vocabulary review sentence is required.",
             ),
             body,
@@ -144,7 +153,7 @@ class VocabRoutesTests(unittest.TestCase):
 
         handler = FakeVocabHandler(
             FakeVocabApp(
-                error_method="request_vocab_review_audio",
+                error_method="request_vocab_sentence_audio",
                 error_message="Thorsten Piper TTS failed.",
             ),
             {"text": "Das Haus ist alt.", "voice": "thorsten-high"},

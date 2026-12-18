@@ -5,8 +5,10 @@ import os
 import re
 import tempfile
 import uuid
+from concurrent.futures import Future
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import Lock
 
 from sprechly.config import CACHE_DIR, THORSTEN_AUDIO_FORMAT, VOCAB_DECK_CARDS_DIR
 from sprechly.file_storage import write_file_atomic
@@ -18,6 +20,8 @@ VOCAB_CARD_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{7,127}$")
 VOCAB_DECK_VERSION = 1
 VOCAB_CONTEXT_LIMIT = 24
 VOCAB_REVIEW_AUDIO_CACHE_DIR_NAME = "vocab-review-audio"
+_pending_review_audio = {}
+_review_audio_lock = Lock()
 VOCAB_REVIEW_AUDIO_FORMAT_ALIASES = {
     "mp3": "mp3",
     "mpeg": "mp3",
@@ -251,7 +255,7 @@ def vocab_review_audio_cache_path(text, voice, cache_dir=CACHE_DIR, audio_format
 
 def write_vocab_review_audio_cache(audio, target_path):
     if not isinstance(audio, (bytes, bytearray)) or not audio:
-        raise RuntimeError("Thorsten TTS did not return audio.")
+        raise RuntimeError("TTS did not return audio.")
 
     path = Path(target_path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -274,14 +278,42 @@ def request_vocab_review_audio(
         cache_dir=cache_dir,
         audio_format=audio_format,
     )
-    if audio_path.is_file():
+    # Share the result even if the recording can't be written to disk.
+    future = Future()
+    with _review_audio_lock:
+        pending = _pending_review_audio.setdefault(audio_path, future)
+    if pending is not future:
+        return pending.result()
+
+    try:
+        audio = _load_or_generate_review_audio(audio_path, normalized_text, normalized_voice, request_audio_fn)
+        future.set_result(audio)
+        return audio
+    except BaseException as exc:
+        future.set_exception(exc)
+        raise
+    finally:
+        with _review_audio_lock:
+            del _pending_review_audio[audio_path]
+
+
+def _load_or_generate_review_audio(audio_path, text, voice, request_audio_fn):
+    try:
         return audio_path.read_bytes()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        raise RuntimeError("Could not read the cached sentence audio.") from exc
 
     if request_audio_fn is None:
-        raise RuntimeError("Thorsten TTS is not configured.")
+        raise RuntimeError("TTS is not configured.")
 
-    audio = request_audio_fn(normalized_text, voice=normalized_voice)
-    write_vocab_review_audio_cache(audio, audio_path)
+    audio = request_audio_fn(text, voice=voice)
+    try:
+        write_vocab_review_audio_cache(audio, audio_path)
+    except OSError:
+        # A cache failure must not discard audio the learner already paid for.
+        pass
     return bytes(audio)
 
 

@@ -48,11 +48,12 @@ const api = {
   async disconnectChatGPT() { calls.push(['disconnect']); status = { ...status, connected: false, ready: false, pending: false, models: [] }; return status; },
   async setChatGPTModel(model) { calls.push(['model', model]); status.model = model; return { ...status, models }; },
 };
-let changes = 0;
+let changes = 0, visibleModel;
 // Mirrors state.serverStatus: loaded at startup, reloaded by onConnectionChanged.
 let appStatus = { connected: status.connected, ready: status.ready };
 const controller = createChatGPTController({
   refs, api, viewport,
+  modelMenu: { sync() { visibleModel = refs.chatgptModelSelect.value; } },
   appConnection: () => appStatus,
   onConnectionChanged: async () => { changes++; appStatus = { connected: status.connected, ready: status.ready }; },
 });
@@ -126,6 +127,16 @@ class FrontendChatGPTTests(unittest.TestCase):
           assert.match(refs.chatgptStatus.textContent, /Connected/u);
           await controller.refresh();
           assert.match(refs.chatgptStatus.textContent, /Connected/u, 'shown once');
+        """)
+
+    def test_model_change_in_another_tab_updates_the_menu_with_unchanged_options(self):
+        self.run_script(r"""
+          const firstOption = refs.chatgptModelSelect.options[0];
+          status.models = models;
+          status.model = 'large';
+          await controller.refresh();
+          assert.equal(refs.chatgptModelSelect.options[0], firstOption);
+          assert.equal(visibleModel, 'large');
         """)
 
     def test_model_selection_disconnect_and_popup_blocking(self):

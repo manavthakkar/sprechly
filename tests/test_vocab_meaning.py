@@ -1,12 +1,16 @@
 import json
+import os
 import tempfile
 import unittest
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import Event
 from unittest import mock
+from urllib.error import HTTPError
 
 import server
-from sprechly import vocab
+from sprechly import config, openai_key, vocab
 
 
 class VocabModuleTests(unittest.TestCase):
@@ -840,6 +844,99 @@ class VocabMeaningMarkdownTests(unittest.TestCase):
 
         self.assertEqual(payload["card"]["contexts"][0]["context"], "Hallo")
         self.assertEqual(stored_payload["contexts"][0]["context"], "Hallo")
+
+
+class VocabSentenceAudioTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        for patcher in (
+            mock.patch.object(server, "CACHE_DIR", Path(directory.name)),
+            mock.patch.object(config, "OPENAI_KEY_PATH", Path(directory.name) / "key.json"),
+            mock.patch.dict(os.environ, OPENAI_API_KEY="sk-test"),
+            mock.patch.object(openai_key, "_rejected_key_hash", ""),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_sentence_audio_caches_mp3_per_voice(self):
+        with mock.patch.object(server, "request_tts_audio", return_value=b"mp3") as tts:
+            for voice in ("nova", "nova", "alloy"):
+                result = server.request_vocab_sentence_audio("Das Haus ist alt.", openai_voice=voice)
+                self.assertEqual(result, (b"mp3", "mp3"))
+        self.assertEqual(tts.call_args_list, [
+            mock.call("Das Haus ist alt.", voice="nova"),
+            mock.call("Das Haus ist alt.", voice="alloy"),
+        ])
+
+    def test_sentence_audio_shares_pending_recording_even_when_cache_write_fails(self):
+        waiting = Event()
+
+        class RecordingFuture(Future):
+            def result(self):
+                waiting.set()
+                return super().result(timeout=5)
+
+        def generate(text, voice):
+            self.assertTrue(waiting.wait(5))
+            return b"mp3"
+
+        with (
+            mock.patch.object(vocab, "Future", RecordingFuture),
+            mock.patch.object(vocab, "write_file_atomic", side_effect=OSError("disk full")),
+            mock.patch.object(server, "request_tts_audio", side_effect=generate) as tts,
+            ThreadPoolExecutor(max_workers=2) as pool,
+        ):
+            requests = [
+                pool.submit(server.request_vocab_sentence_audio, text, openai_voice="nova")
+                for text in ("Hallo!", " Hallo! ")
+            ]
+            for request in requests:
+                self.assertEqual(request.result(timeout=6), (b"mp3", "mp3"))
+            tts.assert_called_once_with("Hallo!", voice="nova")
+
+    def test_unreadable_paid_cache_falls_back_without_regenerating(self):
+        with (
+            mock.patch.object(server, "request_tts_audio", return_value=b"mp3") as tts,
+            mock.patch.object(server, "request_vocab_review_audio", return_value=b"local"),
+        ):
+            path = vocab.vocab_review_audio_cache_path("Hallo!", "openai-nova", server.CACHE_DIR, "mp3")
+            path.mkdir(parents=True)
+            result = server.request_vocab_sentence_audio("Hallo!", openai_voice="nova")
+            self.assertEqual(result, (b"local", server.THORSTEN_AUDIO_FORMAT))
+            tts.assert_not_called()
+            path.rmdir()
+            self.assertEqual(server.request_vocab_sentence_audio("Hallo!", openai_voice="nova"), (b"mp3", "mp3"))
+
+    def test_sentence_audio_skips_rejected_key_until_replaced(self):
+        with (
+            mock.patch.object(server, "urlopen", side_effect=HTTPError("", 401, "Unauthorized", {}, None)) as send,
+            mock.patch.object(server, "request_vocab_review_audio", return_value=b"local"),
+        ):
+            for text in ("Eins.", "Zwei."):
+                result = server.request_vocab_sentence_audio(text, openai_voice="nova")
+                self.assertEqual(result, (b"local", server.THORSTEN_AUDIO_FORMAT))
+            send.assert_called_once()
+            os.environ["OPENAI_API_KEY"] = "sk-replacement"
+            with mock.patch.object(server, "request_tts_audio", return_value=b"mp3"):
+                self.assertEqual(server.request_vocab_sentence_audio("Zwei.", openai_voice="nova"), (b"mp3", "mp3"))
+
+    def test_sentence_audio_falls_back_to_thorsten_when_openai_fails(self):
+        with (
+            mock.patch.object(server, "request_tts_audio", side_effect=RuntimeError("OpenAI request timed out.")),
+            mock.patch.object(server, "thorsten_model_status", return_value={"ready": True}),
+            mock.patch.object(server, "request_thorsten_audio", return_value=b"thorsten wav"),
+        ):
+            result = server.request_vocab_sentence_audio("Das Haus ist alt.", openai_voice="nova")
+        self.assertEqual(result, (b"thorsten wav", server.THORSTEN_AUDIO_FORMAT))
+
+    def test_sentence_audio_reports_both_errors_when_thorsten_is_missing(self):
+        with (
+            mock.patch.object(server, "request_tts_audio", side_effect=RuntimeError("OpenAI request timed out.")),
+            mock.patch.object(server, "thorsten_model_status", return_value={"ready": False}),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "OpenAI request timed out. Download Thorsten"):
+                server.request_vocab_sentence_audio("Das Haus ist alt.", openai_voice="nova")
 
 
 if __name__ == "__main__":

@@ -26,8 +26,7 @@ class FrontendSelectMenuTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         return json.loads(completed.stdout)
 
-    def test_enhanced_select_button_follows_value_and_option_changes(self):
-        result = self.run_node_script("""
+    DOM = """
             class Element {
               constructor(tag = "div") {
                 Object.assign(this, { tagName: tag.toUpperCase(), children: [], parent: null, attributes: {},
@@ -72,6 +71,7 @@ class FrontendSelectMenuTests(unittest.TestCase):
             }
             class HTMLButtonElement extends Element {}
             class HTMLSelectElement extends Element {
+              replaceChildren(...options) { this.children = []; this.append(...options); }
               get options() { return this.children; }
               get selectedOptions() { return this.children.filter((option) => option.selected); }
               get value() { return this.selectedOptions[0]?.value ?? ""; }
@@ -92,7 +92,10 @@ class FrontendSelectMenuTests(unittest.TestCase):
             select.append(option("Any level", "", true), option("A1", "A1"));
             label.append({ textContent: "CEFR level", parent: null }, select);
             root.append(label);
+        """
 
+    def test_enhanced_select_button_follows_value_and_option_changes(self):
+        result = self.run_node_script(self.DOM + """
             const { enhanceSelects } = await import("./static/js/select-menu.js");
             enhanceSelects(root, [select]);
             const field = select.parent;
@@ -120,6 +123,41 @@ class FrontendSelectMenuTests(unittest.TestCase):
         self.assertEqual(result["afterChange"], "A1")
         self.assertEqual(result["options"], ["Any level", "A1", "B1"])
         self.assertEqual(result["picked"], ["B1", "B1", True])
+
+    def test_card_voice_follows_other_tabs_and_keeps_session_choice_if_storage_fails(self):
+        result = self.run_node_script(self.DOM + """
+            const { createCardVoiceSetting } = await import("./static/js/vocab/card-voice.js");
+            const { VOCAB_CARD_OPENAI_VOICE_STORAGE_KEY: key } = await import("./static/js/preferences.js");
+            globalThis.document = root;
+            globalThis.window = root.defaultView = new Element();
+            globalThis.Option = class { constructor(text, value) { return option(text, value); } };
+            let stored = "nova";
+            window.localStorage = { getItem: () => stored, setItem() { throw Error("blocked"); } };
+            const previews = [];
+            const setting = createCardVoiceSetting({ select, playPreview: voice => previews.push(voice) });
+            const status = { api_key_present: true, voice_options: ["nova", "alloy"] };
+            const state = () => [setting.voice(), select.parent.children[1].textContent];
+            setting.render(status);
+            // A repeated status with nothing new keeps the drawn list, so an open menu keeps focus.
+            const drawnOption = select.parent.children[2].children[0];
+            setting.render({ ...status });
+            const kept = select.parent.children[2].children[0] === drawnOption;
+            const states = [state()];
+            stored = "";
+            window.dispatchEvent({ type: "storage", key });
+            states.push(state());
+            stored = "alloy";
+            window.dispatchEvent({ type: "storage", key });
+            states.push(state());
+            select.value = "";
+            select.dispatchEvent({ type: "change" });
+            setting.render(status);
+            states.push(state());
+            console.log(JSON.stringify({ states, previews, kept }));
+        """)
+        self.assertTrue(result["kept"])
+        self.assertEqual(result["states"], [["nova", "Nova"], ["", "Local TTS"], ["alloy", "Alloy"], ["", "Local TTS"]])
+        self.assertEqual(result["previews"], [])
 
 
 if __name__ == "__main__":

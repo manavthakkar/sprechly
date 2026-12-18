@@ -1,6 +1,8 @@
 import * as sprechlyApi from "./api.js";
 import { createChatGPTController } from "./chatgpt.js";
 import { createOpenAiKeyController } from "./openai-key.js";
+import { createCardVoiceSetting } from "./vocab/card-voice.js";
+import { enhanceSelects } from "./select-menu.js";
 import { createSettingsTabs } from "./settings-tabs.js";
 import { bindBackgroundSettings } from "./backgrounds.js";
 import {
@@ -519,6 +521,7 @@ const {
   statsError,
   appInfoOpenAiKeyStatus,
   appInfoOpenAiKeyTextToggle,
+  appInfoCardVoiceSelect,
   appInfoOpenAiKeyForm,
   appInfoOpenAiKeyInput,
   appInfoOpenAiKeySaveButton,
@@ -557,6 +560,7 @@ const {
 const state = createAppState(sprechlyDomRefs);
 const chatgptController = createChatGPTController({
   refs: sprechlyDomRefs,
+  modelMenu: enhanceSelects(document, [sprechlyDomRefs.chatgptModelSelect]),
   api: sprechlyApi,
   // A connection change only refreshes AI readiness; it must not reset the
   // create form or replace a create message the user is reading.
@@ -587,8 +591,10 @@ const openAiKeyController = createOpenAiKeyController({
   onStatus: keyStatus => {
     if (!state.serverStatus || state.serverStatus.unreachable) return;
     Object.assign(state.serverStatus, keyStatus);
+    cardVoiceSetting.render(state.serverStatus);
   },
 });
+const cardVoiceSetting = createCardVoiceSetting({ select: appInfoCardVoiceSelect, playPreview: playVoicePreview });
 const settingsTabs = createSettingsTabs({ root: appInfoDialog });
 // AI readiness the last time Settings opened with the app status loaded.
 let appInfoDialogLastAiReady = null;
@@ -1063,7 +1069,7 @@ function vocabReviewAudioAutoplayReady() {
   if (state.vocabReviewAudioAutoplayEnabled === false) {
     return false;
   }
-  if (state.serverStatus?.vocab_review_audio_ready === true) {
+  if (state.serverStatus?.vocab_review_audio_ready === true || cardVoiceSetting.voice()) {
     return true;
   }
 
@@ -5285,6 +5291,7 @@ const vocabDeckController = createVocabDeckController({
   onCardSaved: upsertSavedVocabDeckCard,
   onBasketItemsCarded: (ids) => vocabBasketController.remove(ids),
   vocabReviewAudioAutoplayEnabled: vocabReviewAudioAutoplayReady,
+  vocabCardOpenAiVoice: () => cardVoiceSetting.voice(),
   normalizePracticeLineNote,
   renderMarkdownPreview,
   writeClipboardText,
@@ -8508,6 +8515,7 @@ async function endSpeechPractice() {
 // Whether an OpenAI API key is set, shown on the OpenAI TTS card in Settings.
 function renderOpenAiKeyStatus() {
   openAiKeyController.render(state.serverStatus);
+  cardVoiceSetting.render(state.serverStatus);
 }
 
 async function loadServerStatus({ connectionChange = false } = {}) {

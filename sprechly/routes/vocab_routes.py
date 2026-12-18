@@ -1,7 +1,11 @@
 from http import HTTPStatus
 
 from sprechly import vocab as vocab_service
-from sprechly.routes.request_guard import refuse_billed_text_from_other_devices, restrict_text_billing
+from sprechly.routes.request_guard import (
+    is_local_app_request,
+    refuse_billed_text_from_other_devices,
+    restrict_text_billing,
+)
 
 
 @restrict_text_billing
@@ -60,10 +64,13 @@ def handle_vocab_review_audio_request(handler):
         handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
         return
 
+    # Only this computer's own page may spend the OpenAI key; other devices get Thorsten.
+    openai_voice = str(payload.get("openai_voice") or "") if is_local_app_request(handler, mutation=True) else ""
     try:
-        body = handler.app.request_vocab_review_audio(
+        body, audio_format = handler.app.request_vocab_sentence_audio(
             text=str(payload.get("text") or ""),
             voice=str(payload.get("voice") or ""),
+            openai_voice=openai_voice,
         )
     except RuntimeError as exc:
         message = str(exc)
@@ -78,9 +85,7 @@ def handle_vocab_review_audio_request(handler):
     handler.respond_bytes(
         HTTPStatus.OK,
         body,
-        vocab_service.vocab_review_audio_content_type(
-            getattr(handler.app, "THORSTEN_AUDIO_FORMAT", "wav")
-        ),
+        vocab_service.vocab_review_audio_content_type(audio_format),
     )
 
 

@@ -33,7 +33,7 @@ export function setTextWithSettingsLink(element, text) {
 }
 
 export function createChatGPTController({
-  refs = {}, api, onConnectionChanged = async () => {}, appConnection = () => null, viewport = window,
+  refs = {}, api, modelMenu, onConnectionChanged = async () => {}, appConnection = () => null, viewport = window,
 } = {}) {
   const {
     chatgptStatus, chatgptConnectButton, chatgptDisconnectButton,
@@ -120,7 +120,10 @@ export function createChatGPTController({
     syncOptions(chatgptModelSelect, models.map(model => ({ text: model.display_name, value: model.slug })));
     const selectedModel = models.some(model => model.slug === connection?.model)
       ? connection.model : models[0]?.slug || "";
-    if (chatgptModelSelect.value !== selectedModel) chatgptModelSelect.value = selectedModel;
+    if (chatgptModelSelect.value !== selectedModel) {
+      chatgptModelSelect.value = selectedModel;
+      modelMenu?.sync();
+    }
     chatgptModelSelect.disabled = busy || !connection?.ready || models.length === 0;
     chatgptRefreshModelsButton.disabled = busy || refreshingModels || !connection?.ready;
     chatgptRefreshModelsButton.dataset.busy = refreshingModels ? "true" : "false";

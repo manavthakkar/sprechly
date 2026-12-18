@@ -18,6 +18,7 @@ export const APP_SHELL_FULL_WIDTH_STORAGE_KEY = "sprechly-app-shell-full-width";
 export const VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY = "sprechly-vocab-review-notifications";
 export const VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY = "sprechly-vocab-review-audio-autoplay";
 export const VOCAB_CARD_AUDIO_AUTOPLAY_STORAGE_KEY = "sprechly-vocab-card-audio-autoplay";
+export const VOCAB_CARD_OPENAI_VOICE_STORAGE_KEY = "sprechly-vocab-card-openai-voice";
 export const TAGEBUCH_ENTRIES_COLLAPSED_STORAGE_KEY = "sprechly-tagebuch-entries-collapsed";
 export const TAGEBUCH_NOTES_OPEN_STORAGE_KEY = "sprechly-tagebuch-notes-open";
 export const WRITING_COLUMNS_SWAPPED_STORAGE_KEY = "sprechly-writing-columns-swapped";

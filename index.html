@@ -2889,10 +2889,10 @@
               <h4 id="appInfoGroupModel" class="app-info-group-title">Model</h4>
               <div id="chatgptModelField" class="app-info-group-card chatgpt-model-field" hidden>
                 <div class="app-info-control-main">
-                  <label class="field-label" for="chatgptModelSelect">AI model</label>
+                  <span class="field-label">AI model</span>
                   <p class="app-info-control-description">Models included with your plan.</p>
                 </div>
-                <select id="chatgptModelSelect"></select>
+                <select id="chatgptModelSelect" aria-label="AI model"></select>
                 <button id="chatgptRefreshModelsButton" class="chatgpt-refresh-button" type="button"
                   aria-label="Refresh models" title="Refresh models">
                   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -2962,6 +2962,17 @@
                     aria-labelledby="appInfoOpenAiKeyTextLabel" aria-describedby="appInfoOpenAiKeyTextDescription"
                     aria-pressed="false">Off</button>
                 </div>
+                <div class="app-info-key-head">
+                  <div class="app-info-control-main">
+                    <span class="field-label">Card sentence voice</span>
+                    <p id="appInfoCardVoiceDescription" class="app-info-control-description">OpenAI charges for each
+                      recording it generates. Sprechly reuses cached recordings for the same sentence and voice.
+                      Local TTS plays if OpenAI fails.</p>
+                  </div>
+                  <select id="appInfoCardVoiceSelect" aria-label="Card sentence voice" disabled>
+                    <option value="">Local TTS</option>
+                  </select>
+                </div>
                 <p id="appInfoOpenAiKeyMessage" class="app-dialog-status app-info-key-message" role="status"
                   aria-live="polite" hidden></p>
                 <div class="app-info-key-trust">
@@ -2990,7 +3001,7 @@
                   </div>
                 </details>
               </div>
-              <p class="app-info-group-note">Choose a voice each time you create audio.</p>
+              <p class="app-info-group-note">Choose a text’s voice each time you create its audio.</p>
             </section>
           </div>
         </section>

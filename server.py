@@ -28,6 +28,7 @@ from sprechly import local_providers as local_provider_service
 from sprechly import noun_dictionary as noun_dictionary_service
 from sprechly import speech_translation as speech_translation_service
 from sprechly import openai_client as openai_service
+from sprechly import openai_key
 from sprechly.chatgpt_auth import ChatGPTAuth, shared_chatgpt_auth
 from sprechly import tagebuch as tagebuch_service
 from sprechly import vocab_basket as vocab_basket_service
@@ -1403,6 +1404,33 @@ def request_vocab_review_audio(text, voice=None):
         request_audio_fn=request_review_audio,
         audio_format=THORSTEN_AUDIO_FORMAT,
     )
+
+
+def request_vocab_sentence_audio(text, voice=None, openai_voice=""):
+    """Returns (audio, format) for a card sentence. An OpenAI voice is tried
+    first; any OpenAI failure falls back to Thorsten."""
+    openai_error = ""
+    if clean_text(openai_voice) and not openai_key.key_status()["api_key_rejected"]:
+        selected_openai_voice = normalize_voice_name(openai_voice)
+        try:
+            audio = vocab_service.request_vocab_review_audio(
+                text,
+                f"openai-{selected_openai_voice}",
+                cache_dir=CACHE_DIR,
+                request_audio_fn=lambda value, voice=None: request_tts_audio(value, voice=selected_openai_voice),
+                audio_format=SPEECH_FORMAT,
+            )
+            return audio, SPEECH_FORMAT
+        except RuntimeError as exc:
+            if str(exc) == "Vocabulary review sentence is required.":
+                raise
+            openai_error = str(exc)
+    try:
+        return request_vocab_review_audio(text, voice=voice), THORSTEN_AUDIO_FORMAT
+    except RuntimeError as exc:
+        if openai_error:
+            raise RuntimeError(f"OpenAI TTS failed: {openai_error} {exc}") from exc
+        raise
 
 
 def schedule_vocab_review_audio_generation(text, voice=None):

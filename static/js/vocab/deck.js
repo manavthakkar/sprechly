@@ -1757,6 +1757,7 @@ export function createVocabDeckController({
   // that fails).
   onBasketItemsCarded = () => {},
   vocabReviewAudioAutoplayEnabled = () => true,
+  vocabCardOpenAiVoice = () => "",
   normalizePracticeLineNote = defaultNormalizePracticeLineNote,
   renderMarkdownPreview = defaultRenderMarkdownPreview,
   writeClipboardText = async () => {},
@@ -3896,7 +3897,8 @@ export function createVocabDeckController({
     const requestIsCurrent = () => reviewAudioRequestIsCurrent(audioState, requestId, text, cardKey, detailCardKey);
 
     try {
-      const blob = await api.getVocabReviewAudio({ text });
+      const openaiVoice = vocabCardOpenAiVoice();
+      const blob = await api.getVocabReviewAudio(openaiVoice ? { text, openai_voice: openaiVoice } : { text });
       if (!requestIsCurrent()) {
         return;
       }
