@@ -2047,13 +2047,6 @@
                     </svg>
                     <span class="tagebuch-speak-label">Practice in Speech mode</span>
                   </button>
-                  <button id="tagebuchChangeVoiceButton" class="tagebuch-face-action tagebuch-change-voice" type="button"
-                    aria-label="Choose another voice" title="Choose another voice" aria-haspopup="dialog" hidden>
-                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                      <path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-linecap="round"
-                        stroke-linejoin="round" stroke-width="2"></path>
-                    </svg>
-                  </button>
                 </div>
               </div>
               <div id="tagebuchCorrectedPreview" class="notes-preview tagebuch-preview tagebuch-corrected-preview"
@@ -2080,13 +2073,22 @@
 
   <dialog id="tagebuchVoiceDialog" class="app-dialog tagebuch-voice-dialog" aria-labelledby="tagebuchVoiceDialogTitle"
     aria-describedby="tagebuchVoiceDialogText">
-    <section class="app-dialog-card">
-      <h2 id="tagebuchVoiceDialogTitle" class="app-dialog-title">Choose a voice</h2>
-      <p id="tagebuchVoiceDialogText" class="app-dialog-copy">Press play to hear a voice. Samples are free.</p>
+    <section class="app-dialog-card grammar-dialog-card">
+      <header class="grammar-dialog-header">
+        <span class="app-info-control-icon" aria-hidden="true">
+          <svg focusable="false"><use href="#iconSpeechMode"></use></svg>
+        </span>
+        <div>
+          <h2 id="tagebuchVoiceDialogTitle" class="app-dialog-title">Choose a voice</h2>
+          <p id="tagebuchVoiceDialogText" class="grammar-dictionary-meta">Press play to hear a voice. Samples are free.</p>
+        </div>
+        <button id="cancelTagebuchVoiceButton" class="dialog-close-button" type="button" aria-label="Close" title="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
+      </header>
       <div id="tagebuchSpeakVoiceMenu" class="tagebuch-voice-list"></div>
       <p id="tagebuchVoiceDialogStatus" class="app-dialog-status" role="status" hidden></p>
       <div class="controls app-dialog-actions">
-        <button id="cancelTagebuchVoiceButton" type="button">Cancel</button>
         <button id="confirmTagebuchVoiceButton" type="button" class="primary">Create audio</button>
       </div>
     </section>
@@ -2900,8 +2902,7 @@
                       in any AI chat, paste the answer back and press <em>Add feedback</em>.</p>
                     <p>To speak the natural version out loud, open <em>Better</em> and click the <em>Practice in Speech
                       mode</em> icon. Choose a free local voice or, if you added an OpenAI API key, a paid OpenAI voice. If
-                      you have neither, first create a text with Local TTS in the Library. The small arrow next to the icon
-                      lets you change the voice later.</p>
+                      you have neither, first create a text with Local TTS in the Library.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">

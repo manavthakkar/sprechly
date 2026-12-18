@@ -1458,17 +1458,6 @@
   white-space: nowrap;
 }
 
-/* As low as the speech icon, so both column headers match. */
-.tagebuch-change-voice {
-  min-height: 0;
-  margin-block: -2px;
-}
-
-.tagebuch-change-voice svg {
-  width: 14px;
-  height: 14px;
-}
-
 .tagebuch-voice-dialog {
   width: min(calc(100vw - 32px), 520px);
 }
@@ -1482,10 +1471,14 @@
 }
 
 .tagebuch-voice-group {
+  display: flex;
   grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
   margin: 4px 0 0;
-  color: var(--muted);
-  font-size: 0.84rem;
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 600;
 }
 
 .tagebuch-voice-row {
@@ -1493,11 +1486,17 @@
   align-items: center;
   padding-right: 4px;
   border: 1px solid var(--card-border);
-  border-radius: 10px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.tagebuch-voice-row:hover {
+  background: var(--row-hover-bg);
 }
 
 .tagebuch-voice-row:has(input:checked) {
   border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .tagebuch-voice-row label {

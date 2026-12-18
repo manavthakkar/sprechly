@@ -295,6 +295,23 @@ class TagebuchSpeechTests(unittest.TestCase):
         self.assertIsNone(server.find_tagebuch_speech_item("2026-09-26", "Besser."))
         self.assertEqual(len(self.audio_requests), requests)
 
+    def test_missing_or_empty_audio_is_made_again(self):
+        entry = {"date": "2026-09-26", "entry_text": "Gut.", "better_text": "Eins. Zwei."}
+        server.save_tagebuch_entry(entry)
+        with mock.patch.object(server, "request_tts_audio", return_value=b"mp3") as openai_audio:
+            for damage in (Path.unlink, lambda path: path.write_bytes(b"")):
+                item = server.create_tagebuch_speech_item("2026-09-26", "Eins. Zwei.", voice="nova")
+                path = server.audio_storage_path_from_url(item["lines"][1]["audio_url"])
+                damage(path)
+
+                self.assertIsNone(server.find_tagebuch_speech_item("2026-09-26", "Eins. Zwei."))
+                self.assertEqual(server.list_tagebuch_entries()[0]["speech_voice"], "")
+                rebuilt = server.create_tagebuch_speech_item("2026-09-26", "Eins. Zwei.", voice="nova")
+                for line in rebuilt["lines"]:
+                    self.assertEqual(server.audio_storage_path_from_url(line["audio_url"]).read_bytes(), b"mp3")
+            # The cached sentences rebuild it without paying again.
+            self.assertEqual(openai_audio.call_count, 2)
+
     def test_the_list_names_the_voice_only_while_the_audio_matches(self):
         def listed():
             return server.list_tagebuch_entries()[0]["speech_voice"]

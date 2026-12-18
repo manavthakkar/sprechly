@@ -724,6 +724,9 @@ class FrontendTagebuchTests(unittest.TestCase):
                 const listedVoices = () => tagebuchSpeakVoiceMenu.children
                   .filter((node) => node.className === "tagebuch-voice-row")
                   .map((node) => node.children[1].dataset.voice);
+                const listedGroups = () => tagebuchSpeakVoiceMenu.children
+                  .filter((node) => node.className === "tagebuch-voice-group")
+                  .map((node) => [node.children[0], node.children[1].textContent]);
                 let savedItem = null;
                 const root = {
                   createElement(tag) { return tag === "button" ? new HTMLButtonElement() : new HTMLElement(); },
@@ -832,8 +835,9 @@ class FrontendTagebuchTests(unittest.TestCase):
                   await controller.speakBetterVersion();
                   const hidden = !tagebuchVoiceDialog.open;
                   const items = hidden ? [] : listedVoices();
+                  const groups = hidden ? [] : listedGroups();
                   tagebuchVoiceDialog.close();
-                  return { items, hidden };
+                  return { items, groups, hidden };
                 };
                 const key = { api_key_present: true, voice_options: ["nova"] };
                 const paid = await paidMenu(key);
@@ -882,8 +886,14 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(result["saved"], {"opened": "saved-audio", "dialog": False, "calls": 0})
 
         # OpenAI voices join the menu, and paid audio never starts without a pick.
-        self.assertEqual(result["paid"], {"items": ["thorsten-medium", "nova"], "hidden": False})
-        self.assertEqual(result["onlyPaid"], {"items": ["nova"], "hidden": False})
+        self.assertEqual(result["paid"], {
+            "items": ["thorsten-medium", "nova"],
+            "groups": [["Local TTS", "Free"], ["OpenAI TTS", "Paid API key"]],
+            "hidden": False,
+        })
+        self.assertEqual(
+            result["onlyPaid"], {"items": ["nova"], "groups": [["OpenAI TTS", "Paid API key"]], "hidden": False},
+        )
         self.assertEqual(result["paidCalls"], 0)
         self.assertIn("Could not open the voice window", result["noMenuError"])
         self.assertTrue(result["rejected"]["hidden"])

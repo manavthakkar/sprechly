@@ -3085,8 +3085,13 @@ def saved_tagebuch_speech_item(date_key, script, voice=None):
     existing = normalize_saved_item(existing, slug_hint=slug)
     if not existing.get("has_audio") or clean_multiline_text(existing.get("content")) != script:
         return None
-    if voice and any(line.get("voice") != voice for line in existing.get("lines") or []):
-        return None
+    for line in existing["lines"]:
+        # Missing or empty files count as no audio, so the app asks for a voice and makes it again.
+        path = audio_storage_path_from_url(line.get("audio_url"))
+        if not path or not path.is_file() or not path.stat().st_size:
+            return None
+        if voice and line.get("voice") != voice:
+            return None
     return existing
 
 

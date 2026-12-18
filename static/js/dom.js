@@ -78,7 +78,6 @@ export function queryDomRefs(root = document) {
     tagebuchBetterTab: queryOne(root, "#tagebuchBetterTab"),
     tagebuchSpeakButton: queryOne(root, "#tagebuchSpeakButton"),
     tagebuchSpeakVoiceMenu: queryOne(root, "#tagebuchSpeakVoiceMenu"),
-    tagebuchChangeVoiceButton: queryOne(root, "#tagebuchChangeVoiceButton"),
     tagebuchVoiceDialog: queryOne(root, "#tagebuchVoiceDialog"),
     tagebuchVoiceDialogStatus: queryOne(root, "#tagebuchVoiceDialogStatus"),
     cancelTagebuchVoiceButton: queryOne(root, "#cancelTagebuchVoiceButton"),
