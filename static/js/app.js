@@ -7604,7 +7604,7 @@ async function loadVoicePreviews({ silent = false } = {}) {
   return state.voicePreviewPromise;
 }
 
-async function playVoicePreview(voice) {
+async function playVoicePreview(voice, onError = setSourceStatus) {
   const selectedVoice = String(voice || "").trim().toLowerCase();
   if (!selectedVoice) {
     return;
@@ -7633,14 +7633,15 @@ async function playVoicePreview(voice) {
     if (previewPlaybackInterrupted(error)) {
       return;
     }
-    setSourceStatus(error?.message || String(error));
+    onError(error?.message || String(error));
   }
 }
 
 // OpenAI samples ship with the app; an installed local voice speaks one for free.
 async function playVoiceSample(voice) {
   if (!/^thorsten/.test(voice)) {
-    await playVoicePreview(voice);
+    // The voice window shows the error itself.
+    await playVoicePreview(voice, (message) => { throw new Error(message); });
     return;
   }
   stopVoicePreview();

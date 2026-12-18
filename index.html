@@ -2643,7 +2643,7 @@
                   <div class="app-info-guide-body">
                     <ol>
                       <li><strong>Library:</strong> Press <em>New</em> to add a German text. Paste your
-                        own, import a YouTube video, or let AI write one.</li>
+                        own, import the transcript and audio of a YouTube video, or let AI write one.</li>
                       <li><strong>Practice:</strong> Start with <em>Repeat mode</em>: hear a sentence,
                         then say it back. Then switch to <em>Speech mode</em> and speak along with the
                         audio. Click a word you don&rsquo;t know to see or add its meaning, and save it as a
@@ -2663,8 +2663,8 @@
                   <summary>Do I need a ChatGPT or OpenAI account?</summary>
                   <div class="app-info-guide-body">
                     <p>No. You can listen, speak, review cards and write without one.</p>
-                    <p>With a paid ChatGPT plan or an OpenAI API key, AI can also write texts, explain words, translate videos
-                      and correct your writing inside Sprechly. Set it up in
+                    <p>With a paid ChatGPT plan or an OpenAI API key, AI can also write texts, explain words, translate video
+                      transcripts and correct your writing inside Sprechly. Set it up in
                       <button class="app-info-guide-link" type="button" data-settings-open="ai">AI &amp; voice</button>.
                       With an API key, also turn on <em>Use my API key for AI text</em>.</p>
                     <p>Audio is free with Local TTS, which runs on this computer. OpenAI TTS sounds more natural, but
@@ -2680,37 +2680,52 @@
                 <details class="app-info-guide-item">
                   <summary>Which creation type should I choose?</summary>
                   <div class="app-info-guide-body">
-                    <p><strong>You have a text.</strong> Paste it in. Local TTS and OpenAI TTS both read it aloud for
-                      you; only the voice is different.</p>
-                    <dl class="app-info-guide-list">
-                      <dt>Local TTS</dt>
-                      <dd>Free voice that runs on this computer.</dd>
-                      <dt>OpenAI TTS</dt>
-                      <dd>More natural voices. In a conversation, each person gets their own voice. Needs an OpenAI
-                        API key.</dd>
-                      <dt>Text for Speech mode</dt>
-                      <dd>No audio. Use it for an article you found online, to look up words and practice reading it
-                        aloud.</dd>
+                    <h5>You have a text</h5>
+                    <p>Paste it in. Local TTS and OpenAI TTS both read it aloud and translate it into
+                      English.</p>
+                    <dl class="app-info-guide-choices">
+                      <div>
+                        <dt>Local TTS <span class="app-info-badge app-info-badge-included">Free</span></dt>
+                        <dd>The voice and the translation both run on this computer.</dd>
+                      </div>
+                      <div>
+                        <dt>OpenAI TTS <span class="app-info-badge app-info-badge-billing">Paid API key</span></dt>
+                        <dd>More natural voices, and AI writes the translation. In a conversation, each person gets their own
+                          voice. Needs an OpenAI API key for the voice, and a paid ChatGPT plan or <em>Use my API key for
+                          AI text</em> for the translation.</dd>
+                      </div>
+                      <div>
+                        <dt>Text for Speech mode</dt>
+                        <dd>No audio. Use it for an article you found online, to look up words and practice reading it
+                          aloud.</dd>
+                      </div>
                     </dl>
-                    <p><strong>You want to hear native speakers.</strong> Import a recording, and the text comes with
-                      it.</p>
-                    <dl class="app-info-guide-list">
-                      <dt>From YouTube</dt>
-                      <dd>Use a video you like. Repeat what the speakers say, look up their words and save them as
-                        cards.</dd>
-                      <dt>Easy German Podcast</dt>
-                      <dd>A very good podcast in natural German, which is why it has its own option here. Create an
-                        account at <a class="app-info-guide-link" href="https://www.easygerman.org/membership"
-                        target="_blank" rel="noopener noreferrer">Easy German</a>, download an episode&rsquo;s audio
-                        and transcript, then import them. One episode is free; the rest are for members. Sprechly is
-                        not affiliated with Easy German.</dd>
+                    <h5>You want to hear native speakers</h5>
+                    <p>Import a recording, and the text comes with it.</p>
+                    <dl class="app-info-guide-choices">
+                      <div>
+                        <dt>From YouTube</dt>
+                        <dd>Paste the link to a German video. Sprechly gets its transcript and audio, so you can read along,
+                          repeat what the speakers say and look up words. The video plays alongside. It needs German
+                          subtitles on YouTube.</dd>
+                      </div>
+                      <div>
+                        <dt>Easy German Podcast</dt>
+                        <dd>A very good podcast in natural German, which is why it has its own option here. Create an
+                          account at <a class="app-info-guide-link" href="https://www.easygerman.org/membership"
+                          target="_blank" rel="noopener noreferrer">Easy German</a>, download an episode&rsquo;s audio
+                          and transcript, then import them. One episode is free; the rest are for members. Sprechly is
+                          not affiliated with Easy German.</dd>
+                      </div>
                     </dl>
-                    <p><strong>You only have a topic.</strong> AI writes the text for you.</p>
-                    <dl class="app-info-guide-list">
-                      <dt>Generate with AI</dt>
-                      <dd>Describe what you want, such as buying bread at the bakery or a day in the life of an
-                        engineer. For a conversation, ask for one. Needs a paid ChatGPT plan or an OpenAI API
-                        key.</dd>
+                    <h5>You only have a topic</h5>
+                    <p>AI writes the text for you.</p>
+                    <dl class="app-info-guide-choices">
+                      <div>
+                        <dt>Generate with AI <span class="app-info-badge app-info-badge-billing">Paid ChatGPT plan or API key</span></dt>
+                        <dd>Describe a situation or a topic, such as buying bread at the bakery. You can also ask for a
+                          conversation.</dd>
+                      </div>
                     </dl>
                   </div>
                 </details>
@@ -2802,7 +2817,7 @@
                     <p>Turn on <em>Show English</em> in Practice, or press <kbd>E</kbd>. You see the translation of the
                       sentence you are practicing.</p>
                     <p>Texts with Local TTS or OpenAI TTS audio come with a translation. For a YouTube video, Sprechly first
-                      asks if you want to translate it. This needs a paid ChatGPT plan or an OpenAI API key. Easy German
+                      asks if you want to translate the transcript. This needs a paid ChatGPT plan or an OpenAI API key. Easy German
                       episodes and texts without audio have no translation.</p>
                   </div>
                 </details>

@@ -1203,18 +1203,42 @@
   color: var(--text);
 }
 
-.app-info-guide-list {
-  display: grid;
-  grid-template-columns: 10.5em 1fr;
-  gap: 6px 12px;
-}
-
-.app-info-guide-list dt {
-  color: var(--text);
-}
-
-.app-info-guide-list dd {
+.app-info-guide-body h5 {
   margin: 0;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.app-info-guide-choices + h5 {
+  margin-top: 12px;
+}
+
+.app-info-guide-choices {
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.app-info-guide-choices > div {
+  padding: 12px 16px;
+}
+
+.app-info-guide-choices > div + div {
+  border-top: 1px solid var(--divider);
+}
+
+.app-info-guide-choices dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.app-info-guide-choices dd {
+  margin: 4px 0 0;
 }
 
 .app-info-guide-icons {
