@@ -1431,24 +1431,21 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(second["corrected_text"], "")
         self.assertEqual(result["pending"], second)
 
-    def test_writing_filters_and_daily_activity(self):
+    def test_writing_streak_stays_open_today_and_ends_after_a_gap(self):
         result = self.run_node_script("""
-            const { writingActivity } = await import("./static/js/tagebuch/journal.js");
+            const { writingStreak } = await import("./static/js/tagebuch/journal.js");
+            const dates = ["2026-09-10", "2026-09-10", "2026-09-09"];
+            console.log(JSON.stringify(["2026-09-10", "2026-09-11", "2026-09-12"].map(day => writingStreak(dates, day))));
+        """)
+        self.assertEqual(result, [2, 2, 0])
+
+    def test_writing_topic_filters(self):
+        result = self.run_node_script("""
             const { matchesTopic, TOPICS } = await import("./static/js/tagebuch/topics.js");
-            const entries = [
-              {date: "2026-09-10", word_count: 7}, {date: "2026-09-10", word_count: 10},
-              {date: "2026-09-09", word_count: 3},
-            ];
             console.log(JSON.stringify({
-              today: writingActivity(entries, "2026-09-10"),
-              tomorrow: writingActivity(entries, "2026-09-11"),
-              gap: writingActivity(entries, "2026-09-12"),
               topics: TOPICS.filter(t => matchesTopic(t, "STREETLIGHTS", "Letter", "B1")).map(t => t.title),
             }));
         """)
-        self.assertEqual(result["today"], {"done": True, "days": 2, "streak": 2, "todayWords": 17})
-        self.assertEqual(result["tomorrow"], {"done": False, "days": 2, "streak": 2, "todayWords": 0})
-        self.assertEqual(result["gap"]["streak"], 0)
         self.assertEqual(result["topics"], ["A complaint to the city"])
 
     def test_live_word_count_and_autosave_during_ongoing_save(self):

@@ -110,18 +110,17 @@ export function tagebuchVoiceLabel(voice) {
     .join(" ");
 }
 
-export function writingActivity(entries, today = tagebuchDateKey()) {
-  const days = new Set(entries.map((entry) => entry.date));
+// Days in a row with writing. Today still counts as open until it is over.
+export function writingStreak(dateKeys, today = tagebuchDateKey()) {
+  const days = new Set(dateKeys);
   const cursor = tagebuchDateFromKey(today);
-  const done = days.has(today);
-  if (!done) cursor.setDate(cursor.getDate() - 1);
+  if (!days.has(today)) cursor.setDate(cursor.getDate() - 1);
   let streak = 0;
   while (days.has(tagebuchDateKey(cursor))) {
     streak += 1;
     cursor.setDate(cursor.getDate() - 1);
   }
-  const todayWords = entries.reduce((sum, entry) => sum + (entry.date === today ? entry.word_count : 0), 0);
-  return { done, streak, todayWords, days: days.size };
+  return streak;
 }
 
 function entryKey(entry) {
@@ -261,10 +260,6 @@ export function createTagebuchController({
     tagebuchNewEntryButton,
     tagebuchToggleEntriesButton,
     tagebuchSearchInput,
-    tagebuchStatEntries,
-    tagebuchStatWords,
-    tagebuchStatMonth,
-    tagebuchWeekCount,
     tagebuchWeekDays,
     tagebuchDeleteButton,
     tagebuchStatus,
@@ -411,38 +406,21 @@ export function createTagebuchController({
 
   function renderStats() {
     const entries = Array.isArray(journalState().entries) ? journalState().entries : [];
-    const words = entries.reduce((total, entry) => total + Math.max(0, Number(entry.word_count) || 0), 0);
-    const monthPrefix = tagebuchDateKey().slice(0, 8);
-    const thisMonth = entries.filter((entry) => String(entry.date || "").startsWith(monthPrefix)).length;
-    if (tagebuchStatEntries instanceof HTMLElement) {
-      tagebuchStatEntries.textContent = String(entries.length);
-    }
-    if (tagebuchStatWords instanceof HTMLElement) {
-      tagebuchStatWords.textContent = words.toLocaleString();
-    }
-    if (tagebuchStatMonth instanceof HTMLElement) {
-      tagebuchStatMonth.textContent = String(thisMonth);
-    }
-
     if (byId("writingWarning") && !journalState().needsRefresh) {
       activityDay = tagebuchDateKey();
-      const { done, days, todayWords, streak } = writingActivity(entries, activityDay);
       // No reminder before the first saved entry: there is no habit to keep yet.
-      const remind = days > 0 && !done;
+      const remind = entries.length > 0 && !entries.some((entry) => entry.date === activityDay);
       byId("writingWarning").hidden = !remind;
       const tab = byId("tagebuchTabButton");
       tab.title = remind ? "No writing saved today" : "";
       tab.setAttribute("aria-label", remind ? "Writing, no writing saved today" : "Writing");
-      byId("writingLifetime").textContent = formatWordCount(words);
-      const count = `${entries.length} ${entries.length === 1 ? "entry" : "entries"}`;
-      byId("writingActivity").textContent = `${count} across ${days} ${days === 1 ? "day" : "days"}`;
-      byId("writingToday").textContent = formatWordCount(todayWords);
-      byId("writingStreak").textContent = `Current writing streak · ${streak} ${streak === 1 ? "day" : "days"}`;
+      const words = entries.reduce((total, entry) => total + Math.max(0, Number(entry.word_count) || 0), 0);
+      byId("tagebuchStatWords").textContent = words.toLocaleString();
+      byId("tagebuchStatWords").nextSibling.textContent = words === 1 ? " word" : " words";
+      const streak = writingStreak(entries.map((entry) => entry.date), activityDay);
+      byId("writingStreak").textContent = `${streak} ${streak === 1 ? "day" : "days"}`;
     }
     const week = buildTagebuchWeek(entries.map((entry) => entry.date));
-    if (tagebuchWeekCount instanceof HTMLElement) {
-      tagebuchWeekCount.textContent = `${week.filter((day) => day.done).length} / 7 days`;
-    }
     if (tagebuchWeekDays instanceof HTMLElement) {
       tagebuchWeekDays.replaceChildren(...week.map((day) => {
         const cell = root.createElement("li");

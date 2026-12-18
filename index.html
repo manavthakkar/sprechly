@@ -1705,26 +1705,6 @@
 
         </div>
 
-        <section class="stats-card writing-activity" aria-label="Writing activity">
-          <div>
-            <span class="stats-label">Lifetime writing</span>
-            <strong id="writingLifetime" class="stats-value">—</strong>
-            <p id="writingActivity" class="stats-note"></p>
-          </div>
-          <div>
-            <span class="stats-label">Writing today</span>
-            <strong id="writingToday" class="stats-value">—</strong>
-            <p id="writingStreak" class="stats-note"></p>
-          </div>
-          <section class="tagebuch-week" aria-labelledby="tagebuchWeekTitle">
-            <div class="tagebuch-week-top">
-              <span id="tagebuchWeekTitle">This week</span>
-              <b id="tagebuchWeekCount">0 / 7 days</b>
-            </div>
-            <ol id="tagebuchWeekDays" class="tagebuch-week-days"></ol>
-          </section>
-        </section>
-
         <div class="stats-visual-grid" aria-label="Visual speaking charts">
           <article class="stats-visual-card">
             <div class="stats-visual-head">
@@ -1814,10 +1794,10 @@
         <section id="writingLibrary" class="writing-view" aria-label="Writing library">
           <div class="writing-row writing-toolbar">
             <h2>My writing</h2>
-            <div class="writing-totals">
-              <span><b id="tagebuchStatEntries">0</b> entries</span>
-              <span><b id="tagebuchStatWords">0</b> words</span>
-              <span><b id="tagebuchStatMonth">0</b> this month</span>
+            <div class="writing-stats">
+              <span><strong id="writingLifetime"><span id="tagebuchStatWords">—</span> words</strong></span>
+              <span><strong id="writingStreak">—</strong> streak</span>
+              <ol id="tagebuchWeekDays" class="tagebuch-week-days" aria-label="This week"></ol>
             </div>
             <button id="tagebuchNewEntryButton" type="button" class="primary">New writing</button>
           </div>

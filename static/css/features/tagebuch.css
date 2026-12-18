@@ -31,7 +31,6 @@
 }
 
 .writing-row,
-.writing-totals,
 .writing-labels {
   display: flex;
   align-items: center;
@@ -46,7 +45,6 @@
   overflow-wrap: anywhere;
 }
 
-.writing-totals,
 .writing-topic-heading {
   flex: 1;
   min-width: 0;
@@ -91,17 +89,11 @@
   white-space: nowrap;
 }
 
-.writing-totals,
 #writingDate,
 #writingWordCount,
 .writing-row label {
   font-size: 0.86rem;
   color: var(--muted);
-}
-
-.writing-totals b {
-  color: var(--text);
-  font-weight: 600;
 }
 
 .writing-row button:not(.tagebuch-icon-button),
@@ -130,17 +122,13 @@
 /* The list header, search box and feedback filter follow the Vocab tab. */
 .writing-toolbar {
   flex-wrap: nowrap;
-  align-items: baseline;
-  gap: 16px;
+  gap: 24px;
 }
 
 .writing-row.writing-toolbar h2 {
+  flex: none;
   font-size: clamp(1.35rem, 3vw, 1.9rem);
   font-weight: 700;
-}
-
-.writing-toolbar .writing-totals {
-  color: var(--muted);
 }
 
 .writing-row #tagebuchNewEntryButton {
@@ -749,54 +737,74 @@
   border-style: solid;
 }
 
-.stats-card.writing-activity {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  flex: none;
-  min-height: 0;
-  align-items: center;
-}
-
-.writing-activity strong {
-  display: block;
-  margin-block: 6px;
-}
-
-.tagebuch-week {
-  flex: 0 0 auto;
-  padding: 8px;
-  border: 1px solid var(--card-border);
-  border-radius: 11px;
-  background: var(--surface);
-}
-
-.tagebuch-week-top {
+/* One box, like the filter buttons below it; stretches to New writing's height. */
+.writing-stats {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
+  align-self: stretch;
+  margin-left: auto;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--surface);
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.86rem;
+  white-space: nowrap;
 }
 
-.tagebuch-week-top b {
+.writing-stats > * {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+}
+
+.writing-stats > * + * {
+  border-left: 1px solid var(--card-border);
+}
+
+/* The box moves under the heading before New writing would be pushed out. */
+@media (max-width: 860px) {
+  .writing-toolbar {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .writing-stats {
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    order: 1;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 560px) {
+  .writing-stats > * {
+    padding-block: 10px;
+  }
+
+  .writing-stats > .tagebuch-week-days {
+    flex: 1 0 100%;
+    border-top: 1px solid var(--card-border);
+    border-left: 0;
+  }
+}
+
+.writing-stats strong {
   color: var(--text);
-  font-weight: 600;
+  font-size: 1rem;
   font-variant-numeric: tabular-nums;
 }
 
 .tagebuch-week-days {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
   margin: 0;
-  padding: 0;
   list-style: none;
 }
 
 .tagebuch-week-day {
   display: grid;
   place-items: center;
+  width: 22px;
   height: 22px;
   border-radius: 5px;
   background: color-mix(in srgb, var(--text) 7%, transparent);
@@ -1711,21 +1719,12 @@
     grid-column: 1 / -1;
   }
 
-  .stats-card.writing-activity {
-    grid-template-columns: 1fr;
-  }
-
   .writing-view {
     min-height: auto;
   }
 
   .writing-topic-heading {
     flex-basis: 155px;
-  }
-
-  .writing-totals {
-    order: 1;
-    flex-basis: 100%;
   }
 
   .tagebuch-detail {
