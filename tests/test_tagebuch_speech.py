@@ -46,6 +46,9 @@ class TagebuchSpeechTests(unittest.TestCase):
         self.audio_requests.append((text, voice))
         return b"RIFF-fake-wav"
 
+    def save_writing(self, text):
+        server.save_tagebuch_entry({"date": "2026-09-26", "entry_text": "Gut.", "better_text": text})
+
     def test_speech_item_has_audio_and_stays_out_of_the_library(self):
         item = server.create_tagebuch_speech_item("2026-09-26", "Ich habe gekocht. Dann habe ich gegessen.")
 
@@ -124,6 +127,7 @@ class TagebuchSpeechTests(unittest.TestCase):
         self.assertFalse((self.library_dir / "tagebuch-2026-09-26").exists())
 
     def test_an_openai_voice_needs_no_local_voice_and_is_reused(self):
+        self.save_writing("Gut.")
         self.ready_voices = set()
         with mock.patch.object(server, "request_tts_audio", return_value=b"mp3") as openai_audio:
             item = server.create_tagebuch_speech_item("2026-09-26", "Gut.", voice="nova")
@@ -138,6 +142,7 @@ class TagebuchSpeechTests(unittest.TestCase):
         self.assertEqual(self.audio_requests, [])
 
     def test_openai_sentences_are_paid_for_once(self):
+        self.save_writing("Eins. Zwei.")
         paid = []
         failing = {"Zwei."}
 
@@ -162,6 +167,7 @@ class TagebuchSpeechTests(unittest.TestCase):
         self.assertEqual(list(self.cache_dir.rglob("*.mp3")) + list(self.library_dir.rglob("*.mp3")), [])
 
     def test_an_overlapping_openai_request_shares_the_paid_audio(self):
+        self.save_writing("Eins. Zwei.")
         started, release, paid = Event(), Event(), []
 
         def openai_audio(text, voice=None, instructions=None):
@@ -180,11 +186,12 @@ class TagebuchSpeechTests(unittest.TestCase):
         self.assertEqual(sorted(paid), ["Eins.", "Zwei."])
 
     def test_deleting_the_writing_stops_paid_requests(self):
+        self.save_writing("Eins. Zwei. Drei.")
         paid = []
 
         def openai_audio(text, voice=None, instructions=None):
             paid.append(text)
-            server.delete_tagebuch_speech_item("2026-09-26")
+            server.delete_tagebuch_entry("2026-09-26")
             return b"mp3"
 
         with mock.patch.object(server, "request_tts_audio", openai_audio):
@@ -193,6 +200,45 @@ class TagebuchSpeechTests(unittest.TestCase):
         self.assertEqual(paid, ["Eins."])
         self.assertEqual(list(self.cache_dir.rglob("*.mp3")), [])
         self.assertEqual(server.TAGEBUCH_SPEECH_GENERATIONS, {})
+
+    def test_paid_audio_rejects_stale_or_deleted_writing_before_billing(self):
+        self.save_writing("Neu.")
+        with mock.patch.object(server, "request_tts_audio") as paid:
+            with self.assertRaisesRegex(ValueError, "changed"):
+                server.create_tagebuch_speech_item("2026-09-26", "Alt.", "nova")
+            server.delete_tagebuch_entry("2026-09-26")
+            with self.assertRaisesRegex(ValueError, "deleted"):
+                server.create_tagebuch_speech_item("2026-09-26", "Neu.", "nova")
+            paid.assert_not_called()
+        self.assertFalse(list(self.cache_dir.iterdir()))
+        self.assertFalse(list(self.library_dir.iterdir()))
+
+    def test_changed_feedback_stops_paid_sentences_and_prevents_stale_commit(self):
+        def edit(*args, **kwargs):
+            self.save_writing("Neu.")
+            return b"mp3"
+
+        for script in ("Alt. Weiter.", "Anders."):
+            self.save_writing(script)
+            with mock.patch.object(server, "request_tts_audio", side_effect=edit) as paid:
+                with self.assertRaisesRegex(ValueError, "changed"):
+                    server.create_tagebuch_speech_item("2026-09-26", script, "nova")
+                paid.assert_called_once()
+            self.assertFalse(list(self.library_dir.iterdir()))
+
+    def test_empty_paid_cache_does_not_replace_audio_or_trigger_billing(self):
+        self.save_writing("Gut.")
+        original = server.create_tagebuch_speech_item("2026-09-26", "Gut.")
+        path = server.vocab_service.vocab_review_audio_cache_path(
+            "Gut.", "openai-nova", server.tagebuch_speech_cache_dir("2026-09-26"), "mp3",
+        )
+        path.parent.mkdir(parents=True)
+        path.touch()
+        with mock.patch.object(server, "request_tts_audio") as paid:
+            with self.assertRaisesRegex(RuntimeError, "cached sentence audio is empty"):
+                server.create_tagebuch_speech_item("2026-09-26", "Gut.", "nova")
+            paid.assert_not_called()
+        self.assertEqual(server.find_tagebuch_speech_item("2026-09-26", "Gut.")["lines"], original["lines"])
 
     def test_bad_input_is_a_value_error(self):
         with self.assertRaises(ValueError):
@@ -208,6 +254,7 @@ class TagebuchSpeechTests(unittest.TestCase):
         self.assertFalse((self.library_dir / "tagebuch-2026-09-26").exists())
 
     def test_a_failed_replacement_keeps_the_paid_audio_for_a_retry(self):
+        self.save_writing("Eins. Zwei.")
         started, release, paid = Event(), Event(), []
 
         def openai_audio(text, voice=None, instructions=None):
@@ -232,6 +279,7 @@ class TagebuchSpeechTests(unittest.TestCase):
         # The old request finishes before or after the restored writing's own one.
         for old_first in (True, False):
             with self.subTest(old_first=old_first):
+                self.save_writing("Alt.")
                 started, release, paid = Event(), Event(), []
 
                 def openai_audio(text, voice=None, instructions=None):
@@ -244,7 +292,8 @@ class TagebuchSpeechTests(unittest.TestCase):
                 with mock.patch.object(server, "request_tts_audio", openai_audio), ThreadPoolExecutor(1) as pool:
                     old = pool.submit(server.create_tagebuch_speech_item, "2026-09-26", "Alt.", "nova")
                     self.assertTrue(started.wait(timeout=5))
-                    server.delete_tagebuch_speech_item("2026-09-26")
+                    server.delete_tagebuch_entry("2026-09-26")
+                    self.save_writing("Neu.")
                     if old_first:
                         release.set()
                         self.assertIsNotNone(old.exception(timeout=5))
@@ -260,6 +309,7 @@ class TagebuchSpeechTests(unittest.TestCase):
                 self.assertEqual(list(self.cache_dir.rglob("*.mp3")), [])
 
     def test_a_restored_writing_keeps_the_sentence_it_shared_with_the_deleted_one(self):
+        self.save_writing("Gut.")
         started, release, paid = Event(), Event(), []
 
         def openai_audio(text, voice=None, instructions=None):
@@ -271,7 +321,8 @@ class TagebuchSpeechTests(unittest.TestCase):
         with mock.patch.object(server, "request_tts_audio", openai_audio), ThreadPoolExecutor(2) as pool:
             old = pool.submit(server.create_tagebuch_speech_item, "2026-09-26", "Gut.", "nova")
             self.assertTrue(started.wait(timeout=5))
-            server.delete_tagebuch_speech_item("2026-09-26")
+            server.delete_tagebuch_entry("2026-09-26")
+            self.save_writing("Gut.")
             restored = pool.submit(server.create_tagebuch_speech_item, "2026-09-26", "Gut.", "nova")
             while "2026-09-26" not in server.TAGEBUCH_SPEECH_GENERATIONS and not restored.done():
                 pass
@@ -294,6 +345,24 @@ class TagebuchSpeechTests(unittest.TestCase):
         self.assertEqual(server.find_tagebuch_speech_item("2026-09-26", "Gut.")["slug"], "tagebuch-2026-09-26")
         self.assertIsNone(server.find_tagebuch_speech_item("2026-09-26", "Besser."))
         self.assertEqual(len(self.audio_requests), requests)
+
+    def test_audio_repair_preserves_saved_meanings_and_marks(self):
+        sentence = "Gut gekocht."
+        text = f"{sentence} {sentence}"
+        item = server.create_tagebuch_speech_item("2026-09-26", text)
+        slug = item["slug"]
+        server.update_saved_item_line_note(slug, 2, "Keep this note.")
+        server.update_saved_item_speech_meaning(
+            slug, 2, key="gut", surface_word="Gut", token_index="0", context=sentence, meaning_markdown="good",
+        )
+        before = server.update_saved_item_speech_mark(
+            slug, 2, key="gekocht", surface_word="gekocht", token_index="1", context=sentence,
+        )
+        server.audio_storage_path_from_url(item["lines"][0]["audio_url"]).unlink()
+        rebuilt = server.create_tagebuch_speech_item("2026-09-26", text)
+        for field in ("speech_meanings", "speech_marks", "note_markdown"):
+            self.assertNotIn(field, rebuilt["lines"][0])
+            self.assertEqual(rebuilt["lines"][1][field], before["lines"][1][field])
 
     def test_missing_or_empty_audio_is_made_again(self):
         entry = {"date": "2026-09-26", "entry_text": "Gut.", "better_text": "Eins. Zwei."}
@@ -320,12 +389,13 @@ class TagebuchSpeechTests(unittest.TestCase):
         server.save_tagebuch_entry(entry)
         self.assertEqual(listed(), "")
         server.create_tagebuch_speech_item("2026-09-26", "Sehr gut.")
-        self.assertEqual(listed(), "thorsten-medium")
+        with mock.patch.object(server, "normalize_saved_item", side_effect=AssertionError("full item read")):
+            self.assertEqual(listed(), "thorsten-medium")
         server.save_tagebuch_entry({**entry, "better_text": "Ganz gut."})
         self.assertEqual(listed(), "")
 
     def test_audio_that_cannot_be_deleted_keeps_the_writing_for_a_retry(self):
-        server.save_tagebuch_entry({"date": "2026-09-26", "entry_text": "Gut."})
+        self.save_writing("Gut.")
         with mock.patch.object(server, "request_tts_audio", return_value=b"mp3"):
             server.create_tagebuch_speech_item("2026-09-26", "Gut.", voice="nova")
         with mock.patch.object(server.shutil, "rmtree", side_effect=PermissionError("denied")):
@@ -343,7 +413,7 @@ class TagebuchSpeechTests(unittest.TestCase):
             mock.patch.object(server, "schedule_vocab_review_audio_generation"),
             mock.patch.object(server, "request_tts_audio", return_value=b"mp3") as openai_audio,
         ):
-            server.save_tagebuch_entry({"date": "2026-09-26", "entry_text": "Gut gekocht."})
+            self.save_writing("Gut gekocht.")
             server.create_tagebuch_speech_item("2026-09-26", "Gut gekocht.", voice="nova")
             server.save_vocab_card("kochen", "gekocht", "Gut gekocht.", meaning_markdown="to cook")
             server.request_vocab_sentence_audio("Gut gekocht.", openai_voice="nova")

@@ -7,6 +7,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -1151,10 +1152,10 @@ def tagebuch_speech_voice(entry):
         return ""
     try:
         with LIBRARY_LOCK:
-            item = saved_tagebuch_speech_item(entry.get("id") or entry["date"], script)
+            item = saved_tagebuch_speech_item(entry.get("id") or entry["date"], script, summary_only=True)
     except (OSError, RuntimeError, ValueError):
         return ""
-    return item["lines"][0].get("voice") or "" if item and item.get("lines") else ""
+    return normalize_saved_voice_name(item["lines"][0].get("voice") or item.get("voice")) if item else ""
 
 
 def list_tagebuch_entries():
@@ -3076,29 +3077,42 @@ def tagebuch_speech_request(date_value, text):
     return date_key, script
 
 
-def saved_tagebuch_speech_item(date_key, script, voice=None):
+def saved_tagebuch_speech_item(date_key, script, voice=None, *, summary_only=False):
     """The writing's audio if it still speaks this text, in this voice when one is given."""
     slug = tagebuch_speech_slug(date_key)
     existing = tagebuch_service.read_owned_speech_item(saved_item_path(slug), date_key)
     if not existing:
         return None
-    existing = normalize_saved_item(existing, slug_hint=slug)
-    if not existing.get("has_audio") or clean_multiline_text(existing.get("content")) != script:
+    # Summaries need file availability, not tokenization and annotation resolution.
+    if not summary_only:
+        existing = normalize_saved_item(existing, slug_hint=slug)
+    lines = existing.get("lines")
+    if not isinstance(lines, list) or not lines or clean_multiline_text(existing.get("content")) != script:
         return None
-    for line in existing["lines"]:
+    for line in lines:
+        if not isinstance(line, dict) or (voice and line.get("voice") != voice):
+            return None
         # Missing or empty files count as no audio, so the app asks for a voice and makes it again.
         path = audio_storage_path_from_url(line.get("audio_url"))
-        if not path or not path.is_file() or not path.stat().st_size:
+        try:
+            info = path.stat() if path else None
+        except FileNotFoundError:
             return None
-        if voice and line.get("voice") != voice:
+        if not info or not stat.S_ISREG(info.st_mode) or not info.st_size:
             return None
-    return existing
+    return existing if summary_only else attach_saved_item_audio_versions(existing)
 
 
 def find_tagebuch_speech_item(date_value, text):
     date_key, script = tagebuch_speech_request(date_value, text)
     with TAGEBUCH_LOCK, LIBRARY_LOCK:
         return saved_tagebuch_speech_item(date_key, script)
+
+
+def require_current_writing(date_key, script):
+    entry = tagebuch_service.load_tagebuch_entry(date_key, entries_dir=TAGEBUCH_ENTRIES_DIR)
+    if not entry or entry["better_text"] != script:
+        raise ValueError("This writing changed or was deleted. Reopen it before creating audio.")
 
 
 def create_tagebuch_speech_item(date_value, text, voice=None):
@@ -3112,6 +3126,8 @@ def create_tagebuch_speech_item(date_value, text, voice=None):
     voice = resolve_tagebuch_speech_voice(voice)
     slug = tagebuch_speech_slug(date_key)
     with TAGEBUCH_LOCK, LIBRARY_LOCK:
+        if voice in SUPPORTED_VOICE_OPTIONS:
+            require_current_writing(date_key, script)
         existing = saved_tagebuch_speech_item(date_key, script, voice)
         if existing:
             return existing
@@ -3131,6 +3147,12 @@ def create_tagebuch_speech_item(date_value, text, voice=None):
 def build_tagebuch_speech_item(date_key, script, voice, slug, generation, deletions):
     uses_openai = voice in SUPPORTED_VOICE_OPTIONS
 
+    def check_generation():
+        if TAGEBUCH_SPEECH_GENERATIONS.get(date_key) is not generation:
+            raise ValueError("Diary audio generation was cancelled.")
+        if uses_openai:
+            require_current_writing(date_key, script)
+
     def cache_audio(audio, path):
         # Deletion holds the same lock, so a request from before it leaves nothing behind.
         with TAGEBUCH_LOCK:
@@ -3140,8 +3162,7 @@ def build_tagebuch_speech_item(date_key, script, voice, slug, generation, deleti
     def request_line_audio(text, voice=None, instructions=None):
         # A deleted or replaced writing must not pay for its remaining sentences.
         with TAGEBUCH_LOCK:
-            if TAGEBUCH_SPEECH_GENERATIONS.get(date_key) is not generation:
-                raise ValueError("Diary audio generation was cancelled.")
+            check_generation()
         if uses_openai:
             cache_dir = tagebuch_speech_cache_dir(date_key)
             audio = request_cached_openai_audio(text, voice, cache_dir=cache_dir, write_cache_fn=cache_audio)
@@ -3173,10 +3194,20 @@ def build_tagebuch_speech_item(date_key, script, voice, slug, generation, deleti
             voice_normalize_fn=normalize_saved_voice_name,
         )
         with TAGEBUCH_LOCK, SAVED_ITEM_UPDATE_LOCK, LIBRARY_LOCK:
-            if TAGEBUCH_SPEECH_GENERATIONS.get(date_key) is not generation:
-                raise ValueError("Diary audio generation was cancelled.")
+            check_generation()
             # A library item may have acquired this slug during synthesis.
-            tagebuch_service.read_owned_speech_item(saved_item_path(slug), date_key)
+            existing = tagebuch_service.read_owned_speech_item(saved_item_path(slug), date_key)
+            previous = existing.get("lines") if existing else None
+            # Repeated sentences must keep their own marks when only the audio changes.
+            if isinstance(previous, list) and len(previous) == len(lines) and all(
+                isinstance(old, dict) and old.get("german") == new["german"] for old, new in zip(previous, lines)
+            ):
+                for old, new in zip(previous, lines):
+                    for field in ("speech_meanings", "speech_marks", "note_markdown"):
+                        if field in old:
+                            new[field] = old[field]
+            elif isinstance(previous, list):
+                attach_speech_meanings_to_replacement_lines(existing, lines, script)
             return save_practice_item(
                 title,
                 lines,

@@ -302,7 +302,10 @@ def request_vocab_review_audio(
 
 def _load_or_generate_review_audio(audio_path, text, voice, request_audio_fn, write_cache_fn=None):
     try:
-        return audio_path.read_bytes()
+        audio = audio_path.read_bytes()
+        if not audio:
+            raise RuntimeError("The cached sentence audio is empty. Choose another voice or restore the cached file.")
+        return audio
     except FileNotFoundError:
         pass
     except OSError as exc:

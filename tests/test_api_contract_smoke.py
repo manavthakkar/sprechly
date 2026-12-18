@@ -807,6 +807,7 @@ class ApiContractSmokeTests(unittest.TestCase):
             {"date": "2026-05-08", "text": "Heute war es draußen wunderschön.", "existing_only": True},
         )
         self.assertEqual(found["item"]["slug"], "tagebuch-2026-05-08")
+        self.assertEqual(found["item"]["lines"][0]["audio_version"], tagebuch_speech["lines"][0]["audio_version"])
         missing = {"date": "2026-05-08", "text": "Anders.", "existing_only": True}
         self.assertIsNone(self.request_json("POST", "/api/tagebuch/speech", missing)["item"])
 

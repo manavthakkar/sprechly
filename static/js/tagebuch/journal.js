@@ -699,6 +699,13 @@ export function createTagebuchController({
     }
   }
 
+  function speechRequestIsCurrent(request, date, text) {
+    const journal = journalState();
+    return state.activeTab === "tagebuch" && request === latestSpeechRequest
+      && journal.selectedDate === date && journal.draft.betterText === text
+      && !journal.pending && speakAvailable();
+  }
+
   // Opens the audio already made for this text, or asks for a voice.
   async function speakBetterVersion() {
     const journal = journalState();
@@ -707,42 +714,34 @@ export function createTagebuchController({
     }
     const date = journal.selectedDate;
     const text = journal.draft.betterText;
+    const request = ++latestSpeechRequest;
+    const isCurrent = () => speechRequestIsCurrent(request, date, text);
     openingSpeech = true;
     try {
       const item = (await api.findTagebuchSpeech({ date, text }))?.item;
-      if (journal.selectedDate !== date || journal.draft.betterText !== text || !speakAvailable()) {
-        return;
-      }
+      if (!isCurrent()) return;
       if (item) {
         await openInSpeechMode?.(item);
         return;
       }
-      await chooseVoice();
+      await chooseVoice(isCurrent);
     } catch (error) {
-      setError(error?.message || "Could not open the audio.");
+      if (isCurrent()) setError(error?.message || "Could not open the audio.");
     } finally {
       openingSpeech = false;
     }
   }
 
-  async function chooseVoice() {
-    const journal = journalState();
-    if (journal.pending || journal.speaking || !speakAvailable()) {
-      return;
-    }
-    const date = journal.selectedDate;
-
+  async function chooseVoice(isCurrent) {
     let voices = [];
     try {
       const payload = await api.listTagebuchSpeechVoices();
       voices = Array.isArray(payload?.voices) ? payload.voices.map(String).filter(Boolean) : [];
     } catch (error) {
-      setError(error?.message || "Could not check the local voices.");
+      if (isCurrent()) setError(error?.message || "Could not check the local voices.");
       return;
     }
-    if (journal.selectedDate !== date || !speakAvailable()) {
-      return;
-    }
+    if (!isCurrent()) return;
 
     const openAiVoices = openAiSpeechAvailable(state.serverStatus) ? state.serverStatus.voice_options || [] : [];
     if (!voices.length && !openAiVoices.length) {
@@ -767,7 +766,7 @@ export function createTagebuchController({
     const request = ++latestSpeechRequest;
     const date = journal.selectedDate;
     const text = journal.draft.betterText;
-    const isCurrent = () => request === latestSpeechRequest && journal.selectedDate === date;
+    const isCurrent = () => speechRequestIsCurrent(request, date, text);
 
     persistStringPreference(TAGEBUCH_SPEECH_VOICE_STORAGE_KEY, voice);
     journal.speaking = true;
@@ -795,7 +794,7 @@ export function createTagebuchController({
         voice,
       });
       const summary = (journal.entries || []).find((entry) => entryKey(entry) === date);
-      if (summary) summary.speech_voice = voice;
+      if (summary && request === latestSpeechRequest) summary.speech_voice = voice;
       if (isCurrent() && typeof openInSpeechMode === "function") {
         await openInSpeechMode(item);
       }
@@ -1188,6 +1187,7 @@ export function createTagebuchController({
     }
 
     const { correctedText, betterText, notesMarkdown, matchedHeadings } = tagebuchCorrectionFromMarkdown(raw);
+    closeVoiceDialog();
     latestSpeechRequest += 1;
     journal.draft.correctedText = correctedText;
     journal.draft.betterText = betterText;
@@ -1828,9 +1828,7 @@ export function createTagebuchController({
 
     if (tagebuchEntryList instanceof HTMLElement) {
       tagebuchEntryList.addEventListener("click", (event) => {
-        const target = event.target instanceof HTMLElement
-          ? event.target.closest("[data-tagebuch-date]")
-          : null;
+        const target = event.target?.closest?.("[data-tagebuch-date]");
         if (!(target instanceof HTMLElement)) {
           return;
         }
@@ -1868,7 +1866,10 @@ export function createTagebuchController({
     saveEntry,
     flushAutosave,
     syncDay() {
-      if (activityDay && activityDay !== tagebuchDateKey()) renderStats();
+      if (activityDay && activityDay !== tagebuchDateKey()) {
+        renderStats();
+        if (!library?.hidden) renderEntryList();
+      }
     },
     setError,
     setReviewVersion,

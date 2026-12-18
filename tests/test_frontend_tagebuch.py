@@ -50,7 +50,7 @@ class FrontendTagebuchTests(unittest.TestCase):
             };
             const tick = () => new Promise(resolve => setTimeout(resolve, 0));
             function make(api, selectedDate = "2026-09-10", openInSpeechMode = () => {}, nodes = {}) {
-              const state = { tagebuch: {
+              const state = { activeTab: "tagebuch", tagebuch: {
                 selectedDate, entries: [], pending: false, error: "", status: "",
                 face: "write", reviewVersion: "better",
                 draft: { entryText: "Original", correctedText: "", betterText: "Besser.",
@@ -356,6 +356,37 @@ class FrontendTagebuchTests(unittest.TestCase):
             self.assertEqual(case["writes"][-2]["date"], "2026-09-10")
             self.assertEqual(case["writes"][-2]["entry_text"], "Edits before deletion")
             self.assertEqual(case["writes"][-1]["date"], "2026-09-11")
+
+    def test_leaving_writing_ignores_late_speech_results(self):
+        result = self.run_persistence_script("""
+            const opened = [], created = [];
+            for (const stage of ["lookup", "voices", "generation"]) {
+              let release;
+              const pause = () => new Promise(resolve => { release = resolve; });
+              const app = make({
+                async findTagebuchSpeech() {
+                  if (stage === "lookup") { await pause(); return { item: { slug: "old" } }; }
+                  return { item: null };
+                },
+                async listTagebuchSpeechVoices() {
+                  if (stage === "voices") await pause();
+                  return { voices: ["thorsten-medium"] };
+                },
+                async createTagebuchSpeech() {
+                  created.push(stage);
+                  if (stage === "generation") await pause();
+                  return { slug: "new" };
+                },
+              }, "2026-09-10", item => opened.push(item.slug));
+              const speaking = app.controller.speakBetterVersion();
+              await tick();
+              app.state.activeTab = "vocab";
+              release();
+              await speaking;
+            }
+            console.log(JSON.stringify({ opened, created }));
+        """)
+        self.assertEqual(result, {"opened": [], "created": ["generation"]})
 
     def test_updated_feedback_invalidates_pending_speech(self):
         result = self.run_persistence_script("""
@@ -737,6 +768,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                 const createCalls = [];
                 const opened = [];
                 const state = {
+                  activeTab: "tagebuch",
                   tagebuch: {
                     needsRefresh: false,
                     entries: [],
@@ -1075,6 +1107,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                 let createDelayMs = 0;
                 const seen = [];
                 const state = {
+                  activeTab: "tagebuch",
                   tagebuch: {
                     needsRefresh: false,
                     entries: [],
@@ -1247,6 +1280,11 @@ class FrontendTagebuchTests(unittest.TestCase):
     def test_rendering_lists_entries_and_reflects_the_selected_day(self):
         result = self.run_node_script(
             """
+                const RealDate = Date;
+                let now = "2026-10-25T23:59:00";
+                globalThis.Date = class extends RealDate {
+                  constructor(...args) { super(...(args.length ? args : [now])); }
+                };
                 globalThis.HTMLElement = class HTMLElement {};
                 globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
                 globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLElement {
@@ -1279,6 +1317,10 @@ class FrontendTagebuchTests(unittest.TestCase):
 
                 const tagebuchEntryList = new FakeNode("ul");
                 const tagebuchEntryListEmpty = new FakeNode("p");
+                const nodes = {
+                  writingWarning: new FakeNode("span"), tagebuchTabButton: new FakeNode("button"),
+                  tagebuchStatWords: { nextSibling: {} }, writingStreak: new FakeNode("strong"),
+                };
                 const tagebuchEntryInput = new HTMLTextAreaElement();
                 const tagebuchCopyPromptButton = new HTMLButtonElement();
                 const tagebuchDeleteButton = new HTMLButtonElement();
@@ -1315,7 +1357,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                     tagebuchCopyPromptButton,
                     tagebuchDeleteButton,
                   },
-                  root: { createElement: (tag) => new FakeNode(tag) },
+                  root: { createElement: (tag) => new FakeNode(tag), getElementById: id => nodes[id] },
                   windowRef: {},
                   writeClipboardText() {},
                   renderMarkdownPreview(container, markdown) { previews.push(markdown); },
@@ -1324,6 +1366,9 @@ class FrontendTagebuchTests(unittest.TestCase):
                 controller.renderPanel();
 
                 const buttons = tagebuchEntryList.children.map((item) => item.children[0]);
+                const today = tagebuchDateKey();
+                now = "2026-10-26T00:01:00";
+                controller.syncDay();
                 console.log(JSON.stringify({
                   dates: buttons.map((button) => button.dataset.tagebuchDate),
                   titles: buttons.map((button) => button.children[0].children[0].textContent),
@@ -1332,7 +1377,8 @@ class FrontendTagebuchTests(unittest.TestCase):
                     `${button.children[2].textContent}|${button.children[3].children[0].textContent}|${button.children[4].textContent}`
                   )),
                   audio: buttons.map((button) => button.children[0].children[0].children.map((icon) => icon.title)),
-                  today: tagebuchDateKey(),
+                  today,
+                  afterMidnight: tagebuchEntryList.children.at(-1).children[0].children[3].children[0].textContent,
                   emptyHidden: tagebuchEntryListEmpty.hidden,
                   entryInputValue: tagebuchEntryInput.value,
                   markdownCalls: previews,
@@ -1348,6 +1394,7 @@ class FrontendTagebuchTests(unittest.TestCase):
             result["metas"], ["4 words|10.09.26|Feedback", "1 word|08.09.26|Draft", "2 words|Today|Feedback"],
         )
         self.assertEqual(result["audio"], [[], [], ["Audio with Nova"]])
+        self.assertEqual(result["afterMidnight"], "25.10.26")
         self.assertTrue(result["emptyHidden"])
         self.assertEqual(result["entryInputValue"], "Heute war es schoen.")
         self.assertEqual(result["markdownCalls"], ["Heute war es schoen.", "- Gut."])
@@ -2003,7 +2050,8 @@ class FrontendTagebuchTests(unittest.TestCase):
                   renderMarkdownPreview() {},
                 });
                 controller.bindEvents();
-                const click = (date) => tagebuchEntryList.listeners.click({ target: new FakeTarget(date) });
+                // A click on a speaker's SVG path targets an element outside the HTMLElement hierarchy.
+                const click = (date) => tagebuchEntryList.listeners.click({ target: { closest: () => new FakeTarget(date) } });
                 const shown = () => ({
                   date: state.tagebuch.selectedDate,
                   text: state.tagebuch.draft.entryText,
