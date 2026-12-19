@@ -63,6 +63,18 @@ function setup(overrides = {}) {
   assert.ok(t.all.hidden && t.note.textContent.startsWith('Everything is ready'));
 }
 
+// The noun list was installed in Practice while this page was downloading the voice.
+{
+  const t = setup();
+  await t.downloads.refresh();
+  const done = t.all.click();
+  t.server.nouns = true;
+  await done;
+  assert.deepEqual(t.server.calls, ['voice:thorsten-medium', 'translation:thorsten-medium']);
+  assert.ok(t.all.hidden && !t.part('nouns', 'installed').hidden);
+  assert.ok(t.server.finished.includes('nouns'));
+}
+
 // A failure stays on its own row, the others continue, and it can be retried.
 {
   const t = setup();
@@ -148,10 +160,14 @@ function setup(overrides = {}) {
 
 // Nothing can be started while the status is unknown.
 {
-  const t = setup({ getGrammarStatus: async () => { throw new Error('Offline'); } });
-  await t.downloads.refresh();
-  assert.equal(t.note.textContent, 'Offline');
-  assert.ok(t.all.disabled && t.part('voice', 'button').disabled);
+  for (const previouslyLoaded of [false, true]) {
+    const t = setup();
+    if (previouslyLoaded) await t.downloads.refresh();
+    t.api.getGrammarStatus = async () => { throw new Error('Offline'); };
+    await t.downloads.refresh();
+    assert.equal(t.note.textContent, 'Offline');
+    assert.ok(t.all.disabled && t.part('voice', 'button').disabled);
+  }
 }
 """
 

@@ -44,6 +44,7 @@ class LocalProviderRuntimeTests(unittest.TestCase):
                 mock.patch.object(server, "local_provider_libretranslate_ready", return_value=False),
                 mock.patch.object(server, "libretranslate_translation_status", return_value={"installed": True}),
                 mock.patch.object(server, "install_local_tool", return_value="libretranslate"),
+                mock.patch.object(server.local_downloads, "write_empty_model_list"),
                 mock.patch.object(server, "local_provider_tool_env", return_value={}),
                 mock.patch.object(server.subprocess, "Popen") as spawn,
                 mock.patch.object(server, "wait_for_local_libretranslate") as wait,
@@ -301,6 +302,71 @@ class LocalProviderRuntimeTests(unittest.TestCase):
                 self.assertEqual(target.read_bytes(), b"voice")
             self.assertEqual(opened, expected)
 
+    def test_both_installers_replace_a_wrong_cached_archive_and_reuse_a_valid_one_offline(self):
+        runner = load_runner_module()
+        expected = hashlib.sha256(b"model").hexdigest()
+        url = "https://example.test/translation.argosmodel"
+        for module in (server, runner):
+            with self.subTest(module=module.__name__), tempfile.TemporaryDirectory() as tmpdir:
+                target = Path(tmpdir) / "translation-model.argosmodel"
+                target.write_bytes(b"stale")
+                response = io.BytesIO(b"model")
+                response.headers = {"Content-Length": "5"}
+                with (
+                    mock.patch.object(module, "urlopen", return_value=response) as opened,
+                    mock.patch.object(server, "update_local_provider_progress") as progress,
+                    redirect_stdout(io.StringIO()),
+                ):
+                    for _ in range(2):
+                        if module is server:
+                            server.download_provider_file(url, target, "downloading_translation_model", "", sha256=expected)
+                        else:
+                            runner.download_if_missing(url, target, expected)
+                        self.assertEqual(target.read_bytes(), b"model")
+                    opened.assert_called_once()
+                    if module is server:
+                        self.assertEqual(progress.call_args.kwargs["percent"], 100)
+
+    def test_voice_status_rechecks_replaced_managed_files_and_preserves_custom_models(self):
+        with (
+            tempfile.TemporaryDirectory() as tmpdir,
+            mock.patch.object(server, "LOCAL_PROVIDERS_DIR", Path(tmpdir)),
+            mock.patch.object(server, "THORSTEN_TTS_URL", ""),
+            mock.patch.object(server, "THORSTEN_PIPER_CONFIG", ""),
+            mock.patch.object(server, "update_local_provider_progress"),
+            mock.patch.object(server, "urlopen", side_effect=server.URLError("offline")) as opened,
+        ):
+            voice = "thorsten-high"
+            model = Path(tmpdir) / "thorsten" / "de_DE-thorsten-high.onnx"
+            model.parent.mkdir()
+            config = Path(f"{model}.json")
+            model.write_bytes(b"model")
+            config.write_bytes(b"config")
+            files = server.THORSTEN_PIPER_DOWNLOADS[voice]
+            with (
+                mock.patch.dict(server.THORSTEN_PIPER_MODELS, {voice: str(model)}),
+                mock.patch.dict(files["model"], sha256=hashlib.sha256(b"model").hexdigest()),
+                mock.patch.dict(files["config"], sha256=hashlib.sha256(b"config").hexdigest()),
+            ):
+                self.assertTrue(server.thorsten_model_status(voice)["installed"])
+                replacement = model.with_suffix(".tmp")
+                replacement.write_bytes(b"wrong")
+                replacement.replace(model)
+                self.assertFalse(server.thorsten_model_status(voice)["installed"])
+                with self.assertRaises(server.URLError):
+                    server.download_thorsten_voice(voice)
+                self.assertEqual(model.read_bytes(), b"wrong")
+                self.assertEqual(config.read_bytes(), b"config")
+            custom = model.rename(Path(tmpdir) / "custom.onnx")
+            custom_config = config.rename(Path(tmpdir) / "custom.json")
+            with (
+                mock.patch.dict(server.THORSTEN_PIPER_MODELS, {voice: str(custom)}),
+                mock.patch.object(server, "THORSTEN_PIPER_CONFIG", str(custom_config)),
+            ):
+                server.download_thorsten_voice(voice)
+                self.assertTrue(server.thorsten_model_status(voice)["installed"])
+            opened.assert_called_once()
+
     def test_downloads_falls_back_to_medium_but_a_picked_voice_is_never_swapped(self):
         def download(voice, force=False):
             tried.append(voice)
@@ -474,12 +540,19 @@ class LocalProviderRuntimeTests(unittest.TestCase):
                 mock.patch.object(server, "LIBRETRANSLATE_DATA_DIR", Path(tmpdir)),
                 mock.patch.object(server, "LIBRETRANSLATE_MANAGED", True),
                 mock.patch.object(server, "local_provider_libretranslate_ready", return_value=False),
-                mock.patch.object(server, "download_provider_file",
-                                  side_effect=lambda _url, target, *_a, **_k: (
-                                      target.parent.mkdir(parents=True), target.write_bytes(b"model"))) as download,
+                mock.patch.dict(server.local_downloads.SENTENCE_MODEL, sha256=hashlib.sha256(b"model").hexdigest()),
+                mock.patch.object(server, "urlopen") as download,
+                mock.patch.object(server, "update_local_provider_progress"),
             ):
                 # Without the sentence model, translating would still need the internet.
                 self.assertFalse(server.libretranslate_translation_status()["ready"])
+                sentence = server.local_downloads.sentence_model_path(tmpdir)
+                sentence.parent.mkdir(parents=True)
+                for damaged in (b"", b"wrong"):
+                    sentence.write_bytes(damaged)
+                    self.assertFalse(server.libretranslate_translation_status()["ready"])
+                download.return_value = io.BytesIO(b"model")
+                download.return_value.headers = {}
                 server.install_libretranslate_translation_package()
                 # Only the missing file is downloaded.
                 self.assertEqual(download.call_count, 1)

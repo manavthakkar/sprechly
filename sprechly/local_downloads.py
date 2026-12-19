@@ -4,12 +4,16 @@ Files are checked against their SHA-256 and the tools are installed once into
 their own folder, so a new release never changes a setup that works, and
 starting a tool needs no internet. Raise a version here only after testing it.
 """
+import hashlib
 import shutil
+import sys
 import tempfile
 import zipfile
+from functools import lru_cache
 from http.client import HTTPException
 from pathlib import Path
-from urllib.error import URLError
+from urllib.error import ContentTooShortError, URLError
+from urllib.request import Request
 
 # HTTPException covers a transfer cut off midway (IncompleteRead).
 DOWNLOAD_ERRORS = (URLError, ConnectionError, TimeoutError, HTTPException)
@@ -76,6 +80,74 @@ SENTENCE_MODEL = {
     "url": "https://github.com/LibreTranslate/MiniSBD/releases/download/v0.0.1/de.onnx",
     "sha256": "00320fe47a79269bf4a85b4e3aa9a4b367fcc2528af23aa41cbad0203b35d1e7",
 }
+
+
+# Status polling and audio playback should only hash a large model when it changes.
+@lru_cache(maxsize=16)
+def _file_sha256(path, signature):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        while chunk := source.read(256 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def file_ready(path, sha256=""):
+    try:
+        if not path.is_file():
+            return False
+        stat = path.stat()
+        signature = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+        return stat.st_size > 0 and (not sha256 or _file_sha256(path, signature) == sha256)
+    except FileNotFoundError:
+        return False
+
+
+def download_file(url, target, *, opener, sha256="", backup_url="", force=False, progress=None):
+    target = Path(target)
+    if not force and file_ready(target, sha256):
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        _download(url, target, opener, sha256, progress)
+    except DOWNLOAD_ERRORS as exc:
+        if not backup_url:
+            raise
+        print(f"Could not download {url}: {exc}. Trying {backup_url}", file=sys.stderr)
+        _download(backup_url, target, opener, sha256, progress)
+
+
+def _download(url, target, opener, sha256, progress):
+    if progress:
+        progress(0, 0)
+    else:
+        print(f"Downloading {target.name}...")
+    digest = hashlib.sha256()
+    output = tempfile.NamedTemporaryFile("wb", delete=False, dir=target.parent,
+                                         prefix=f"{target.name}.", suffix=".download")
+    temp_path = Path(output.name)
+    try:
+        with output, opener(Request(url, headers=DOWNLOAD_HEADERS), timeout=180) as response:
+            try:
+                total = int(response.headers.get("Content-Length") or 0)
+            except ValueError:
+                total = 0
+            downloaded = 0
+            while chunk := response.read(256 * 1024):
+                output.write(chunk)
+                digest.update(chunk)
+                downloaded += len(chunk)
+                if progress:
+                    progress(downloaded, total)
+            if downloaded < total:
+                raise ContentTooShortError(
+                    f"retrieval incomplete: got only {downloaded} out of {total} bytes", temp_path,
+                )
+        if sha256 and digest.hexdigest() != sha256:
+            raise URLError(f"{url} is not the expected file (SHA-256 {digest.hexdigest()})")
+        temp_path.replace(target)
+    finally:
+        temp_path.unlink(missing_ok=True)
 
 
 def tool_install_command(uv, package):

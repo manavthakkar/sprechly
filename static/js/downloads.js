@@ -57,7 +57,7 @@ export function createDownloadsController({ root, api, viewport = window, onFini
 
   const operationActive = () => ids.some(id => items[id].operation());
   const isBusy = id => id === current || queue.includes(id) || Boolean(items[id].operation());
-  const canStart = id => Boolean(local && nouns) && !items[id].installed() && !isBusy(id);
+  const canStart = id => Boolean(local && nouns && !loadError) && !items[id].installed() && !isBusy(id);
 
   function operationPercent(operation) {
     if (!String(operation?.phase || "").startsWith("downloading") || operation.percent == null) return null;
@@ -161,7 +161,9 @@ export function createDownloadsController({ root, api, viewport = window, onFini
     render();
     if (current) return;
     while (queue.length) {
-      current = queue.shift();
+      const next = queue.shift();
+      if (items[next].installed()) continue;
+      current = next;
       render();
       schedulePoll();
       await install(current);

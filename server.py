@@ -1,7 +1,6 @@
 import argparse
 import atexit
 import functools
-import hashlib
 import io
 import json
 import os
@@ -20,7 +19,7 @@ from pathlib import Path
 from threading import Lock, RLock, Thread
 from urllib.error import ContentTooShortError, URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
 
 from sprechly import ai_text_generation as ai_text_generation_service
 from sprechly import library as library_service
@@ -1644,12 +1643,19 @@ def piper_config_path_for_model(model_path):
     return thorsten_model_config_path(model_path)
 
 
+def thorsten_file_ready(voice, kind, path):
+    file = THORSTEN_PIPER_DOWNLOADS[voice][kind]
+    # A user-supplied model or config need not match the bundled voice.
+    managed = LOCAL_PROVIDERS_DIR / "thorsten" / file["url"].rsplit("/", 1)[-1]
+    return local_downloads.file_ready(path, file["sha256"] if path == managed else "")
+
+
 def thorsten_model_status(voice):
     selected_voice = normalize_thorsten_voice_name_for_setup(voice)
     model_path = Path(THORSTEN_PIPER_MODELS.get(selected_voice) or THORSTEN_PIPER_MODEL)
     config_path = piper_config_path_for_model(model_path)
-    model_installed = model_path.is_file() and model_path.stat().st_size > 0
-    config_installed = config_path.is_file() and config_path.stat().st_size > 0
+    model_installed = thorsten_file_ready(selected_voice, "model", model_path)
+    config_installed = thorsten_file_ready(selected_voice, "config", config_path)
     piper_path = Path(THORSTEN_PIPER_BIN)
     configured_piper_available = piper_path.is_file() and os.access(piper_path, os.X_OK)
     piper_available = bool(THORSTEN_TTS_URL) or configured_piper_available or bool(shutil.which(THORSTEN_PIPER_BIN))
@@ -1746,8 +1752,8 @@ def libretranslate_translation_status():
 
     installed_package = installed_argos_translation_package()
     # Without the sentence model, the first translation would need the internet.
-    installed = installed_package is not None and (
-        local_downloads.sentence_model_path(LIBRETRANSLATE_DATA_DIR).is_file()
+    installed = installed_package is not None and local_downloads.file_ready(
+        local_downloads.sentence_model_path(LIBRETRANSLATE_DATA_DIR), local_downloads.SENTENCE_MODEL["sha256"],
     )
     return {
         "source": LIBRETRANSLATE_SOURCE_LANGUAGE,
@@ -1886,66 +1892,15 @@ def ensure_piper():
 
 
 def download_provider_file(url, target_path, phase, voice, force=False, sha256="", backup_url=""):
-    if backup_url:
-        try:
-            return download_provider_file(url, target_path, phase, voice, force=force, sha256=sha256)
-        except local_downloads.DOWNLOAD_ERRORS as exc:
-            print(f"Could not download {url}: {exc}. Trying {backup_url}", file=sys.stderr)
-            url = backup_url
-    target = Path(target_path)
-    if not force and target.is_file() and target.stat().st_size > 0:
-        return
-    target.parent.mkdir(parents=True, exist_ok=True)
-    update_local_provider_progress(
-        active=True,
-        phase=phase,
-        voice=voice,
-        current=0,
-        total=0,
-        percent=None,
+    def progress(current, total):
+        update_local_provider_progress(
+            active=True, phase=phase, voice=voice, current=current, total=total,
+            percent=round(current / total * 100) if total else None,
+        )
+
+    local_downloads.download_file(
+        url, target_path, opener=urlopen, sha256=sha256, backup_url=backup_url, force=force, progress=progress,
     )
-    temp_path = None
-    digest = hashlib.sha256()
-    try:
-        with tempfile.NamedTemporaryFile("wb", delete=False, dir=str(target.parent), prefix=f"{target.name}.", suffix=".download") as temp_file:
-            temp_path = Path(temp_file.name)
-            with urlopen(Request(url, headers=local_downloads.DOWNLOAD_HEADERS), timeout=180) as response:
-                total_header = response.headers.get("Content-Length")
-                try:
-                    total = int(total_header) if total_header else 0
-                except ValueError:
-                    total = 0
-                downloaded = 0
-                while True:
-                    chunk = response.read(1024 * 256)
-                    if not chunk:
-                        break
-                    temp_file.write(chunk)
-                    digest.update(chunk)
-                    downloaded += len(chunk)
-                    update_local_provider_progress(
-                        active=True,
-                        phase=phase,
-                        voice=voice,
-                        current=downloaded,
-                        total=total,
-                        percent=round((downloaded / total) * 100) if total else None,
-                    )
-                if total and downloaded < total:
-                    raise ContentTooShortError(
-                        f"retrieval incomplete: got only {downloaded} out of {total} bytes",
-                        temp_path,
-                    )
-        if sha256 and digest.hexdigest() != sha256:
-            raise URLError(f"{url} is not the expected file (SHA-256 {digest.hexdigest()})")
-        temp_path.replace(target)
-    except Exception:
-        if temp_path is not None:
-            try:
-                temp_path.unlink()
-            except FileNotFoundError:
-                pass
-        raise
 
 
 def wait_for_local_libretranslate(timeout_seconds=180):
@@ -2046,6 +2001,8 @@ def download_thorsten_voice(voice, force=False):
     model_path = Path(THORSTEN_PIPER_MODELS[voice])
     targets = {"model": model_path, "config": piper_config_path_for_model(model_path)}
     for kind, target in targets.items():
+        if not force and thorsten_file_ready(voice, kind, target):
+            continue
         file = THORSTEN_PIPER_DOWNLOADS[voice][kind]
         download_provider_file(
             file["url"], target, f"downloading_{kind}", voice,

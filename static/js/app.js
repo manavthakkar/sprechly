@@ -608,6 +608,7 @@ const downloadsController = createDownloadsController({
   onFinished: id => {
     if (id !== "nouns") {
       void libraryCreateController.refreshLocalProviderStatus();
+      if (state.setupView === "ai") void libraryAiCreateController.refreshLocalStatus();
     } else if (!state.grammarDictionary.downloading) {
       void practiceGrammarController.refreshGrammarStatus({ silent: true });
     }

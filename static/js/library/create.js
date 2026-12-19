@@ -186,6 +186,7 @@ export function createLibraryCreateController({
   // restored into the field without an input event can be spotted.
   let createPreviewSourceText = "";
   let localProviderStatusTimer = 0;
+  let chosenLocalVoice = "";
   let openAiVoiceOptionsSnapshot = null;
 
   const previewLinesButtonLabel = previewLinesButton?.textContent.trim() || "Preview lines";
@@ -405,7 +406,7 @@ export function createLibraryCreateController({
     }
   }
 
-  function syncCreateProviderVoiceOptions() {
+  function syncCreateProviderVoiceOptions({ resetLocalVoice = false } = {}) {
     if (!(voiceSelect instanceof HTMLSelectElement)) {
       return;
     }
@@ -413,10 +414,11 @@ export function createLibraryCreateController({
       openAiVoiceOptionsSnapshot = openAiVoiceOptions();
     }
     if (createUsesLocalProvider()) {
-      replaceVoiceOptions(
-        thorstenVoiceOptions(),
-        state.defaultThorstenVoice || state.serverStatus?.default_thorsten_voice || "thorsten-high",
-      );
+      const preferred = state.defaultThorstenVoice || state.serverStatus?.default_thorsten_voice || "thorsten-high";
+      const ready = state.localProvider?.status?.voices?.find(voice => voice.ready);
+      const initial = thorstenVoiceStatus(preferred)?.ready ? preferred : ready?.voice || preferred;
+      if (resetLocalVoice) voiceSelect.value = "";
+      replaceVoiceOptions(thorstenVoiceOptions(), chosenLocalVoice || initial);
       return;
     }
     replaceVoiceOptions(openAiVoiceOptions(), state.defaultVoice || state.serverStatus?.default_voice || "");
@@ -733,7 +735,7 @@ export function createLibraryCreateController({
         ? status.default_voice
         : status.voice_options[0];
       if (createUsesLocalProvider()) {
-        syncCreateProviderVoiceOptions();
+        syncCreateProviderVoiceOptions({ resetLocalVoice: true });
       }
     }
     renderLocalProviderSetup();
@@ -1430,7 +1432,7 @@ export function createLibraryCreateController({
     );
   }
 
-  function syncCreateProviderUi() {
+  function syncCreateProviderUi(options) {
     const localProvider = createUsesLocalProvider();
     if (savedLibraryCreateView instanceof HTMLElement) {
       savedLibraryCreateView.dataset.createProvider = localProvider
@@ -1460,7 +1462,7 @@ export function createLibraryCreateController({
     if (!conversationModeAvailable() && conversationToggle instanceof HTMLInputElement) {
       conversationToggle.checked = false;
     }
-    syncCreateProviderVoiceOptions();
+    syncCreateProviderVoiceOptions(options);
     renderLocalProviderSetup();
   }
 
@@ -1560,6 +1562,7 @@ export function createLibraryCreateController({
   }
 
   function resetCreateTextComposer({ provider = CREATE_PROVIDER_OPENAI } = {}) {
+    chosenLocalVoice = "";
     state.createProvider = normalizeCreateProvider(provider);
     state.createReplaceSlug = "";
     state.createReplaceConversation = false;
@@ -1604,7 +1607,7 @@ export function createLibraryCreateController({
     resetConversationSpeakerRows();
 
     syncConversationCreateState();
-    syncCreateProviderUi();
+    syncCreateProviderUi({ resetLocalVoice: true });
     setSourceStatus("");
     syncCreateButtonState();
     if (createUsesLocalProvider()) {
@@ -1628,6 +1631,7 @@ export function createLibraryCreateController({
   }
 
   function prefillCreateFromSavedSpeechItem(item, { provider = CREATE_PROVIDER_OPENAI } = {}) {
+    chosenLocalVoice = "";
     const resolvedProvider = normalizeCreateProvider(provider);
     state.createProvider = resolvedProvider;
     const slug = String(item?.slug || "").trim();
@@ -1656,7 +1660,7 @@ export function createLibraryCreateController({
     }
     setCreateTags(Array.isArray(item?.tags) ? item.tags : []);
     resetCreatePreview({ render: true, syncButtons: false });
-    syncCreateProviderUi();
+    syncCreateProviderUi({ resetLocalVoice: true });
     syncConversationCreateState();
     setSourceStatus("Review settings, preview lines, then generate audio for this saved text.");
     syncCreateButtonState();
@@ -1986,6 +1990,7 @@ export function createLibraryCreateController({
     }
     if (voiceSelect instanceof HTMLSelectElement) {
       voiceSelect.addEventListener("change", () => {
+        if (createUsesLocalProvider()) chosenLocalVoice = voiceSelect.value;
         renderLocalProviderSetup();
         syncConversationCreateState();
         syncCreateButtonState();

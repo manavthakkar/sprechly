@@ -445,6 +445,30 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["selected"], "")
         self.assertFalse(result["loading"])
 
+    def test_settings_install_updates_open_ai_composer_without_clearing_draft(self):
+        app = (ROOT / "static/js/app.js").read_text(encoding="utf-8")
+        downloads = app[app.index("const downloadsController = "):].split("\n});", 1)[0] + "\n});"
+        script = self.AI_CONTROLLER_HARNESS.replace(
+            "SERVER_STATUS", "{ ai_ready: true, api_key_present: false }"
+        ).replace("LOCAL_STATUS", "globalThis.localStatusResponse")
+        result = self.run_node_script(script + """
+            const libraryAiCreateController = controller;
+            const libraryCreateController = { refreshLocalProviderStatus() {} };
+            const createDownloadsController = options => options;
+            const appInfoDialog = {}, sprechlyApi = {};
+        """ + downloads + """
+            globalThis.localStatusResponse = { voices: [], translation: { ready: false } };
+            controller.openAiComposer();
+            await settle();
+            const before = local.disabled;
+            description.value = "Ein Tag am Strand";
+            globalThis.localStatusResponse = { voices: [{ ready: true }], translation: { ready: true } };
+            downloadsController.onFinished("translation");
+            await settle();
+            console.log(JSON.stringify({ before, enabled: !local.disabled, local: local.checked, draft: description.value }));
+        """)
+        self.assertEqual(result, {"before": True, "enabled": True, "local": True, "draft": "Ein Tag am Strand"})
+
     def test_ai_create_controller_rechecks_local_status_on_reopen(self):
         script = self.AI_CONTROLLER_HARNESS.replace(
             "SERVER_STATUS", "{ ai_ready: true, api_key_present: false }"
@@ -2740,10 +2764,21 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 });
 
                 controller.bindEvents();
-                controller.setCreateProvider("thorsten_libretranslate");
+                const initial = { ...state.localProvider.status, default_voice: "thorsten-high" };
+                api.getLocalProviderStatus = async () => initial;
+                state.localProvider.status = null;
+                state.defaultThorstenVoice = "thorsten-high";
+                controller.resetCreateTextComposer({ provider: "thorsten_libretranslate" });
+                await Promise.resolve();
+                const fallback = voiceSelect.value;
+                titleInput.value = "Lokal";
+                textInput.value = "Hallo.";
                 voiceSelect.value = "thorsten-high";
+                voiceSelect.listeners.change();
+                await controller.refreshLocalProviderStatus();
                 controller.syncCreateButtonState();
                 const before = {
+                  fallback,
                   generateDisabled: saveTextButton.disabled,
                   generateTitle: saveTextButton.title,
                   setupHidden: localProviderSetupPanel.hidden,
@@ -2787,6 +2822,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         )
 
         self.assertTrue(result["before"]["generateDisabled"])
+        self.assertEqual(result["before"]["fallback"], "thorsten-medium")
         # Hovering the disabled Generate button says why it is off.
         self.assertEqual(result["before"]["generateTitle"], "Download the selected voice first.")
         self.assertEqual(result["during"]["generateTitle"], "Wait for the local voice to finish setting up.")

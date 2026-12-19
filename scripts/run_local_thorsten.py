@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
 import argparse
-import hashlib
 import os
 import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 from urllib.error import ContentTooShortError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +17,8 @@ sys.path.insert(0, str(ROOT))
 from sprechly import local_downloads  # noqa: E402
 
 PROVIDER_DIR = ROOT / ".data" / "local-providers"
+
+
 def parse_args():
     parser = argparse.ArgumentParser(
         description="Run Sprechly with local LibreTranslate and Thorsten Piper TTS.",
@@ -89,50 +89,7 @@ def provider_tool_env(provider_dir):
 
 
 def download_if_missing(url, path, sha256="", backup_url=""):
-    if path.is_file() and path.stat().st_size > 0:
-        return
-    if backup_url:
-        try:
-            return download_if_missing(url, path, sha256)
-        except local_downloads.DOWNLOAD_ERRORS as exc:
-            print(f"Could not download {url}: {exc}. Trying {backup_url}")
-            url = backup_url
-    path.parent.mkdir(parents=True, exist_ok=True)
-    print(f"Downloading {path.name}...")
-    temp_path = None
-    digest = hashlib.sha256()
-    try:
-        with tempfile.NamedTemporaryFile("wb", delete=False, dir=str(path.parent), prefix=f"{path.name}.", suffix=".download") as temp_file:
-            temp_path = Path(temp_file.name)
-            with urlopen(Request(url, headers=local_downloads.DOWNLOAD_HEADERS), timeout=180) as response:
-                expected_header = response.headers.get("Content-Length")
-                try:
-                    expected_size = int(expected_header) if expected_header else None
-                except ValueError:
-                    expected_size = None
-                downloaded = 0
-                while True:
-                    chunk = response.read(1024 * 256)
-                    if not chunk:
-                        break
-                    temp_file.write(chunk)
-                    digest.update(chunk)
-                    downloaded += len(chunk)
-                if expected_size is not None and downloaded < expected_size:
-                    raise ContentTooShortError(
-                        f"retrieval incomplete: got only {downloaded} out of {expected_size} bytes",
-                        temp_path,
-                    )
-        if sha256 and digest.hexdigest() != sha256:
-            raise URLError(f"{url} is not the expected file (SHA-256 {digest.hexdigest()})")
-        temp_path.replace(path)
-    except Exception:
-        if temp_path is not None:
-            try:
-                temp_path.unlink()
-            except FileNotFoundError:
-                pass
-        raise
+    local_downloads.download_file(url, path, opener=urlopen, sha256=sha256, backup_url=backup_url)
 
 
 def install_tool(package, provider_dir, uv):
