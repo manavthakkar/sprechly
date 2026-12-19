@@ -8,6 +8,7 @@ import {
 
 const MOTION_KEY = "sprechly-ambient-motion";
 const WINDOW_OPACITY_KEY = "sprechly-window-opacity";
+const CARD_SHADOWS_KEY = "sprechly-card-shadows";
 const WINDOW_OPACITY_MIN = 40;
 
 export function normalizeWindowOpacity(value) {
@@ -42,6 +43,20 @@ export function bindBackgroundSettings(dialog) {
     const enabled = root.dataset.ambientMotion !== "true";
     setMotion(enabled);
     persistBooleanPreference(MOTION_KEY, enabled);
+  });
+
+  const shadowsToggle = dialog.querySelector("#cardShadowsToggle");
+  function setCardShadows(enabled) {
+    root.toggleAttribute("data-card-shadows", enabled);
+    shadowsToggle.setAttribute("aria-pressed", String(enabled));
+    shadowsToggle.textContent = enabled ? "On" : "Off";
+  }
+
+  setCardShadows(storedBooleanPreference(CARD_SHADOWS_KEY, false));
+  shadowsToggle.addEventListener("click", () => {
+    const enabled = !root.hasAttribute("data-card-shadows");
+    setCardShadows(enabled);
+    persistBooleanPreference(CARD_SHADOWS_KEY, enabled);
   });
 
   // The head script in index.html applies the saved value before first paint.

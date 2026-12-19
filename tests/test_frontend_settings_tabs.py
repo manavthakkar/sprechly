@@ -254,7 +254,10 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           function load() {
             const style = { vars: {}, setProperty(name, value) { this.vars[name] = value; },
               removeProperty(name) { delete this.vars[name]; } };
-            const root = { dataset: { background: 'aurora' }, style };
+            const attributes = new Set();
+            const root = { dataset: { background: 'aurora' }, style,
+              hasAttribute: name => attributes.has(name), setAttribute: name => attributes.add(name),
+              toggleAttribute: (name, on) => on ? attributes.add(name) : attributes.delete(name) };
             const document = { documentElement: root };
             runInNewContext(html.match(/<script>([^]*?)<\/script>/)[1], { window, document });
             const listeners = { addEventListener(type, fn) { this[type] = fn; } };
@@ -263,13 +266,16 @@ class FrontendSettingsTabsTests(unittest.TestCase):
             const toggle = { ...listeners, setAttribute(name, value) { this[name] = value; } };
             const opacity = { ...listeners, value: '100', style: { setProperty() {} } };
             const opacityValue = {};
-            const controls = { '#ambientMotionToggle': toggle, '#windowOpacityInput': opacity,
+            const shadows = { ...listeners, setAttribute(name, value) { this[name] = value; } };
+            const shadowsBeforePaint = attributes.has('data-card-shadows');
+            const controls = { '#cardShadowsToggle': shadows, '#ambientMotionToggle': toggle, '#windowOpacityInput': opacity,
               '#windowOpacityValue': opacityValue };
             bindBackgroundSettings({
               ownerDocument: document, querySelectorAll: () => choices, querySelector: id => controls[id],
             });
             assert.equal(choices.find(choice => choice.checked).value, root.dataset.background);
-            return { data: root.dataset, choices, toggle, opacity, opacityValue, vars: style.vars };
+            return { data: root.dataset, choices, toggle, opacity, opacityValue, vars: style.vars,
+              root, shadows, shadowsBeforePaint };
           }
           const { data, choices, toggle } = load();
           assert.equal(data.background, 'aurora');
@@ -303,6 +309,16 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           reloaded.opacity.input();
           assert.equal('windowGlass' in reloaded.data, false);
           assert.equal(reloaded.vars['--window-opacity'], undefined);
+          // Card shadows: off by default, remembered and applied before first paint.
+          assert.equal(first.root.hasAttribute('data-card-shadows'), false);
+          assert.equal(first.shadows['aria-pressed'], 'false');
+          first.shadows.click();
+          assert.equal(first.root.hasAttribute('data-card-shadows'), true);
+          const shadowed = load();
+          assert.equal(shadowed.shadowsBeforePaint, true);
+          assert.equal(shadowed.shadows['aria-pressed'], 'true');
+          shadowed.shadows.click();
+          assert.equal(load().root.hasAttribute('data-card-shadows'), false);
           stored.set('sprechly-background', 'waves');
           assert.equal(load().data.background, 'aurora');
           stored.set('sprechly-background', 'unknown');

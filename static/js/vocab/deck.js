@@ -1023,9 +1023,10 @@ export function createVocabDeckRenderer({
     svg.append(path);
 
     if (mode === "speaker") {
-      path.setAttribute("d", "M4 9.5h3.5L12 6v12l-4.5-3.5H4z");
+      // The same speaker as in Library and Writing.
+      path.setAttribute("d", "M5 9.5v5h3.3l4.2 3.3c.55.43 1.35.04 1.35-.67V6.87c0-.71-.8-1.1-1.35-.67L8.3 9.5H5z");
       const waves = root.createElementNS("http://www.w3.org/2000/svg", "path");
-      waves.setAttribute("d", "M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10");
+      waves.setAttribute("d", "M16.2 8.3a5 5 0 0 1 0 7.4");
       waves.setAttribute("fill", "none");
       waves.setAttribute("stroke", "currentColor");
       waves.setAttribute("stroke-width", "1.8");

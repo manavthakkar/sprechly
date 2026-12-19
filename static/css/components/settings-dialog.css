@@ -365,6 +365,7 @@
 /* Setting rows */
 
 .app-info-ambient-motion,
+.app-info-card-shadows,
 .app-info-streak-goal,
 .app-info-daily-goal-progress,
 .app-info-listening-mode,
@@ -1011,6 +1012,7 @@
   }
 
   .app-info-ambient-motion,
+  .app-info-card-shadows,
   .app-info-streak-goal,
   .app-info-daily-goal-progress,
   .app-info-listening-mode,
@@ -1037,6 +1039,7 @@
   }
 
   .app-info-ambient-motion,
+  .app-info-card-shadows,
   .app-info-daily-goal-progress,
   .app-info-listening-mode,
   .app-info-dictionary,

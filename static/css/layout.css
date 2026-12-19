@@ -608,6 +608,76 @@ h1 {
   backdrop-filter: blur(24px) saturate(180%);
 }
 
+/* Settings → Background → Card shadows: cards rest on the glass. */
+:root[data-window-glass][data-card-shadows] {
+  --card-lift: 0 2px 4px rgba(2, 6, 16, 0.22), 0 8px 18px rgba(2, 6, 16, 0.28);
+}
+
+:root[data-window-glass][data-card-shadows][data-theme="light"] {
+  --card-lift: 0 2px 4px rgba(28, 40, 84, 0.12), 0 8px 18px rgba(28, 40, 84, 0.18);
+}
+
+/* The solid box behind the lists would hide the glass and the shadows. */
+:root[data-window-glass][data-card-shadows] :is(.vocab-browser-panel, .writing-browser) {
+  border-color: transparent;
+  background: transparent;
+}
+
+:root[data-window-glass][data-card-shadows] .panel :is(
+  .saved-library-item, .saved-preview, .saved-search-field input,
+  .saved-library-menu-button:not(.stats-card *),
+  .vocab-search-field input, .vocab-filter-group, .vocab-card-item, .vocab-review-card,
+  .stats-card, .stats-visual-card,
+  .practice-reading-column:not(.speech-mode) .sentence-card, .translation-card, .transcript-panel,
+  .practice-text-panel, .practice-controls-column,
+  .writing-stats, .writing-topic, .tagebuch-entry-button,
+  .saved-create-main, .saved-create-sidebar, .saved-create-dropzone
+),
+:root[data-window-glass][data-card-shadows] :is(.tab-button.active, .theme-clock-control) {
+  box-shadow: var(--card-lift);
+}
+
+/* These lists scroll, so they need room inside their edges for the shadows. */
+:root[data-window-glass][data-card-shadows] :is(.vocab-card-list, .tagebuch-entry-list, .saved-library-list) {
+  margin-bottom: -20px;
+  margin-left: -20px;
+  padding-bottom: 28px;
+  padding-left: 20px;
+}
+
+:root[data-window-glass][data-card-shadows] .saved-library-list {
+  padding-left: 21px;
+}
+
+:root[data-window-glass][data-card-shadows] .writing-browser .writing-topics {
+  margin: 0 -16px -16px;
+  padding: 4px 20px 24px;
+}
+
+/* The New text forms' scroll fade would also erase their cards' shadows. */
+:root[data-window-glass][data-card-shadows] .saved-create-view > .saved-create-layout,
+:root[data-window-glass][data-card-shadows] .saved-create-view > .saved-create-layout > :is(.saved-create-main, .saved-create-sidebar) {
+  mask-image: none;
+  animation: none;
+}
+
+@media (min-width: 721px) and (max-width: 960px) {
+  :root[data-window-glass][data-card-shadows] .saved-create-view > .saved-create-layout {
+    margin: -4px -20px -20px;
+    padding: 4px 20px 24px;
+  }
+}
+
+/* These boxes clip exactly at their cards' edges; let the shadows spill over. */
+:root[data-window-glass][data-card-shadows] :is(.saved-browser-layout, .practice-layout, .practice-reading-column) {
+  overflow: clip;
+  overflow-clip-margin: 24px;
+}
+
+:root[data-window-glass][data-card-shadows] .practice-controls-column {
+  border-radius: 16px;
+}
+
 .panel-body {
   margin-top: 16px;
 }
