@@ -1330,6 +1330,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                 const nodes = {
                   writingWarning: new FakeNode("span"), tagebuchTabButton: new FakeNode("button"),
                   tagebuchStatWords: { nextSibling: {} }, writingStreak: new FakeNode("strong"),
+                  writingTag: { value: "" },
                 };
                 const tagebuchEntryInput = new HTMLTextAreaElement();
                 const tagebuchCopyPromptButton = new HTMLButtonElement();
@@ -1377,6 +1378,12 @@ class FrontendTagebuchTests(unittest.TestCase):
 
                 const buttons = tagebuchEntryList.children.map((item) => item.children[0]);
                 const today = tagebuchDateKey();
+                nodes.writingTag.value = ",audio";
+                controller.renderPanel();
+                const withAudio = tagebuchEntryList.children.map((item) => item.children[0].dataset.tagebuchDate);
+                nodes.writingTag.value = "";
+                previews.length = 0;
+                controller.renderPanel();
                 now = "2026-10-26T00:01:00";
                 controller.syncDay();
                 console.log(JSON.stringify({
@@ -1388,6 +1395,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                   )),
                   audio: buttons.map((button) => button.children[0].children[0].children.map((icon) => icon.title)),
                   today,
+                  withAudio,
                   afterMidnight: tagebuchEntryList.children.at(-1).children[0].children[3].children[0].textContent,
                   emptyHidden: tagebuchEntryListEmpty.hidden,
                   entryInputValue: tagebuchEntryInput.value,
@@ -1404,6 +1412,7 @@ class FrontendTagebuchTests(unittest.TestCase):
             result["metas"], ["4 words|10.09.26|Feedback", "1 word|08.09.26|Draft", "2 words|Today|Feedback"],
         )
         self.assertEqual(result["audio"], [[], [], ["Audio with Nova"]])
+        self.assertEqual(result["withAudio"], [result["today"]])
         self.assertEqual(result["afterMidnight"], "25.10.26")
         self.assertTrue(result["emptyHidden"])
         self.assertEqual(result["entryInputValue"], "Heute war es schoen.")

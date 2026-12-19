@@ -99,6 +99,8 @@ export function buildTagebuchWeek(dateKeys, todayKey = tagebuchDateKey()) {
 
 // The Library's icon for audio with one voice.
 const SPEAKER_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 9.5v5h3.3l4.2 3.3c.55.43 1.35.04 1.35-.67V6.87c0-.71-.8-1.1-1.35-.67L8.3 9.5H5z" fill="currentColor"></path><path d="M16.2 8.3a5 5 0 0 1 0 7.4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path></svg>`;
+// The tag menu's "With audio" option. Tags cannot contain commas, so none can match it.
+const AUDIO_FILTER = ",audio";
 const NO_LOCAL_VOICE_MESSAGE = "No local voice is installed. Download a Thorsten voice in Library > Create, or add an OpenAI API key in Settings.";
 
 // "thorsten-medium" reads as "Thorsten Medium".
@@ -451,9 +453,12 @@ export function createTagebuchController({
       button.querySelector(".vocab-filter-count").textContent = String(
         value === "yes" ? withFeedback : value === "no" ? entries.length - withFeedback : entries.length);
     }
+    const audioOnly = tagFilter?.value === AUDIO_FILTER;
+    const tag = audioOnly ? "" : tagFilter?.value;
     const rows = entries.filter((entry) => (
       (!feedback || Boolean(entry.has_correction) === (feedback === "yes"))
-      && matchesTopic(entry.topic || TOPICS[0], query, tagFilter?.value, levelFilter?.value,
+      && (!audioOnly || entry.speech_voice)
+      && matchesTopic(entry.topic || TOPICS[0], query, tag, levelFilter?.value,
         `${entry.date} ${formatTagebuchShortDateLabel(entry.date)} ${formatTagebuchDateLabel(entry.date)} ${entry.search_text || ""}`)
     ));
     if (tagebuchEntryListEmpty) {
@@ -1028,7 +1033,7 @@ export function createTagebuchController({
       const payload = await api.listTagebuchEntries();
       if (request !== latestListRequest) return;
       journal.entries = Array.isArray(payload?.entries) ? payload.entries : [];
-      if (tagFilter) fillOptions(tagFilter, topicTags(journal.entries.map((entry) => entry.topic || TOPICS[0])));
+      if (tagFilter) fillOptions(tagFilter, topicTags(journal.entries.map((entry) => entry.topic || TOPICS[0])), 2);
       journal.needsRefresh = false;
       if (!background) journal.error = "";
     } catch (error) {

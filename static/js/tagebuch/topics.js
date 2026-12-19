@@ -74,11 +74,13 @@ export function matchesTopic(topic, query, tag, level, extra = "") {
     && text.includes(query.trim().toLocaleLowerCase());
 }
 
-export function fillOptions(select, values) {
+// Replaces the options after the first `fixed` ones, keeping the choice if it is still there.
+export function fillOptions(select, values, fixed = 1) {
   const current = select.value;
-  select.options.length = 1;
+  select.options.length = fixed;
   for (const value of values) select.add(new Option(value, value));
-  select.value = values.includes(current) ? current : "";
+  select.value = current;
+  if (select.selectedIndex < 0) select.value = "";
 }
 
 export function createTopicPicker(root, api, start, back) {
