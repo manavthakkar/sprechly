@@ -45,6 +45,10 @@ class FakeApp:
     def thorsten_model_status(self, voice):
         return {"voice": voice, "ready": True}
 
+    def default_ready_thorsten_voice(self):
+        ready = [voice for voice in self.THORSTEN_VOICE_OPTIONS if self.thorsten_model_status(voice)["ready"]]
+        return self.DEFAULT_THORSTEN_VOICE_NAME if self.DEFAULT_THORSTEN_VOICE_NAME in ready or not ready else ready[0]
+
     def install_local_provider_voice(self, voice, force=False, part=""):
         self.install_force = force
         self.install_part = part
@@ -130,6 +134,19 @@ class SystemRoutesTests(unittest.TestCase):
         _status, payload = handler.responses[0]
         self.assertEqual(payload["vocab_review_audio_voice"], "thorsten-high")
         self.assertFalse(payload["vocab_review_audio_ready"])
+
+    def test_status_response_reports_the_installed_voice_when_the_default_is_missing(self):
+        class MediumOnlyApp(FakeApp):
+            def thorsten_model_status(self, voice):
+                return {"voice": voice, "ready": voice == "thorsten-medium"}
+
+        handler = FakeHandler(MediumOnlyApp())
+        with mock.patch.dict(os.environ, {}, clear=True):
+            system_routes.handle_status_request(handler)
+
+        _status, payload = handler.responses[0]
+        self.assertEqual(payload["vocab_review_audio_voice"], "thorsten-medium")
+        self.assertTrue(payload["vocab_review_audio_ready"])
 
     def key_only_status(self, *, local=True, plan=None, rejected=False, enabled=True):
         handler = FakeHandler()

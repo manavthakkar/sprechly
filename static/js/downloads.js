@@ -7,7 +7,6 @@ const READY_NOTE = "Everything is ready. Local audio and translation now work wi
 export function createDownloadsController({ root, api, viewport = window, onFinished = () => {} } = {}) {
   const note = root.querySelector("[data-downloads-note]");
   const allButton = root.querySelector("[data-downloads-all]");
-  const voiceName = root.querySelector("[data-download-voice-name]");
   const startNote = note.textContent;
   const queue = [];
   const errors = new Map();
@@ -93,8 +92,6 @@ export function createDownloadsController({ root, api, viewport = window, onFini
 
   function render() {
     ids.forEach(renderRow);
-    const voice = voiceToInstall();
-    if (voice) voiceName.textContent = voice.replace(/(^|-)(.)/g, (_, dash, letter) => (dash ? " " : "") + letter.toUpperCase());
     const ready = ids.every(id => items[id].installed() && !isBusy(id));
     const text = loadError || (ready ? READY_NOTE : startNote);
     // Writing the same text again would make screen readers repeat it.

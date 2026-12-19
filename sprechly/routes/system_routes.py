@@ -21,6 +21,7 @@ def handle_status_request(handler):
     uses_api_key = local_app_request and text_key_ready(chatgpt["connected"], key_status)
     vocab_review_audio_voice = app.DEFAULT_THORSTEN_VOICE_NAME
     try:
+        vocab_review_audio_voice = app.default_ready_thorsten_voice()
         vocab_review_audio_ready = bool(app.thorsten_model_status(vocab_review_audio_voice).get("ready"))
     except Exception:
         vocab_review_audio_ready = False

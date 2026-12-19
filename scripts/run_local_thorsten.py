@@ -88,9 +88,15 @@ def provider_tool_env(provider_dir):
     }
 
 
-def download_if_missing(url, path, sha256=""):
+def download_if_missing(url, path, sha256="", backup_url=""):
     if path.is_file() and path.stat().st_size > 0:
         return
+    if backup_url:
+        try:
+            return download_if_missing(url, path, sha256)
+        except local_downloads.DOWNLOAD_ERRORS as exc:
+            print(f"Could not download {url}: {exc}. Trying {backup_url}")
+            url = backup_url
     path.parent.mkdir(parents=True, exist_ok=True)
     print(f"Downloading {path.name}...")
     temp_path = None
@@ -118,7 +124,7 @@ def download_if_missing(url, path, sha256=""):
                         temp_path,
                     )
         if sha256 and digest.hexdigest() != sha256:
-            raise RuntimeError(f"{url} is not the expected file (SHA-256 {digest.hexdigest()})")
+            raise URLError(f"{url} is not the expected file (SHA-256 {digest.hexdigest()})")
         temp_path.replace(path)
     except Exception:
         if temp_path is not None:
@@ -152,7 +158,7 @@ def install_translation_model(provider_dir):
         return
     archive = libretranslate_dir / "translation-model.argosmodel"
     model = local_downloads.TRANSLATION_MODEL
-    download_if_missing(model["url"], archive, model["sha256"])
+    download_if_missing(model["url"], archive, model["sha256"], model["backup_url"])
     local_downloads.unpack_translation_model(archive, packages_dir, libretranslate_dir)
     archive.unlink()
 
@@ -254,8 +260,8 @@ def main():
     model_path = provider_dir / "thorsten" / f"de_DE-thorsten-{args.quality}.onnx"
     config_path = provider_dir / "thorsten" / f"de_DE-thorsten-{args.quality}.onnx.json"
 
-    download_if_missing(model_paths["model"]["url"], model_path, model_paths["model"]["sha256"])
-    download_if_missing(model_paths["config"]["url"], config_path, model_paths["config"]["sha256"])
+    for file, path in ((model_paths["model"], model_path), (model_paths["config"], config_path)):
+        download_if_missing(file["url"], path, file["sha256"], file.get("backup_url", ""))
     install_translation_model(provider_dir)
     piper_bin = install_tool("piper-tts", provider_dir, uv)
     libretranslate = install_tool("libretranslate", provider_dir, uv)

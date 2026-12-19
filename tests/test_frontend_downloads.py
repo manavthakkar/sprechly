@@ -52,7 +52,6 @@ function setup(overrides = {}) {
   const t = setup();
   await t.downloads.refresh();
   assert.equal(t.part('voice', 'button').disabled, false);
-  assert.equal(t.root.querySelector('[data-download-voice-name]').textContent, 'Thorsten Medium');
   t.all.click();
   assert.equal(t.part('nouns', 'button').textContent, 'Waiting…');
   t.all.click();

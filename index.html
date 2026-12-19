@@ -2550,7 +2550,7 @@
                   <svg viewBox="0 0 24 24" focusable="false"><path class="app-info-icon-stroke" d="M5 9.5v5h3.3l5 4V5.5l-5 4zM16.5 8.5a5 5 0 0 1 0 7" /></svg>
                 </span>
                 <div class="app-info-control-main">
-                  <span id="appInfoDownloadVoiceLabel" class="field-label">Text to speech (<span data-download-voice-name>Thorsten High</span>)</span>
+                  <span id="appInfoDownloadVoiceLabel" class="field-label">Text to speech</span>
                   <p class="app-info-control-description">A German voice that turns your texts into audio. Runs on this computer. About 220 MB.</p>
                   <div class="grammar-download-progress" role="progressbar" aria-label="Text to speech download" aria-valuemin="0" aria-valuemax="100"
                     data-download-progress hidden><span class="grammar-download-progress-bar"></span></div>
@@ -2594,6 +2594,13 @@
             <div class="app-info-downloads-all">
               <button class="primary" type="button" data-downloads-all disabled>Download all</button>
             </div>
+            <p class="grammar-dictionary-credit">Made possible by
+              <a href="https://github.com/thorstenMueller/Thorsten-Voice" target="_blank" rel="noopener noreferrer">Thorsten-Voice</a> and
+              <a href="https://github.com/OHF-Voice/piper1-gpl" target="_blank" rel="noopener noreferrer">Piper</a> (voice),
+              <a href="https://github.com/argosopentech/argos-translate" target="_blank" rel="noopener noreferrer">Argos Translate</a> and
+              <a href="https://github.com/LibreTranslate/LibreTranslate" target="_blank" rel="noopener noreferrer">LibreTranslate</a> (translation), and
+              <a href="https://github.com/gambolputty/german-nouns" target="_blank" rel="noopener noreferrer">german-nouns</a>, based on Wiktionary (noun list,
+              <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>).</p>
           </div>
         </section>
 
@@ -2714,12 +2721,9 @@
                     <p>Sprechly helps you practice speaking German out loud. It is based on <strong>shadowing</strong>:
                       you listen to a native speaker and imitate what they say, much like children learn to speak by
                       imitating the people around them.</p>
-                    <p>In <strong>Repeat mode</strong>, you listen to a sentence, then say it back. In <strong>Speech
-                      mode</strong>, you speak along while the audio plays. Either way, you repeat what the speaker says.</p>
                     <p>You practice with real texts and with your own, save the words you don&rsquo;t know as cards, review
                       them, and write short texts. Your texts, cards and stats are saved on this computer.</p>
-                    <p>Sprechly is completely free, and its AI features are optional. You can use the app without
-                      them.</p>
+                    <p>Sprechly is completely free, and its AI features are optional.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
@@ -2735,19 +2739,15 @@
                       <li><strong>Vocab:</strong> Review your cards. With spaced repetition,
                         each one comes back around the time you would forget it.</li>
                       <li><strong>Writing:</strong> Pick a topic and write a few sentences. Press <em>Get
-                        feedback</em> to have AI correct them, or use <em>Copy prompt</em> to ask in
-                        any AI chat and paste the answer back. Then practice the improved version out loud.</li>
-                      <li><strong>Stats:</strong> See how long you spoke. Your daily goal starts at 10 minutes,
-                        and you can change it in <button class="app-info-guide-link" type="button"
-                        data-settings-open="general">General</button>.</li>
+                        feedback</em> to have AI correct them. Then practice the improved version out loud.</li>
+                      <li><strong>Stats:</strong> See how long you spoke.</li>
                     </ol>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
-                  <summary>Is Sprechly free, and do I need AI?</summary>
+                  <summary>Do I need AI?</summary>
                   <div class="app-info-guide-body">
-                    <p>Yes, Sprechly is completely free. And no, you don&rsquo;t need AI: you can listen, speak, save and
-                      review cards, and write without it.</p>
+                    <p>No. You can listen, speak, save and review cards, and write without it.</p>
                     <p>If you want AI, you bring your own: a paid ChatGPT plan, or an OpenAI API key, which OpenAI bills per
                       use. You pay OpenAI, never Sprechly. AI can then write texts, explain words, translate video
                       transcripts and correct your writing inside Sprechly. Set it up in
@@ -2988,8 +2988,8 @@
                       more natural version. Without a paid ChatGPT plan or an OpenAI API key, press <em>Copy prompt</em>, ask
                       in any AI chat, paste the answer back and press <em>Add feedback</em>.</p>
                     <p>To speak the natural version out loud, open <em>Better</em> and click the <em>Practice in Speech
-                      mode</em> icon. Choose a free local voice or, if you added an OpenAI API key, a paid OpenAI voice. If
-                      you have neither, first create a text with Local TTS in the Library.</p>
+                      mode</em> icon. Choose a free local voice or, if you added an OpenAI API key, a paid OpenAI voice. If you have neither, get the free voice in
+                      <button class="app-info-guide-link" type="button" data-settings-open="downloads">Downloads</button>.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
@@ -3080,9 +3080,10 @@
                 <div class="app-info-voice-option">
                   <div class="app-info-voice-option-head">
                     <strong>Local TTS</strong>
-                    <span class="app-info-badge app-info-badge-included">Included</span>
+                    <span class="app-info-badge app-info-badge-included">Free</span>
                   </div>
-                  <p class="app-info-control-description">Built-in voices. No extra cost.</p>
+                  <p class="app-info-control-description">Free German voices that run on this computer. Get one in
+                    <button class="app-info-guide-link" type="button" data-settings-open="downloads">Downloads</button>.</p>
                 </div>
                 <div class="app-info-voice-option">
                   <div class="app-info-voice-option-head">
@@ -3597,7 +3598,8 @@
         </div>
       </div>
       <p class="grammar-dictionary-credit">Source · <a href="https://github.com/gambolputty/german-nouns"
-        target="_blank" rel="noopener noreferrer">gambolputty/german-nouns</a></p>
+        target="_blank" rel="noopener noreferrer">gambolputty/german-nouns</a> ·
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></p>
 
       <p id="grammarDialogStatus" class="app-dialog-status" role="status" hidden></p>
       <div id="grammarDownloadProgress" class="grammar-download-progress" hidden aria-hidden="true"

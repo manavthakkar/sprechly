@@ -7,7 +7,12 @@ starting a tool needs no internet. Raise a version here only after testing it.
 import shutil
 import tempfile
 import zipfile
+from http.client import HTTPException
 from pathlib import Path
+from urllib.error import URLError
+
+# HTTPException covers a transfer cut off midway (IncompleteRead).
+DOWNLOAD_ERRORS = (URLError, ConnectionError, TimeoutError, HTTPException)
 
 # Argos refuses Python's default client name.
 DOWNLOAD_HEADERS = {"User-Agent": "local-tts-setup/1.0"}
@@ -25,6 +30,12 @@ _PIPER_VOICES_URL = (
     "https://huggingface.co/rhasspy/piper-voices/resolve/"
     "f91ed70ea42ea6cd64ed84e69e1d005dade0b9d7/de/de_DE/thorsten"
 )
+
+# Sprechly's own copies, used only when the original download fails or is no
+# longer the same file. They work once the repository is public.
+_BACKUP_URL = "https://github.com/manavthakkar/sprechly/releases/download/models-v1"
+# Downloads installs this voice when the chosen one cannot be downloaded.
+FALLBACK_VOICE = "thorsten-medium"
 
 
 def _thorsten_files(quality, model_sha256, config_sha256):
@@ -52,9 +63,12 @@ THORSTEN_FILES = {
         "6de734444e4c3f9e33b7ebe2746dbc19b71e85f613e79c65acf623200b99a76a",
     ),
 }
+for _file in THORSTEN_FILES["medium"].values():
+    _file["backup_url"] = f"{_BACKUP_URL}/{_file['url'].rsplit('/', 1)[-1]}"
 
 TRANSLATION_MODEL = {
     "url": "https://argos-net.com/v1/translate-de_en-1_3.argosmodel",
+    "backup_url": f"{_BACKUP_URL}/translate-de_en-1_3.argosmodel",
     "sha256": "becc2b0011f8249fcb89be9ecb75ba0d876b1fab93c28ee6ff0420936897d637",
 }
 # Splits German text into sentences before translation.

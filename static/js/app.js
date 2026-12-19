@@ -1069,19 +1069,6 @@ function vocabBackendBlocked() {
   return Boolean(vocabBackendUnavailableMessage());
 }
 
-function localProviderVoiceReady(voice) {
-  const selectedVoice = String(voice || "").trim();
-  if (!selectedVoice) {
-    return false;
-  }
-  const voices = Array.isArray(state.localProvider?.status?.voices)
-    ? state.localProvider.status.voices
-    : [];
-  return voices.some((entry) => (
-    String(entry?.voice || "").trim() === selectedVoice && Boolean(entry?.ready)
-  ));
-}
-
 function vocabReviewAudioAutoplayReady() {
   if (state.vocabReviewAudioAutoplayEnabled === false) {
     return false;
@@ -1090,13 +1077,8 @@ function vocabReviewAudioAutoplayReady() {
     return true;
   }
 
-  const reviewVoice = String(
-    state.serverStatus?.vocab_review_audio_voice
-      || state.defaultThorstenVoice
-      || state.serverStatus?.default_thorsten_voice
-      || "",
-  ).trim();
-  return localProviderVoiceReady(reviewVoice);
+  // Installed since the page loaded: the server plays cards with any ready voice.
+  return (state.localProvider?.status?.voices || []).some(voice => voice?.ready);
 }
 
 const statsDashboardRefs = {

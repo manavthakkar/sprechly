@@ -421,3 +421,18 @@ files when present. These indexes let Sprechly recognize old retries without
 rewriting every past practice ID. Sprechly creates them automatically as you
 practice. If an index goes missing, restore the matching backup so queued
 practice can sync again.
+
+## Credits
+
+Sprechly's free offline features are built on the work of these projects:
+
+- **German voice:** [Thorsten-Voice](https://github.com/thorstenMueller/Thorsten-Voice) by
+  Thorsten Müller, whose recordings are released under CC0, and
+  [Piper](https://github.com/OHF-Voice/piper1-gpl), which turns text into speech with it.
+- **German to English translation:**
+  [Argos Translate](https://github.com/argosopentech/argos-translate) and
+  [LibreTranslate](https://github.com/LibreTranslate/LibreTranslate). The model was
+  [trained by NicoLe](https://community.libretranslate.com/t/german-model/99).
+- **Noun list:** [german-nouns](https://github.com/gambolputty/german-nouns), compiled from the
+  German [Wiktionary](https://de.wiktionary.org) and licensed under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

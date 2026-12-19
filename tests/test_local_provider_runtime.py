@@ -4,8 +4,12 @@ import hashlib
 import io
 import json
 import zipfile
+from contextlib import redirect_stdout
+from http.client import IncompleteRead
 from pathlib import Path
 from unittest import mock
+
+from tests.test_local_thorsten_runner import load_runner_module
 
 import server
 
@@ -252,6 +256,94 @@ class LocalProviderRuntimeTests(unittest.TestCase):
                     self.assertEqual(progress["error"], str(raised.exception))
             # The technical cause stays in the terminal.
             self.assertIn("refused", log.getvalue())
+
+    def test_backups_are_used_only_when_the_original_fails(self):
+        files = {"original": b"changed", "backup": b"voice"}
+        wanted = hashlib.sha256(b"voice").hexdigest()
+
+        def answer(request, **_kwargs):
+            opened.append(request.full_url.rsplit("/", 1)[-1])
+            if files[opened[-1]] is None:
+                response = mock.MagicMock(headers={})
+                response.__enter__.return_value = response
+                response.__exit__.return_value = False
+                response.read.side_effect = IncompleteRead(b"half")
+                return response
+            response = io.BytesIO(files[opened[-1]])
+            response.headers = {}
+            return response
+
+        runner = load_runner_module()
+        for original, expected in (
+            (b"voice", ["original"]),
+            (b"changed", ["original", "backup"]),
+            (None, ["original", "backup"]),
+        ):
+            opened = []
+            files["original"] = original
+            with (
+                self.subTest(expected=expected),
+                tempfile.TemporaryDirectory() as tmpdir,
+                mock.patch.object(server, "urlopen", side_effect=answer),
+                mock.patch.object(server, "update_local_provider_progress"),
+                mock.patch.object(server.sys, "stderr", io.StringIO()),
+            ):
+                target = Path(tmpdir) / "voice.onnx"
+                server.download_provider_file("https://example.test/original", target, "downloading_model", "",
+                                              sha256=wanted, backup_url="https://example.test/backup")
+                self.assertEqual(target.read_bytes(), b"voice")
+                self.assertEqual(opened, expected)
+                opened.clear()
+                target.unlink()
+                with mock.patch.object(runner, "urlopen", side_effect=answer), redirect_stdout(io.StringIO()):
+                    runner.download_if_missing("https://example.test/original", target, wanted,
+                                               "https://example.test/backup")
+                self.assertEqual(target.read_bytes(), b"voice")
+            self.assertEqual(opened, expected)
+
+    def test_downloads_falls_back_to_medium_but_a_picked_voice_is_never_swapped(self):
+        def download(voice, force=False):
+            tried.append(voice)
+            if voice in broken:
+                raise IncompleteRead(b"half")
+
+        own = {"thorsten-high": "high.onnx", "thorsten-medium": "medium.onnx"}
+        shared = dict.fromkeys(own, "custom.onnx")
+        for part, broken, models, voices, works in (
+            ("voice", {"thorsten-high"}, own, ["thorsten-high", "thorsten-medium"], True),
+            ("voice", {"thorsten-high", "thorsten-medium"}, own, ["thorsten-high", "thorsten-medium"], False),
+            ("", {"thorsten-high"}, own, ["thorsten-high"], False),
+            # Medium's config must not land next to a High model.
+            ("voice", {"thorsten-high"}, shared, ["thorsten-high"], False),
+        ):
+            tried = []
+            with (
+                self.subTest(part=part, broken=broken, models=models),
+                mock.patch.object(server, "THORSTEN_PIPER_MODELS", models),
+                mock.patch.object(server, "THORSTEN_TTS_URL", ""),
+                mock.patch.object(server, "THORSTEN_PIPER_CONFIG", ""),
+                mock.patch.object(server, "ensure_piper"),
+                mock.patch.object(server, "download_thorsten_voice", side_effect=download),
+                mock.patch.object(server, "local_provider_status", return_value={}),
+                mock.patch.object(server.sys, "stderr", io.StringIO()),
+            ):
+                if works:
+                    server.install_local_provider_voice("thorsten-high", part=part)
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "^Could not download Thorsten High"):
+                        server.install_local_provider_voice("thorsten-high", part=part)
+            self.assertEqual(tried, voices)
+
+    def test_card_audio_uses_the_installed_voice_when_the_default_is_missing(self):
+        with (
+            tempfile.TemporaryDirectory() as tmpdir,
+            mock.patch.object(server, "CACHE_DIR", Path(tmpdir)),
+            mock.patch.object(server, "thorsten_model_status",
+                              side_effect=lambda voice: {"ready": voice == "thorsten-medium"}),
+            mock.patch.object(server, "request_thorsten_audio", return_value=b"wav") as audio,
+        ):
+            self.assertEqual(server.request_vocab_review_audio("Das Haus ist alt."), b"wav")
+        self.assertEqual(audio.call_args.kwargs["voice"], "thorsten-medium")
 
     def test_changed_download_is_refused(self):
         with tempfile.TemporaryDirectory() as tmpdir:

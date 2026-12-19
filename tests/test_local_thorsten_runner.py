@@ -117,7 +117,7 @@ class LocalThorstenRunnerTests(unittest.TestCase):
             response = io.BytesIO(b"voice")
             response.headers = {}
             with mock.patch.object(runner, "urlopen", return_value=response):
-                with self.assertRaisesRegex(RuntimeError, "not the expected file"):
+                with self.assertRaisesRegex(runner.URLError, "not the expected file"):
                     runner.download_if_missing("https://example.test/voice.onnx", target, "0" * 64)
             self.assertEqual(list(Path(tmpdir).iterdir()), [])
 
