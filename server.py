@@ -142,7 +142,7 @@ TAGEBUCH_SPEECH_GENERATIONS = {}
 TAGEBUCH_SPEECH_DELETIONS = {}
 VOCAB_REVIEW_AUDIO_PENDING_LOCK = Lock()
 VOCAB_REVIEW_AUDIO_PENDING = set()
-GRAMMAR_DICTIONARY_LOCK = Lock()
+LOCAL_DOWNLOAD_LOCK = Lock()
 GRAMMAR_DICTIONARY_PROGRESS_LOCK = Lock()
 GRAMMAR_DICTIONARY_PROGRESS = {
     "active": False,
@@ -470,7 +470,7 @@ def grammar_dictionary_status():
 
 
 def download_grammar_dictionary():
-    with GRAMMAR_DICTIONARY_LOCK:
+    with LOCAL_DOWNLOAD_LOCK:
         update_grammar_dictionary_progress(active=True, phase="starting")
         try:
             result = noun_dictionary_service.install_dictionary(
@@ -1605,7 +1605,6 @@ LIBRETRANSLATE_TARGET_LANGUAGE = "en"
 LIBRETRANSLATE_TRANSLATION_LABEL = "German to English translation"
 LOCAL_PROVIDER_PROGRESS_LOCK = Lock()
 LOCAL_PROVIDER_INSTALL_LOCK = Lock()
-LOCAL_TOOL_INSTALL_LOCK = Lock()
 LOCAL_PROVIDER_PROGRESS = {
     "active": False,
     "phase": "",
@@ -1656,9 +1655,9 @@ def thorsten_model_status(voice):
     config_path = piper_config_path_for_model(model_path)
     model_installed = thorsten_file_ready(selected_voice, "model", model_path)
     config_installed = thorsten_file_ready(selected_voice, "config", config_path)
-    piper_path = Path(THORSTEN_PIPER_BIN)
-    configured_piper_available = piper_path.is_file() and os.access(piper_path, os.X_OK)
-    piper_available = bool(THORSTEN_TTS_URL) or configured_piper_available or bool(shutil.which(THORSTEN_PIPER_BIN))
+    piper_available = bool(THORSTEN_TTS_URL) or (
+        local_tool_installed("piper-tts") if piper_is_managed() else bool(shutil.which(THORSTEN_PIPER_BIN))
+    )
     return {
         "voice": selected_voice,
         "model_path": str(model_path),
@@ -1686,33 +1685,10 @@ def directory_size_bytes(path):
     return total
 
 
-def argos_metadata_matches_translation(metadata, source_language, target_language):
-    if not isinstance(metadata, dict):
-        return False
-    from_codes = {clean_text(metadata.get("from_code")).lower()}
-    to_codes = {clean_text(metadata.get("to_code")).lower()}
-    from_codes.update(clean_text(code).lower() for code in metadata.get("from_codes", []) if clean_text(code))
-    to_codes.update(clean_text(code).lower() for code in metadata.get("to_codes", []) if clean_text(code))
-    return source_language in from_codes and target_language in to_codes
-
-
 def installed_argos_translation_package(source_language=LIBRETRANSLATE_SOURCE_LANGUAGE, target_language=LIBRETRANSLATE_TARGET_LANGUAGE):
-    package_dir = Path(LIBRETRANSLATE_MODELS_DIR)
-    if not package_dir.is_dir():
-        return None
-    for metadata_path in sorted(package_dir.rglob("metadata.json")):
-        try:
-            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        if argos_metadata_matches_translation(metadata, source_language, target_language):
-            return {
-                "path": str(metadata_path.parent),
-                "version": clean_text(metadata.get("package_version")),
-                "from_code": clean_text(metadata.get("from_code")) or source_language,
-                "to_code": clean_text(metadata.get("to_code")) or target_language,
-            }
-    return None
+    return local_downloads.installed_argos_translation_package(
+        LIBRETRANSLATE_MODELS_DIR, source_language, target_language,
+    )
 
 
 def libretranslate_base_url():
@@ -1755,6 +1731,7 @@ def libretranslate_translation_status():
     installed = installed_package is not None and local_downloads.file_ready(
         local_downloads.sentence_model_path(LIBRETRANSLATE_DATA_DIR), local_downloads.SENTENCE_MODEL["sha256"],
     )
+    ready = installed and local_tool_installed("libretranslate")
     return {
         "source": LIBRETRANSLATE_SOURCE_LANGUAGE,
         "target": LIBRETRANSLATE_TARGET_LANGUAGE,
@@ -1762,9 +1739,9 @@ def libretranslate_translation_status():
         "managed": True,
         "package_dir": str(LIBRETRANSLATE_MODELS_DIR),
         "installed": installed,
-        "ready": installed,
+        "ready": ready,
         "libretranslate_ready": libretranslate_ready,
-        "download_required": not installed,
+        "download_required": not ready,
         "package": installed_package,
         "size_bytes": directory_size_bytes(installed_package["path"]) if installed_package else 0,
     }
@@ -1779,19 +1756,10 @@ def piper_is_managed():
     return Path(THORSTEN_PIPER_BIN) == local_downloads.tool_command_path("piper-tts", LOCAL_PROVIDERS_DIR)
 
 
-def local_downloads_status(voices, translation):
-    """Whether each part is complete: its models and the program that runs them."""
-    return {
-        "voice": any(voice["ready"] for voice in voices)
-        and (bool(THORSTEN_TTS_URL) or not piper_is_managed() or local_tool_installed("piper-tts")),
-        "translation": translation["ready"]
-        and (not LIBRETRANSLATE_MANAGED or local_tool_installed("libretranslate")),
-    }
-
-
 def local_provider_status():
     voices = [thorsten_model_status(voice) for voice in THORSTEN_VOICE_OPTIONS]
     translation = libretranslate_translation_status()
+    downloads = {"voice": any(voice["ready"] for voice in voices), "translation": translation["ready"]}
     status = {
         "provider_dir": str(LOCAL_PROVIDERS_DIR),
         "voice_options": list(THORSTEN_VOICE_OPTIONS),
@@ -1804,10 +1772,10 @@ def local_provider_status():
         "libretranslate_managed": LIBRETRANSLATE_MANAGED,
         "translation": translation,
         "libretranslate_ready": translation["libretranslate_ready"],
-        "downloads": local_downloads_status(voices, translation),
+        "downloads": downloads,
         "operation": local_provider_progress(),
     }
-    status["ready"] = any(voice["ready"] for voice in voices) and translation["ready"]
+    status["ready"] = all(downloads.values())
     return status
 
 
@@ -1862,24 +1830,23 @@ def install_local_tool(package):
     """Install the pinned tool once and return its command. Later calls need
     no internet."""
     command = local_downloads.tool_command_path(package, LOCAL_PROVIDERS_DIR)
-    with LOCAL_TOOL_INSTALL_LOCK:
-        if local_tool_installed(package):
-            return str(command)
-        label = "the local voice program" if package == "piper-tts" else "the translation program"
-        try:
-            completed = subprocess.run(
-                local_downloads.tool_install_command(require_uv_binary(), package),
-                cwd=str(ROOT),
-                env=local_provider_tool_env(),
-                text=True,
-                capture_output=True,
-                timeout=900,
-                check=False,
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise local_provider_download_error(label, "timed out after 15 minutes") from exc
-        if completed.returncode != 0:
-            raise local_provider_download_error(label, (completed.stderr or completed.stdout or "").strip())
+    if local_tool_installed(package):
+        return str(command)
+    label = "the local voice program" if package == "piper-tts" else "the translation program"
+    try:
+        completed = subprocess.run(
+            local_downloads.tool_install_command(require_uv_binary(), package),
+            cwd=str(ROOT),
+            env=local_provider_tool_env(),
+            text=True,
+            capture_output=True,
+            timeout=900,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise local_provider_download_error(label, "timed out after 15 minutes") from exc
+    if completed.returncode != 0:
+        raise local_provider_download_error(label, (completed.stderr or completed.stdout or "").strip())
     return str(command)
 
 
@@ -1922,7 +1889,7 @@ def install_libretranslate_translation_package():
     libretranslate_dir = Path(LIBRETRANSLATE_DATA_DIR)
     archive_path = libretranslate_dir / "translation-model.argosmodel"
     downloads = [(local_downloads.SENTENCE_MODEL, local_downloads.sentence_model_path(libretranslate_dir))]
-    package_missing = installed_argos_translation_package() is None
+    package_missing = status["package"] is None
     if package_missing:
         downloads.append((local_downloads.TRANSLATION_MODEL, archive_path))
     try:
@@ -1968,8 +1935,11 @@ def ensure_libretranslate_running():
         return
     if not LIBRETRANSLATE_MANAGED:
         raise RuntimeError(f"LibreTranslate is not reachable at {libretranslate_base_url()}.")
-    if not libretranslate_translation_status()["installed"]:
+    status = libretranslate_translation_status()
+    if not status["installed"]:
         raise RuntimeError(f"Download the {LIBRETRANSLATE_TRANSLATION_LABEL} model before generating local practice.")
+    if not status["ready"]:
+        raise RuntimeError("Set up translation in Settings → Downloads before generating local practice.")
 
     if LOCAL_LIBRETRANSLATE_PROCESS is not None and LOCAL_LIBRETRANSLATE_PROCESS.poll() is None:
         wait_for_local_libretranslate()
@@ -1978,7 +1948,7 @@ def ensure_libretranslate_running():
     parsed = urlparse(LIBRETRANSLATE_API_URL)
     host = parsed.hostname or "127.0.0.1"
     port = parsed.port or 5000
-    command = install_local_tool("libretranslate")
+    command = local_downloads.tool_command_path("libretranslate", LOCAL_PROVIDERS_DIR)
     # Setups from before the pinned downloads still have the full list.
     local_downloads.write_empty_model_list(LIBRETRANSLATE_DATA_DIR)
     process = subprocess.Popen(
@@ -2013,7 +1983,7 @@ def download_thorsten_voice(voice, force=False):
 def install_local_provider_voice(voice, force=False, part=""):
     """Set up the voice and the translation, or only the named part."""
     selected_voice = normalize_thorsten_voice_name_for_setup(voice)
-    with LOCAL_PROVIDER_INSTALL_LOCK:
+    with LOCAL_PROVIDER_INSTALL_LOCK, LOCAL_DOWNLOAD_LOCK:
         try:
             update_local_provider_progress(
                 active=True,
@@ -2035,7 +2005,8 @@ def install_local_provider_voice(voice, force=False, part=""):
                     fallback = local_downloads.FALLBACK_VOICE
                     # Only Settings > Downloads, where nobody picked a quality.
                     if (
-                        part != "voice" or selected_voice == fallback or local_downloads.is_disk_error(exc)
+                        part != "voice" or selected_voice == fallback
+                        or not isinstance(exc, local_downloads.NETWORK_ERRORS)
                         or fallback not in THORSTEN_VOICE_OPTIONS or THORSTEN_PIPER_CONFIG
                         # A configured model path can serve every quality.
                         or THORSTEN_PIPER_MODELS[fallback] == THORSTEN_PIPER_MODELS[selected_voice]
@@ -2084,14 +2055,12 @@ def ensure_local_provider_ready(voice):
     translation_status = libretranslate_translation_status()
     if not translation_status["ready"]:
         if translation_status["managed"]:
+            if translation_status["installed"]:
+                raise ValueError("Set up translation in Settings → Downloads before generating local practice.")
             raise ValueError(f"Download the {LIBRETRANSLATE_TRANSLATION_LABEL} model before generating local practice.")
         raise ValueError(f"LibreTranslate is not reachable at {libretranslate_base_url()}.")
     # An on-demand start is part of generation, not a new setup operation.
     with LOCAL_PROVIDER_INSTALL_LOCK:
-        # An older launcher passes the check above. Replace it now, before
-        # AI writes a text that may be billed.
-        if not THORSTEN_TTS_URL:
-            ensure_piper()
         ensure_libretranslate_running()
 
 
@@ -2128,8 +2097,8 @@ def normalize_thorsten_voice_name(voice):
 
 
 def request_thorsten_audio(text, voice=None, instructions=None):
-    if not THORSTEN_TTS_URL:
-        ensure_piper()
+    if not THORSTEN_TTS_URL and piper_is_managed() and not local_tool_installed("piper-tts"):
+        raise RuntimeError("Set up the voice in Settings → Downloads before generating local audio.")
     return local_provider_service.request_thorsten_audio(
         text,
         voice=voice,

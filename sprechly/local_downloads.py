@@ -6,6 +6,7 @@ starting a tool needs no internet. Raise a version here only after testing it.
 """
 import errno
 import hashlib
+import json
 import shutil
 import sys
 import tempfile
@@ -16,9 +17,12 @@ from pathlib import Path
 from urllib.error import ContentTooShortError, URLError
 from urllib.request import Request
 
+from sprechly.text_processing import clean_text
+
 # OSError includes URLError, SSLError and dropped connections; HTTPException
 # covers a transfer cut off midway (IncompleteRead).
 DOWNLOAD_ERRORS = (OSError, HTTPException)
+NETWORK_ERRORS = (URLError, HTTPException)
 # Another download cannot fix these. EPERM is left out: SSLError reuses its number.
 _DISK_ERRNOS = {errno.ENOSPC, errno.EDQUOT, errno.EACCES, errno.EROFS}
 
@@ -107,8 +111,14 @@ def file_ready(path, sha256=""):
         return False
 
 
-def is_disk_error(exc):
-    return getattr(exc, "errno", None) in _DISK_ERRNOS
+def _network_call(call, *args, **kwargs):
+    # Only failures opening or reading the response can warrant another download.
+    try:
+        return call(*args, **kwargs)
+    except OSError as exc:
+        if isinstance(exc, URLError) or exc.errno in _DISK_ERRNOS:
+            raise
+        raise URLError(exc) from exc
 
 
 def download_file(url, target, *, opener, sha256="", backup_url="", force=False, progress=None):
@@ -118,8 +128,8 @@ def download_file(url, target, *, opener, sha256="", backup_url="", force=False,
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
         _download(url, target, opener, sha256, progress)
-    except DOWNLOAD_ERRORS as exc:
-        if not backup_url or is_disk_error(exc):
+    except NETWORK_ERRORS as exc:
+        if not backup_url:
             raise
         print(f"Could not download {url}: {exc}. Trying {backup_url}", file=sys.stderr)
         _download(backup_url, target, opener, sha256, progress)
@@ -135,13 +145,13 @@ def _download(url, target, opener, sha256, progress):
                                          prefix=f"{target.name}.", suffix=".download")
     temp_path = Path(output.name)
     try:
-        with output, opener(Request(url, headers=DOWNLOAD_HEADERS), timeout=180) as response:
+        with output, _network_call(opener, Request(url, headers=DOWNLOAD_HEADERS), timeout=180) as response:
             try:
                 total = int(response.headers.get("Content-Length") or 0)
             except ValueError:
                 total = 0
             downloaded = 0
-            while chunk := response.read(256 * 1024):
+            while chunk := _network_call(response.read, 256 * 1024):
                 output.write(chunk)
                 digest.update(chunk)
                 downloaded += len(chunk)
@@ -184,6 +194,41 @@ def tool_command_path(package, provider_dir):
 
 def sentence_model_path(libretranslate_dir):
     return Path(libretranslate_dir) / "argos-translate" / "minisbd" / "de.onnx"
+
+
+def argos_metadata_matches_translation(metadata, source_language, target_language):
+    if not isinstance(metadata, dict):
+        return False
+    from_codes = {clean_text(metadata.get("from_code")).lower()}
+    to_codes = {clean_text(metadata.get("to_code")).lower()}
+    from_codes.update(clean_text(code).lower() for code in metadata.get("from_codes", []) if clean_text(code))
+    to_codes.update(clean_text(code).lower() for code in metadata.get("to_codes", []) if clean_text(code))
+    return source_language in from_codes and target_language in to_codes
+
+
+def installed_argos_translation_package(packages_dir, source_language="de", target_language="en"):
+    package_dir = Path(packages_dir)
+    if not package_dir.is_dir():
+        return None
+    for metadata_path in sorted(package_dir.rglob("metadata.json")):
+        try:
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if argos_metadata_matches_translation(metadata, source_language, target_language):
+            folder = metadata_path.parent
+            model = folder / "model"
+            if not all(file_ready(model / name) for name in ("model.bin", "config.json", "shared_vocabulary.json")):
+                continue
+            if not (file_ready(folder / "sentencepiece.model") or file_ready(folder / "bpe.model")):
+                continue
+            return {
+                "path": str(metadata_path.parent),
+                "version": clean_text(metadata.get("package_version")),
+                "from_code": clean_text(metadata.get("from_code")) or source_language,
+                "to_code": clean_text(metadata.get("to_code")) or target_language,
+            }
+    return None
 
 
 def unpack_translation_model(archive_path, packages_dir, libretranslate_dir):

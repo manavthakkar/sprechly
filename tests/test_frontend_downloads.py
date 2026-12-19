@@ -140,6 +140,7 @@ function setup(overrides = {}) {
   t.timers.splice(0).forEach(fn => fn());
   await settle();
   assert.deepEqual(t.server.calls, ['nouns']);
+  assert.deepEqual(t.server.finished, ['translation', 'nouns']);
   assert.equal(t.part('translation', 'error').textContent, 'Disk full');
   // Installed from another screen: the old error goes away.
   t.server.translation = true;
@@ -147,15 +148,20 @@ function setup(overrides = {}) {
   assert.ok(t.part('translation', 'error').hidden && !t.part('translation', 'installed').hidden);
 }
 
-// A download started elsewhere is followed, and its failure is passed on.
+// The first queued download waits for setup on another screen, even if that setup fails.
 {
   const t = setup();
   t.server.operation = { active: true, part: 'voice', phase: 'starting' };
   await t.downloads.refresh();
+  t.part('nouns', 'button').click();
+  await settle();
+  assert.deepEqual(t.server.calls, []);
+  assert.equal(t.part('nouns', 'button').textContent, 'Waiting…');
   t.server.operation = { active: false, part: 'voice', phase: 'error', error: 'No' };
   t.timers.splice(0).forEach(fn => fn());
   await settle();
-  assert.deepEqual(t.server.finished, ['voice']);
+  assert.deepEqual(t.server.calls, ['nouns']);
+  assert.deepEqual(t.server.finished, ['voice', 'nouns']);
 }
 
 // Nothing can be started while the status is unknown.

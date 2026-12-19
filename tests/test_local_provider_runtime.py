@@ -44,8 +44,7 @@ class LocalProviderRuntimeTests(unittest.TestCase):
                 mock.patch.object(server, "LOCAL_LIBRETRANSLATE_PROCESS", None),
                 mock.patch.object(server, "LIBRETRANSLATE_MANAGED", True),
                 mock.patch.object(server, "local_provider_libretranslate_ready", return_value=False),
-                mock.patch.object(server, "libretranslate_translation_status", return_value={"installed": True}),
-                mock.patch.object(server, "install_local_tool", return_value="libretranslate"),
+                mock.patch.object(server, "libretranslate_translation_status", return_value={"installed": True, "ready": True}),
                 mock.patch.object(server.local_downloads, "write_empty_model_list"),
                 mock.patch.object(server, "local_provider_tool_env", return_value={}),
                 mock.patch.object(server.subprocess, "Popen") as spawn,
@@ -202,21 +201,54 @@ class LocalProviderRuntimeTests(unittest.TestCase):
                 start.assert_not_called()
                 self.assertEqual(server.local_provider_progress()["part"], part)
 
-    def test_downloads_need_the_installed_program_as_well_as_the_model(self):
+    def test_old_piper_cannot_trigger_installation_from_audio_or_ai_generation(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            providers = Path(tmpdir)
+            root = Path(tmpdir)
+            command = root / "bin" / "piper"
+            command.parent.mkdir()
+            command.write_text("#!/bin/sh\n")
+            command.chmod(0o755)
+            model = root / "voice.onnx"
+            model.write_bytes(b"voice")
+            Path(f"{model}.json").write_bytes(b"config")
             with (
-                mock.patch.object(server, "LOCAL_PROVIDERS_DIR", providers),
-                mock.patch.object(server, "THORSTEN_PIPER_BIN", str(providers / "bin" / "piper")),
+                mock.patch.object(server, "LOCAL_PROVIDERS_DIR", root),
+                mock.patch.object(server, "CACHE_DIR", root / "cache"),
+                mock.patch.object(server, "THORSTEN_PIPER_BIN", str(command)),
+                mock.patch.object(server, "THORSTEN_PIPER_MODELS", dict.fromkeys(server.THORSTEN_VOICE_OPTIONS, str(model))),
+                mock.patch.object(server, "THORSTEN_PIPER_CONFIG", ""),
                 mock.patch.object(server, "THORSTEN_TTS_URL", ""),
-                mock.patch.object(server, "LIBRETRANSLATE_MANAGED", True),
+                mock.patch.object(server, "libretranslate_translation_status", return_value={
+                    "ready": True, "libretranslate_ready": True,
+                }),
+                mock.patch.object(server, "install_local_tool") as install,
+                mock.patch.object(server, "call_responses_json") as ai,
+                mock.patch.object(server.local_provider_service, "request_thorsten_audio") as speak,
             ):
-                models = ([{"ready": True}], {"ready": True})
-                self.assertEqual(server.local_downloads_status(*models), {"voice": False, "translation": False})
-                with mock.patch.object(server, "local_tool_installed", return_value=True):
-                    self.assertEqual(server.local_downloads_status(*models), {"voice": True, "translation": True})
-                    self.assertEqual(server.local_downloads_status([{"ready": False}], {"ready": False}),
-                                     {"voice": False, "translation": False})
+                status = server.local_provider_status()
+                self.assertFalse(status["downloads"]["voice"])
+                self.assertTrue(all(voice["installed"] and not voice["ready"] for voice in status["voices"]))
+                with self.assertRaisesRegex(RuntimeError, "Download"):
+                    server.request_vocab_sentence_audio("Das Haus ist alt.")
+                with self.assertRaisesRegex(RuntimeError, "Downloads"):
+                    server.request_thorsten_audio("Hallo.")
+                with self.assertRaisesRegex(ValueError, "Download"):
+                    server.create_item_from_description("anything", provider="local")
+                install.assert_not_called()
+                speak.assert_not_called()
+                ai.assert_not_called()
+
+    def test_on_demand_translation_never_installs_a_missing_program(self):
+        with (
+            mock.patch.object(server, "LOCAL_LIBRETRANSLATE_PROCESS", None),
+            mock.patch.object(server, "LIBRETRANSLATE_MANAGED", True),
+            mock.patch.object(server, "local_provider_libretranslate_ready", return_value=False),
+            mock.patch.object(server, "libretranslate_translation_status", return_value={"installed": True, "ready": False}),
+            mock.patch.object(server, "install_local_tool") as install,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Downloads"):
+                server.ensure_libretranslate_running()
+            install.assert_not_called()
 
     def test_download_provider_file_rejects_cleanly_truncated_download(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -338,6 +370,24 @@ class LocalProviderRuntimeTests(unittest.TestCase):
                     self.assertEqual(target.read_bytes(), b"voice")
                 self.assertEqual(opened, expected)
 
+    def test_disk_io_failure_during_replace_does_not_try_backup(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            target = Path(tmpdir) / "voice"
+            target.write_bytes(b"previous")
+            response = io.BytesIO(b"voice")
+            response.headers = {}
+            with (
+                mock.patch.object(server, "urlopen", return_value=response) as opened,
+                mock.patch.object(server, "update_local_provider_progress"),
+                mock.patch.object(Path, "replace", side_effect=OSError(errno.EIO, "disk error")),
+                self.assertRaisesRegex(OSError, "disk error"),
+            ):
+                server.download_provider_file("https://example.test/voice", target, "downloading_model", "",
+                                              backup_url="https://example.test/backup", force=True)
+            opened.assert_called_once()
+            self.assertEqual(target.read_bytes(), b"previous")
+            self.assertEqual(list(target.parent.iterdir()), [target])
+
     def test_both_installers_replace_a_wrong_cached_archive_and_reuse_a_valid_one_offline(self):
         runner = load_runner_module()
         expected = hashlib.sha256(b"model").hexdigest()
@@ -416,6 +466,7 @@ class LocalProviderRuntimeTests(unittest.TestCase):
         for part, broken, models, voices, works, failure in (
             ("voice", {"thorsten-high"}, own, ["thorsten-high", "thorsten-medium"], True, half),
             ("voice", {"thorsten-high"}, own, ["thorsten-high"], False, disk_full),
+            ("voice", {"thorsten-high"}, own, ["thorsten-high"], False, OSError(errno.EIO, "disk error")),
             ("voice", {"thorsten-high", "thorsten-medium"}, own, ["thorsten-high", "thorsten-medium"], False, half),
             ("", {"thorsten-high"}, own, ["thorsten-high"], False, half),
             # Medium's config must not land next to a High model.
@@ -502,16 +553,55 @@ class LocalProviderRuntimeTests(unittest.TestCase):
                 self.assertEqual(server.ensure_piper(), str(command))
                 self.assertEqual(run.call_count, 2)
 
-    def test_translation_model_is_unpacked_where_the_status_looks(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            root = Path(tmpdir)
-            archive = root / "model.argosmodel"
-            with zipfile.ZipFile(archive, "w") as model:
-                model.writestr("translate-de_en-1_3/metadata.json", json.dumps({"from_code": "de", "to_code": "en"}))
-            server.local_downloads.unpack_translation_model(archive, root / "packages", root)
-            with mock.patch.object(server, "LIBRETRANSLATE_MODELS_DIR", root / "packages"):
-                self.assertIsNotNone(server.installed_argos_translation_package())
-            self.assertEqual((root / "argos-translate" / "index.json").read_text(encoding="utf-8"), "[]")
+    def test_both_installers_repair_incomplete_translation_packages(self):
+        runner = load_runner_module()
+        archive = io.BytesIO()
+        folder = "translate-de_en-1_3"
+        with zipfile.ZipFile(archive, "w") as model:
+            model.writestr(f"{folder}/metadata.json", json.dumps({"from_code": "de", "to_code": "en"}))
+            for filename in ("model/model.bin", "model/config.json", "model/shared_vocabulary.json", "sentencepiece.model"):
+                model.writestr(f"{folder}/{filename}", b"content")
+        data = archive.getvalue()
+        for module in (server, runner):
+            with self.subTest(module=module.__name__), tempfile.TemporaryDirectory() as tmpdir:
+                root = Path(tmpdir) / "libretranslate"
+                packages = root / "packages"
+                sentence = server.local_downloads.sentence_model_path(root)
+                sentence.parent.mkdir(parents=True)
+                sentence.write_bytes(b"sentence")
+                with zipfile.ZipFile(archive) as model:
+                    model.extractall(packages)
+                with (
+                    mock.patch.object(server, "LIBRETRANSLATE_MODELS_DIR", packages),
+                    mock.patch.object(server, "LIBRETRANSLATE_DATA_DIR", root),
+                    mock.patch.object(server, "LIBRETRANSLATE_MANAGED", True),
+                    mock.patch.object(server, "local_provider_libretranslate_ready", return_value=False),
+                    mock.patch.object(server, "local_tool_installed", return_value=True),
+                    mock.patch.object(server, "update_local_provider_progress"),
+                    mock.patch.dict(server.local_downloads.SENTENCE_MODEL, sha256=hashlib.sha256(b"sentence").hexdigest()),
+                    mock.patch.dict(server.local_downloads.TRANSLATION_MODEL, sha256=hashlib.sha256(data).hexdigest()),
+                    mock.patch.object(module, "urlopen") as opened,
+                    redirect_stdout(io.StringIO()),
+                ):
+                    for filename in ("model/model.bin", "sentencepiece.model"):
+                        damaged = packages / folder / filename
+                        if filename == "model/model.bin":
+                            damaged.unlink()
+                        else:
+                            damaged.write_bytes(b"")
+                        self.assertFalse(server.libretranslate_translation_status()["ready"])
+                        opened.return_value = io.BytesIO(data)
+                        opened.return_value.headers = {}
+                        for _ in range(2):
+                            if module is server:
+                                server.install_libretranslate_translation_package()
+                            else:
+                                runner.install_translation_model(root.parent)
+                        opened.assert_called_once()
+                        opened.reset_mock()
+                        self.assertTrue(server.libretranslate_translation_status()["ready"])
+                        self.assertEqual(damaged.read_bytes(), b"content")
+                        self.assertEqual((root / "argos-translate" / "index.json").read_text(), "[]")
 
     def test_thorsten_status_respects_configured_piper_config_path(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -572,13 +662,16 @@ class LocalProviderRuntimeTests(unittest.TestCase):
                 }),
                 encoding="utf-8",
             )
-            (metadata_dir / "model.bin").write_bytes(b"model")
+            (metadata_dir / "model").mkdir()
+            for name in ("model/model.bin", "model/config.json", "model/shared_vocabulary.json", "sentencepiece.model"):
+                (metadata_dir / name).write_bytes(b"model")
 
             with (
                 mock.patch.object(server, "LIBRETRANSLATE_MODELS_DIR", package_dir),
                 mock.patch.object(server, "LIBRETRANSLATE_DATA_DIR", Path(tmpdir)),
                 mock.patch.object(server, "LIBRETRANSLATE_MANAGED", True),
                 mock.patch.object(server, "local_provider_libretranslate_ready", return_value=False),
+                mock.patch.object(server, "local_tool_installed", return_value=False) as tool,
                 mock.patch.dict(server.local_downloads.SENTENCE_MODEL, sha256=hashlib.sha256(b"model").hexdigest()),
                 mock.patch.object(server, "urlopen") as download,
                 mock.patch.object(server, "update_local_provider_progress"),
@@ -595,25 +688,14 @@ class LocalProviderRuntimeTests(unittest.TestCase):
                 server.install_libretranslate_translation_package()
                 # Only the missing file is downloaded.
                 self.assertEqual(download.call_count, 1)
+                self.assertFalse(server.libretranslate_translation_status()["ready"])
+                tool.return_value = True
                 status = server.libretranslate_translation_status()
 
         self.assertTrue(status["installed"])
         self.assertTrue(status["ready"])
         self.assertEqual(status["package"]["version"], "1.2")
         self.assertGreater(status["size_bytes"], 0)
-
-    def test_generation_replaces_an_old_piper_before_anything_else_runs(self):
-        with (
-            mock.patch.object(server, "THORSTEN_TTS_URL", ""),
-            mock.patch.object(server, "thorsten_model_status", return_value={"ready": True}),
-            mock.patch.object(server, "libretranslate_translation_status", return_value={"ready": True}),
-            mock.patch.object(server, "ensure_piper", side_effect=RuntimeError("no connection")),
-            mock.patch.object(server, "ensure_libretranslate_running"),
-            mock.patch.object(server, "call_responses_json") as ai,
-        ):
-            with self.assertRaisesRegex(RuntimeError, "no connection"):
-                server.create_item_from_description("anything", provider="local")
-        ai.assert_not_called()
 
 
 if __name__ == "__main__":

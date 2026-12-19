@@ -111,7 +111,7 @@ def install_translation_model(provider_dir):
         sentence_model["url"], local_downloads.sentence_model_path(libretranslate_dir), sentence_model["sha256"],
     )
     packages_dir = libretranslate_dir / "packages"
-    if any(packages_dir.glob("translate-de_en-*/metadata.json")):
+    if local_downloads.installed_argos_translation_package(packages_dir):
         return
     archive = libretranslate_dir / "translation-model.argosmodel"
     model = local_downloads.TRANSLATION_MODEL

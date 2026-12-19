@@ -89,11 +89,11 @@ def handle_local_provider_install_request(handler):
     ):
         return
     payload, parse_error = handler.read_json_body()
-    if parse_error:
-        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
+    if parse_error or not isinstance(payload, dict):
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error or {"error": "Expected a JSON object."})
         return
 
-    part = payload.get("part") or ""
+    part = payload.get("part", "")
     if part not in ("", "voice", "translation"):
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "part must be voice or translation."})
         return

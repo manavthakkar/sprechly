@@ -604,6 +604,7 @@ export function createLibraryCreateController({
       if (translation.managed === false) {
         return "LibreTranslate is not reachable.";
       }
+      if (translation.installed) return "The translation program needs to be installed.";
       return `${localProviderTranslationLabel()} model is not downloaded`;
     }
     if (!translation && !state.localProvider?.status?.libretranslate_ready) {
@@ -721,7 +722,7 @@ export function createLibraryCreateController({
       downloadThorstenVoiceButton.setAttribute("aria-busy", busy ? "true" : "false");
       downloadThorstenVoiceButton.textContent = busy
         ? "Setting up…"
-        : (installed && !providerState.error ? "Start local provider" : localProviderSetupButtonLabel());
+        : (installed && !providerState.error ? "Set up local provider" : localProviderSetupButtonLabel());
     }
     renderLocalProviderProgress();
   }
@@ -1506,11 +1507,10 @@ export function createLibraryCreateController({
       } else if (localProviderBusy) {
         blockedReason = "Wait for the local voice to finish setting up.";
       } else if (!requiresOpenAi && !selectedLocalProviderReady()) {
-        blockedReason = !selectedThorstenVoiceReady()
-          ? "Download the selected voice first."
-          : localProviderTranslationStatus()?.managed === false
-            ? "Start LibreTranslate first."
-            : "Download the translation model first.";
+        if (selectedLocalProviderInstalled()) blockedReason = "Finish local setup first.";
+        else if (!selectedThorstenVoiceReady()) blockedReason = "Download the selected voice first.";
+        else if (localProviderTranslationStatus()?.managed === false) blockedReason = "Start LibreTranslate first.";
+        else blockedReason = "Download the translation model first.";
       } else if (!createFormIsComplete()) {
         blockedReason = "Add a title and German text first.";
       }

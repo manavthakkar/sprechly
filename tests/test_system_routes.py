@@ -323,6 +323,16 @@ class SystemRoutesTests(unittest.TestCase):
 
         self.assertEqual(download_error_handler.responses, [(HTTPStatus.BAD_GATEWAY, {"error": "download failed"})])
 
+    def test_local_provider_install_rejects_non_objects_and_invalid_parts(self):
+        for body in (None, [], False, {"part": None}, {"part": False}, {"part": 0}, {"part": []}, {"part": {}}):
+            with self.subTest(body=body):
+                handler = LocalFakeHandler()
+                handler.read_json_body = lambda: (body, None)
+                handler.app.install_local_provider_voice = mock.Mock()
+                system_routes.handle_local_provider_install_request(handler)
+                self.assertEqual(handler.responses[0][0], HTTPStatus.BAD_REQUEST)
+                handler.app.install_local_provider_voice.assert_not_called()
+
     def test_local_provider_install_refuses_other_sites_and_devices(self):
         json_headers = LocalFakeHandler.headers
         cases = {

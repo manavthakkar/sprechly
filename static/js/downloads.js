@@ -1,6 +1,5 @@
 // Settings → Downloads: the German voice, the translation and the noun list in
-// one place. Downloads run one after another on the server; the page only
-// follows them, so closing Settings or losing a reply does not stop one.
+// one place. Closing Settings or losing a reply does not stop the queue.
 const POLL_MS = 1000;
 const READY_NOTE = "Everything is ready. Local audio and translation now work without internet.";
 
@@ -114,6 +113,7 @@ export function createDownloadsController({ root, api, viewport = window, onFini
     for (const id of ids) if (items[id].installed()) errors.delete(id);
     render();
     for (const { id, installed, active } of before) {
+      if (id === current) continue;
       if ((!installed && items[id].installed()) || (active && !items[id].operation())) onFinished(id);
     }
     if (current || operationActive()) schedulePoll();
@@ -134,6 +134,12 @@ export function createDownloadsController({ root, api, viewport = window, onFini
     }, POLL_MS);
   }
 
+  async function waitForIdle() {
+    while (!await refresh() || operationActive()) {
+      await new Promise(resolve => viewport.setTimeout(resolve, POLL_MS));
+    }
+  }
+
   async function install(id) {
     const item = items[id];
     let failure = "";
@@ -144,12 +150,9 @@ export function createDownloadsController({ root, api, viewport = window, onFini
     }
     // The browser can give up on a long request while the server keeps going:
     // the next download waits until the server says that nothing is running.
-    while (!await refresh() || operationActive()) {
-      await new Promise(resolve => viewport.setTimeout(resolve, POLL_MS));
-    }
+    await waitForIdle();
     if (!item.installed()) {
       errors.set(id, item.failure() || failure || "The download did not finish. Try again.");
-      onFinished(id);
     }
   }
 
@@ -165,8 +168,12 @@ export function createDownloadsController({ root, api, viewport = window, onFini
       if (items[next].installed()) continue;
       current = next;
       render();
-      schedulePoll();
-      await install(current);
+      if (operationActive() || loadError) await waitForIdle();
+      if (!items[current].installed()) {
+        schedulePoll();
+        await install(current);
+      }
+      onFinished(current);
       current = "";
     }
     render();

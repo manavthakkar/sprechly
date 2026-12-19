@@ -3177,6 +3177,10 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 state.localProvider.status = { ...readyStatus, translation };
                 controller.syncCreateButtonState();
                 const translationMissingTitle = saveTextButton.title;
+                translation.installed = true;
+                controller.syncCreateButtonState();
+                const programMissing = [localProviderSetupTitle.textContent, saveTextButton.title];
+                translation.installed = false;
                 await downloadThorstenVoiceButton.click();
                 await Promise.resolve();
                 await new Promise((resolve) => setTimeout(resolve, 0));
@@ -3190,7 +3194,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   source: state.sourceStatus,
                   button: downloadThorstenVoiceButton.textContent,
                 };
-                console.log(JSON.stringify({ before, installs: retried, translationMissingTitle, failed }));
+                console.log(JSON.stringify({ before, installs: retried, translationMissingTitle, programMissing, failed }));
             """
         )
 
@@ -3204,6 +3208,9 @@ class FrontendCreateControllerTests(unittest.TestCase):
             [{"voice": "thorsten-high"}],
         )
         self.assertEqual(result["translationMissingTitle"], "Download the translation model first.")
+        self.assertEqual(result["programMissing"], [
+            "The translation program needs to be installed.", "Finish local setup first.",
+        ])
         # A failure shows once, in the panel.
         self.assertEqual(
             result["failed"],
