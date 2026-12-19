@@ -10,6 +10,13 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 PREVIEW_LENGTH = 120
 TAGEBUCH_ENTRY_VERSION = 1
 LEVELS = ("A1", "A2", "B1", "B2", "C1", "C2")
+HINT_GROUPS = ("words", "connectors", "phrases", "grammar")
+SURROGATE_RE = re.compile(r"[\ud800-\udfff]")
+# Older entries without a topic open as TOPICS[0] in the writing editor.
+DAILY_DIARY = {
+    "title": "Daily Diary", "level": "", "tags": ["Daily Diary"],
+    "task": "Was ist heute passiert? Wie hast du dich dabei gefühlt?",
+}
 
 
 def read_owned_speech_item(path, date_key):
@@ -187,6 +194,45 @@ def generate_writing_topic(category, level, call_responses_json):
     raise RuntimeError("The generated exercise was incomplete. Try generating another.")
 
 
+def normalize_hints(value):
+    """Keep the usable hints; None when nothing is left. Bad hints never block saving a writing."""
+    result = {}
+    for group in HINT_GROUPS:
+        items = value.get(group) if isinstance(value, dict) else None
+        result[group] = [
+            {"german": item["german"].strip()[:200], "note": item["note"].strip()[:200]}
+            for item in (items if isinstance(items, list) else [])
+            if isinstance(item, dict) and isinstance(item.get("note"), str)
+            and isinstance(item.get("german"), str) and item["german"].strip()
+            and not SURROGATE_RE.search(item["german"]) and not SURROGATE_RE.search(item["note"])
+        ][:8]
+    return result if any(result.values()) else None
+
+
+def generate_writing_hints(topic, call_responses_json):
+    try:
+        topic = normalize_topic(topic)
+    except RuntimeError as exc:
+        raise ValueError(str(exc)) from exc
+    data = call_responses_json(
+        "Help a German learner write their own text for the given exercise. Suggest useful German for this "
+        "exact task, at the learner's CEFR level and in the right register (formal or informal). "
+        "Do not write a sample answer, and do not give full sentences that solve the task. "
+        "Return only a JSON object with four arrays: words (6 nouns, verbs or adjectives; nouns with article "
+        "and plural ending, such as 'die Gefahr, -en'), connectors (4), phrases (4 sentence starters or fixed "
+        "expressions, with … for the part the learner fills in), grammar (2 structures this task needs, such as "
+        "'seit + Präsens'). Each array item is an object with two strings: german, and note. The note is an "
+        "English meaning of at most 5 words; for connectors that send the verb to the end, add "
+        "' · verb at the end'; for grammar, the note is a German example of at most 6 words instead.",
+        f"Title: {topic['title']}\nCEFR: {topic['level'] or 'not given, aim for A2 to B1'}\n"
+        f"Type: {', '.join(topic['tags'])}\nTask: {topic['task'] or topic['title']}",
+    )
+    hints = normalize_hints(data)
+    if not hints:
+        raise RuntimeError("The reply had no usable hints. Try again.")
+    return hints
+
+
 def tagebuch_entry_path(date_key, entries_dir=TAGEBUCH_ENTRIES_DIR):
     return entries_dir / f"{writing_key(date_key)}.json"
 
@@ -224,6 +270,9 @@ def normalize_tagebuch_entry(payload, fallback_date=None, now_iso_fn=None):
         metadata["id"] = key
     if "topic" in payload:
         metadata["topic"] = normalize_topic(payload["topic"])
+    hints = normalize_hints(payload.get("topic_hints"))
+    if hints:
+        metadata["topic_hints"] = hints
     entry_text = normalize_tagebuch_text(payload.get("entry_text"))
     if not entry_text:
         raise RuntimeError("Write something before saving the entry.")
@@ -254,14 +303,41 @@ def load_tagebuch_entry(date_key, entries_dir=TAGEBUCH_ENTRIES_DIR, now_iso_fn=N
     return normalize_tagebuch_entry(payload, fallback_date=path.stem, now_iso_fn=now_iso_fn)
 
 
+def same_hint_task(first, second):
+    first = first or DAILY_DIARY
+    second = second or DAILY_DIARY
+    return (all(first[key] == second[key] for key in ("title", "task", "level"))
+            and sorted(first["tags"]) == sorted(second["tags"]))
+
+
 def save_tagebuch_entry(payload, entries_dir=TAGEBUCH_ENTRIES_DIR, now_iso_fn=None):
     now_iso = now_iso_fn or utc_now_iso
+    if isinstance(payload, dict) and payload.get("hints_only") is True:
+        topic = normalize_topic(payload.get("topic"))
+        hints = normalize_hints(payload.get("topic_hints"))
+        if not hints:
+            raise RuntimeError("No usable writing hints.")
+        path = tagebuch_entry_path(payload.get("date"), entries_dir)
+        if not path.exists():
+            return None
+        stored = read_tagebuch_entry_payload(path)
+        current = normalize_tagebuch_entry(stored, fallback_date=path.stem, now_iso_fn=now_iso)
+        if not same_hint_task(current.get("topic"), topic):
+            return None
+        # Hints must not change the writing version used by in-flight feedback.
+        stored["topic_hints"] = hints
+        write_file_atomic(path, json.dumps(stored, ensure_ascii=False, indent=2))
+        return {**current, "topic_hints": hints}
+
     normalized = normalize_tagebuch_entry(payload, now_iso_fn=now_iso)
 
     key = normalized.get("id", normalized["date"])
     existing = load_tagebuch_entry(key, entries_dir=entries_dir, now_iso_fn=now_iso)
     if existing:
         normalized["created_at"] = existing["created_at"]
+        # A page without the hints, such as another tab, must not remove them.
+        if "topic_hints" in existing and same_hint_task(existing.get("topic"), normalized.get("topic")):
+            normalized.setdefault("topic_hints", existing["topic_hints"])
     normalized["updated_at"] = now_iso()
 
     entries_dir.mkdir(parents=True, exist_ok=True)

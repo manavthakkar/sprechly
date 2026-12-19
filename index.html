@@ -1915,12 +1915,24 @@
           </div>
           <div class="writing-scroll">
           <div id="writingBrief" class="writing-brief">
-            <div id="writingTask" lang="de"></div>
+            <!-- The task, its translation and the hints share one box, so switching never moves the page. -->
+            <div id="writingBriefPanes" class="writing-brief-panes">
+              <div id="writingTask" class="writing-task" lang="de"></div>
+              <div id="writingTaskEnglish" class="writing-task" lang="en"></div>
+              <div id="writingHints" class="writing-hints"></div>
+            </div>
             <div class="writing-brief-footer">
               <div id="writingTranslation" class="writing-lang-switch" role="group" aria-label="Task language">
                 <button type="button" data-writing-lang="de" aria-pressed="true">DE</button>
                 <button type="button" data-writing-lang="en" aria-pressed="false">EN</button>
               </div>
+              <button type="button" id="writingHintsButton" class="writing-hints-button" aria-pressed="false" aria-label="Hints">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M9 17.5h6M10 21h4M8.7 14.5a6 6 0 1 1 6.6 0c-.5.4-.8 1-.8 1.6v1.4h-5v-1.4c0-.6-.3-1.2-.8-1.6Z"
+                    fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                    stroke-linejoin="round"></path>
+                </svg>
+              </button>
               <div class="writing-tags">
                 <div id="writingTagList" class="writing-tag-list"></div>
                 <input id="writingTags" type="text" placeholder="+ Tag" aria-label="Add a tag"
@@ -2987,6 +2999,8 @@
                   <div class="app-info-guide-body">
                     <p>Press <em>New writing</em> and pick a topic, or choose <em>Daily Diary</em> to write about anything you
                       like. You can also create your own topics.</p>
+                    <p>If you get stuck, press the <em>light bulb</em> under the task. AI suggests words, connectors, phrases
+                      and grammar for it. This needs a paid ChatGPT plan or an OpenAI API key turned on for AI text.</p>
                     <p>When you finish, press <em>Get feedback</em>. AI corrects your text, explains the mistakes and shows a
                       more natural version. Without a paid ChatGPT plan or an OpenAI API key, press <em>Copy prompt</em>, ask
                       in any AI chat, paste the answer back and press <em>Add feedback</em>.</p>

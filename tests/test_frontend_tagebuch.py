@@ -67,6 +67,7 @@ class FrontendTagebuchTests(unittest.TestCase):
               speakButton.classList = { toggle(name, on) { speakClasses[on ? "add" : "delete"](name); } };
               const controller = createTagebuchController({ state, api,
                 refs: { tagebuchEntryInput: input, confirmDeleteTagebuchButton: confirm,
+                        tagebuchToggleEntriesButton: new HTMLButtonElement(),
                         tagebuchSaveState: saveState, tagebuchAskChatgptButton: feedbackButton,
                         tagebuchSpeakButton: speakButton },
                 root, windowRef: { localStorage }, openInSpeechMode,
@@ -1518,6 +1519,181 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(first["corrected_text"], "Hallo!")
         self.assertEqual(second["corrected_text"], "")
         self.assertEqual(result["pending"], second)
+
+    def test_legacy_hint_matching_follows_the_editors_diary_topic(self):
+        from sprechly.tagebuch import same_hint_task
+
+        diary = self.run_node_script("""
+            const { TOPICS } = await import("./static/js/tagebuch/topics.js");
+            console.log(JSON.stringify(TOPICS[0]));
+        """)
+        self.assertTrue(same_hint_task(None, diary))
+
+    def test_recovered_draft_includes_hints_received_before_autosave(self):
+        result = self.run_persistence_script("""
+            const draft = { id: "2026-09-10-abcdef0123456789", date: "2026-09-10",
+              topic: { title: "Letter", tags: [] }, entry_text: "Hallo", corrected_text: "",
+              better_text: "", notes_markdown: "", raw_response: "" };
+            const snapshot = JSON.stringify(draft);
+            const hints = { words: [{ german: "Brief", note: "letter" }] };
+            const writes = [];
+            const app = make({
+              async getTagebuchEntry() { return { entry: null }; },
+              async listTagebuchEntries() { return { entries: [] }; },
+              async generateWritingHints() { return { hints }; },
+              async saveTagebuchEntry(payload) { writes.push(payload); },
+            }, "");
+            app.state.serverStatus = { ai_ready: true };
+            localStorage.setItem(key, snapshot);
+            await app.controller.refreshEntries();
+            await app.controller.loadHints();
+            const unchanged = localStorage.getItem(key) === snapshot;
+            await app.controller.flushAutosave();
+            console.log(JSON.stringify({ unchanged, remaining: localStorage.getItem(key), writes, draft, hints }));
+        """)
+        self.assertTrue(result["unchanged"])
+        self.assertIsNone(result["remaining"])
+        self.assertEqual(result["writes"], [{**result["draft"], "topic_hints": result["hints"]}])
+
+    def test_hints_do_not_resave_the_draft_or_interrupt_feedback(self):
+        result = self.run_persistence_script("""
+            const saved = [];
+            let sendFeedback, sendHints;
+            const app = make({
+              async saveTagebuchEntry(payload) {
+                saved.push(payload);
+                return { entry: { ...payload, updated_at: `v${saved.length}` } };
+              },
+              async listTagebuchEntries() { return { entries: [] }; },
+              getTagebuchFeedback() { return new Promise(resolve => { sendFeedback = resolve; }); },
+              generateWritingHints() { return new Promise(resolve => { sendHints = resolve; }); },
+            }, "");
+            app.state.serverStatus = { ai_ready: true };
+            await app.controller.startNewEntry({ title: "Letter", task: "Schreib.", level: "B1", tags: [] });
+            app.type("Hallo");
+            const asking = app.controller.askChatgptFeedback();
+            while (!sendFeedback) await tick();
+            const loading = Promise.all([app.controller.loadHints(), app.controller.loadHints()]);
+            const hints = { words: [{ german: "der Brief, -e", note: "letter" }] };
+            sendHints({ hints });
+            await loading;
+            await app.controller.flushAutosave();
+            const during = saved.length;
+            const raw_response = "## Korrigierter Text\\nHallo!";
+            sendFeedback({ raw_response, entry: { updated_at: "v2" } });
+            await asking;
+            await app.controller.flushAutosave();
+            const last = saved.at(-1);
+            console.log(JSON.stringify({ during, after: saved.length, word: last.topic_hints?.words[0].german,
+              hintsOnly: last.hints_only && !("entry_text" in last) && last.date === saved[0].id,
+              corrected: app.state.tagebuch.draft.correctedText }));
+        """)
+        self.assertEqual(result, {"during": 3, "after": 3, "word": "der Brief, -e",
+                                  "hintsOnly": True, "corrected": "Hallo!"})
+
+    def test_late_hints_follow_the_attempt_that_requested_them(self):
+        result = self.run_persistence_script("""
+            const writes = [];
+            let reply;
+            const app = make({
+              async saveTagebuchEntry(payload) { writes.push(payload); },
+              async listTagebuchEntries() { return { entries: [] }; },
+              generateWritingHints() { return new Promise(resolve => { reply = resolve; }); },
+            }, "");
+            app.state.serverStatus = { ai_ready: true };
+            const topic = { title: "Letter", tags: ["Formal"] };
+            await app.controller.startNewEntry(topic);
+            app.type("Hallo");
+            const loading = app.controller.loadHints();
+            await app.controller.startNewEntry(topic);
+            reply({ hints: { words: [{ german: "Brief", note: "letter" }] } });
+            await loading;
+            console.log(JSON.stringify({ writes, next: app.state.tagebuch.topicHints }));
+        """)
+        first, patch = result["writes"]
+        self.assertEqual(patch["date"], first["id"])
+        self.assertTrue(patch["hints_only"])
+        self.assertNotIn("entry_text", patch)
+        self.assertIsNone(result["next"])
+
+    def test_undoing_a_tag_change_restores_the_hints(self):
+        result = self.run_persistence_script("""
+            HTMLElement.prototype.replaceChildren = HTMLElement.prototype.append = () => {};
+            const nodes = Object.fromEntries(["writingEditor", "writingTags", "writingTitle", "writingDate",
+              "writingRetry", "writingBriefPanes", "writingTranslation", "writingHintsButton", "writingTask",
+              "writingTaskEnglish", "writingHints"].map(id => [id, new HTMLElement()]));
+            nodes.writingTranslation.querySelectorAll = () => [];
+            const hints = { words: [{ german: "Sie", note: "you" }] };
+            const writes = [];
+            const app = make({
+              async getTagebuchEntry(date) {
+                return { entry: { date, topic: { title: "Letter", tags: ["Formal", "Work"] },
+                  entry_text: "Hallo", topic_hints: hints } };
+              },
+              async saveTagebuchEntry(payload) { writes.push(payload); },
+              async listTagebuchEntries() { return { entries: [] }; },
+            }, "", undefined, nodes);
+            app.root.createElement = () => new HTMLElement();
+            await app.controller.openEntry("2026-09-10");
+            const journal = app.state.tagebuch;
+            const add = async (tag) => {
+              nodes.writingTags.value = tag;
+              app.hide();
+              await app.controller.flushAutosave();
+            };
+            journal.topic.tags = ["Work"];
+            await add("Other");
+            const other = journal.topicHints;
+            journal.topic.tags = ["Work"];
+            await add("Formal");
+            console.log(JSON.stringify({ other, tags: writes.at(-1).topic.tags, saved: writes.at(-1).topic_hints, hints }));
+        """)
+        self.assertIsNone(result["other"])
+        self.assertEqual(result["tags"], ["Work", "Formal"])
+        self.assertEqual(result["saved"], result["hints"])
+
+    def test_cached_hints_are_available_without_ai_and_separate_by_tags(self):
+        result = self.run_persistence_script("""
+            HTMLElement.prototype.replaceChildren = HTMLElement.prototype.append = () => {};
+            const nodes = Object.fromEntries(["writingEditor", "writingTags", "writingTitle", "writingDate",
+              "writingRetry", "writingBriefPanes", "writingTranslation", "writingHintsButton", "writingTask",
+              "writingTaskEnglish", "writingHints"].map(id => [id, new HTMLElement()]));
+            nodes.writingTranslation.querySelectorAll = () => [];
+            const topic = { title: "Letter", task: "Schreib.", tags: ["Formal"] };
+            const hints = { words: [{ german: "Sie", note: "you" }] };
+            const calls = [], writes = [];
+            const app = make({
+              async getTagebuchEntry(date) { return { entry: {date, topic, entry_text: "Hallo", topic_hints: hints} }; },
+              async generateWritingHints(task) {
+                calls.push(task.tags);
+                return { hints: { words: [{ german: "du", note: "you" }] } };
+              },
+              async saveTagebuchEntry(payload) { writes.push(payload); },
+              async listTagebuchEntries() { return { entries: [] }; },
+            }, "", undefined, nodes);
+            app.root.createElement = () => new HTMLElement();
+            app.state.serverStatus = { ai_ready: false };
+            await app.controller.openEntry("2026-09-10");
+            nodes.writingTags.value = "Work";
+            app.hide();
+            await app.controller.loadHints();
+            const disabled = nodes.writingHintsButton.disabled;
+            await app.controller.flushAutosave();
+            writes.length = 0;
+            await app.controller.startNewEntry(topic);
+            const visible = !nodes.writingHintsButton.hidden && !nodes.writingHintsButton.disabled;
+            await app.controller.loadHints();
+            app.type("Hallo");
+            await app.controller.startNewEntry({ ...topic, tags: ["Informal"] });
+            const hidden = nodes.writingHintsButton.hidden;
+            app.state.serverStatus.ai_ready = true;
+            await app.controller.loadHints();
+            console.log(JSON.stringify({ visible, disabled, hidden, calls, saves: writes.length,
+              formal: writes[0].topic_hints.words[0].german,
+              informal: app.state.tagebuch.topicHints.words[0].german }));
+        """)
+        self.assertEqual(result, {"visible": True, "disabled": True, "hidden": True, "calls": [["Informal"]],
+                                  "saves": 1, "formal": "Sie", "informal": "du"})
 
     def test_writing_streak_stays_open_today_and_ends_after_a_gap(self):
         result = self.run_node_script("""

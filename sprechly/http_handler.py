@@ -511,6 +511,8 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return tagebuch_routes.handle_topics_request(self, delete=True)
         if self.path == "/api/tagebuch/generate-topic":
             return tagebuch_routes.handle_generate_topic_request(self)
+        if self.path == "/api/tagebuch/hints":
+            return tagebuch_routes.handle_hints_request(self)
         if self.path == "/api/tagebuch/save":
             self.handle_tagebuch_save_request()
             return

@@ -37,6 +37,48 @@ class TagebuchModuleTests(unittest.TestCase):
             tagebuch.generate_writing_topic("Letter", "A2", lambda *_: {"title": "Letter"})
         self.assertFalse(self.entries_dir.exists())
 
+    def test_hints_stay_with_the_writing_and_never_block_saving(self):
+        hint = {"german": "deshalb", "note": "therefore"}
+        hints = {group: [hint] for group in tagebuch.HINT_GROUPS}
+        draft = {"date": "2026-09-10", "entry_text": "Text"}
+        self.assertEqual(self.save({**draft, "topic_hints": hints})["topic_hints"], hints)
+        # Another tab saves without them, or with damaged ones.
+        self.assertEqual(self.save(draft)["topic_hints"], hints)
+        self.assertEqual(self.save({**draft, "topic_hints": {"words": [1, {"german": ""}]}})["topic_hints"], hints)
+        self.assertNotIn("topic_hints", self.save({"date": "2026-09-11", "entry_text": "Text", "topic_hints": "x"}))
+
+    def test_bad_unicode_in_hints_does_not_block_the_writing_or_valid_hints(self):
+        good = {"german": "schön", "note": "beautiful 🌻"}
+        hints = {"words": [{**good, "german": "\ud800"}, {**good, "note": "\udfff"}, good]}
+        entry = self.save({"date": "2026-09-10", "entry_text": "Schön!", "topic_hints": hints})
+        self.assertEqual(entry["topic_hints"]["words"], [good])
+        self.assertEqual(tagebuch.load_tagebuch_entry(entry["date"], self.entries_dir), entry)
+
+    def test_legacy_diary_hints_require_the_default_task_level_and_tags(self):
+        draft = {"date": "2026-09-10", "entry_text": "Heute."}
+        self.save(draft)
+        patch = {"date": draft["date"], "hints_only": True,
+                 "topic_hints": {"words": [{"german": "heute", "note": "today"}]}}
+        for change in ({"task": "Schreib einen Brief."}, {"level": "C2"}, {"tags": ["Formal"]}):
+            self.assertIsNone(self.save({**patch, "topic": {**tagebuch.DAILY_DIARY, **change}}))
+        self.assertTrue(tagebuch.same_hint_task(
+            {**tagebuch.DAILY_DIARY, "tags": ["A", "B"]}, {**tagebuch.DAILY_DIARY, "tags": ["B", "A"]}))
+        saved = self.save({**patch, "topic": tagebuch.DAILY_DIARY})
+        self.assertIn("topic_hints", saved)
+        self.assertNotIn("topic_hints", self.save({**draft, "topic": {**tagebuch.DAILY_DIARY, "level": "C2"}}))
+
+    def test_generated_hints_may_miss_a_group_but_not_all(self):
+        hints = {group: [{"german": "deshalb", "note": "therefore"}] for group in tagebuch.HINT_GROUPS}
+        topic = {"title": "Letter", "task": "Schreib einen Brief.", "level": "B1"}
+        self.assertEqual(tagebuch.generate_writing_hints(topic, lambda *_: hints), hints)
+        partial = {**hints, "grammar": []}
+        self.assertEqual(tagebuch.generate_writing_hints(topic, lambda *_: partial), partial)
+        for reply in ([], {"words": []}):
+            with self.assertRaises(RuntimeError):
+                tagebuch.generate_writing_hints(topic, lambda *_: reply)
+        with self.assertRaises(ValueError):
+            tagebuch.generate_writing_hints(None, lambda *_: hints)
+
     def test_long_tags_are_trimmed_so_the_writing_still_saves(self):
         entry = self.save({
             "id": "2026-09-10-0123456789abcdef", "date": "2026-09-10", "entry_text": "Text",

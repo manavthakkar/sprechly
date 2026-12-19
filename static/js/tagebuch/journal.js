@@ -3,6 +3,7 @@ import { aiUsageText } from "../chatgpt.js";
 import { enhanceSelects } from "../select-menu.js";
 import { createColumnDragController } from "../speech/column-drag.js";
 import { createTopicPicker, fillOptions, LEVELS, matchesTopic, parseTags, TOPICS, topicTags } from "./topics.js";
+import { hintsKey, renderHints } from "./hints.js";
 import { renderTagChipList } from "../library/tags.js";
 import {
   TAGEBUCH_NOTES_OPEN_STORAGE_KEY,
@@ -284,7 +285,14 @@ export function createTagebuchController({
   const tags = byId("writingTags");
   const tagList = byId("writingTagList");
   const langButtons = [...(byId("writingTranslation")?.querySelectorAll("[data-writing-lang]") || [])];
-  let showEnglish = false;
+  const hintsButton = byId("writingHintsButton");
+  let taskLanguage = "de";
+  let hintsShown = false;
+  let hintsOffered = false;
+  const hintsByTask = new Map();
+  const hintJobs = new Map();
+  const hintErrors = new Map();
+  let renderedHints = null;
   const tagFilter = byId("writingTag");
   const levelFilter = byId("writingLevel");
   const feedbackButtons = [...(byId("writingFeedback")?.querySelectorAll("[data-writing-feedback]") || [])];
@@ -941,20 +949,16 @@ export function createTagebuchController({
     renderStatus();
   }
 
-  // The task in the chosen language; lines starting with "- " become a list.
-  function renderTask() {
-    const journal = journalState();
-    const task = byId("writingTask");
-    const text = (showEnglish && journal.topicEnglish) || journal.topic.task || "";
-    task.lang = showEnglish && journal.topicEnglish ? "en" : "de";
-    task.replaceChildren();
+  // Lines starting with "- " become a list.
+  function fillTask(element, text) {
+    element.replaceChildren();
     let list = null;
     for (const line of text.split("\n").map((value) => value.trim()).filter(Boolean)) {
       const point = line.match(/^[-•*]\s+(.*)$/u);
       if (point) {
         if (!list) {
           list = root.createElement("ul");
-          task.append(list);
+          element.append(list);
         }
         const item = root.createElement("li");
         item.textContent = point[1];
@@ -963,11 +967,94 @@ export function createTagebuchController({
         list = null;
         const paragraph = root.createElement("p");
         paragraph.textContent = line;
-        task.append(paragraph);
+        element.append(paragraph);
       }
     }
+  }
+
+  function aiAvailable() {
+    return Boolean(state.serverStatus?.ai_ready) && state.serverStatus?.local_app_request !== false;
+  }
+
+  function renderTask() {
+    const journal = journalState();
+    fillTask(byId("writingTask"), journal.topic.task || "");
+    fillTask(byId("writingTaskEnglish"), journal.topicEnglish);
+    renderTaskView();
+  }
+
+  // All three views stay in the layout and only one is visible, so the box keeps its height.
+  function renderTaskView() {
+    const panes = byId("writingBriefPanes");
+    const journal = journalState();
+    if (!panes || !journal.selectedDate) return;
+    const key = hintsKey(journal.topic);
+    const available = Boolean(journal.topicHints) || hintsByTask.has(key);
+    const loading = hintJobs.has(key);
+    const canShowHints = available || loading || aiAvailable();
+    if (!canShowHints) hintsShown = false;
+    // Once offered, the bulb and its space stay for this writing, even if the connection drops.
+    hintsOffered ||= canShowHints;
+    panes.classList.toggle("has-hints", hintsOffered);
+    byId("writingTranslation").hidden = !journal.topicEnglish;
+    const taskView = hintsShown ? "hints" : taskLanguage;
+    for (const [view, id] of [["de", "writingTask"], ["en", "writingTaskEnglish"], ["hints", "writingHints"]]) {
+      byId(id).classList.toggle("active", view === taskView);
+    }
     for (const button of langButtons) {
-      button.setAttribute("aria-pressed", String((button.dataset.writingLang === "en") === showEnglish));
+      button.setAttribute("aria-pressed", String(button.dataset.writingLang === taskView));
+    }
+    hintsButton.hidden = !hintsOffered;
+    hintsButton.disabled = !canShowHints;
+    hintsButton.setAttribute("aria-pressed", String(hintsShown));
+    hintsButton.classList.toggle("button-loading", loading);
+    hintsButton.setAttribute("aria-busy", String(loading));
+    hintsButton.title = !canShowHints ? "AI hints are unavailable for this task."
+      : hintsShown ? "Back to the task"
+      : available ? "Words and phrases for this task"
+      : `Get words and phrases for this task. ${aiUsageText(state.serverStatus?.ai_provider)}`;
+    // This runs on every key press, so redraw only new content to keep the scroll position.
+    const error = hintErrors.get(key) || "";
+    const content = journal.topicHints || error;
+    if (hintsShown && content !== renderedHints) {
+      renderedHints = content;
+      renderHints(root, byId("writingHints"), { hints: journal.topicHints, error, retry: loadHints });
+    }
+  }
+
+  // Made once per task, then saved with the writing.
+  async function loadHints() {
+    const journal = journalState();
+    const date = journal.selectedDate;
+    if (!date || journal.topicHints) return;
+    const topic = { ...journal.topic };
+    const key = hintsKey(topic);
+    if (!hintsByTask.has(key)) {
+      try {
+        if (!hintJobs.has(key)) {
+          if (!aiAvailable()) return;
+          hintErrors.delete(key);
+          hintJobs.set(key, api.generateWritingHints(topic));
+          renderTaskView();
+        }
+        hintsByTask.set(key, (await hintJobs.get(key)).hints);
+      } catch (error) {
+        hintErrors.set(key, error?.message || "Could not get hints.");
+      } finally {
+        hintJobs.delete(key);
+      }
+    }
+    const hints = hintsByTask.get(key);
+    const current = journal.selectedDate === date && hintsKey(journal.topic) === key;
+    if (current && hints) journal.topicHints = hints;
+    renderTaskView();
+    // A pending autosave or the first words of a blank attempt will carry the hints.
+    if (!hints || (current && (unsavedChanges || !journal.draft.entryText.trim()))) return;
+    try {
+      if (saveInFlight) await saveInFlight;
+      await api.saveTagebuchEntry({ date, topic, topic_hints: hints, hints_only: true });
+    } catch (error) {
+      if (journal.selectedDate === date) setError(error?.message || "Could not save hints.");
     }
   }
 
@@ -991,8 +1078,12 @@ export function createTagebuchController({
   }
 
   function tagsChanged() {
+    const journal = journalState();
+    journal.topicHints = hintsByTask.get(hintsKey(journal.topic)) || null;
+    hintsShown = false;
+    renderTaskView();
     renderTags();
-    if (journalState().draft.entryText.trim()) scheduleAutosave();
+    if (journal.draft.entryText.trim()) scheduleAutosave();
   }
 
   function applyEntry(entry, dateKey, topic = entry?.topic || TOPICS[0]) {
@@ -1001,12 +1092,16 @@ export function createTagebuchController({
     journal.selectedDate = entryKey(entry) || dateKey;
     journal.topic = { ...topic };
     journal.topicEnglish = topic.english || entry?.topic_english || "";
+    journal.topicHints = entry?.topic_hints || null;
+    // "Try again" and later attempts at this task reuse them.
+    if (journal.topicHints) hintsByTask.set(hintsKey(topic), journal.topicHints);
     if (editor && journal.selectedDate) {
       showView(editor);
       byId("writingTitle").textContent = [topic.title, topic.level].filter(Boolean).join(" · ");
       byId("writingDate").textContent = formatTagebuchShortDateLabel(journal.selectedDate.slice(0, 10));
-      byId("writingTranslation").hidden = !journal.topicEnglish;
-      showEnglish = false;
+      taskLanguage = "de";
+      hintsShown = false;
+      hintsOffered = false;
       renderTask();
       tags.value = "";
       renderTags();
@@ -1251,8 +1346,8 @@ export function createTagebuchController({
     const hasEntry = Boolean(journal.draft.entryText.trim());
     const usage = aiUsageText(state.serverStatus?.ai_provider);
     tagebuchAskChatgptButton.title = `Send your text, writing task and tags for feedback. ${usage}`;
-    tagebuchAskChatgptButton.hidden = !state.serverStatus?.ai_ready
-      || state.serverStatus?.local_app_request === false;
+    tagebuchAskChatgptButton.hidden = !aiAvailable();
+    renderTaskView();
     topicPicker?.setAiReady(!tagebuchAskChatgptButton.hidden, usage);
     tagebuchAskChatgptButton.disabled = journal.pending || feedbackPending || !hasEntry;
     tagebuchAskChatgptButton.classList?.toggle("button-loading", feedbackPending);
@@ -1379,6 +1474,7 @@ export function createTagebuchController({
       date: journal.selectedDate.slice(0, 10),
       ...(journal.selectedDate.length > 10 ? { id: journal.selectedDate } : {}),
       ...(journal.topic ? { topic: journal.topic } : {}),
+      ...(journal.topicHints ? { topic_hints: journal.topicHints } : {}),
       entry_text: journal.draft.entryText,
       corrected_text: journal.draft.correctedText,
       better_text: journal.draft.betterText || "",
@@ -1476,6 +1572,8 @@ export function createTagebuchController({
     }
     const snapshot = recoveredSnapshot || preserveDraft();
     const payload = JSON.parse(snapshot);
+    // Keep the original snapshot for the cross-tab check and acknowledgement.
+    if (recoveredSnapshot && journal.topicHints) payload.topic_hints = journal.topicHints;
     if (!keepalive) {
       setSaveState("Saving…");
     }
@@ -1643,10 +1741,17 @@ export function createTagebuchController({
       });
       for (const button of langButtons) {
         button.addEventListener("click", () => {
-          showEnglish = button.dataset.writingLang === "en";
-          renderTask();
+          taskLanguage = button.dataset.writingLang;
+          hintsShown = false;
+          renderTaskView();
         });
       }
+      // The second click returns to the language shown before.
+      hintsButton.addEventListener("click", () => {
+        hintsShown = !hintsShown;
+        renderTaskView();
+        if (hintsShown) void loadHints();
+      });
       // Enter, a comma or leaving the field turns the typed text into tags.
       tags.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === ",") {
@@ -1868,6 +1973,7 @@ export function createTagebuchController({
 
   return {
     askChatgptFeedback,
+    loadHints,
     bindEvents,
     copyPrompt,
     renderFeedbackButton,

@@ -308,6 +308,11 @@ class ApiContractSmokeTests(unittest.TestCase):
         }) as ask:
             generated = self.request_json("POST", "/api/tagebuch/generate-topic", {"category": "Card", "level": "A2"})
         self.assertIn("A2", ask.call_args.args[1])
+        hints = {group: [{"german": "danke", "note": "thanks"}] for group in ("words", "connectors", "phrases", "grammar")}
+        with mock.patch.object(server, "call_responses_json", return_value=hints):
+            reply = self.request_json("POST", "/api/tagebuch/hints", {"topic": generated["topic"]})
+        self.assertEqual(reply, {"hints": hints})
+        self.assert_post_error("/api/tagebuch/hints", {"topic": None}, 400)
         self.assertEqual(self.request_json("GET", "/api/tagebuch/topics")["topics"], [])
         topic = generated["topic"]
         topic["tags"].extend(["Work", "card"])
@@ -326,6 +331,41 @@ class ApiContractSmokeTests(unittest.TestCase):
         self.request_json("POST", "/api/tagebuch/delete", {"date": ids[0]})
         remaining = self.request_json("GET", "/api/tagebuch/entry?date=" + ids[1])["entry"]
         self.assertEqual(remaining["topic"], saved)
+
+    def test_writing_hints_require_the_local_app_before_calling_ai(self):
+        request = Request(
+            f"{self.base_url}/api/tagebuch/hints",
+            data=b'{"topic":{"title":"Letter"}}',
+            headers={"Content-Type": "application/json", "Sec-Fetch-Site": "cross-site"},
+        )
+        with mock.patch.object(server, "call_responses_json") as ask:
+            with self.assertRaises(HTTPError) as blocked:
+                urlopen(request, timeout=5)
+            blocked.exception.close()
+            self.assertEqual(blocked.exception.code, 403)
+            ask.assert_not_called()
+
+    def test_hints_merge_only_into_the_existing_matching_attempt(self):
+        key = "2026-09-10-abcdef0123456789"
+        topic = {"title": "Letter", "tags": ["Formal"]}
+        draft = {"id": key, "date": key[:10], "topic": topic, "entry_text": "Original"}
+        hints = {group: [{"german": "danke", "note": "thanks"}] for group in ("words", "connectors", "phrases", "grammar")}
+        patch = {"date": key, "topic": topic, "topic_hints": hints, "hints_only": True}
+
+        def save(payload):
+            return self.request_json("POST", "/api/tagebuch/save", payload)["entry"]
+
+        save(draft)
+        newer = save({**draft, "entry_text": "Anders.", "corrected_text": "New feedback"})
+        self.assertEqual(save(patch), {**newer, "topic_hints": hints})
+        self.assertEqual(server.load_tagebuch_entry(key), {**newer, "topic_hints": hints})
+        changed = save({**draft, "topic": {**topic, "tags": ["Informal"]}})
+        self.assertNotIn("topic_hints", changed)
+        self.assertIsNone(save(patch))
+        self.assertEqual(server.load_tagebuch_entry(key), changed)
+        server.delete_tagebuch_entry(key)
+        self.assertIsNone(save(patch))
+        self.assertIsNone(server.load_tagebuch_entry(key))
 
     def test_feedback_saves_only_to_the_submitted_writing_version(self):
         key = "2026-09-10-abcdef0123456789"

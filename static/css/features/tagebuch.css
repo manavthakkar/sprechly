@@ -624,30 +624,91 @@
   font-size: 0.92rem;
 }
 
-#writingTask {
+/* The task, its translation and the hints lie on top of each other. */
+.writing-brief-panes {
+  position: relative;
   display: grid;
+}
+
+/* Room for the usual hints in every view; longer ones scroll. */
+.writing-brief-panes.has-hints {
+  min-height: 12rem;
+}
+
+.writing-brief-panes > * {
+  grid-area: 1 / 1;
+}
+
+.writing-brief-panes > :not(.active) {
+  visibility: hidden;
+}
+
+.writing-hints {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.writing-hints p,
+.writing-hints h3,
+.writing-hints ul {
+  margin: 0;
+}
+
+.writing-hints h3 {
+  font-weight: 400;
+}
+
+.writing-hints section {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.writing-hints ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  padding: 0;
+  list-style: none;
+}
+
+.writing-hints small {
+  margin-left: 3px;
+  color: var(--muted);
+  font-size: 0.8em;
+}
+
+.writing-task {
+  display: grid;
+  align-content: start;
   gap: 8px;
   overflow-wrap: anywhere;
 }
 
-#writingTask p,
-#writingTask ul {
+.writing-task p,
+.writing-task ul {
   margin: 0;
 }
 
-#writingTask ul {
+.writing-task ul {
   display: grid;
   gap: 4px;
   padding: 0;
   list-style: none;
 }
 
-#writingTask li {
+.writing-task li {
   position: relative;
   padding-left: 20px;
 }
 
-#writingTask li::before {
+.writing-task li::before {
   content: "";
   position: absolute;
   left: 4px;
@@ -693,6 +754,44 @@
 .writing-lang-switch button[aria-pressed="true"] {
   background: var(--accent);
   color: #fff;
+}
+
+.writing-hints-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+
+.writing-hints-button[aria-pressed="true"],
+.writing-hints-button[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.writing-hints-button svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+/* While hints are made, the spinner takes the bulb's place at the same size. */
+.writing-hints-button.button-loading::before {
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+}
+
+.writing-hints-button.button-loading svg {
+  display: none;
 }
 
 .writing-tags {
@@ -1072,7 +1171,9 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   gap: 16px;
-  min-height: 0;
+  /* Never smaller than the page inside it: with a tall task above, the tab scrolls instead. */
+  --writing-page-min: clamp(230px, 34vh, 400px);
+  min-height: var(--writing-page-min);
 }
 
 .tagebuch-workspace:has(.tagebuch-review:not([hidden])) {
@@ -1081,6 +1182,8 @@
   gap: 16px;
   align-content: start;
   align-items: stretch;
+  /* Beside the corrected text the page only needs to match it, not fill the tab. */
+  --writing-page-min: clamp(200px, 26vh, 320px);
 }
 
 /* The corrected text leads on the left; your own page sits beside it. */
@@ -1170,14 +1273,8 @@
 /* One page, two sides ------------------------------------------------- */
 
 .tagebuch-flip {
-  min-height: clamp(230px, 34vh, 400px);
+  min-height: var(--writing-page-min);
   perspective: 2000px;
-}
-
-/* Beside the corrected text the page only needs to match it, not fill the
-   tab. */
-.tagebuch-workspace:has(.tagebuch-review:not([hidden])) .tagebuch-flip {
-  min-height: clamp(200px, 26vh, 320px);
 }
 
 .tagebuch-flip-faces {
@@ -1611,6 +1708,8 @@
   .tagebuch-workspace:has(.tagebuch-review:not([hidden])):has(.tagebuch-notes-pane:not([open])) {
     grid-template-rows: minmax(0, 1fr) auto;
     align-content: stretch;
+    /* The folded remarks: a 16px gap and a 34px strip. */
+    min-height: calc(var(--writing-page-min) + 50px);
   }
 
   .tagebuch-workspace:has(.tagebuch-review:not([hidden])):has(.tagebuch-notes-pane:not([open])) .tagebuch-corrected-preview {
@@ -1621,6 +1720,7 @@
   .tagebuch-workspace:has(.tagebuch-review:not([hidden])):has(.tagebuch-notes-pane[open]) {
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
     align-content: stretch;
+    min-height: calc(1.5 * var(--writing-page-min) + 16px);
   }
 
   .tagebuch-workspace:has(.tagebuch-review:not([hidden])):has(.tagebuch-notes-pane[open]) .tagebuch-flip {

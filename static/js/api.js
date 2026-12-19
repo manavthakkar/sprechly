@@ -357,6 +357,10 @@ export function generateWritingTopic(category, level) {
   return fetchJson("/api/tagebuch/generate-topic", { category, level }, "POST");
 }
 
+export function generateWritingHints(topic) {
+  return fetchJson("/api/tagebuch/hints", { topic }, "POST");
+}
+
 export function listTagebuchEntries() {
   return fetchJson("/api/tagebuch/entries");
 }
