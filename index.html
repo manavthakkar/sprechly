@@ -2204,6 +2204,13 @@
             <span>AI &amp; voice</span>
             <span id="appInfoAiTabDot" class="app-info-tab-dot" title="ChatGPT not connected" hidden></span>
           </button>
+          <button id="appInfoTabDownloads" class="app-info-tab" type="button" role="tab" aria-selected="false"
+            aria-controls="appInfoPanelDownloads" data-settings-tab="downloads" tabindex="-1">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14" />
+            </svg>
+            <span>Downloads</span>
+          </button>
           <button id="appInfoTabShortcuts" class="app-info-tab" type="button" role="tab" aria-selected="false"
             aria-controls="appInfoPanelShortcuts" data-settings-tab="shortcuts" tabindex="-1">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -2530,6 +2537,66 @@
           </div>
         </section>
 
+        <section id="appInfoPanelDownloads" class="app-info-panel" role="tabpanel" aria-labelledby="appInfoTabDownloads"
+          hidden>
+          <header class="app-info-panel-header">
+            <h3 class="app-info-panel-title">Downloads</h3>
+          </header>
+          <div class="app-info-panel-body">
+            <p class="app-info-group-note" role="status" data-downloads-note>Download these once, and Sprechly works without AI, even offline. All of it is free.</p>
+            <div class="app-info-group-card">
+              <div class="app-info-dictionary" role="group" aria-labelledby="appInfoDownloadVoiceLabel" data-download="voice">
+                <span class="app-info-control-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false"><path class="app-info-icon-stroke" d="M5 9.5v5h3.3l5 4V5.5l-5 4zM16.5 8.5a5 5 0 0 1 0 7" /></svg>
+                </span>
+                <div class="app-info-control-main">
+                  <span id="appInfoDownloadVoiceLabel" class="field-label">Text to speech (<span data-download-voice-name>Thorsten High</span>)</span>
+                  <p class="app-info-control-description">A German voice that turns your texts into audio. Runs on this computer. About 220 MB.</p>
+                  <div class="grammar-download-progress" role="progressbar" aria-label="Text to speech download" aria-valuemin="0" aria-valuemax="100"
+                    data-download-progress hidden><span class="grammar-download-progress-bar"></span></div>
+                  <p class="app-info-download-error" role="alert" data-download-error hidden></p>
+                </div>
+                <button class="app-info-key-button" type="button" aria-describedby="appInfoDownloadVoiceLabel"
+                  data-download-button disabled>Download</button>
+                <span class="app-info-badge app-info-badge-included" data-download-installed hidden>Installed</span>
+              </div>
+              <div class="app-info-dictionary" role="group" aria-labelledby="appInfoDownloadTranslationLabel" data-download="translation">
+                <span class="app-info-control-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false"><path class="app-info-icon-stroke" d="M4 6h9M8.5 4v2M11 6c-1 4-4 7-7 8M6 9c1 2 3 4 5 5M13 20l4-9 4 9M14.5 17h5" /></svg>
+                </span>
+                <div class="app-info-control-main">
+                  <span id="appInfoDownloadTranslationLabel" class="field-label">German to English translation</span>
+                  <p class="app-info-control-description">Translates your texts. Runs on this computer. About 620 MB.</p>
+                  <div class="grammar-download-progress" role="progressbar" aria-label="German to English translation download" aria-valuemin="0" aria-valuemax="100"
+                    data-download-progress hidden><span class="grammar-download-progress-bar"></span></div>
+                  <p class="app-info-download-error" role="alert" data-download-error hidden></p>
+                </div>
+                <button class="app-info-key-button" type="button" aria-describedby="appInfoDownloadTranslationLabel"
+                  data-download-button disabled>Download</button>
+                <span class="app-info-badge app-info-badge-included" data-download-installed hidden>Installed</span>
+              </div>
+              <div class="app-info-dictionary" role="group" aria-labelledby="appInfoDownloadNounsLabel" data-download="nouns">
+                <span class="app-info-control-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false"><path class="app-info-icon-stroke" d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 9h6M9 13h6" /></svg>
+                </span>
+                <div class="app-info-control-main">
+                  <span id="appInfoDownloadNounsLabel" class="field-label">Noun list</span>
+                  <p class="app-info-control-description">Shows whether a noun is der, die or das. About 20 MB.</p>
+                  <div class="grammar-download-progress" role="progressbar" aria-label="Noun list download" aria-valuemin="0" aria-valuemax="100"
+                    data-download-progress hidden><span class="grammar-download-progress-bar"></span></div>
+                  <p class="app-info-download-error" role="alert" data-download-error hidden></p>
+                </div>
+                <button class="app-info-key-button" type="button" aria-describedby="appInfoDownloadNounsLabel"
+                  data-download-button disabled>Download</button>
+                <span class="app-info-badge app-info-badge-included" data-download-installed hidden>Installed</span>
+              </div>
+            </div>
+            <div class="app-info-downloads-all">
+              <button class="primary" type="button" data-downloads-all disabled>Download all</button>
+            </div>
+          </div>
+        </section>
+
         <section id="appInfoPanelShortcuts" class="app-info-panel" role="tabpanel" aria-labelledby="appInfoTabShortcuts"
           hidden>
           <header class="app-info-panel-header">
@@ -2651,10 +2718,8 @@
                       mode</strong>, you speak along while the audio plays. Either way, you repeat what the speaker says.</p>
                     <p>You practice with real texts and with your own, save the words you don&rsquo;t know as cards, review
                       them, and write short texts. Your texts, cards and stats are saved on this computer.</p>
-                    <p>Some features use AI, for example to explain a word or correct your writing. They need a
-                      paid ChatGPT plan, or an OpenAI API key, which OpenAI bills per use. Without
-                      either, Sprechly prepares the question for word meanings and writing feedback: copy it
-                      into any AI chat, then paste the answer back.</p>
+                    <p>Sprechly is completely free, and its AI features are optional. You can use the app without
+                      them.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
@@ -2679,15 +2744,22 @@
                   </div>
                 </details>
                 <details class="app-info-guide-item">
-                  <summary>Do I need a ChatGPT or OpenAI account?</summary>
+                  <summary>Is Sprechly free, and do I need AI?</summary>
                   <div class="app-info-guide-body">
-                    <p>No. You can listen, speak, review cards and write without one.</p>
-                    <p>With a paid ChatGPT plan or an OpenAI API key, AI can also write texts, explain words, translate video
+                    <p>Yes, Sprechly is completely free. And no, you don&rsquo;t need AI: you can listen, speak, save and
+                      review cards, and write without it.</p>
+                    <p>If you want AI, you bring your own: a paid ChatGPT plan, or an OpenAI API key, which OpenAI bills per
+                      use. You pay OpenAI, never Sprechly. AI can then write texts, explain words, translate video
                       transcripts and correct your writing inside Sprechly. Set it up in
                       <button class="app-info-guide-link" type="button" data-settings-open="ai">AI &amp; voice</button>.
-                      With an API key, also turn on <em>Use my API key for AI text</em>.</p>
-                    <p>Audio is free with Local TTS, which runs on this computer. OpenAI TTS sounds more natural, but
-                      needs an API key.</p>
+                      With an API key, also turn on <em>Use my API key for AI features</em>.</p>
+                    <p>Without either, Sprechly can still prepare the question for word meanings and writing feedback. Copy
+                      it into any AI chat, then paste the answer back.</p>
+                    <p>For free audio and translation, open
+                      <button class="app-info-guide-link" type="button" data-settings-open="downloads">Downloads</button>
+                      and press <em>Download all</em>. It takes about 900 MB, once. Then Local TTS reads your texts aloud and
+                      translates them on this computer, without AI or internet.</p>
+                    <p>OpenAI TTS sounds more natural, but needs an API key.</p>
                   </div>
                 </details>
               </div>
@@ -2711,7 +2783,7 @@
                         <dt>OpenAI TTS <span class="app-info-badge app-info-badge-billing">Paid API key</span></dt>
                         <dd>More natural voices, and AI writes the translation. In a conversation, each person gets their own
                           voice. Needs an OpenAI API key for the voice, and a paid ChatGPT plan or <em>Use my API key for
-                          AI text</em> for the translation.</dd>
+                          AI features</em> for the translation.</dd>
                       </div>
                       <div>
                         <dt>Text for Speech mode</dt>
@@ -2846,7 +2918,8 @@
                     <p>Turn on <em>Colour nouns</em> in Practice. Each noun gets an underline whose colour shows its gender,
                       and plurals are marked too. Click <em>ⓘ</em> next to the progress counter to see which colour is
                       which.</p>
-                    <p>The first time, click <em>ⓘ</em> and press <em>Download noun list</em>. If Sprechly is unsure about a noun, it leaves it unmarked.</p>
+                    <p>This needs the noun list. Get it in
+                      <button class="app-info-guide-link" type="button" data-settings-open="downloads">Downloads</button>. If Sprechly is unsure about a noun, it leaves it unmarked.</p>
                   </div>
                 </details>
               </div>
@@ -3046,9 +3119,10 @@
                 </form>
                 <div class="app-info-key-head">
                   <div class="app-info-control-main">
-                    <span id="appInfoOpenAiKeyTextLabel" class="field-label">Use my API key for AI text</span>
-                    <p id="appInfoOpenAiKeyTextDescription" class="app-info-control-description">Used when ChatGPT
-                      isn’t connected. OpenAI bills each request.</p>
+                    <span id="appInfoOpenAiKeyTextLabel" class="field-label">Use my API key for AI features</span>
+                    <p id="appInfoOpenAiKeyTextDescription" class="app-info-control-description">For writing texts,
+                      word meanings, translations and Writing feedback when ChatGPT isn’t connected. OpenAI bills
+                      each request.</p>
                   </div>
                   <button id="appInfoOpenAiKeyTextToggle" class="switch" type="button" disabled
                     aria-labelledby="appInfoOpenAiKeyTextLabel" aria-describedby="appInfoOpenAiKeyTextDescription"
@@ -3178,7 +3252,7 @@
               <button id="chooseAiTextButton" type="button">
                 <span class="create-choice-card-top">
                   <svg class="create-choice-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></svg>
-                  <span class="create-choice-badge">AI text</span>
+                  <span class="create-choice-badge">Uses AI</span>
                 </span>
                 <span class="create-choice-name">Generate with AI</span>
                 <span class="create-choice-hint">Describe the text or conversation you want to practice.</span>

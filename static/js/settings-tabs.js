@@ -1,7 +1,7 @@
 // Vertical tabs in the Settings dialog. Each [role="tab"][data-settings-tab]
 // shows the panel named by its aria-controls; [data-settings-open] elements
 // switch to the tab they name.
-export function createSettingsTabs({ root } = {}) {
+export function createSettingsTabs({ root, onSelect = () => {} } = {}) {
   const tabs = root ? Array.from(root.querySelectorAll('[role="tab"][data-settings-tab]')) : [];
 
   function panelFor(tab) {
@@ -20,6 +20,7 @@ export function createSettingsTabs({ root } = {}) {
       if (panel) panel.hidden = !selected;
     }
     if (focus) target.focus();
+    onSelect(name);
   }
 
   function onKeydown(event) {

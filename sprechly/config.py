@@ -150,6 +150,7 @@ GERMAN_NOUNS_CSV_URL = (
     "https://raw.githubusercontent.com/manavthakkar/german-nouns/"
     f"{GERMAN_NOUNS_COMMIT_SHA}/german_nouns/nouns.csv"
 )
+GERMAN_NOUNS_CSV_SHA256 = "7b34ca76bb753fa5d3d2b683ecc987824ae874b375ac999a797074fafba2768e"
 GERMAN_NOUNS_FORK_URL = "https://github.com/manavthakkar/german-nouns"
 GERMAN_NOUNS_UPSTREAM_URL = "https://github.com/gambolputty/german-nouns"
 GERMAN_NOUNS_LICENSE = "CC BY-SA 4.0"

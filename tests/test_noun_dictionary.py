@@ -25,6 +25,26 @@ class FakeDownloadResponse:
 
 
 class NounDictionaryTests(unittest.TestCase):
+    def test_changed_noun_list_is_refused_and_keeps_the_installed_one(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            installed = Path(tmpdir) / "nouns.csv"
+            installed.write_bytes(b"installed")
+            with self.assertRaisesRegex(RuntimeError, "not the expected file"):
+                noun_dictionary.install_dictionary(
+                    source_url="https://example.test/nouns.csv",
+                    csv_path=installed,
+                    db_path=Path(tmpdir) / "nouns.sqlite",
+                    metadata_path=Path(tmpdir) / "metadata.json",
+                    fork_url="",
+                    upstream_url="",
+                    license_name="",
+                    commit_sha="",
+                    opener=lambda *_args, **_kwargs: FakeDownloadResponse(b"changed"),
+                    expected_sha256="0" * 64,
+                )
+            self.assertEqual(installed.read_bytes(), b"installed")
+            self.assertEqual(list(Path(tmpdir).iterdir()), [installed])
+
     def write_fixture_csv(self, path):
         fieldnames = [
             "lemma",

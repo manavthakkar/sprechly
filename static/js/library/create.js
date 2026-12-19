@@ -354,7 +354,8 @@ export function createLibraryCreateController({
       }
       try {
         const status = await api.getLocalProviderStatus();
-        if (requestId === providerState.requestId) {
+        // A late answer must not replace the error of a failed setup.
+        if (requestId === providerState.requestId && providerState.installing) {
           applyLocalProviderStatus(status);
         }
       } catch (_error) {
@@ -612,8 +613,11 @@ export function createLibraryCreateController({
   function localProviderSetupIsWarning() {
     const providerState = localProviderState();
     const operation = localProviderOperation();
-    if (providerState.installing || operation.active || providerState.error) {
+    if (providerState.installing || operation.active) {
       return false;
+    }
+    if (providerState.error) {
+      return true;
     }
     const voiceStatus = thorstenVoiceStatus();
     const translation = localProviderTranslationStatus();
@@ -739,6 +743,8 @@ export function createLibraryCreateController({
   async function refreshLocalProviderStatus() {
     const providerState = localProviderState();
     if (!api?.getLocalProviderStatus || providerState.loading) {
+      // The answer on its way may already be out of date.
+      providerState.refreshAgain = providerState.loading;
       renderLocalProviderSetup();
       return null;
     }
@@ -770,6 +776,10 @@ export function createLibraryCreateController({
         providerState.loading = false;
         renderLocalProviderSetup();
         syncCreateButtonState();
+        if (providerState.refreshAgain) {
+          providerState.refreshAgain = false;
+          void refreshLocalProviderStatus();
+        }
       }
     }
   }
@@ -796,7 +806,6 @@ export function createLibraryCreateController({
     providerState.requestId = requestId;
     providerState.installing = true;
     providerState.installVoice = selectedVoice;
-    const force = Boolean(providerState.error || localProviderOperation().phase === "error");
     providerState.error = false;
     providerState.status = {
       ...(providerState.status || {}),
@@ -807,7 +816,7 @@ export function createLibraryCreateController({
     setSourceStatus(`Setting up ${selectedVoiceLabel} and local translation. This can take a while on the first run.`);
     scheduleLocalProviderStatusPolling(requestId);
     try {
-      const status = await api.installLocalProviderVoice(selectedVoice, { force });
+      const status = await api.installLocalProviderVoice(selectedVoice);
       if (requestId !== providerState.requestId) {
         return;
       }
@@ -822,7 +831,8 @@ export function createLibraryCreateController({
         ...(providerState.status || {}),
         operation: { active: false, phase: "error", voice: selectedVoice, error: error?.message || "Could not set up local provider." },
       };
-      setSourceStatus(error?.message || "Could not set up local provider.");
+      // The setup panel shows the error next to Retry.
+      setSourceStatus("");
     } finally {
       if (requestId === providerState.requestId || providerState.installing) {
         stopLocalProviderStatusPolling();
@@ -1494,7 +1504,11 @@ export function createLibraryCreateController({
       } else if (localProviderBusy) {
         blockedReason = "Wait for the local voice to finish setting up.";
       } else if (!requiresOpenAi && !selectedLocalProviderReady()) {
-        blockedReason = "Download the selected voice first.";
+        blockedReason = !selectedThorstenVoiceReady()
+          ? "Download the selected voice first."
+          : localProviderTranslationStatus()?.managed === false
+            ? "Start LibreTranslate first."
+            : "Download the translation model first.";
       } else if (!createFormIsComplete()) {
         blockedReason = "Add a title and German text first.";
       }
@@ -2089,6 +2103,7 @@ export function createLibraryCreateController({
     invalidateCreatePreview,
     prefillCreateFromSavedSpeechItem,
     previewLinesFromText,
+    refreshLocalProviderStatus,
     renderCreatePreview,
     resetCreatePreview,
     resetCreateTextComposer,

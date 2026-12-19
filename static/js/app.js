@@ -4,6 +4,7 @@ import { createOpenAiKeyController } from "./openai-key.js";
 import { createCardVoiceSetting } from "./vocab/card-voice.js";
 import { enhanceSelects } from "./select-menu.js";
 import { createSettingsTabs } from "./settings-tabs.js";
+import { createDownloadsController } from "./downloads.js";
 import { bindBackgroundSettings } from "./backgrounds.js";
 import {
   audioBufferToWavBlob,
@@ -595,7 +596,23 @@ const openAiKeyController = createOpenAiKeyController({
   },
 });
 const cardVoiceSetting = createCardVoiceSetting({ select: appInfoCardVoiceSelect, playPreview: playVoicePreview });
-const settingsTabs = createSettingsTabs({ root: appInfoDialog });
+const settingsTabs = createSettingsTabs({
+  root: appInfoDialog,
+  onSelect: name => {
+    if (name === "downloads") void downloadsController.refresh();
+  },
+});
+const downloadsController = createDownloadsController({
+  root: appInfoDialog,
+  api: sprechlyApi,
+  onFinished: id => {
+    if (id !== "nouns") {
+      void libraryCreateController.refreshLocalProviderStatus();
+    } else if (!state.grammarDictionary.downloading) {
+      void practiceGrammarController.refreshGrammarStatus({ silent: true });
+    }
+  },
+});
 // AI readiness the last time Settings opened with the app status loaded.
 let appInfoDialogLastAiReady = null;
 state.dailyGoalProgressEnabled = storedBooleanPreference(DAILY_GOAL_PROGRESS_STORAGE_KEY, true);
@@ -3148,6 +3165,7 @@ function closeAppInfoDialog({ restoreFocus = true } = {}) {
 function openAppInfoDialog() {
   void chatgptController.refresh();
   void openAiKeyController.refresh();
+  void downloadsController.refresh();
   // Land on the ChatGPT controls, for "… in Sprechly settings" prompts, when AI
   // is not ready on the first open or has stopped working since the last one.
   // Otherwise keep the last tab, so people who never connect are not redirected.

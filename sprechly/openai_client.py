@@ -102,7 +102,7 @@ def post_json(url, payload, timeout_seconds=None, require_api_key_fn=None, urlop
     api_key = require_key()
     # A key replacement or opt-out may have happened since provider selection.
     if url == RESPONSES_API_URL and not openai_key.text_enabled(api_key):
-        raise RuntimeError("API key access for AI text changed. Check AI & voice in Sprechly settings.")
+        raise RuntimeError("API key access for AI features changed. Check AI & voice in Sprechly settings.")
     request = Request(
         url,
         data=json.dumps(payload).encode("utf-8"),

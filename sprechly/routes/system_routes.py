@@ -45,10 +45,10 @@ def handle_status_request(handler):
         "default_voice_prompt": app.DEFAULT_VOICE_INSTRUCTIONS,
     }
     if chatgpt["connected"] is None:
-        payload["warning"] = "Could not read the saved ChatGPT connection. AI text is unavailable."
+        payload["warning"] = "Could not read the saved ChatGPT connection. AI features are unavailable."
     elif not payload["ai_ready"] and local_app_request and not chatgpt["connected"]:
         payload["warning"] = (
-            f"Connect ChatGPT or enable “Use my API key for AI text” in {SETTINGS_LOCATION} under AI & voice. "
+            f"Connect ChatGPT or enable “Use my API key for AI features” in {SETTINGS_LOCATION} under AI & voice. "
             "You can still load saved practice and use Local TTS."
         )
     elif not payload["ai_ready"]:
@@ -86,10 +86,16 @@ def handle_local_provider_install_request(handler):
         handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
         return
 
+    part = payload.get("part") or ""
+    if part not in ("", "voice", "translation"):
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "part must be voice or translation."})
+        return
+
     try:
         status = handler.app.install_local_provider_voice(
             str(payload.get("voice") or ""),
             force=bool(payload.get("force")),
+            part=part,
         )
     except ValueError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

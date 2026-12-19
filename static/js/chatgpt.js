@@ -7,7 +7,7 @@ export function aiUsageText(provider) {
     : "This counts toward your ChatGPT plan’s usage limits.";
 }
 
-export const AI_SETUP = `Connect ChatGPT or enable paid AI text in ${SETTINGS_LOCATION}`;
+export const AI_SETUP = `Connect ChatGPT or allow your API key for AI features in ${SETTINGS_LOCATION}`;
 export const ASK_AI_UNAVAILABLE_MESSAGE = `${AI_SETUP} to use Ask AI.`;
 
 // Shows a message, making its "Sprechly settings" a link that opens Settings on

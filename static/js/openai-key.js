@@ -103,7 +103,7 @@ export function createOpenAiKeyController({ refs, api, onChange = () => {}, onSt
   function bindEvents() {
     textToggle?.addEventListener("click", () => {
       const enabled = !serverStatus.api_key_text_enabled;
-      void run(() => api.setOpenAiKeyTextEnabled(enabled), "Saving AI text preference…", true);
+      void run(() => api.setOpenAiKeyTextEnabled(enabled), "Saving your choice…", true);
     });
     form?.addEventListener("submit", event => {
       event.preventDefault();

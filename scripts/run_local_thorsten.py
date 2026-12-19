@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse
+import hashlib
 import os
-import shlex
 import shutil
 import signal
 import subprocess
@@ -10,27 +10,15 @@ import tempfile
 import time
 from pathlib import Path
 from urllib.error import ContentTooShortError, URLError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from sprechly import local_downloads  # noqa: E402
+
 PROVIDER_DIR = ROOT / ".data" / "local-providers"
-PIPER_MODEL_URLS = {
-    "low": {
-        "model": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/low/de_DE-thorsten-low.onnx",
-        "config": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/low/de_DE-thorsten-low.onnx.json",
-    },
-    "medium": {
-        "model": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx",
-        "config": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx.json",
-    },
-    "high": {
-        "model": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/high/de_DE-thorsten-high.onnx",
-        "config": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/high/de_DE-thorsten-high.onnx.json",
-    },
-}
-
-
 def parse_args():
     parser = argparse.ArgumentParser(
         description="Run Sprechly with local LibreTranslate and Thorsten Piper TTS.",
@@ -45,7 +33,7 @@ def parse_args():
     )
     parser.add_argument(
         "--quality",
-        choices=sorted(PIPER_MODEL_URLS),
+        choices=sorted(local_downloads.THORSTEN_FILES),
         default="medium",
         help="Thorsten Piper voice quality to install and expose. Default: medium",
     )
@@ -91,6 +79,8 @@ def provider_tool_env(provider_dir):
         **os.environ,
         "UV_CACHE_DIR": str(uv_cache_dir),
         "UV_TOOL_DIR": str(uv_tool_dir),
+        "UV_TOOL_BIN_DIR": str(provider_dir / "bin"),
+        "ARGOS_PACKAGE_INDEX": "http://127.0.0.1:9/",
         "ARGOS_PACKAGES_DIR": str(libretranslate_models_dir),
         "XDG_DATA_HOME": str(libretranslate_dir),
         "XDG_CACHE_HOME": str(libretranslate_cache_dir),
@@ -98,16 +88,17 @@ def provider_tool_env(provider_dir):
     }
 
 
-def download_if_missing(url, path):
+def download_if_missing(url, path, sha256=""):
     if path.is_file() and path.stat().st_size > 0:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     print(f"Downloading {path.name}...")
     temp_path = None
+    digest = hashlib.sha256()
     try:
         with tempfile.NamedTemporaryFile("wb", delete=False, dir=str(path.parent), prefix=f"{path.name}.", suffix=".download") as temp_file:
             temp_path = Path(temp_file.name)
-            with urlopen(url, timeout=180) as response:
+            with urlopen(Request(url, headers=local_downloads.DOWNLOAD_HEADERS), timeout=180) as response:
                 expected_header = response.headers.get("Content-Length")
                 try:
                     expected_size = int(expected_header) if expected_header else None
@@ -119,12 +110,15 @@ def download_if_missing(url, path):
                     if not chunk:
                         break
                     temp_file.write(chunk)
+                    digest.update(chunk)
                     downloaded += len(chunk)
                 if expected_size is not None and downloaded < expected_size:
                     raise ContentTooShortError(
                         f"retrieval incomplete: got only {downloaded} out of {expected_size} bytes",
                         temp_path,
                     )
+        if sha256 and digest.hexdigest() != sha256:
+            raise RuntimeError(f"{url} is not the expected file (SHA-256 {digest.hexdigest()})")
         temp_path.replace(path)
     except Exception:
         if temp_path is not None:
@@ -135,35 +129,32 @@ def download_if_missing(url, path):
         raise
 
 
-def ensure_piper_wrapper(provider_dir, uv):
-    bin_dir = provider_dir / "bin"
-    bin_dir.mkdir(parents=True, exist_ok=True)
-    wrapper = bin_dir / "piper"
-    cache_dir = provider_dir / "uv-cache"
-    tool_dir = provider_dir / "uv-tools"
-    wrapper.write_text(
-        "#!/bin/sh\n"
-        f"export UV_CACHE_DIR={shlex.quote(str(cache_dir))}\n"
-        f"export UV_TOOL_DIR={shlex.quote(str(tool_dir))}\n"
-        f"exec {shlex.quote(uv)} tool run --from piper-tts piper \"$@\"\n",
-        encoding="utf-8",
+def install_tool(package, provider_dir, uv):
+    command = local_downloads.tool_command_path(package, provider_dir)
+    # which() also finds the .exe that uv creates on Windows.
+    if not (local_downloads.tool_is_current(package, provider_dir / "uv-tools") and shutil.which(str(command))):
+        subprocess.run(
+            local_downloads.tool_install_command(uv, package),
+            env=provider_tool_env(provider_dir),
+            check=True,
+        )
+    return command
+
+
+def install_translation_model(provider_dir):
+    libretranslate_dir = provider_dir / "libretranslate"
+    sentence_model = local_downloads.SENTENCE_MODEL
+    download_if_missing(
+        sentence_model["url"], local_downloads.sentence_model_path(libretranslate_dir), sentence_model["sha256"],
     )
-    wrapper.chmod(0o755)
-    subprocess.run(
-        [
-            uv,
-            "tool",
-            "run",
-            "--from",
-            "piper-tts",
-            "piper",
-            "--help",
-        ],
-        env=provider_tool_env(provider_dir),
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
-    return wrapper
+    packages_dir = libretranslate_dir / "packages"
+    if any(packages_dir.glob("translate-de_en-*/metadata.json")):
+        return
+    archive = libretranslate_dir / "translation-model.argosmodel"
+    model = local_downloads.TRANSLATION_MODEL
+    download_if_missing(model["url"], archive, model["sha256"])
+    local_downloads.unpack_translation_model(archive, packages_dir, libretranslate_dir)
+    archive.unlink()
 
 
 def wait_for_libretranslate(port, timeout_seconds=180):
@@ -192,25 +183,11 @@ def terminate_process(process, timeout_seconds=10):
             pass
 
 
-def start_libretranslate(provider_dir, uv, port):
+def start_libretranslate(provider_dir, command, port):
     env = provider_tool_env(provider_dir)
+    local_downloads.write_empty_model_list(provider_dir / "libretranslate")
     process = subprocess.Popen(
-        [
-            uv,
-            "tool",
-            "run",
-            "--from",
-            "libretranslate",
-            "libretranslate",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            str(port),
-            "--load-only",
-            "de,en",
-            "--update-models",
-            "--disable-web-ui",
-        ],
+        local_downloads.libretranslate_command(command, "127.0.0.1", port),
         cwd=str(ROOT),
         env=env,
     )
@@ -273,14 +250,16 @@ def main():
     args = parse_args()
     uv = require_uv()
     provider_dir = args.provider_dir.expanduser().resolve()
-    model_paths = PIPER_MODEL_URLS[args.quality]
+    model_paths = local_downloads.THORSTEN_FILES[args.quality]
     model_path = provider_dir / "thorsten" / f"de_DE-thorsten-{args.quality}.onnx"
     config_path = provider_dir / "thorsten" / f"de_DE-thorsten-{args.quality}.onnx.json"
 
-    download_if_missing(model_paths["model"], model_path)
-    download_if_missing(model_paths["config"], config_path)
-    piper_bin = ensure_piper_wrapper(provider_dir, uv)
-    libretranslate_process = start_libretranslate(provider_dir, uv, args.libretranslate_port)
+    download_if_missing(model_paths["model"]["url"], model_path, model_paths["model"]["sha256"])
+    download_if_missing(model_paths["config"]["url"], config_path, model_paths["config"]["sha256"])
+    install_translation_model(provider_dir)
+    piper_bin = install_tool("piper-tts", provider_dir, uv)
+    libretranslate = install_tool("libretranslate", provider_dir, uv)
+    libretranslate_process = start_libretranslate(provider_dir, libretranslate, args.libretranslate_port)
     raise SystemExit(run_server(args, piper_bin, model_path, libretranslate_process))
 
 

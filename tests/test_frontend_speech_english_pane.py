@@ -255,7 +255,7 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           h.controller.render();
           assert.equal(h.card.hidden, false);
           assert.equal(h.button.hidden, false); assert.equal(h.button.disabled, true);
-          assert.match(h.button.title, /Connect ChatGPT or enable paid AI text in Sprechly settings/);
+          assert.match(h.button.title, /Connect ChatGPT or allow your API key for AI features in Sprechly settings/);
           assert.equal(h.pane.hidden, true);
           h.button.emit('click'); await h.flush();
           assert.equal(h.refs.englishTranslationDialog.open, false); assert.equal(h.requests.length, 0);

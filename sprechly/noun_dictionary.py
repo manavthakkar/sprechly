@@ -568,6 +568,7 @@ def install_dictionary(
     timeout=120,
     opener=None,
     progress_callback=None,
+    expected_sha256="",
 ):
     target_csv = Path(csv_path)
     target_db = Path(db_path)
@@ -581,6 +582,8 @@ def install_dictionary(
             opener=opener,
             progress_callback=progress_callback,
         )
+        if expected_sha256 and sha256 != expected_sha256:
+            raise RuntimeError(f"{source_url} is not the expected file (SHA-256 {sha256})")
         counts = build_sqlite_index(staged_csv, staged_db, progress_callback=progress_callback)
         notify_progress(progress_callback, phase="installing", percent=100)
         staged_csv.replace(target_csv)

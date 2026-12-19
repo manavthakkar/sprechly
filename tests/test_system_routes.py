@@ -45,8 +45,9 @@ class FakeApp:
     def thorsten_model_status(self, voice):
         return {"voice": voice, "ready": True}
 
-    def install_local_provider_voice(self, voice, force=False):
+    def install_local_provider_voice(self, voice, force=False, part=""):
         self.install_force = force
+        self.install_part = part
         if voice == "bad":
             raise RuntimeError("install failed")
         if voice == "download-error":
@@ -148,7 +149,7 @@ class SystemRoutesTests(unittest.TestCase):
         payload = self.key_only_status(enabled=False)
         self.assertTrue(payload["api_key_present"])
         self.assertFalse(payload["ai_ready"])
-        self.assertIn("Use my API key for AI text", payload["warning"])
+        self.assertIn("Use my API key for AI features", payload["warning"])
 
         payload = self.key_only_status()
         self.assertTrue(payload["api_key_present"])
@@ -201,7 +202,7 @@ class SystemRoutesTests(unittest.TestCase):
 
         _status, payload = handler.responses[0]
         self.assertFalse(payload["ai_ready"])
-        self.assertIn("Use my API key for AI text", payload["warning"])
+        self.assertIn("Use my API key for AI features", payload["warning"])
 
     def test_subscription_enables_text_features_without_an_api_key(self):
         handler = FakeHandler()
@@ -277,6 +278,13 @@ class SystemRoutesTests(unittest.TestCase):
 
         self.assertEqual(handler.responses, [(HTTPStatus.OK, {"ready": True, "selected": "thorsten-high"})])
         self.assertTrue(handler.app.install_force)
+        self.assertEqual(handler.app.install_part, "")
+
+        for part, status in (("translation", HTTPStatus.OK), ("other", HTTPStatus.BAD_REQUEST)):
+            part_handler = FakeHandler()
+            part_handler.read_json_body = lambda: ({"voice": "thorsten-high", "part": part}, None)
+            system_routes.handle_local_provider_install_request(part_handler)
+            self.assertEqual(part_handler.responses[0][0], status)
 
         error_handler = FakeHandler()
         error_handler.read_json_body = lambda: ({"voice": "bad"}, None)

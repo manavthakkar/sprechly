@@ -950,6 +950,25 @@
   color: var(--accent-text);
 }
 
+/* Downloads */
+
+.app-info-download-error {
+  margin: 0;
+  color: var(--error);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.app-info-dialog-card [data-download-button] {
+  min-width: 104px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-download] [hidden],
+.app-info-downloads-all [hidden] {
+  display: none;
+}
+
 /* Narrow screens: tabs move above the content. */
 
 @media (max-width: 720px) {

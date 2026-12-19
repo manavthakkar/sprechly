@@ -3080,6 +3080,12 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   },
                 };
                 const installs = [];
+                const api = {
+                  async installLocalProviderVoice(voice, options) {
+                    installs.push({ voice, options });
+                    return readyStatus;
+                  },
+                };
                 const controller = createLibraryCreateController({
                   state,
                   refs: {
@@ -3096,12 +3102,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                     localProviderSetupProgressFill,
                     localProviderSetupProgressLabel,
                   },
-                  api: {
-                    async installLocalProviderVoice(voice, options) {
-                      installs.push({ voice, options });
-                      return readyStatus;
-                    },
-                  },
+                  api,
                   root: {},
                   viewport: {},
                   callbacks: {
@@ -3136,9 +3137,24 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   title: localProviderSetupTitle.textContent,
                   status: localProviderSetupStatus.textContent,
                 };
+                const translation = { ...readyStatus.translation, installed: false, ready: false };
+                state.localProvider.status = { ...readyStatus, translation };
+                controller.syncCreateButtonState();
+                const translationMissingTitle = saveTextButton.title;
                 await downloadThorstenVoiceButton.click();
                 await Promise.resolve();
-                console.log(JSON.stringify({ before, installs }));
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                const retried = [...installs];
+                api.installLocalProviderVoice = async () => { throw new Error("no connection"); };
+                state.localProvider.status = { ...readyStatus, translation };
+                await downloadThorstenVoiceButton.click();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                const failed = {
+                  title: localProviderSetupTitle.textContent,
+                  source: state.sourceStatus,
+                  button: downloadThorstenVoiceButton.textContent,
+                };
+                console.log(JSON.stringify({ before, installs: retried, translationMissingTitle, failed }));
             """
         )
 
@@ -3149,7 +3165,13 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["before"]["status"], "")
         self.assertEqual(
             result["installs"],
-            [{"voice": "thorsten-high", "options": {"force": True}}],
+            [{"voice": "thorsten-high"}],
+        )
+        self.assertEqual(result["translationMissingTitle"], "Download the translation model first.")
+        # A failure shows once, in the panel.
+        self.assertEqual(
+            result["failed"],
+            {"title": "no connection", "source": "", "button": "Retry local setup"},
         )
 
     def test_thorsten_create_mode_hides_setup_panel_when_selected_model_is_ready(self):

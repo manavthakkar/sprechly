@@ -19,8 +19,8 @@ You need:
 - Python 3
 - a dependency environment from `uv`, a virtual environment, or an installed
   Sprechly package, so the app can find its Python dependencies
-- a connected ChatGPT plan or an OpenAI API key with paid AI text enabled for
-  AI text generation, meanings, translations and Writing feedback
+- a connected ChatGPT plan or an OpenAI API key allowed for AI features, for
+  text generation, meanings, translations and Writing feedback
 - Local TTS for audio without API billing, or an optional `OPENAI_API_KEY` for
   the separately billed OpenAI TTS voices
 
@@ -98,10 +98,10 @@ Choose **Local TTS** for audio without API charges. Sprechly stops waiting after
 120 seconds of network inactivity and does not automatically retry the speech
 request.
 
-To pay for AI text when ChatGPT is disconnected, turn on **Use my API key for
-AI text** in the same card. OpenAI bills each request. The server remembers
+To pay for AI features when ChatGPT is disconnected, turn on **Use my API key for
+AI features** in the same card. OpenAI bills each request. The server remembers
 this choice for the current key. A different key needs its own opt-in.
-Only browsers on the computer running Sprechly can use the key for AI text.
+Only browsers on the computer running Sprechly can use the key for AI features.
 Turning the switch off keeps OpenAI TTS available.
 
 ### Local TTS Mode
@@ -114,14 +114,19 @@ can install optional local tools when you ask it to:
 uv run python server.py
 ```
 
-Then open `Library`, press `New`, choose `Local TTS`, select
+Open `Settings → Downloads` and press `Download all` to get the voice (Thorsten High), the
+translation and the noun list in one place.
+
+Or open `Library`, press `New`, choose `Local TTS`, select
 `Thorsten Low`, `Thorsten Medium`, or `Thorsten High`, and use the setup button
 shown in the form to download any missing local models. The selected Thorsten
 voice model, the German-to-English translation model, and the local tool cache
 are stored under `.data/local-providers` in a source checkout.
 
 The first run can take a while because it installs the optional provider tools
-through `uv` and downloads the local language and voice models.
+through `uv` and downloads the local language and voice models (about 900 MB in
+total). After that, local audio and translation work without internet. The exact
+versions are listed in `sprechly/local_downloads.py`.
 
 The explicit helper is still available if you want a one-command local-provider
 launcher:

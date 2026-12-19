@@ -1,6 +1,9 @@
 import tempfile
 import unittest
+import hashlib
+import io
 import json
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -36,7 +39,7 @@ class LocalProviderRuntimeTests(unittest.TestCase):
                 mock.patch.object(server, "LIBRETRANSLATE_MANAGED", True),
                 mock.patch.object(server, "local_provider_libretranslate_ready", return_value=False),
                 mock.patch.object(server, "libretranslate_translation_status", return_value={"installed": True}),
-                mock.patch.object(server, "require_uv_binary", return_value="uv"),
+                mock.patch.object(server, "install_local_tool", return_value="libretranslate"),
                 mock.patch.object(server, "local_provider_tool_env", return_value={}),
                 mock.patch.object(server.subprocess, "Popen") as spawn,
                 mock.patch.object(server, "wait_for_local_libretranslate") as wait,
@@ -147,7 +150,7 @@ class LocalProviderRuntimeTests(unittest.TestCase):
         status_payload = {"ready": True}
 
         with (
-            mock.patch.object(server, "ensure_piper_wrapper") as piper_mock,
+            mock.patch.object(server, "ensure_piper") as piper_mock,
             mock.patch.object(server, "THORSTEN_TTS_URL", ""),
             mock.patch.object(server, "THORSTEN_PIPER_CONFIG", ""),
             mock.patch.object(server, "THORSTEN_PIPER_MODELS", {
@@ -156,6 +159,7 @@ class LocalProviderRuntimeTests(unittest.TestCase):
             }),
             mock.patch.object(server, "download_provider_file") as download_mock,
             mock.patch.object(server, "install_libretranslate_translation_package") as translation_mock,
+            mock.patch.object(server, "install_local_tool"),
             mock.patch.object(server, "ensure_libretranslate_running") as libre_mock,
             mock.patch.object(server, "local_provider_status", return_value=status_payload),
         ):
@@ -170,6 +174,42 @@ class LocalProviderRuntimeTests(unittest.TestCase):
         self.assertTrue(download_mock.call_args_list[1].kwargs["force"])
         translation_mock.assert_called_once()
         libre_mock.assert_called_once()
+
+    def test_each_part_installs_alone_and_without_starting_libretranslate(self):
+        for part, calls in (("voice", ["ensure_piper"]), ("translation", ["package", "libretranslate"])):
+            done = []
+            with (
+                self.subTest(part=part),
+                mock.patch.object(server, "THORSTEN_TTS_URL", ""),
+                mock.patch.object(server, "LIBRETRANSLATE_MANAGED", True),
+                mock.patch.object(server, "ensure_piper", side_effect=lambda: done.append("ensure_piper")),
+                mock.patch.object(server, "download_provider_file"),
+                mock.patch.object(server, "install_libretranslate_translation_package",
+                                  side_effect=lambda: done.append("package")),
+                mock.patch.object(server, "install_local_tool", side_effect=done.append),
+                mock.patch.object(server, "ensure_libretranslate_running") as start,
+                mock.patch.object(server, "local_provider_status", return_value={}),
+            ):
+                server.install_local_provider_voice("thorsten-high", part=part)
+                self.assertEqual(done, calls)
+                start.assert_not_called()
+                self.assertEqual(server.local_provider_progress()["part"], part)
+
+    def test_downloads_need_the_installed_program_as_well_as_the_model(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            providers = Path(tmpdir)
+            with (
+                mock.patch.object(server, "LOCAL_PROVIDERS_DIR", providers),
+                mock.patch.object(server, "THORSTEN_PIPER_BIN", str(providers / "bin" / "piper")),
+                mock.patch.object(server, "THORSTEN_TTS_URL", ""),
+                mock.patch.object(server, "LIBRETRANSLATE_MANAGED", True),
+            ):
+                models = ([{"ready": True}], {"ready": True})
+                self.assertEqual(server.local_downloads_status(*models), {"voice": False, "translation": False})
+                with mock.patch.object(server, "local_tool_installed", return_value=True):
+                    self.assertEqual(server.local_downloads_status(*models), {"voice": True, "translation": True})
+                    self.assertEqual(server.local_downloads_status([{"ready": False}], {"ready": False}),
+                                     {"voice": False, "translation": False})
 
     def test_download_provider_file_rejects_cleanly_truncated_download(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -187,29 +227,94 @@ class LocalProviderRuntimeTests(unittest.TestCase):
             self.assertFalse(target.exists())
             self.assertEqual(list(target.parent.glob("voice.onnx.*.download")), [])
 
-    def test_ensure_piper_wrapper_quotes_paths_with_spaces(self):
+    def test_failed_downloads_report_a_readable_error(self):
+        hint = "Check your internet connection and free disk space, then try again."
+        progress = {}
+        with (
+            tempfile.TemporaryDirectory() as tmpdir,
+            mock.patch.object(server, "LIBRETRANSLATE_DATA_DIR", Path(tmpdir)),
+            mock.patch.object(server, "LIBRETRANSLATE_MANAGED", True),
+            mock.patch.object(server, "LIBRETRANSLATE_MODELS_DIR", Path(tmpdir)),
+            mock.patch.object(server, "ensure_piper"),
+            mock.patch.object(server, "update_local_provider_progress", side_effect=progress.update),
+            mock.patch.object(server, "urlopen", side_effect=server.URLError("refused")),
+            mock.patch.object(server, "THORSTEN_PIPER_MODELS", {"thorsten-high": f"{tmpdir}/voice.onnx"}),
+            mock.patch.object(server.sys, "stderr", io.StringIO()) as log,
+        ):
+            for tts_url, what in (
+                ("http://127.0.0.1:8765/tts", "the German to English translation model"),
+                ("", "Thorsten High"),
+            ):
+                with self.subTest(what=what), mock.patch.object(server, "THORSTEN_TTS_URL", tts_url):
+                    with self.assertRaises(RuntimeError) as raised:
+                        server.install_local_provider_voice("thorsten-high")
+                    self.assertEqual(str(raised.exception), f"Could not download {what}. {hint}")
+                    self.assertEqual(progress["error"], str(raised.exception))
+            # The technical cause stays in the terminal.
+            self.assertIn("refused", log.getvalue())
+
+    def test_changed_download_is_refused(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            root = Path(tmpdir) / "provider dir"
-            piper = root / "bin" / "piper"
-            uv = str(root / "uv bin" / "uv")
-            tool_env = {
-                "UV_CACHE_DIR": str(root / "uv cache"),
-                "UV_TOOL_DIR": str(root / "uv tools"),
-            }
+            target = Path(tmpdir) / "voice.onnx"
+            for sha256, accepted in ((hashlib.sha256(b"voice").hexdigest(), True), ("0" * 64, False)):
+                response = io.BytesIO(b"voice")
+                response.headers = {}
+                with self.subTest(accepted=accepted), mock.patch.object(server, "urlopen", return_value=response) as opened:
+                    arguments = ("https://example.test/voice.onnx", target, "downloading_model", "thorsten-high")
+                    if accepted:
+                        server.download_provider_file(*arguments, sha256=sha256)
+                        self.assertEqual(target.read_bytes(), b"voice")
+                        # Argos answers 403 to Python's default client name.
+                        self.assertTrue(opened.call_args.args[0].get_header("User-agent"))
+                        target.unlink()
+                    else:
+                        with self.assertRaises(server.URLError):
+                            server.download_provider_file(*arguments, sha256=sha256)
+                        self.assertEqual(list(Path(tmpdir).iterdir()), [])
+
+    def test_tool_is_installed_once_at_the_pinned_version(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            receipt = root / "uv-tools" / "piper-tts" / "uv-receipt.toml"
+            # The launcher of an earlier version asked PyPI on every start.
+            command = root / "bin" / "piper"
+            command.parent.mkdir()
+            command.write_text("#!/bin/sh\n", encoding="utf-8")
+            command.chmod(0o755)
+
+            def install(arguments, **_kwargs):
+                self.assertEqual(arguments[-1], "piper-tts==1.9.2")
+                self.assertIn("--exclude-newer", arguments)
+                receipt.parent.mkdir(parents=True)
+                receipt.write_text('requirements = [{ name = "piper-tts", specifier = "==1.9.2" }]', encoding="utf-8")
+                return mock.Mock(returncode=0)
 
             with (
-                mock.patch.object(server, "THORSTEN_PIPER_BIN", str(piper)),
-                mock.patch.object(server, "require_uv_binary", return_value=uv),
-                mock.patch.object(server, "local_provider_tool_env", return_value=tool_env),
-                mock.patch.object(server.shutil, "which", return_value=None),
-                mock.patch.object(server.subprocess, "run"),
+                mock.patch.object(server, "LOCAL_PROVIDERS_DIR", root),
+                mock.patch.object(server, "THORSTEN_PIPER_BIN", str(command)),
+                mock.patch.object(server, "require_uv_binary", return_value="uv"),
+                mock.patch.object(server, "local_provider_tool_env", return_value={}),
+                mock.patch.object(server.sys, "stderr", io.StringIO()),
+                mock.patch.object(server.subprocess, "run") as run,
             ):
-                result = server.ensure_piper_wrapper()
+                run.return_value = mock.Mock(returncode=2, stderr="no connection")
+                with self.assertRaisesRegex(RuntimeError, "^Could not download the local voice program"):
+                    server.ensure_piper()
+                run.side_effect = install
+                self.assertEqual(server.ensure_piper(), str(command))
+                self.assertEqual(server.ensure_piper(), str(command))
+                self.assertEqual(run.call_count, 2)
 
-            content = Path(result).read_text(encoding="utf-8")
-        self.assertIn(f"export UV_CACHE_DIR='{tool_env['UV_CACHE_DIR']}'", content)
-        self.assertIn(f"export UV_TOOL_DIR='{tool_env['UV_TOOL_DIR']}'", content)
-        self.assertIn(f"exec '{uv}' tool run --from piper-tts piper \"$@\"", content)
+    def test_translation_model_is_unpacked_where_the_status_looks(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            archive = root / "model.argosmodel"
+            with zipfile.ZipFile(archive, "w") as model:
+                model.writestr("translate-de_en-1_3/metadata.json", json.dumps({"from_code": "de", "to_code": "en"}))
+            server.local_downloads.unpack_translation_model(archive, root / "packages", root)
+            with mock.patch.object(server, "LIBRETRANSLATE_MODELS_DIR", root / "packages"):
+                self.assertIsNotNone(server.installed_argos_translation_package())
+            self.assertEqual((root / "argos-translate" / "index.json").read_text(encoding="utf-8"), "[]")
 
     def test_thorsten_status_respects_configured_piper_config_path(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -242,9 +347,10 @@ class LocalProviderRuntimeTests(unittest.TestCase):
 
         with (
             mock.patch.object(server, "THORSTEN_TTS_URL", "http://127.0.0.1:8765/tts"),
-            mock.patch.object(server, "ensure_piper_wrapper") as piper_mock,
+            mock.patch.object(server, "ensure_piper") as piper_mock,
             mock.patch.object(server, "download_provider_file") as download_mock,
             mock.patch.object(server, "install_libretranslate_translation_package") as translation_mock,
+            mock.patch.object(server, "install_local_tool"),
             mock.patch.object(server, "ensure_libretranslate_running") as libre_mock,
             mock.patch.object(server, "local_provider_status", return_value=status_payload),
         ):
@@ -273,15 +379,37 @@ class LocalProviderRuntimeTests(unittest.TestCase):
 
             with (
                 mock.patch.object(server, "LIBRETRANSLATE_MODELS_DIR", package_dir),
+                mock.patch.object(server, "LIBRETRANSLATE_DATA_DIR", Path(tmpdir)),
                 mock.patch.object(server, "LIBRETRANSLATE_MANAGED", True),
                 mock.patch.object(server, "local_provider_libretranslate_ready", return_value=False),
+                mock.patch.object(server, "download_provider_file",
+                                  side_effect=lambda _url, target, *_a, **_k: (
+                                      target.parent.mkdir(parents=True), target.write_bytes(b"model"))) as download,
             ):
+                # Without the sentence model, translating would still need the internet.
+                self.assertFalse(server.libretranslate_translation_status()["ready"])
+                server.install_libretranslate_translation_package()
+                # Only the missing file is downloaded.
+                self.assertEqual(download.call_count, 1)
                 status = server.libretranslate_translation_status()
 
         self.assertTrue(status["installed"])
         self.assertTrue(status["ready"])
         self.assertEqual(status["package"]["version"], "1.2")
         self.assertGreater(status["size_bytes"], 0)
+
+    def test_generation_replaces_an_old_piper_before_anything_else_runs(self):
+        with (
+            mock.patch.object(server, "THORSTEN_TTS_URL", ""),
+            mock.patch.object(server, "thorsten_model_status", return_value={"ready": True}),
+            mock.patch.object(server, "libretranslate_translation_status", return_value={"ready": True}),
+            mock.patch.object(server, "ensure_piper", side_effect=RuntimeError("no connection")),
+            mock.patch.object(server, "ensure_libretranslate_running"),
+            mock.patch.object(server, "call_responses_json") as ai,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "no connection"):
+                server.create_item_from_description("anything", provider="local")
+        ai.assert_not_called()
 
 
 if __name__ == "__main__":

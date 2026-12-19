@@ -1,3 +1,4 @@
+import io
 import importlib.util
 import subprocess
 import tempfile
@@ -108,32 +109,40 @@ class LocalThorstenRunnerTests(unittest.TestCase):
             self.assertFalse(target.exists())
             self.assertEqual(list(target.parent.glob("voice.onnx.*.download")), [])
 
-    def test_ensure_piper_wrapper_quotes_paths_with_spaces(self):
+    def test_download_if_missing_refuses_a_changed_file(self):
         runner = load_runner_module()
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            provider_dir = Path(tmpdir) / "provider dir"
-            uv = str(provider_dir / "uv bin" / "uv")
+            target = Path(tmpdir) / "voice.onnx"
+            response = io.BytesIO(b"voice")
+            response.headers = {}
+            with mock.patch.object(runner, "urlopen", return_value=response):
+                with self.assertRaisesRegex(RuntimeError, "not the expected file"):
+                    runner.download_if_missing("https://example.test/voice.onnx", target, "0" * 64)
+            self.assertEqual(list(Path(tmpdir).iterdir()), [])
 
-            with mock.patch.object(runner.subprocess, "run"):
-                wrapper = runner.ensure_piper_wrapper(provider_dir, uv)
-
-            content = wrapper.read_text(encoding="utf-8")
-
-        self.assertIn(f"export UV_CACHE_DIR='{provider_dir / 'uv-cache'}'", content)
-        self.assertIn(f"export UV_TOOL_DIR='{provider_dir / 'uv-tools'}'", content)
-        self.assertIn(f"exec '{uv}' tool run --from piper-tts piper \"$@\"", content)
+    def test_installed_windows_tool_is_not_installed_again(self):
+        runner = load_runner_module()
+        with (
+            tempfile.TemporaryDirectory() as tmpdir,
+            mock.patch.object(runner.local_downloads, "tool_is_current", return_value=True),
+            mock.patch.object(runner.shutil, "which", side_effect=lambda command: f"{command}.exe"),
+            mock.patch.object(runner.subprocess, "run") as run,
+        ):
+            runner.install_tool("piper-tts", Path(tmpdir), "uv")
+        run.assert_not_called()
 
     def test_start_libretranslate_terminates_process_when_readiness_fails(self):
         runner = load_runner_module()
         process = FakeProcess()
 
         with (
+            tempfile.TemporaryDirectory() as tmpdir,
             mock.patch.object(runner.subprocess, "Popen", return_value=process),
             mock.patch.object(runner, "wait_for_libretranslate", side_effect=RuntimeError("not ready")),
         ):
             with self.assertRaisesRegex(RuntimeError, "not ready"):
-                runner.start_libretranslate(Path("/tmp/sprechly-provider"), "uv", 5035)
+                runner.start_libretranslate(Path(tmpdir), "uv", 5035)
 
         self.assertEqual(process.terminated, 1)
         self.assertEqual(process.killed, 0)

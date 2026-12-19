@@ -41,14 +41,14 @@ def text_enabled(key):
 
 def set_text_enabled(enabled):
     if not isinstance(enabled, bool):
-        raise ValueError("Choose whether to use your API key for AI text.")
+        raise ValueError("Choose whether to use your API key for AI features.")
     path = config.OPENAI_KEY_PATH.with_name("text_key.sha256")
     if not enabled:
         path.unlink(missing_ok=True)
         return
     key = api_key()
     if not key or _hash(key) == _rejected_key_hash:
-        raise ValueError("Set a valid OpenAI API key before enabling AI text.")
+        raise ValueError("Set a valid OpenAI API key before using it for AI features.")
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     write_file_atomic(path, _hash(key) + "\n")
 

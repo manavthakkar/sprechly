@@ -1,11 +1,11 @@
 import argparse
 import atexit
 import functools
+import hashlib
 import io
 import json
 import os
 import re
-import shlex
 import shutil
 import stat
 import subprocess
@@ -18,13 +18,14 @@ from datetime import date, datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock, RLock, Thread
-from urllib.error import ContentTooShortError
+from urllib.error import ContentTooShortError, URLError
 from urllib.parse import urlparse
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from sprechly import ai_text_generation as ai_text_generation_service
 from sprechly import library as library_service
 from sprechly import easy_german_import as easy_german_import_service
+from sprechly import local_downloads
 from sprechly import local_providers as local_provider_service
 from sprechly import noun_dictionary as noun_dictionary_service
 from sprechly import speech_translation as speech_translation_service
@@ -51,6 +52,7 @@ from sprechly.config import (
     DEFAULT_THORSTEN_VOICE_NAME,
     GERMAN_NOUNS_COMMIT_SHA,
     GERMAN_NOUNS_CSV_PATH,
+    GERMAN_NOUNS_CSV_SHA256,
     GERMAN_NOUNS_CSV_URL,
     GERMAN_NOUNS_DB_PATH,
     GERMAN_NOUNS_FORK_URL,
@@ -481,6 +483,7 @@ def download_grammar_dictionary():
                 upstream_url=GERMAN_NOUNS_UPSTREAM_URL,
                 license_name=GERMAN_NOUNS_LICENSE,
                 commit_sha=GERMAN_NOUNS_COMMIT_SHA,
+                expected_sha256=GERMAN_NOUNS_CSV_SHA256,
                 progress_callback=lambda payload: update_grammar_dictionary_progress(
                     active=True,
                     **payload,
@@ -488,7 +491,10 @@ def download_grammar_dictionary():
             )
         except Exception as exc:
             update_grammar_dictionary_progress(active=False, phase="error")
-            raise RuntimeError("Could not download or index the noun list.") from exc
+            print(f"Could not install the noun list: {exc}", file=sys.stderr)
+            raise RuntimeError(
+                "Could not download the noun list. Check your internet connection and free disk space, then try again."
+            ) from exc
         update_grammar_dictionary_progress(active=False, phase="complete", percent=100)
         result["operation"] = grammar_dictionary_progress()
         return result
@@ -1593,48 +1599,18 @@ THORSTEN_PIPER_MODELS = {
     "thorsten-high": THORSTEN_PIPER_MODEL_HIGH,
 }
 THORSTEN_PIPER_DOWNLOADS = {
-    "thorsten-low": {
-        "model": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/low/de_DE-thorsten-low.onnx",
-        "config": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/low/de_DE-thorsten-low.onnx.json",
-    },
-    "thorsten-medium": {
-        "model": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx",
-        "config": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx.json",
-    },
-    "thorsten-high": {
-        "model": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/high/de_DE-thorsten-high.onnx",
-        "config": "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/high/de_DE-thorsten-high.onnx.json",
-    },
+    f"thorsten-{quality}": files for quality, files in local_downloads.THORSTEN_FILES.items()
 }
 LIBRETRANSLATE_SOURCE_LANGUAGE = "de"
 LIBRETRANSLATE_TARGET_LANGUAGE = "en"
 LIBRETRANSLATE_TRANSLATION_LABEL = "German to English translation"
-ARGOS_INSTALL_TRANSLATION_SCRIPT = r"""
-import sys
-from argostranslate import package
-
-source_language = sys.argv[1]
-target_language = sys.argv[2]
-
-for installed_package in package.get_installed_packages():
-    if installed_package.from_code == source_language and installed_package.to_code == target_language:
-        print(f"{source_language}->{target_language} already installed")
-        raise SystemExit(0)
-
-package.update_package_index()
-for available_package in package.get_available_packages():
-    if available_package.from_code == source_language and available_package.to_code == target_language:
-        available_package.install()
-        print(f"{source_language}->{target_language} installed")
-        raise SystemExit(0)
-
-raise SystemExit(f"No Argos Translate package found for {source_language}->{target_language}")
-"""
 LOCAL_PROVIDER_PROGRESS_LOCK = Lock()
 LOCAL_PROVIDER_INSTALL_LOCK = Lock()
+LOCAL_TOOL_INSTALL_LOCK = Lock()
 LOCAL_PROVIDER_PROGRESS = {
     "active": False,
     "phase": "",
+    "part": "",
     "voice": "",
     "current": 0,
     "total": 0,
@@ -1769,7 +1745,10 @@ def libretranslate_translation_status():
         }
 
     installed_package = installed_argos_translation_package()
-    installed = installed_package is not None
+    # Without the sentence model, the first translation would need the internet.
+    installed = installed_package is not None and (
+        local_downloads.sentence_model_path(LIBRETRANSLATE_DATA_DIR).is_file()
+    )
     return {
         "source": LIBRETRANSLATE_SOURCE_LANGUAGE,
         "target": LIBRETRANSLATE_TARGET_LANGUAGE,
@@ -1782,6 +1761,25 @@ def libretranslate_translation_status():
         "download_required": not installed,
         "package": installed_package,
         "size_bytes": directory_size_bytes(installed_package["path"]) if installed_package else 0,
+    }
+
+
+def local_tool_installed(package):
+    command = local_downloads.tool_command_path(package, LOCAL_PROVIDERS_DIR)
+    return local_downloads.tool_is_current(package, LOCAL_PROVIDERS_DIR / "uv-tools") and bool(shutil.which(str(command)))
+
+
+def piper_is_managed():
+    return Path(THORSTEN_PIPER_BIN) == local_downloads.tool_command_path("piper-tts", LOCAL_PROVIDERS_DIR)
+
+
+def local_downloads_status(voices, translation):
+    """Whether each part is complete: its models and the program that runs them."""
+    return {
+        "voice": any(voice["ready"] for voice in voices)
+        and (bool(THORSTEN_TTS_URL) or not piper_is_managed() or local_tool_installed("piper-tts")),
+        "translation": translation["ready"]
+        and (not LIBRETRANSLATE_MANAGED or local_tool_installed("libretranslate")),
     }
 
 
@@ -1800,6 +1798,7 @@ def local_provider_status():
         "libretranslate_managed": LIBRETRANSLATE_MANAGED,
         "translation": translation,
         "libretranslate_ready": translation["libretranslate_ready"],
+        "downloads": local_downloads_status(voices, translation),
         "operation": local_provider_progress(),
     }
     status["ready"] = any(voice["ready"] for voice in voices) and translation["ready"]
@@ -1835,6 +1834,9 @@ def local_provider_tool_env():
         **os.environ,
         "UV_CACHE_DIR": str(uv_cache_dir),
         "UV_TOOL_DIR": str(uv_tool_dir),
+        "UV_TOOL_BIN_DIR": str(LOCAL_PROVIDERS_DIR / "bin"),
+        # The models are installed by Sprechly; nothing looks for others.
+        "ARGOS_PACKAGE_INDEX": "http://127.0.0.1:9/",
         "ARGOS_PACKAGES_DIR": str(LIBRETRANSLATE_MODELS_DIR),
         "XDG_DATA_HOME": str(LIBRETRANSLATE_DATA_DIR),
         "XDG_CACHE_HOME": str(LIBRETRANSLATE_CACHE_DIR),
@@ -1842,46 +1844,48 @@ def local_provider_tool_env():
     }
 
 
-def ensure_piper_wrapper():
-    piper_path = Path(THORSTEN_PIPER_BIN)
-    if piper_path.is_file() and os.access(piper_path, os.X_OK):
-        return str(piper_path)
+def local_provider_download_error(label, detail):
+    """Log the technical cause and return an error the setup panel can show."""
+    print(f"Could not download {label}: {detail}", file=sys.stderr)
+    return RuntimeError(
+        f"Could not download {label}. Check your internet connection and free disk space, then try again."
+    )
+
+
+def install_local_tool(package):
+    """Install the pinned tool once and return its command. Later calls need
+    no internet."""
+    command = local_downloads.tool_command_path(package, LOCAL_PROVIDERS_DIR)
+    with LOCAL_TOOL_INSTALL_LOCK:
+        if local_tool_installed(package):
+            return str(command)
+        label = "the local voice program" if package == "piper-tts" else "the translation program"
+        try:
+            completed = subprocess.run(
+                local_downloads.tool_install_command(require_uv_binary(), package),
+                cwd=str(ROOT),
+                env=local_provider_tool_env(),
+                text=True,
+                capture_output=True,
+                timeout=900,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise local_provider_download_error(label, "timed out after 15 minutes") from exc
+        if completed.returncode != 0:
+            raise local_provider_download_error(label, (completed.stderr or completed.stdout or "").strip())
+    return str(command)
+
+
+def ensure_piper():
+    if piper_is_managed():
+        return install_local_tool("piper-tts")
     if shutil.which(THORSTEN_PIPER_BIN):
         return THORSTEN_PIPER_BIN
-    if not piper_path.is_absolute() and piper_path.parent == Path("."):
-        raise RuntimeError(f"Thorsten Piper binary was not found: {THORSTEN_PIPER_BIN}")
-
-    uv = require_uv_binary()
-    bin_dir = piper_path.parent
-    bin_dir.mkdir(parents=True, exist_ok=True)
-    tool_env = local_provider_tool_env()
-    piper_path.write_text(
-        "#!/bin/sh\n"
-        f"export UV_CACHE_DIR={shlex.quote(tool_env['UV_CACHE_DIR'])}\n"
-        f"export UV_TOOL_DIR={shlex.quote(tool_env['UV_TOOL_DIR'])}\n"
-        f"exec {shlex.quote(uv)} tool run --from piper-tts piper \"$@\"\n",
-        encoding="utf-8",
-    )
-    piper_path.chmod(0o755)
-    subprocess.run(
-        [
-            uv,
-            "tool",
-            "run",
-            "--from",
-            "piper-tts",
-            "piper",
-            "--help",
-        ],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        env=tool_env,
-        check=True,
-    )
-    return str(piper_path)
+    raise RuntimeError(f"Thorsten Piper binary was not found: {THORSTEN_PIPER_BIN}")
 
 
-def download_provider_file(url, target_path, phase, voice, force=False):
+def download_provider_file(url, target_path, phase, voice, force=False, sha256=""):
     target = Path(target_path)
     if not force and target.is_file() and target.stat().st_size > 0:
         return
@@ -1895,10 +1899,11 @@ def download_provider_file(url, target_path, phase, voice, force=False):
         percent=None,
     )
     temp_path = None
+    digest = hashlib.sha256()
     try:
         with tempfile.NamedTemporaryFile("wb", delete=False, dir=str(target.parent), prefix=f"{target.name}.", suffix=".download") as temp_file:
             temp_path = Path(temp_file.name)
-            with urlopen(url, timeout=180) as response:
+            with urlopen(Request(url, headers=local_downloads.DOWNLOAD_HEADERS), timeout=180) as response:
                 total_header = response.headers.get("Content-Length")
                 try:
                     total = int(total_header) if total_header else 0
@@ -1910,6 +1915,7 @@ def download_provider_file(url, target_path, phase, voice, force=False):
                     if not chunk:
                         break
                     temp_file.write(chunk)
+                    digest.update(chunk)
                     downloaded += len(chunk)
                     update_local_provider_progress(
                         active=True,
@@ -1924,6 +1930,8 @@ def download_provider_file(url, target_path, phase, voice, force=False):
                         f"retrieval incomplete: got only {downloaded} out of {total} bytes",
                         temp_path,
                     )
+        if sha256 and digest.hexdigest() != sha256:
+            raise URLError(f"{url} is not the expected file (SHA-256 {digest.hexdigest()})")
         temp_path.replace(target)
     except Exception:
         if temp_path is not None:
@@ -1950,36 +1958,23 @@ def install_libretranslate_translation_package():
     if status["installed"]:
         return status
 
-    uv = require_uv_binary()
-    update_local_provider_progress(
-        active=True,
-        phase="downloading_translation_model",
-        current=0,
-        total=0,
-        percent=None,
-    )
-    completed = subprocess.run(
-        [
-            uv,
-            "run",
-            "--with",
-            "libretranslate",
-            "python",
-            "-c",
-            ARGOS_INSTALL_TRANSLATION_SCRIPT,
-            LIBRETRANSLATE_SOURCE_LANGUAGE,
-            LIBRETRANSLATE_TARGET_LANGUAGE,
-        ],
-        cwd=str(ROOT),
-        env=local_provider_tool_env(),
-        text=True,
-        capture_output=True,
-        timeout=900,
-        check=False,
-    )
-    if completed.returncode != 0:
-        detail = clean_text(completed.stderr) or clean_text(completed.stdout)
-        raise RuntimeError(detail or f"Could not download {LIBRETRANSLATE_TRANSLATION_LABEL} model.")
+    libretranslate_dir = Path(LIBRETRANSLATE_DATA_DIR)
+    archive_path = libretranslate_dir / "translation-model.argosmodel"
+    downloads = [(local_downloads.SENTENCE_MODEL, local_downloads.sentence_model_path(libretranslate_dir))]
+    package_missing = installed_argos_translation_package() is None
+    if package_missing:
+        downloads.append((local_downloads.TRANSLATION_MODEL, archive_path))
+    try:
+        for model, target in downloads:
+            download_provider_file(
+                model["url"], target, "downloading_translation_model", "", sha256=model["sha256"],
+            )
+        if package_missing:
+            local_downloads.unpack_translation_model(archive_path, LIBRETRANSLATE_MODELS_DIR, libretranslate_dir)
+    except (URLError, ConnectionError, TimeoutError) as exc:
+        raise local_provider_download_error(f"the {LIBRETRANSLATE_TRANSLATION_LABEL} model", exc) from exc
+    finally:
+        archive_path.unlink(missing_ok=True)
 
     status = libretranslate_translation_status()
     if not status["installed"]:
@@ -2021,23 +2016,11 @@ def ensure_libretranslate_running():
     parsed = urlparse(LIBRETRANSLATE_API_URL)
     host = parsed.hostname or "127.0.0.1"
     port = parsed.port or 5000
-    uv = require_uv_binary()
+    command = install_local_tool("libretranslate")
+    # Setups from before the pinned downloads still have the full list.
+    local_downloads.write_empty_model_list(LIBRETRANSLATE_DATA_DIR)
     process = subprocess.Popen(
-        [
-            uv,
-            "tool",
-            "run",
-            "--from",
-            "libretranslate",
-            "libretranslate",
-            "--host",
-            host,
-            "--port",
-            str(port),
-            "--load-only",
-            "de,en",
-            "--disable-web-ui",
-        ],
+        local_downloads.libretranslate_command(command, host, port),
         cwd=str(ROOT),
         env=local_provider_tool_env(),
     )
@@ -2052,29 +2035,44 @@ def ensure_libretranslate_running():
 atexit.register(terminate_local_libretranslate_process)
 
 
-def install_local_provider_voice(voice, force=False):
+def install_local_provider_voice(voice, force=False, part=""):
+    """Set up the voice and the translation, or only the named part."""
     selected_voice = normalize_thorsten_voice_name_for_setup(voice)
     with LOCAL_PROVIDER_INSTALL_LOCK:
         try:
             update_local_provider_progress(
                 active=True,
                 phase="starting",
+                part=part or "voice",
                 voice=selected_voice,
                 current=0,
                 total=0,
                 percent=None,
                 error="",
             )
-            if not THORSTEN_TTS_URL:
-                ensure_piper_wrapper()
+            if part != "translation" and not THORSTEN_TTS_URL:
+                ensure_piper()
                 downloads = THORSTEN_PIPER_DOWNLOADS[selected_voice]
                 model_path = Path(THORSTEN_PIPER_MODELS[selected_voice])
-                config_path = piper_config_path_for_model(model_path)
-                download_provider_file(downloads["model"], model_path, "downloading_model", selected_voice, force=force)
-                download_provider_file(downloads["config"], config_path, "downloading_config", selected_voice, force=force)
-            install_libretranslate_translation_package()
-            update_local_provider_progress(phase="starting_libretranslate", current=0, total=0, percent=None)
-            ensure_libretranslate_running()
+                targets = {"model": model_path, "config": piper_config_path_for_model(model_path)}
+                try:
+                    for kind, target in targets.items():
+                        download_provider_file(
+                            downloads[kind]["url"], target, f"downloading_{kind}", selected_voice,
+                            force=force, sha256=downloads[kind]["sha256"],
+                        )
+                except (URLError, ConnectionError, TimeoutError) as exc:
+                    voice_label = selected_voice.replace("thorsten-", "Thorsten ").title()
+                    raise local_provider_download_error(voice_label, exc) from exc
+            if part != "voice":
+                update_local_provider_progress(phase="starting", part="translation", percent=None)
+                install_libretranslate_translation_package()
+                update_local_provider_progress(phase="starting_libretranslate", current=0, total=0, percent=None)
+                if LIBRETRANSLATE_MANAGED:
+                    # A LibreTranslate that is already running may not be the installed one.
+                    install_local_tool("libretranslate")
+                if not part or not LIBRETRANSLATE_MANAGED:
+                    ensure_libretranslate_running()
             update_local_provider_progress(
                 active=False,
                 phase="complete",
@@ -2108,6 +2106,10 @@ def ensure_local_provider_ready(voice):
         raise ValueError(f"LibreTranslate is not reachable at {libretranslate_base_url()}.")
     # An on-demand start is part of generation, not a new setup operation.
     with LOCAL_PROVIDER_INSTALL_LOCK:
+        # An older launcher passes the check above. Replace it now, before
+        # AI writes a text that may be billed.
+        if not THORSTEN_TTS_URL:
+            ensure_piper()
         ensure_libretranslate_running()
 
 
@@ -2144,6 +2146,8 @@ def normalize_thorsten_voice_name(voice):
 
 
 def request_thorsten_audio(text, voice=None, instructions=None):
+    if not THORSTEN_TTS_URL:
+        ensure_piper()
     return local_provider_service.request_thorsten_audio(
         text,
         voice=voice,

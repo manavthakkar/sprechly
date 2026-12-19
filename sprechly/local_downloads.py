@@ -1,0 +1,125 @@
+"""Exact versions of everything Local TTS and the noun list download.
+
+Files are checked against their SHA-256 and the tools are installed once into
+their own folder, so a new release never changes a setup that works, and
+starting a tool needs no internet. Raise a version here only after testing it.
+"""
+import shutil
+import tempfile
+import zipfile
+from pathlib import Path
+
+# Argos refuses Python's default client name.
+DOWNLOAD_HEADERS = {"User-Agent": "local-tts-setup/1.0"}
+
+TOOL_PYTHON = "3.12"
+# Also keeps the tools' own dependencies at the tested versions.
+TOOL_EXCLUDE_NEWER = "2026-12-19T00:00:00Z"
+# Installed package name: (version, command).
+LOCAL_TOOLS = {
+    "piper-tts": ("1.9.2", "piper"),
+    "libretranslate": ("1.10.0", "libretranslate"),
+}
+
+_PIPER_VOICES_URL = (
+    "https://huggingface.co/rhasspy/piper-voices/resolve/"
+    "f91ed70ea42ea6cd64ed84e69e1d005dade0b9d7/de/de_DE/thorsten"
+)
+
+
+def _thorsten_files(quality, model_sha256, config_sha256):
+    url = f"{_PIPER_VOICES_URL}/{quality}/de_DE-thorsten-{quality}.onnx"
+    return {
+        "model": {"url": url, "sha256": model_sha256},
+        "config": {"url": f"{url}.json", "sha256": config_sha256},
+    }
+
+
+THORSTEN_FILES = {
+    "low": _thorsten_files(
+        "low",
+        "9ac27fad17cec5c1a791161976a64f026f16fc058b400b1fea62565b8b2cf375",
+        "df38e892ed949f62d0c40978bc666de0b341c5f7921840ae7c72f4df8e8ffa05",
+    ),
+    "medium": _thorsten_files(
+        "medium",
+        "fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f",
+        "e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9",
+    ),
+    "high": _thorsten_files(
+        "high",
+        "9df1c43c61149ef9b39e618e2b861fbe41e1fcea9390b2dac62e8761573ea4f1",
+        "6de734444e4c3f9e33b7ebe2746dbc19b71e85f613e79c65acf623200b99a76a",
+    ),
+}
+
+TRANSLATION_MODEL = {
+    "url": "https://argos-net.com/v1/translate-de_en-1_3.argosmodel",
+    "sha256": "becc2b0011f8249fcb89be9ecb75ba0d876b1fab93c28ee6ff0420936897d637",
+}
+# Splits German text into sentences before translation.
+SENTENCE_MODEL = {
+    "url": "https://github.com/LibreTranslate/MiniSBD/releases/download/v0.0.1/de.onnx",
+    "sha256": "00320fe47a79269bf4a85b4e3aa9a4b367fcc2528af23aa41cbad0203b35d1e7",
+}
+
+
+def tool_install_command(uv, package):
+    version, _command = LOCAL_TOOLS[package]
+    return [
+        uv, "tool", "install", "--force",
+        "--python", TOOL_PYTHON,
+        "--exclude-newer", TOOL_EXCLUDE_NEWER,
+        f"{package}=={version}",
+    ]
+
+
+def tool_is_current(package, tools_dir):
+    """Whether uv finished installing the pinned version into tools_dir."""
+    version, _command = LOCAL_TOOLS[package]
+    try:
+        receipt = (Path(tools_dir) / package / "uv-receipt.toml").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return f'specifier = "=={version}"' in receipt
+
+
+def tool_command_path(package, provider_dir):
+    return Path(provider_dir) / "bin" / LOCAL_TOOLS[package][1]
+
+
+def sentence_model_path(libretranslate_dir):
+    return Path(libretranslate_dir) / "argos-translate" / "minisbd" / "de.onnx"
+
+
+def unpack_translation_model(archive_path, packages_dir, libretranslate_dir):
+    packages = Path(packages_dir)
+    packages.mkdir(parents=True, exist_ok=True)
+    # Unpacked aside first: a half-written model must not look installed.
+    with tempfile.TemporaryDirectory(dir=str(packages.parent), prefix="unpack-") as staging:
+        with zipfile.ZipFile(archive_path) as archive:
+            archive.extractall(staging)
+        for source in Path(staging).iterdir():
+            target = packages / source.name
+            if target.exists():
+                shutil.rmtree(target)
+            source.replace(target)
+    write_empty_model_list(libretranslate_dir)
+
+
+def write_empty_model_list(libretranslate_dir):
+    """LibreTranslate looks for more models while fewer than two are installed.
+    With an empty list it finds none and starts with the one it has."""
+    index = Path(libretranslate_dir) / "argos-translate" / "index.json"
+    index.parent.mkdir(parents=True, exist_ok=True)
+    index.write_text("[]", encoding="utf-8")
+
+
+def libretranslate_command(command_path, host, port):
+    return [
+        str(command_path),
+        "--host", host,
+        "--port", str(port),
+        "--load-only", "de,en",
+        "--disable-web-ui",
+    ]

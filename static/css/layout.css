@@ -625,12 +625,13 @@ h1 {
 
 :root[data-window-glass][data-card-shadows] .panel :is(
   .saved-library-item, .saved-preview, .saved-search-field input,
-  .saved-library-menu-button:not(.stats-card *),
+  .saved-library-menu-button:not(.stats-card *, #writingTopicForm *),
   .vocab-search-field input, .vocab-filter-group, .vocab-card-item, .vocab-review-card,
   .stats-card, .stats-visual-card,
   .practice-reading-column:not(.speech-mode) .sentence-card, .translation-card, .transcript-panel,
   .practice-text-panel, .practice-controls-column,
   .writing-stats, .writing-topic, .tagebuch-entry-button,
+  #writingTopicForm, .writing-brief, .tagebuch-flip-face, .tagebuch-pane,
   .saved-create-main, .saved-create-sidebar, .saved-create-dropzone
 ),
 :root[data-window-glass][data-card-shadows] :is(.tab-button.active, .theme-clock-control) {
@@ -649,9 +650,15 @@ h1 {
   padding-left: 21px;
 }
 
-:root[data-window-glass][data-card-shadows] .writing-browser .writing-topics {
+:root[data-window-glass][data-card-shadows] .writing-browser .writing-topics,
+:root[data-window-glass][data-card-shadows] #writingSuggestions {
   margin: 0 -16px -16px;
   padding: 4px 20px 24px;
+}
+
+:root[data-window-glass][data-card-shadows] .writing-scroll {
+  margin: 0 -16px -20px;
+  padding: 0 16px 20px;
 }
 
 /* The New text forms' scroll fade would also erase their cards' shadows. */
