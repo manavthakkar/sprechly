@@ -121,9 +121,9 @@ def _network_call(call, *args, **kwargs):
         raise URLError(exc) from exc
 
 
-def download_file(url, target, *, opener, sha256="", backup_url="", force=False, progress=None):
+def download_file(url, target, *, opener, sha256="", backup_url="", progress=None):
     target = Path(target)
-    if not force and file_ready(target, sha256):
+    if file_ready(target, sha256):
         return
     target.parent.mkdir(parents=True, exist_ok=True)
     try:

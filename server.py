@@ -1858,7 +1858,7 @@ def ensure_piper():
     raise RuntimeError(f"Thorsten Piper binary was not found: {THORSTEN_PIPER_BIN}")
 
 
-def download_provider_file(url, target_path, phase, voice, force=False, sha256="", backup_url=""):
+def download_provider_file(url, target_path, phase, voice, sha256="", backup_url=""):
     def progress(current, total):
         update_local_provider_progress(
             active=True, phase=phase, voice=voice, current=current, total=total,
@@ -1866,7 +1866,7 @@ def download_provider_file(url, target_path, phase, voice, force=False, sha256="
         )
 
     local_downloads.download_file(
-        url, target_path, opener=urlopen, sha256=sha256, backup_url=backup_url, force=force, progress=progress,
+        url, target_path, opener=urlopen, sha256=sha256, backup_url=backup_url, progress=progress,
     )
 
 
@@ -1967,20 +1967,20 @@ def ensure_libretranslate_running():
 atexit.register(terminate_local_libretranslate_process)
 
 
-def download_thorsten_voice(voice, force=False):
+def download_thorsten_voice(voice):
     model_path = Path(THORSTEN_PIPER_MODELS[voice])
     targets = {"model": model_path, "config": piper_config_path_for_model(model_path)}
     for kind, target in targets.items():
-        if not force and thorsten_file_ready(voice, kind, target):
+        if thorsten_file_ready(voice, kind, target):
             continue
         file = THORSTEN_PIPER_DOWNLOADS[voice][kind]
         download_provider_file(
             file["url"], target, f"downloading_{kind}", voice,
-            force=force, sha256=file["sha256"], backup_url=file.get("backup_url", ""),
+            sha256=file["sha256"], backup_url=file.get("backup_url", ""),
         )
 
 
-def install_local_provider_voice(voice, force=False, part=""):
+def install_local_provider_voice(voice, part=""):
     """Set up the voice and the translation, or only the named part."""
     selected_voice = normalize_thorsten_voice_name_for_setup(voice)
     with LOCAL_PROVIDER_INSTALL_LOCK, LOCAL_DOWNLOAD_LOCK:
@@ -1998,7 +1998,7 @@ def install_local_provider_voice(voice, force=False, part=""):
             if part != "translation" and not THORSTEN_TTS_URL:
                 ensure_piper()
                 try:
-                    download_thorsten_voice(selected_voice, force=force)
+                    download_thorsten_voice(selected_voice)
                 except local_downloads.DOWNLOAD_ERRORS as exc:
                     voice_label = selected_voice.replace("thorsten-", "Thorsten ").title()
                     error = local_provider_download_error(voice_label, exc)
@@ -2013,7 +2013,7 @@ def install_local_provider_voice(voice, force=False, part=""):
                     ):
                         raise error from exc
                     try:
-                        download_thorsten_voice(fallback, force=force)
+                        download_thorsten_voice(fallback)
                     except local_downloads.DOWNLOAD_ERRORS as fallback_exc:
                         raise error from fallback_exc
                     selected_voice = fallback

@@ -101,7 +101,6 @@ def handle_local_provider_install_request(handler):
     try:
         status = handler.app.install_local_provider_voice(
             str(payload.get("voice") or ""),
-            force=bool(payload.get("force")),
             part=part,
         )
     except ValueError as exc:

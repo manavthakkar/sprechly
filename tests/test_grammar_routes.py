@@ -26,7 +26,15 @@ class FakeGrammarApp:
         return {"available": False, "lines": []}
 
 
+class FakeServer:
+    server_address = ("127.0.0.1", 8000)
+
+
 class FakeGrammarHandler:
+    server = FakeServer()
+    client_address = ("127.0.0.1", 50000)
+    headers = {"Host": "127.0.0.1:8000", "Content-Type": "application/json"}
+
     def __init__(self, app=None, body=None, parse_error=None):
         self.app = app or FakeGrammarApp()
         self.body = body if body is not None else {}
@@ -67,6 +75,25 @@ class GrammarRoutesTests(unittest.TestCase):
         grammar_routes.handle_grammar_reinstall_request(handler)
         self.assertEqual(handler.app.calls, [("download_grammar_dictionary", {})])
         self.assertEqual(handler.responses, [(HTTPStatus.OK, {"installed": True})])
+
+    def test_download_and_reinstall_refuse_other_sites_and_devices(self):
+        json_headers = FakeGrammarHandler.headers
+        for address, headers in (
+            ("127.0.0.1", {**json_headers, "Content-Type": "text/plain"}),
+            ("127.0.0.1", {**json_headers, "Origin": "https://example.test"}),
+            ("192.168.1.20", json_headers),
+        ):
+            for route in (
+                grammar_routes.handle_grammar_download_request,
+                grammar_routes.handle_grammar_reinstall_request,
+            ):
+                with self.subTest(address=address, headers=headers, route=route.__name__):
+                    handler = FakeGrammarHandler()
+                    handler.client_address = (address, 50000)
+                    handler.headers = headers
+                    route(handler)
+                    self.assertEqual(handler.responses[0][0], HTTPStatus.FORBIDDEN)
+                    self.assertEqual(handler.app.calls, [])
 
     def test_lookup_route_forwards_lines_and_reports_errors(self):
         handler = FakeGrammarHandler(body={"lines": [{"id": 1, "german": "Das Haus."}]})

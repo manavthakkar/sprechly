@@ -160,8 +160,8 @@ export function getLocalProviderStatus() {
   return fetchJson("/api/local-provider/status");
 }
 
-export function installLocalProviderVoice(voice, { force = false, part = "" } = {}) {
-  return fetchJson("/api/local-provider/install", { voice, force, part }, "POST");
+export function installLocalProviderVoice(voice, { part = "" } = {}) {
+  return fetchJson("/api/local-provider/install", { voice, part }, "POST");
 }
 
 export function getStatsSummary({ year, month, today } = {}) {

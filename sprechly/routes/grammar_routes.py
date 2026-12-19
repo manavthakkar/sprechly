@@ -1,11 +1,19 @@
 from http import HTTPStatus
 
+from sprechly.routes.request_guard import require_local_app_request
+
 
 def handle_grammar_status_request(handler):
     handler.respond_json(HTTPStatus.OK, handler.app.grammar_dictionary_status())
 
 
 def handle_grammar_download_request(handler):
+    if not require_local_app_request(
+        handler,
+        mutation=True,
+        error_message="The noun list can be downloaded only from the local Sprechly app.",
+    ):
+        return
     try:
         status = handler.app.download_grammar_dictionary()
     except RuntimeError as exc:

@@ -49,8 +49,7 @@ class FakeApp:
         ready = [voice for voice in self.THORSTEN_VOICE_OPTIONS if self.thorsten_model_status(voice)["ready"]]
         return self.DEFAULT_THORSTEN_VOICE_NAME if self.DEFAULT_THORSTEN_VOICE_NAME in ready or not ready else ready[0]
 
-    def install_local_provider_voice(self, voice, force=False, part=""):
-        self.install_force = force
+    def install_local_provider_voice(self, voice, part=""):
         self.install_part = part
         if voice == "bad":
             raise RuntimeError("install failed")
@@ -295,12 +294,11 @@ class SystemRoutesTests(unittest.TestCase):
 
     def test_local_provider_install_response_returns_status_or_gateway_error(self):
         handler = LocalFakeHandler()
-        handler.read_json_body = lambda: ({"voice": "thorsten-high", "force": True}, None)
+        handler.read_json_body = lambda: ({"voice": "thorsten-high"}, None)
 
         system_routes.handle_local_provider_install_request(handler)
 
         self.assertEqual(handler.responses, [(HTTPStatus.OK, {"ready": True, "selected": "thorsten-high"})])
-        self.assertTrue(handler.app.install_force)
         self.assertEqual(handler.app.install_part, "")
 
         for part, status in (("translation", HTTPStatus.OK), ("other", HTTPStatus.BAD_REQUEST)):

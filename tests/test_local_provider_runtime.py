@@ -169,15 +169,13 @@ class LocalProviderRuntimeTests(unittest.TestCase):
             mock.patch.object(server, "ensure_libretranslate_running") as libre_mock,
             mock.patch.object(server, "local_provider_status", return_value=status_payload),
         ):
-            result = server.install_local_provider_voice("thorsten-high", force=True)
+            result = server.install_local_provider_voice("thorsten-high")
 
         self.assertEqual(result, status_payload)
         piper_mock.assert_called_once()
         self.assertEqual(download_mock.call_count, 2)
         self.assertEqual(download_mock.call_args_list[0].args[1], model_path)
         self.assertEqual(download_mock.call_args_list[1].args[1], Path(f"{model_path}.json"))
-        self.assertTrue(download_mock.call_args_list[0].kwargs["force"])
-        self.assertTrue(download_mock.call_args_list[1].kwargs["force"])
         translation_mock.assert_called_once()
         libre_mock.assert_called_once()
 
@@ -383,7 +381,8 @@ class LocalProviderRuntimeTests(unittest.TestCase):
                 self.assertRaisesRegex(OSError, "disk error"),
             ):
                 server.download_provider_file("https://example.test/voice", target, "downloading_model", "",
-                                              backup_url="https://example.test/backup", force=True)
+                                              backup_url="https://example.test/backup",
+                                              sha256=hashlib.sha256(b"voice").hexdigest())
             opened.assert_called_once()
             self.assertEqual(target.read_bytes(), b"previous")
             self.assertEqual(list(target.parent.iterdir()), [target])
@@ -456,7 +455,7 @@ class LocalProviderRuntimeTests(unittest.TestCase):
     def test_downloads_falls_back_to_medium_but_a_picked_voice_is_never_swapped(self):
         half, disk_full = IncompleteRead(b"half"), OSError(errno.ENOSPC, "No space left on device")
 
-        def download(voice, force=False):
+        def download(voice):
             tried.append(voice)
             if voice in broken:
                 raise failure
