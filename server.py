@@ -2035,7 +2035,7 @@ def install_local_provider_voice(voice, force=False, part=""):
                     fallback = local_downloads.FALLBACK_VOICE
                     # Only Settings > Downloads, where nobody picked a quality.
                     if (
-                        part != "voice" or selected_voice == fallback
+                        part != "voice" or selected_voice == fallback or local_downloads.is_disk_error(exc)
                         or fallback not in THORSTEN_VOICE_OPTIONS or THORSTEN_PIPER_CONFIG
                         # A configured model path can serve every quality.
                         or THORSTEN_PIPER_MODELS[fallback] == THORSTEN_PIPER_MODELS[selected_voice]

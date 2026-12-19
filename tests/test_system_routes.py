@@ -59,6 +59,10 @@ class FakeApp:
         return {"ready": True, "selected": voice}
 
 
+class FakeServer:
+    server_address = ("127.0.0.1", 8000)
+
+
 class FakeHandler:
     def __init__(self, app=None):
         self.app = app or FakeApp()
@@ -68,8 +72,10 @@ class FakeHandler:
         self.responses.append((status, payload))
 
 
-class FakeServer:
-    server_address = ("127.0.0.1", 8000)
+class LocalFakeHandler(FakeHandler):
+    server = FakeServer()
+    client_address = ("127.0.0.1", 50000)
+    headers = {"Host": "127.0.0.1:8000", "Content-Type": "application/json"}
 
 
 class SystemRoutesTests(unittest.TestCase):
@@ -288,7 +294,7 @@ class SystemRoutesTests(unittest.TestCase):
         )
 
     def test_local_provider_install_response_returns_status_or_gateway_error(self):
-        handler = FakeHandler()
+        handler = LocalFakeHandler()
         handler.read_json_body = lambda: ({"voice": "thorsten-high", "force": True}, None)
 
         system_routes.handle_local_provider_install_request(handler)
@@ -298,24 +304,40 @@ class SystemRoutesTests(unittest.TestCase):
         self.assertEqual(handler.app.install_part, "")
 
         for part, status in (("translation", HTTPStatus.OK), ("other", HTTPStatus.BAD_REQUEST)):
-            part_handler = FakeHandler()
+            part_handler = LocalFakeHandler()
             part_handler.read_json_body = lambda: ({"voice": "thorsten-high", "part": part}, None)
             system_routes.handle_local_provider_install_request(part_handler)
             self.assertEqual(part_handler.responses[0][0], status)
 
-        error_handler = FakeHandler()
+        error_handler = LocalFakeHandler()
         error_handler.read_json_body = lambda: ({"voice": "bad"}, None)
 
         system_routes.handle_local_provider_install_request(error_handler)
 
         self.assertEqual(error_handler.responses, [(HTTPStatus.BAD_GATEWAY, {"error": "install failed"})])
 
-        download_error_handler = FakeHandler()
+        download_error_handler = LocalFakeHandler()
         download_error_handler.read_json_body = lambda: ({"voice": "download-error"}, None)
 
         system_routes.handle_local_provider_install_request(download_error_handler)
 
         self.assertEqual(download_error_handler.responses, [(HTTPStatus.BAD_GATEWAY, {"error": "download failed"})])
+
+    def test_local_provider_install_refuses_other_sites_and_devices(self):
+        json_headers = LocalFakeHandler.headers
+        cases = {
+            "plain text from another site": ("127.0.0.1", {"Host": "127.0.0.1:8000", "Content-Type": "text/plain"}),
+            "another origin": ("127.0.0.1", {**json_headers, "Origin": "https://example.test"}),
+            "another device": ("192.168.1.20", json_headers),
+        }
+        for label, (address, headers) in cases.items():
+            with self.subTest(label):
+                handler = LocalFakeHandler()
+                handler.client_address = (address, 50000)
+                handler.headers = headers
+                handler.read_json_body = mock.Mock(side_effect=AssertionError("must refuse before reading"))
+                system_routes.handle_local_provider_install_request(handler)
+                self.assertEqual(handler.responses[0][0], HTTPStatus.FORBIDDEN)
 
 
 if __name__ == "__main__":

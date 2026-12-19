@@ -4,6 +4,7 @@ Files are checked against their SHA-256 and the tools are installed once into
 their own folder, so a new release never changes a setup that works, and
 starting a tool needs no internet. Raise a version here only after testing it.
 """
+import errno
 import hashlib
 import shutil
 import sys
@@ -15,8 +16,11 @@ from pathlib import Path
 from urllib.error import ContentTooShortError, URLError
 from urllib.request import Request
 
-# HTTPException covers a transfer cut off midway (IncompleteRead).
-DOWNLOAD_ERRORS = (URLError, ConnectionError, TimeoutError, HTTPException)
+# OSError includes URLError, SSLError and dropped connections; HTTPException
+# covers a transfer cut off midway (IncompleteRead).
+DOWNLOAD_ERRORS = (OSError, HTTPException)
+# Another download cannot fix these. EPERM is left out: SSLError reuses its number.
+_DISK_ERRNOS = {errno.ENOSPC, errno.EDQUOT, errno.EACCES, errno.EROFS}
 
 # Argos refuses Python's default client name.
 DOWNLOAD_HEADERS = {"User-Agent": "local-tts-setup/1.0"}
@@ -103,6 +107,10 @@ def file_ready(path, sha256=""):
         return False
 
 
+def is_disk_error(exc):
+    return getattr(exc, "errno", None) in _DISK_ERRNOS
+
+
 def download_file(url, target, *, opener, sha256="", backup_url="", force=False, progress=None):
     target = Path(target)
     if not force and file_ready(target, sha256):
@@ -111,7 +119,7 @@ def download_file(url, target, *, opener, sha256="", backup_url="", force=False,
     try:
         _download(url, target, opener, sha256, progress)
     except DOWNLOAD_ERRORS as exc:
-        if not backup_url:
+        if not backup_url or is_disk_error(exc):
             raise
         print(f"Could not download {url}: {exc}. Trying {backup_url}", file=sys.stderr)
         _download(backup_url, target, opener, sha256, progress)

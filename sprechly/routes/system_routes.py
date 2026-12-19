@@ -82,6 +82,12 @@ def handle_local_provider_status_request(handler):
 
 
 def handle_local_provider_install_request(handler):
+    if not require_local_app_request(
+        handler,
+        mutation=True,
+        error_message="Local voice and translation can be set up only from the local Sprechly app.",
+    ):
+        return
     payload, parse_error = handler.read_json_body()
     if parse_error:
         handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)

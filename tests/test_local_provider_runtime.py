@@ -1,3 +1,5 @@
+import errno
+import ssl
 import tempfile
 import unittest
 import hashlib
@@ -302,6 +304,40 @@ class LocalProviderRuntimeTests(unittest.TestCase):
                 self.assertEqual(target.read_bytes(), b"voice")
             self.assertEqual(opened, expected)
 
+    def test_network_errors_try_the_backup_but_disk_errors_do_not(self):
+        for exc, expected in (
+            (ssl.SSLError(1, "record layer failure"), ["original", "backup"]),
+            (OSError(errno.ENETUNREACH, "Network is unreachable"), ["original", "backup"]),
+            (OSError(errno.ENOSPC, "No space left on device"), ["original"]),
+        ):
+            opened = []
+
+            def answer(request, **_kwargs):
+                opened.append(request.full_url.rsplit("/", 1)[-1])
+                response = io.BytesIO(b"voice")
+                response.headers = {}
+                if opened[-1] == "original":
+                    response.read = mock.Mock(side_effect=exc)
+                return response
+
+            with (
+                self.subTest(exc=exc),
+                tempfile.TemporaryDirectory() as tmpdir,
+                mock.patch.object(server, "urlopen", side_effect=answer),
+                mock.patch.object(server, "update_local_provider_progress"),
+                mock.patch.object(server.sys, "stderr", io.StringIO()),
+            ):
+                target = Path(tmpdir) / "voice.onnx"
+                args = ("https://example.test/original", target, "downloading_model", "")
+                if len(expected) == 1:
+                    with self.assertRaises(OSError):
+                        server.download_provider_file(*args, backup_url="https://example.test/backup")
+                    self.assertEqual(list(Path(tmpdir).iterdir()), [])
+                else:
+                    server.download_provider_file(*args, backup_url="https://example.test/backup")
+                    self.assertEqual(target.read_bytes(), b"voice")
+                self.assertEqual(opened, expected)
+
     def test_both_installers_replace_a_wrong_cached_archive_and_reuse_a_valid_one_offline(self):
         runner = load_runner_module()
         expected = hashlib.sha256(b"model").hexdigest()
@@ -368,23 +404,26 @@ class LocalProviderRuntimeTests(unittest.TestCase):
             opened.assert_called_once()
 
     def test_downloads_falls_back_to_medium_but_a_picked_voice_is_never_swapped(self):
+        half, disk_full = IncompleteRead(b"half"), OSError(errno.ENOSPC, "No space left on device")
+
         def download(voice, force=False):
             tried.append(voice)
             if voice in broken:
-                raise IncompleteRead(b"half")
+                raise failure
 
         own = {"thorsten-high": "high.onnx", "thorsten-medium": "medium.onnx"}
         shared = dict.fromkeys(own, "custom.onnx")
-        for part, broken, models, voices, works in (
-            ("voice", {"thorsten-high"}, own, ["thorsten-high", "thorsten-medium"], True),
-            ("voice", {"thorsten-high", "thorsten-medium"}, own, ["thorsten-high", "thorsten-medium"], False),
-            ("", {"thorsten-high"}, own, ["thorsten-high"], False),
+        for part, broken, models, voices, works, failure in (
+            ("voice", {"thorsten-high"}, own, ["thorsten-high", "thorsten-medium"], True, half),
+            ("voice", {"thorsten-high"}, own, ["thorsten-high"], False, disk_full),
+            ("voice", {"thorsten-high", "thorsten-medium"}, own, ["thorsten-high", "thorsten-medium"], False, half),
+            ("", {"thorsten-high"}, own, ["thorsten-high"], False, half),
             # Medium's config must not land next to a High model.
-            ("voice", {"thorsten-high"}, shared, ["thorsten-high"], False),
+            ("voice", {"thorsten-high"}, shared, ["thorsten-high"], False, half),
         ):
             tried = []
             with (
-                self.subTest(part=part, broken=broken, models=models),
+                self.subTest(part=part, broken=broken, models=models, failure=failure),
                 mock.patch.object(server, "THORSTEN_PIPER_MODELS", models),
                 mock.patch.object(server, "THORSTEN_TTS_URL", ""),
                 mock.patch.object(server, "THORSTEN_PIPER_CONFIG", ""),
