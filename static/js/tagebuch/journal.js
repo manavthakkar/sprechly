@@ -617,7 +617,11 @@ export function createTagebuchController({
       const loading = Boolean(journal.speaking && journal.speakLoadingShown);
       tagebuchSpeakButton.setAttribute("aria-busy", loading ? "true" : "false");
       tagebuchSpeakButton.classList?.toggle("button-loading", loading);
-      const labelText = loading ? "Creating audio…" : "Practice in Speech mode";
+      const voice = (journal.entries || []).find((entry) => entryKey(entry) === journal.selectedDate)?.speech_voice;
+      tagebuchSpeakButton.classList?.toggle("has-audio", Boolean(voice));
+      const labelText = loading
+        ? "Creating audio…"
+        : `Practice in Speech mode${voice ? ` (audio with ${tagebuchVoiceLabel(voice)})` : ""}`;
       tagebuchSpeakButton.title = labelText;
       const label = tagebuchSpeakButton.querySelector?.(".tagebuch-speak-label");
       if (label) {
@@ -1314,7 +1318,11 @@ export function createTagebuchController({
       if (feedbackJobs.get(date) === job) {
         feedbackJobs.delete(date);
         renderFeedbackButton();
-        if (job.entry) await loadEntryList({ background: true });
+        if (job.entry) {
+          await loadEntryList({ background: true });
+          // New feedback can replace the text the audio was made for.
+          renderSpeakButton();
+        }
         if (!library?.hidden) renderEntryList();
       }
     }

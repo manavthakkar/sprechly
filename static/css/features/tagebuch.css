@@ -1420,6 +1420,11 @@
   fill: currentColor;
 }
 
+/* This text already has its audio. */
+.tagebuch-speak-button.has-audio {
+  color: var(--accent-text);
+}
+
 /* Making the audio, the icon gives way to a spinner and the label shows
    beside it. */
 .tagebuch-speak-button.button-loading {

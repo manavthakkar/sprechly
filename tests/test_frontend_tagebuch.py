@@ -62,13 +62,17 @@ class FrontendTagebuchTests(unittest.TestCase):
               const confirm = new HTMLButtonElement();
               const saveState = new HTMLElement();
               const feedbackButton = new HTMLButtonElement();
+              const speakButton = new HTMLButtonElement();
+              const speakClasses = new Set();
+              speakButton.classList = { toggle(name, on) { speakClasses[on ? "add" : "delete"](name); } };
               const controller = createTagebuchController({ state, api,
                 refs: { tagebuchEntryInput: input, confirmDeleteTagebuchButton: confirm,
-                        tagebuchSaveState: saveState, tagebuchAskChatgptButton: feedbackButton },
+                        tagebuchSaveState: saveState, tagebuchAskChatgptButton: feedbackButton,
+                        tagebuchSpeakButton: speakButton },
                 root, windowRef: { localStorage }, openInSpeechMode,
               });
               controller.bindEvents();
-              return { state, root, input, confirm, controller, saveState, feedbackButton,
+              return { state, root, input, confirm, controller, saveState, feedbackButton, speakClasses,
                 type(text) { input.value = text; input.listeners.input(); },
                 hide() { root.visibilityState = "hidden"; root.listeners.visibilitychange(); },
               };
@@ -771,7 +775,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                   activeTab: "tagebuch",
                   tagebuch: {
                     needsRefresh: false,
-                    entries: [],
+                    entries: [{ date: "2026-09-26", speech_voice: "" }],
                     selectedDate: "2026-09-26",
                     face: "write",
                     reviewVersion: "corrected",
@@ -813,6 +817,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                 const onCorrected = tagebuchSpeakButton.hidden;
                 controller.setReviewVersion("better");
                 const onBetter = tagebuchSpeakButton.hidden;
+                const titleWithoutAudio = tagebuchSpeakButton.title;
 
                 voices = [];
                 await controller.speakBetterVersion();
@@ -825,6 +830,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                   call: createCalls.at(-1),
                   opened: [...opened],
                   speaking: state.tagebuch.speaking,
+                  titles: [titleWithoutAudio, tagebuchSpeakButton.title],
                   menuHidden: !tagebuchVoiceDialog.open,
                 };
 
@@ -907,6 +913,10 @@ class FrontendTagebuchTests(unittest.TestCase):
         )
         self.assertEqual(result["one"]["opened"], ["tagebuch-2026-09-26"])
         self.assertFalse(result["one"]["speaking"])
+        self.assertEqual(
+            result["one"]["titles"],
+            ["Practice in Speech mode", "Practice in Speech mode (audio with Thorsten Medium)"],
+        )
         self.assertTrue(result["one"]["menuHidden"])
 
         # Several installed: a menu asks first.
@@ -1399,6 +1409,28 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(result["entryInputValue"], "Heute war es schoen.")
         self.assertEqual(result["markdownCalls"], ["Heute war es schoen.", "- Gut."])
         self.assertFalse(result["deleteDisabled"])
+
+    def test_audio_mark_clears_when_feedback_replaces_the_spoken_text(self):
+        result = self.run_persistence_script("""
+            const date = "2026-09-10";
+            const app = make({
+              async listTagebuchEntries() { return { entries: [{ date, speech_voice: "" }] }; },
+              async getTagebuchFeedback() {
+                return { entry: { updated_at: "two" }, raw_response: "## Bessere Version\\nNeuer Text." };
+              },
+            });
+            const marks = [];
+            const mark = () => marks.push(app.speakClasses.has("has-audio"));
+            app.controller.renderPanel();
+            mark();
+            app.state.tagebuch.entries = [{ date, speech_voice: "nova" }];
+            app.controller.renderPanel();
+            mark();
+            await app.controller.askChatgptFeedback();
+            mark();
+            console.log(JSON.stringify({ marks, better: app.state.tagebuch.draft.betterText }));
+        """)
+        self.assertEqual(result, {"marks": [False, True, False], "better": "Neuer Text."})
 
     def test_background_feedback_stays_with_the_saved_attempt(self):
         result = self.run_persistence_script("""
