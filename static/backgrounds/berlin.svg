@@ -5,6 +5,19 @@
       #sun { transform: translateX(-350px) }
       #dome { transform: translateX(-130px) }
     }
+    @media (prefers-color-scheme: light) {
+      #dusk stop:nth-child(1) { stop-color: #729dec }
+      #dusk stop:nth-child(2) { stop-color: #f4a6b0 }
+      #dusk stop:nth-child(3) { stop-color: #ffb18c }
+      #dusk stop:nth-child(4) { stop-color: #ffdf9c }
+      #dusk stop:nth-child(5) { stop-color: #ffb38c }
+      #dusk stop:nth-child(6) { stop-color: #907bcf }
+      #skyline { fill: #d77978 }
+      #roofs { fill: #a15a7a }
+      #reflections { fill: #764e8b }
+      #tower, #arches path:first-child { fill: #614271 }
+      #tower path:nth-child(2), #bridge { stroke: #614271 }
+    }
   </style>
   <defs>
     <linearGradient id="dusk" x2="0" y2="1">
@@ -40,7 +53,7 @@
   </g>
   <path fill="#ffb58a" opacity=".55" d="M0 220l247 56 229 22-476-39zm0 112 273 11L0 356zm1600-117-247 53-316 18 563-21zm0 202-375 35 375-9zm-990-14 373 3-152-9z"/>
   <path fill="#fff3ca" d="M70 128h4v4h-4zm610 80h4v4h-4zm520-122h4v4h-4zm-303 65 6 2-6 2-2 7-2-7-6-2 6-2 2-7zm540 11h5v5h-5z"/>
-  <g fill="#b14b62">
+  <g id="skyline" fill="#b14b62">
     <rect y="600" width="1600" height="52"/>
     <use xlink:href="#blocks"/>
     <use xlink:href="#blocks" transform="translate(800 0) scale(-1 1)"/>
@@ -56,7 +69,7 @@
     <path stroke="#ff9764" stroke-width="7" stroke-dasharray="8 3" d="M248 343h104"/>
     <path d="M271 278h58v6h-58zm6-13h46v6h-46z"/>
   </g>
-  <g fill="#6a2857">
+  <g id="roofs" fill="#6a2857">
     <use xlink:href="#blocks" x="-148" y="58"/>
     <use xlink:href="#blocks" x="252" y="70"/>
     <use xlink:href="#blocks" x="652" y="42"/>
@@ -68,7 +81,7 @@
   <path stroke="#ffc179" stroke-width="6" stroke-dasharray="8 10 5 18 8 41" d="M0 631h1600M59 605h110M687 588h92m710-14h111"/>
   <rect y="669" width="1600" height="164" fill="url(#arches)"/>
   <rect x="480" y="612" width="796" height="36" fill="url(#car)"/>
-  <path stroke="#211332" stroke-width="24" d="M0 660h1600"/>
-  <path fill="#28163e" opacity=".72" d="M0 827l173 9L0 846zm114 47 363-17-140-12-104 9 59 4zm347 16 168-12-72-9 225 5zm78-60 105-7 108 7-116 8zm200 16 224-17 63 8-75 9zm146 59 244-25-187 6 55 5zm237-60 161-16 112 9zm478-21-163 19 163 6zm0 73-294 23 294-5z"/>
+  <path id="bridge" stroke="#211332" stroke-width="24" d="M0 660h1600"/>
+  <path id="reflections" fill="#28163e" opacity=".72" d="M0 827l173 9L0 846zm114 47 363-17-140-12-104 9 59 4zm347 16 168-12-72-9 225 5zm78-60 105-7 108 7-116 8zm200 16 224-17 63 8-75 9zm146 59 244-25-187 6 55 5zm237-60 161-16 112 9zm478-21-163 19 163 6zm0 73-294 23 294-5z"/>
   <path fill="#ff9180" opacity=".65" d="M0 869l238 6L0 878zm1600 8-284 13 284-4zm-503 54 277-11-110-4zm-816-30 339-8-184 11z"/>
 </svg>

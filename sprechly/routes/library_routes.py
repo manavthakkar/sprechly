@@ -1,5 +1,6 @@
 import json
 import sqlite3
+import sys
 from http import HTTPStatus
 
 from sprechly.openai_client import pin_text_provider
@@ -477,8 +478,11 @@ def handle_library_add_samples_request(handler):
     try:
         result = handler.app.add_sample_items()
     except (OSError, ValueError) as exc:
+        print(f"Could not add the sample texts: {exc}", file=sys.stderr)
+        # str(exc) would show file paths, and a failed folder copy has no strerror.
+        reason = getattr(exc, "strerror", None) or "Check free disk space and folder permissions, then try again"
         handler.respond_json(
-            HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"Could not add the sample texts. {exc}"}
+            HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"Could not add the sample texts. {reason}."}
         )
         return
     handler.respond_json(HTTPStatus.OK, result)

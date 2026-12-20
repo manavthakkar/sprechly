@@ -6,6 +6,19 @@
     @media (max-aspect-ratio: 4/5) {
       #tower { transform: translateX(-382px) }
     }
+    @media (prefers-color-scheme: light) {
+      #sky stop:nth-child(1) { stop-color: #76a5da }
+      #sky stop:nth-child(2) { stop-color: #adc9e8 }
+      #sky stop:nth-child(3) { stop-color: #cad9ed }
+      #sky stop:nth-child(4) { stop-color: #88a9d8 }
+      #mist stop:nth-child(1) { stop-color: #e0edff }
+      #mist stop:nth-child(2) { stop-color: #e0edff }
+      #mist stop:nth-child(3) { stop-color: #6193cc }
+      #haze stop:nth-child(1) { stop-color: #ffb5af }
+      #skyline { fill: #849bc4 }
+      #rooftops { fill: #5b7cac }
+      #rain path { stroke: white; opacity: .32 }
+    }
   </style>
   <defs>
     <linearGradient id="sky" x2="0" y2="1">
@@ -36,8 +49,8 @@
     <path fill="#ffc2a3" opacity=".85" d="M1247 560h66v6h-66zm11-116h44v5h-44z"/>
     <circle cx="1280" cy="252" r="4" fill="#ffb59a"/>
   </g>
-  <path fill="#415e80" opacity=".65" d="M0 870V624h153v98h72V581h87v120h40v-35h61v109h86v-66h59v49h112v-79h79v71h142v-38h55v-88h86v124h53v-46h72v67h171v-88h73v47h63V596h136v274z"/>
-  <path fill="#304e70" d="M0 1000V543h95v199h56v57h113v-53h72v-35h49v108h170v-43h97v90h144V764h96v73h102v-69h65v-49h67v110h140v-67h90v46h64V694h122v77h108v229z"/>
+  <path id="skyline" fill="#415e80" opacity=".65" d="M0 870V624h153v98h72V581h87v120h40v-35h61v109h86v-66h59v49h112v-79h79v71h142v-38h55v-88h86v124h53v-46h72v67h171v-88h73v47h63V596h136v274z"/>
+  <path id="rooftops" fill="#304e70" d="M0 1000V543h95v199h56v57h113v-53h72v-35h49v108h170v-43h97v90h144V764h96v73h102v-69h65v-49h67v110h140v-67h90v46h64V694h122v77h108v229z"/>
   <path stroke="#fdd6b0" stroke-width="5" opacity=".5" d="M21 593h13m19 0h8m215 185h8m78-36h9m473 42h12m233-41h8m304-21h13m7 0h8"/>
   <rect y="550" width="1600" height="450" fill="url(#mist)"/>
   <rect width="1600" height="1000" fill="url(#rain)"/>

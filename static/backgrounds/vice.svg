@@ -8,6 +8,18 @@
       #sunset { transform: translate(407px, 135px) scale(.8) }
       #palm { transform: translate(-87px, 109px) scale(.77) }
     }
+    @media (prefers-color-scheme: light) {
+      #dusk stop:nth-child(1) { stop-color: #64acf2 }
+      #dusk stop:nth-child(2) { stop-color: #dca2e2 }
+      #dusk stop:nth-child(3) { stop-color: #ffa8ac }
+      #dusk stop:nth-child(4) { stop-color: #ffce94 }
+      #dusk stop:nth-child(5) { stop-color: #7acddd }
+      #dusk stop:nth-child(6) { stop-color: #67b6e0 }
+      #dusk stop:nth-child(7) { stop-color: #5c88db }
+      #peach stop:nth-child(1) { stop-color: #fffbe1 }
+      #peach stop:nth-child(2) { stop-color: #fff6b9 }
+      #palm { fill: #494478 }
+    }
   </style>
   <defs>
     <linearGradient id="dusk" x2="0" y2="1">

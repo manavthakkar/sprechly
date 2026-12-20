@@ -1,4 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1600 960">
+  <style>
+    @media (prefers-color-scheme: light) {
+      #cluster { stroke: white }
+      #cluster path { stroke-width: 4; opacity: .9 }
+      #spark { fill: white }
+    }
+  </style>
   <defs>
     <g id="cluster" stroke="#d4e5ff" stroke-linecap="round" fill="none">
       <path stroke-width="2" opacity=".55" d="M36 17h0M88 473h0M103 403h0M148 68h0M456 29h0M389 91h0M721 213h0M308 378h0M207 157h0M67 184h0M161 390h0M583 135h0M619 180h0M690 460h0M395 338h0M71 331h0M380 196h0M493 244h0M755 31h0M159 352h0M542 354h0M432 411h0M587 480h0M702 91h0M25 156h0M765 357h0M665 167h0M538 71h0M228 271h0M272 25h0"/>

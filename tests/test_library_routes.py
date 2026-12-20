@@ -1,3 +1,4 @@
+import shutil
 import unittest
 import io
 import json
@@ -219,6 +220,24 @@ class LibraryRoutesTests(unittest.TestCase):
         library_routes.handle_library_add_samples_request(handler)
         self.assertEqual(handler.responses, [(HTTPStatus.OK, {"added": []})])
         app.add_sample_items.assert_called_once_with()
+
+    def test_sample_import_errors_do_not_show_file_paths(self):
+        headers = {"Host": "127.0.0.1:8000", "Content-Type": "application/json"}
+        for error, reason in (
+            (PermissionError(13, "Permission denied", "/private/library"), "Permission denied."),
+            (shutil.Error([("/private/a", "/private/b", "No space left on device")]),
+             "Check free disk space and folder permissions, then try again."),
+        ):
+            with self.subTest(reason=reason):
+                app = mock.Mock()
+                app.add_sample_items.side_effect = error
+                handler = FakeLibraryHandler(app, headers=headers)
+                with mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                    library_routes.handle_library_add_samples_request(handler)
+                self.assertIn(str(error), stderr.getvalue())
+                self.assertEqual(handler.responses, [(
+                    HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"Could not add the sample texts. {reason}"},
+                )])
 
     def test_list_route_returns_saved_items(self):
         handler = FakeLibraryHandler()

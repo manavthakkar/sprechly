@@ -14,6 +14,18 @@
       #philharmonie { transform: translate(554px, 343px) scale(.49) }
       #pier { transform: translate(121px, 272px) scale(.6) }
     }
+    @media (prefers-color-scheme: light) {
+      #sky stop:nth-child(1) { stop-color: #4c9eed }
+      #sky stop:nth-child(2) { stop-color: #79c9f3 }
+      #sky stop:nth-child(3) { stop-color: #aae7ed }
+      #sky stop:nth-child(4) { stop-color: #ffdfb1 }
+      #sky stop:nth-child(5) { stop-color: #fff1bd }
+      #elbe stop:nth-child(1) { stop-color: #ffdda8 }
+      #elbe stop:nth-child(2) { stop-color: #89d9e3 }
+      #elbe stop:nth-child(3) { stop-color: #54b6d6 }
+      #elbe stop:nth-child(4) { stop-color: #3584c8 }
+      #philharmonie, #pier, #ferry { opacity: .83 }
+    }
   </style>
   <defs>
     <linearGradient id="sky" x2="0" y2="1">
