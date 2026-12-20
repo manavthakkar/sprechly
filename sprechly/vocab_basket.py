@@ -5,7 +5,7 @@ import uuid
 from pathlib import Path
 
 from sprechly.config import VOCAB_BASKET_PATH
-from sprechly.file_storage import write_file_atomic
+from sprechly.file_storage import read_stored_text, write_file_atomic
 from sprechly.text_processing import clean_text
 from sprechly.vocab import utc_now_iso
 
@@ -40,7 +40,7 @@ def read_basket_items(path=VOCAB_BASKET_PATH):
     if not path.exists():
         return []
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(read_stored_text(path))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise RuntimeError("Saved vocabulary basket file is invalid.") from exc
     raw_items = payload.get("items") if isinstance(payload, dict) else None

@@ -11,7 +11,7 @@ from pathlib import Path
 from threading import Lock
 
 from sprechly.config import CACHE_DIR, THORSTEN_AUDIO_FORMAT, VOCAB_DECK_CARDS_DIR
-from sprechly.file_storage import file_signature, write_file_atomic
+from sprechly.file_storage import file_signature, read_stored_text, retry_while_in_use, write_file_atomic
 from sprechly.text_processing import clean_multiline_text, clean_text
 from sprechly import vocab_fsrs
 
@@ -569,7 +569,7 @@ def iter_vocab_deck_card_paths(cards_dir=VOCAB_DECK_CARDS_DIR):
 
 def read_vocab_deck_card_payload(path):
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(read_stored_text(path))
     except (OSError, ValueError, RecursionError) as exc:
         raise RuntimeError(f"Saved vocabulary card file is invalid: {path.name}") from exc
 
@@ -1164,7 +1164,7 @@ def delete_vocab_card(card_key, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None,
 
     for path in matching_paths:
         try:
-            path.unlink(missing_ok=True)
+            retry_while_in_use(lambda: path.unlink(missing_ok=True))
         except OSError as exc:
             raise RuntimeError("Could not delete vocabulary card.") from exc
 

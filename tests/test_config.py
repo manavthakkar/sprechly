@@ -18,6 +18,21 @@ def write_asset_tree(asset_root):
     (asset_root / "assets" / "voice-previews").mkdir(parents=True)
 
 
+class BundledCertificateTests(unittest.TestCase):
+    def test_windows_gets_the_bundled_certificates(self):
+        environ = {}
+        config.add_bundled_certificates(environ, os_name="nt")
+        self.assertTrue(Path(environ["SSL_CERT_FILE"]).is_file())
+
+    def test_a_configured_file_and_other_systems_are_left_alone(self):
+        environ = {"SSL_CERT_FILE": "company.pem"}
+        config.add_bundled_certificates(environ, os_name="nt")
+        self.assertEqual(environ, {"SSL_CERT_FILE": "company.pem"})
+        environ = {}
+        config.add_bundled_certificates(environ, os_name="posix")
+        self.assertEqual(environ, {})
+
+
 class ConfigExtractionTests(unittest.TestCase):
     def test_server_reexports_config_values(self):
         self.assertEqual(server.ROOT, config.ROOT)

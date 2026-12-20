@@ -525,6 +525,7 @@ name = "sprechly"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "certifi" },
     { name = "deno" },
     { name = "fsrs" },
     { name = "pyjwt", extra = ["crypto"] },
@@ -534,6 +535,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "certifi" },
     { name = "deno", specifier = ">=2.3.0" },
     { name = "fsrs", specifier = "==6.3.2" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10.1,<3" },

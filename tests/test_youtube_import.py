@@ -98,6 +98,42 @@ class YouTubeImportTests(unittest.TestCase):
                 self.assertNotIn("\x1b", message)
                 self.assertIs(raised.exception.__cause__, error)
 
+    def test_download_errors_hide_technical_details(self):
+        logger = youtube_import._YouTubeDownloadLogger()
+        for error in (
+            "\x1b[0;31mERROR:\x1b[0m \n[download] Got error: (<HTTPSConnection(host='rr5---sn.googlevideo.com', port=443) "
+            "at 0x1d39f76da30>, 'Connection to rr5---sn.googlevideo.com timed out. (connect timeout=20.0)')",
+            "ERROR: [youtube] sBK-YRFu9CI: Unable to download API page: [Errno 11001] getaddrinfo failed "
+            "(caused by TransportError('[Errno 11001] getaddrinfo failed'))",
+        ):
+            with self.subTest(error=error):
+                self.assertEqual(
+                    youtube_import._youtube_download_error("audio", RuntimeError(error), logger),
+                    "Could not download audio from YouTube because the connection was interrupted or too slow. "
+                    "Check your internet connection and try again.",
+                )
+        self.assertEqual(
+            youtube_import._youtube_download_error("audio", RuntimeError(
+                "ERROR: [youtube] sBK-YRFu9CI: Unable to download webpage: HTTP Error 429: Too Many Requests "
+                "(caused by <HTTPError 429: Too Many Requests>); please report this issue on  https://example.com"
+            ), logger),
+            "Could not download audio from YouTube. Unable to download webpage: HTTP Error 429: Too Many Requests",
+        )
+
+    def test_dropped_connection_is_retried(self):
+        import yt_dlp
+
+        options = youtube_import._youtube_download_options(
+            Path("unused"), "source", youtube_import._YouTubeDownloadLogger(),
+        )
+        with mock.patch("time.sleep"), yt_dlp.YoutubeDL(options) as ydl:
+            downloader = yt_dlp.downloader.http.HttpFD(ydl, ydl.params)
+            with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(
+                ydl, "urlopen", side_effect=yt_dlp.networking.exceptions.TransportError("timed out"),
+            ) as urlopen, self.assertRaises(Exception):
+                downloader.real_download(str(Path(tmpdir) / "source.m4a"), {"url": "https://example.com/a"})
+        self.assertEqual(urlopen.call_count, 4)
+
     def test_missing_javascript_support_explains_environment_setup(self):
         for warning in ("No supported JavaScript runtime could be found", "JavaScript challenge solver unavailable"):
             with self.subTest(warning=warning), tempfile.TemporaryDirectory() as tmpdir:

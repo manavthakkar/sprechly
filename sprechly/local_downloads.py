@@ -5,6 +5,7 @@ their own folder, so a new release never changes a setup that works, and
 starting a tool needs no internet. Raise a version here only after testing it.
 """
 import errno
+import os
 import hashlib
 import json
 import shutil
@@ -25,6 +26,9 @@ DOWNLOAD_ERRORS = (OSError, HTTPException)
 NETWORK_ERRORS = (URLError, HTTPException)
 # Another download cannot fix these. EPERM is left out: SSLError reuses its number.
 _DISK_ERRNOS = {errno.ENOSPC, errno.EDQUOT, errno.EACCES, errno.EROFS}
+
+# The first start took 2.5 minutes on a fresh Windows, which scans every new file.
+LIBRETRANSLATE_START_SECONDS = 600 if os.name == "nt" else 180
 
 # Argos refuses Python's default client name.
 DOWNLOAD_HEADERS = {"User-Agent": "local-tts-setup/1.0"}

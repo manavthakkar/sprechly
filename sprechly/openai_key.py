@@ -12,7 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from sprechly import config
-from sprechly.file_storage import write_file_atomic
+from sprechly.file_storage import read_stored_text, write_file_atomic
 
 MODELS_URL = "https://api.openai.com/v1/models"
 MAX_KEY_LENGTH = 512
@@ -69,7 +69,7 @@ def key_status():
 
 def saved_api_key():
     try:
-        data = json.loads(config.OPENAI_KEY_PATH.read_text(encoding="utf-8"))
+        data = json.loads(read_stored_text(config.OPENAI_KEY_PATH))
     except (OSError, ValueError):
         return ""
     return str(data.get("api_key") or "").strip() if isinstance(data, dict) else ""

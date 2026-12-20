@@ -9,11 +9,13 @@ import copy
 import functools
 import hashlib
 import json
+import math
 import os
 import secrets
 import time
 import uuid
 from contextlib import contextmanager
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from threading import RLock
 from urllib.error import HTTPError, URLError
@@ -23,7 +25,7 @@ from urllib.request import Request, urlopen
 import jwt
 
 from sprechly.config import SETTINGS_LOCATION
-from sprechly.file_storage import write_file_atomic
+from sprechly.file_storage import read_stored_text, write_file_atomic
 
 
 ISSUER = "https://auth.openai.com"
@@ -36,6 +38,13 @@ SCOPES = f"openid profile email offline_access resource.invoke {PLAN_SCOPE}"
 CALLBACK_PATH = "/auth/chatgpt/callback"
 COOKIE_NAME = "sprechly_chatgpt_signin"
 LOGIN_TTL = 600
+
+
+def numeric_date(value):
+    """A JWT time: a finite number of seconds, never a string, bool or Infinity."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError
+    return value
 
 
 class ChatGPTAuthError(RuntimeError):
@@ -100,7 +109,7 @@ class ChatGPTAuth:
             cached = self.load_cache
             if cached is not None and cached[0] == signature:
                 return copy.deepcopy(cached[1])
-            data = json.loads(self.path.read_text(encoding="utf-8"))
+            data = json.loads(read_stored_text(self.path))
             if (
                 data.get("version") != 1
                 or not isinstance(data.get("accounts"), dict)
@@ -263,7 +272,7 @@ class ChatGPTAuth:
                 "client_id": client_id, "code_verifier": tx["verifier"],
                 "redirect_uri": tx["redirect_uri"], "resource": RESOURCE,
             })
-            claims = self._validate_identity(tokens.get("id_token", ""), client_id, tx["nonce"])
+            claims = self._validate_identity(tokens.get("id_token", ""), client_id, tx["nonce"], tokens["clock_offset"])
             with self.lock, credential_lock(self.directory):
                 # Disconnect and a newer sign-in both drop this attempt under
                 # self.lock; never let a superseded callback restore access.
@@ -328,7 +337,18 @@ class ChatGPTAuth:
             payload = json.loads(raw) if raw else {}
             if not isinstance(payload, dict):
                 raise ValueError
+            # Only POST replies: a cached GET reply carries an old date.
+            if request.get_method() == "POST":
+                payload["clock_offset"] = self._clock_offset(response)
             return payload
+
+    @staticmethod
+    def _clock_offset(response):
+        """Seconds OpenAI's clock is ahead of this computer's, which may be wrong."""
+        try:
+            return parsedate_to_datetime(response.headers["Date"]).timestamp() - time.time()
+        except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+            return 0
 
     def _form(self, url, fields, *, expect_json=True):
         request = Request(url, data=urlencode(fields).encode("utf-8"), headers={
@@ -364,7 +384,7 @@ class ChatGPTAuth:
             raise ChatGPTAuthError("ChatGPT identity configuration could not be verified.")
         return url
 
-    def _validate_identity(self, token, client_id, nonce=None):
+    def _validate_identity(self, token, client_id, nonce=None, clock_offset=0):
         try:
             discovery = self._discovery()
             header = jwt.get_unverified_header(token)
@@ -379,7 +399,13 @@ class ChatGPTAuth:
                 raise ValueError
             key = jwt.PyJWK.from_dict(key_data, algorithm=algorithm).key
             claims = jwt.decode(token, key, algorithms=[algorithm], audience=client_id, issuer=ISSUER,
-                                leeway=5, options={"require": ["sub", "exp", "iat", "iss", "aud"]})
+                                options={"require": ["sub", "exp", "iat", "iss", "aud"],
+                                         "verify_exp": False, "verify_iat": False, "verify_nbf": False})
+            # PyJWT can only compare with this computer's clock, so check the times here.
+            now = time.time() + clock_offset
+            iat, exp, nbf = (numeric_date(claims.get(name, 0)) for name in ("iat", "exp", "nbf"))
+            if not (iat <= now + 60 and nbf <= now + 60 and exp > now - 60):
+                raise ValueError
             if not isinstance(claims["sub"], str) or not claims["sub"]:
                 raise ValueError
             if nonce is not None and claims.get("nonce") != nonce:
@@ -389,7 +415,8 @@ class ChatGPTAuth:
             if isinstance(claims.get("aud"), list) and len(claims["aud"]) > 1 and claims.get("azp") != client_id:
                 raise ValueError
             return claims
-        except (jwt.PyJWTError, OSError, URLError, ValueError, TypeError, KeyError, StopIteration) as exc:
+        except (jwt.PyJWTError, OSError, URLError, ValueError, TypeError, KeyError, StopIteration,
+                OverflowError) as exc:
             raise ChatGPTAuthError("ChatGPT identity could not be verified. Please sign in again.") from exc
 
     @staticmethod
@@ -450,7 +477,9 @@ class ChatGPTAuth:
                     account["refresh_token"] = tokens["refresh_token"]
                     self._save(data)
                 if tokens.get("id_token"):
-                    claims = self._validate_identity(tokens["id_token"], account["client_id"])
+                    claims = self._validate_identity(
+                        tokens["id_token"], account["client_id"], clock_offset=tokens["clock_offset"],
+                    )
                     if claims["sub"] != account["subject"]:
                         self._clear_tokens(account)
                         self._save(data)

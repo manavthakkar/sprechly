@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from sprechly import local_downloads  # noqa: E402
+from sprechly.config import add_bundled_certificates  # noqa: E402
 
 PROVIDER_DIR = ROOT / ".data" / "local-providers"
 
@@ -120,7 +121,7 @@ def install_translation_model(provider_dir):
     archive.unlink()
 
 
-def wait_for_libretranslate(port, timeout_seconds=180):
+def wait_for_libretranslate(port, process=None, timeout_seconds=local_downloads.LIBRETRANSLATE_START_SECONDS):
     deadline = time.monotonic() + timeout_seconds
     url = f"http://127.0.0.1:{port}/languages"
     while time.monotonic() < deadline:
@@ -128,7 +129,10 @@ def wait_for_libretranslate(port, timeout_seconds=180):
             with urlopen(url, timeout=2) as response:
                 if response.status == 200:
                     return
-        except URLError:
+        except (URLError, TimeoutError, ConnectionError):
+            # A first start can accept connections long before it answers.
+            if process is not None and process.poll() is not None:
+                break
             time.sleep(1)
     raise RuntimeError(f"LibreTranslate did not become ready at {url}.")
 
@@ -155,7 +159,7 @@ def start_libretranslate(provider_dir, command, port):
         env=env,
     )
     try:
-        wait_for_libretranslate(port)
+        wait_for_libretranslate(port, process)
     except Exception:
         terminate_process(process)
         raise
@@ -211,6 +215,7 @@ def run_server(args, piper_bin, model_path, libretranslate_process):
 
 def main():
     args = parse_args()
+    add_bundled_certificates()
     uv = require_uv()
     provider_dir = args.provider_dir.expanduser().resolve()
     model_paths = local_downloads.THORSTEN_FILES[args.quality]

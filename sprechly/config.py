@@ -11,6 +11,16 @@ INSTALLED_ASSET_DIR_NAME = "sprechly-assets"
 SETTINGS_LOCATION = "Sprechly settings"
 
 
+def add_bundled_certificates(environ=None, os_name=None):
+    """Let HTTPS work on a fresh Windows, which adds a root certificate only once
+    one of its own programs needs it. Python still reads the Windows ones too."""
+    environ = os.environ if environ is None else environ
+    if (os.name if os_name is None else os_name) == "nt":
+        import certifi
+
+        environ.setdefault("SSL_CERT_FILE", certifi.where())
+
+
 def source_assets_available(source_root=ROOT):
     return (
         (source_root / "index.html").is_file()
@@ -138,6 +148,11 @@ TAGEBUCH_DIR = APP_DATA_DIR / "tagebuch"
 TAGEBUCH_ENTRIES_DIR = TAGEBUCH_DIR / "entries"
 GERMAN_NOUNS_DIR = APP_DATA_DIR / "german-nouns"
 LOCAL_PROVIDERS_DIR = APP_DATA_DIR / "local-providers"
+INSTANCE_LOCK_PATH = APP_DATA_DIR / "running-app.lock"
+# Also locked: another layout can share the library but not the data folder.
+LIBRARY_LOCK_PATH = LIBRARY_DIR / ".running-app.lock"
+# The port the Windows launcher always tries first: the browser keeps drafts per port.
+BROWSER_PORT_PATH = APP_DATA_DIR / "browser-port"
 THORSTEN_MODELS_DIR = LOCAL_PROVIDERS_DIR / "thorsten"
 LIBRETRANSLATE_DATA_DIR = LOCAL_PROVIDERS_DIR / "libretranslate"
 LIBRETRANSLATE_MODELS_DIR = LIBRETRANSLATE_DATA_DIR / "packages"

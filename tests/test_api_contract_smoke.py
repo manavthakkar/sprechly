@@ -1,4 +1,6 @@
 import json
+import os
+import sys
 import tempfile
 import threading
 import unittest
@@ -10,11 +12,17 @@ from urllib.request import Request, urlopen
 from unittest import mock
 
 import server
+from sprechly import http_handler
 from sprechly import vocab
 
 
 class QuietThreadingHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        # A player that is closed before it read everything disconnects.
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
 
 
 class ApiContractSmokeTests(unittest.TestCase):
@@ -80,6 +88,42 @@ class ApiContractSmokeTests(unittest.TestCase):
         self.assertEqual(item["slug"], recreated["slug"])
         self.assertTrue(send()["skipped"])
         self.assertEqual(server.load_saved_item(item["slug"])["practice_seconds"], 0)
+
+    def test_text_can_be_deleted_while_a_paused_player_holds_its_media(self):
+        for folder, name in (("audio", "source.m4a"), ("video", "source.mp4")):
+            with self.subTest(folder=folder):
+                slug = server.create_speech_text_item("Rede", "Guten Tag.")["slug"]
+                media = server.saved_item_dir(slug) / folder / name
+                media.parent.mkdir(exist_ok=True)
+                # Too large for the socket buffers, so the server is still sending it.
+                with media.open("wb") as sparse:
+                    sparse.truncate(64 * 1024 * 1024)
+                request = Request(f"{self.base_url}/library/{slug}/{folder}/{name}", headers={"Range": "bytes=0-"})
+                with urlopen(request, timeout=5) as player:
+                    self.assertEqual(player.read(1), b"\0")
+                    self.request_json("POST", "/api/library/delete", {"slug": slug})
+                    self.assertFalse(server.saved_item_dir(slug).exists())
+
+    @unittest.skipIf(os.name == "nt", "Windows refuses to replace a file that is open, so the race cannot happen")
+    def test_media_size_comes_from_the_file_being_sent(self):
+        slug = server.create_speech_text_item("Rede", "Guten Tag.")["slug"]
+        media = server.saved_item_dir(slug) / "audio" / "source.m4a"
+        media.parent.mkdir(exist_ok=True)
+        media.write_bytes(b"old")
+        real_open = http_handler.open_deletable
+
+        def open_then_replace(path):
+            handle = real_open(path)
+            # A new recording replaces the file between opening and sending.
+            replacement = media.with_name("new.m4a")
+            replacement.write_bytes(b"new and longer")
+            replacement.replace(media)
+            return handle
+
+        with mock.patch.object(http_handler, "open_deletable", open_then_replace), \
+                urlopen(f"{self.base_url}/library/{slug}/audio/source.m4a", timeout=5) as response:
+            self.assertEqual(response.headers["Content-Length"], "3")
+            self.assertEqual(response.read(), b"old")
 
     def test_damaged_card_is_named_in_deck_and_review_errors(self):
         path = self.vocab_dir / "kaputt.json"

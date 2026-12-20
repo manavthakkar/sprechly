@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import tempfile
 from email import policy
@@ -9,6 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from sprechly import config
+from sprechly.file_storage import open_deletable
 
 from sprechly.routes import (
     chatgpt_routes,
@@ -302,12 +304,13 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             self.send_error(HTTPStatus.NOT_FOUND, "File not found")
             return None
         try:
-            file_obj = Path(audio_path).open("rb")
-            file_size = Path(audio_path).stat().st_size
+            file_obj = open_deletable(audio_path)
         except OSError:
             self.send_error(HTTPStatus.NOT_FOUND, "File not found")
             return None
 
+        # The size of the opened file: the path may already name a newer one.
+        file_size = os.fstat(file_obj.fileno()).st_size
         try:
             requested_range = parse_single_byte_range(self.headers.get("Range"), file_size)
         except ValueError:

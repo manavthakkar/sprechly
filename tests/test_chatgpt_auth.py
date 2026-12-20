@@ -6,6 +6,7 @@ import tempfile
 import threading
 import time
 import unittest
+from email.utils import formatdate
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
@@ -99,6 +100,112 @@ class ChatGPTAuthTests(unittest.TestCase):
         fields = parse_qs(token_request.data.decode())
         self.assertEqual(fields["client_id"], ["oaiapp_test"])
         self.assertNotIn("client_secret", fields)
+
+    def test_signin_does_not_depend_on_the_computer_clock(self):
+        def with_date(request, timeout=None):
+            response = self.urlopen(request, timeout)
+            if request.full_url == TOKEN_URL:
+                response.headers = {"Date": formatdate(server_time, usegmt=True)}
+            return response
+
+        for offset in (30, 7200, -7200, 86400):
+            with self.subTest(offset=offset):
+                server_time = time.time() + offset
+                self.auth = ChatGPTAuth(Path(self.temp.name) / str(offset), urlopen_fn=with_date)
+                times = {"iat": int(server_time), "exp": int(server_time) + 3600}
+                query, cookie, _ = self.prepare_login(claims=times)
+                self.assertTrue(self.auth.complete_login(query, cookie)["ready"])
+                # Expired or future by OpenAI's clock is still refused.
+                for wrong in (-7200, 7200):
+                    query, cookie, _ = self.prepare_login(claims={key: value + wrong for key, value in times.items()})
+                    with self.assertRaisesRegex(ChatGPTAuthError, "identity could not be verified"):
+                        self.auth.complete_login(query, cookie)
+
+    def test_token_times_allow_one_minute_either_way(self):
+        def with_date(request, timeout=None):
+            response = self.urlopen(request, timeout)
+            response.headers = {"Date": formatdate(server_time, usegmt=True)}
+            return response
+
+        self.auth.urlopen = with_date
+        # OpenAI's clock is an hour ahead; only the reply's own date counts.
+        server_time = time.time() + 3600
+        now = int(server_time)
+        for claim, ok_at, refused_at in (("iat", now + 59, now + 61), ("nbf", now + 59, now + 61), ("exp", now - 59, now - 61)):
+            for value, accepted in ((ok_at, True), (refused_at, False)):
+                with self.subTest(claim=claim, seconds=value - now, signin=True):
+                    query, cookie, _ = self.prepare_login(claims={"iat": now, "exp": now + 3600, claim: value})
+                    if accepted:
+                        self.assertTrue(self.auth.complete_login(query, cookie)["ready"])
+                    else:
+                        with self.assertRaisesRegex(ChatGPTAuthError, "identity could not be verified"):
+                            self.auth.complete_login(query, cookie)
+        query, cookie, _ = self.prepare_login(claims={"iat": now, "exp": now + 3600})
+        self.auth.complete_login(query, cookie)
+        account_id = self.auth._load()["active_account_id"]
+        for claim, ok_at, refused_at in (("iat", now + 59, now + 61), ("exp", now - 59, now - 61)):
+            for value, accepted in ((ok_at, True), (refused_at, False)):
+                with self.subTest(claim=claim, seconds=value - now, refresh=True):
+                    data = self.auth._load()
+                    data["accounts"][account_id]["expires_at"] = 0
+                    self.auth._save(data)
+                    body = {"iss": ISSUER, "aud": "oaiapp_test", "sub": self.subject, "iat": now, "exp": now + 3600, claim: value}
+                    original = self.urlopen
+
+                    def refresh(request, timeout=None):
+                        if request.full_url != TOKEN_URL:
+                            return with_date(request, timeout)
+                        response = io.BytesIO(json.dumps({
+                            "access_token": "renewed-access", "refresh_token": "renewed-refresh", "expires_in": 3600,
+                            "token_type": "Bearer", "scope": PLAN_SCOPE,
+                            "id_token": jwt.encode(body, self.key, algorithm="RS256", headers={"kid": "test-key"}),
+                        }).encode())
+                        response.headers = {"Date": formatdate(server_time, usegmt=True)}
+                        return response
+
+                    self.auth.urlopen = refresh
+                    if accepted:
+                        self.assertEqual(self.auth.access_token(), "renewed-access")
+                    else:
+                        with self.assertRaisesRegex(ChatGPTAuthError, "identity could not be verified"):
+                            self.auth.access_token()
+                    self.auth.urlopen = original
+                    self.assertEqual(self.auth._load()["accounts"][account_id]["refresh_token"], "renewed-refresh")
+
+    def test_token_times_must_be_finite_numbers(self):
+        now = int(time.time())
+        for claims in ({"exp": "Infinity"}, {"exp": float("inf")}, {"iat": "-Infinity"}, {"iat": float("-inf")},
+                       {"nbf": float("nan")}, {"exp": 10**350}, {"exp": str(now + 3600)}, {"iat": True}, {"exp": None}):
+            with self.subTest(claims=claims):
+                query, cookie, _ = self.prepare_login(claims=claims)
+                with self.assertRaisesRegex(ChatGPTAuthError, "identity could not be verified"):
+                    self.auth.complete_login(query, cookie)
+                self.assertFalse(self.auth.status()["connected"])
+
+    def test_refresh_saves_the_new_token_whatever_the_date_header_says(self):
+        dates = {"value": formatdate(time.time() + 7200, usegmt=True)}
+
+        def with_date(request, timeout=None):
+            response = self.urlopen(request, timeout)
+            response.headers = {} if dates["value"] is None else {"Date": dates["value"]}
+            return response
+
+        self.auth.urlopen = with_date
+        now = int(time.time())
+        query, cookie, _ = self.prepare_login(claims={"iat": now + 7200, "exp": now + 10800})
+        self.assertTrue(self.auth.complete_login(query, cookie)["ready"])
+        for value in (None, "", "not a date", "Mon, 99 Foo 2026 99:99:99 GMT"):
+            with self.subTest(value=value):
+                dates["value"] = value
+                data = self.auth._load()
+                account = data["accounts"][data["active_account_id"]]
+                account.update(expires_at=0, access_token="old-access", refresh_token="old-refresh")
+                self.auth._save(data)
+                self.assertEqual(self.auth.access_token(), "renewed-access")
+                self.assertEqual(self.auth._load()["accounts"][data["active_account_id"]]["refresh_token"], "renewed-refresh")
+                # The two-hour adjustment of the first reply no longer applies.
+                query, cookie, _ = self.prepare_login()
+                self.assertTrue(self.auth.complete_login(query, cookie)["ready"])
 
     def test_state_cookie_and_single_use_callback(self):
         query, cookie, _ = self.prepare_login()

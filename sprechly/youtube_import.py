@@ -384,6 +384,13 @@ def _youtube_js_runtimes():
     return runtimes
 
 
+YOUTUBE_CONNECTION_ERROR = re.compile(
+    r"timed out|HTTPS?Connection|TransportError|Connection (?:refused|reset|aborted|broken)|getaddrinfo"
+    r"|name resolution|unreachable|IncompleteRead|more expected|SSLError|EOF occurred",
+    re.IGNORECASE,
+)
+
+
 class _YouTubeDownloadLogger:
     def __init__(self):
         self.warnings = []
@@ -407,12 +414,21 @@ def _youtube_download_options(output_path, filename_base, logger):
         "noprogress": True,
         "logger": logger,
         "js_runtimes": _youtube_js_runtimes(),
+        # yt-dlp retries dropped connections only on its command line by default.
+        "retries": 3,
+        "fragment_retries": 3,
     }
 
 
 def _youtube_download_error(media, exc, logger):
+    if YOUTUBE_CONNECTION_ERROR.search(str(exc)):
+        return (
+            f"Could not download {media} from YouTube because the connection was interrupted or too slow. "
+            "Check your internet connection and try again."
+        )
     reason = re.sub(r"\x1b\[[0-9;]*m", "", str(exc))
     reason = re.sub(r"^ERROR:\s*(?:\[youtube\]\s*)?(?:[A-Za-z0-9_-]{11}:\s*)?", "", reason)
+    reason = re.sub(r"\s*\(caused by .*|;? please report this issue on .*|\[download\] Got error:\s*", "", reason, flags=re.S)
     # Signed media URLs can contain tokens; keep only the readable failure reason.
     reason = clean_text(re.sub(r"https?://\S+", "[URL omitted]", reason))[:500]
     message = f"Could not download {media} from YouTube."

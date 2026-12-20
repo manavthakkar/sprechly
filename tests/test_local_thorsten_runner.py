@@ -147,6 +147,29 @@ class LocalThorstenRunnerTests(unittest.TestCase):
         self.assertEqual(process.terminated, 1)
         self.assertEqual(process.killed, 0)
 
+    def test_wait_stops_when_libretranslate_exits_early(self):
+        runner = load_runner_module()
+        process = mock.Mock(**{"poll.return_value": 1})
+        with (
+            mock.patch.object(runner, "urlopen", side_effect=runner.URLError("refused")) as urlopen,
+            mock.patch.object(runner.time, "sleep"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "did not become ready"):
+                runner.wait_for_libretranslate(5035, process)
+        self.assertEqual(urlopen.call_count, 1)
+
+    def test_wait_keeps_polling_while_a_slow_first_start_does_not_answer(self):
+        runner = load_runner_module()
+        process = mock.Mock(**{"poll.return_value": None})
+        ready = mock.MagicMock(status=200)
+        ready.__enter__.return_value = ready
+        with (
+            mock.patch.object(runner, "urlopen", side_effect=[TimeoutError("timed out"), ConnectionResetError(), ready]) as urlopen,
+            mock.patch.object(runner.time, "sleep"),
+        ):
+            runner.wait_for_libretranslate(5035, process)
+        self.assertEqual(urlopen.call_count, 3)
+
     def test_start_libretranslate_keeps_models_under_provider_dir(self):
         runner = load_runner_module()
         process = FakeProcess()

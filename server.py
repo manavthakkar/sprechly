@@ -24,7 +24,7 @@ from urllib.request import urlopen
 from sprechly import ai_text_generation as ai_text_generation_service
 from sprechly import library as library_service
 from sprechly import easy_german_import as easy_german_import_service
-from sprechly import local_downloads
+from sprechly import instance_lock, local_downloads
 from sprechly import local_providers as local_provider_service
 from sprechly import noun_dictionary as noun_dictionary_service
 from sprechly import speech_translation as speech_translation_service
@@ -36,13 +36,15 @@ from sprechly import vocab_basket as vocab_basket_service
 from sprechly import tts as tts_service
 from sprechly import vocab as vocab_service
 from sprechly import youtube_import as youtube_import_service
-from sprechly.file_storage import file_signature, write_file_atomic
+from sprechly.file_storage import file_signature, read_stored_text, retry_while_in_use, write_file_atomic
 from sprechly.log_receipts import previous_receipt, receipt_fields, validate_log_id
 from sprechly.http_handler import SprechlyHandler, configure_handler_runtime
 from sprechly.config import (
     ASSET_ROOT,
     CACHE_DIR,
     CHATGPT_AUTH_DIR,
+    INSTANCE_LOCK_PATH,
+    LIBRARY_LOCK_PATH,
     SETTINGS_LOCATION,
     DATA_DIR,
     DEFAULT_THORSTEN_VOICE_OPTIONS,
@@ -97,6 +99,7 @@ from sprechly.config import (
     VOICE_PREVIEW_DIR,
     VOICE_PREVIEW_TEMPLATE,
     ensure_data_directories,
+    add_bundled_certificates,
 )
 from sprechly.stats import (
     add_to_stats_bucket,
@@ -521,7 +524,7 @@ def saved_item_playback_progress_path(slug):
 def saved_item_playback_progress_payload(slug):
     path = saved_item_playback_progress_path(slug)
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(read_stored_text(path))
     except (FileNotFoundError, json.JSONDecodeError, OSError):
         return None
     if not isinstance(payload, dict):
@@ -889,7 +892,7 @@ def normalize_line_speech_meanings(items):
 
 
 def read_saved_item_json(path):
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw = json.loads(read_stored_text(path))
     if not isinstance(raw, dict):
         raise OSError("Invalid library item.")
     if not clean_text(raw.get("created_at")):
@@ -1051,7 +1054,7 @@ def stats_streak_threshold_seconds(store):
 
 def load_stats_store():
     try:
-        payload = json.loads(STATS_PATH.read_text(encoding="utf-8"))
+        payload = json.loads(read_stored_text(STATS_PATH))
     except FileNotFoundError:
         return default_stats_store()
     except (ValueError, RecursionError) as exc:
@@ -1878,11 +1881,13 @@ def download_provider_file(url, target_path, phase, voice, sha256="", backup_url
     )
 
 
-def wait_for_local_libretranslate(timeout_seconds=180):
+def wait_for_local_libretranslate(timeout_seconds=local_downloads.LIBRETRANSLATE_START_SECONDS):
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
         if local_provider_libretranslate_ready(timeout_seconds=2):
             return
+        if LOCAL_LIBRETRANSLATE_PROCESS is not None and LOCAL_LIBRETRANSLATE_PROCESS.poll() is not None:
+            break
         time.sleep(1)
     raise RuntimeError(f"LibreTranslate did not become ready at {libretranslate_base_url()}.")
 
@@ -3022,7 +3027,7 @@ def tagebuch_speech_cache_dir(date_key):
 def clear_tagebuch_speech_cache(date_key):
     path = tagebuch_speech_cache_dir(date_key)
     try:
-        shutil.rmtree(path)
+        retry_while_in_use(lambda: shutil.rmtree(path))
     except FileNotFoundError:
         pass
     except OSError as exc:
@@ -3641,28 +3646,16 @@ def save_saved_item_playback_progress(slug, word_index=0, total_words=0, positio
         )
         if requested_version < previous_version:
             return saved_item_playback_progress(candidate)
-        updated_at = utc_now_iso()
-        if normalized_index <= 0 or normalized_total <= 0 or normalized_index >= normalized_total:
-            progress = {
-                "word_index": 0,
-                "total_words": normalized_total,
-                "position_version": requested_version,
-                "updated_at": updated_at,
-            }
-            temporary_path = path.with_suffix(".tmp")
-            temporary_path.write_text(json.dumps(progress, ensure_ascii=False, indent=2), encoding="utf-8")
-            temporary_path.replace(path)
-            return None
+        if normalized_index >= normalized_total:
+            normalized_index = 0
         progress = {
             "word_index": normalized_index,
             "total_words": normalized_total,
             "position_version": requested_version,
-            "updated_at": updated_at,
+            "updated_at": utc_now_iso(),
         }
-        temporary_path = path.with_suffix(".tmp")
-        temporary_path.write_text(json.dumps(progress, ensure_ascii=False, indent=2), encoding="utf-8")
-        temporary_path.replace(path)
-    return progress
+        write_file_atomic(path, json.dumps(progress, ensure_ascii=False, indent=2))
+    return progress if normalized_index else None
 
 
 @serialized_saved_item_update
@@ -3680,7 +3673,7 @@ def delete_saved_item(slug):
 
     if item_dir.exists():
         try:
-            shutil.rmtree(item_dir)
+            retry_while_in_use(lambda: shutil.rmtree(item_dir))
         except OSError as exc:
             raise RuntimeError("Could not delete the saved practice.") from exc
 
@@ -4710,11 +4703,38 @@ def parse_server_args(argv=None, environ=None):
     return parser.parse_args(argv)
 
 
+class SprechlyServer(ThreadingHTTPServer):
+    # The page loads many files at once. With the default queue of 5, Windows refuses
+    # some of those connections and the page stays dead.
+    request_queue_size = 128
+    # On Windows this option would let a second Sprechly share the port.
+    allow_reuse_address = os.name != "nt"
+
+
+def hold_instance_lock():
+    """Exit when another Sprechly already uses this data folder."""
+    locks, blocked = instance_lock.hold_all([INSTANCE_LOCK_PATH, LIBRARY_LOCK_PATH])
+    if locks is None:
+        port = instance_lock.read_port(blocked)
+        where = f" at http://127.0.0.1:{port}" if port else ""
+        raise SystemExit(f"Sprechly is already running with {blocked.parent}{where}. Use that one, or stop it first.")
+    return locks
+
+
 def main(argv=None):
     args = parse_server_args(argv)
+    locks = hold_instance_lock()
+    serve(SprechlyServer((args.host, args.port), SprechlyHandler), locks)
 
-    server = ThreadingHTTPServer((args.host, args.port), SprechlyHandler)
-    print(f"Serving Sprechly on http://{args.host}:{args.port}")
+
+def serve(server, locks):
+    """Run a bound server with the locks of hold_instance_lock, which stay held until it exits."""
+    host, port = server.server_address[:2]
+    for lock in locks:
+        # Either lock can be the one that stops a second server, which then reads it.
+        instance_lock.write_port(lock, port)
+    add_bundled_certificates()
+    print(f"Serving Sprechly on http://{host}:{port}")
     print(f"Asset directory: {ASSET_ROOT}")
     print(f"Data directory: {DATA_DIR}")
     print(f"Voice preview directory: {VOICE_PREVIEW_DIR}")

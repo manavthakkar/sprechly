@@ -12,6 +12,28 @@ Sprechly is a German speaking-practice app. You paste German text, turn it into 
 - Track daily speaking time, streaks, and activity history.
 - Switch between `Sky`, `Classic`, and `Dark` themes.
 
+## Install on Windows
+
+1. Download `Sprechly-Setup-<version>.exe` only from the
+   [Releases page](https://github.com/manavthakkar/sprechly/releases), never from
+   another site.
+2. Check that the download is that file before you open it. In PowerShell, run
+   `Get-FileHash $HOME\Downloads\Sprechly-Setup-<version>.exe` and compare the result
+   with the `.sha256` file next to the installer on the Releases page. If they differ,
+   delete the download.
+3. Edge and Windows warn about the installer, because it is new and not code-signed.
+   Only once the check above matches: in Edge, open the `...` menu next to the file,
+   choose `Keep`, then the arrow on the `Delete` button and `Keep anyway`. When you
+   open it and Windows shows "Windows protected your PC", click `More info`, then
+   `Run anyway`. It can take a moment to appear.
+4. Open Sprechly from the Start menu. It opens in your browser.
+
+Nothing else has to be installed. Keep the small Sprechly window open while you use
+the app and close it to quit. Your texts and cards are stored in
+`%LOCALAPPDATA%\Sprechly`, which updating or uninstalling leaves in place.
+
+The rest of this page up to `How To Use Sprechly` is for running from source.
+
 ## Before You Start
 
 You need:
@@ -197,6 +219,22 @@ CSS is loaded through `static/css/main.css`. Shared styles live in
 `static/css/components/`, app shell styles live in `static/css/layout.css`, theme
 tokens live in `static/css/tokens.css`, and feature styles live in
 `static/css/features/`.
+
+### Build the Windows Installer
+
+On Windows, from the repository root:
+
+```powershell
+winget install astral-sh.uv JRSoftware.InnoSetup
+powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
+```
+
+This writes `dist\Sprechly-Setup-<version>.exe`, with the version from `pyproject.toml`.
+
+To check that installer before you publish it, run
+`packaging\windows\smoke-test.ps1` the same way. It installs, starts, updates,
+uninstalls and reinstalls Sprechly for the current Windows user, and stops any running
+Sprechly, so run it on a spare Windows such as a virtual machine.
 
 ## How To Use Sprechly
 

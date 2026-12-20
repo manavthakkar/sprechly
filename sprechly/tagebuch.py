@@ -3,7 +3,7 @@ import re
 from datetime import datetime, timezone
 
 from sprechly.config import TAGEBUCH_ENTRIES_DIR
-from sprechly.file_storage import write_file_atomic
+from sprechly.file_storage import read_stored_text, retry_while_in_use, write_file_atomic
 
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -24,7 +24,7 @@ def read_owned_speech_item(path, date_key):
     if not path.parent.exists():
         return None
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(read_stored_text(path))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         payload = None
     if not isinstance(payload, dict) or payload.get("tagebuch_date") != date_key:
@@ -247,7 +247,7 @@ def read_tagebuch_entry_payload(path):
     # A file that cannot be read or decoded is treated as invalid like bad
     # JSON, so one damaged file cannot take the whole list down with it.
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(read_stored_text(path))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise RuntimeError(f"Saved Tagebuch entry file is invalid: {path.name}") from exc
 
@@ -393,5 +393,5 @@ def delete_tagebuch_entry(date_key, entries_dir=TAGEBUCH_ENTRIES_DIR):
     if not path.exists():
         return False
 
-    path.unlink()
+    retry_while_in_use(path.unlink)
     return True

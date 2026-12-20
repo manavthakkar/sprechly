@@ -3,6 +3,7 @@ import hashlib
 import json
 import sqlite3
 import tempfile
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.request import urlopen
@@ -498,7 +499,8 @@ def build_sqlite_index(csv_path, db_path, progress_callback=None):
     row_count = 0
     form_count = 0
     notify_progress(progress_callback, phase="preparing", row_count=0, form_count=0)
-    with sqlite3.connect(temp_path) as conn:
+    # Windows cannot replace a file that is still open.
+    with closing(sqlite3.connect(temp_path)) as conn:
         conn.execute("PRAGMA journal_mode=OFF")
         conn.execute("PRAGMA synchronous=OFF")
         conn.execute(
@@ -1058,7 +1060,7 @@ def lookup_line_hints(german, db_path):
     if not Path(db_path).is_file():
         return {"tokens": tokenize_grammar_line(german), "highlights": []}
 
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn:
         return lookup_line_hints_with_connection(conn, german)
 
 
@@ -1087,7 +1089,7 @@ def lookup_lines(lines, db_path):
             "lines": results,
         }
 
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn:
         for line in lines:
             if not isinstance(line, dict):
                 continue
