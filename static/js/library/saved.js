@@ -1203,7 +1203,7 @@ export function createSavedLibraryController({
     if (!state.savedLibrary.items.length) {
       return {
         heading: "Your library is empty",
-        text: "Create your first text to start practicing.",
+        text: "Start with the sample texts, or create your own.",
         create: true,
         fullWidth: true,
       };
@@ -1243,9 +1243,9 @@ export function createSavedLibraryController({
     if (savedPreviewEmptyText instanceof HTMLElement) {
       savedPreviewEmptyText.textContent = content.text;
     }
-    const createButton = savedPreviewEmpty.querySelector("#savedPreviewCreateButton");
-    if (createButton instanceof HTMLElement) {
-      createButton.hidden = !content.create;
+    const emptyActions = savedPreviewEmpty.querySelector("#savedPreviewEmptyActions");
+    if (emptyActions instanceof HTMLElement) {
+      emptyActions.hidden = !content.create;
     }
     const clearButton = savedPreviewEmpty.querySelector("#savedPreviewClearFiltersButton");
     if (clearButton instanceof HTMLElement) {
@@ -1758,6 +1758,28 @@ export function createSavedLibraryController({
     renderSavedLibraryList();
   }
 
+  async function addSampleTexts(event) {
+    const button = event.currentTarget;
+    const label = button.textContent;
+    button.disabled = true;
+    button.textContent = "Adding…";
+    try {
+      await api.addSampleLibraryItems();
+      state.savedPreview.errorMessage = "";
+      state.savedPreview.message = "";
+      await refreshLibrary({ selectFirst: true });
+    } catch (error) {
+      // The texts may have been added even if the reply was lost.
+      await refreshLibrary().catch(() => {});
+      state.savedPreview.message = normalizeUiText(error?.message || "Could not add the sample texts.");
+      state.savedPreview.errorMessage = state.savedPreview.message;
+      renderSavedPreview();
+    } finally {
+      button.textContent = label;
+      button.disabled = false;
+    }
+  }
+
   async function refreshLibrary({ selectFirst = false } = {}) {
     const payload = await api.listLibraryItems();
     state.savedLibrary.items = Array.isArray(payload.items)
@@ -1968,6 +1990,7 @@ export function createSavedLibraryController({
 
     savedLibraryMenus.bind();
 
+    root.querySelector?.("#savedPreviewAddSamplesButton")?.addEventListener("click", addSampleTexts);
     root.querySelector?.("#savedPreviewClearFiltersButton")?.addEventListener("click", clearSavedLibraryFilters);
 
     if (savedTagPicker instanceof HTMLSelectElement) {

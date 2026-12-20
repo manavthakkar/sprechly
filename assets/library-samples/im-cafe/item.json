@@ -1,0 +1,105 @@
+{
+  "slug": "im-cafe",
+  "title": "Im Café",
+  "source_type": "manual",
+  "source": "AI-generated voices (OpenAI TTS)",
+  "tags": [
+    "Sample"
+  ],
+  "favorite": false,
+  "voice": "cedar",
+  "secondary_voice": "marin",
+  "conversation_enabled": true,
+  "prompt": "Speak in clear, standard German with natural pronunciation. Use a slightly slower pace than normal conversation. Articulate each word distinctly so learners can repeat the sentence while shadowing. Maintain natural rhythm and intonation.",
+  "last_practiced_at": "",
+  "practice_count": 0,
+  "practice_seconds": 0,
+  "line_count": 8,
+  "word_count": 55,
+  "has_audio": true,
+  "content": "Jonas: Guten Tag! Was möchten Sie trinken?\nMia: Ich hätte gern einen Cappuccino, bitte.\nJonas: Gern. Möchten Sie auch etwas essen?\nMia: Was für Kuchen haben Sie heute?\nJonas: Wir haben Apfelkuchen und Käsekuchen. Der Apfelkuchen ist noch warm.\nMia: Dann nehme ich ein Stück Apfelkuchen mit Sahne.\nMia: Kann ich später mit Karte zahlen?\nJonas: Ja, natürlich. Ich bin gleich wieder da.",
+  "lines": [
+    {
+      "id": 1,
+      "german": "Guten Tag! Was möchten Sie trinken?",
+      "english": "Hello! What would you like to drink?",
+      "audio_url": "/library/im-cafe/audio/001.mp3",
+      "voice": "cedar",
+      "speaker_slot": 0,
+      "speaker_name": "Jonas"
+    },
+    {
+      "id": 2,
+      "german": "Ich hätte gern einen Cappuccino, bitte.",
+      "english": "I'd like a cappuccino, please.",
+      "audio_url": "/library/im-cafe/audio/002.mp3",
+      "voice": "marin",
+      "speaker_slot": 1,
+      "speaker_name": "Mia"
+    },
+    {
+      "id": 3,
+      "german": "Gern. Möchten Sie auch etwas essen?",
+      "english": "Of course. Would you like something to eat as well?",
+      "audio_url": "/library/im-cafe/audio/003.mp3",
+      "voice": "cedar",
+      "speaker_slot": 0,
+      "speaker_name": "Jonas"
+    },
+    {
+      "id": 4,
+      "german": "Was für Kuchen haben Sie heute?",
+      "english": "What kinds of cake do you have today?",
+      "audio_url": "/library/im-cafe/audio/004.mp3",
+      "voice": "marin",
+      "speaker_slot": 1,
+      "speaker_name": "Mia"
+    },
+    {
+      "id": 5,
+      "german": "Wir haben Apfelkuchen und Käsekuchen. Der Apfelkuchen ist noch warm.",
+      "english": "We have apple cake and cheesecake. The apple cake is still warm.",
+      "audio_url": "/library/im-cafe/audio/005.mp3",
+      "voice": "cedar",
+      "speaker_slot": 0,
+      "speaker_name": "Jonas"
+    },
+    {
+      "id": 6,
+      "german": "Dann nehme ich ein Stück Apfelkuchen mit Sahne.",
+      "english": "Then I'll have a slice of apple cake with whipped cream.",
+      "audio_url": "/library/im-cafe/audio/006.mp3",
+      "voice": "marin",
+      "speaker_slot": 1,
+      "speaker_name": "Mia"
+    },
+    {
+      "id": 7,
+      "german": "Kann ich später mit Karte zahlen?",
+      "english": "Can I pay by card later?",
+      "audio_url": "/library/im-cafe/audio/007.mp3",
+      "voice": "marin",
+      "speaker_slot": 1,
+      "speaker_name": "Mia"
+    },
+    {
+      "id": 8,
+      "german": "Ja, natürlich. Ich bin gleich wieder da.",
+      "english": "Yes, of course. I'll be right back.",
+      "audio_url": "/library/im-cafe/audio/008.mp3",
+      "voice": "cedar",
+      "speaker_slot": 0,
+      "speaker_name": "Jonas"
+    }
+  ],
+  "speaker_voices": [
+    {
+      "name": "Jonas",
+      "voice": "cedar"
+    },
+    {
+      "name": "Mia",
+      "voice": "marin"
+    }
+  ]
+}

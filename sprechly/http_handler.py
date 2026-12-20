@@ -475,6 +475,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/local-provider/install":
             self.handle_local_provider_install_request()
             return
+        if self.path == "/api/library/add-samples":
+            self.handle_library_add_samples_request()
+            return
         if self.path == "/api/library/delete":
             self.handle_library_delete_request()
             return
@@ -716,6 +719,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def handle_grammar_lookup_request(self):
         grammar_routes.handle_grammar_lookup_request(self)
+
+    def handle_library_add_samples_request(self):
+        library_routes.handle_library_add_samples_request(self)
 
     def handle_library_delete_request(self):
         library_routes.handle_library_delete_request(self)

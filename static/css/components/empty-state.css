@@ -37,3 +37,8 @@
 .empty-state button {
   margin-top: 8px;
 }
+
+.empty-state-actions:not([hidden]) {
+  display: flex;
+  gap: 12px;
+}

@@ -1,0 +1,1732 @@
+{
+  "slug": "fuenf-fakten-ueber-hamburg",
+  "title": "Fünf Fakten über Hamburg (Authentic German Learning)",
+  "source_type": "speech",
+  "source": "youtube.com/watch?v=7jLX5kxiGVA · Authentic German Learning · CC BY 3.0",
+  "tags": [
+    "Sample"
+  ],
+  "favorite": false,
+  "voice": "alloy",
+  "secondary_voice": "",
+  "conversation_enabled": false,
+  "prompt": "Speak in clear, standard German with natural pronunciation. Use a slightly slower pace than normal conversation. Articulate each word distinctly so learners can repeat the sentence while shadowing. Maintain natural rhythm and intonation.",
+  "last_practiced_at": "",
+  "practice_count": 0,
+  "practice_seconds": 0,
+  "line_count": 1,
+  "word_count": 258,
+  "has_audio": true,
+  "content": "Hallo, ich bin Marco von AuthenticGermanLearning.com und dies sind fünf kurze, interessante Fakten über Hamburg. Viel Spaß! Fakt Nummer eins: Hamburg ist eine sehr große Stadt. Hamburg hat nämlich mehr als anderthalb Millionen Einwohner und ist damit die zweitgrößte Stadt Deutschlands nach Berlin. Hamburg hat auch einen sehr großen Hafen und ist eine sehr kulturreiche Stadt. Das macht Hamburg sehr bedeutsam. Fakt Nummer zwei: Der Langname lautet „Freie und Hansestadt Hamburg“. Hamburg war nämlich eine der ersten Mitglieder der Hanse. Die Hanse war im Mittelalter ein Bündnis von Kaufleuten. Auch allgemein hatte Hamburg immer eine freiheitliche Handelspolitik und relative Unabhängigkeit.\n\nDer Name passt also. Durch diese freiheitliche Politik gab es starkes wirtschaftliches Wachstum. Fakt Nummer drei: Karl der Große ließ im Jahre 810 die Hammaburg errichten. „Hamma“ ist Altsächsisch für so viel wie „Gelände am Fluss“ und daraus leitet sich natürlich der Name Hamburg her. Fakt Nummer vier: Als Gründungsdatum des Hafens gilt der 7. Mai 1189 und jedes Jahr feiert man am 7. Mai den Hafengeburtstag. Dieses Datum basiert jedoch auf einer gefälschten Urkunde! Man vermutet, dass Hamburg schon im 9. Jahrhundert einen kleinen Hafen hatte. Fakt Nummer fünf: An der Fassade des Hamburger Rathauses sieht man Statuen alter Könige und Kaiser und über den Monarchen werden die bürgerlichen Tugenden dargestellt.\n\nDie bürgerlichen Tugenden sind Tapferkeit, Frömmigkeit, Klugheit und Eintracht. Mit anderen Worten: Die Tugenden sind wichtiger als die Herrscher! Das waren fünf interessante Fakten über Hamburg. Wenn du mehr über deutsche Städte erfahren möchtest, dann besuche: AuthenticGermanLearning.com/Orte Vielen Dank fürs Zuschauen. Bis später!",
+  "lines": [
+    {
+      "id": 1,
+      "german": "Hallo, ich bin Marco von AuthenticGermanLearning.com und dies sind fünf kurze, interessante Fakten über Hamburg. Viel Spaß! Fakt Nummer eins: Hamburg ist eine sehr große Stadt. Hamburg hat nämlich mehr als anderthalb Millionen Einwohner und ist damit die zweitgrößte Stadt Deutschlands nach Berlin. Hamburg hat auch einen sehr großen Hafen und ist eine sehr kulturreiche Stadt. Das macht Hamburg sehr bedeutsam. Fakt Nummer zwei: Der Langname lautet „Freie und Hansestadt Hamburg“. Hamburg war nämlich eine der ersten Mitglieder der Hanse. Die Hanse war im Mittelalter ein Bündnis von Kaufleuten. Auch allgemein hatte Hamburg immer eine freiheitliche Handelspolitik und relative Unabhängigkeit.\n\nDer Name passt also. Durch diese freiheitliche Politik gab es starkes wirtschaftliches Wachstum. Fakt Nummer drei: Karl der Große ließ im Jahre 810 die Hammaburg errichten. „Hamma“ ist Altsächsisch für so viel wie „Gelände am Fluss“ und daraus leitet sich natürlich der Name Hamburg her. Fakt Nummer vier: Als Gründungsdatum des Hafens gilt der 7. Mai 1189 und jedes Jahr feiert man am 7. Mai den Hafengeburtstag. Dieses Datum basiert jedoch auf einer gefälschten Urkunde! Man vermutet, dass Hamburg schon im 9. Jahrhundert einen kleinen Hafen hatte. Fakt Nummer fünf: An der Fassade des Hamburger Rathauses sieht man Statuen alter Könige und Kaiser und über den Monarchen werden die bürgerlichen Tugenden dargestellt.\n\nDie bürgerlichen Tugenden sind Tapferkeit, Frömmigkeit, Klugheit und Eintracht. Mit anderen Worten: Die Tugenden sind wichtiger als die Herrscher! Das waren fünf interessante Fakten über Hamburg. Wenn du mehr über deutsche Städte erfahren möchtest, dann besuche: AuthenticGermanLearning.com/Orte Vielen Dank fürs Zuschauen. Bis später!",
+      "english": "",
+      "audio_url": "/library/fuenf-fakten-ueber-hamburg/audio/001.m4a",
+      "voice": "alloy",
+      "audio_filename": "001.m4a",
+      "audio_start": 0.0,
+      "audio_end": 240.32,
+      "audio_duration": 240.32,
+      "word_timings": [
+        {
+          "word_index": 0,
+          "start": 0.0,
+          "end": 0.76,
+          "word": "Hallo"
+        },
+        {
+          "word_index": 1,
+          "start": 0.76,
+          "end": 1.52,
+          "word": "ich"
+        },
+        {
+          "word_index": 2,
+          "start": 1.52,
+          "end": 2.28,
+          "word": "bin"
+        },
+        {
+          "word_index": 3,
+          "start": 2.28,
+          "end": 3.04,
+          "word": "Marco"
+        },
+        {
+          "word_index": 4,
+          "start": 3.04,
+          "end": 3.8,
+          "word": "von"
+        },
+        {
+          "word_index": 5,
+          "start": 3.8,
+          "end": 4.56,
+          "word": "AuthenticGermanLearning"
+        },
+        {
+          "word_index": 6,
+          "start": 4.56,
+          "end": 5.32,
+          "word": "com"
+        },
+        {
+          "word_index": 7,
+          "start": 5.32,
+          "end": 6.109,
+          "word": "und"
+        },
+        {
+          "word_index": 8,
+          "start": 6.109,
+          "end": 6.897,
+          "word": "dies"
+        },
+        {
+          "word_index": 9,
+          "start": 6.897,
+          "end": 7.686,
+          "word": "sind"
+        },
+        {
+          "word_index": 10,
+          "start": 7.686,
+          "end": 8.474,
+          "word": "fünf"
+        },
+        {
+          "word_index": 11,
+          "start": 8.474,
+          "end": 9.263,
+          "word": "kurze"
+        },
+        {
+          "word_index": 12,
+          "start": 9.263,
+          "end": 10.051,
+          "word": "interessante"
+        },
+        {
+          "word_index": 13,
+          "start": 10.051,
+          "end": 10.84,
+          "word": "Fakten"
+        },
+        {
+          "word_index": 14,
+          "start": 10.84,
+          "end": 11.64,
+          "word": "über"
+        },
+        {
+          "word_index": 15,
+          "start": 11.64,
+          "end": 12.44,
+          "word": "Hamburg"
+        },
+        {
+          "word_index": 16,
+          "start": 12.44,
+          "end": 13.2,
+          "word": "Viel"
+        },
+        {
+          "word_index": 17,
+          "start": 13.2,
+          "end": 13.96,
+          "word": "Spaß"
+        },
+        {
+          "word_index": 18,
+          "start": 24.72,
+          "end": 25.444,
+          "word": "Fakt"
+        },
+        {
+          "word_index": 19,
+          "start": 25.444,
+          "end": 26.169,
+          "word": "Nummer"
+        },
+        {
+          "word_index": 20,
+          "start": 26.169,
+          "end": 26.893,
+          "word": "eins"
+        },
+        {
+          "word_index": 21,
+          "start": 26.893,
+          "end": 27.618,
+          "word": "Hamburg"
+        },
+        {
+          "word_index": 22,
+          "start": 27.618,
+          "end": 28.342,
+          "word": "ist"
+        },
+        {
+          "word_index": 23,
+          "start": 28.342,
+          "end": 29.067,
+          "word": "eine"
+        },
+        {
+          "word_index": 24,
+          "start": 29.067,
+          "end": 29.791,
+          "word": "sehr"
+        },
+        {
+          "word_index": 25,
+          "start": 29.791,
+          "end": 30.516,
+          "word": "große"
+        },
+        {
+          "word_index": 26,
+          "start": 30.516,
+          "end": 31.24,
+          "word": "Stadt"
+        },
+        {
+          "word_index": 27,
+          "start": 31.24,
+          "end": 31.853,
+          "word": "Hamburg"
+        },
+        {
+          "word_index": 28,
+          "start": 31.853,
+          "end": 32.467,
+          "word": "hat"
+        },
+        {
+          "word_index": 29,
+          "start": 32.467,
+          "end": 33.08,
+          "word": "nämlich"
+        },
+        {
+          "word_index": 30,
+          "start": 33.08,
+          "end": 33.952,
+          "word": "mehr"
+        },
+        {
+          "word_index": 31,
+          "start": 33.952,
+          "end": 34.824,
+          "word": "als"
+        },
+        {
+          "word_index": 32,
+          "start": 34.824,
+          "end": 35.696,
+          "word": "anderthalb"
+        },
+        {
+          "word_index": 33,
+          "start": 35.696,
+          "end": 36.568,
+          "word": "Millionen"
+        },
+        {
+          "word_index": 34,
+          "start": 36.568,
+          "end": 37.44,
+          "word": "Einwohner"
+        },
+        {
+          "word_index": 35,
+          "start": 37.44,
+          "end": 38.206,
+          "word": "und"
+        },
+        {
+          "word_index": 36,
+          "start": 38.206,
+          "end": 38.971,
+          "word": "ist"
+        },
+        {
+          "word_index": 37,
+          "start": 38.971,
+          "end": 39.737,
+          "word": "damit"
+        },
+        {
+          "word_index": 38,
+          "start": 39.737,
+          "end": 40.503,
+          "word": "die"
+        },
+        {
+          "word_index": 39,
+          "start": 40.503,
+          "end": 41.269,
+          "word": "zweitgrößte"
+        },
+        {
+          "word_index": 40,
+          "start": 41.269,
+          "end": 42.034,
+          "word": "Stadt"
+        },
+        {
+          "word_index": 41,
+          "start": 42.034,
+          "end": 42.8,
+          "word": "Deutschlands"
+        },
+        {
+          "word_index": 42,
+          "start": 42.8,
+          "end": 43.94,
+          "word": "nach"
+        },
+        {
+          "word_index": 43,
+          "start": 43.94,
+          "end": 45.08,
+          "word": "Berlin"
+        },
+        {
+          "word_index": 44,
+          "start": 45.08,
+          "end": 45.8,
+          "word": "Hamburg"
+        },
+        {
+          "word_index": 45,
+          "start": 45.8,
+          "end": 46.52,
+          "word": "hat"
+        },
+        {
+          "word_index": 46,
+          "start": 46.52,
+          "end": 47.24,
+          "word": "auch"
+        },
+        {
+          "word_index": 47,
+          "start": 47.24,
+          "end": 47.96,
+          "word": "einen"
+        },
+        {
+          "word_index": 48,
+          "start": 47.96,
+          "end": 48.68,
+          "word": "sehr"
+        },
+        {
+          "word_index": 49,
+          "start": 48.68,
+          "end": 49.4,
+          "word": "großen"
+        },
+        {
+          "word_index": 50,
+          "start": 49.4,
+          "end": 50.12,
+          "word": "Hafen"
+        },
+        {
+          "word_index": 51,
+          "start": 50.12,
+          "end": 50.987,
+          "word": "und"
+        },
+        {
+          "word_index": 52,
+          "start": 50.987,
+          "end": 51.853,
+          "word": "ist"
+        },
+        {
+          "word_index": 53,
+          "start": 51.853,
+          "end": 52.72,
+          "word": "eine"
+        },
+        {
+          "word_index": 54,
+          "start": 52.72,
+          "end": 53.587,
+          "word": "sehr"
+        },
+        {
+          "word_index": 55,
+          "start": 53.587,
+          "end": 54.453,
+          "word": "kulturreiche"
+        },
+        {
+          "word_index": 56,
+          "start": 54.453,
+          "end": 55.32,
+          "word": "Stadt"
+        },
+        {
+          "word_index": 57,
+          "start": 55.32,
+          "end": 56.344,
+          "word": "Das"
+        },
+        {
+          "word_index": 58,
+          "start": 56.344,
+          "end": 57.368,
+          "word": "macht"
+        },
+        {
+          "word_index": 59,
+          "start": 57.368,
+          "end": 58.392,
+          "word": "Hamburg"
+        },
+        {
+          "word_index": 60,
+          "start": 58.392,
+          "end": 59.416,
+          "word": "sehr"
+        },
+        {
+          "word_index": 61,
+          "start": 59.416,
+          "end": 60.44,
+          "word": "bedeutsam"
+        },
+        {
+          "word_index": 62,
+          "start": 60.44,
+          "end": 61.353,
+          "word": "Fakt"
+        },
+        {
+          "word_index": 63,
+          "start": 61.353,
+          "end": 62.267,
+          "word": "Nummer"
+        },
+        {
+          "word_index": 64,
+          "start": 62.267,
+          "end": 63.18,
+          "word": "zwei"
+        },
+        {
+          "word_index": 65,
+          "start": 63.18,
+          "end": 64.093,
+          "word": "Der"
+        },
+        {
+          "word_index": 66,
+          "start": 64.093,
+          "end": 65.007,
+          "word": "Langname"
+        },
+        {
+          "word_index": 67,
+          "start": 65.007,
+          "end": 65.92,
+          "word": "lautet"
+        },
+        {
+          "word_index": 68,
+          "start": 65.92,
+          "end": 67.01,
+          "word": "Freie"
+        },
+        {
+          "word_index": 69,
+          "start": 67.01,
+          "end": 68.1,
+          "word": "und"
+        },
+        {
+          "word_index": 70,
+          "start": 68.1,
+          "end": 69.19,
+          "word": "Hansestadt"
+        },
+        {
+          "word_index": 71,
+          "start": 69.19,
+          "end": 70.28,
+          "word": "Hamburg"
+        },
+        {
+          "word_index": 72,
+          "start": 70.28,
+          "end": 70.96,
+          "word": "Hamburg"
+        },
+        {
+          "word_index": 73,
+          "start": 70.96,
+          "end": 71.64,
+          "word": "war"
+        },
+        {
+          "word_index": 74,
+          "start": 71.64,
+          "end": 72.32,
+          "word": "nämlich"
+        },
+        {
+          "word_index": 75,
+          "start": 72.32,
+          "end": 73.12,
+          "word": "eine"
+        },
+        {
+          "word_index": 76,
+          "start": 73.12,
+          "end": 73.92,
+          "word": "der"
+        },
+        {
+          "word_index": 77,
+          "start": 73.92,
+          "end": 74.72,
+          "word": "ersten"
+        },
+        {
+          "word_index": 78,
+          "start": 74.72,
+          "end": 75.52,
+          "word": "Mitglieder"
+        },
+        {
+          "word_index": 79,
+          "start": 75.52,
+          "end": 76.32,
+          "word": "der"
+        },
+        {
+          "word_index": 80,
+          "start": 76.32,
+          "end": 77.12,
+          "word": "Hanse"
+        },
+        {
+          "word_index": 81,
+          "start": 77.12,
+          "end": 77.656,
+          "word": "Die"
+        },
+        {
+          "word_index": 82,
+          "start": 77.656,
+          "end": 78.192,
+          "word": "Hanse"
+        },
+        {
+          "word_index": 83,
+          "start": 78.192,
+          "end": 78.728,
+          "word": "war"
+        },
+        {
+          "word_index": 84,
+          "start": 78.728,
+          "end": 79.264,
+          "word": "im"
+        },
+        {
+          "word_index": 85,
+          "start": 79.264,
+          "end": 79.8,
+          "word": "Mittelalter"
+        },
+        {
+          "word_index": 86,
+          "start": 79.8,
+          "end": 80.77,
+          "word": "ein"
+        },
+        {
+          "word_index": 87,
+          "start": 80.77,
+          "end": 81.74,
+          "word": "Bündnis"
+        },
+        {
+          "word_index": 88,
+          "start": 81.74,
+          "end": 82.71,
+          "word": "von"
+        },
+        {
+          "word_index": 89,
+          "start": 82.71,
+          "end": 83.68,
+          "word": "Kaufleuten"
+        },
+        {
+          "word_index": 90,
+          "start": 83.68,
+          "end": 84.544,
+          "word": "Auch"
+        },
+        {
+          "word_index": 91,
+          "start": 84.544,
+          "end": 85.408,
+          "word": "allgemein"
+        },
+        {
+          "word_index": 92,
+          "start": 85.408,
+          "end": 86.272,
+          "word": "hatte"
+        },
+        {
+          "word_index": 93,
+          "start": 86.272,
+          "end": 87.136,
+          "word": "Hamburg"
+        },
+        {
+          "word_index": 94,
+          "start": 87.136,
+          "end": 88.0,
+          "word": "immer"
+        },
+        {
+          "word_index": 95,
+          "start": 88.0,
+          "end": 89.093,
+          "word": "eine"
+        },
+        {
+          "word_index": 96,
+          "start": 89.093,
+          "end": 90.187,
+          "word": "freiheitliche"
+        },
+        {
+          "word_index": 97,
+          "start": 90.187,
+          "end": 91.28,
+          "word": "Handelspolitik"
+        },
+        {
+          "word_index": 98,
+          "start": 91.28,
+          "end": 92.52,
+          "word": "und"
+        },
+        {
+          "word_index": 99,
+          "start": 92.52,
+          "end": 93.76,
+          "word": "relative"
+        },
+        {
+          "word_index": 100,
+          "start": 93.76,
+          "end": 95.0,
+          "word": "Unabhängigkeit"
+        },
+        {
+          "word_index": 101,
+          "start": 95.0,
+          "end": 95.88,
+          "word": "Der"
+        },
+        {
+          "word_index": 102,
+          "start": 95.88,
+          "end": 96.76,
+          "word": "Name"
+        },
+        {
+          "word_index": 103,
+          "start": 96.76,
+          "end": 97.64,
+          "word": "passt"
+        },
+        {
+          "word_index": 104,
+          "start": 97.64,
+          "end": 98.52,
+          "word": "also"
+        },
+        {
+          "word_index": 105,
+          "start": 98.52,
+          "end": 99.43,
+          "word": "Durch"
+        },
+        {
+          "word_index": 106,
+          "start": 99.43,
+          "end": 100.34,
+          "word": "diese"
+        },
+        {
+          "word_index": 107,
+          "start": 100.34,
+          "end": 101.25,
+          "word": "freiheitliche"
+        },
+        {
+          "word_index": 108,
+          "start": 101.25,
+          "end": 102.16,
+          "word": "Politik"
+        },
+        {
+          "word_index": 109,
+          "start": 102.16,
+          "end": 103.136,
+          "word": "gab"
+        },
+        {
+          "word_index": 110,
+          "start": 103.136,
+          "end": 104.112,
+          "word": "es"
+        },
+        {
+          "word_index": 111,
+          "start": 104.112,
+          "end": 105.088,
+          "word": "starkes"
+        },
+        {
+          "word_index": 112,
+          "start": 105.088,
+          "end": 106.064,
+          "word": "wirtschaftliches"
+        },
+        {
+          "word_index": 113,
+          "start": 106.064,
+          "end": 107.04,
+          "word": "Wachstum"
+        },
+        {
+          "word_index": 114,
+          "start": 107.04,
+          "end": 107.86,
+          "word": "Fakt"
+        },
+        {
+          "word_index": 115,
+          "start": 107.86,
+          "end": 108.68,
+          "word": "Nummer"
+        },
+        {
+          "word_index": 116,
+          "start": 108.68,
+          "end": 109.5,
+          "word": "drei"
+        },
+        {
+          "word_index": 117,
+          "start": 109.5,
+          "end": 110.32,
+          "word": "Karl"
+        },
+        {
+          "word_index": 118,
+          "start": 110.32,
+          "end": 111.14,
+          "word": "der"
+        },
+        {
+          "word_index": 119,
+          "start": 111.14,
+          "end": 111.96,
+          "word": "Große"
+        },
+        {
+          "word_index": 120,
+          "start": 111.96,
+          "end": 113.04,
+          "word": "ließ"
+        },
+        {
+          "word_index": 121,
+          "start": 113.04,
+          "end": 114.12,
+          "word": "im"
+        },
+        {
+          "word_index": 122,
+          "start": 114.12,
+          "end": 115.2,
+          "word": "Jahre"
+        },
+        {
+          "word_index": 123,
+          "start": 115.2,
+          "end": 116.28,
+          "word": "810"
+        },
+        {
+          "word_index": 124,
+          "start": 116.28,
+          "end": 117.36,
+          "word": "die"
+        },
+        {
+          "word_index": 125,
+          "start": 117.36,
+          "end": 118.44,
+          "word": "Hammaburg"
+        },
+        {
+          "word_index": 126,
+          "start": 118.44,
+          "end": 119.52,
+          "word": "errichten"
+        },
+        {
+          "word_index": 127,
+          "start": 119.52,
+          "end": 120.251,
+          "word": "Hamma"
+        },
+        {
+          "word_index": 128,
+          "start": 120.251,
+          "end": 120.983,
+          "word": "ist"
+        },
+        {
+          "word_index": 129,
+          "start": 120.983,
+          "end": 121.714,
+          "word": "Altsächsisch"
+        },
+        {
+          "word_index": 130,
+          "start": 121.714,
+          "end": 122.446,
+          "word": "für"
+        },
+        {
+          "word_index": 131,
+          "start": 122.446,
+          "end": 123.177,
+          "word": "so"
+        },
+        {
+          "word_index": 132,
+          "start": 123.177,
+          "end": 123.909,
+          "word": "viel"
+        },
+        {
+          "word_index": 133,
+          "start": 123.909,
+          "end": 124.64,
+          "word": "wie"
+        },
+        {
+          "word_index": 134,
+          "start": 124.64,
+          "end": 125.72,
+          "word": "Gelände"
+        },
+        {
+          "word_index": 135,
+          "start": 125.72,
+          "end": 126.8,
+          "word": "am"
+        },
+        {
+          "word_index": 136,
+          "start": 126.8,
+          "end": 127.88,
+          "word": "Fluss"
+        },
+        {
+          "word_index": 137,
+          "start": 127.88,
+          "end": 128.511,
+          "word": "und"
+        },
+        {
+          "word_index": 138,
+          "start": 128.511,
+          "end": 129.142,
+          "word": "daraus"
+        },
+        {
+          "word_index": 139,
+          "start": 129.142,
+          "end": 129.773,
+          "word": "leitet"
+        },
+        {
+          "word_index": 140,
+          "start": 129.773,
+          "end": 130.404,
+          "word": "sich"
+        },
+        {
+          "word_index": 141,
+          "start": 130.404,
+          "end": 131.036,
+          "word": "natürlich"
+        },
+        {
+          "word_index": 142,
+          "start": 131.036,
+          "end": 131.667,
+          "word": "der"
+        },
+        {
+          "word_index": 143,
+          "start": 131.667,
+          "end": 132.298,
+          "word": "Name"
+        },
+        {
+          "word_index": 144,
+          "start": 132.298,
+          "end": 132.929,
+          "word": "Hamburg"
+        },
+        {
+          "word_index": 145,
+          "start": 132.929,
+          "end": 133.56,
+          "word": "her"
+        },
+        {
+          "word_index": 146,
+          "start": 133.56,
+          "end": 134.493,
+          "word": "Fakt"
+        },
+        {
+          "word_index": 147,
+          "start": 134.493,
+          "end": 135.427,
+          "word": "Nummer"
+        },
+        {
+          "word_index": 148,
+          "start": 135.427,
+          "end": 136.36,
+          "word": "vier"
+        },
+        {
+          "word_index": 149,
+          "start": 136.36,
+          "end": 137.653,
+          "word": "Als"
+        },
+        {
+          "word_index": 150,
+          "start": 137.653,
+          "end": 138.947,
+          "word": "Gründungsdatum"
+        },
+        {
+          "word_index": 151,
+          "start": 138.947,
+          "end": 140.24,
+          "word": "des"
+        },
+        {
+          "word_index": 152,
+          "start": 140.24,
+          "end": 141.533,
+          "word": "Hafens"
+        },
+        {
+          "word_index": 153,
+          "start": 141.533,
+          "end": 142.827,
+          "word": "gilt"
+        },
+        {
+          "word_index": 154,
+          "start": 142.827,
+          "end": 144.12,
+          "word": "der"
+        },
+        {
+          "word_index": 155,
+          "start": 144.12,
+          "end": 145.413,
+          "word": "7"
+        },
+        {
+          "word_index": 156,
+          "start": 145.413,
+          "end": 146.707,
+          "word": "Mai"
+        },
+        {
+          "word_index": 157,
+          "start": 146.707,
+          "end": 148.0,
+          "word": "1189"
+        },
+        {
+          "word_index": 158,
+          "start": 148.0,
+          "end": 148.55,
+          "word": "und"
+        },
+        {
+          "word_index": 159,
+          "start": 148.55,
+          "end": 149.1,
+          "word": "jedes"
+        },
+        {
+          "word_index": 160,
+          "start": 149.1,
+          "end": 149.65,
+          "word": "Jahr"
+        },
+        {
+          "word_index": 161,
+          "start": 149.65,
+          "end": 150.2,
+          "word": "feiert"
+        },
+        {
+          "word_index": 162,
+          "start": 150.2,
+          "end": 150.75,
+          "word": "man"
+        },
+        {
+          "word_index": 163,
+          "start": 150.75,
+          "end": 151.3,
+          "word": "am"
+        },
+        {
+          "word_index": 164,
+          "start": 151.3,
+          "end": 151.85,
+          "word": "7"
+        },
+        {
+          "word_index": 165,
+          "start": 151.85,
+          "end": 152.4,
+          "word": "Mai"
+        },
+        {
+          "word_index": 166,
+          "start": 152.4,
+          "end": 154.12,
+          "word": "den"
+        },
+        {
+          "word_index": 167,
+          "start": 154.12,
+          "end": 155.84,
+          "word": "Hafengeburtstag"
+        },
+        {
+          "word_index": 168,
+          "start": 155.84,
+          "end": 156.56,
+          "word": "Dieses"
+        },
+        {
+          "word_index": 169,
+          "start": 156.56,
+          "end": 157.28,
+          "word": "Datum"
+        },
+        {
+          "word_index": 170,
+          "start": 157.28,
+          "end": 158.0,
+          "word": "basiert"
+        },
+        {
+          "word_index": 171,
+          "start": 158.0,
+          "end": 158.72,
+          "word": "jedoch"
+        },
+        {
+          "word_index": 172,
+          "start": 158.72,
+          "end": 159.77,
+          "word": "auf"
+        },
+        {
+          "word_index": 173,
+          "start": 159.77,
+          "end": 160.82,
+          "word": "einer"
+        },
+        {
+          "word_index": 174,
+          "start": 160.82,
+          "end": 161.87,
+          "word": "gefälschten"
+        },
+        {
+          "word_index": 175,
+          "start": 161.87,
+          "end": 162.92,
+          "word": "Urkunde"
+        },
+        {
+          "word_index": 176,
+          "start": 162.92,
+          "end": 163.63,
+          "word": "Man"
+        },
+        {
+          "word_index": 177,
+          "start": 163.63,
+          "end": 164.34,
+          "word": "vermutet"
+        },
+        {
+          "word_index": 178,
+          "start": 164.34,
+          "end": 165.05,
+          "word": "dass"
+        },
+        {
+          "word_index": 179,
+          "start": 165.05,
+          "end": 165.76,
+          "word": "Hamburg"
+        },
+        {
+          "word_index": 180,
+          "start": 165.76,
+          "end": 166.51,
+          "word": "schon"
+        },
+        {
+          "word_index": 181,
+          "start": 166.51,
+          "end": 167.26,
+          "word": "im"
+        },
+        {
+          "word_index": 182,
+          "start": 167.26,
+          "end": 168.01,
+          "word": "9"
+        },
+        {
+          "word_index": 183,
+          "start": 168.01,
+          "end": 168.76,
+          "word": "Jahrhundert"
+        },
+        {
+          "word_index": 184,
+          "start": 168.76,
+          "end": 169.51,
+          "word": "einen"
+        },
+        {
+          "word_index": 185,
+          "start": 169.51,
+          "end": 170.26,
+          "word": "kleinen"
+        },
+        {
+          "word_index": 186,
+          "start": 170.26,
+          "end": 171.01,
+          "word": "Hafen"
+        },
+        {
+          "word_index": 187,
+          "start": 171.01,
+          "end": 171.76,
+          "word": "hatte"
+        },
+        {
+          "word_index": 188,
+          "start": 171.76,
+          "end": 172.8,
+          "word": "Fakt"
+        },
+        {
+          "word_index": 189,
+          "start": 172.8,
+          "end": 173.84,
+          "word": "Nummer"
+        },
+        {
+          "word_index": 190,
+          "start": 173.84,
+          "end": 174.88,
+          "word": "fünf"
+        },
+        {
+          "word_index": 191,
+          "start": 174.88,
+          "end": 175.833,
+          "word": "An"
+        },
+        {
+          "word_index": 192,
+          "start": 175.833,
+          "end": 176.787,
+          "word": "der"
+        },
+        {
+          "word_index": 193,
+          "start": 176.787,
+          "end": 177.74,
+          "word": "Fassade"
+        },
+        {
+          "word_index": 194,
+          "start": 177.74,
+          "end": 178.693,
+          "word": "des"
+        },
+        {
+          "word_index": 195,
+          "start": 178.693,
+          "end": 179.647,
+          "word": "Hamburger"
+        },
+        {
+          "word_index": 196,
+          "start": 179.647,
+          "end": 180.6,
+          "word": "Rathauses"
+        },
+        {
+          "word_index": 197,
+          "start": 180.6,
+          "end": 181.549,
+          "word": "sieht"
+        },
+        {
+          "word_index": 198,
+          "start": 181.549,
+          "end": 182.497,
+          "word": "man"
+        },
+        {
+          "word_index": 199,
+          "start": 182.497,
+          "end": 183.446,
+          "word": "Statuen"
+        },
+        {
+          "word_index": 200,
+          "start": 183.446,
+          "end": 184.394,
+          "word": "alter"
+        },
+        {
+          "word_index": 201,
+          "start": 184.394,
+          "end": 185.343,
+          "word": "Könige"
+        },
+        {
+          "word_index": 202,
+          "start": 185.343,
+          "end": 186.291,
+          "word": "und"
+        },
+        {
+          "word_index": 203,
+          "start": 186.291,
+          "end": 187.24,
+          "word": "Kaiser"
+        },
+        {
+          "word_index": 204,
+          "start": 187.24,
+          "end": 187.93,
+          "word": "und"
+        },
+        {
+          "word_index": 205,
+          "start": 187.93,
+          "end": 188.62,
+          "word": "über"
+        },
+        {
+          "word_index": 206,
+          "start": 188.62,
+          "end": 189.31,
+          "word": "den"
+        },
+        {
+          "word_index": 207,
+          "start": 189.31,
+          "end": 190.0,
+          "word": "Monarchen"
+        },
+        {
+          "word_index": 208,
+          "start": 190.0,
+          "end": 191.104,
+          "word": "werden"
+        },
+        {
+          "word_index": 209,
+          "start": 191.104,
+          "end": 192.208,
+          "word": "die"
+        },
+        {
+          "word_index": 210,
+          "start": 192.208,
+          "end": 193.312,
+          "word": "bürgerlichen"
+        },
+        {
+          "word_index": 211,
+          "start": 193.312,
+          "end": 194.416,
+          "word": "Tugenden"
+        },
+        {
+          "word_index": 212,
+          "start": 194.416,
+          "end": 195.52,
+          "word": "dargestellt"
+        },
+        {
+          "word_index": 213,
+          "start": 195.52,
+          "end": 196.23,
+          "word": "Die"
+        },
+        {
+          "word_index": 214,
+          "start": 196.23,
+          "end": 196.94,
+          "word": "bürgerlichen"
+        },
+        {
+          "word_index": 215,
+          "start": 196.94,
+          "end": 197.65,
+          "word": "Tugenden"
+        },
+        {
+          "word_index": 216,
+          "start": 197.65,
+          "end": 198.36,
+          "word": "sind"
+        },
+        {
+          "word_index": 217,
+          "start": 198.36,
+          "end": 199.808,
+          "word": "Tapferkeit"
+        },
+        {
+          "word_index": 218,
+          "start": 199.808,
+          "end": 201.256,
+          "word": "Frömmigkeit"
+        },
+        {
+          "word_index": 219,
+          "start": 201.256,
+          "end": 202.704,
+          "word": "Klugheit"
+        },
+        {
+          "word_index": 220,
+          "start": 202.704,
+          "end": 204.152,
+          "word": "und"
+        },
+        {
+          "word_index": 221,
+          "start": 204.152,
+          "end": 205.6,
+          "word": "Eintracht"
+        },
+        {
+          "word_index": 222,
+          "start": 205.6,
+          "end": 206.387,
+          "word": "Mit"
+        },
+        {
+          "word_index": 223,
+          "start": 206.387,
+          "end": 207.173,
+          "word": "anderen"
+        },
+        {
+          "word_index": 224,
+          "start": 207.173,
+          "end": 207.96,
+          "word": "Worten"
+        },
+        {
+          "word_index": 225,
+          "start": 207.96,
+          "end": 208.863,
+          "word": "Die"
+        },
+        {
+          "word_index": 226,
+          "start": 208.863,
+          "end": 209.766,
+          "word": "Tugenden"
+        },
+        {
+          "word_index": 227,
+          "start": 209.766,
+          "end": 210.669,
+          "word": "sind"
+        },
+        {
+          "word_index": 228,
+          "start": 210.669,
+          "end": 211.571,
+          "word": "wichtiger"
+        },
+        {
+          "word_index": 229,
+          "start": 211.571,
+          "end": 212.474,
+          "word": "als"
+        },
+        {
+          "word_index": 230,
+          "start": 212.474,
+          "end": 213.377,
+          "word": "die"
+        },
+        {
+          "word_index": 231,
+          "start": 213.377,
+          "end": 214.28,
+          "word": "Herrscher"
+        },
+        {
+          "word_index": 232,
+          "start": 214.28,
+          "end": 215.234,
+          "word": "Das"
+        },
+        {
+          "word_index": 233,
+          "start": 215.234,
+          "end": 216.189,
+          "word": "waren"
+        },
+        {
+          "word_index": 234,
+          "start": 216.189,
+          "end": 217.143,
+          "word": "fünf"
+        },
+        {
+          "word_index": 235,
+          "start": 217.143,
+          "end": 218.097,
+          "word": "interessante"
+        },
+        {
+          "word_index": 236,
+          "start": 218.097,
+          "end": 219.051,
+          "word": "Fakten"
+        },
+        {
+          "word_index": 237,
+          "start": 219.051,
+          "end": 220.006,
+          "word": "über"
+        },
+        {
+          "word_index": 238,
+          "start": 220.006,
+          "end": 220.96,
+          "word": "Hamburg"
+        },
+        {
+          "word_index": 239,
+          "start": 220.96,
+          "end": 221.715,
+          "word": "Wenn"
+        },
+        {
+          "word_index": 240,
+          "start": 221.715,
+          "end": 222.47,
+          "word": "du"
+        },
+        {
+          "word_index": 241,
+          "start": 222.47,
+          "end": 223.225,
+          "word": "mehr"
+        },
+        {
+          "word_index": 242,
+          "start": 223.225,
+          "end": 223.98,
+          "word": "über"
+        },
+        {
+          "word_index": 243,
+          "start": 223.98,
+          "end": 224.735,
+          "word": "deutsche"
+        },
+        {
+          "word_index": 244,
+          "start": 224.735,
+          "end": 225.49,
+          "word": "Städte"
+        },
+        {
+          "word_index": 245,
+          "start": 225.49,
+          "end": 226.245,
+          "word": "erfahren"
+        },
+        {
+          "word_index": 246,
+          "start": 226.245,
+          "end": 227.0,
+          "word": "möchtest"
+        },
+        {
+          "word_index": 247,
+          "start": 227.0,
+          "end": 227.98,
+          "word": "dann"
+        },
+        {
+          "word_index": 248,
+          "start": 227.98,
+          "end": 228.96,
+          "word": "besuche"
+        },
+        {
+          "word_index": 249,
+          "start": 228.96,
+          "end": 231.253,
+          "word": "AuthenticGermanLearning"
+        },
+        {
+          "word_index": 250,
+          "start": 231.253,
+          "end": 233.547,
+          "word": "com"
+        },
+        {
+          "word_index": 251,
+          "start": 233.547,
+          "end": 235.84,
+          "word": "Orte"
+        },
+        {
+          "word_index": 252,
+          "start": 235.84,
+          "end": 236.587,
+          "word": "Vielen"
+        },
+        {
+          "word_index": 253,
+          "start": 236.587,
+          "end": 237.333,
+          "word": "Dank"
+        },
+        {
+          "word_index": 254,
+          "start": 237.333,
+          "end": 238.08,
+          "word": "fürs"
+        },
+        {
+          "word_index": 255,
+          "start": 238.08,
+          "end": 238.827,
+          "word": "Zuschauen"
+        },
+        {
+          "word_index": 256,
+          "start": 238.827,
+          "end": 239.573,
+          "word": "Bis"
+        },
+        {
+          "word_index": 257,
+          "start": 239.573,
+          "end": 240.32,
+          "word": "später"
+        }
+      ],
+      "english_snippets": [
+        {
+          "start": 0.0,
+          "end": 12.44,
+          "text": "Hello, I'm Marco from AuthenticGermanLearning.com, and here are five short, interesting facts about Hamburg."
+        },
+        {
+          "start": 12.44,
+          "end": 13.96,
+          "text": "Enjoy!"
+        },
+        {
+          "start": 24.72,
+          "end": 31.24,
+          "text": "Fact number one: Hamburg is a very large city."
+        },
+        {
+          "start": 31.24,
+          "end": 45.08,
+          "text": "Hamburg has more than one and a half million residents, making it Germany's second-largest city after Berlin."
+        },
+        {
+          "start": 45.08,
+          "end": 55.32,
+          "text": "Hamburg also has a very large port and is a city rich in culture."
+        },
+        {
+          "start": 55.32,
+          "end": 60.44,
+          "text": "This makes Hamburg very important."
+        },
+        {
+          "start": 60.44,
+          "end": 70.28,
+          "text": "Fact number two: Its full name is the “Free and Hanseatic City of Hamburg.”"
+        },
+        {
+          "start": 70.28,
+          "end": 77.12,
+          "text": "Hamburg was one of the first members of the Hanseatic League."
+        },
+        {
+          "start": 77.12,
+          "end": 83.68,
+          "text": "The Hanseatic League was an alliance of merchants in the Middle Ages."
+        },
+        {
+          "start": 83.68,
+          "end": 95.0,
+          "text": "More generally, Hamburg has always maintained a liberal trade policy and a degree of independence."
+        },
+        {
+          "start": 95.0,
+          "end": 98.52,
+          "text": "So the name fits."
+        },
+        {
+          "start": 98.52,
+          "end": 107.04,
+          "text": "These liberal policies led to strong economic growth."
+        },
+        {
+          "start": 107.04,
+          "end": 119.52,
+          "text": "Fact number three: Charlemagne had the Hammaburg fortress built in the year 810."
+        },
+        {
+          "start": 119.52,
+          "end": 133.56,
+          "text": "“Hamma” is Old Saxon for something like “land by the river,” and that is, of course, where the name Hamburg comes from."
+        },
+        {
+          "start": 133.56,
+          "end": 155.84,
+          "text": "Fact number four: May 7, 1189, is considered the founding date of the port, and its anniversary is celebrated every year on May 7."
+        },
+        {
+          "start": 155.84,
+          "end": 162.92,
+          "text": "However, this date is based on a forged document!"
+        },
+        {
+          "start": 162.92,
+          "end": 171.76,
+          "text": "It is thought that Hamburg already had a small port in the ninth century."
+        },
+        {
+          "start": 171.76,
+          "end": 195.52,
+          "text": "Fact number five: On the facade of Hamburg City Hall, you can see statues of kings and emperors from the past, with the civic virtues depicted above the monarchs."
+        },
+        {
+          "start": 195.52,
+          "end": 205.6,
+          "text": "The civic virtues are courage, piety, wisdom, and harmony."
+        },
+        {
+          "start": 205.6,
+          "end": 214.28,
+          "text": "In other words, the virtues are more important than the rulers!"
+        },
+        {
+          "start": 214.28,
+          "end": 220.96,
+          "text": "Those were five interesting facts about Hamburg."
+        },
+        {
+          "start": 220.96,
+          "end": 238.827,
+          "text": "If you'd like to learn more about German cities, visit AuthenticGermanLearning.com/Orte. Thank you for watching."
+        },
+        {
+          "start": 238.827,
+          "end": 240.32,
+          "text": "See you later!"
+        }
+      ],
+      "speech_meanings": [
+        {
+          "key": "[1,\"87\",\"Bündnis\",\"Die Hanse war im Mittelalter ein Bündnis von Kaufleuten.\"]",
+          "token_index": "87",
+          "occurrence_index": "0",
+          "word": "Bündnis",
+          "surface_word": "Bündnis",
+          "context": "Die Hanse war im Mittelalter ein Bündnis von Kaufleuten.",
+          "lemma": "das Bündnis",
+          "meaning_markdown": "**Corrected sentence:** Die Hanse war im Mittelalter ein Bündnis von Kaufleuten.\n\n**Dictionary form:** das Bündnis\n\n## Sentence translation\nThe Hanseatic League was an alliance of merchants in the Middle Ages.\n\n## Meaning in this sentence\nAn **alliance**: a group of merchants joined together to pursue shared interests.\n\n## Other common meanings\n- **Coalition**, especially between political parties or groups.\n- **Pact**, especially between countries promising cooperation or support.\n\n## Word details\n- **Part of speech:** Noun\n- **Lemma:** Bündnis\n- **Article and gender:** das; neuter\n- **Plural:** die Bündnisse\n\n## Synonyms\n- **die Allianz** — alliance\n- **der Zusammenschluss** — association or union formed for a shared purpose\n\n## Useful notes\n- **Ein Bündnis** is nominative here: after **sein** (*war*), it identifies what **die Hanse** was.\n- **Von Kaufleuten** means “of merchants.” **Von** takes the dative; **Kaufleuten** is the dative plural of **der Kaufmann**.\n- Common expressions include **ein Bündnis schließen** or **ein Bündnis eingehen** — “to form an alliance.”\n- **Mit jemandem ein Bündnis schließen** means “to form an alliance with someone.”\n\n## Examples\n1. **Die beiden Staaten haben ein Bündnis geschlossen.**\n   The two countries have formed an alliance. *(Perfect tense)*\n\n2. **Nach der Wahl verhandelten die Parteien über ein neues Bündnis.**\n   After the election, the parties negotiated a new coalition. *(Simple past)*\n\n3. **Unser Verein gehört zu einem Bündnis gegen Rassismus.**\n   Our association belongs to an alliance against racism. *(Present tense; zu + dative)*\n\n4. **Die Gewerkschaft wird ein Bündnis mit mehreren Umweltorganisationen eingehen.**\n   The trade union will form an alliance with several environmental organizations. *(Future tense)*\n\n5. **Solche Bündnisse halten oft nur wenige Jahre.**\n   Such alliances often last only a few years. *(Present tense; plural)*",
+          "updated_at": "2026-12-20T00:06:11.848127+00:00"
+        },
+        {
+          "key": "[1,\"61\",\"bedeutsam\",\"Das macht Hamburg sehr bedeutsam.\"]",
+          "token_index": "61",
+          "occurrence_index": "0",
+          "word": "bedeutsam",
+          "surface_word": "bedeutsam",
+          "context": "Das macht Hamburg sehr bedeutsam.",
+          "lemma": "bedeutsam",
+          "meaning_markdown": "**Corrected sentence:** Das macht Hamburg sehr bedeutsam.\n\n**Dictionary form:** bedeutsam\n\n## Sentence translation\nThat makes Hamburg very important.\n\n## Meaning in this sentence\n**Important; significant.** Whatever “das” refers to gives Hamburg considerable importance.\n\n## Other common meanings\n- **Meaningful; momentous** — carrying special meaning or having major consequences.\n- **Significant; knowing** — suggesting an unspoken meaning, as in *ein bedeutsamer Blick* (“a meaningful look”).\n\n## Word details\n- **Part of speech:** Adjective\n- **Positive base form:** bedeutsam\n- **Comparative / superlative:** bedeutsamer / am bedeutsamsten\n\n## Synonyms\n- **wichtig** — important\n- **bedeutend** — significant, important\n- **von Bedeutung** — of importance\n\n## Useful notes\n- **Etwas macht jemanden/etwas + adjective** means “something makes someone/something + adjective.”\n- **Hamburg** is the accusative object of **macht**. As a city name, it does not visibly change.\n- **Bedeutsam** describes the object, Hamburg, and therefore takes no adjective ending here.\n- **Sehr** intensifies **bedeutsam**: “very important.”\n- **Bedeutsam** is somewhat more formal than **wichtig** and often emphasizes wider significance.\n\n## Examples\n1. **Diese Entdeckung ist für die Medizin bedeutsam.**\n   This discovery is significant for medicine. *(Present; significance for a field)*\n2. **Die Begegnung mit ihrer Lehrerin war für sie besonders bedeutsam.**\n   Meeting her teacher was especially meaningful to her. *(Simple past; personal significance)*\n3. **Das Gericht hat eine bedeutsame Entscheidung getroffen.**\n   The court has made a significant decision. *(Present perfect; adjective before a noun)*\n4. **Der Ausbau der Bahn wird für die Region bedeutsam sein.**\n   The expansion of the railway will be important for the region. *(Future; regional importance)*\n5. **Er warf seiner Kollegin einen bedeutsamen Blick zu.**\n   He gave his colleague a knowing look. *(Simple past; unspoken meaning)*",
+          "updated_at": "2026-12-20T00:05:20.750812+00:00"
+        }
+      ]
+    }
+  ],
+  "source_kind": "youtube",
+  "youtube_video_id": "7jLX5kxiGVA",
+  "youtube_url": "https://www.youtube.com/watch?v=7jLX5kxiGVA",
+  "video_url": "/library/fuenf-fakten-ueber-hamburg/video/source.mp4",
+  "transcript_language_code": "de",
+  "transcript_kind": "manual",
+  "english_transcript_kind": "openai"
+}

@@ -75,6 +75,7 @@ from sprechly.config import (
     SPEECH_API_URL,
     SPEECH_FORMAT,
     STATS_PATH,
+    SAMPLE_LIBRARY_DIR,
     SUPPORTED_VOICE_OPTIONS,
     TAGEBUCH_ENTRIES_DIR,
     TEXT_MODEL,
@@ -3685,6 +3686,31 @@ def delete_saved_item(slug):
         "slug": candidate,
         "deleted_audio_count": deleted_audio_count,
     }
+
+
+def add_sample_items():
+    """Copy the bundled sample texts into the library, keeping any already there."""
+    prepared = []
+    added = []
+    # Prepare every text on the library filesystem first, so a failed copy adds nothing.
+    with tempfile.TemporaryDirectory(prefix=".sprechly-samples-", dir=LIBRARY_DIR) as staging_dir:
+        for source in sorted(path for path in SAMPLE_LIBRARY_DIR.iterdir() if path.is_dir()):
+            target = saved_item_dir(source.name)
+            if target.exists():
+                continue
+            staged = Path(staging_dir) / source.name
+            shutil.copytree(source, staged)
+            item_path = staged / "item.json"
+            item = json.loads(item_path.read_text(encoding="utf-8"))
+            item["created_at"] = item["updated_at"] = utc_now_iso()
+            write_file_atomic(item_path, json.dumps(item, ensure_ascii=False, indent=2))
+            prepared.append((staged, target))
+        with LIBRARY_LOCK:
+            for staged, target in prepared:
+                if not target.exists():
+                    staged.rename(target)
+                    added.append(target.name)
+    return {"added": added}
 
 
 def list_saved_items():

@@ -137,6 +137,37 @@ class ApiContractSmokeTests(unittest.TestCase):
             deck = self.request_json("GET", "/api/vocab/deck")
             self.assertEqual(deck["cards"][0]["srs"], srs)
 
+    def test_add_samples_fills_an_empty_library_once_and_every_file_is_packaged(self):
+        added = self.request_json("POST", "/api/library/add-samples", {})["added"]
+        self.assertEqual(len(added), 4)
+        items = self.request_json("GET", "/api/library/list")["items"]
+        self.assertEqual({item["slug"] for item in items}, set(added))
+        project = (server.ASSET_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        packaged = project.split("[tool.setuptools.data-files]", 1)[1].splitlines()
+        for slug in added:
+            item = self.request_json("POST", "/api/library/load", {"slug": slug})
+            self.assertEqual(item["tags"], ["Sample"])
+            self.assertTrue(item["created_at"])
+            media = [line["audio_url"] for line in item["lines"]] + [item.get("video_url")]
+            for url in filter(None, media):
+                self.assertTrue((self.library_dir / url.removeprefix("/library/")).is_file(), url)
+            for folder in {path.parent for path in (server.SAMPLE_LIBRARY_DIR / slug).rglob("*") if path.is_file()}:
+                relative = folder.relative_to(server.ASSET_ROOT).as_posix()
+                self.assertIn(f'"share/sprechly-assets/{relative}" = ["{relative}/*.*"]', packaged)
+
+        self.request_json("POST", "/api/library/update", {"slug": added[0], "title": "Meine Version"})
+        self.assertEqual(self.request_json("POST", "/api/library/add-samples", {}), {"added": []})
+        self.assertEqual(
+            self.request_json("POST", "/api/library/load", {"slug": added[0]})["title"], "Meine Version"
+        )
+
+    def test_failed_sample_copy_adds_nothing_and_can_retry(self):
+        writes = [None, None, None, OSError("Disk full")]
+        with mock.patch.object(server, "write_file_atomic", side_effect=writes):
+            self.assert_post_error("/api/library/add-samples", {}, 500)
+        self.assertEqual(list(self.library_dir.iterdir()), [])
+        self.assertEqual(len(self.request_json("POST", "/api/library/add-samples", {})["added"]), 4)
+
     def setUp(self):
         self.tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmpdir.cleanup)

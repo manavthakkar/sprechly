@@ -1,4 +1,4 @@
-"""Checks for endpoints that only the local Sprechly app may call."""
+"""Request checks for Sprechly pages and loopback-only actions."""
 
 import ipaddress
 from functools import wraps
@@ -10,28 +10,30 @@ from sprechly.openai_client import allow_billed_text, text_provider_pin, text_us
 LOCAL_APP_ONLY_MESSAGE = "This action is available only from the local Sprechly app."
 
 
-def is_local_app_request(handler, *, mutation=False):
-    """True when the request comes from this loopback server's own pages.
+def is_same_origin_request(handler, *, mutation=False):
+    """Check browser origin headers, allowing JSON clients that omit Origin."""
+    host = handler.headers.get("Host")
+    origin = handler.headers.get("Origin")
+    if not host or (origin is not None and origin != f"http://{host}"):
+        return False
+    return not mutation or (
+        handler.headers.get("Content-Type", "").split(";")[0].strip() == "application/json"
+        and handler.headers.get("Sec-Fetch-Site") not in {"cross-site", "same-site"}
+    )
 
-    A mutation must also be a JSON request that the browser did not mark as
-    cross-site, so another page cannot trigger it with a simple form post.
-    """
+
+def is_local_app_request(handler, *, mutation=False):
+    """True when the request comes from this loopback server's own pages."""
     try:
         host = urlparse(f"http://{handler.headers.get('Host', '')}")
         port = handler.server.server_address[1]
-        valid = (
+        return (
             ipaddress.ip_address(handler.client_address[0]).is_loopback
             and host.hostname in {"127.0.0.1", "localhost", "::1"}
             and (host.port or 80) == port
             and not host.username and not host.password
+            and is_same_origin_request(handler, mutation=mutation)
         )
-        origin = handler.headers.get("Origin")
-        if origin:
-            valid = valid and origin == f"http://{handler.headers.get('Host', '')}"
-        if mutation:
-            valid = valid and handler.headers.get("Content-Type", "").split(";")[0].strip() == "application/json"
-            valid = valid and handler.headers.get("Sec-Fetch-Site") not in {"cross-site", "same-site"}
-        return bool(valid)
     except (ValueError, TypeError, AttributeError):
         return False
 

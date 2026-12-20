@@ -1,0 +1,73 @@
+{
+  "slug": "ein-morgen-in-berlin",
+  "title": "Ein Morgen in Berlin",
+  "source_type": "manual",
+  "source": "",
+  "tags": [
+    "Sample"
+  ],
+  "favorite": false,
+  "voice": "thorsten-high",
+  "secondary_voice": "",
+  "conversation_enabled": false,
+  "prompt": "Speak in clear, standard German with natural pronunciation. Use a slightly slower pace than normal conversation. Articulate each word distinctly so learners can repeat the sentence while shadowing. Maintain natural rhythm and intonation.",
+  "last_practiced_at": "",
+  "practice_count": 0,
+  "practice_seconds": 0,
+  "line_count": 7,
+  "word_count": 72,
+  "has_audio": true,
+  "content": "Lena wohnt seit einem Jahr in Berlin.\nJeden Morgen steht sie um halb sieben auf.\nZuerst macht sie das Fenster auf und kocht Kaffee.\nDann geht sie zum Bäcker an der Ecke und kauft zwei Brötchen.\nHeute scheint die Sonne, deshalb fährt sie mit dem Fahrrad zur Arbeit.\nUnterwegs trifft sie ihren Nachbarn, und sie reden kurz über das Wetter.\nUm neun Uhr sitzt sie im Büro, und der Tag kann beginnen.",
+  "lines": [
+    {
+      "id": 1,
+      "german": "Lena wohnt seit einem Jahr in Berlin.",
+      "english": "Lena has lived in Berlin for a year.",
+      "audio_url": "/library/ein-morgen-in-berlin/audio/001.wav",
+      "voice": "thorsten-high"
+    },
+    {
+      "id": 2,
+      "german": "Jeden Morgen steht sie um halb sieben auf.",
+      "english": "Every morning she gets up at half past six.",
+      "audio_url": "/library/ein-morgen-in-berlin/audio/002.wav",
+      "voice": "thorsten-high"
+    },
+    {
+      "id": 3,
+      "german": "Zuerst macht sie das Fenster auf und kocht Kaffee.",
+      "english": "First she opens the window and makes coffee.",
+      "audio_url": "/library/ein-morgen-in-berlin/audio/003.wav",
+      "voice": "thorsten-high"
+    },
+    {
+      "id": 4,
+      "german": "Dann geht sie zum Bäcker an der Ecke und kauft zwei Brötchen.",
+      "english": "Then she goes to the baker on the corner and buys two rolls.",
+      "audio_url": "/library/ein-morgen-in-berlin/audio/004.wav",
+      "voice": "thorsten-high"
+    },
+    {
+      "id": 5,
+      "german": "Heute scheint die Sonne, deshalb fährt sie mit dem Fahrrad zur Arbeit.",
+      "english": "Today the sun is shining, so she cycles to work.",
+      "audio_url": "/library/ein-morgen-in-berlin/audio/005.wav",
+      "voice": "thorsten-high"
+    },
+    {
+      "id": 6,
+      "german": "Unterwegs trifft sie ihren Nachbarn, und sie reden kurz über das Wetter.",
+      "english": "On the way she meets her neighbour, and they chat briefly about the weather.",
+      "audio_url": "/library/ein-morgen-in-berlin/audio/006.wav",
+      "voice": "thorsten-high"
+    },
+    {
+      "id": 7,
+      "german": "Um neun Uhr sitzt sie im Büro, und der Tag kann beginnen.",
+      "english": "At nine o'clock she is in the office, and the day can begin.",
+      "audio_url": "/library/ein-morgen-in-berlin/audio/007.wav",
+      "voice": "thorsten-high"
+    }
+  ],
+  "audio_provider": "thorsten_libretranslate"
+}

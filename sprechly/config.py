@@ -125,6 +125,7 @@ _DATA_PATHS = resolve_data_paths()
 DATA_DIR = _DATA_PATHS["data_dir"]
 CACHE_DIR = _DATA_PATHS["cache_dir"]
 VOICE_PREVIEW_DIR = ASSET_ROOT / "assets" / "voice-previews"
+SAMPLE_LIBRARY_DIR = ASSET_ROOT / "assets" / "library-samples"
 LIBRARY_DIR = _DATA_PATHS["library_dir"]
 APP_DATA_DIR = _DATA_PATHS["app_data_dir"]
 CHATGPT_AUTH_DIR = APP_DATA_DIR / "chatgpt"

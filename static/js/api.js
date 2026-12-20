@@ -257,6 +257,10 @@ export function translateLibraryItemEnglish(slug, progressId = "", aiProvider = 
   return fetchJson("/api/library/english-translation", { slug, progress_id: progressId, ai_provider: aiProvider }, "POST");
 }
 
+export function addSampleLibraryItems() {
+  return fetchJson("/api/library/add-samples", {}, "POST");
+}
+
 export function deleteLibraryItem(slug) {
   return fetchJson("/api/library/delete", { slug }, "POST");
 }

@@ -1,0 +1,65 @@
+{
+  "slug": "mein-erstes-jahr-in-deutschland",
+  "title": "Mein erstes Jahr in Deutschland",
+  "source_type": "speech",
+  "source": "",
+  "tags": [
+    "Sample"
+  ],
+  "favorite": false,
+  "voice": "alloy",
+  "secondary_voice": "",
+  "conversation_enabled": false,
+  "prompt": "Speak in clear, standard German with natural pronunciation. Use a slightly slower pace than normal conversation. Articulate each word distinctly so learners can repeat the sentence while shadowing. Maintain natural rhythm and intonation.",
+  "last_practiced_at": "",
+  "practice_count": 0,
+  "practice_seconds": 0,
+  "line_count": 1,
+  "word_count": 96,
+  "has_audio": false,
+  "content": "Vor einem Jahr bin ich nach Deutschland gezogen. Am Anfang war alles neu: die Stadt, die Arbeit und natürlich die Sprache. Beim Einkaufen habe ich oft nur genickt, weil ich nicht alles verstanden habe.\n\nDann habe ich angefangen, jeden Tag laut zu lesen. Zuerst waren es nur fünf Minuten, später eine halbe Stunde. Meine Aussprache wurde langsam besser, und ich hatte weniger Angst vor Fehlern.\n\nHeute mache ich immer noch Fehler, aber die Leute verstehen mich. Letzte Woche hat mich eine Frau nach dem Weg gefragt, und ich konnte ihr helfen. Darauf war ich richtig stolz.",
+  "lines": [
+    {
+      "id": 1,
+      "german": "Vor einem Jahr bin ich nach Deutschland gezogen. Am Anfang war alles neu: die Stadt, die Arbeit und natürlich die Sprache. Beim Einkaufen habe ich oft nur genickt, weil ich nicht alles verstanden habe.\n\nDann habe ich angefangen, jeden Tag laut zu lesen. Zuerst waren es nur fünf Minuten, später eine halbe Stunde. Meine Aussprache wurde langsam besser, und ich hatte weniger Angst vor Fehlern.\n\nHeute mache ich immer noch Fehler, aber die Leute verstehen mich. Letzte Woche hat mich eine Frau nach dem Weg gefragt, und ich konnte ihr helfen. Darauf war ich richtig stolz.",
+      "english": "A year ago I moved to Germany. At first everything was new: the city, the work and of course the language. When shopping I often just nodded because I didn't understand everything. Then I started reading aloud every day. At first it was only five minutes, later half an hour. My pronunciation slowly got better, and I was less afraid of mistakes. Today I still make mistakes, but people understand me. Last week a woman asked me for directions, and I was able to help her. I was really proud of that.",
+      "audio_url": "",
+      "voice": "alloy",
+      "speech_meanings": [
+        {
+          "key": "[1,\"95\",\"stolz\",\"Darauf war ich richtig stolz.\"]",
+          "token_index": "95",
+          "occurrence_index": "0",
+          "word": "stolz",
+          "surface_word": "stolz",
+          "context": "Darauf war ich richtig stolz.",
+          "lemma": "stolz",
+          "meaning_markdown": "**Dictionary form:** stolz\n\n## Sentence translation\nI was really proud of that.\n\n## Meaning in this sentence\n**Proud**: feeling pleased and satisfied about something.\n\n## Other common meanings\n- **Proud or dignified** in appearance or manner.\n- **Substantial or impressive**, especially with amounts: *ein stolzer Preis* — a hefty price.\n\n## Word details\n- **Part of speech:** adjective.\n- **Positive base form:** stolz.\n- **Comparative / superlative:** stolzer / am stolzesten.\n- Here it follows **sein** (“to be”), so it has no adjective ending.\n\n## Synonyms\n- **stolzerfüllt** — filled with pride; more literary.\n\n## Useful notes\n- **stolz auf + accusative** means “proud of”: *stolz auf meinen Sohn* — proud of my son.\n- **Darauf** means “of that” here and refers to something previously mentioned.\n- **Richtig** intensifies the adjective: “really” or “very.”\n- **War** is the simple past of **sein**.\n- Putting **darauf** first emphasizes what the speaker was proud of. The finite verb **war** stays in second position, before **ich**.\n\n## Examples\n1. **Ich bin stolz auf meine Tochter, weil sie anderen hilft.**\n   I am proud of my daughter because she helps others. *(Present; stolz auf + accusative)*\n2. **Nach der bestandenen Prüfung war Amir richtig stolz auf sich.**\n   After passing the exam, Amir was really proud of himself. *(Simple past; pride in oneself)*\n3. **Die Forscherin ist sehr stolz auf ihre Entdeckung gewesen.**\n   The researcher was very proud of her discovery. *(Present perfect)*\n4. **Wenn du das allein schaffst, wirst du stolz auf dich sein.**\n   If you manage that on your own, you will be proud of yourself. *(Future)*\n5. **Der Verein ist stolz darauf, kostenlose Kurse anzubieten.**\n   The club is proud to offer free courses. *(Present; darauf with an infinitive clause)*",
+          "updated_at": "2026-12-20T00:09:44.331220+00:00"
+        },
+        {
+          "key": "[1,\"54\",\"Aussprache\",\"Meine Aussprache wurde langsam besser, und ich hatte weniger Angst vor Fehlern.\"]",
+          "token_index": "54",
+          "occurrence_index": "0",
+          "word": "Aussprache",
+          "surface_word": "Aussprache",
+          "context": "Meine Aussprache wurde langsam besser, und ich hatte weniger Angst vor Fehlern.",
+          "lemma": "die Aussprache",
+          "meaning_markdown": "**Dictionary form:** die Aussprache\n\n## Sentence translation\nMy pronunciation gradually improved, and I was less afraid of making mistakes.\n\n## Meaning in this sentence\n**Pronunciation**: the way someone says words and produces the sounds of a language.\n\n## Other common meanings\n- **Frank discussion / talk to clear the air**, especially about a disagreement or problem.\n\n## Word details\n- **Part of speech:** Noun\n- **Lemma:** Aussprache\n- **Article and gender:** die; feminine\n- **Plural:** die Aussprachen\n- Usually singular when referring to someone's pronunciation in general.\n\n## Synonyms\n- **Artikulation** — articulation; specifically how clearly speech sounds are formed.\n\n## Useful notes\n- **Meine Aussprache** is the subject and is in the **nominative** case.\n- **wurde besser** means “improved” or “got better.” Here, **wurde** is the simple past of **werden** (“to become”), not a passive auxiliary.\n- **langsam** means “gradually” in this context.\n- **Angst vor etwas haben** means “to be afraid of something.” **Vor** takes the dative here: **vor Fehlern**.\n- Learn **Aussprache** with its related verb **aussprechen** (“to pronounce”).\n\n## Examples\n1. **Die Lehrerin korrigiert meine Aussprache.**\n   The teacher corrects my pronunciation. *(Present — language learning)*\n\n2. **Vor dem Vortrag habe ich die Aussprache der ausländischen Namen geübt.**\n   Before the presentation, I practiced pronouncing the foreign names. *(Perfect — preparation)*\n\n3. **Die Aussprache dieses Ortsnamens war für die Touristen ungewohnt.**\n   The pronunciation of this place name was unfamiliar to the tourists. *(Simple past — unfamiliar sounds)*\n\n4. **In diesem Onlinewörterbuch kannst du dir die Aussprache anhören.**\n   You can listen to the pronunciation in this online dictionary. *(Present — dictionary use)*\n\n5. **Nach dem Streit hatten die beiden eine offene Aussprache.**\n   After the argument, the two had a frank discussion. *(Simple past — alternative meaning)*",
+          "updated_at": "2026-12-20T00:09:16.499386+00:00"
+        },
+        {
+          "key": "[1,\"27\",\"genickt\",\"Beim Einkaufen habe ich oft nur genickt, weil ich nicht alles verstanden habe.\"]",
+          "token_index": "27",
+          "occurrence_index": "0",
+          "word": "genickt",
+          "surface_word": "genickt",
+          "context": "Beim Einkaufen habe ich oft nur genickt, weil ich nicht alles verstanden habe.",
+          "lemma": "nicken",
+          "meaning_markdown": "**Dictionary form:** nicken\n\n## Sentence translation\nWhen I was shopping, I often just nodded because I didn’t understand everything.\n\n## Meaning in this sentence\n**genickt** means “nodded”: moved your head up and down, here as a response when you did not fully understand what was being said.\n\n## Other common meanings\n- To nod as a greeting, signal, or expression of agreement.\n\n## Word details\n- **Part of speech:** Verb\n- **Infinitive:** nicken\n- **Form here:** **genickt** is the past participle, used with **habe** to form the perfect tense (*Perfekt*).\n- **Behavior:** Not separable; not reflexive.\n- **Auxiliary:** haben — **hat genickt**\n\n## Synonyms\n- **mit dem Kopf nicken** — to nod one’s head; a more explicit way of saying the same thing.\n\n## Useful notes\n- **Nicken** describes a head movement. It does not necessarily mean that someone truly understands or agrees.\n- In **habe ich oft nur genickt**, **nur** means “just” or “only”: the speaker nodded rather than saying more.\n- **Beim Einkaufen** means “while shopping.” **Beim** combines **bei + dem**, and **Einkaufen** is a nominalized infinitive.\n- **Nicht alles** means “not everything,” not “nothing.”\n\n## Examples\n1. **Die Ärztin erklärt den Behandlungsplan, und ich nicke.**\n   The doctor explains the treatment plan, and I nod. *(Present tense)*\n\n2. **Als der Kellner fragte, ob wir noch Wasser wollten, hat meine Freundin genickt.**\n   When the waiter asked whether we wanted more water, my friend nodded. *(Perfect tense)*\n\n3. **Der Nachbar nickte zur Begrüßung und ging weiter.**\n   The neighbor nodded in greeting and kept walking. *(Simple past)*\n\n4. **Bitte nicke, wenn du mich hören kannst.**\n   Please nod if you can hear me. *(Imperative)*\n\n5. **Während der Besprechung nickte die Chefin zustimmend.**\n   During the meeting, the boss nodded in agreement. *(Simple past; expressing agreement)*",
+          "updated_at": "2026-12-20T00:08:51.029534+00:00"
+        }
+      ]
+    }
+  ]
+}

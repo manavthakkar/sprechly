@@ -4,6 +4,7 @@ from http import HTTPStatus
 
 from sprechly.openai_client import pin_text_provider
 from sprechly.routes.request_guard import (
+    is_same_origin_request,
     refuse_billed_text_from_other_devices,
     require_local_app_request,
     restrict_text_billing,
@@ -463,6 +464,24 @@ def handle_library_english_translation_request(handler):
     if progress_id:
         app.update_text_create_progress(progress_id, active=False, phase="complete")
     handler.respond_json(HTTPStatus.OK, item)
+
+
+def handle_library_add_samples_request(handler):
+    if not is_same_origin_request(handler, mutation=True):
+        handler.respond_json(HTTPStatus.FORBIDDEN, {"error": "Add sample texts from the Sprechly app."})
+        return
+    payload, parse_error = handler.read_json_body()
+    if parse_error or not isinstance(payload, dict):
+        handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error or {"error": "Send the request as a JSON object."})
+        return
+    try:
+        result = handler.app.add_sample_items()
+    except (OSError, ValueError) as exc:
+        handler.respond_json(
+            HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"Could not add the sample texts. {exc}"}
+        )
+        return
+    handler.respond_json(HTTPStatus.OK, result)
 
 
 def handle_library_delete_request(handler):

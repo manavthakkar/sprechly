@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 import subprocess
 import unittest
@@ -194,6 +195,93 @@ class FrontendSavedControllerTests(unittest.TestCase):
         self.assertEqual(result["cleared"], [
             ["a", "d", "b", "c"], "", "All texts", "Filter library, All texts", "title", True,
         ])
+
+    def test_add_sample_texts_button_fills_the_list_and_recovers_from_a_lost_reply(self):
+        ids = re.findall(r'id="([^"]+)"', (ROOT / "index.html").read_text(encoding="utf-8"))
+        result = self.run_node_script(
+            "const pageIds = new Set(" + json.dumps(ids) + ");" + """
+                globalThis.HTMLElement = class {
+                  children = []; dataset = {}; listeners = {}; hidden = false; disabled = false; textContent = "";
+                  classList = { toggle() {}, add() {}, remove() {}, contains() { return false; } };
+                  set innerHTML(value) { this.children = []; }
+                  append(...nodes) { this.children.push(...nodes); }
+                  closest() { return null; }
+                  setAttribute() {}
+                  removeAttribute() {}
+                  addEventListener(type, handler) { this.listeners[type] = handler; }
+                };
+                globalThis.Element = HTMLElement;
+                globalThis.HTMLButtonElement = class extends HTMLElement {};
+                globalThis.HTMLInputElement = class extends HTMLElement {};
+                globalThis.HTMLSelectElement = class extends HTMLElement {};
+                const { createSavedLibraryController } = await import("./static/js/library/saved.js");
+
+                async function clickAddSamples(error, saved) {
+                  const page = {};
+                  // Like the real page: only ids in index.html can be found.
+                  const find = (selector) => {
+                    const id = selector.slice(1);
+                    return pageIds.has(id) ? (page[id] ||= new HTMLButtonElement()) : null;
+                  };
+                  const refs = {};
+                  for (const id of ["savedLibraryList", "savedPreviewStatus", "savedPreviewEmpty", "savedPreviewTitle",
+                    "savedPreviewText", "savedPreviewSection", "loadSavedButton"]) {
+                    refs[id] = new HTMLElement();
+                    refs[id].querySelector = find;
+                  }
+                  const state = {
+                    savedLibrary: { items: [], query: "", tag: "", type: "", sort: "title", selectedSlug: "", loaded: true },
+                    savedPreview: { requestId: 0 }, savedPreviewEdit: {}, deleteDialog: {}, createTags: [],
+                    savedPreviewDiscardDialog: {},
+                  };
+                  const text = (value) => String(value || "").trim();
+                  const tags = (value) => value || [];
+                  const named = {
+                    normalizeUiText: text, normalizeSourceText: text, libraryTagKey: text,
+                    buildLibraryTagCatalog: () => [], canonicalizeLibraryTags: tags, normalizeLibraryTags: tags,
+                    normalizePracticeLines: tags, tagEditorValues: tags,
+                  };
+                  const controller = createSavedLibraryController({
+                    state, refs, viewport: { requestAnimationFrame() {} },
+                    root: {
+                      querySelector: find, addEventListener() {},
+                      createElement: () => new HTMLElement(), createTextNode: (value) => ({ textContent: value }),
+                    },
+                    callbacks: new Proxy(named, { get: (target, name) => target[name] || (() => "") }),
+                    api: {
+                      async addSampleLibraryItems() {
+                        if (error) throw new Error(error);
+                        saved = ["a", "b"];
+                      },
+                      async listLibraryItems() { return { items: saved.map((slug) => ({ slug, title: slug, lines: [] })) }; },
+                      async loadLibraryItem(slug) { return { slug, title: slug, lines: [] }; },
+                    },
+                  });
+                  controller.bindEvents();
+                  controller.renderSavedPreview();
+                  const button = find("#savedPreviewAddSamplesButton");
+                  button.textContent = "Add sample texts";
+                  const pending = button.listeners.click({ currentTarget: button });
+                  const busy = button.disabled;
+                  await pending;
+                  return {
+                    busy, disabled: button.disabled, label: button.textContent,
+                    items: state.savedLibrary.items.map((item) => item.slug),
+                    selected: state.savedLibrary.selectedSlug,
+                    status: refs.savedPreviewStatus.textContent,
+                  };
+                }
+                console.log(JSON.stringify({
+                  added: await clickAddSamples("", []),
+                  empty: await clickAddSamples("Disk full", []),
+                  lostReply: await clickAddSamples("No reply", ["a", "b"]),
+                }));
+            """
+        )
+        done = {"busy": True, "disabled": False, "label": "Add sample texts"}
+        self.assertEqual(result["added"], {**done, "items": ["a", "b"], "selected": "a", "status": ""})
+        self.assertEqual(result["empty"], {**done, "items": [], "selected": "", "status": "Disk full"})
+        self.assertEqual(result["lostReply"], {**done, "items": ["a", "b"], "selected": "", "status": "No reply"})
 
     def test_delete_dialog_names_the_text_once_and_says_it_is_permanent(self):
         result = self.run_node_script(

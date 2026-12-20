@@ -197,6 +197,29 @@ class FakeLibraryHandler:
 
 
 class LibraryRoutesTests(unittest.TestCase):
+    def test_sample_import_requires_same_origin_json_but_allows_other_devices(self):
+        app = mock.Mock()
+        app.add_sample_items.return_value = {"added": []}
+        headers = {"Host": "192.168.1.10:8000", "Content-Type": "application/json",
+                   "Origin": "http://192.168.1.10:8000"}
+        for change in ({"Origin": "https://other.example"}, {"Sec-Fetch-Site": "cross-site"},
+                       {"Sec-Fetch-Site": "same-site"}, {"Content-Type": "text/plain"}):
+            with self.subTest(change=change):
+                handler = FakeLibraryHandler(app, headers={**headers, **change})
+                library_routes.handle_library_add_samples_request(handler)
+                self.assertEqual(handler.responses[0][0], HTTPStatus.FORBIDDEN)
+
+        handler = FakeLibraryHandler(app, headers=headers, body=[])
+        library_routes.handle_library_add_samples_request(handler)
+        self.assertEqual(handler.responses[0][0], HTTPStatus.BAD_REQUEST)
+        app.add_sample_items.assert_not_called()
+
+        handler = FakeLibraryHandler(app, headers=headers)
+        handler.client_address = ("192.168.1.11", 50000)
+        library_routes.handle_library_add_samples_request(handler)
+        self.assertEqual(handler.responses, [(HTTPStatus.OK, {"added": []})])
+        app.add_sample_items.assert_called_once_with()
+
     def test_list_route_returns_saved_items(self):
         handler = FakeLibraryHandler()
 
