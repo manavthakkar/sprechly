@@ -300,8 +300,10 @@ export function saveLibraryPlaybackProgress(
   );
 }
 
-export function getVocabDeck({ query = "", q = query, bucket = "all", reviewDelays = true } = {}) {
-  return fetchJson(withQuery("/api/vocab/deck", { q, bucket, review_delays: reviewDelays ? undefined : 0 }));
+export function getVocabDeck({ query = "", q = query, bucket = "all", reviewDelays = true, summaryOnly = false } = {}) {
+  return fetchJson(withQuery("/api/vocab/deck", {
+    q, bucket, review_delays: reviewDelays ? undefined : 0, summary_only: summaryOnly ? 1 : undefined,
+  }));
 }
 
 export function getVocabReview({ limit = 20 } = {}) {

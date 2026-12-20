@@ -11,7 +11,7 @@ from pathlib import Path
 from threading import Lock
 
 from sprechly.config import CACHE_DIR, THORSTEN_AUDIO_FORMAT, VOCAB_DECK_CARDS_DIR
-from sprechly.file_storage import write_file_atomic
+from sprechly.file_storage import file_signature, write_file_atomic
 from sprechly.text_processing import clean_multiline_text, clean_text
 from sprechly import vocab_fsrs
 
@@ -613,6 +613,42 @@ def load_vocab_deck_card_from_path(path, now_iso_fn=None):
     return _normalize_stored_vocab_card(read_vocab_deck_card_payload(path), path, now_iso_fn)
 
 
+# The server serializes deck reads and writes under VOCAB_DECK_LOCK.
+_card_cache = {}
+
+
+def _read_deck_card(path, now_iso_fn):
+    try:
+        signature = file_signature(path)
+    except OSError as exc:
+        raise RuntimeError(f"Saved vocabulary card file is invalid: {path.name}") from exc
+    cached = _card_cache.get(path)
+    if cached and cached[0] == signature:
+        _, card, needs_id = cached
+    else:
+        payload = read_vocab_deck_card_payload(path)
+        card = _normalize_stored_vocab_card(payload, path, now_iso_fn)
+        needs_id = not vocab_card_id_is_valid(payload.get("id"))
+        # Legacy entries with missing timestamps get their defaults from the caller's clock.
+        contexts = payload.get("contexts")
+        if (_clean_response_copy(payload.get("created_at"))
+                and isinstance(contexts, list)
+                and all(isinstance(c, dict) and _clean_response_copy(c.get("saved_at")) for c in contexts)
+                and all(_clean_response_copy(r.get("reviewed_at")) for r in payload.get("review_history") or [])):
+            _card_cache[path] = (signature, card, needs_id)
+
+    # Callers may edit any part of the returned store.
+    srs = card["srs"].copy()
+    if "fsrs" in srs:
+        srs["fsrs"] = srs["fsrs"].copy()
+    return {
+        **card,
+        "srs": srs,
+        "contexts": [c.copy() for c in card["contexts"]],
+        "review_history": [r.copy() for r in card["review_history"]],
+    }, needs_id
+
+
 def save_vocab_deck_card(card, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, *, path=None):
     normalized = normalize_vocab_card(card, now_iso_fn=now_iso_fn)
     cards_dir.mkdir(parents=True, exist_ok=True)
@@ -647,51 +683,27 @@ def backup_vocab_card_file(path):
 def load_vocab_deck_store(cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, *, sources=None):
     cards = {}
 
-    for path in iter_vocab_deck_card_paths(cards_dir=cards_dir):
-        payload = read_vocab_deck_card_payload(path)
-        card = _normalize_stored_vocab_card(payload, path, now_iso_fn)
+    paths = iter_vocab_deck_card_paths(cards_dir=cards_dir)
+    for stale_path in _card_cache.keys() - set(paths):
+        _card_cache.pop(stale_path, None)
+    for path in paths:
+        card, needs_id = _read_deck_card(path, now_iso_fn)
 
         key = card["key"]
         previous = cards.get(key)
-        if previous:
-            previous_updated_at = parse_iso_datetime(
-                previous.get("updated_at"),
-                fallback=parse_iso_datetime(previous.get("created_at"), fallback=utc_now()),
-            ) or utc_now()
-            next_updated_at = parse_iso_datetime(
-                card.get("updated_at"),
-                fallback=parse_iso_datetime(card.get("created_at"), fallback=utc_now()),
-            ) or utc_now()
-            if previous_updated_at >= next_updated_at:
-                continue
+        if previous and parse_iso_datetime(previous["updated_at"]) >= parse_iso_datetime(card["updated_at"]):
+            continue
 
         cards[key] = card
         if sources is not None:
-            sources[key] = (path, not vocab_card_id_is_valid(payload.get("id")))
+            sources[key] = (path, needs_id)
 
-    created_at = (now_iso_fn or utc_now_iso)()
-    updated_at = created_at
     if cards:
-        created_card = min(
-            cards.values(),
-            key=lambda card: parse_iso_datetime(
-                card.get("created_at"),
-                fallback=parse_iso_datetime(card.get("updated_at"), fallback=utc_now()),
-            ) or utc_now(),
-        )
-        updated_card = max(
-            cards.values(),
-            key=lambda card: parse_iso_datetime(
-                card.get("updated_at"),
-                fallback=parse_iso_datetime(card.get("created_at"), fallback=utc_now()),
-            ) or utc_now(),
-        )
-        created_at = _clean_response_copy(created_card.get("created_at")) or created_at
-        updated_at = (
-            _clean_response_copy(updated_card.get("updated_at"))
-            or _clean_response_copy(updated_card.get("created_at"))
-            or updated_at
-        )
+        # Stored cards already have both dates filled in and validated.
+        created_at = min((card["created_at"] for card in cards.values()), key=parse_iso_datetime)
+        updated_at = max((card["updated_at"] for card in cards.values()), key=parse_iso_datetime)
+    else:
+        created_at = updated_at = (now_iso_fn or utc_now_iso)()
 
     return {
         "version": VOCAB_DECK_VERSION,
@@ -719,9 +731,11 @@ def parse_iso_datetime(value, fallback=None):
 
 
 def vocab_card_due_at(card, utc_now_fn=None):
-    now = utc_now_fn or utc_now
-    fallback = parse_iso_datetime(card.get("created_at"), fallback=now())
-    return parse_iso_datetime(card.get("srs", {}).get("due_at"), fallback=fallback) or fallback
+    return (
+        parse_iso_datetime(card.get("srs", {}).get("due_at"))
+        or parse_iso_datetime(card.get("created_at"))
+        or (utc_now_fn or utc_now)()
+    )
 
 
 def vocab_card_bucket(card):
@@ -892,7 +906,8 @@ def vocab_card_matches_query(card, query):
         haystack.append(context.get("source_title"))
         haystack.append(context.get("meaning_markdown"))
 
-    return normalized_query in " ".join(clean_text(value) for value in haystack).casefold()
+    # split handles runs of whitespace in long Markdown meanings without a regex per word.
+    return normalized_query in " ".join(" ".join(str(value or "").split()) for value in haystack).casefold()
 
 
 def vocab_card_in_bucket(card, bucket, now=None, utc_now_fn=None):
@@ -912,10 +927,10 @@ def _vocab_card_results(cards_dir, now_iso_fn, utc_now_fn, *, bucket, query="", 
     def request_time():
         return now
 
-    visible = [
+    visible = [] if limit == 0 else [
         card for card in cards
         if vocab_card_in_bucket(card, bucket, now=now, utc_now_fn=request_time)
-        and vocab_card_matches_query(card, query)
+        and (not query or vocab_card_matches_query(card, query))
     ]
     visible.sort(key=lambda card: vocab_card_sort_key(card, utc_now_fn=request_time))
     if limit is not None:
@@ -932,7 +947,7 @@ def _vocab_card_results(cards_dir, now_iso_fn, utc_now_fn, *, bucket, query="", 
 
 
 def list_vocab_cards(query="", bucket="all", cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, utc_now_fn=None,
-                     *, include_review_delays=True):
+                     *, include_review_delays=True, summary_only=False):
     normalized_bucket = clean_text(bucket).lower() or "all"
     if normalized_bucket not in VOCAB_BROWSE_BUCKETS:
         raise RuntimeError("Vocabulary filter must be one of all, due, new, learning, or review.")
@@ -940,6 +955,7 @@ def list_vocab_cards(query="", bucket="all", cards_dir=VOCAB_DECK_CARDS_DIR, now
     result = _vocab_card_results(
         cards_dir, now_iso_fn, utc_now_fn,
         bucket=normalized_bucket, query=query, include_review_delays=include_review_delays,
+        limit=0 if summary_only else None,
     )
     return {**result, "query": clean_text(query), "bucket": normalized_bucket}
 
@@ -1130,7 +1146,7 @@ def delete_vocab_card(card_key, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None,
     matching_cards = []
     matching_paths = []
     for path in iter_vocab_deck_card_paths(cards_dir=cards_dir):
-        card = load_vocab_deck_card_from_path(path, now_iso_fn=now_iso_fn)
+        card, _ = _read_deck_card(path, now_iso_fn)
         if card["key"] == normalized_key:
             matching_cards.append(card)
             matching_paths.append(path)

@@ -162,11 +162,16 @@ class SpeechWordResolutionTests(unittest.TestCase):
     def test_library_caches_resolution_until_item_bytes_change(self):
         with tempfile.TemporaryDirectory() as directory:
             with mock.patch.object(server, "LIBRARY_DIR", Path(directory)):
-                server.write_saved_item({"slug": "cache", "lines": [{"id": 1, "german": "Ein Wort."}]})
-                with mock.patch.object(library, "resolve_speech_words", wraps=library.resolve_speech_words) as resolve:
+                server.write_saved_item({"slug": "cache", "lines": [{"id": 1, "german": "Ein Wort.",
+                    "speech_marks": [{"key": "wort", "word": "Wort", "context": "Ein Wort."}]}]})
+                server.write_saved_item({"slug": "plain", "lines": [{"german": "Ohne Markierung."}]})
+                with mock.patch.dict(server.SAVED_LIBRARY_ENTRY_CACHE, clear=True), mock.patch.object(
+                    library, "resolve_speech_words", wraps=library.resolve_speech_words,
+                ) as resolve:
                     server.list_saved_items()
                     server.list_saved_items()
                     self.assertEqual(resolve.call_count, 1)
+                    self.assertEqual(resolve.call_args.args[0][0]["german"], "Ein Wort.")
 
     def test_large_shared_context_is_indexed_without_pairwise_word_scans(self):
         size = 1000

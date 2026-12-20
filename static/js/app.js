@@ -1874,6 +1874,9 @@ const navigationController = createNavigationController({
     onTabChange: () => {
       speechLayoutController.render();
       youtubeVideoController.render();
+      if (state.activeTab === "vocab" && !state.vocabDeck.needsRefresh && !vocabCardList.hasChildNodes()) {
+        vocabDeckRenderer.renderCardList();
+      }
     },
     cancelCompareSourceAudioPlayback,
     currentLines,
@@ -5201,6 +5204,7 @@ const vocabDeckHelpers = createVocabDeckHelpers({
 const { normalizeSavedVocabCard } = vocabDeckHelpers;
 
 const vocabDeckRefs = {
+  vocabTabPanel,
   vocabDeckPanel,
   vocabDeckStatus,
   vocabStartReviewButton,
@@ -5328,7 +5332,8 @@ function renderVocabDeck() {
 }
 
 function stopVocabReviewAudio() {
-  vocabDeckController.stopReviewSentenceAudio();
+  const { review, detailDialog } = state.vocabDeck;
+  vocabDeckController.stopReviewSentenceAudio({ renderAfter: review.active || detailDialog.open });
 }
 
 async function refreshVocabDeckData({ silent = false } = {}) {
@@ -9551,6 +9556,8 @@ async function init() {
   renderAppInfoVocabReviewNotificationsControl();
   renderVocabReviewAudioAutoplayControl();
   renderAppInfoScrollSensitivityControl();
+  const statsReady = refreshStatsSummary({ silent: true });
+  const vocabReady = vocabDeckController.loadDeck({ silent: true, summaryOnly: true });
   await loadServerStatus();
   try {
     await refreshLibrary({ selectFirst: true });
@@ -9563,10 +9570,7 @@ async function init() {
     renderSavedPreview();
     setSourceStatus(error?.message || sprechlyApi.NETWORK_ERROR_MESSAGE);
   }
-  if (state.vocabDeck.needsRefresh) {
-    await refreshVocabDeckData({ silent: true });
-  }
-  await refreshStatsSummary({ silent: true });
+  await Promise.all([statsReady, vocabReady]);
   renderAppInfoStreakGoalControls();
   renderAppInfoDailyGoalProgressControl();
   renderGoalCarryOverControl();

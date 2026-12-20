@@ -65,8 +65,14 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 renderer.render(); const empty = shown();
                 state.vocabDeck.loading = true; renderer.render(); const reloading = shown();
                 state.vocabDeck.loading = false; state.vocabDeck.summary = summary(1);
-                state.vocabDeck.cards = [{ key: "baum", word: "der Baum", contexts: [], srs: { due_at: "" } }]; renderer.render(); const oneCard = shown();
-                console.log(JSON.stringify({ empty, reloading, oneCard }));
+                state.vocabDeck.cards = [{ key: "baum", word: "der Baum", contexts: [], srs: { due_at: "" } }];
+                refs.vocabCardList.children = [];
+                refs.vocabTabPanel.hidden = true;
+                renderer.render();
+                const hiddenRows = refs.vocabCardList.children.length;
+                refs.vocabTabPanel.hidden = false;
+                renderer.renderCardList();
+                console.log(JSON.stringify({ empty, reloading, oneCard: shown(), hiddenRows, rows: refs.vocabCardList.children.length }));
             """
         )
 
@@ -75,6 +81,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
         # A background reload keeps the empty state instead of flashing the search and filters.
         self.assertEqual(result["reloading"], hidden_list)
         self.assertEqual(result["oneCard"], {"empty": False, "controls": True, "list": True})
+        self.assertEqual((result["hiddenRows"], result["rows"]), (0, 1))
 
     def test_manual_card_dialog_copies_prompt_previews_markdown_and_saves(self):
         result = self.run_node_script(
@@ -970,6 +977,41 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertEqual(result["due"], 2)
         self.assertTrue(result["unchanged"])
 
+    def test_hidden_counts_defer_rows_and_cannot_replace_a_newer_browse(self):
+        self.run_node_script("""
+            import assert from "node:assert/strict";
+            globalThis.Audio = class Audio {};
+            globalThis.HTMLElement = class HTMLElement {};
+            globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+            const { createVocabDeckController } = await import("./static/js/vocab/deck.js");
+            const { createAppState } = await import("./static/js/state.js");
+            const api = await import("./static/js/api.js");
+            const state = createAppState(), deck = state.vocabDeck;
+            const panel = {hidden:true}, calls = [];
+            globalThis.fetch = path => new Promise(resolve => calls.push({
+              path, finish: payload => resolve({ok:true, text:async () => JSON.stringify(payload)}),
+            }));
+            const controller = createVocabDeckController({
+              state, api, root:{}, windowRef:{}, refs:{vocabTabPanel:panel}, renderer:{setStatus() {}, render() {}},
+            });
+            const startup = controller.loadDeck({silent:true, summaryOnly:true});
+            assert.match(calls[0].path, /summary_only=1/);
+            calls[0].finish({summary:{due:3, counted_on:"2026-03-01"}, cards:[]});
+            await startup;
+            assert.deepEqual([deck.summary.due, deck.needsRefresh, deck.loading], [3, true, false]);
+            const background = controller.refreshIfDue(new Date(2026, 2, 2));
+            assert.match(calls[1].path, /summary_only=1/);
+            panel.hidden = false;
+            const browse = controller.refreshData();
+            assert.doesNotMatch(calls[2].path, /summary_only/);
+            calls[2].finish({summary:{due:1}, cards:[{word:"Haus"}]});
+            await browse;
+            calls[1].finish({summary:{due:4}, cards:[]});
+            await background;
+            assert.deepEqual([deck.summary.due, deck.needsRefresh, deck.cards[0].word], [1, false, "Haus"]);
+            console.log(true);
+        """)
+
     def test_matching_reads_share_work_until_filters_change_or_a_write_completes(self):
         self.run_node_script("""
             import assert from "node:assert/strict";
@@ -1302,9 +1344,12 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 });
 
                 await controller.submitReview("good");
+                const callsDuringReview = deckCalls;
+                const active = state.vocabDeck.review.active;
+                await controller.endReviewSession();
 
                 console.log(JSON.stringify({
-                  active: state.vocabDeck.review.active,
+                  active, callsDuringReview,
                   deckCalls,
                   reviewQueueCalls,
                   submittedRatings,
@@ -1315,10 +1360,11 @@ class FrontendVocabDeckTests(unittest.TestCase):
         )
 
         self.assertTrue(result["active"])
+        self.assertEqual(result["callsDuringReview"], 0)
         self.assertEqual(result["deckCalls"], 1)
         self.assertEqual(result["reviewQueueCalls"], 0)
         self.assertEqual(result["submittedRatings"], [{"card_key": "haus", "rating": "good"}])
-        self.assertEqual(result["endedSessions"], [])
+        self.assertEqual(result["endedSessions"], [{"cancelPending": False}])
         self.assertEqual(result["latestStatus"], {"text": "", "tone": ""})
 
     def test_completed_review_renderer_updates_heading_and_main_count(self):

@@ -3,6 +3,12 @@ import tempfile
 from pathlib import Path
 
 
+def file_signature(path):
+    # Inode catches atomic replacements, ctime covers edits with a restored mtime.
+    stat = path.stat()
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
 def write_file_atomic(path, data):
     """Writes text (UTF-8) or bytes to `path` so readers never see a partial file.
 

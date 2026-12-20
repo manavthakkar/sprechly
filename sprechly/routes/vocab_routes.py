@@ -40,6 +40,7 @@ def handle_vocab_deck_request(handler, query):
             query=query.get("q", [""])[0],
             bucket=query.get("bucket", ["all"])[0],
             include_review_delays=query.get("review_delays", ["1"])[0] != "0",
+            summary_only=query.get("summary_only", ["0"])[0] == "1",
         )
     except RuntimeError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

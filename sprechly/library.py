@@ -313,12 +313,21 @@ def normalize_saved_item(
     normalize_secondary_voice_name_fn=None,
     resolve_voice_instructions_fn=None,
     normalize_line_speech_meanings_fn=None,
+    *,
+    summary_only=False,
 ):
     raw = payload if isinstance(payload, dict) else {}
     lines = raw.get("lines")
     if not isinstance(lines, list):
         lines = []
     normalize_meanings = normalize_line_speech_meanings_fn or normalize_line_speech_meanings
+    resolve_words = not summary_only or any(isinstance(line, dict) and line.get("speech_marks") for line in lines)
+    if summary_only:
+        # A listing needs the transcript for counts, but never its playback timings.
+        fields = ("id", "german", "audio_url", "voice", "speaker_slot")
+        if resolve_words:
+            fields += ("speech_marks", "speech_meanings")
+        lines = [{key: line[key] for key in fields if key in line} for line in lines if isinstance(line, dict)]
 
     metadata = normalize_saved_item_scalar_metadata(
         raw,
@@ -329,7 +338,7 @@ def normalize_saved_item(
         resolve_voice_instructions_fn=resolve_voice_instructions_fn,
     )
     content = metadata["content"]
-    if not content and lines:
+    if not content and lines and resolve_words:
         content = saved_item_content_fallback(
             lines,
             source_type=metadata["source_type"],
@@ -419,9 +428,12 @@ def normalize_saved_item(
     tagebuch_date = clean_text(raw.get("tagebuch_date"))
     if tagebuch_date:
         normalized_item["tagebuch_date"] = tagebuch_date
-    word_state = resolve_speech_words(normalized_lines, script=speech_script_for_item(normalized_item))
-    normalized_item["speech_word_state"] = word_state
-    normalized_item["pending_meaning_count"] = len(word_state["pending"])
+    normalized_item["pending_meaning_count"] = 0
+    if resolve_words:
+        word_state = resolve_speech_words(normalized_lines, script=speech_script_for_item(normalized_item))
+        normalized_item["pending_meaning_count"] = len(word_state["pending"])
+        if not summary_only:
+            normalized_item["speech_word_state"] = word_state
     return normalized_item
 
 

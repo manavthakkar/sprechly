@@ -36,7 +36,7 @@ from sprechly import vocab_basket as vocab_basket_service
 from sprechly import tts as tts_service
 from sprechly import vocab as vocab_service
 from sprechly import youtube_import as youtube_import_service
-from sprechly.file_storage import write_file_atomic
+from sprechly.file_storage import file_signature, write_file_atomic
 from sprechly.log_receipts import previous_receipt, receipt_fields, validate_log_id
 from sprechly.http_handler import SprechlyHandler, configure_handler_runtime
 from sprechly.config import (
@@ -775,25 +775,27 @@ def normalize_library_tags(value):
     return library_service.normalize_library_tags(value)
 
 
-# Reuse normalized word timings and marks without rereading unchanged transcripts.
+# The startup warmer and the first page request share one scan.
 SAVED_LIBRARY_ENTRY_CACHE = {}
 SAVED_LIBRARY_ENTRY_CACHE_LOCK = Lock()
 
 
 def load_saved_library_entries():
+    with SAVED_LIBRARY_ENTRY_CACHE_LOCK:
+        return _load_saved_library_entries()
+
+
+def _load_saved_library_entries():
     items = []
     seen_paths = set()
     for path in sorted(LIBRARY_DIR.glob("*/item.json")):
         cache_key = str(path)
         seen_paths.add(cache_key)
         try:
-            stat = path.stat()
+            signature = file_signature(path)
         except OSError:
             continue
-        # The inode catches atomic replacement, ctime covers edits with a restored mtime.
-        signature = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
-        with SAVED_LIBRARY_ENTRY_CACHE_LOCK:
-            cached = SAVED_LIBRARY_ENTRY_CACHE.get(cache_key)
+        cached = SAVED_LIBRARY_ENTRY_CACHE.get(cache_key)
         if cached and cached[0] == signature:
             payload = cached[1]
         else:
@@ -801,16 +803,15 @@ def load_saved_library_entries():
                 payload = normalize_saved_item(
                     read_saved_item_json(path),
                     slug_hint=path.parent.name,
+                    summary_only=True,
                 )
             except (OSError, json.JSONDecodeError, UnicodeDecodeError):
                 continue
-            with SAVED_LIBRARY_ENTRY_CACHE_LOCK:
-                SAVED_LIBRARY_ENTRY_CACHE[cache_key] = (signature, payload)
+            SAVED_LIBRARY_ENTRY_CACHE[cache_key] = (signature, payload)
         # Shallow copy so callers can't change the cached entry's top-level fields.
         items.append(dict(payload))
-    with SAVED_LIBRARY_ENTRY_CACHE_LOCK:
-        for stale_key in [key for key in SAVED_LIBRARY_ENTRY_CACHE if key not in seen_paths and key.startswith(str(LIBRARY_DIR))]:
-            SAVED_LIBRARY_ENTRY_CACHE.pop(stale_key, None)
+    for stale_key in SAVED_LIBRARY_ENTRY_CACHE.keys() - seen_paths:
+        SAVED_LIBRARY_ENTRY_CACHE.pop(stale_key)
     items.sort(key=lambda item: item.get("updated_at") or item.get("created_at") or "", reverse=True)
     return items
 
@@ -897,11 +898,12 @@ def read_saved_item_json(path):
     return raw
 
 
-def normalize_saved_item(payload, slug_hint="", tag_catalog=None):
+def normalize_saved_item(payload, slug_hint="", tag_catalog=None, *, summary_only=False):
     return library_service.normalize_saved_item(
         payload,
         slug_hint=slug_hint,
         tag_catalog=tag_catalog,
+        summary_only=summary_only,
         now_iso_fn=utc_now_iso,
         normalize_voice_name_fn=normalize_saved_voice_name,
         normalize_secondary_voice_name_fn=normalize_secondary_voice_name,
@@ -1391,12 +1393,13 @@ def vocab_deck_card_path(card_id):
     return vocab_service.vocab_deck_card_path(card_id, cards_dir=VOCAB_DECK_CARDS_DIR)
 
 
-def list_vocab_cards(query="", bucket="all", *, include_review_delays=True):
+def list_vocab_cards(query="", bucket="all", *, include_review_delays=True, summary_only=False):
     with VOCAB_DECK_LOCK:
         return vocab_service.list_vocab_cards(
             query=query,
             bucket=bucket,
             include_review_delays=include_review_delays,
+            summary_only=summary_only,
             cards_dir=VOCAB_DECK_CARDS_DIR,
             now_iso_fn=utc_now_iso,
             utc_now_fn=utc_now,

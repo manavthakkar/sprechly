@@ -794,7 +794,10 @@ class ApiContractSmokeTests(unittest.TestCase):
             deck = self.request_json("GET", "/api/vocab/deck?q=Rauchtestwort&bucket=all")
             with mock.patch.object(vocab.vocab_fsrs, "review_delays_seconds", return_value={}) as preview:
                 browse = self.request_json("GET", "/api/vocab/deck?q=Rauchtestwort&bucket=all&review_delays=0")
+                counts = self.request_json("GET", "/api/vocab/deck?summary_only=1")
                 preview.assert_not_called()
+        self.assertEqual(counts["summary"], deck["summary"])
+        self.assertEqual(counts["cards"], [])
         self.assertEqual(deck["cards"][0]["key"], card_key)
         self.assertIn("good", deck["cards"][0]["review_delays_seconds"])
         self.assertEqual(browse["cards"], [{**deck["cards"][0], "review_delays_seconds": {}}])

@@ -75,20 +75,43 @@ class VocabModuleTests(unittest.TestCase):
         self.assertEqual(len(capped_queue["cards"]), 100)
         self.assertEqual(capped_queue["limit"], 100)
 
-    def test_deck_and_queue_normalize_each_stored_card_once(self):
+    def test_deck_and_queue_share_normalized_cards(self):
         now = datetime(2026, 1, 1, tzinfo=timezone.utc)
         with tempfile.TemporaryDirectory() as tmp:
             cards_dir = Path(tmp)
             for word in ("Haus", "Baum"):
                 card = vocab.default_vocab_card(word, word, now_iso_fn=now.isoformat)
                 vocab.save_vocab_deck_card(card, cards_dir=cards_dir)
-            for read in (vocab.list_vocab_cards, vocab.due_vocab_cards):
-                with self.subTest(read=read.__name__), mock.patch.object(
-                    vocab, "normalize_vocab_card", wraps=vocab.normalize_vocab_card,
-                ) as normalize:
+            with mock.patch.object(vocab, "normalize_vocab_card", wraps=vocab.normalize_vocab_card) as normalize:
+                for read in (vocab.list_vocab_cards, vocab.due_vocab_cards):
                     result = read(cards_dir=cards_dir, utc_now_fn=lambda: now)
                     self.assertEqual([card["word"] for card in result["cards"]], ["Baum", "Haus"])
                     self.assertEqual(normalize.call_count, 2)
+
+    def test_cached_card_follows_replacement_corruption_and_deletion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            card = vocab.default_vocab_card("Haus", "Haus")
+            card["contexts"] = [{"context": "Das Haus."}]
+            vocab.save_vocab_deck_card(card, cards_dir=root)
+            path = vocab.vocab_deck_card_path(card["id"], cards_dir=root)
+            original = vocab.load_vocab_deck_store(cards_dir=root)["cards"]["Haus"]
+            original["contexts"][0]["context"] = "Changed"
+            original["srs"]["status"] = "review"
+            other = vocab.load_vocab_deck_store(cards_dir=root)["cards"]["Haus"]
+            self.assertEqual(other["contexts"][0]["context"], "Das Haus.")
+            self.assertEqual(other["srs"]["status"], "new")
+            replacement = path.with_suffix(".tmp")
+            replacement.write_bytes(path.read_bytes().replace(b"Haus", b"Baum"))
+            stamp = path.stat().st_mtime_ns
+            os.utime(replacement, ns=(stamp, stamp))
+            replacement.replace(path)
+            self.assertEqual(vocab.list_vocab_cards(cards_dir=root)["cards"][0]["word"], "Baum")
+            path.write_text("{")
+            with self.assertRaisesRegex(RuntimeError, path.name):
+                vocab.list_vocab_cards(cards_dir=root, summary_only=True)
+            path.unlink()
+            self.assertEqual(vocab.list_vocab_cards(cards_dir=root)["summary"]["total"], 0)
 
     def test_card_becoming_due_during_a_read_agrees_with_the_summary(self):
         now = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -799,13 +822,14 @@ class VocabMeaningMarkdownTests(unittest.TestCase):
                 "contexts": [
                     {
                         "context": "Das Haus ist alt.",
-                        "meaning_markdown": "A building where people live.",
+                        "meaning_markdown": "A building\n  where people live.",
                     }
                 ],
             }
         )
 
         self.assertTrue(vocab.vocab_card_matches_query(card, "building"))
+        self.assertTrue(vocab.vocab_card_matches_query(card, "BUILDING where"))
 
     def test_manual_vocab_without_example_stores_no_placeholder_context(self):
         with tempfile.TemporaryDirectory() as tmpdir:

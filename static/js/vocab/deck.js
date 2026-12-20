@@ -1586,6 +1586,7 @@ export function createVocabDeckRenderer({
 
   function renderCardList() {
     vocabCardList.innerHTML = "";
+    if (refs.vocabTabPanel?.hidden === true) return;
     const cards = state.vocabDeck.cards;
     const backendBlocked = vocabBackendBlocked();
     const reviewActive = state.vocabDeck.review.active;
@@ -3660,7 +3661,7 @@ export function createVocabDeckController({
     return true;
   }
 
-  async function loadDeck({ silent = false, force = false } = {}) {
+  async function loadDeck({ silent = false, force = false, summaryOnly = false } = {}) {
     if (vocabBackendBlocked()) {
       state.vocabDeck.loading = false;
       state.vocabDeck.error = "";
@@ -3674,13 +3675,13 @@ export function createVocabDeckController({
 
     const { query, bucket } = state.vocabDeck;
     if (!force && pendingDeck && pendingDeck.id > latestSummaryId
-        && pendingDeck.query === query && pendingDeck.bucket === bucket) {
+        && (summaryOnly || (!pendingDeck.summaryOnly && pendingDeck.query === query && pendingDeck.bucket === bucket))) {
       if (!silent) pendingDeck.silent = false;
       render();
       return pendingDeck.promise;
     }
 
-    const request = { id: ++state.vocabDeck.requestId, query, bucket, silent };
+    const request = { id: ++state.vocabDeck.requestId, query, bucket, silent, summaryOnly };
     pendingDeck = request;
     try {
       request.promise = fetchDeck(request);
@@ -3691,6 +3692,7 @@ export function createVocabDeckController({
   }
 
   async function fetchDeck(request) {
+    if (request.summaryOnly) state.vocabDeck.needsRefresh = true;
     state.vocabDeck.loading = true;
     state.vocabDeck.error = "";
     if (!request.silent && !deckStatus.fromAddVocab) {
@@ -3704,21 +3706,24 @@ export function createVocabDeckController({
         query: request.query,
         bucket: request.bucket,
         reviewDelays: false,
+        summaryOnly: request.summaryOnly,
       });
       if (pendingDeck !== request) return;
       if (!setDeckSummary(payload.summary, request.id)) {
         // A newer review result also makes the old rows' due labels unreliable.
-        return loadDeck({ silent: request.silent });
+        return loadDeck({ silent: request.silent, summaryOnly: request.summaryOnly });
       }
 
-      state.vocabDeck.cards = Array.isArray(payload.cards)
-        ? payload.cards.map((card) => normalizeSavedVocabCard(card))
-        : [];
-      browseUpdatedAt = payload.updated_at;
+      if (!request.summaryOnly) {
+        state.vocabDeck.cards = Array.isArray(payload.cards)
+          ? payload.cards.map((card) => normalizeSavedVocabCard(card))
+          : [];
+        browseUpdatedAt = payload.updated_at;
+      }
       state.vocabDeck.error = "";
       state.vocabDeck.loading = false;
       // An earlier read can finish after Start review has deferred a new search.
-      state.vocabDeck.needsRefresh = request.query !== state.vocabDeck.query
+      state.vocabDeck.needsRefresh = request.summaryOnly || request.query !== state.vocabDeck.query
         || request.bucket !== state.vocabDeck.bucket;
       if (
         deckStatus === statusAtStart
@@ -3748,7 +3753,7 @@ export function createVocabDeckController({
     }
     if (deck.summaryDay !== vocabLocalDayKey(now) || Date.parse(deck.summary.next_due_at) <= now.getTime()) {
       // Start review fetches its own queue. A clock tick must leave the current session alone.
-      return loadDeck({ silent: true });
+      return loadDeck({ silent: true, summaryOnly: refs.vocabTabPanel?.hidden === true });
     }
   }
 
@@ -4014,8 +4019,9 @@ export function createVocabDeckController({
       review.revealed = false;
       resetReviewAudioState();
       review.error = "";
+      // The rating response has current counts. Refresh browse rows once on exit.
       state.vocabDeck.needsRefresh = true;
-      await loadDeck({ silent: true });
+      if (!deckStatus.fromAddVocab) setStatus("");
     } catch (error) {
       if (!isCurrent()) {
         return;
