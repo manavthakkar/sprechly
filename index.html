@@ -1017,7 +1017,7 @@
                   <button id="practiceNounKeyButton" class="practice-noun-key" type="button"
                     aria-label="Noun colour key" title="What do the noun colours mean?" aria-haspopup="dialog"
                     aria-controls="grammarLegendDialog">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    <svg id="iconNounKey" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                       stroke-width="2" stroke-linecap="round" aria-hidden="true">
                       <circle cx="12" cy="12" r="9"></circle>
                       <path d="M12 11v5m0-9v.5"></path>
@@ -1374,7 +1374,7 @@
                   </button>
                   <button id="speechCheckpointButton" class="transport-button speech-checkpoint-button" type="button"
                     aria-label="Go to checkpoint" title="No checkpoint set" disabled>
-                    <svg class="transport-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg id="iconCheckpoint" class="transport-icon" viewBox="0 0 24 24" aria-hidden="true">
                       <circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.8"></circle>
                       <circle class="speech-checkpoint-icon-dot" cx="12" cy="12" r="3.2" fill="currentColor"></circle>
                     </svg>
@@ -1511,14 +1511,14 @@
             <button id="vocabStartReviewButton" class="primary" type="button">Start review</button>
             <button id="vocabAddButton" class="vocab-deck-icon-button" type="button"
               aria-label="Add vocabulary card" title="Add vocabulary card">
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <svg id="iconAddCard" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-linecap="round"
                   stroke-width="1.8"></path>
               </svg>
             </button>
             <button id="vocabBasketButton" class="vocab-deck-icon-button vocab-basket-button" type="button"
               aria-label="Basket: no words saved for later" title="Basket: no words saved for later">
-              <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+              <svg id="iconBasket" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
                 <path fill="currentColor" d="M23.78,11,22.35,5.27A3,3,0,0,0,19.44,3H12.56A3,3,0,0,0,9.65,5.27L8.22,11H2.16L6.09,26.73A3,3,0,0,0,9,29H23a3,3,0,0,0,2.91-2.27L29.84,11ZM15,21v6H12.83L11.7,21Zm-3.67-2L10.2,13H15v6ZM17,21h3.3l-1.13,6H17Zm0-2V13h4.8l-1.13,6Zm6.83-6h3.45l-1.5,6H22.7ZM11.59,5.76a1,1,0,0,1,1-.76h6.88a1,1,0,0,1,1,.76L21.72,11H10.28ZM8.17,13,9.3,19H6.22l-1.5-6ZM8,26.24,6.72,21h3l1.12,6H9A1,1,0,0,1,8,26.24Zm15.94,0A1,1,0,0,1,23,27H21.21l1.12-6h3Z"></path>
               </svg>
               <span id="vocabBasketCount" class="vocab-basket-count" aria-hidden="true" hidden>0</span>
@@ -1930,7 +1930,7 @@
                 <button type="button" data-writing-lang="en" aria-pressed="false">EN</button>
               </div>
               <button type="button" id="writingHintsButton" class="writing-hints-button" aria-pressed="false" aria-label="Hints">
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <svg id="iconHints" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                   <path d="M9 17.5h6M10 21h4M8.7 14.5a6 6 0 1 1 6.6 0c-.5.4-.8 1-.8 1.6v1.4h-5v-1.4c0-.6-.3-1.2-.8-1.6Z"
                     fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
                     stroke-linejoin="round"></path>
@@ -1969,7 +1969,7 @@
                     </button>
                     <button id="tagebuchCopyPromptButton" class="tagebuch-face-action" type="button"
                       title="Copy prompt">
-                      <svg class="tagebuch-copy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <svg id="iconCopyPrompt" class="tagebuch-copy-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <rect x="8" y="7" width="10" height="12" rx="2" fill="none" stroke="currentColor"
                           stroke-width="1.8"></rect>
                         <path d="M6 15.5H5.8A1.8 1.8 0 0 1 4 13.7V5.8A1.8 1.8 0 0 1 5.8 4h7.9A1.8 1.8 0 0 1 15.5 5.8V6"
@@ -2736,9 +2736,10 @@
                 <details class="app-info-guide-item">
                   <summary>What is Sprechly?</summary>
                   <div class="app-info-guide-body">
-                    <p>Sprechly helps you practice speaking German out loud. It is based on <strong>shadowing</strong>:
-                      you listen to a native speaker and imitate what they say, much like children learn to speak by
-                      imitating the people around them.</p>
+                    <p>Sprechly is designed to help you start speaking German <strong>before you feel ready</strong>.
+                      Even if you can&rsquo;t put a sentence together on your own yet, you can listen to one and say it out loud.</p>
+                    <p>With <strong>shadowing</strong>, you speak along with a native speaker, matching their rhythm
+                      and pronunciation.</p>
                     <p>You practice with real texts and with your own, save the words you don&rsquo;t know as cards, review
                       them, and write short texts. Your texts, cards and stats are saved on this computer.</p>
                     <p>Sprechly is completely free, and its AI features are optional.</p>
@@ -2867,7 +2868,10 @@
                         <span>A favorite. Click the star to add or remove it</span>
                       </li>
                       <li>
-                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3.8v16.4M6 4.6h11.2l-2.4 3.9 2.4 3.9H6"></path></svg>
+                        <svg id="iconMark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"
+                          fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">
+                          <path d="M6 3.8v16.4M6 4.6h11.2l-2.4 3.9 2.4 3.9H6"></path>
+                        </svg>
                         <span>Words you marked for later that still need a meaning</span>
                       </li>
                     </ul>
@@ -2896,15 +2900,17 @@
                   <div class="app-info-guide-body">
                     <p>A checkpoint remembers where you stopped in a long text. In Speech mode, click to the left of a line
                       or press <kbd>C</kbd> to set it. Do the same on that line to remove it.</p>
-                    <p>To continue later, press the checkpoint button next to the playback buttons. Each text has one
-                      checkpoint, so setting a new one replaces the old one.</p>
+                    <p>To continue later, press the
+                      <svg aria-hidden="true"><use href="#iconCheckpoint"></use></svg>&nbsp;checkpoint button next to
+                      the playback controls. Each text has one checkpoint, so setting a new one replaces the old one.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
                   <summary>What does &ldquo;Mark for later&rdquo; do?</summary>
                   <div class="app-info-guide-body">
                     <p>It flags a word you don&rsquo;t know, so you can keep speaking and look it up afterwards. In Speech
-                      mode, press <kbd>M</kbd> or click the flag in the meaning panel.</p>
+                      mode, press <kbd>M</kbd> or click the
+                      <svg aria-hidden="true"><use href="#iconMark"></use></svg>&nbsp;flag in the meaning panel.</p>
                     <p>The number next to the title shows how many marked words still need a meaning. Click it to jump to
                       the next one. The mark goes away once you save a meaning.</p>
                   </div>
@@ -2912,12 +2918,16 @@
                 <details class="app-info-guide-item">
                   <summary>What does the bookmark icon do?</summary>
                   <div class="app-info-guide-body">
-                    <p>It saves a word as a card, with its meaning and sentence, so you can review it in Vocab. Click a word
-                      in Practice, and you&rsquo;ll find the icon in the panel that opens.</p>
-                    <p>The word needs a meaning first. Write one yourself or use <em>Ask AI</em>. Without a paid ChatGPT plan
-                      or an OpenAI API key, use the copy icon, <em>Copy meaning prompt</em>, to ask in any AI chat and
-                      paste the answer back.</p>
-                    <p>A filled icon means the word is already saved.</p>
+                    <p>Click a word in Practice and add its meaning. Then press the
+                      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8">
+                        <path id="iconBookmark" d="M7.2 4.5h9.6A1.7 1.7 0 0 1 18.5 6.2v13.1l-6.5-5.1-6.5 5.1V6.2A1.7 1.7 0 0 1 7.2 4.5Z"></path>
+                      </svg>&nbsp;bookmark to save it as a card with its meaning and sentence. You can review it in Vocab.</p>
+                    <p>Write the meaning yourself or use <em>Ask AI</em>. Without a paid ChatGPT plan
+                      or an OpenAI API key, press
+                      <svg aria-hidden="true"><use href="#iconCopyPrompt"></use></svg>&nbsp;<em>Copy meaning prompt</em>,
+                      ask in any AI chat and paste the answer back.</p>
+                    <p>A filled <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><use href="#iconBookmark"></use></svg>&nbsp;bookmark
+                      means the word is already saved.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">
@@ -2934,8 +2944,9 @@
                   <summary>How do I see if a noun is der, die or das?</summary>
                   <div class="app-info-guide-body">
                     <p>Turn on <em>Colour nouns</em> in Practice. Each noun gets an underline whose colour shows its gender,
-                      and plurals are marked too. Click <em>ⓘ</em> next to the progress counter to see which colour is
-                      which.</p>
+                      and plurals are marked too. Click the
+                      <svg aria-hidden="true"><use href="#iconNounKey"></use></svg>&nbsp;info button next to the
+                      progress counter to see the colour key.</p>
                     <p>This needs the noun list. Get it in
                       <button class="app-info-guide-link" type="button" data-settings-open="downloads">Downloads</button>. If Sprechly is unsure about a noun, it leaves it unmarked.</p>
                   </div>
@@ -2962,7 +2973,8 @@
                   <div class="app-info-guide-body">
                     <p>It is for words you come across when you have no time to look them up. Put them in the Basket so you
                       don&rsquo;t lose them.</p>
-                    <p>Open the Basket in Vocab and type the word. If you like, add the sentence where you found it. You can
+                    <p>Open the <svg aria-hidden="true"><use href="#iconBasket"></use></svg>&nbsp;Basket in Vocab
+                      and type the word. If you like, add the sentence where you found it. You can
                       also send words from the browser extension.</p>
                     <p>When you have time, select the words and press <em>Create card</em>. You add the meaning there. Once a
                       word has a card, it leaves the Basket.</p>
@@ -2982,10 +2994,12 @@
                 <details class="app-info-guide-item">
                   <summary>How do I add a card myself?</summary>
                   <div class="app-info-guide-body">
-                    <p>In Vocab, press the <em>+</em> button next to <em>Start review</em>. Type a German word and, if you
+                    <p>In Vocab, press the <svg aria-hidden="true"><use href="#iconAddCard"></use></svg>&nbsp;plus
+                      button next to <em>Start review</em>. Type a German word and, if you
                       like, a sentence with it.</p>
                     <p>For the meaning, choose <em>Ask AI</em> or <em>Write it myself</em>. Without a paid ChatGPT plan or an
-                      OpenAI API key, choose <em>Write it myself</em> and use the copy icon, <em>Copy meaning prompt</em>, to
+                      OpenAI API key, choose <em>Write it myself</em>, press
+                      <svg aria-hidden="true"><use href="#iconCopyPrompt"></use></svg>&nbsp;<em>Copy meaning prompt</em>,
                       ask in any AI chat and paste the answer back.</p>
                     <p>If you only know the English word, switch <em>DE</em> to <em>EN</em>, and <em>Ask AI</em> finds the
                       German word for you.</p>
@@ -3002,12 +3016,16 @@
                   <div class="app-info-guide-body">
                     <p>Press <em>New writing</em> and pick a topic, or choose <em>Daily Diary</em> to write about anything you
                       like. You can also create your own topics.</p>
-                    <p>If you get stuck, press the <em>light bulb</em> under the task. AI suggests words, connectors, phrases
+                    <p>If you get stuck, press the
+                      <svg aria-hidden="true"><use href="#iconHints"></use></svg>&nbsp;light bulb under the task.
+                      AI suggests words, connectors, phrases
                       and grammar for it. This needs a paid ChatGPT plan or an OpenAI API key turned on for AI text.</p>
                     <p>When you finish, press <em>Get feedback</em>. AI corrects your text, explains the mistakes and shows a
-                      more natural version. Without a paid ChatGPT plan or an OpenAI API key, press <em>Copy prompt</em>, ask
+                      more natural version. Without a paid ChatGPT plan or an OpenAI API key, press
+                      <svg aria-hidden="true"><use href="#iconCopyPrompt"></use></svg>&nbsp;<em>Copy prompt</em>, ask
                       in any AI chat, paste the answer back and press <em>Add feedback</em>.</p>
-                    <p>To speak the natural version out loud, open <em>Better</em> and click the <em>Practice in Speech
+                    <p>To speak the natural version out loud, open <em>Better</em> and click the
+                      <svg aria-hidden="true"><use href="#iconSpeechMode"></use></svg>&nbsp;<em>Practice in Speech
                       mode</em> icon. Choose a free local voice or, if you added an OpenAI API key, a paid OpenAI voice. If you have neither, get the free voice in
                       <button class="app-info-guide-link" type="button" data-settings-open="downloads">Downloads</button>.</p>
                   </div>

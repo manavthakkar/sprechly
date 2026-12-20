@@ -1,6 +1,7 @@
 /* Share the same artwork between the fixed canvas and the Settings swatches. */
 /* SVG palettes follow the root color-scheme set in tokens.css. */
 body::before,
+body::after,
 .midnight-flight {
   position: fixed;
   inset: 0;
@@ -18,6 +19,7 @@ body::before {
 }
 
 body::before,
+body::after,
 .background-choice input {
   background: var(--scene, var(--body-background));
 }
@@ -28,8 +30,9 @@ body::before,
 }
 
 :root[data-theme="light"][data-background="aurora"] body::before,
+:root[data-theme="light"][data-background="aurora"] body::after,
 :root[data-theme="light"] .background-choice input[value="aurora"] {
-  background: linear-gradient(165deg, #4488ef, #6e6adb 54%, #f89b93), var(--scene);
+  background: linear-gradient(var(--dusk-angle, 165deg), #4488ef, #6e6adb 54%, #f89b93), var(--scene);
   background-blend-mode: screen;
 }
 
@@ -83,8 +86,22 @@ body::before,
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-ambient-motion="true"]:not([data-background="midnight"]) body::before {
+  :root[data-ambient-motion="true"]:not([data-background="midnight"], [data-background="aurora"]) body::before {
     animation: background-drift 32s ease-in-out infinite alternate;
+  }
+
+  /* Blend the overlapping 10% of each sky, keeping the join offscreen at loop reset. */
+  :root[data-ambient-motion="true"][data-background="aurora"] body::before,
+  :root[data-ambient-motion="true"][data-background="aurora"] body::after {
+    --dusk-angle: 180deg;
+    inset-inline: min(-12.5%, 50% - 80vh);
+    animation: cloud-drift 600s linear infinite;
+  }
+
+  :root[data-ambient-motion="true"][data-background="aurora"] body::after {
+    content: "";
+    translate: 90%;
+    mask-image: linear-gradient(to right, transparent, black 10%);
   }
 
   :root[data-ambient-motion="true"][data-background="midnight"] .midnight-flight {
@@ -106,11 +123,17 @@ body::before,
 
   /* An open dialog blurs the page behind it, which flickers over a moving background. */
   :root[data-ambient-motion="true"]:has(dialog[open]) body::before,
+  :root[data-ambient-motion="true"]:has(dialog[open]) body::after,
   :root[data-ambient-motion="true"]:has(dialog[open]) .midnight-flight span,
   body:has(#practiceTabPanel:not([hidden]))::before,
+  body:has(#practiceTabPanel:not([hidden]))::after,
   body:has(#practiceTabPanel:not([hidden])) .midnight-flight span {
     animation-play-state: paused;
   }
+}
+
+@keyframes cloud-drift {
+  from { transform: translateX(-90%); }
 }
 
 @keyframes star-flight {
