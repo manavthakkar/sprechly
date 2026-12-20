@@ -139,7 +139,7 @@ class ApiContractSmokeTests(unittest.TestCase):
 
     def test_add_samples_fills_an_empty_library_once_and_every_file_is_packaged(self):
         added = self.request_json("POST", "/api/library/add-samples", {})["added"]
-        self.assertEqual(len(added), 4)
+        self.assertEqual(len(added), 5)
         items = self.request_json("GET", "/api/library/list")["items"]
         self.assertEqual({item["slug"] for item in items}, set(added))
         project = (server.ASSET_ROOT / "pyproject.toml").read_text(encoding="utf-8")
@@ -166,7 +166,7 @@ class ApiContractSmokeTests(unittest.TestCase):
         with mock.patch.object(server, "write_file_atomic", side_effect=writes):
             self.assert_post_error("/api/library/add-samples", {}, 500)
         self.assertEqual(list(self.library_dir.iterdir()), [])
-        self.assertEqual(len(self.request_json("POST", "/api/library/add-samples", {})["added"]), 4)
+        self.assertEqual(len(self.request_json("POST", "/api/library/add-samples", {})["added"]), 5)
 
     def setUp(self):
         self.tmpdir = tempfile.TemporaryDirectory()

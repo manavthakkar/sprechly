@@ -222,7 +222,7 @@ You can:
 
 - press `New` and choose `OpenAI TTS`, `Local TTS`,
   `Text for Speech mode`, `From YouTube`, or `From Easy German Podcast`
-- add the four sample texts with `Add sample texts` while the library is empty
+- add the five sample texts with `Add sample texts` while the library is empty
 - create a new Repeat mode text by adding:
   - a title
   - a voice
@@ -437,7 +437,11 @@ Sprechly's free offline features are built on the work of these projects:
 - **Sample texts:** the video in "Fünf Fakten über Hamburg (Authentic German Learning)" is
   [5 kurze, interessante Fakten über Hamburg](https://www.youtube.com/watch?v=7jLX5kxiGVA) by
   Authentic German Learning, licensed under
-  [CC BY](https://creativecommons.org/licenses/by/3.0/) and bundled at a lower resolution. The voices
+  [CC BY](https://creativecommons.org/licenses/by/3.0/) and bundled at a lower resolution. The video
+  in "Wäsche waschen (Deutsch mit Lari)" is
+  [Easy German Vlog for Absolute Beginners](https://www.youtube.com/watch?v=gl46OAObDtw) by
+  Deutsch mit Lari, also licensed under [CC BY](https://creativecommons.org/licenses/by/3.0/),
+  shortened to its first 3:52 and bundled at a lower resolution. The voices
   in "Im Café" are AI-generated with OpenAI TTS, and "Ein Morgen in Berlin" uses Thorsten High.
 - **Noun list:** [german-nouns](https://github.com/gambolputty/german-nouns), compiled from the
   German [Wiktionary](https://de.wiktionary.org) and licensed under

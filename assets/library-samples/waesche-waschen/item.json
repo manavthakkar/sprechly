@@ -1,0 +1,1944 @@
+{
+  "slug": "waesche-waschen",
+  "title": "Wäsche waschen (Deutsch mit Lari)",
+  "source_type": "speech",
+  "source": "youtube.com/watch?v=gl46OAObDtw · Deutsch mit Lari · CC BY 3.0 · Shortened",
+  "tags": [
+    "Sample"
+  ],
+  "favorite": false,
+  "voice": "alloy",
+  "secondary_voice": "",
+  "conversation_enabled": false,
+  "prompt": "Speak in clear, standard German with natural pronunciation. Use a slightly slower pace than normal conversation. Articulate each word distinctly so learners can repeat the sentence while shadowing. Maintain natural rhythm and intonation.",
+  "last_practiced_at": "",
+  "practice_count": 0,
+  "practice_seconds": 0,
+  "line_count": 1,
+  "word_count": 277,
+  "has_audio": true,
+  "content": "Hallo, ich bin Lari von Deutsch mit Lari und heute geht es um das Wäschewaschen. Wir waschen Wäsche – auf Deutsch! Und hier die wichtigsten Wörter für das Video. Die Waschmaschine. Die Waschmaschine. Waschen, reinigen. Der Wäschekorb. Der Korb. Und im Korb ist die Wäsche. Wäsche sind waschbare Textilien, wie zum Beispiel Kleidung. Die Kleidung.\n\nDunkel und hell. Dunkle Wäsche, dunkle Wäsche und helle Wäsche. Hell. Nass. Dieser Putzlappen, dieser Putzlappen ist nass. Und trocken. Dieser Putzlappen ist trocken. Nass und trocken. Das Waschmittel. Das Waschmittel. Bist du bereit, mit mir gemeinsam die Wäsche zu waschen? Ich bin bereit. Na dann, los geht's!\n\nWie du sehen kannst, ist der Wäschekorb nicht nur voll, sondern er geht auch schon über. Die Waschmaschine – diese Waschmaschine ist eine Zwei-in-eins-Maschine. Es ist ein Gerät, eine Maschine, aber diese Maschine ist Waschmaschine und Wäschetrockner. Ich habe trockene Wäsche in der Waschmaschine. In der Maschine ist getrocknete Wäsche. Die nehme ich raus und dann gebe ich die Schmutzwäsche, die schmutzige Wäsche, in die Waschmaschine.\n\nIch öffne die Waschmaschine und nehme die gewaschene und getrocknete Wäsche, also die frische Wäsche, aus der Maschine und ich falte den Pullover. Ich falte die Wäsche und lege sie, ich lege sie auf die Waschmaschine. Und eine Hose. Ich knöpfe die Hose zu und schließe den Reißverschluss. Der Reißverschluss. Und falte die Hose.\n\nDie Hose, die Jeans, ist ein bisschen zerknittert. Sie hat Falten. Die Falte im Gesicht, die Falte. Und hier schlägt die Hose auch Falten. Sie ist ein bisschen zerknittert. Würdest du diese Jeans bügeln oder ziehst du die Klamotten auch ungebügelt an, ohne zu bügeln? Ungebügelt. Schreib es mir doch in die Kommentare!",
+  "lines": [
+    {
+      "id": 1,
+      "german": "Hallo, ich bin Lari von Deutsch mit Lari und heute geht es um das Wäschewaschen. Wir waschen Wäsche – auf Deutsch! Und hier die wichtigsten Wörter für das Video. Die Waschmaschine. Die Waschmaschine. Waschen, reinigen. Der Wäschekorb. Der Korb. Und im Korb ist die Wäsche. Wäsche sind waschbare Textilien, wie zum Beispiel Kleidung. Die Kleidung.\n\nDunkel und hell. Dunkle Wäsche, dunkle Wäsche und helle Wäsche. Hell. Nass. Dieser Putzlappen, dieser Putzlappen ist nass. Und trocken. Dieser Putzlappen ist trocken. Nass und trocken. Das Waschmittel. Das Waschmittel. Bist du bereit, mit mir gemeinsam die Wäsche zu waschen? Ich bin bereit. Na dann, los geht's!\n\nWie du sehen kannst, ist der Wäschekorb nicht nur voll, sondern er geht auch schon über. Die Waschmaschine – diese Waschmaschine ist eine Zwei-in-eins-Maschine. Es ist ein Gerät, eine Maschine, aber diese Maschine ist Waschmaschine und Wäschetrockner. Ich habe trockene Wäsche in der Waschmaschine. In der Maschine ist getrocknete Wäsche. Die nehme ich raus und dann gebe ich die Schmutzwäsche, die schmutzige Wäsche, in die Waschmaschine.\n\nIch öffne die Waschmaschine und nehme die gewaschene und getrocknete Wäsche, also die frische Wäsche, aus der Maschine und ich falte den Pullover. Ich falte die Wäsche und lege sie, ich lege sie auf die Waschmaschine. Und eine Hose. Ich knöpfe die Hose zu und schließe den Reißverschluss. Der Reißverschluss. Und falte die Hose.\n\nDie Hose, die Jeans, ist ein bisschen zerknittert. Sie hat Falten. Die Falte im Gesicht, die Falte. Und hier schlägt die Hose auch Falten. Sie ist ein bisschen zerknittert. Würdest du diese Jeans bügeln oder ziehst du die Klamotten auch ungebügelt an, ohne zu bügeln? Ungebügelt. Schreib es mir doch in die Kommentare!",
+      "english": "",
+      "audio_url": "/library/waesche-waschen/audio/001.m4a",
+      "voice": "alloy",
+      "audio_filename": "001.m4a",
+      "audio_start": 0.0,
+      "audio_end": 232.6,
+      "audio_duration": 232.6,
+      "word_timings": [
+        {
+          "word_index": 0,
+          "word": "Hallo",
+          "start": 0.96,
+          "end": 1.48
+        },
+        {
+          "word_index": 1,
+          "word": "ich",
+          "start": 1.48,
+          "end": 2.12
+        },
+        {
+          "word_index": 2,
+          "word": "bin",
+          "start": 2.12,
+          "end": 2.399
+        },
+        {
+          "word_index": 3,
+          "word": "Lari",
+          "start": 2.399,
+          "end": 3.24
+        },
+        {
+          "word_index": 4,
+          "word": "von",
+          "start": 3.24,
+          "end": 3.8
+        },
+        {
+          "word_index": 5,
+          "word": "Deutsch",
+          "start": 3.8,
+          "end": 4.48
+        },
+        {
+          "word_index": 6,
+          "word": "mit",
+          "start": 4.48,
+          "end": 4.839
+        },
+        {
+          "word_index": 7,
+          "word": "Lari",
+          "start": 4.839,
+          "end": 5.72
+        },
+        {
+          "word_index": 8,
+          "word": "und",
+          "start": 5.72,
+          "end": 6.44
+        },
+        {
+          "word_index": 9,
+          "word": "heute",
+          "start": 6.44,
+          "end": 7.399
+        },
+        {
+          "word_index": 10,
+          "word": "geht",
+          "start": 7.399,
+          "end": 7.759
+        },
+        {
+          "word_index": 11,
+          "word": "es",
+          "start": 7.759,
+          "end": 8.08
+        },
+        {
+          "word_index": 12,
+          "word": "um",
+          "start": 8.08,
+          "end": 8.719
+        },
+        {
+          "word_index": 13,
+          "word": "das",
+          "start": 8.719,
+          "end": 9.719
+        },
+        {
+          "word_index": 14,
+          "word": "Wäschewaschen",
+          "start": 9.719,
+          "end": 11.219
+        },
+        {
+          "word_index": 15,
+          "word": "Wir",
+          "start": 11.32,
+          "end": 12.32
+        },
+        {
+          "word_index": 16,
+          "word": "waschen",
+          "start": 12.32,
+          "end": 12.96
+        },
+        {
+          "word_index": 17,
+          "word": "Wäsche",
+          "start": 12.96,
+          "end": 13.92
+        },
+        {
+          "word_index": 18,
+          "word": "auf",
+          "start": 13.92,
+          "end": 14.759
+        },
+        {
+          "word_index": 19,
+          "word": "Deutsch",
+          "start": 14.759,
+          "end": 15.48
+        },
+        {
+          "word_index": 20,
+          "word": "Und",
+          "start": 15.48,
+          "end": 16.44
+        },
+        {
+          "word_index": 21,
+          "word": "hier",
+          "start": 16.44,
+          "end": 16.96
+        },
+        {
+          "word_index": 22,
+          "word": "die",
+          "start": 16.96,
+          "end": 17.72
+        },
+        {
+          "word_index": 23,
+          "word": "wichtigsten",
+          "start": 17.72,
+          "end": 18.72
+        },
+        {
+          "word_index": 24,
+          "word": "Wörter",
+          "start": 18.72,
+          "end": 19.68
+        },
+        {
+          "word_index": 25,
+          "word": "für",
+          "start": 19.68,
+          "end": 20.0
+        },
+        {
+          "word_index": 26,
+          "word": "das",
+          "start": 20.0,
+          "end": 20.76
+        },
+        {
+          "word_index": 27,
+          "word": "Video",
+          "start": 20.76,
+          "end": 21.48
+        },
+        {
+          "word_index": 28,
+          "word": "Die",
+          "start": 21.48,
+          "end": 22.98
+        },
+        {
+          "word_index": 29,
+          "word": "Waschmaschine",
+          "start": 23.32,
+          "end": 24.32
+        },
+        {
+          "word_index": 30,
+          "word": "Die",
+          "start": 24.32,
+          "end": 25.82
+        },
+        {
+          "word_index": 31,
+          "word": "Waschmaschine",
+          "start": 26.8,
+          "end": 27.92
+        },
+        {
+          "word_index": 32,
+          "word": "Waschen",
+          "start": 27.92,
+          "end": 28.92
+        },
+        {
+          "word_index": 33,
+          "word": "reinigen",
+          "start": 28.92,
+          "end": 30.42
+        },
+        {
+          "word_index": 34,
+          "word": "Der",
+          "start": 33.02,
+          "end": 34.28
+        },
+        {
+          "word_index": 35,
+          "word": "Wäschekorb",
+          "start": 34.28,
+          "end": 35.28
+        },
+        {
+          "word_index": 36,
+          "word": "Der",
+          "start": 35.28,
+          "end": 36.2
+        },
+        {
+          "word_index": 37,
+          "word": "Korb",
+          "start": 36.2,
+          "end": 36.96
+        },
+        {
+          "word_index": 38,
+          "word": "Und",
+          "start": 36.96,
+          "end": 37.96
+        },
+        {
+          "word_index": 39,
+          "word": "im",
+          "start": 37.96,
+          "end": 38.92
+        },
+        {
+          "word_index": 40,
+          "word": "Korb",
+          "start": 38.92,
+          "end": 39.32
+        },
+        {
+          "word_index": 41,
+          "word": "ist",
+          "start": 39.32,
+          "end": 40.32
+        },
+        {
+          "word_index": 42,
+          "word": "die",
+          "start": 40.32,
+          "end": 41.16
+        },
+        {
+          "word_index": 43,
+          "word": "Wäsche",
+          "start": 41.16,
+          "end": 42.079
+        },
+        {
+          "word_index": 44,
+          "word": "Wäsche",
+          "start": 42.079,
+          "end": 43.079
+        },
+        {
+          "word_index": 45,
+          "word": "sind",
+          "start": 43.079,
+          "end": 44.239
+        },
+        {
+          "word_index": 46,
+          "word": "waschbare",
+          "start": 44.239,
+          "end": 45.739
+        },
+        {
+          "word_index": 47,
+          "word": "Textilien",
+          "start": 45.96,
+          "end": 46.96
+        },
+        {
+          "word_index": 48,
+          "word": "wie",
+          "start": 46.96,
+          "end": 48.44
+        },
+        {
+          "word_index": 49,
+          "word": "zum",
+          "start": 48.44,
+          "end": 49.02
+        },
+        {
+          "word_index": 50,
+          "word": "Beispiel",
+          "start": 49.02,
+          "end": 49.6
+        },
+        {
+          "word_index": 51,
+          "word": "Kleidung",
+          "start": 49.6,
+          "end": 50.76
+        },
+        {
+          "word_index": 52,
+          "word": "Die",
+          "start": 50.76,
+          "end": 52.079
+        },
+        {
+          "word_index": 53,
+          "word": "Kleidung",
+          "start": 52.079,
+          "end": 53.359
+        },
+        {
+          "word_index": 54,
+          "word": "Dunkel",
+          "start": 53.359,
+          "end": 54.359
+        },
+        {
+          "word_index": 55,
+          "word": "und",
+          "start": 54.359,
+          "end": 55.68
+        },
+        {
+          "word_index": 56,
+          "word": "hell",
+          "start": 55.68,
+          "end": 56.879
+        },
+        {
+          "word_index": 57,
+          "word": "Dunkle",
+          "start": 56.879,
+          "end": 58.32
+        },
+        {
+          "word_index": 58,
+          "word": "Wäsche",
+          "start": 58.32,
+          "end": 59.32
+        },
+        {
+          "word_index": 59,
+          "word": "dunkle",
+          "start": 59.32,
+          "end": 60.239
+        },
+        {
+          "word_index": 60,
+          "word": "Wäsche",
+          "start": 60.239,
+          "end": 60.76
+        },
+        {
+          "word_index": 61,
+          "word": "und",
+          "start": 60.76,
+          "end": 61.399
+        },
+        {
+          "word_index": 62,
+          "word": "helle",
+          "start": 61.399,
+          "end": 62.399
+        },
+        {
+          "word_index": 63,
+          "word": "Wäsche",
+          "start": 62.399,
+          "end": 63.519
+        },
+        {
+          "word_index": 64,
+          "word": "Hell",
+          "start": 63.519,
+          "end": 64.56
+        },
+        {
+          "word_index": 65,
+          "word": "Nass",
+          "start": 64.56,
+          "end": 65.56
+        },
+        {
+          "word_index": 66,
+          "word": "Dieser",
+          "start": 65.56,
+          "end": 67.06
+        },
+        {
+          "word_index": 67,
+          "word": "Putzlappen",
+          "start": 67.119,
+          "end": 68.119
+        },
+        {
+          "word_index": 68,
+          "word": "dieser",
+          "start": 68.119,
+          "end": 68.64
+        },
+        {
+          "word_index": 69,
+          "word": "Putzlappen",
+          "start": 68.64,
+          "end": 69.64
+        },
+        {
+          "word_index": 70,
+          "word": "ist",
+          "start": 69.64,
+          "end": 70.84
+        },
+        {
+          "word_index": 71,
+          "word": "nass",
+          "start": 70.84,
+          "end": 71.84
+        },
+        {
+          "word_index": 72,
+          "word": "Und",
+          "start": 71.84,
+          "end": 73.04
+        },
+        {
+          "word_index": 73,
+          "word": "trocken",
+          "start": 73.04,
+          "end": 74.04
+        },
+        {
+          "word_index": 74,
+          "word": "Dieser",
+          "start": 74.04,
+          "end": 74.68
+        },
+        {
+          "word_index": 75,
+          "word": "Putzlappen",
+          "start": 74.68,
+          "end": 75.479
+        },
+        {
+          "word_index": 76,
+          "word": "ist",
+          "start": 75.479,
+          "end": 76.92
+        },
+        {
+          "word_index": 77,
+          "word": "trocken",
+          "start": 76.92,
+          "end": 77.92
+        },
+        {
+          "word_index": 78,
+          "word": "Nass",
+          "start": 77.92,
+          "end": 78.68
+        },
+        {
+          "word_index": 79,
+          "word": "und",
+          "start": 78.68,
+          "end": 79.439
+        },
+        {
+          "word_index": 80,
+          "word": "trocken",
+          "start": 79.439,
+          "end": 80.479
+        },
+        {
+          "word_index": 81,
+          "word": "Das",
+          "start": 80.479,
+          "end": 81.96
+        },
+        {
+          "word_index": 82,
+          "word": "Waschmittel",
+          "start": 81.96,
+          "end": 82.96
+        },
+        {
+          "word_index": 83,
+          "word": "Das",
+          "start": 82.96,
+          "end": 84.24
+        },
+        {
+          "word_index": 84,
+          "word": "Waschmittel",
+          "start": 84.24,
+          "end": 85.24
+        },
+        {
+          "word_index": 85,
+          "word": "Bist",
+          "start": 85.24,
+          "end": 85.96
+        },
+        {
+          "word_index": 86,
+          "word": "du",
+          "start": 85.96,
+          "end": 86.479
+        },
+        {
+          "word_index": 87,
+          "word": "bereit",
+          "start": 86.479,
+          "end": 87.36
+        },
+        {
+          "word_index": 88,
+          "word": "mit",
+          "start": 87.36,
+          "end": 87.759
+        },
+        {
+          "word_index": 89,
+          "word": "mir",
+          "start": 87.759,
+          "end": 88.92
+        },
+        {
+          "word_index": 90,
+          "word": "gemeinsam",
+          "start": 88.92,
+          "end": 89.92
+        },
+        {
+          "word_index": 91,
+          "word": "die",
+          "start": 89.92,
+          "end": 90.32
+        },
+        {
+          "word_index": 92,
+          "word": "Wäsche",
+          "start": 90.32,
+          "end": 91.079
+        },
+        {
+          "word_index": 93,
+          "word": "zu",
+          "start": 91.079,
+          "end": 91.64
+        },
+        {
+          "word_index": 94,
+          "word": "waschen",
+          "start": 91.64,
+          "end": 92.32
+        },
+        {
+          "word_index": 95,
+          "word": "Ich",
+          "start": 92.32,
+          "end": 92.88
+        },
+        {
+          "word_index": 96,
+          "word": "bin",
+          "start": 92.88,
+          "end": 93.28
+        },
+        {
+          "word_index": 97,
+          "word": "bereit",
+          "start": 93.28,
+          "end": 94.0
+        },
+        {
+          "word_index": 98,
+          "word": "Na",
+          "start": 94.0,
+          "end": 94.479
+        },
+        {
+          "word_index": 99,
+          "word": "dann",
+          "start": 94.479,
+          "end": 95.28
+        },
+        {
+          "word_index": 100,
+          "word": "los",
+          "start": 95.28,
+          "end": 96.78
+        },
+        {
+          "word_index": 101,
+          "word": "geht's",
+          "start": 96.92,
+          "end": 97.92
+        },
+        {
+          "word_index": 102,
+          "word": "Wie",
+          "start": 97.92,
+          "end": 98.36
+        },
+        {
+          "word_index": 103,
+          "word": "du",
+          "start": 98.36,
+          "end": 98.92
+        },
+        {
+          "word_index": 104,
+          "word": "sehen",
+          "start": 98.92,
+          "end": 99.68
+        },
+        {
+          "word_index": 105,
+          "word": "kannst",
+          "start": 99.68,
+          "end": 100.36
+        },
+        {
+          "word_index": 106,
+          "word": "ist",
+          "start": 100.36,
+          "end": 101.2
+        },
+        {
+          "word_index": 107,
+          "word": "der",
+          "start": 101.2,
+          "end": 101.759
+        },
+        {
+          "word_index": 108,
+          "word": "Wäschekorb",
+          "start": 101.759,
+          "end": 102.72
+        },
+        {
+          "word_index": 109,
+          "word": "nicht",
+          "start": 102.72,
+          "end": 103.0
+        },
+        {
+          "word_index": 110,
+          "word": "nur",
+          "start": 103.0,
+          "end": 103.6
+        },
+        {
+          "word_index": 111,
+          "word": "voll",
+          "start": 103.6,
+          "end": 104.479
+        },
+        {
+          "word_index": 112,
+          "word": "sondern",
+          "start": 104.479,
+          "end": 105.32
+        },
+        {
+          "word_index": 113,
+          "word": "er",
+          "start": 105.32,
+          "end": 106.2
+        },
+        {
+          "word_index": 114,
+          "word": "geht",
+          "start": 106.2,
+          "end": 106.64
+        },
+        {
+          "word_index": 115,
+          "word": "auch",
+          "start": 106.64,
+          "end": 106.88
+        },
+        {
+          "word_index": 116,
+          "word": "schon",
+          "start": 106.9,
+          "end": 107.68
+        },
+        {
+          "word_index": 117,
+          "word": "über",
+          "start": 107.68,
+          "end": 108.52
+        },
+        {
+          "word_index": 118,
+          "word": "Die",
+          "start": 108.52,
+          "end": 109.52
+        },
+        {
+          "word_index": 119,
+          "word": "Waschmaschine",
+          "start": 109.52,
+          "end": 110.52
+        },
+        {
+          "word_index": 120,
+          "word": "diese",
+          "start": 110.52,
+          "end": 111.28
+        },
+        {
+          "word_index": 121,
+          "word": "Waschmaschine",
+          "start": 111.28,
+          "end": 112.28
+        },
+        {
+          "word_index": 122,
+          "word": "ist",
+          "start": 112.28,
+          "end": 112.52
+        },
+        {
+          "word_index": 123,
+          "word": "eine",
+          "start": 112.54,
+          "end": 113.6
+        },
+        {
+          "word_index": 124,
+          "word": "Zwei-in-eins-Maschine",
+          "start": 113.6,
+          "end": 115.1
+        },
+        {
+          "word_index": 125,
+          "word": "Es",
+          "start": 117.32,
+          "end": 117.64
+        },
+        {
+          "word_index": 126,
+          "word": "ist",
+          "start": 117.64,
+          "end": 118.159
+        },
+        {
+          "word_index": 127,
+          "word": "ein",
+          "start": 118.159,
+          "end": 118.719
+        },
+        {
+          "word_index": 128,
+          "word": "Gerät",
+          "start": 118.719,
+          "end": 119.96
+        },
+        {
+          "word_index": 129,
+          "word": "eine",
+          "start": 119.96,
+          "end": 120.92
+        },
+        {
+          "word_index": 130,
+          "word": "Maschine",
+          "start": 120.92,
+          "end": 121.92
+        },
+        {
+          "word_index": 131,
+          "word": "aber",
+          "start": 121.92,
+          "end": 122.64
+        },
+        {
+          "word_index": 132,
+          "word": "diese",
+          "start": 122.64,
+          "end": 123.079
+        },
+        {
+          "word_index": 133,
+          "word": "Maschine",
+          "start": 123.079,
+          "end": 123.6
+        },
+        {
+          "word_index": 134,
+          "word": "ist",
+          "start": 123.6,
+          "end": 124.719
+        },
+        {
+          "word_index": 135,
+          "word": "Waschmaschine",
+          "start": 124.719,
+          "end": 125.719
+        },
+        {
+          "word_index": 136,
+          "word": "und",
+          "start": 125.719,
+          "end": 127.219
+        },
+        {
+          "word_index": 137,
+          "word": "Wäschetrockner",
+          "start": 127.319,
+          "end": 128.319
+        },
+        {
+          "word_index": 138,
+          "word": "Ich",
+          "start": 128.319,
+          "end": 128.959
+        },
+        {
+          "word_index": 139,
+          "word": "habe",
+          "start": 128.959,
+          "end": 129.56
+        },
+        {
+          "word_index": 140,
+          "word": "trockene",
+          "start": 129.56,
+          "end": 130.2
+        },
+        {
+          "word_index": 141,
+          "word": "Wäsche",
+          "start": 130.2,
+          "end": 131.0
+        },
+        {
+          "word_index": 142,
+          "word": "in",
+          "start": 131.0,
+          "end": 131.44
+        },
+        {
+          "word_index": 143,
+          "word": "der",
+          "start": 131.44,
+          "end": 132.94
+        },
+        {
+          "word_index": 144,
+          "word": "Waschmaschine",
+          "start": 133.64,
+          "end": 134.64
+        },
+        {
+          "word_index": 145,
+          "word": "In",
+          "start": 134.64,
+          "end": 135.44
+        },
+        {
+          "word_index": 146,
+          "word": "der",
+          "start": 135.44,
+          "end": 136.04
+        },
+        {
+          "word_index": 147,
+          "word": "Maschine",
+          "start": 136.04,
+          "end": 136.68
+        },
+        {
+          "word_index": 148,
+          "word": "ist",
+          "start": 136.68,
+          "end": 137.16
+        },
+        {
+          "word_index": 149,
+          "word": "getrocknete",
+          "start": 137.16,
+          "end": 138.04
+        },
+        {
+          "word_index": 150,
+          "word": "Wäsche",
+          "start": 138.04,
+          "end": 139.04
+        },
+        {
+          "word_index": 151,
+          "word": "Die",
+          "start": 139.04,
+          "end": 139.72
+        },
+        {
+          "word_index": 152,
+          "word": "nehme",
+          "start": 139.72,
+          "end": 140.2
+        },
+        {
+          "word_index": 153,
+          "word": "ich",
+          "start": 140.2,
+          "end": 140.519
+        },
+        {
+          "word_index": 154,
+          "word": "raus",
+          "start": 140.519,
+          "end": 141.48
+        },
+        {
+          "word_index": 155,
+          "word": "und",
+          "start": 141.48,
+          "end": 141.959
+        },
+        {
+          "word_index": 156,
+          "word": "dann",
+          "start": 141.959,
+          "end": 142.56
+        },
+        {
+          "word_index": 157,
+          "word": "gebe",
+          "start": 142.56,
+          "end": 142.92
+        },
+        {
+          "word_index": 158,
+          "word": "ich",
+          "start": 142.92,
+          "end": 143.44
+        },
+        {
+          "word_index": 159,
+          "word": "die",
+          "start": 143.44,
+          "end": 144.44
+        },
+        {
+          "word_index": 160,
+          "word": "Schmutzwäsche",
+          "start": 144.44,
+          "end": 145.44
+        },
+        {
+          "word_index": 161,
+          "word": "die",
+          "start": 145.44,
+          "end": 145.76
+        },
+        {
+          "word_index": 162,
+          "word": "schmutzige",
+          "start": 145.76,
+          "end": 146.319
+        },
+        {
+          "word_index": 163,
+          "word": "Wäsche",
+          "start": 146.319,
+          "end": 147.28
+        },
+        {
+          "word_index": 164,
+          "word": "in",
+          "start": 147.28,
+          "end": 147.56
+        },
+        {
+          "word_index": 165,
+          "word": "die",
+          "start": 147.56,
+          "end": 147.8
+        },
+        {
+          "word_index": 166,
+          "word": "Waschmaschine",
+          "start": 147.82,
+          "end": 148.72
+        },
+        {
+          "word_index": 167,
+          "word": "Ich",
+          "start": 148.72,
+          "end": 150.0
+        },
+        {
+          "word_index": 168,
+          "word": "öffne",
+          "start": 150.0,
+          "end": 150.64
+        },
+        {
+          "word_index": 169,
+          "word": "die",
+          "start": 150.64,
+          "end": 151.0
+        },
+        {
+          "word_index": 170,
+          "word": "Waschmaschine",
+          "start": 151.0,
+          "end": 152.0
+        },
+        {
+          "word_index": 171,
+          "word": "und",
+          "start": 152.0,
+          "end": 152.68
+        },
+        {
+          "word_index": 172,
+          "word": "nehme",
+          "start": 152.68,
+          "end": 153.22
+        },
+        {
+          "word_index": 173,
+          "word": "die",
+          "start": 153.22,
+          "end": 154.72
+        },
+        {
+          "word_index": 174,
+          "word": "gewaschene",
+          "start": 155.76,
+          "end": 156.76
+        },
+        {
+          "word_index": 175,
+          "word": "und",
+          "start": 156.76,
+          "end": 157.2
+        },
+        {
+          "word_index": 176,
+          "word": "getrocknete",
+          "start": 157.2,
+          "end": 158.2
+        },
+        {
+          "word_index": 177,
+          "word": "Wäsche",
+          "start": 158.2,
+          "end": 158.84
+        },
+        {
+          "word_index": 178,
+          "word": "also",
+          "start": 158.84,
+          "end": 159.08
+        },
+        {
+          "word_index": 179,
+          "word": "die",
+          "start": 159.1,
+          "end": 159.64
+        },
+        {
+          "word_index": 180,
+          "word": "frische",
+          "start": 159.64,
+          "end": 160.36
+        },
+        {
+          "word_index": 181,
+          "word": "Wäsche",
+          "start": 160.36,
+          "end": 161.36
+        },
+        {
+          "word_index": 182,
+          "word": "aus",
+          "start": 161.36,
+          "end": 161.72
+        },
+        {
+          "word_index": 183,
+          "word": "der",
+          "start": 161.72,
+          "end": 162.04
+        },
+        {
+          "word_index": 184,
+          "word": "Maschine",
+          "start": 162.04,
+          "end": 163.04
+        },
+        {
+          "word_index": 185,
+          "word": "und",
+          "start": 163.04,
+          "end": 163.319
+        },
+        {
+          "word_index": 186,
+          "word": "ich",
+          "start": 163.319,
+          "end": 164.2
+        },
+        {
+          "word_index": 187,
+          "word": "falte",
+          "start": 164.2,
+          "end": 164.959
+        },
+        {
+          "word_index": 188,
+          "word": "den",
+          "start": 164.959,
+          "end": 165.48
+        },
+        {
+          "word_index": 189,
+          "word": "Pullover",
+          "start": 165.48,
+          "end": 166.319
+        },
+        {
+          "word_index": 190,
+          "word": "Ich",
+          "start": 166.319,
+          "end": 167.12
+        },
+        {
+          "word_index": 191,
+          "word": "falte",
+          "start": 167.12,
+          "end": 168.04
+        },
+        {
+          "word_index": 192,
+          "word": "die",
+          "start": 168.04,
+          "end": 168.319
+        },
+        {
+          "word_index": 193,
+          "word": "Wäsche",
+          "start": 168.319,
+          "end": 169.04
+        },
+        {
+          "word_index": 194,
+          "word": "und",
+          "start": 169.04,
+          "end": 169.72
+        },
+        {
+          "word_index": 195,
+          "word": "lege",
+          "start": 169.72,
+          "end": 170.44
+        },
+        {
+          "word_index": 196,
+          "word": "sie",
+          "start": 170.44,
+          "end": 170.8
+        },
+        {
+          "word_index": 197,
+          "word": "ich",
+          "start": 170.8,
+          "end": 171.36
+        },
+        {
+          "word_index": 198,
+          "word": "lege",
+          "start": 171.36,
+          "end": 171.959
+        },
+        {
+          "word_index": 199,
+          "word": "sie",
+          "start": 171.959,
+          "end": 173.08
+        },
+        {
+          "word_index": 200,
+          "word": "auf",
+          "start": 173.08,
+          "end": 174.08
+        },
+        {
+          "word_index": 201,
+          "word": "die",
+          "start": 174.08,
+          "end": 174.4
+        },
+        {
+          "word_index": 202,
+          "word": "Waschmaschine",
+          "start": 174.4,
+          "end": 175.9
+        },
+        {
+          "word_index": 203,
+          "word": "Und",
+          "start": 180.84,
+          "end": 181.2
+        },
+        {
+          "word_index": 204,
+          "word": "eine",
+          "start": 181.2,
+          "end": 182.2
+        },
+        {
+          "word_index": 205,
+          "word": "Hose",
+          "start": 182.2,
+          "end": 183.159
+        },
+        {
+          "word_index": 206,
+          "word": "Ich",
+          "start": 183.159,
+          "end": 183.68
+        },
+        {
+          "word_index": 207,
+          "word": "knöpfe",
+          "start": 183.68,
+          "end": 184.4
+        },
+        {
+          "word_index": 208,
+          "word": "die",
+          "start": 184.4,
+          "end": 184.56
+        },
+        {
+          "word_index": 209,
+          "word": "Hose",
+          "start": 184.66,
+          "end": 185.12
+        },
+        {
+          "word_index": 210,
+          "word": "zu",
+          "start": 185.12,
+          "end": 185.879
+        },
+        {
+          "word_index": 211,
+          "word": "und",
+          "start": 185.879,
+          "end": 187.0
+        },
+        {
+          "word_index": 212,
+          "word": "schließe",
+          "start": 187.0,
+          "end": 188.0
+        },
+        {
+          "word_index": 213,
+          "word": "den",
+          "start": 188.0,
+          "end": 189.2
+        },
+        {
+          "word_index": 214,
+          "word": "Reißverschluss",
+          "start": 189.2,
+          "end": 190.4
+        },
+        {
+          "word_index": 215,
+          "word": "Der",
+          "start": 190.4,
+          "end": 191.879
+        },
+        {
+          "word_index": 216,
+          "word": "Reißverschluss",
+          "start": 191.879,
+          "end": 192.879
+        },
+        {
+          "word_index": 217,
+          "word": "Und",
+          "start": 192.879,
+          "end": 194.379
+        },
+        {
+          "word_index": 218,
+          "word": "falte",
+          "start": 194.879,
+          "end": 195.879
+        },
+        {
+          "word_index": 219,
+          "word": "die",
+          "start": 195.879,
+          "end": 196.12
+        },
+        {
+          "word_index": 220,
+          "word": "Hose",
+          "start": 196.139,
+          "end": 197.04
+        },
+        {
+          "word_index": 221,
+          "word": "Die",
+          "start": 197.04,
+          "end": 197.599
+        },
+        {
+          "word_index": 222,
+          "word": "Hose",
+          "start": 197.599,
+          "end": 198.12
+        },
+        {
+          "word_index": 223,
+          "word": "die",
+          "start": 198.12,
+          "end": 198.64
+        },
+        {
+          "word_index": 224,
+          "word": "Jeans",
+          "start": 198.64,
+          "end": 199.239
+        },
+        {
+          "word_index": 225,
+          "word": "ist",
+          "start": 199.239,
+          "end": 199.56
+        },
+        {
+          "word_index": 226,
+          "word": "ein",
+          "start": 199.56,
+          "end": 199.84
+        },
+        {
+          "word_index": 227,
+          "word": "bisschen",
+          "start": 199.84,
+          "end": 201.34
+        },
+        {
+          "word_index": 228,
+          "word": "zerknittert",
+          "start": 201.4,
+          "end": 202.4
+        },
+        {
+          "word_index": 229,
+          "word": "Sie",
+          "start": 202.4,
+          "end": 202.64
+        },
+        {
+          "word_index": 230,
+          "word": "hat",
+          "start": 202.66,
+          "end": 204.14
+        },
+        {
+          "word_index": 231,
+          "word": "Falten",
+          "start": 204.2,
+          "end": 205.2
+        },
+        {
+          "word_index": 232,
+          "word": "Die",
+          "start": 205.2,
+          "end": 206.0
+        },
+        {
+          "word_index": 233,
+          "word": "Falte",
+          "start": 206.0,
+          "end": 206.959
+        },
+        {
+          "word_index": 234,
+          "word": "im",
+          "start": 206.959,
+          "end": 207.28
+        },
+        {
+          "word_index": 235,
+          "word": "Gesicht",
+          "start": 207.28,
+          "end": 207.879
+        },
+        {
+          "word_index": 236,
+          "word": "die",
+          "start": 207.879,
+          "end": 208.159
+        },
+        {
+          "word_index": 237,
+          "word": "Falte",
+          "start": 208.159,
+          "end": 209.0
+        },
+        {
+          "word_index": 238,
+          "word": "Und",
+          "start": 209.0,
+          "end": 210.12
+        },
+        {
+          "word_index": 239,
+          "word": "hier",
+          "start": 210.12,
+          "end": 211.0
+        },
+        {
+          "word_index": 240,
+          "word": "schlägt",
+          "start": 211.0,
+          "end": 211.599
+        },
+        {
+          "word_index": 241,
+          "word": "die",
+          "start": 211.599,
+          "end": 211.799
+        },
+        {
+          "word_index": 242,
+          "word": "Hose",
+          "start": 211.859,
+          "end": 212.08
+        },
+        {
+          "word_index": 243,
+          "word": "auch",
+          "start": 212.119,
+          "end": 212.48
+        },
+        {
+          "word_index": 244,
+          "word": "Falten",
+          "start": 212.48,
+          "end": 213.28
+        },
+        {
+          "word_index": 245,
+          "word": "Sie",
+          "start": 213.28,
+          "end": 213.48
+        },
+        {
+          "word_index": 246,
+          "word": "ist",
+          "start": 213.54,
+          "end": 213.72
+        },
+        {
+          "word_index": 247,
+          "word": "ein",
+          "start": 213.8,
+          "end": 213.879
+        },
+        {
+          "word_index": 248,
+          "word": "bisschen",
+          "start": 214.06,
+          "end": 215.36
+        },
+        {
+          "word_index": 249,
+          "word": "zerknittert",
+          "start": 215.36,
+          "end": 216.36
+        },
+        {
+          "word_index": 250,
+          "word": "Würdest",
+          "start": 216.36,
+          "end": 217.36
+        },
+        {
+          "word_index": 251,
+          "word": "du",
+          "start": 217.36,
+          "end": 218.04
+        },
+        {
+          "word_index": 252,
+          "word": "diese",
+          "start": 218.04,
+          "end": 218.48
+        },
+        {
+          "word_index": 253,
+          "word": "Jeans",
+          "start": 218.48,
+          "end": 219.98
+        },
+        {
+          "word_index": 254,
+          "word": "bügeln",
+          "start": 220.159,
+          "end": 221.159
+        },
+        {
+          "word_index": 255,
+          "word": "oder",
+          "start": 221.159,
+          "end": 222.12
+        },
+        {
+          "word_index": 256,
+          "word": "ziehst",
+          "start": 222.12,
+          "end": 223.08
+        },
+        {
+          "word_index": 257,
+          "word": "du",
+          "start": 223.08,
+          "end": 223.319
+        },
+        {
+          "word_index": 258,
+          "word": "die",
+          "start": 223.34,
+          "end": 223.64
+        },
+        {
+          "word_index": 259,
+          "word": "Klamotten",
+          "start": 223.64,
+          "end": 224.159
+        },
+        {
+          "word_index": 260,
+          "word": "auch",
+          "start": 224.159,
+          "end": 224.959
+        },
+        {
+          "word_index": 261,
+          "word": "ungebügelt",
+          "start": 224.959,
+          "end": 225.959
+        },
+        {
+          "word_index": 262,
+          "word": "an",
+          "start": 225.959,
+          "end": 226.439
+        },
+        {
+          "word_index": 263,
+          "word": "ohne",
+          "start": 226.439,
+          "end": 227.0
+        },
+        {
+          "word_index": 264,
+          "word": "zu",
+          "start": 227.0,
+          "end": 227.36
+        },
+        {
+          "word_index": 265,
+          "word": "bügeln",
+          "start": 227.36,
+          "end": 228.239
+        },
+        {
+          "word_index": 266,
+          "word": "Ungebügelt",
+          "start": 228.239,
+          "end": 229.239
+        },
+        {
+          "word_index": 267,
+          "word": "Schreib",
+          "start": 229.239,
+          "end": 229.76
+        },
+        {
+          "word_index": 268,
+          "word": "es",
+          "start": 229.76,
+          "end": 229.879
+        },
+        {
+          "word_index": 269,
+          "word": "mir",
+          "start": 230.02,
+          "end": 230.04
+        },
+        {
+          "word_index": 270,
+          "word": "doch",
+          "start": 230.28,
+          "end": 230.76
+        },
+        {
+          "word_index": 271,
+          "word": "in",
+          "start": 230.76,
+          "end": 231.08
+        },
+        {
+          "word_index": 272,
+          "word": "die",
+          "start": 231.08,
+          "end": 231.68
+        },
+        {
+          "word_index": 273,
+          "word": "Kommentare",
+          "start": 231.68,
+          "end": 232.6
+        }
+      ],
+      "english_snippets": [
+        {
+          "start": 0.96,
+          "end": 11.219,
+          "text": "Hello, I'm Lari from Deutsch mit Lari, and today is all about doing the laundry."
+        },
+        {
+          "start": 11.32,
+          "end": 15.48,
+          "text": "We're doing laundry – in German!"
+        },
+        {
+          "start": 15.48,
+          "end": 21.48,
+          "text": "And here are the most important words for the video."
+        },
+        {
+          "start": 21.48,
+          "end": 24.32,
+          "text": "The washing machine."
+        },
+        {
+          "start": 24.32,
+          "end": 27.92,
+          "text": "The washing machine."
+        },
+        {
+          "start": 27.92,
+          "end": 30.42,
+          "text": "To wash, to clean."
+        },
+        {
+          "start": 33.02,
+          "end": 35.28,
+          "text": "The laundry basket."
+        },
+        {
+          "start": 35.28,
+          "end": 36.96,
+          "text": "The basket."
+        },
+        {
+          "start": 36.96,
+          "end": 42.079,
+          "text": "And in the basket is the laundry."
+        },
+        {
+          "start": 42.079,
+          "end": 50.76,
+          "text": "Laundry means washable textiles, such as clothing."
+        },
+        {
+          "start": 50.76,
+          "end": 53.359,
+          "text": "The clothing."
+        },
+        {
+          "start": 53.359,
+          "end": 56.879,
+          "text": "Dark and light."
+        },
+        {
+          "start": 56.879,
+          "end": 63.519,
+          "text": "Dark laundry, dark laundry and light laundry."
+        },
+        {
+          "start": 63.519,
+          "end": 64.56,
+          "text": "Light."
+        },
+        {
+          "start": 64.56,
+          "end": 65.56,
+          "text": "Wet."
+        },
+        {
+          "start": 65.56,
+          "end": 71.84,
+          "text": "This cleaning cloth, this cleaning cloth is wet."
+        },
+        {
+          "start": 71.84,
+          "end": 74.04,
+          "text": "And dry."
+        },
+        {
+          "start": 74.04,
+          "end": 77.92,
+          "text": "This cleaning cloth is dry."
+        },
+        {
+          "start": 77.92,
+          "end": 80.479,
+          "text": "Wet and dry."
+        },
+        {
+          "start": 80.479,
+          "end": 82.96,
+          "text": "The detergent."
+        },
+        {
+          "start": 82.96,
+          "end": 85.24,
+          "text": "The detergent."
+        },
+        {
+          "start": 85.24,
+          "end": 92.32,
+          "text": "Are you ready to do the laundry together with me?"
+        },
+        {
+          "start": 92.32,
+          "end": 94.0,
+          "text": "I'm ready."
+        },
+        {
+          "start": 94.0,
+          "end": 97.92,
+          "text": "Well then, let's go!"
+        },
+        {
+          "start": 97.92,
+          "end": 108.52,
+          "text": "As you can see, the laundry basket is not just full, it's already overflowing."
+        },
+        {
+          "start": 108.52,
+          "end": 115.1,
+          "text": "The washing machine – this washing machine is a two-in-one machine."
+        },
+        {
+          "start": 117.32,
+          "end": 128.319,
+          "text": "It's one appliance, one machine, but this machine is a washing machine and a dryer."
+        },
+        {
+          "start": 128.319,
+          "end": 134.64,
+          "text": "I have dry laundry in the washing machine."
+        },
+        {
+          "start": 134.64,
+          "end": 139.04,
+          "text": "In the machine there is dried laundry."
+        },
+        {
+          "start": 139.04,
+          "end": 148.72,
+          "text": "I take it out, and then I put the dirty laundry into the washing machine."
+        },
+        {
+          "start": 148.72,
+          "end": 166.319,
+          "text": "I open the washing machine and take the washed and dried laundry, that is, the fresh laundry, out of the machine, and I fold the sweater."
+        },
+        {
+          "start": 166.319,
+          "end": 175.9,
+          "text": "I fold the laundry and put it, I put it on the washing machine."
+        },
+        {
+          "start": 180.84,
+          "end": 183.159,
+          "text": "And a pair of trousers."
+        },
+        {
+          "start": 183.159,
+          "end": 190.4,
+          "text": "I button up the trousers and close the zip."
+        },
+        {
+          "start": 190.4,
+          "end": 192.879,
+          "text": "The zip."
+        },
+        {
+          "start": 192.879,
+          "end": 197.04,
+          "text": "And fold the trousers."
+        },
+        {
+          "start": 197.04,
+          "end": 202.4,
+          "text": "The trousers, the jeans, are a bit wrinkled."
+        },
+        {
+          "start": 202.4,
+          "end": 205.2,
+          "text": "They have creases."
+        },
+        {
+          "start": 205.2,
+          "end": 209.0,
+          "text": "The wrinkle on your face, the wrinkle."
+        },
+        {
+          "start": 209.0,
+          "end": 213.28,
+          "text": "And here the trousers have creases too."
+        },
+        {
+          "start": 213.28,
+          "end": 216.36,
+          "text": "They're a bit wrinkled."
+        },
+        {
+          "start": 216.36,
+          "end": 228.239,
+          "text": "Would you iron these jeans, or do you also wear clothes unironed, without ironing them?"
+        },
+        {
+          "start": 228.239,
+          "end": 229.239,
+          "text": "Unironed."
+        },
+        {
+          "start": 229.239,
+          "end": 232.6,
+          "text": "Let me know in the comments!"
+        }
+      ],
+      "speech_meanings": [
+        {
+          "key": "[1,\"228\",\"zerknittert\",\"Die Hose, die Jeans, ist ein bisschen zerknittert.\"]",
+          "token_index": "228",
+          "occurrence_index": "0",
+          "word": "zerknittert",
+          "surface_word": "zerknittert",
+          "context": "Die Hose, die Jeans, ist ein bisschen zerknittert.",
+          "lemma": "zerknittert",
+          "meaning_markdown": "**Corrected sentence:** Die Hose, die Jeans, ist ein bisschen zerknittert.\n\n**Dictionary form:** zerknittert\n\n## Sentence translation\nThe trousers—the jeans—are a bit wrinkled.\n\n## Meaning in this sentence\n**Wrinkled / creased**: the jeans have unwanted folds in the fabric.\n\n## Other common meanings\n- **Crumpled**, especially describing paper.\n- **Rumpled / disheveled**, describing someone's appearance, often after sleeping.\n\n## Word details\n- **Part of speech:** adjective, formed from the past participle of *zerknittern* (“to crumple / wrinkle”).\n- **Positive base form:** zerknittert.\n- Here it describes the condition of the jeans, rather than an action.\n\n## Synonyms\n- **knittrig** — wrinkled, creased\n- **verknittert** — wrinkled, crumpled\n\n## Useful notes\n- After **sein**, the adjective has no ending: **Die Hose ist zerknittert.**\n- Before a noun, it takes an adjective ending: **eine zerknitterte Hose**.\n- **Ein bisschen** means “a bit” and describes the degree of wrinkling.\n- **Die Jeans** is singular here, so German uses **ist**. English normally treats “jeans” as plural: “the jeans are.”\n- **Die Jeans** clarifies which trousers the speaker means.\n\n## Examples\n1. **Dein Hemd ist ganz zerknittert.**\n   Your shirt is very wrinkled. *(Present tense: clothing condition)*\n2. **Sie fand einen zerknitterten Zettel in ihrer Tasche.**\n   She found a crumpled note in her bag. *(Simple past: adjective before a noun)*\n3. **Nach der langen Zugfahrt hat sein Anzug zerknittert ausgesehen.**\n   His suit looked rumpled after the long train journey. *(Present perfect: appearance)*\n4. **Morgen werde ich die zerknitterte Tischdecke bügeln.**\n   Tomorrow I will iron the wrinkled tablecloth. *(Future: household task)*\n5. **Nach dem Mittagsschlaf sah er noch etwas zerknittert aus.**\n   He still looked a little disheveled after his nap. *(Simple past: a person's appearance)*",
+          "updated_at": "2026-12-20T12:40:37.127212+00:00"
+        },
+        {
+          "key": "[1,\"75\",\"Putzlappen\",\"Dieser Putzlappen ist trocken.\"]",
+          "token_index": "75",
+          "occurrence_index": "0",
+          "word": "Putzlappen",
+          "surface_word": "Putzlappen",
+          "context": "Dieser Putzlappen ist trocken.",
+          "lemma": "der Putzlappen",
+          "meaning_markdown": "**Corrected sentence:** Dieser Putzlappen ist trocken.\n\n**Dictionary form:** der Putzlappen\n\n## Sentence translation\nThis cleaning cloth is dry.\n\n## Meaning in this sentence\nA cloth or rag used for cleaning.\n\n## Other common meanings\nNone important here.\n\n## Word details\n- **Part of speech:** Noun\n- **Lemma:** Putzlappen\n- **Article and gender:** der; masculine\n- **Plural:** die Putzlappen\n\n## Synonyms\n- **der Putzlumpen** — cleaning rag\n- **das Putztuch** — cleaning cloth\n\n## Useful notes\n- **Dieser Putzlappen** is the subject, so it is in the **nominative singular**. **Dieser** agrees with the masculine noun.\n- The singular and plural forms of **Putzlappen** are identical; the article or context shows the number.\n- **Putz-** refers to cleaning, and **Lappen** means “rag” or “cloth.”\n\n## Examples\n1. **Dieser Putzlappen ist trocken.**\n   This cleaning cloth is dry. *(Present tense: describing a condition)*\n2. **Nach dem Kochen hat Ben den Herd mit einem Putzlappen abgewischt.**\n   After cooking, Ben wiped down the stove with a cleaning cloth. *(Perfect tense; mit + dative)*\n3. **Im Werkraum lagen schmutzige Putzlappen auf dem Boden.**\n   Dirty cleaning rags were lying on the floor in the workshop. *(Simple past; plural)*\n4. **Nimm bitte einen sauberen Putzlappen für den Spiegel.**\n   Please use a clean cloth for the mirror. *(Imperative; accusative singular)*\n5. **Für die Autowäsche werde ich neue Putzlappen kaufen.**\n   I will buy new cleaning cloths to wash the car. *(Future tense; plural)*",
+          "updated_at": "2026-12-20T12:37:59.819650+00:00"
+        },
+        {
+          "key": "[1,\"33\",\"reinigen\",\"Waschen, reinigen.\"]",
+          "token_index": "33",
+          "occurrence_index": "0",
+          "word": "reinigen",
+          "surface_word": "reinigen",
+          "context": "Waschen, reinigen.",
+          "lemma": "reinigen",
+          "meaning_markdown": "**Corrected sentence:** Waschen, reinigen.\n\n**Dictionary form:** reinigen\n\n## Sentence translation\nWash, clean.\n\n## Meaning in this sentence\n**To clean**: to remove dirt or unwanted substances from something.\n\n## Other common meanings\n- **To cleanse / purify**: to remove impurities from air, water, or other substances.\n\n## Word details\n- **Part of speech:** Verb\n- **Infinitive:** reinigen\n- **Form here:** Infinitive, listed alongside *waschen* without a subject.\n- **Behavior:** Regular, inseparable, and not inherently reflexive.\n- **Perfect tense:** *hat gereinigt*; auxiliary **haben**.\n\n## Synonyms\n- **säubern** — to clean\n- **sauber machen** — to make clean\n- **putzen** — to clean, especially by wiping or scrubbing\n\n## Useful notes\n- **Reinigen** usually takes an **accusative object**: *den Filter reinigen* — to clean the filter. No object is stated in this fragment.\n- It is common in instructions, product descriptions, and professional cleaning contexts. In everyday conversation, **putzen** or **sauber machen** is often more natural.\n- **Waschen** specifically suggests washing with water or another liquid; **reinigen** is broader and can involve other cleaning methods.\n\n## Examples\n1. **Bitte reinigen Sie den Filter regelmäßig.**\n   Please clean the filter regularly. *(Formal imperative)*\n\n2. **Die Mitarbeiterin reinigt die Kaffeemaschine nach Feierabend.**\n   The employee cleans the coffee machine after work. *(Present tense)*\n\n3. **Ich habe meine Brille mit einem weichen Tuch gereinigt.**\n   I cleaned my glasses with a soft cloth. *(Perfect tense)*\n\n4. **Eine Spezialfirma reinigte die Fassade des Museums.**\n   A specialist company cleaned the museum’s façade. *(Simple past)*\n\n5. **Diese Anlage reinigt das Abwasser, bevor es in den Fluss gelangt.**\n   This facility treats the wastewater before it enters the river. *(Present tense; purification)*",
+          "updated_at": "2026-12-20T12:37:36.673231+00:00"
+        }
+      ]
+    }
+  ],
+  "source_kind": "youtube",
+  "youtube_video_id": "gl46OAObDtw",
+  "youtube_url": "https://www.youtube.com/watch?v=gl46OAObDtw",
+  "video_url": "/library/waesche-waschen/video/source.mp4",
+  "transcript_language_code": "de",
+  "transcript_kind": "manual",
+  "english_transcript_kind": "openai"
+}
