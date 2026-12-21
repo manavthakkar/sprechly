@@ -43,6 +43,25 @@ class OpenAiKeyTests(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
+    def test_windows_retries_removing_a_key_that_is_being_read(self):
+        openai_key.save_api_key("sk-good", urlopen_fn=accepting_urlopen)
+        openai_key.set_text_enabled(True)
+        real_unlink = Path.unlink
+        refused = set()
+
+        def busy_once(path, *args, **kwargs):
+            if path not in refused:
+                refused.add(path)
+                raise PermissionError(13, "The file is in use")
+            real_unlink(path, *args, **kwargs)
+
+        with mock.patch("sprechly.file_storage.os") as fake_os, mock.patch("sprechly.file_storage.time.sleep"), \
+                mock.patch.object(Path, "unlink", busy_once):
+            fake_os.name = "nt"
+            openai_key.remove_api_key()
+        self.assertEqual(refused, {self.path, self.path.with_name("text_key.sha256")})
+        self.assertEqual(list(self.path.parent.iterdir()), [])
+
     def test_saved_key_is_private_checked_and_removable(self):
         self.assertEqual(openai_key.api_key_source(), "")
         openai_key.save_api_key("  sk-good  ", urlopen_fn=accepting_urlopen)

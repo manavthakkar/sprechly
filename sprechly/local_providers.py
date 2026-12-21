@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -243,7 +244,10 @@ def thorsten_audio_from_piper(
             completed = runner(
                 command,
                 input=f"{clean_text(text)}\n",
-                text=True,
+                # Windows would use its regional encoding on both sides, which lacks letters such as ř.
+                encoding="utf-8",
+                errors="replace",
+                env={**os.environ, "PYTHONUTF8": "1"},
                 capture_output=True,
                 check=False,
                 timeout=timeout_seconds,

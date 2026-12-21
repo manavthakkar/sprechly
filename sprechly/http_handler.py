@@ -137,6 +137,10 @@ def get_handler_runtime():
 
 
 class SprechlyHandler(SimpleHTTPRequestHandler):
+    # Python takes other types from the Windows registry, where some programs set .js to
+    # text/plain. Browsers refuse to run modules sent that way.
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".css": "text/css"}
+
     def log_request(self, code="-", size="-"):
         if urlparse(self.path).path.startswith("/auth/chatgpt/"):
             self.log_message('"%s %s" %s %s', self.command, urlparse(self.path).path, code, size)

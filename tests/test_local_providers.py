@@ -1,5 +1,7 @@
 import json
 import unittest
+from pathlib import Path
+from unittest import mock
 from urllib.error import URLError
 from urllib.parse import parse_qs
 
@@ -95,6 +97,18 @@ class LocalProviderTests(unittest.TestCase):
         body = json.loads(request.data.decode("utf-8"))
         self.assertEqual(body["text"], "Hallo.")
         self.assertEqual(body["voice"], "thorsten-high")
+
+    def test_piper_gets_utf8_text_whatever_the_system_encoding(self):
+        def fake_run(command, input, env, encoding=None, **_kwargs):
+            # Without an encoding, a Western European Windows uses cp1252.
+            self.assertEqual(input.encode(encoding or "cp1252").decode("utf-8"), "Dvořák → Köln\n")
+            self.assertEqual(env["PYTHONUTF8"], "1")
+            self.assertIn("PATH", env)
+            Path(command[command.index("--output_file") + 1]).write_bytes(b"RIFF")
+            return mock.Mock(returncode=0)
+
+        audio = local_providers.thorsten_audio_from_piper("Dvořák → Köln", piper_model="voice.onnx", run_fn=fake_run)
+        self.assertEqual(audio, b"RIFF")
 
     def test_libretranslate_connection_error_names_provider_and_url(self):
         def fake_urlopen(_request, timeout=None):

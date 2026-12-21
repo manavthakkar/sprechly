@@ -12,7 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from sprechly import config
-from sprechly.file_storage import read_stored_text, write_file_atomic
+from sprechly.file_storage import read_stored_text, retry_while_in_use, write_file_atomic
 
 MODELS_URL = "https://api.openai.com/v1/models"
 MAX_KEY_LENGTH = 512
@@ -44,7 +44,7 @@ def set_text_enabled(enabled):
         raise ValueError("Choose whether to use your API key for AI features.")
     path = config.OPENAI_KEY_PATH.with_name("text_key.sha256")
     if not enabled:
-        path.unlink(missing_ok=True)
+        retry_while_in_use(lambda: path.unlink(missing_ok=True))
         return
     key = api_key()
     if not key or _hash(key) == _rejected_key_hash:
@@ -122,6 +122,6 @@ def remove_api_key():
     if api_key_source() != "environment":
         set_text_enabled(False)
     try:
-        config.OPENAI_KEY_PATH.unlink()
+        retry_while_in_use(config.OPENAI_KEY_PATH.unlink)
     except FileNotFoundError:
         pass

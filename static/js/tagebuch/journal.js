@@ -1549,7 +1549,8 @@ export function createTagebuchController({
   function setDraftAside(recovery) {
     const snapshot = JSON.stringify(recovery);
     try {
-      storeSetAsideDrafts([...setAsideDrafts(), recovery].slice(-5));
+      // A blank one is never offered, so it must not push out a draft with text.
+      if (recovery.entry_text.trim()) storeSetAsideDrafts([...setAsideDrafts(), recovery].slice(-5));
       acknowledgeDraft(snapshot);
     } catch {
       // Storage is full or blocked: keep the recovery copy, without reopening it each visit.

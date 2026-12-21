@@ -541,7 +541,7 @@ class FrontendTagebuchTests(unittest.TestCase):
               await reopened.controller.flushAutosave();
               results[name] = { shown: reopened.state.tagebuch.draft.entryText, saved, deleted,
                                 pending: localStorage.getItem(key),
-                                aside: JSON.parse(localStorage.getItem(asideKey)).map(draft => draft.entry_text) };
+                                aside: JSON.parse(localStorage.getItem(asideKey) || "[]").map(draft => draft.entry_text) };
             }
             // Later conflicts add to the set-aside drafts, keeping the last five.
             localStorage.setItem(asideKey, JSON.stringify(["1", "2", "3", "4", "5"].map(n => ({ entry_text: n }))));
@@ -575,13 +575,14 @@ class FrontendTagebuchTests(unittest.TestCase):
             results.current = { shown: reopened.state.tagebuch.draft.entryText, saved };
             console.log(JSON.stringify(results));
         """)
-        for name, text in (("overwrite", "Old unsaved draft"), ("delete", "")):
+        # A blank draft is dropped: it is never offered, and could push out one with text.
+        for name, aside in (("overwrite", ["Old unsaved draft"]), ("delete", [])):
             with self.subTest(name):
                 case = result[name]
                 self.assertEqual(case["shown"], "Newer saved text")
                 self.assertEqual((case["saved"], case["deleted"]), ([], []))
                 self.assertIsNone(case["pending"])
-                self.assertEqual(case["aside"], [text])
+                self.assertEqual(case["aside"], aside)
         self.assertEqual(result["crowded"], ["2", "3", "4", "5", "Sixth"])
         self.assertEqual(result["current"]["shown"], "Unsaved but current")
         self.assertEqual([payload["entry_text"] for payload in result["current"]["saved"]], ["Unsaved but current"])

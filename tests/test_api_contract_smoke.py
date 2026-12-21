@@ -125,6 +125,12 @@ class ApiContractSmokeTests(unittest.TestCase):
             self.assertEqual(response.headers["Content-Length"], "3")
             self.assertEqual(response.read(), b"old")
 
+    def test_script_and_style_types_ignore_the_windows_registry(self):
+        with mock.patch("mimetypes.guess_type", return_value=("text/plain", None)):
+            for path, expected in (("js/main.js", "text/javascript"), ("css/main.css", "text/css")):
+                with urlopen(f"{self.base_url}/static/{path}", timeout=5) as response:
+                    self.assertEqual(response.headers.get_content_type(), expected)
+
     def test_damaged_card_is_named_in_deck_and_review_errors(self):
         path = self.vocab_dir / "kaputt.json"
         for contents in (
