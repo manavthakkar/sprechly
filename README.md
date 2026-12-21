@@ -295,6 +295,11 @@ returning to `Practice` keeps its current mode and position.
 
 In Speech and Repeat mode, use `Show English` or press E to show or hide the translation.
 
+Turn on `Listening mode` to pause speaking-time tracking. For YouTube texts, use the
+headphones button beside the video button. For other texts, use the switch beside `Recording`.
+The headphones on the Practice tab remind you that tracking is paused.
+The setting stays on across texts and modes until you turn it off.
+
 Select **ⓘ** to the left of the Practice progress counter to see the noun colour key
 with examples or download the noun list. You can also manage it in
 `Settings → General → Practice → Noun genders`.

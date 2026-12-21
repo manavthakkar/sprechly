@@ -163,24 +163,35 @@ class FrontendAssetTests(unittest.TestCase):
         preferences = (STATIC_JS_DIR / "preferences.js").read_text(encoding="utf-8")
         practice_css = (STATIC_CSS_DIR / "features" / "practice.css").read_text(encoding="utf-8")
 
-        self.assertIn('id="appInfoListeningModeToggle"', index)
-        self.assertIn('aria-describedby="appInfoListeningModeDescription"', index)
+        repeat = index.split('id="controlPanelContent"')[1].split('id="speechControlPanel"')[0]
+        speech = index.split('class="speech-control-settings"')[1].split('id="notesPanelContent"')[0]
+        for panel, recording, listening in (
+            (repeat, "recordingToggleButton", "appInfoListeningModeToggle"),
+            (speech, "speechRecordingToggleButton", "speechListeningModeToggle"),
+        ):
+            buttons = re.findall(r'<button id="([^"]+)"', panel)
+            self.assertEqual(buttons[buttons.index(recording) + 1], listening)
+            self.assertIn('data-listening-mode', panel)
+            self.assertIn('aria-describedby="appInfoListeningModeDescription"', panel)
+        self.assertEqual(index.count('data-listening-mode'), 3)
         self.assertIn('id="practiceTabListeningModeIcon"', index)
         self.assertIn('class="practice-tab-listening-mode-icon" aria-hidden="true"', index)
         self.assertIn('LISTENING_MODE_STORAGE_KEY = "sprechly-listening-mode"', preferences)
         self.assertIn('storedBooleanPreference(LISTENING_MODE_STORAGE_KEY, false)', app)
         self.assertIn('persistBooleanPreference(LISTENING_MODE_STORAGE_KEY, nextEnabled)', app)
-        self.assertIn('appInfoListeningModeToggle: queryOne(root, "#appInfoListeningModeToggle")', dom)
+        self.assertIn('listeningModeToggles: queryAll(root, "[data-listening-mode]")', dom)
         self.assertIn('practiceTabListeningModeIcon: queryOne(root, "#practiceTabListeningModeIcon")', dom)
 
-        tracking_guard = app.index("if (state.listeningModeEnabled) {", app.index("async function logSpeakingWindow"))
-        stats_write = app.index("statsLogQueue.enqueue({", tracking_guard)
-        library_write = app.index("slug: librarySlug,", stats_write)
-        self.assertLess(tracking_guard, stats_write)
-        self.assertLess(tracking_guard, library_write)
+        controls = (STATIC_CSS_DIR / "components" / "controls.css").read_text(encoding="utf-8")
+        self.assertIn(".session-ended .toggle-card:not(:has(> [data-listening-mode]))", controls)
+        self.assertIn("practicePlaybackController.setListeningMode(nextEnabled)", app)
+        self.assertIn("practicePlaybackController.repeatSpeakingSeconds()", app)
+        log = app.split("async function logSpeakingWindow(")[1].split("\n}\n")[0]
+        self.assertNotIn("state.listeningModeEnabled", log)
+        self.assertLess(log.index("if (!speakingSeconds)"), log.index("statsLogQueue.enqueue({"))
         self.assertIn("sendSpeakingWindow(getSprechlyApi(), payload, applyLibraryPractice, onLogged)", app)
-        self.assertIn("state.listeningModeEnabled || !currentSessionIsSpeech()", app)
-        self.assertIn("return !state.listeningModeEnabled", app)
+        speech_timer = app.split("function startSpeechStatsTimer()")[1].split("\n}\n")[0]
+        self.assertIn("state.listeningModeEnabled", speech_timer)
         tabs_css = (STATIC_CSS_DIR / "components" / "tabs.css").read_text(encoding="utf-8")
         self.assertIn(".practice-tab-listening-mode-icon", tabs_css)
         self.assertNotIn("listening-mode-indicator", practice_css)

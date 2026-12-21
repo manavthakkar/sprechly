@@ -521,6 +521,11 @@
   color: var(--accent);
 }
 
+#youtubeListeningModeToggle[aria-pressed="true"] {
+  color: var(--button-primary-text);
+  background: var(--button-primary-bg);
+}
+
 /* While the video shows, the button offers to turn it off. */
 #youtubeVideoToggleButton .youtube-video-close-icon,
 #youtubeVideoToggleButton[aria-pressed="true"] .youtube-video-open-icon {
@@ -531,9 +536,10 @@
   display: block;
 }
 
-/* The video toggle only exists for YouTube imports; drop its divider with it. */
-.speech-video-divider:has(+ #youtubeVideoToggleButton[hidden]),
-.control-panel.meaning-mode :is(.speech-video-divider, #youtubeVideoToggleButton) {
+/* Keep Listening mode in the bar for YouTube imports even when the video is folded away. */
+.speech-control-panel:has(#youtubeVideoToggleButton:not([hidden])) .speech-listening-mode-card,
+.speech-control-actions:has(> #youtubeVideoToggleButton[hidden]) :is(.speech-video-divider, #youtubeListeningModeToggle),
+.control-panel.meaning-mode :is(.speech-video-divider, #youtubeVideoToggleButton, #youtubeListeningModeToggle) {
   display: none;
 }
 
@@ -695,6 +701,12 @@
   gap: 12px;
 }
 
+@container practice-controls (min-width: 346px) and (max-width: 385px) {
+  .speech-control-settings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* With a video, the settings keep their card style, a little shorter, so the video keeps its height. */
 .speech-control-panel.has-video .speech-control-settings {
   gap: 8px;
@@ -713,6 +725,11 @@
   width: min(100%, 740px);
 }
 
+/* Six YouTube settings fill either two or three columns. */
+.speech-control-panel:has(#youtubeVideoToggleButton:not([hidden])) .speech-control-settings {
+  max-width: 700px;
+}
+
 .speech-control-actions {
   display: flex;
   align-items: center;
@@ -729,7 +746,7 @@
   box-shadow: var(--transport-bar-shadow);
 }
 
-/* Only as wide as its buttons, centered, so a wide column never spreads them apart. */
+/* Center the transport bar in the controls column. */
 .speech-control-panel:not(.meaning-mode) .speech-control-actions {
   box-sizing: border-box;
   justify-self: center;
@@ -744,11 +761,16 @@
   padding: 6px;
 }
 
-/* The video button is one more than fits at that size. */
+/* Spread YouTube controls across the panel, up to a comfortable width in fullscreen. */
 .speech-control-panel:not(.meaning-mode) .speech-control-actions:has(> #youtubeVideoToggleButton:not([hidden])) {
   --speech-bar-button: 32px;
   --speech-bar-primary: 40px;
-  gap: 6px;
+  --speech-divider-margin: 0px;
+  --speech-speed-gap: clamp(4px, 5cqw - 15px, 10px);
+  width: min(100%, 390px);
+  justify-content: space-between;
+  gap: 2px;
+  flex-wrap: wrap;
 }
 
 .speech-control-panel:not(.meaning-mode) .speech-control-actions > .transport-button {
@@ -766,7 +788,7 @@
 }
 
 .speech-control-panel:not(.meaning-mode) .speech-control-actions .speech-transport-speed {
-  gap: 4px;
+  gap: var(--speech-speed-gap, 4px);
 }
 
 .speech-control-panel:not(.meaning-mode) .speech-control-actions .speech-speed-value {
@@ -775,7 +797,7 @@
 
 .speech-control-panel:not(.meaning-mode) .speech-control-actions .speech-meaning-control-divider {
   flex: 0 0 auto;
-  margin: 0 4px;
+  margin: 0 var(--speech-divider-margin, 4px);
 }
 
 @media (max-width: 1099px) {
@@ -784,10 +806,29 @@
     --speech-bar-primary: 38px;
     gap: 4px;
   }
+}
 
+@container practice-controls (max-width: 395px) {
   .speech-control-panel:not(.meaning-mode) .speech-control-actions:has(> #youtubeVideoToggleButton:not([hidden])) {
-    --speech-bar-button: 30px;
-    --speech-bar-primary: 38px;
+    --speech-bar-button: 28px;
+    --speech-bar-primary: 36px;
+  }
+
+  .speech-control-actions:has(> #youtubeVideoToggleButton:not([hidden])) .speech-transport-play-divider {
+    display: none;
+  }
+}
+
+@container practice-controls (max-width: 349px) {
+  /* Keep playback on the first row and speed, listening and video on the second. */
+  .speech-control-panel:not(.meaning-mode) .speech-control-actions:has(> #youtubeVideoToggleButton:not([hidden])) {
+    max-width: 224px;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .speech-control-actions:has(> #youtubeVideoToggleButton:not([hidden])) .speech-transport-speed-divider {
+    display: none;
   }
 }
 

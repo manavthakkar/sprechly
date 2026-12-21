@@ -112,7 +112,7 @@ class FrontendSavedControllerTests(unittest.TestCase):
                 const items = [
                   { slug: "a", title: "Am Bahnhof", tags: ["A1", "type:conversation"], has_audio: true, lines: [] },
                   { slug: "b", title: "Grammatik eins", tags: ["Grammatik", "type:news"], has_audio: false, lines: [] },
-                  { slug: "c", title: "Grammatik zwei", tags: ["Grammatik", "tag:A1"], has_audio: true, lines: [] },
+                  { slug: "c", title: "Grammatik zwei", tags: ["Grammatik", "tag:A1"], has_audio: true, source_kind: "easy_german_podcast", lines: [] },
                   { slug: "d", title: "Ein Gespräch", tags: [], has_audio: true, conversation_enabled: true, lines: [] },
                 ];
                 const state = { savedLibrary: {
@@ -151,6 +151,7 @@ class FrontendSavedControllerTests(unittest.TestCase):
                   conversationTag: pick("type:conversation"),
                   prefixedTag: pick("tag:A1"),
                   toggleTag: pick("tag:A1"),
+                  podcastType: pick("Podcasts"),
                   conversationType: pick("Conversations"),
                   withoutAudio: pick("Without audio"),
                   plusTag: pick("Grammatik"),
@@ -179,6 +180,7 @@ class FrontendSavedControllerTests(unittest.TestCase):
         self.assertEqual(result["conversationTag"], ["a"])
         self.assertEqual(result["prefixedTag"], ["c"])
         self.assertEqual(result["toggleTag"], ["a", "d", "b", "c"])
+        self.assertEqual(result["podcastType"], ["c"])
         self.assertEqual(result["conversationType"], ["d"])
         self.assertEqual(result["withoutAudio"], ["b"])
         self.assertEqual(result["plusTag"], ["b"])

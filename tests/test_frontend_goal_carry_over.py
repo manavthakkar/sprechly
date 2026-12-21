@@ -153,6 +153,56 @@ class FrontendGoalCarryOverTests(unittest.TestCase):
         # The met goal no longer hides today's progress.
         self.assertEqual(result["header"], {"seconds": 20, "finishingYesterday": False})
 
+    def test_repeat_goal_and_logs_exclude_only_listening_intervals(self):
+        result = self.run_node_script(
+            """
+                import { createPracticePlaybackController } from "./static/js/practice/playback.js";
+                let now = 0, finish;
+                const logs = [];
+                const state = { audio: { duration: 5 }, activeLoopId: 1, listeningModeEnabled: false };
+                const player = createPracticePlaybackController({
+                  state,
+                  refs: { rateInput: { value: 1 }, pauseInput: { value: 0 } },
+                  windowRef: {
+                    performance: { now: () => now },
+                    setTimeout(callback) { finish = callback; return 1; }, clearTimeout() {},
+                  },
+                  callbacks: { logSpeakingWindow: seconds => logs.push(seconds) },
+                });
+                const turn = () => player.runRepeatWindowForLine(0, {}, 1, "", { recordTurn: false });
+                const toggleAfter = ms => {
+                  now += ms;
+                  player.setListeningMode(!state.listeningModeEnabled);
+                };
+                const first = turn();
+                toggleAfter(2000);
+                now += 3000;
+                const frozen = player.repeatSpeakingSeconds();
+                finish();
+                await first;
+                const second = turn();
+                toggleAfter(1000);
+                toggleAfter(1500);
+                toggleAfter(1000);
+                now += 2000;
+                const capped = player.repeatSpeakingSeconds();
+                finish();
+                await second;
+                player.setListeningMode(true);
+                const listen = turn();
+                now += 5000;
+                finish();
+                await listen;
+                const partial = turn();
+                toggleAfter(2000);
+                toggleAfter(1000);
+                const skipped = player.partialSpeakingSecondsForRepeatWindow(player.clearRepeatWindowWait());
+                await partial;
+                console.log(JSON.stringify({ logs, frozen, capped, skipped }));
+            """
+        )
+        self.assertEqual(result, {"logs": [2, 3], "frozen": 2, "capped": 3, "skipped": 1})
+
     def test_window_boundaries_keys_and_split(self):
         result = self.run_node_script(
             """

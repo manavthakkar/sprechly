@@ -276,7 +276,11 @@ class FrontendYouTubeVideoTests(unittest.TestCase):
         toggle = parser.nodes["youtubeVideoToggleButton"]
         self.assertIn("speech-control-actions", toggle["parent"]["attrs"]["class"].split())
         bar = toggle["parent"]["children"]
-        self.assertIn("speech-video-divider", bar[bar.index(toggle) - 1]["attrs"]["class"].split())
+        listening = parser.nodes["youtubeListeningModeToggle"]
+        self.assertIs(bar[bar.index(toggle) - 1], listening)
+        self.assertIn("speech-video-divider", bar[bar.index(listening) - 1]["attrs"]["class"].split())
+        self.assertIn("data-listening-mode", listening["attrs"])
+        self.assertEqual(listening["attrs"]["aria-label"], "Listening mode")
         label = parser.nodes["practiceSidebarLabel"]
         self.assertIn("practice-panel", label["parent"]["attrs"]["class"].split())
         self.assertIs(toggle["parent"]["parent"], parser.nodes["speechControlPanel"])

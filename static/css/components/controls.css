@@ -419,6 +419,17 @@ button.switch[aria-pressed="true"]::after {
   color: var(--accent-dark);
 }
 
+@container practice-controls (max-width: 385px) {
+  .speech-recording-card {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+
+  .speech-recording-card button[data-recording-mode] {
+    padding-inline: 8px;
+  }
+}
+
 .noun-colour-card {
   min-height: 52px;
   padding-block: 6px;
@@ -445,7 +456,7 @@ button.switch[aria-pressed="true"]::after {
   }
 }
 
-.control-panel.session-ended .toggle-card {
+.control-panel.session-ended .toggle-card:not(:has(> [data-listening-mode])) {
   display: none;
 }
 

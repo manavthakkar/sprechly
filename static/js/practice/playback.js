@@ -58,6 +58,31 @@ export function createPracticePlaybackController({
     updateTransportMetadata = noop,
   } = callbacks;
 
+  let spokenMs = 0;
+  let segmentStartMs = 0;
+
+  function repeatElapsedMs() {
+    const elapsed = windowRef.performance.now() - state.repeatWindowStartedAt;
+    return Math.min(state.repeatWindowSeconds * 1000, Math.max(0, elapsed));
+  }
+
+  function repeatSpeakingMs(elapsedMs) {
+    return spokenMs + (state.listeningModeEnabled ? 0 : elapsedMs - segmentStartMs);
+  }
+
+  function repeatSpeakingSeconds() {
+    return state.repeatWindowResolve ? repeatSpeakingMs(repeatElapsedMs()) / 1000 : 0;
+  }
+
+  function setListeningMode(enabled) {
+    if (state.repeatWindowResolve) {
+      const elapsedMs = repeatElapsedMs();
+      spokenMs = repeatSpeakingMs(elapsedMs);
+      segmentStartMs = elapsedMs;
+    }
+    state.listeningModeEnabled = enabled;
+  }
+
   function finishRepeatWindowWait({ interrupted = false } = {}) {
     if (!state.repeatWindowResolve) {
       if (state.repeatWindowTimer) {
@@ -70,11 +95,9 @@ export function createPracticePlaybackController({
     }
 
     const resolve = state.repeatWindowResolve;
-    const startedAt = state.repeatWindowStartedAt;
     const allottedSeconds = state.repeatWindowSeconds;
-    const elapsedSeconds = startedAt
-      ? Math.min(allottedSeconds, Math.max(0, (Date.now() - startedAt) / 1000))
-      : 0;
+    const elapsedMs = interrupted ? repeatElapsedMs() : allottedSeconds * 1000;
+    const speakingSeconds = repeatSpeakingMs(elapsedMs) / 1000;
 
     state.repeatWindowResolve = null;
     if (state.repeatWindowTimer) {
@@ -87,7 +110,8 @@ export function createPracticePlaybackController({
     const result = {
       interrupted,
       allottedSeconds,
-      elapsedSeconds,
+      elapsedSeconds: elapsedMs / 1000,
+      speakingSeconds,
     };
     resolve(result);
     return result;
@@ -102,7 +126,9 @@ export function createPracticePlaybackController({
 
     return new Promise((resolve) => {
       state.repeatWindowResolve = resolve;
-      state.repeatWindowStartedAt = Date.now();
+      spokenMs = 0;
+      segmentStartMs = 0;
+      state.repeatWindowStartedAt = windowRef.performance.now();
       state.repeatWindowSeconds = seconds;
       state.repeatWindowTimer = windowRef.setTimeout(() => {
         finishRepeatWindowWait({ interrupted: false });
@@ -119,13 +145,13 @@ export function createPracticePlaybackController({
       return 0;
     }
 
-    const elapsedSeconds = Number(waitResult.elapsedSeconds) || 0;
-    if (elapsedSeconds < MIN_PARTIAL_REPEAT_WINDOW_SECONDS) {
+    const speakingSeconds = Number(waitResult.speakingSeconds ?? waitResult.elapsedSeconds) || 0;
+    if (speakingSeconds < MIN_PARTIAL_REPEAT_WINDOW_SECONDS) {
       return 0;
     }
 
     const allottedSeconds = Number(waitResult.allottedSeconds) || 0;
-    return Math.min(allottedSeconds, Math.max(1, Math.round(elapsedSeconds)));
+    return Math.min(allottedSeconds, Math.max(1, Math.round(speakingSeconds)));
   }
 
   function stopAudioPlayback() {
@@ -214,8 +240,8 @@ export function createPracticePlaybackController({
       && !repeatWindowResult.interrupted
       && loopId === state.activeLoopId
       && !state.paused;
-    if (completedWindow) {
-      void logSpeakingWindow(pauseSeconds);
+    if (completedWindow && repeatWindowResult.speakingSeconds > 0) {
+      void logSpeakingWindow(repeatWindowResult.speakingSeconds);
     }
     return completedWindow;
   }
@@ -556,10 +582,12 @@ export function createPracticePlaybackController({
     playLineAudio,
     playLineLoopAt,
     repeatSecondsForLine,
+    repeatSpeakingSeconds,
     restartSessionFromBeginning,
     runRepeatWindowForLine,
     runLineLoop,
     pauseCurrentSession,
+    setListeningMode,
     stopAudioPlayback,
     waitForRepeatWindow,
   };

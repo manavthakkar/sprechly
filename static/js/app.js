@@ -138,7 +138,6 @@ const {
   appInfoStreakGoalStatus,
   appInfoDailyGoalProgressToggle,
   appInfoGoalCarryOverToggle,
-  appInfoListeningModeToggle,
   appInfoHeaderAutoHideToggle,
   appInfoFullWidthToggle,
   appInfoVocabReviewNotificationsToggle,
@@ -148,6 +147,7 @@ const {
   appShell,
   setupTabButton,
   practiceTabButton,
+  listeningModeToggles,
   practiceTabListeningModeIcon,
   vocabTabButton,
   vocabTabReviewCount,
@@ -1320,23 +1320,6 @@ function liveSpeechStatsSeconds() {
   return liveMs / 1000;
 }
 
-function audioPracticeRepeatWindowActive() {
-  return !state.listeningModeEnabled
-    && !currentSessionIsSpeech()
-    && Boolean(state.repeatWindowResolve)
-    && Boolean(state.repeatWindowStartedAt);
-}
-
-function liveAudioPracticeRepeatSeconds() {
-  if (!audioPracticeRepeatWindowActive()) {
-    return 0;
-  }
-
-  const allottedSeconds = Math.max(0, Number(state.repeatWindowSeconds) || 0);
-  const elapsedSeconds = Math.max(0, (Date.now() - state.repeatWindowStartedAt) / 1000);
-  return allottedSeconds > 0 ? Math.min(allottedSeconds, elapsedSeconds) : elapsedSeconds;
-}
-
 function updatePendingSpeaking(date, delta) {
   const pending = (pendingSpeakingByDate.get(date) || 0) + delta;
   if (pending > 0) pendingSpeakingByDate.set(date, pending);
@@ -1359,7 +1342,7 @@ function renderDailyGoalHeaderProgress() {
   const todayKey = statsDashboardController.statsDateKey();
   const newSeconds = (pendingSpeakingByDate.get(todayKey) || 0)
     + liveSpeechStatsSeconds()
-    + liveAudioPracticeRepeatSeconds();
+    + practicePlaybackController.repeatSpeakingSeconds();
   const thresholdSeconds = dailyGoalThresholdSecondsFromSummary();
   const { seconds: todaySeconds, finishingYesterday } = dailyGoalHeaderProgress({
     todaySeconds: todaySpeakingSecondsFromSummary(),
@@ -1428,7 +1411,7 @@ function scheduleDailyGoalHeaderProgressFrame() {
       state.dailyGoalProgressEnabled
       && (
         (currentSessionIsSpeech() && state.speech.playing && state.speechStatsStartedAt)
-        || audioPracticeRepeatWindowActive()
+        || (state.repeatWindowResolve && !state.listeningModeEnabled)
       )
     ) {
       scheduleDailyGoalHeaderProgressFrame();
@@ -2870,17 +2853,23 @@ function renderAppInfoDailyGoalProgressControl() {
 }
 
 function renderListeningModeControl() {
-  if (appInfoListeningModeToggle instanceof HTMLButtonElement) {
-    const enabled = Boolean(state.listeningModeEnabled);
-    appInfoListeningModeToggle.textContent = enabled ? "On" : "Off";
-    appInfoListeningModeToggle.setAttribute("aria-pressed", enabled ? "true" : "false");
+  const enabled = state.listeningModeEnabled;
+  for (const toggle of listeningModeToggles) {
+    if (toggle.classList.contains("switch")) {
+      toggle.textContent = enabled ? "On" : "Off";
+    } else {
+      toggle.title = enabled
+        ? "Listening mode on · Resume speaking-time tracking"
+        : "Listening mode · Pause speaking-time tracking";
+    }
+    toggle.setAttribute("aria-pressed", enabled ? "true" : "false");
   }
 
   if (practiceTabListeningModeIcon instanceof HTMLElement) {
-    practiceTabListeningModeIcon.hidden = !state.listeningModeEnabled;
+    practiceTabListeningModeIcon.hidden = !enabled;
   }
   if (practiceTabButton instanceof HTMLButtonElement) {
-    if (state.listeningModeEnabled) {
+    if (enabled) {
       practiceTabButton.setAttribute("aria-label", "Practice. Listening mode on; time is not tracked.");
       practiceTabButton.title = "Listening mode on · Time not tracked";
     } else {
@@ -2900,12 +2889,15 @@ function setListeningModeEnabled(enabled, { persist = true } = {}) {
   if (nextEnabled) {
     flushSpeechStatsTime();
   }
-  state.listeningModeEnabled = nextEnabled;
+  practicePlaybackController.setListeningMode(nextEnabled);
   if (persist) {
     persistBooleanPreference(LISTENING_MODE_STORAGE_KEY, nextEnabled);
   }
   if (!nextEnabled && currentSessionIsSpeech() && state.speech.playing) {
     startSpeechStatsTimer();
+  }
+  if (!nextEnabled && state.repeatWindowResolve) {
+    scheduleDailyGoalHeaderProgressFrame();
   }
   renderListeningModeControl();
   renderDailyGoalHeaderProgress();
@@ -3170,7 +3162,6 @@ function openAppInfoDialog() {
   renderAppInfoStreakGoalControls();
   renderAppInfoDailyGoalProgressControl();
   renderGoalCarryOverControl();
-  renderListeningModeControl();
   renderAppInfoVocabReviewNotificationsControl();
   renderAppInfoScrollSensitivityControl();
 
@@ -5107,10 +5098,7 @@ async function logSpeakingWindow(
     pendingAlreadyAdded = false,
   } = {},
 ) {
-  if (state.listeningModeEnabled) {
-    return;
-  }
-
+  // Both timers exclude listening time before submitting a window.
   const speakingSeconds = Math.max(0, Math.round(Number(seconds) || 0));
   if (!speakingSeconds) {
     return;
@@ -8771,8 +8759,8 @@ if (appInfoGoalCarryOverToggle instanceof HTMLButtonElement) {
   });
 }
 
-if (appInfoListeningModeToggle instanceof HTMLButtonElement) {
-  appInfoListeningModeToggle.addEventListener("click", () => {
+for (const toggle of listeningModeToggles) {
+  toggle.addEventListener("click", () => {
     setListeningModeEnabled(!state.listeningModeEnabled);
   });
 }
