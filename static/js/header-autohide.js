@@ -1,4 +1,4 @@
-import { animateFeedback } from "./motion.js";
+import { animateFeedback, SLIDE_MS } from "./motion.js";
 import {
   HEADER_AUTOHIDE_STORAGE_KEY,
   HEADER_COLLAPSED_STORAGE_KEY,
@@ -11,7 +11,6 @@ const REVEALED_CLASS = "is-revealed";
 // With auto-hide off (or unavailable), the bar can be collapsed by hand
 // from its tab or with T, and brought back from a small tab at the top.
 const COLLAPSED_CLASS = "app-header-collapsed";
-const MOVE_MS = 220;
 const HEADER_HEIGHT_PROPERTY = "--app-header-autohide-height";
 // Matches the CSS: without a hovering pointer there is no way to reveal
 // the bar, so it stays in place even when the setting is on.
@@ -140,7 +139,7 @@ export function createHeaderAutoHideController({
       const panelMove = animateFeedback(panel, [
         { marginTop: `${panelMargin + panelFrom}px` },
         { marginTop: `${panelMargin}px` },
-      ], MOVE_MS);
+      ], SLIDE_MS);
       if (!panelMove) {
         return;
       }
@@ -151,13 +150,13 @@ export function createHeaderAutoHideController({
           opacity: collapsed ? 0 : 1,
           translate: `0 ${collapsed ? headerFrom - panelFrom : 0}px`,
         },
-      ], MOVE_MS);
+      ], SLIDE_MS);
       moveAnimations = [panelMove, headerMove];
       if (box) {
         moveAnimations.push(animateFeedback(box, [
           { height: `${boxBefore / zoom}px` },
           { height: box.style.height },
-        ], MOVE_MS));
+        ], SLIDE_MS));
       }
       panelMove.onfinish = () => {
         stopMove();

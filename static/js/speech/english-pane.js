@@ -90,6 +90,8 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     getProgress = async () => null,
     onItemUpdated = () => {},
     onLayoutChange = () => {},
+    // Runs the change when the learner shows or hides the English, and may animate it.
+    slideLayout = (change) => change(),
   } = callbacks;
   let visible = storedBooleanPreference(SPEECH_ENGLISH_VISIBLE_STORAGE_KEY, true);
   let renderedSignature = "";
@@ -459,7 +461,7 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     }
     visible = !visible;
     persistBooleanPreference(SPEECH_ENGLISH_VISIBLE_STORAGE_KEY, visible);
-    render();
+    slideLayout(render);
     return true;
   }
 

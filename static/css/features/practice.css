@@ -294,6 +294,11 @@ body.practice-column-is-dragging * {
   overflow: hidden;
 }
 
+/* No scrollbars flashing up while the cards change height (reading-slide.js). */
+.practice-reading-column.is-sliding :is(.sentence-card:not(.speech-session) .sentence-card-copy, .translation-card-copy) {
+  overflow: hidden;
+}
+
 .practice-reading-column > :not(.transcript-panel),
 .practice-text-panel > .practice-status-row,
 .practice-text-panel > .sentence-card {

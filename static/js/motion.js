@@ -1,3 +1,6 @@
+// How long the top bar and the parts of Practice take to slide.
+export const SLIDE_MS = 220;
+
 // Play feedback on the action itself, so rebuilding a panel can't replay it.
 export function animateFeedback(element, keyframes, duration) {
   if (!element?.animate || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {

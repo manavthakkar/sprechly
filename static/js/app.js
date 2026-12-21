@@ -33,6 +33,7 @@ import {
 import { createLibraryTagsController } from "./library/tags.js";
 import { renderMarkdownPreview } from "./markdown.js";
 import { animateFeedback, popIcon } from "./motion.js";
+import { createReadingSlide } from "./practice/reading-slide.js";
 import { createNavigationController } from "./navigation.js";
 import { createPracticeGrammarController } from "./practice/grammar.js";
 import {
@@ -1544,6 +1545,7 @@ speechEnglishPaneController = createSpeechEnglishPaneController({
     getProgress: (progressId) => getSprechlyApi().getLibraryTextCreateProgress(progressId),
     onItemUpdated: (item) => applyUpdatedSavedItem(item, { rerenderPractice: false }),
     onLayoutChange: schedulePracticeLayoutUpdate,
+    slideLayout: (change) => slidePracticeReading(change),
   },
 });
 
@@ -4632,6 +4634,11 @@ function syncSpeechFullscreenUi() {
   }
 }
 
+const slidePracticeReading = createReadingSlide({
+  column: practiceReadingColumn,
+  onLayoutChange: schedulePracticeLayoutUpdate,
+});
+
 function setPracticeExpansion(enabled) {
   const mode = practiceExpansionMode();
   if (mode === "speech") {
@@ -4639,8 +4646,10 @@ function setPracticeExpansion(enabled) {
   } else if (mode === "audio-cards") {
     state.practiceCardsExpanded = Boolean(enabled);
   }
-  syncSpeechFullscreenUi();
-  schedulePracticeLayoutUpdate();
+  slidePracticeReading(() => {
+    syncSpeechFullscreenUi();
+    schedulePracticeLayoutUpdate();
+  });
 }
 
 function setAudioPracticeContextHidden(hidden) {
@@ -4649,8 +4658,10 @@ function setAudioPracticeContextHidden(hidden) {
   }
 
   state.practiceContextHidden = Boolean(hidden);
-  renderPracticeReadingLayout();
-  schedulePracticeLayoutUpdate();
+  slidePracticeReading(() => {
+    renderPracticeReadingLayout();
+    schedulePracticeLayoutUpdate();
+  });
 }
 
 // Texts spoken only for practice, such as a Tagebuch entry, come without
