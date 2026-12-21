@@ -516,6 +516,195 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(result["deleted"], ["2026-09-10"])
         self.assertIsNone(result["remaining"])
 
+    def test_draft_typed_over_an_older_version_never_replaces_newer_writing(self):
+        result = self.run_persistence_script("""
+            const { TAGEBUCH_SET_ASIDE_DRAFT_STORAGE_KEY: asideKey } = await import("./static/js/preferences.js");
+            const results = {};
+            for (const [name, text] of [["overwrite", "Old unsaved draft"], ["delete", ""]]) {
+              storage.clear();
+              // Typed on another port over the version saved at 10:00, never sent.
+              const first = make({ saveTagebuchEntry() { return new Promise(() => {}); },
+                                   async listTagebuchEntries() { return { entries: [] }; } });
+              first.state.tagebuch.draft.updatedAt = "2026-09-10T10:00:00Z";
+              first.type(text);
+              first.state.tagebuch.selectedDate = "";
+              const saved = [], deleted = [];
+              // Meanwhile this writing was saved again at 11:00.
+              const reopened = make({
+                async listTagebuchEntries() { return { entries: [] }; },
+                async getTagebuchEntry() { return { entry: { date: "2026-09-10", entry_text: "Newer saved text",
+                                                             updated_at: "2026-09-10T11:00:00Z" } }; },
+                async saveTagebuchEntry(payload) { saved.push(payload); return { entry: payload }; },
+                async deleteTagebuchEntry(date) { deleted.push(date); },
+              }, "");
+              await reopened.controller.refreshEntries();
+              await reopened.controller.flushAutosave();
+              results[name] = { shown: reopened.state.tagebuch.draft.entryText, saved, deleted,
+                                pending: localStorage.getItem(key),
+                                aside: JSON.parse(localStorage.getItem(asideKey)).map(draft => draft.entry_text) };
+            }
+            // Later conflicts add to the set-aside drafts, keeping the last five.
+            localStorage.setItem(asideKey, JSON.stringify(["1", "2", "3", "4", "5"].map(n => ({ entry_text: n }))));
+            const crowded = make({ saveTagebuchEntry() { return new Promise(() => {}); },
+                                   async listTagebuchEntries() { return { entries: [] }; } });
+            crowded.state.tagebuch.draft.updatedAt = "2026-09-10T10:00:00Z";
+            crowded.type("Sixth");
+            crowded.state.tagebuch.selectedDate = "";
+            await make({
+              async listTagebuchEntries() { return { entries: [] }; },
+              async getTagebuchEntry() { return { entry: { date: "2026-09-10", entry_text: "Newer",
+                                                           updated_at: "2026-09-10T11:00:00Z" } }; },
+            }, "").controller.refreshEntries();
+            results.crowded = JSON.parse(localStorage.getItem(asideKey)).map(draft => draft.entry_text);
+            // Over the version still saved, the draft is recovered and saved, without its version field.
+            storage.clear();
+            const first = make({ saveTagebuchEntry() { return new Promise(() => {}); },
+                                 async listTagebuchEntries() { return { entries: [] }; } });
+            first.state.tagebuch.draft.updatedAt = "2026-09-10T10:00:00Z";
+            first.type("Unsaved but current");
+            first.state.tagebuch.selectedDate = "";
+            const saved = [];
+            const reopened = make({
+              async listTagebuchEntries() { return { entries: [] }; },
+              async getTagebuchEntry() { return { entry: { date: "2026-09-10", entry_text: "Saved",
+                                                           updated_at: "2026-09-10T10:00:00Z" } }; },
+              async saveTagebuchEntry(payload) { saved.push(payload); return { entry: payload }; },
+            }, "");
+            await reopened.controller.refreshEntries();
+            await reopened.controller.flushAutosave();
+            results.current = { shown: reopened.state.tagebuch.draft.entryText, saved };
+            console.log(JSON.stringify(results));
+        """)
+        for name, text in (("overwrite", "Old unsaved draft"), ("delete", "")):
+            with self.subTest(name):
+                case = result[name]
+                self.assertEqual(case["shown"], "Newer saved text")
+                self.assertEqual((case["saved"], case["deleted"]), ([], []))
+                self.assertIsNone(case["pending"])
+                self.assertEqual(case["aside"], [text])
+        self.assertEqual(result["crowded"], ["2", "3", "4", "5", "Sixth"])
+        self.assertEqual(result["current"]["shown"], "Unsaved but current")
+        self.assertEqual([payload["entry_text"] for payload in result["current"]["saved"]], ["Unsaved but current"])
+        self.assertNotIn("base_updated_at", result["current"]["saved"][0])
+
+    def test_a_save_whose_reply_was_lost_is_not_mistaken_for_newer_writing(self):
+        result = self.run_persistence_script("""
+            const { TAGEBUCH_SET_ASIDE_DRAFT_STORAGE_KEY: asideKey } = await import("./static/js/preferences.js");
+            const results = {};
+            // "closed": the last save reached the server, then the tab closed before its reply.
+            // "typing": more was typed while that save was on its way, then the tab closed.
+            for (const [name, sentText, finalText] of [["closed", "Final text", "Final text"],
+                                                       ["typing", "First part", "First part, and more"]]) {
+              storage.clear();
+              const first = make({ saveTagebuchEntry() { return new Promise(() => {}); },
+                                   async listTagebuchEntries() { return { entries: [] }; } });
+              first.state.tagebuch.draft.updatedAt = "2026-09-10T10:00:00Z";
+              first.type(sentText);
+              void first.controller.flushAutosave({ keepalive: true });
+              await tick();
+              if (finalText !== sentText) first.type(finalText);
+              first.state.tagebuch.selectedDate = "";
+              const saved = [];
+              const reopened = make({
+                async listTagebuchEntries() { return { entries: [] }; },
+                async getTagebuchEntry() { return { entry: { date: "2026-09-10", entry_text: sentText, better_text: "Besser.",
+                                                             updated_at: "2026-09-10T11:00:00Z" } }; },
+                async saveTagebuchEntry(payload) { saved.push(payload); return { entry: payload }; },
+              }, "");
+              await reopened.controller.refreshEntries();
+              await reopened.controller.flushAutosave();
+              results[name] = { shown: reopened.state.tagebuch.draft.entryText,
+                                saved: saved.map(payload => payload.entry_text),
+                                sentField: saved.some(payload => "sent" in payload),
+                                aside: localStorage.getItem(asideKey) };
+            }
+            console.log(JSON.stringify(results));
+        """)
+        for name, text in (("closed", "Final text"), ("typing", "First part, and more")):
+            with self.subTest(name):
+                case = result[name]
+                self.assertEqual(case["shown"], text)
+                self.assertEqual(case["saved"], [text])
+                self.assertFalse(case["sentField"])
+                self.assertIsNone(case["aside"])
+
+    def test_text_typed_right_after_a_recovery_survives_a_closed_tab(self):
+        result = self.run_persistence_script("""
+            const saved = { date: "2026-09-10", entry_text: "Saved", updated_at: "2026-09-10T10:00:00Z" };
+            const first = make({ saveTagebuchEntry() { return new Promise(() => {}); },
+                                 async listTagebuchEntries() { return { entries: [] }; } });
+            first.state.tagebuch.draft.updatedAt = saved.updated_at;
+            first.type("Recovered draft");
+            first.state.tagebuch.selectedDate = "";
+            const api = { async listTagebuchEntries() { return { entries: [] }; },
+                          async getTagebuchEntry() { return { entry: saved }; },
+                          saveTagebuchEntry() { return new Promise(() => {}); } };
+            // Recovered, then typed in before its save goes out, and the tab closes.
+            const second = make(api, "");
+            await second.controller.refreshEntries();
+            second.type("Recovered draft, and more");
+            second.state.tagebuch.selectedDate = "";
+            const third = make(api, "");
+            await third.controller.refreshEntries();
+            console.log(JSON.stringify({ shown: third.state.tagebuch.draft.entryText }));
+        """)
+        self.assertEqual(result["shown"], "Recovered draft, and more")
+
+    def test_a_draft_that_cannot_be_set_aside_is_kept_and_not_reopened_each_visit(self):
+        result = self.run_persistence_script("""
+            const { TAGEBUCH_SET_ASIDE_DRAFT_STORAGE_KEY: asideKey } = await import("./static/js/preferences.js");
+            const first = make({ saveTagebuchEntry() { return new Promise(() => {}); },
+                                 async listTagebuchEntries() { return { entries: [] }; } });
+            first.state.tagebuch.draft.updatedAt = "2026-09-10T10:00:00Z";
+            first.type("Old draft");
+            first.state.tagebuch.selectedDate = "";
+            const setItem = localStorage.setItem;
+            localStorage.setItem = (k, v) => { if (k === asideKey) throw new Error("QuotaExceededError"); setItem(k, v); };
+            let opened = 0;
+            const reopened = make({
+              async listTagebuchEntries() { return { entries: [] }; },
+              async getTagebuchEntry() { opened += 1; return { entry: { date: "2026-09-10", entry_text: "Newer",
+                                                                         updated_at: "2026-09-10T11:00:00Z" } }; },
+            }, "");
+            await reopened.controller.refreshEntries();
+            reopened.state.tagebuch.selectedDate = "";
+            await reopened.controller.refreshEntries();
+            console.log(JSON.stringify({ opened, shown: reopened.state.tagebuch.draft.entryText,
+                                         pending: JSON.parse(localStorage.getItem(key)).entry_text }));
+        """)
+        self.assertEqual(result["opened"], 1)
+        self.assertEqual(result["shown"], "Newer")
+        self.assertEqual(result["pending"], "Old draft")
+
+    def test_text_restored_after_clearing_survives_a_closed_tab(self):
+        result = self.run_persistence_script("""
+            const deleted = [];
+            const first = make({
+              async saveTagebuchEntry(payload) { return { entry: { ...payload, updated_at: "2026-09-10T10:00:00Z" } }; },
+              async deleteTagebuchEntry(date) { deleted.push(date); },
+              async listTagebuchEntries() { return { entries: [] }; },
+            });
+            first.type("Wichtiger Text");
+            await first.controller.flushAutosave();
+            first.type("");
+            await first.controller.flushAutosave();
+            // Undo brings the text back; the tab closes before that is saved.
+            first.type("Wichtiger Text");
+            first.state.tagebuch.selectedDate = "";
+            const saved = [];
+            const reopened = make({
+              async listTagebuchEntries() { return { entries: [] }; },
+              async getTagebuchEntry() { return { entry: null }; },
+              async saveTagebuchEntry(payload) { saved.push(payload.entry_text); return { entry: payload }; },
+            }, "");
+            await reopened.controller.refreshEntries();
+            await reopened.controller.flushAutosave();
+            console.log(JSON.stringify({ deleted, shown: reopened.state.tagebuch.draft.entryText, saved }));
+        """)
+        self.assertEqual(result["deleted"], ["2026-09-10"])
+        self.assertEqual(result["shown"], "Wichtiger Text")
+        self.assertEqual(result["saved"], ["Wichtiger Text"])
+
     def test_clearing_new_entry_deletes_it_after_list_refresh_failure(self):
         result = self.run_persistence_script("""
             const deletes = [];
@@ -1518,7 +1707,11 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(first["topic"]["tags"], ["Letter", "Formal"])
         self.assertEqual(first["corrected_text"], "Hallo!")
         self.assertEqual(second["corrected_text"], "")
-        self.assertEqual(result["pending"], second)
+        # The recovery copy also records the version it was typed over (none yet) and the
+        # last draft sent (the first attempt's).
+        pending = result["pending"]
+        self.assertEqual(pending.pop("sent")["id"], first["id"])
+        self.assertEqual(pending, {**second, "base_updated_at": ""})
 
     def test_legacy_hint_matching_follows_the_editors_diary_topic(self):
         from sprechly.tagebuch import same_hint_task

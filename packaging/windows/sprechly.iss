@@ -45,10 +45,6 @@ Name: "{autodesktop}\Sprechly"; Filename: "{app}\python\python.exe"; Parameters:
 [Run]
 Filename: "{app}\python\python.exe"; Parameters: "-I ""{app}\launch.py"""; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Sprechly}"; Flags: postinstall nowait skipifsilent
 
-[UninstallDelete]
-; Files Python or uv wrote later too. Setup never installs into someone else's python folder.
-Type: filesandordirs; Name: "{app}\python"
-
 [Code]
 // Sprechly installed here before, by a version without the marker.
 function InstalledHereBefore: Boolean;
@@ -68,12 +64,26 @@ begin
      and DirExists(ExpandConstant('{app}\python\Lib\site-packages\sprechly')));
 end;
 
-// A file still in use (Sprechly just closing) stays behind; mark the rest as Sprechly's,
-// so installing again does not refuse it.
+var
+  RuntimeWasOurs: Boolean;
+
+// Uninstall removes the files it installed. The rest of the python folder (files Python
+// wrote later) goes only if the folder still had Sprechly's marker before uninstalling,
+// so a folder someone put there instead is kept. A file still in use (Sprechly just
+// closing) stays behind; the leftovers are marked so installing again accepts them.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Runtime: String;
 begin
-  if (CurUninstallStep = usPostUninstall) and DirExists(ExpandConstant('{app}\python')) then
-    SaveStringToFile(ExpandConstant('{app}\python\{#RuntimeMarker}'), 'Left by the Sprechly uninstaller.', False);
+  Runtime := ExpandConstant('{app}\python');
+  if CurUninstallStep = usUninstall then
+    RuntimeWasOurs := FileExists(Runtime + '\{#RuntimeMarker}');
+  if (CurUninstallStep = usPostUninstall) and RuntimeWasOurs and DirExists(Runtime) then
+  begin
+    DelTree(Runtime, True, True, True);
+    if DirExists(Runtime) then
+      SaveStringToFile(Runtime + '\{#RuntimeMarker}', 'Left by the Sprechly uninstaller.', False);
+  end;
 end;
 
 function IsEmptyDir(Dir: String): Boolean;

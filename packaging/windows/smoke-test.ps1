@@ -82,9 +82,12 @@ Check 'start after update answers' (Answers)
 Check 'sample text kept by the update' ((SampleKept $slug) -and ((Request '/api/library/list').items.slug -contains $slug))
 Quit
 Start-Process (Get-ItemProperty $uninstallKey).UninstallString.Trim('"') '/VERYSILENT /SUPPRESSMSGBOXES' | Out-Null
-# The uninstaller hands over to a copy of itself and exits at once; its entry goes last.
-foreach ($i in 1..240) { if (-not (Test-Path $uninstallKey)) { break }; Start-Sleep -Milliseconds 500 }
-Start-Sleep 2
+# The uninstaller hands over to a copy of itself in %TEMP% (which StillRunning does not
+# see) and exits at once, and removes the python folder after its entry, so wait for both.
+foreach ($i in 1..240) {
+    if (-not (Test-Path $uninstallKey) -and -not (Test-Path "$app\python")) { break }
+    Start-Sleep -Milliseconds 500
+}
 Check "uninstall removes the program (still running: $(StillRunning))" (-not (Test-Path "$app\python"))
 Check 'uninstall keeps the sample text' (SampleKept $slug)
 Check 'reinstall' ((RunSetup '') -eq 0 -and (Test-Path $python))

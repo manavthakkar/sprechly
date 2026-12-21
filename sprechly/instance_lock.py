@@ -69,5 +69,3 @@ def read_port(path):
     except (OSError, ValueError):
         return None
     return port if 0 < port < 65536 else None
-
-

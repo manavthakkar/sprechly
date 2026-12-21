@@ -320,6 +320,12 @@ class TextProcessingTests(unittest.TestCase):
             ],
         )
 
+    def test_slugify_title_avoids_names_windows_reserves(self):
+        for title in ("AUX", "con", "Nul!", "COM1", "lpt9"):
+            with self.subTest(title=title):
+                self.assertEqual(text_processing.slugify_title(title), "text-" + title.strip("!").lower())
+        self.assertEqual(text_processing.slugify_title("Aux Pommes"), "aux-pommes")
+
     def test_slugify_title_falls_back_for_empty_title(self):
         self.assertEqual(text_processing.slugify_title(" Morgen in Berlin! "), "morgen-in-berlin")
         self.assertEqual(text_processing.slugify_title(""), "practice")

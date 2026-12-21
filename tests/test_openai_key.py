@@ -47,7 +47,8 @@ class OpenAiKeyTests(unittest.TestCase):
         self.assertEqual(openai_key.api_key_source(), "")
         openai_key.save_api_key("  sk-good  ", urlopen_fn=accepting_urlopen)
         self.assertEqual(accepting_urlopen.request.get_header("Authorization"), "Bearer sk-good")
-        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
+        if os.name != "nt":  # Windows has no Unix modes; the folder under %LOCALAPPDATA% is private.
+            self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
         self.assertEqual(openai_key.api_key(), "sk-good")
         self.assertEqual(openai_key.api_key_source(), "saved")
         openai_key.remove_api_key()
@@ -66,7 +67,8 @@ class OpenAiKeyTests(unittest.TestCase):
         openai_key.set_text_enabled(True)
         self.assertTrue(openai_key.key_status()["api_key_text_enabled"])
         path = self.path.with_name("text_key.sha256")
-        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        if os.name != "nt":
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         self.assertNotIn("sk-saved", path.read_text())
         with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-env"}):
             self.assertFalse(openai_key.key_status()["api_key_text_enabled"])

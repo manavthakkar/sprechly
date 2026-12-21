@@ -93,7 +93,8 @@ class ChatGPTAuthTests(unittest.TestCase):
         self.assertNotIn("first-access", public)
         self.assertNotIn("first-refresh", public)
         self.assertNotIn("id_token", public)
-        self.assertEqual(self.auth.path.stat().st_mode & 0o777, 0o600)
+        if os.name != "nt":  # Windows has no Unix modes; the folder under %LOCALAPPDATA% is private.
+            self.assertEqual(self.auth.path.stat().st_mode & 0o777, 0o600)
         data = self.auth._load()
         self.assertTrue(data["host_id"].startswith("urn:uuid:"))
         token_request = next(r for r in self.calls if r.full_url == TOKEN_URL)

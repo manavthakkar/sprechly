@@ -1,4 +1,5 @@
 import errno
+import os
 import ssl
 import tempfile
 import unittest
@@ -14,6 +15,14 @@ from unittest import mock
 from tests.test_local_thorsten_runner import load_runner_module
 
 import server
+
+
+def write_fake_command(path):
+    """A command shutil.which finds at path, as uv installs it: piper.exe on Windows."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    command = path.with_suffix(".exe") if os.name == "nt" else path
+    command.write_text("#!/bin/sh\n", encoding="utf-8")
+    command.chmod(0o755)
 
 
 class TruncatedResponse:
@@ -63,9 +72,7 @@ class LocalProviderRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             piper = root / "bin" / "piper"
-            piper.parent.mkdir()
-            piper.write_text("#!/bin/sh\n", encoding="utf-8")
-            piper.chmod(0o755)
+            write_fake_command(piper)
             models = {}
             for voice in server.DEFAULT_THORSTEN_VOICE_OPTIONS:
                 model = root / "thorsten" / f"{voice}.onnx"
@@ -96,9 +103,7 @@ class LocalProviderRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             piper = root / "bin" / "piper"
-            piper.parent.mkdir()
-            piper.write_text("#!/bin/sh\n", encoding="utf-8")
-            piper.chmod(0o755)
+            write_fake_command(piper)
             medium_model = root / "thorsten" / "thorsten-medium.onnx"
             medium_model.parent.mkdir()
             medium_model.write_bytes(b"model")
@@ -203,9 +208,7 @@ class LocalProviderRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             command = root / "bin" / "piper"
-            command.parent.mkdir()
-            command.write_text("#!/bin/sh\n")
-            command.chmod(0o755)
+            write_fake_command(command)
             model = root / "voice.onnx"
             model.write_bytes(b"voice")
             Path(f"{model}.json").write_bytes(b"config")
@@ -525,9 +528,7 @@ class LocalProviderRuntimeTests(unittest.TestCase):
             receipt = root / "uv-tools" / "piper-tts" / "uv-receipt.toml"
             # The launcher of an earlier version asked PyPI on every start.
             command = root / "bin" / "piper"
-            command.parent.mkdir()
-            command.write_text("#!/bin/sh\n", encoding="utf-8")
-            command.chmod(0o755)
+            write_fake_command(command)
 
             def install(arguments, **_kwargs):
                 self.assertEqual(arguments[-1], "piper-tts==1.9.2")
@@ -606,9 +607,7 @@ class LocalProviderRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             piper = root / "bin" / "piper"
-            piper.parent.mkdir()
-            piper.write_text("#!/bin/sh\n", encoding="utf-8")
-            piper.chmod(0o755)
+            write_fake_command(piper)
             model = root / "models" / "thorsten.onnx"
             config = root / "configs" / "custom.json"
             model.parent.mkdir()

@@ -761,6 +761,12 @@ def parse_conversation_turns(text):
     }
 
 
+# Windows cannot create folders with these names.
+WINDOWS_RESERVED_NAMES = {"con", "prn", "aux", "nul", *(f"{port}{n}" for port in ("com", "lpt") for n in range(10))}
+
+
 def slugify_title(title):
     base = re.sub(r"[^a-z0-9]+", "-", clean_text(title).lower()).strip("-")
+    if base in WINDOWS_RESERVED_NAMES:
+        return f"text-{base}"
     return base or "practice"

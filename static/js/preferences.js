@@ -24,6 +24,8 @@ export const TAGEBUCH_NOTES_OPEN_STORAGE_KEY = "sprechly-tagebuch-notes-open";
 export const WRITING_COLUMNS_SWAPPED_STORAGE_KEY = "sprechly-writing-columns-swapped";
 export const TAGEBUCH_SPEECH_VOICE_STORAGE_KEY = "sprechly-tagebuch-speech-voice";
 export const TAGEBUCH_DRAFT_STORAGE_KEY = "sprechly-tagebuch-pending-draft";
+// Recovered drafts written over an older version than the saved one (the last five), kept but never applied.
+export const TAGEBUCH_SET_ASIDE_DRAFT_STORAGE_KEY = "sprechly-tagebuch-set-aside-draft";
 export const DEFAULT_THEME = "dark";
 export const AVAILABLE_THEMES = new Set(["dark", "light"]);
 
