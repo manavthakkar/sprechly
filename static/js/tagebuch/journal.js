@@ -1024,6 +1024,7 @@ export function createTagebuchController({
     hintsButton.hidden = !hintsOffered;
     hintsButton.disabled = !canShowHints;
     hintsButton.setAttribute("aria-pressed", String(hintsShown));
+    hintsButton.classList.toggle("has-hints", available);
     hintsButton.classList.toggle("button-loading", loading);
     hintsButton.setAttribute("aria-busy", String(loading));
     hintsButton.title = !canShowHints ? "AI hints are unavailable for this task."

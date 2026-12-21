@@ -770,6 +770,11 @@
   color: var(--muted);
 }
 
+/* This task already has its hints. */
+.writing-hints-button.has-hints {
+  color: var(--accent-text);
+}
+
 .writing-hints-button[aria-pressed="true"],
 .writing-hints-button[aria-pressed="true"]:hover:not(:disabled) {
   border-color: var(--accent);
