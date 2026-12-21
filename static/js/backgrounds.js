@@ -10,6 +10,8 @@ const MOTION_KEY = "sprechly-ambient-motion";
 const WINDOW_OPACITY_KEY = "sprechly-window-opacity";
 const CARD_SHADOWS_KEY = "sprechly-card-shadows";
 const WINDOW_OPACITY_MIN = 40;
+// The head script in index.html repeats this default.
+const WINDOW_OPACITY_DEFAULT = 55;
 
 export function normalizeWindowOpacity(value) {
   const number = Math.round((Number(value) || 100) / 5) * 5;
@@ -38,7 +40,7 @@ export function bindBackgroundSettings(dialog) {
     toggle.textContent = enabled ? "On" : "Off";
   }
 
-  setMotion(storedBooleanPreference(MOTION_KEY, false));
+  setMotion(storedBooleanPreference(MOTION_KEY, true));
   toggle.addEventListener("click", () => {
     const enabled = root.dataset.ambientMotion !== "true";
     setMotion(enabled);
@@ -52,7 +54,7 @@ export function bindBackgroundSettings(dialog) {
     shadowsToggle.textContent = enabled ? "On" : "Off";
   }
 
-  setCardShadows(storedBooleanPreference(CARD_SHADOWS_KEY, false));
+  setCardShadows(storedBooleanPreference(CARD_SHADOWS_KEY, true));
   shadowsToggle.addEventListener("click", () => {
     const enabled = !root.hasAttribute("data-card-shadows");
     setCardShadows(enabled);
@@ -80,7 +82,7 @@ export function bindBackgroundSettings(dialog) {
     return opacity;
   }
 
-  setWindowOpacity(storedNumberPreference(WINDOW_OPACITY_KEY, 100, normalizeWindowOpacity));
+  setWindowOpacity(storedNumberPreference(WINDOW_OPACITY_KEY, WINDOW_OPACITY_DEFAULT, normalizeWindowOpacity));
   opacityInput.addEventListener("input", () => {
     persistNumberPreference(WINDOW_OPACITY_KEY, setWindowOpacity(opacityInput.value));
   });

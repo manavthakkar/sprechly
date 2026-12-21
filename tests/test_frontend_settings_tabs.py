@@ -268,6 +268,7 @@ class FrontendSettingsTabsTests(unittest.TestCase):
             const opacityValue = {};
             const shadows = { ...listeners, setAttribute(name, value) { this[name] = value; } };
             const shadowsBeforePaint = attributes.has('data-card-shadows');
+            const varsBeforePaint = { ...style.vars };
             const controls = { '#cardShadowsToggle': shadows, '#ambientMotionToggle': toggle, '#windowOpacityInput': opacity,
               '#windowOpacityValue': opacityValue };
             bindBackgroundSettings({
@@ -275,11 +276,13 @@ class FrontendSettingsTabsTests(unittest.TestCase):
             });
             assert.equal(choices.find(choice => choice.checked).value, root.dataset.background);
             return { data: root.dataset, choices, toggle, opacity, opacityValue, vars: style.vars,
-              root, shadows, shadowsBeforePaint };
+              root, shadows, shadowsBeforePaint, varsBeforePaint };
           }
           const { data, choices, toggle } = load();
           assert.equal(data.background, 'aurora');
-          assert.equal(data.ambientMotion, 'false');
+          assert.equal(data.ambientMotion, 'true');
+          toggle.click();
+          assert.equal(load().data.ambientMotion, 'false');
           assert.deepEqual(choices.map(choice => choice.value),
             ['forest', 'hamburg', 'tokyo', 'vice', 'landscape', 'berlin', 'aurora', 'midnight', 'minimal']);
           toggle.click();
@@ -293,10 +296,11 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           }
           toggle.click();
           assert.equal(load().data.ambientMotion, 'false');
-          // Window opacity: 100% (the default) changes nothing; lower values thin the windows.
+          // Window opacity: 55% by default, applied before first paint; 100% is solid.
           const first = load();
-          assert.equal(first.opacityValue.textContent, '100%');
-          assert.equal('windowGlass' in first.data, false);
+          assert.equal(first.opacityValue.textContent, '55%');
+          assert.equal(first.varsBeforePaint['--window-opacity'], '55%');
+          assert.equal(first.data.windowGlass, '');
           first.opacity.value = '72';
           first.opacity.input();
           assert.equal(stored.get('sprechly-window-opacity'), '70');
@@ -309,16 +313,16 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           reloaded.opacity.input();
           assert.equal('windowGlass' in reloaded.data, false);
           assert.equal(reloaded.vars['--window-opacity'], undefined);
-          // Card shadows: off by default, remembered and applied before first paint.
-          assert.equal(first.root.hasAttribute('data-card-shadows'), false);
-          assert.equal(first.shadows['aria-pressed'], 'false');
+          // Card shadows: on by default, remembered and applied before first paint.
+          assert.equal(first.shadowsBeforePaint, true);
+          assert.equal(first.shadows['aria-pressed'], 'true');
           first.shadows.click();
-          assert.equal(first.root.hasAttribute('data-card-shadows'), true);
-          const shadowed = load();
-          assert.equal(shadowed.shadowsBeforePaint, true);
-          assert.equal(shadowed.shadows['aria-pressed'], 'true');
-          shadowed.shadows.click();
-          assert.equal(load().root.hasAttribute('data-card-shadows'), false);
+          assert.equal(first.root.hasAttribute('data-card-shadows'), false);
+          const plain = load();
+          assert.equal(plain.shadowsBeforePaint, false);
+          assert.equal(plain.shadows['aria-pressed'], 'false');
+          plain.shadows.click();
+          assert.equal(load().root.hasAttribute('data-card-shadows'), true);
           stored.set('sprechly-background', 'waves');
           assert.equal(load().data.background, 'aurora');
           stored.set('sprechly-background', 'unknown');

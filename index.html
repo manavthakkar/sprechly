@@ -17,12 +17,12 @@
         const background = window.localStorage.getItem("sprechly-background");
         if (background && background !== "waves") document.documentElement.dataset.background = background;
         // Window opacity, as static/js/backgrounds.js applies it.
-        const windowOpacity = Number(window.localStorage.getItem("sprechly-window-opacity"));
+        const windowOpacity = Number(window.localStorage.getItem("sprechly-window-opacity") ?? 55);
         if (windowOpacity >= 40 && windowOpacity < 100) {
           document.documentElement.style.setProperty("--window-opacity", `${windowOpacity}%`);
           document.documentElement.dataset.windowGlass = "";
         }
-        if (window.localStorage.getItem("sprechly-card-shadows") === "true") {
+        if (window.localStorage.getItem("sprechly-card-shadows") !== "false") {
           document.documentElement.setAttribute("data-card-shadows", "");
         }
         // Apply the app width before first paint, as static/js/shell-resize.js
@@ -2555,8 +2555,8 @@
                   </p>
                 </div>
                 <div class="app-info-toggle-row">
-                  <button id="ambientMotionToggle" class="switch" type="button" aria-pressed="false"
-                    aria-labelledby="ambientMotionLabel" aria-describedby="ambientMotionDescription">Off</button>
+                  <button id="ambientMotionToggle" class="switch" type="button" aria-pressed="true"
+                    aria-labelledby="ambientMotionLabel" aria-describedby="ambientMotionDescription">On</button>
                 </div>
               </div>
               <div class="app-info-scroll-sensitivity app-info-window-opacity" role="group" aria-labelledby="windowOpacityLabel">
@@ -2571,8 +2571,8 @@
                   <p class="app-info-control-description">Lower it to let the background show through the top bar and main window.</p>
                 </div>
                 <div class="app-info-scroll-sensitivity-control">
-                  <input id="windowOpacityInput" type="range" min="40" max="100" step="5" value="100" />
-                  <strong id="windowOpacityValue" class="app-info-scroll-sensitivity-value" aria-live="polite">100%</strong>
+                  <input id="windowOpacityInput" type="range" min="40" max="100" step="5" value="55" />
+                  <strong id="windowOpacityValue" class="app-info-scroll-sensitivity-value" aria-live="polite">55%</strong>
                 </div>
               </div>
               <div class="app-info-card-shadows" role="group" aria-labelledby="cardShadowsLabel">
@@ -2587,8 +2587,8 @@
                   <p id="cardShadowsDescription" class="app-info-control-description">Makes cards float above the glass. Needs window opacity below 100%.</p>
                 </div>
                 <div class="app-info-toggle-row">
-                  <button id="cardShadowsToggle" class="switch" type="button" aria-pressed="false"
-                    aria-labelledby="cardShadowsLabel" aria-describedby="cardShadowsDescription">Off</button>
+                  <button id="cardShadowsToggle" class="switch" type="button" aria-pressed="true"
+                    aria-labelledby="cardShadowsLabel" aria-describedby="cardShadowsDescription">On</button>
                 </div>
               </div>
             </div>
@@ -3200,9 +3200,8 @@
                 <div class="app-info-key-head">
                   <div class="app-info-control-main">
                     <span id="appInfoOpenAiKeyTextLabel" class="field-label">Use my API key for AI features</span>
-                    <p id="appInfoOpenAiKeyTextDescription" class="app-info-control-description">For writing texts,
-                      word meanings, translations and Writing feedback when ChatGPT isn’t connected. OpenAI bills
-                      each request.</p>
+                    <p id="appInfoOpenAiKeyTextDescription" class="app-info-control-description">Used when
+                      ChatGPT isn’t connected. OpenAI bills each request.</p>
                   </div>
                   <button id="appInfoOpenAiKeyTextToggle" class="switch" type="button" disabled
                     aria-labelledby="appInfoOpenAiKeyTextLabel" aria-describedby="appInfoOpenAiKeyTextDescription"
@@ -3211,9 +3210,8 @@
                 <div class="app-info-key-head">
                   <div class="app-info-control-main">
                     <span class="field-label">Card sentence voice</span>
-                    <p id="appInfoCardVoiceDescription" class="app-info-control-description">OpenAI charges for each
-                      recording it generates. Sprechly reuses cached recordings for the same sentence and voice.
-                      Local TTS plays if OpenAI fails.</p>
+                    <p id="appInfoCardVoiceDescription" class="app-info-control-description">OpenAI voices are
+                      billed for each new recording.</p>
                   </div>
                   <select id="appInfoCardVoiceSelect" aria-label="Card sentence voice" disabled>
                     <option value="">Local TTS</option>
