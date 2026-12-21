@@ -1,9 +1,9 @@
 // Play feedback on the action itself, so rebuilding a panel can't replay it.
 export function animateFeedback(element, keyframes, duration) {
   if (!element?.animate || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-    return;
+    return null;
   }
-  element.animate(keyframes, { duration, easing: "ease-out" });
+  return element.animate(keyframes, { duration, easing: "ease-out" });
 }
 
 export function popIcon(element) {

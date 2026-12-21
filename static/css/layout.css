@@ -151,7 +151,10 @@ h1 {
 /* Collapsed, the content keeps the shell's top padding, with the arrow
    inside that gap rather than adding to it. */
 .app-shell.app-header-collapsed .app-header {
-  display: none;
+  position: absolute;
+  right: 0;
+  left: 0;
+  visibility: hidden;
 }
 
 /* The gap below the bar goes with it. */

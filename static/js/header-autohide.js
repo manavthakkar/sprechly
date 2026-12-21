@@ -1,3 +1,4 @@
+import { animateFeedback } from "./motion.js";
 import {
   HEADER_AUTOHIDE_STORAGE_KEY,
   HEADER_COLLAPSED_STORAGE_KEY,
@@ -10,6 +11,7 @@ const REVEALED_CLASS = "is-revealed";
 // With auto-hide off (or unavailable), the bar can be collapsed by hand
 // from its tab or with T, and brought back from a small tab at the top.
 const COLLAPSED_CLASS = "app-header-collapsed";
+const MOVE_MS = 220;
 const HEADER_HEIGHT_PROPERTY = "--app-header-autohide-height";
 // Matches the CSS: without a hovering pointer there is no way to reveal
 // the bar, so it stays in place even when the setting is on.
@@ -36,6 +38,8 @@ export function createHeaderAutoHideController({
   let collapsed = storedBooleanPreference(HEADER_COLLAPSED_STORAGE_KEY, false);
   let hideTimer = 0;
   let resizeObserver = null;
+  let moveFrame = 0;
+  let moveAnimations = [];
 
   function active() {
     return enabled && hoverPointerQuery.matches;
@@ -100,6 +104,69 @@ export function createHeaderAutoHideController({
     }
   }
 
+  function stopMove() {
+    window.cancelAnimationFrame(moveFrame);
+    moveAnimations.forEach((animation) => animation.cancel());
+    moveAnimations = [];
+  }
+
+  // Shows or hides the bar, then slides the bar and the open tab from where they
+  // were on screen, so a quick second press continues from mid-move. The box
+  // that fills the tab changes height in step, which keeps its bottom still.
+  function slideCollapse() {
+    const panel = appShell.querySelector(".tab-panel:not([hidden])");
+    const top = (element) => element?.getBoundingClientRect().top ?? 0;
+    const panelBefore = top(panel);
+    const headerBefore = top(appHeader);
+    const opacityBefore = moveAnimations.length ? window.getComputedStyle(appHeader).opacity : null;
+    // The layout code gives that box its height inline.
+    const box = [...(panel?.querySelectorAll('[style*="height"]') ?? [])]
+      .find((element) => element.style.height && element.offsetHeight);
+    const boxBefore = box?.getBoundingClientRect().height;
+    stopMove();
+    renderCollapse();
+    onLayoutChange();
+    // Panels are sized from their screen position in frames requested just
+    // above, so the slide starts after those, before anything is painted.
+    moveFrame = window.requestAnimationFrame(() => {
+      const zoom = appShell.currentCSSZoom || 1;
+      const panelFrom = (panelBefore - top(panel)) / zoom;
+      if (!panelFrom) {
+        return;
+      }
+      const headerFrom = collapsed ? (headerBefore - top(appHeader)) / zoom : panelFrom;
+      // A margin, unlike a transform, keeps the page from growing past the window.
+      const panelMargin = Number.parseFloat(window.getComputedStyle(panel).marginTop) || 0;
+      const panelMove = animateFeedback(panel, [
+        { marginTop: `${panelMargin + panelFrom}px` },
+        { marginTop: `${panelMargin}px` },
+      ], MOVE_MS);
+      if (!panelMove) {
+        return;
+      }
+      const headerMove = animateFeedback(appHeader, [
+        { visibility: "visible", opacity: opacityBefore ?? (collapsed ? 1 : 0), translate: `0 ${headerFrom}px` },
+        {
+          visibility: "visible",
+          opacity: collapsed ? 0 : 1,
+          translate: `0 ${collapsed ? headerFrom - panelFrom : 0}px`,
+        },
+      ], MOVE_MS);
+      moveAnimations = [panelMove, headerMove];
+      if (box) {
+        moveAnimations.push(animateFeedback(box, [
+          { height: `${boxBefore / zoom}px` },
+          { height: box.style.height },
+        ], MOVE_MS));
+      }
+      panelMove.onfinish = () => {
+        stopMove();
+        // Anything that resized a panel mid-slide measured it out of place.
+        onLayoutChange();
+      };
+    });
+  }
+
   function clearAutoHide() {
     cancelHide();
     resizeObserver?.disconnect();
@@ -110,6 +177,7 @@ export function createHeaderAutoHideController({
   }
 
   function apply() {
+    stopMove();
     clearAutoHide();
     if (active()) {
       appShell.classList.add(AUTOHIDE_CLASS);
@@ -141,8 +209,7 @@ export function createHeaderAutoHideController({
     const focusWasOnExpand = document.activeElement === expandButton;
     collapsed = Boolean(nextCollapsed);
     persistBooleanPreference(HEADER_COLLAPSED_STORAGE_KEY, collapsed);
-    renderCollapse();
-    onLayoutChange();
+    slideCollapse();
     // Keep keyboard focus from falling to the page with the hidden control.
     if (collapsed && (moveFocus || focusWasInHeader)) {
       expandButton?.focus();
@@ -220,6 +287,7 @@ export function createHeaderAutoHideController({
     },
     destroy() {
       abortController.abort();
+      stopMove();
       clearAutoHide();
       appShell.classList.remove(COLLAPSED_CLASS);
     },
