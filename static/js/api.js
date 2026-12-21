@@ -380,8 +380,8 @@ export function saveTagebuchEntry(payload, { keepalive = false } = {}) {
   return fetchJson("/api/tagebuch/save", payload, "POST", { keepalive: Boolean(keepalive) });
 }
 
-export function deleteTagebuchEntry(date, { keepalive = false } = {}) {
-  return fetchJson("/api/tagebuch/delete", { date }, "POST", { keepalive: Boolean(keepalive) });
+export function deleteTagebuchEntry(date, { keepalive = false, ...version } = {}) {
+  return fetchJson("/api/tagebuch/delete", { date, ...version }, "POST", { keepalive: Boolean(keepalive) });
 }
 
 // The tutor's reply to the Tagebuch prompt, from the connected ChatGPT plan.

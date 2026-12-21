@@ -81,14 +81,16 @@ explorer.exe $shortcut
 Check 'start after update answers' (Answers)
 Check 'sample text kept by the update' ((SampleKept $slug) -and ((Request '/api/library/list').items.slug -contains $slug))
 Quit
+# A file Setup did not install, as Python can write later.
+Set-Content "$app\python\written-later.txt" 'x'
 Start-Process (Get-ItemProperty $uninstallKey).UninstallString.Trim('"') '/VERYSILENT /SUPPRESSMSGBOXES' | Out-Null
 # The uninstaller hands over to a copy of itself in %TEMP% (which StillRunning does not
-# see) and exits at once, and removes the python folder after its entry, so wait for both.
+# see) and exits at once, and removes the app folder after its entry, so wait for both.
 foreach ($i in 1..240) {
-    if (-not (Test-Path $uninstallKey) -and -not (Test-Path "$app\python")) { break }
+    if (-not (Test-Path $uninstallKey) -and -not (Test-Path $app)) { break }
     Start-Sleep -Milliseconds 500
 }
-Check "uninstall removes the program (still running: $(StillRunning))" (-not (Test-Path "$app\python"))
+Check "uninstall removes the program (still running: $(StillRunning))" (-not (Test-Path $app))
 Check 'uninstall keeps the sample text' (SampleKept $slug)
 Check 'reinstall' ((RunSetup '') -eq 0 -and (Test-Path $python))
 explorer.exe $shortcut

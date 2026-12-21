@@ -1205,8 +1205,13 @@ def save_tagebuch_entry(payload):
         )
 
 
-def delete_tagebuch_entry(date_value):
+def delete_tagebuch_entry(date_value, expected_updated_at=None):
+    """Whether the writing was deleted, or None if a version other than the expected one is saved."""
     with TAGEBUCH_LOCK:
+        if expected_updated_at is not None:
+            current = load_tagebuch_entry(date_value)
+            if current and current["updated_at"] != expected_updated_at:
+                return None
         # Audio first: if it cannot be removed, the writing stays and can be deleted again.
         delete_tagebuch_speech_item(date_value)
         return tagebuch_service.delete_tagebuch_entry(

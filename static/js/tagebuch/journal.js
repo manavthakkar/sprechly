@@ -316,6 +316,8 @@ export function createTagebuchController({
   // A draft that could not be set aside (browser storage full). It stays as the
   // recovery copy, but is not opened again on every visit.
   let unsetAsideSnapshot = null;
+  // The set-aside draft shown in its dialog, as JSON.
+  let previewedDraft = "";
   // The last draft sent to the server. Recovery copies record it, because a tab can
   // close before the reply arrives; the newer version it made is then this draft's own.
   let sentDraft = null;
@@ -872,6 +874,12 @@ export function createTagebuchController({
       tagebuchToggleEntriesButton.disabled = journal.pending;
     }
 
+    const setAsideButton = byId("writingSetAsideButton");
+    if (setAsideButton) {
+      setAsideButton.hidden = setAsideIndex(setAsideDrafts()) < 0;
+      setAsideButton.disabled = journal.pending;
+    }
+
     if (tagebuchEntryInput instanceof HTMLTextAreaElement && tagebuchEntryInput.value !== draft.entryText) {
       tagebuchEntryInput.value = draft.entryText;
     }
@@ -1213,8 +1221,9 @@ export function createTagebuchController({
     let recover = entryKey(recovery) === key;
     // A draft typed over an older version (say in another browser tab on another port)
     // must not replace or delete what was saved since. Older drafts have no version.
-    if (recover && !loadError && typeof recovery.base_updated_at === "string"
-        && (entry?.updated_at || "") !== recovery.base_updated_at && !savedFromThisDraft(recovery, entry, key)) {
+    // Over a writing deleted since, the draft is all that is left, so it opens.
+    if (recover && entry && typeof recovery.base_updated_at === "string"
+        && (entry.updated_at || "") !== recovery.base_updated_at && !savedFromThisDraft(recovery, entry, key)) {
       setDraftAside(recovery);
       recover = false;
     }
@@ -1227,7 +1236,8 @@ export function createTagebuchController({
       applyEntry(recover ? recovery : entry, key);
       if (recover) {
         // Typing from here goes over the version saved now; a draft has no updated_at.
-        journal.draft.updatedAt = entry?.updated_at;
+        journal.draft.updatedAt = loadError ? recovery.base_updated_at : entry?.updated_at;
+        sentDraft = isStoredDraft(recovery.sent) ? recovery.sent : null;
         // An empty local draft is a pending deletion, too.
         scheduleAutosave(recovery);
       }
@@ -1433,6 +1443,10 @@ export function createTagebuchController({
       feedbackErrors.set(date, message);
       if (journal.selectedDate === date && !journal.pending) setError(message);
     } finally {
+      // The saved feedback is this page's own version, even when it was not applied here.
+      for (const draft of [askedDraft, journal.selectedDate === date ? journal.draft : null]) {
+        if (job.entry && draft?.updatedAt === job.version) draft.updatedAt = job.entry.updated_at;
+      }
       if (feedbackJobs.get(date) === job) {
         feedbackJobs.delete(date);
         renderFeedbackButton();
@@ -1501,43 +1515,210 @@ export function createTagebuchController({
     };
   }
 
+  function isStoredDraft(payload) {
+    const topic = payload?.topic;
+    return Boolean(payload) && /^\d{4}-\d{2}-\d{2}$/u.test(payload.date)
+      && (!payload.id || (typeof payload.id === "string" && payload.id.startsWith(payload.date)
+        && /^\d{4}-\d{2}-\d{2}-[a-f0-9]{16}$/u.test(payload.id)))
+      && (!topic || (typeof topic.title === "string" && Array.isArray(topic.tags)))
+      && DRAFT_TEXT_FIELDS.every((field) => typeof payload[field] === "string");
+  }
+
   function readPendingDraft() {
     try {
       const payload = JSON.parse(windowRef?.localStorage?.getItem(TAGEBUCH_DRAFT_STORAGE_KEY) || "null");
-      return payload && /^\d{4}-\d{2}-\d{2}$/u.test(payload.date)
-        && (!payload.id || (payload.id.startsWith(payload.date) && /^\d{4}-\d{2}-\d{2}-[a-f0-9]{16}$/u.test(payload.id)))
-        && DRAFT_TEXT_FIELDS.every((field) => typeof payload[field] === "string") ? payload : null;
+      return isStoredDraft(payload) ? payload : null;
     } catch {
       return null;
     }
   }
 
   // Whether the newer saved version is this draft or what it last sent, whose reply never
-  // arrived (the tab closed); then the draft is still the latest writing.
+  // arrived (the tab closed); then the draft is still the latest writing. All the learner
+  // can edit must match, so replacing that version never loses anything.
   function savedFromThisDraft(recovery, entry, key) {
-    const sent = entryKey(recovery.sent) === key ? recovery.sent : null;
-    if (!entry) return Boolean(sent) && !String(sent.entry_text || "").trim();
-    return [recovery, sent].some((draft) => draft
-      && DRAFT_TEXT_FIELDS.every((field) => (entry[field] || "") === (draft[field] || "")));
+    const task = (item) => hintsKey(item.topic || TOPICS[0]);
+    return [recovery, recovery?.sent].some((draft) => isStoredDraft(draft) && entryKey(draft) === key
+      && task(draft) === task(entry)
+      // The server saves texts trimmed.
+      && DRAFT_TEXT_FIELDS.every((field) => (entry[field] || "").trim() === (draft[field] || "").trim()));
   }
 
   // Kept, not applied: it was written over an older version than the saved one.
   // The last five are kept, so a later conflict never replaces an earlier draft at once.
   function setDraftAside(recovery) {
     const snapshot = JSON.stringify(recovery);
-    let kept = [];
     try {
-      kept = JSON.parse(windowRef?.localStorage?.getItem(TAGEBUCH_SET_ASIDE_DRAFT_STORAGE_KEY) || "[]");
-    } catch {
-      // An unreadable list is started again.
-    }
-    try {
-      windowRef?.localStorage?.setItem(TAGEBUCH_SET_ASIDE_DRAFT_STORAGE_KEY,
-        JSON.stringify([...(Array.isArray(kept) ? kept : []), recovery].slice(-5)));
+      storeSetAsideDrafts([...setAsideDrafts(), recovery].slice(-5));
       acknowledgeDraft(snapshot);
     } catch {
       // Storage is full or blocked: keep the recovery copy, without reopening it each visit.
       unsetAsideSnapshot = snapshot;
+    }
+  }
+
+  function setAsideDrafts() {
+    try {
+      const kept = JSON.parse(windowRef?.localStorage?.getItem(TAGEBUCH_SET_ASIDE_DRAFT_STORAGE_KEY) || "[]");
+      return Array.isArray(kept) ? kept : [];
+    } catch {
+      // An unreadable list is started again.
+      return [];
+    }
+  }
+
+  function storeSetAsideDrafts(kept) {
+    windowRef?.localStorage?.setItem(TAGEBUCH_SET_ASIDE_DRAFT_STORAGE_KEY, JSON.stringify(kept));
+  }
+
+  // Where the open writing's newest set-aside draft with any text is in the list, or -1.
+  // A damaged draft is not offered, but stays in the list.
+  function setAsideIndex(kept) {
+    const key = journalState().selectedDate;
+    return kept.findLastIndex((draft) => key && isStoredDraft(draft) && entryKey(draft) === key && draft.entry_text.trim());
+  }
+
+  function openSetAsideDialog() {
+    const kept = setAsideDrafts();
+    const draft = kept[setAsideIndex(kept)];
+    if (!draft) return;
+    previewedDraft = JSON.stringify(draft);
+    byId("writingSetAsideText").textContent = draft.entry_text;
+    byId("writingSetAsideDialog").showModal();
+  }
+
+  // Another tab can change the list while the dialog is open, so only the draft shown is touched.
+  function previewedIndex(kept) {
+    const index = kept.findIndex((draft) => JSON.stringify(draft) === previewedDraft);
+    if (index < 0) throw new Error("That version was already used or discarded in another tab.");
+    return index;
+  }
+
+  function changeSetAsideDrafts(kept) {
+    try {
+      storeSetAsideDrafts(kept);
+    } catch {
+      throw new Error("Could not change the kept version because the browser's storage is full or blocked.");
+    }
+  }
+
+  // Adds the page's text at the newest end of the list, followed by the draft chosen to
+  // replace it. While that swap is unsettled the list can hold six, so neither is dropped.
+  function keepPageText(page, draft, chosen = null) {
+    if (!page.entry_text.trim()) return;
+    const text = JSON.stringify(page);
+    const newest = [page, chosen].filter((item, index) => item && (!index || JSON.stringify(item) !== text));
+    // A retry replaces what this page kept in its last failed attempt.
+    const replaced = [draft.keptCopy, ...newest.map((item) => JSON.stringify(item))];
+    const others = setAsideDrafts().filter((item) => !replaced.includes(JSON.stringify(item)));
+    changeSetAsideDrafts([...others.slice(-4), ...newest]);
+    draft.keptCopy = text;
+  }
+
+  // The page's text is in the list, so it needs no autosave or recovery copy.
+  function forgetPageText(page) {
+    clearAutosaveTimer();
+    unsavedChanges = false;
+    const recovery = readPendingDraft();
+    if (entryKey(recovery) === entryKey(page) && DRAFT_TEXT_FIELDS.every((field) => recovery[field] === page[field])) {
+      acknowledgeDraft(JSON.stringify(recovery));
+    }
+  }
+
+  // Every save and deletion goes through here, so none can replace or delete a version this
+  // page has not seen. Returns that version as `newer`; the caller keeps the page's text.
+  // `drafts` are what this page sends now and sent last, whose reply may have been lost.
+  async function sendChecked(send, draft, key, drafts) {
+    for (let retried = false; ; retried = true) {
+      const result = await send({ expected_updated_at: draft.updatedAt || "" });
+      if (result?.entry !== null && result?.deleted !== null) return { result };
+      // If this read fails, the page keeps its old version and the next attempt is refused too.
+      const entry = (await api.getTagebuchEntry(key))?.entry;
+      // Equal versions: the reply with this page's own feedback arrived meanwhile.
+      const own = entry && (entry.updated_at === draft.updatedAt
+        || drafts.some((sent) => savedFromThisDraft(sent, entry, key)));
+      if (entry && (retried || !own)) return { newer: entry };
+      if (retried) throw new Error("This writing keeps changing in another tab. Try again.");
+      draft.updatedAt = entry?.updated_at || "";
+    }
+  }
+
+  // An open dialog was about the text this replaces.
+  function showNewerVersion(entry, status) {
+    const journal = journalState();
+    byId("writingSetAsideDialog")?.close();
+    closeDeleteDialog();
+    applyEntry(entry, journal.selectedDate);
+    journal.face = "write";
+    journal.error = "";
+    journal.status = status || "This writing was changed in another tab. The page now shows the latest text, and your other version is kept.";
+    setSaveState("");
+    // At once: typing into the old text would count as an edit of the new one.
+    renderPanel();
+  }
+
+  function discardSetAsideDraft() {
+    byId("writingSetAsideDialog").close();
+    try {
+      const kept = setAsideDrafts();
+      kept.splice(previewedIndex(kept), 1);
+      changeSetAsideDrafts(kept);
+    } catch (error) {
+      journalState().error = error.message;
+    }
+    renderPanel();
+  }
+
+  async function useSetAsideDraft() {
+    const journal = journalState();
+    const { draft } = journal;
+    byId("writingSetAsideDialog").close();
+    if (journal.pending) return;
+    journal.pending = true;
+    journal.error = "";
+    renderPanel();
+    await queueSave(() => restoreSetAsideDraft(draft));
+    journal.pending = false;
+    renderPanel();
+  }
+
+  // Swaps the previewed draft with the text on the page. Both stay in the list until the
+  // server has saved the draft, so a failure or a closed tab at any point loses neither.
+  async function restoreSetAsideDraft(draft) {
+    const journal = journalState();
+    // A save queued before this one found a newer version, which the learner has not seen yet.
+    if (journal.draft !== draft) return;
+    const page = draftPayload();
+    try {
+      const kept = setAsideDrafts();
+      const chosen = kept[previewedIndex(kept)];
+      keepPageText(page, draft, chosen);
+      const lastSent = sentDraft;
+      // The whole version, with its tags. The server keeps the hints if it has none.
+      const restored = { ...page, topic_hints: undefined, ...chosen };
+      delete restored.base_updated_at;
+      delete restored.sent;
+      sentDraft = restored;
+      const { result, newer } = await sendChecked((version) => api.saveTagebuchEntry({ ...restored, ...version }),
+        draft, journal.selectedDate, [restored, lastSent]);
+      forgetPageText(page);
+      if (newer) {
+        showNewerVersion(newer);
+        await loadEntryList();
+        return;
+      }
+      applyEntry({ topic_english: journal.topicEnglish, ...(result?.entry || restored) }, journal.selectedDate);
+      feedbackErrors.delete(journal.selectedDate);
+      try {
+        storeSetAsideDrafts(setAsideDrafts().filter((other) => JSON.stringify(other) !== previewedDraft));
+      } catch {
+        // The restored draft only stays listed as well.
+      }
+      await loadEntryList();
+    } catch (error) {
+      journal.error = error?.message || "Could not use the kept version.";
+      // Taking over the save queue stopped the timer of text still waiting to be saved.
+      if (unsavedChanges) scheduleAutosave(recoveredSnapshot && JSON.parse(recoveredSnapshot));
     }
   }
 
@@ -1584,11 +1765,15 @@ export function createTagebuchController({
   // never replaced by the server's copy, so typing during a save is kept and
   // goes out with the next one.
   function saveEntry({ keepalive = false } = {}) {
+    return queueSave(() => saveDraft({ keepalive }));
+  }
+
+  function queueSave(save) {
     clearAutosaveTimer();
     // Register the whole queue before yielding, so a flush also waits for
     // saves that have not started their network request yet.
     const saving = Promise.resolve(saveInFlight)
-      .then(() => saveDraft({ keepalive }))
+      .then(save)
       .finally(() => {
         if (saveInFlight === saving) {
           saveInFlight = null;
@@ -1620,6 +1805,7 @@ export function createTagebuchController({
     const payload = recoveredSnapshot ? JSON.parse(recoveredSnapshot) : draftPayload();
     delete payload.base_updated_at;
     delete payload.sent;
+    const lastSent = sentDraft;
     sentDraft = { ...payload };
     const snapshot = recoveredSnapshot || preserveDraft();
     // Keep the original snapshot for the cross-tab check and acknowledgement.
@@ -1629,14 +1815,24 @@ export function createTagebuchController({
     }
 
     try {
+      if (cleared) latestSpeechRequest += 1;
+      const { result, newer } = await sendChecked((version) => (cleared
+        ? api.deleteTagebuchEntry(date, { keepalive, ...version })
+        : api.saveTagebuchEntry({ ...payload, ...version }, { keepalive })), draft, date, [payload, lastSent]);
+      if (newer) {
+        const page = draftPayload();
+        keepPageText(page, draft);
+        forgetPageText(page);
+        showNewerVersion(newer);
+        await loadEntryList();
+        renderPanel();
+        return;
+      }
       if (cleared) {
-        latestSpeechRequest += 1;
-        await api.deleteTagebuchEntry(date, { keepalive });
         entryDeleted(date);
         // Nothing is saved now, so text brought back by undo is typed over no version.
         draft.updatedAt = "";
       } else {
-        const result = await api.saveTagebuchEntry(payload, { keepalive });
         draft.updatedAt = result?.entry?.updated_at;
         feedbackErrors.delete(date);
         savedDates.set(date, true);
@@ -1700,6 +1896,7 @@ export function createTagebuchController({
     }
 
     // A save still on its way would bring the entry straight back.
+    const { draft } = journal;
     clearAutosaveTimer();
     const hadUnsavedChanges = unsavedChanges;
     unsavedChanges = false;
@@ -1707,9 +1904,27 @@ export function createTagebuchController({
     journal.pending = true;
     renderPanel();
     while (saveInFlight) await saveInFlight;
+    if (journal.draft !== draft) {
+      // That save found a newer version, which was not what the learner chose to delete.
+      journal.pending = false;
+      renderPanel();
+      return;
+    }
 
+    let refused = false;
     try {
-      await api.deleteTagebuchEntry(journal.selectedDate);
+      const page = draftPayload();
+      const { newer } = await sendChecked((version) => api.deleteTagebuchEntry(journal.selectedDate, version),
+        draft, journal.selectedDate, [page, sentDraft]);
+      if (newer) {
+        refused = true;
+        const unsaved = unsavedChanges || hadUnsavedChanges;
+        if (unsaved) keepPageText(page, draft);
+        forgetPageText(page);
+        showNewerVersion(newer, unsaved ? "" : "This writing was changed in another tab, so it was not deleted. The page now shows the latest text.");
+        await loadEntryList();
+        return;
+      }
       unsavedChanges = false;
       const recovery = readPendingDraft();
       if (entryKey(recovery) === journal.selectedDate) {
@@ -1724,6 +1939,7 @@ export function createTagebuchController({
     } finally {
       journal.pending = false;
       closeDeleteDialog();
+      if (refused) renderPanel();
     }
 
     if (!journal.error) {
@@ -1987,6 +2203,11 @@ export function createTagebuchController({
         void confirmDelete();
       });
     }
+
+    byId("writingSetAsideButton")?.addEventListener("click", openSetAsideDialog);
+    byId("closeWritingSetAsideButton")?.addEventListener("click", () => byId("writingSetAsideDialog").close());
+    byId("useWritingSetAsideButton")?.addEventListener("click", () => void useSetAsideDraft());
+    byId("discardWritingSetAsideButton")?.addEventListener("click", discardSetAsideDraft);
 
     if (supportsDeleteDialogElement()) {
       deleteTagebuchDialog.addEventListener("cancel", (event) => {

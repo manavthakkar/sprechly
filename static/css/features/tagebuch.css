@@ -1270,6 +1270,33 @@
   height: 14px;
 }
 
+/* The dot says a version of this text waits to be looked at. */
+.writing-set-aside-button {
+  position: relative;
+}
+
+.writing-set-aside-button::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--warning);
+}
+
+.writing-set-aside-text {
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* One page, two sides ------------------------------------------------- */
 
 .tagebuch-flip {

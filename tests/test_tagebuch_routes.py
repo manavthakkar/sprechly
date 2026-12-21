@@ -40,7 +40,7 @@ class FakeTagebuchApp:
             raise self.feedback_error
         return {"raw_response": "## Korrigierter Text\nHallo."}
 
-    def delete_tagebuch_entry(self, date_value):
+    def delete_tagebuch_entry(self, date_value, expected_updated_at=None):
         self.delete_calls.append(date_value)
         if self.error:
             raise RuntimeError(self.error)

@@ -146,7 +146,7 @@ def handle_tagebuch_delete_request(handler):
         return
 
     try:
-        deleted = handler.app.delete_tagebuch_entry(payload.get("date"))
+        deleted = handler.app.delete_tagebuch_entry(payload.get("date"), payload.get("expected_updated_at"))
     except RuntimeError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return

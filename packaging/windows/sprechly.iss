@@ -82,7 +82,10 @@ begin
   begin
     DelTree(Runtime, True, True, True);
     if DirExists(Runtime) then
-      SaveStringToFile(Runtime + '\{#RuntimeMarker}', 'Left by the Sprechly uninstaller.', False);
+      SaveStringToFile(Runtime + '\{#RuntimeMarker}', 'Left by the Sprechly uninstaller.', False)
+    else
+      // Setup's own cleanup ran while the leftovers were still there. Only an empty folder goes.
+      RemoveDir(ExpandConstant('{app}'));
   end;
 end;
 

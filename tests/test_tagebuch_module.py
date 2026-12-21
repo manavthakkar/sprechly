@@ -37,6 +37,20 @@ class TagebuchModuleTests(unittest.TestCase):
             tagebuch.generate_writing_topic("Letter", "A2", lambda *_: {"title": "Letter"})
         self.assertFalse(self.entries_dir.exists())
 
+    def test_a_save_with_an_expected_version_never_replaces_a_newer_one(self):
+        draft = {"date": "2026-09-10", "entry_text": "Text"}
+        first = self.save({**draft, "expected_updated_at": ""})
+        newer = self.save({**draft, "entry_text": "Newer"}, now_iso="2026-09-10T09:00:00+00:00")
+        for stale in (first["updated_at"], ""):
+            self.assertIsNone(self.save({**draft, "expected_updated_at": stale}))
+        self.assertEqual(tagebuch.load_tagebuch_entry("2026-09-10", self.entries_dir), newer)
+        saved = self.save({**draft, "expected_updated_at": newer["updated_at"]})
+        self.assertEqual(saved["entry_text"], "Text")
+        self.assertNotIn("expected_updated_at", saved)
+        # Deleted meanwhile: there is nothing newer to protect, so the text is saved again.
+        tagebuch.delete_tagebuch_entry("2026-09-10", self.entries_dir)
+        self.assertIsNotNone(self.save({**draft, "expected_updated_at": newer["updated_at"]}))
+
     def test_hints_stay_with_the_writing_and_never_block_saving(self):
         hint = {"german": "deshalb", "note": "therefore"}
         hints = {group: [hint] for group in tagebuch.HINT_GROUPS}

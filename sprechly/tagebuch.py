@@ -334,6 +334,9 @@ def save_tagebuch_entry(payload, entries_dir=TAGEBUCH_ENTRIES_DIR, now_iso_fn=No
     key = normalized.get("id", normalized["date"])
     existing = load_tagebuch_entry(key, entries_dir=entries_dir, now_iso_fn=now_iso)
     if existing:
+        # Restoring a kept draft must not replace a version its page has not seen.
+        if "expected_updated_at" in payload and payload["expected_updated_at"] != existing["updated_at"]:
+            return None
         normalized["created_at"] = existing["created_at"]
         # A page without the hints, such as another tab, must not remove them.
         if "topic_hints" in existing and same_hint_task(existing.get("topic"), normalized.get("topic")):

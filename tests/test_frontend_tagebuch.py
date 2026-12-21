@@ -628,6 +628,497 @@ class FrontendTagebuchTests(unittest.TestCase):
                 self.assertFalse(case["sentField"])
                 self.assertIsNone(case["aside"])
 
+    def run_set_aside_script(self, script):
+        # A server that checks versions, and tabs that share it and the browser storage.
+        return self.run_persistence_script("""
+            const { TAGEBUCH_SET_ASIDE_DRAFT_STORAGE_KEY: asideKey } = await import("./static/js/preferences.js");
+            const day = "2026-09-10";
+            const draft = (date, entry_text) => ({ date, entry_text, corrected_text: "", better_text: "Alt.",
+                                                   notes_markdown: "", raw_response: "" });
+            const keep = (...drafts) => localStorage.setItem(asideKey, JSON.stringify(drafts));
+            const kept = () => JSON.parse(localStorage.getItem(asideKey)).map(item => item.entry_text);
+            const server = { entry: null, version: 0, offline: false };
+            const api = {
+              async listTagebuchEntries() { return { entries: [] }; },
+              async getTagebuchEntry() {
+                if (server.unreadable) throw new Error("Offline");
+                return { entry: server.entry };
+              },
+              async saveTagebuchEntry({ expected_updated_at: expected, ...payload }) {
+                if (server.offline) throw new Error("Offline");
+                if (expected !== undefined && server.entry && server.entry.updated_at !== expected) return { entry: null };
+                server.entry = { ...payload, updated_at: `v${++server.version}` };
+                return { entry: server.entry };
+              },
+              async deleteTagebuchEntry(date, { expected_updated_at: expected } = {}) {
+                if (server.offline) throw new Error("Offline");
+                if (expected !== undefined && server.entry && server.entry.updated_at !== expected) return { deleted: null };
+                server.entry = null;
+                return { deleted: true };
+              },
+            };
+            function tab(selectedDate = day) {
+              const nodes = Object.fromEntries(["writingSetAsideButton", "writingSetAsideDialog", "writingSetAsideText",
+                "closeWritingSetAsideButton", "useWritingSetAsideButton", "discardWritingSetAsideButton",
+              ].map(id => [id, new HTMLElement()]));
+              const dialog = Object.assign(nodes.writingSetAsideDialog, {
+                open: false, showModal() { this.open = true; }, close() { this.open = false; } });
+              const app = make(api, selectedDate, () => {}, nodes);
+              const act = async (id) => {
+                if (!dialog.open) throw new Error("The dialog is closed");
+                nodes[id].listeners.click();
+                for (let i = 0; i < 5; i += 1) await tick();
+              };
+              return { ...app, nodes,
+                open() { nodes.writingSetAsideButton.listeners.click(); return nodes.writingSetAsideText.textContent; },
+                use: () => act("useWritingSetAsideButton"), discard: () => act("discardWritingSetAsideButton"),
+                async save(text) { app.type(text); await app.controller.flushAutosave(); },
+                shown: () => app.state.tagebuch.draft.entryText, error: () => app.state.tagebuch.error,
+              };
+            }
+        """ + script)
+
+    def test_a_set_aside_draft_can_be_used_or_discarded(self):
+        result = self.run_set_aside_script("""
+            keep(draft("2026-09-09", "Other day"), draft(day, "Set aside"), draft(day, ""));
+            const app = tab();
+            const results = {};
+            await app.save("On the page");
+            results.offered = !app.nodes.writingSetAsideButton.hidden;
+            results.text = app.open();
+            await app.use();
+            results.used = [server.entry.entry_text, server.entry.better_text, app.input.value, app.state.tagebuch.pending];
+            results.swapped = kept();
+            // Full storage: nothing changes, so neither text is lost.
+            const setItem = localStorage.setItem;
+            localStorage.setItem = () => { throw new Error("QuotaExceededError"); };
+            results.full = [];
+            for (const action of ["use", "discard"]) {
+              app.state.tagebuch.error = "";
+              app.open();
+              await app[action]();
+              results.full.push([app.input.value, server.entry.entry_text, kept(), app.error().includes("storage")]);
+            }
+            localStorage.setItem = setItem;
+            app.open();
+            await app.discard();
+            results.discarded = [app.input.value, kept(), app.nodes.writingSetAsideButton.hidden];
+            console.log(JSON.stringify(results));
+        """)
+        self.assertTrue(result["offered"])
+        self.assertEqual(result["text"], "Set aside")
+        self.assertEqual(result["used"], ["Set aside", "Alt.", "Set aside", False])
+        self.assertEqual(result["swapped"], ["Other day", "", "On the page"])
+        self.assertEqual(result["full"], [["Set aside", "Set aside", ["Other day", "", "On the page"], True]] * 2)
+        self.assertEqual(result["discarded"], ["Set aside", ["Other day", ""], True])
+
+    def test_only_the_previewed_draft_is_used_or_discarded(self):
+        result = self.run_set_aside_script("""
+            const results = {};
+            for (const action of ["use", "discard"]) {
+              server.entry = null;
+              keep(draft(day, "Set aside"));
+              const first = tab();
+              await first.save("On the page");
+              const second = tab("");
+              await second.controller.openEntry(day);
+              first.open();
+              second.open();
+              await second.use();
+              await first[action]();
+              results[action] = { kept: kept(), saved: server.entry.entry_text, error: first.error() };
+            }
+            console.log(JSON.stringify(results));
+        """)
+        for action in ("use", "discard"):
+            with self.subTest(action):
+                self.assertEqual(result[action]["kept"], ["On the page"])
+                self.assertEqual(result[action]["saved"], "Set aside")
+                self.assertIn("another tab", result[action]["error"])
+
+    def test_using_a_set_aside_draft_never_replaces_newer_saved_writing(self):
+        result = self.run_set_aside_script("""
+            const results = {};
+            for (const unsaved of [false, true]) {
+              server.entry = null;
+              storage.clear();
+              keep(draft(day, "Set aside"));
+              const first = tab();
+              await first.save("On the page");
+              const second = tab("");
+              await second.controller.openEntry(day);
+              first.open();
+              await second.save("Newer in the other tab");
+              if (unsaved) first.type("Not saved yet");
+              await first.use();
+              await first.controller.flushAutosave();
+              const refused = { saved: server.entry.entry_text, shown: first.shown(), kept: kept(),
+                                recovery: localStorage.getItem(key), pending: first.state.tagebuch.pending,
+                                status: first.state.tagebuch.status };
+              // The page has the newer version now, so the same draft can be used.
+              const offered = first.open();
+              await first.use();
+              results[unsaved] = { ...refused, offered, then: server.entry.entry_text, keptThen: kept() };
+            }
+            console.log(JSON.stringify(results));
+        """)
+        for unsaved, page in (("false", "On the page"), ("true", "Not saved yet")):
+            with self.subTest(unsaved=unsaved):
+                case = result[unsaved]
+                self.assertEqual((case["saved"], case["shown"]), ("Newer in the other tab",) * 2)
+                self.assertEqual(case["kept"], [page, "Set aside"])
+                self.assertIsNone(case["recovery"])
+                self.assertFalse(case["pending"])
+                self.assertIn("another tab", case["status"])
+                self.assertEqual((case["offered"], case["then"]), ("Set aside", "Set aside"))
+                self.assertEqual(case["keptThen"], [page, "Newer in the other tab"])
+
+    def test_a_failed_restore_keeps_both_texts(self):
+        result = self.run_set_aside_script("""
+            keep(draft(day, "Set aside"));
+            const app = tab();
+            await app.save("On the page");
+            // Only the first write fits, and the server cannot be reached.
+            const setItem = localStorage.setItem;
+            let writes = 0;
+            localStorage.setItem = (...args) => {
+              if (++writes > 1) throw new Error("QuotaExceededError");
+              setItem(...args);
+            };
+            server.offline = true;
+            app.open();
+            await app.use();
+            const failed = { kept: kept(), shown: app.shown(), saved: server.entry.entry_text, error: app.error() };
+            const reopened = tab("");
+            await reopened.controller.openEntry(day);
+            const offered = reopened.open();
+            // Trying again does not keep the page's text twice.
+            await reopened.use();
+            const again = kept();
+            localStorage.setItem = setItem;
+            server.offline = false;
+            reopened.open();
+            await reopened.use();
+            console.log(JSON.stringify({ failed, offered, again, saved: server.entry.entry_text, kept: kept() }));
+        """)
+        self.assertEqual(result["failed"], {"kept": ["On the page", "Set aside"], "shown": "On the page",
+                                            "saved": "On the page", "error": "Offline"})
+        self.assertEqual(result["offered"], "Set aside")
+        self.assertIn("On the page", result["again"])
+        self.assertIn("Set aside", result["again"])
+        self.assertEqual(result["saved"], "Set aside")
+        self.assertNotIn("Set aside", result["kept"])
+        self.assertIn("On the page", result["kept"])
+
+    def test_saving_after_a_failed_restore_never_replaces_or_deletes_newer_writing(self):
+        result = self.run_set_aside_script("""
+            const results = {};
+            for (const text of ["Not saved yet", ""]) {
+              server.entry = null;
+              storage.clear();
+              keep(draft(day, "Set aside"));
+              const first = tab();
+              await first.save("On the page");
+              const second = tab("");
+              await second.controller.openEntry(day);
+              first.open();
+              first.type(text);
+              await second.save("Newer in the other tab");
+              server.offline = true;
+              await first.use();
+              const failed = [first.shown(), first.error()];
+              server.offline = false;
+              // What the rescheduled autosave does.
+              await first.controller.flushAutosave();
+              const refused = { failed, saved: server.entry?.entry_text, shown: first.shown(), kept: kept(),
+                                recovery: localStorage.getItem(key), pending: first.state.tagebuch.pending };
+              // The page has seen the newer version now, so it saves normally again.
+              await first.save("Typed over the newer text");
+              results[text] = { ...refused, then: server.entry.entry_text };
+            }
+            // Nothing newer was saved: the retry goes through.
+            keep(draft(day, "Set aside"));
+            const alone = tab();
+            await alone.save("On the page");
+            alone.open();
+            alone.type("Edited");
+            server.offline = true;
+            await alone.use();
+            server.offline = false;
+            await alone.controller.flushAutosave();
+            const retried = server.entry.entry_text;
+            alone.type("");
+            await alone.controller.flushAutosave();
+            console.log(JSON.stringify({ results, retried, deleted: server.entry === null }));
+        """)
+        for text, kept in (("Not saved yet", ["Set aside", "Not saved yet"]), ("", ["Set aside"])):
+            with self.subTest(text=text):
+                case = result["results"][text]
+                self.assertEqual(case["failed"], [text, "Offline"])
+                self.assertEqual((case["saved"], case["shown"]), ("Newer in the other tab",) * 2)
+                self.assertEqual(case["kept"], kept)
+                self.assertIsNone(case["recovery"])
+                self.assertFalse(case["pending"])
+                self.assertEqual(case["then"], "Typed over the newer text")
+        self.assertEqual(result["retried"], "Edited")
+        self.assertTrue(result["deleted"])
+
+    def test_no_save_or_deletion_replaces_a_version_the_page_has_not_seen(self):
+        result = self.run_set_aside_script("""
+            const results = {};
+            async function start() {
+              server.entry = null;
+              storage.clear();
+              keep(draft(day, "Set aside"));
+              const first = tab();
+              await first.save("On the page");
+              const second = tab("");
+              await second.controller.openEntry(day);
+              return [first, second];
+            }
+            const outcome = first => ({ saved: server.entry?.entry_text, shown: first.shown(), kept: kept(),
+                                        pending: first.state.tagebuch.pending, status: first.state.tagebuch.status });
+            const settle = async () => { for (let i = 0; i < 10; i += 1) await tick(); };
+            // The newer version cannot be loaded after the refusal; then the page is edited or cleared.
+            for (const text of ["Edited", ""]) {
+              const [first, second] = await start();
+              await second.save("Newer");
+              first.open();
+              server.unreadable = true;
+              await first.use();
+              await first.save(text);
+              results[`unreadable:${text}`] = { saved: server.entry?.entry_text };
+              server.unreadable = false;
+              await first.controller.flushAutosave();
+              results[`reload:${text}`] = outcome(first);
+            }
+            // The Delete button, on a saved page and with unsaved text.
+            for (const text of [null, "Unsaved"]) {
+              const [first, second] = await start();
+              await second.save("Newer");
+              if (text) first.type(text);
+              first.confirm.listeners.click();
+              await settle();
+              results[`button:${text}`] = outcome(first);
+              if (text) continue;
+              first.confirm.listeners.click();
+              await settle();
+              results.deleted = server.entry === null;
+            }
+            // A restore or deletion queued behind an autosave that finds the newer version.
+            for (const action of ["use", "delete"]) {
+              const [first, second] = await start();
+              await second.save("Newer");
+              first.open();
+              first.type("Unsaved");
+              void first.controller.saveEntry();
+              if (action === "use") await first.use(); else first.confirm.listeners.click();
+              await settle();
+              results[`queued:${action}`] = outcome(first);
+            }
+            // The autosave runs while the dialog is open.
+            const [first, second] = await start();
+            first.type("Unsaved");
+            first.open();
+            await second.save("Newer");
+            await first.controller.flushAutosave();
+            results.dialog = { ...outcome(first), open: first.nodes.writingSetAsideDialog.open };
+            console.log(JSON.stringify(results));
+        """)
+        for text in ("Edited", ""):
+            self.assertEqual(result[f"unreadable:{text}"]["saved"], "Newer")
+        self.assertTrue(result["deleted"])
+        self.assertFalse(result["dialog"]["open"])
+        for name, texts in (("reload:Edited", {"Edited", "Set aside"}), ("reload:", {"Set aside"}),
+                            ("button:null", {"Set aside"}), ("button:Unsaved", {"Unsaved", "Set aside"}),
+                            ("queued:use", {"Unsaved", "Set aside"}), ("queued:delete", {"Unsaved", "Set aside"}),
+                            ("dialog", {"Unsaved", "Set aside"})):
+            with self.subTest(name):
+                case = result[name]
+                self.assertEqual((case["saved"], case["shown"]), ("Newer", "Newer"))
+                self.assertLessEqual(texts, set(case["kept"]))
+                self.assertFalse(case["pending"])
+                self.assertIn("another tab", case["status"])
+
+    def test_the_pages_own_version_is_not_mistaken_for_another_tabs(self):
+        result = self.run_set_aside_script("""
+            const results = {};
+            const app = tab();
+            await app.save("First");
+            // The server saves the text (trimmed), but the reply is lost.
+            const save = api.saveTagebuchEntry;
+            api.saveTagebuchEntry = async payload => {
+              await save({ ...payload, entry_text: payload.entry_text.trim() });
+              throw new Error("Reply lost");
+            };
+            await app.save("Second ");
+            api.saveTagebuchEntry = save;
+            await app.save("Second and third");
+            results.lost = [server.entry.entry_text, app.shown(), app.error(), localStorage.getItem(asideKey)];
+            // Typing goes on while the requested feedback is saved. Its reply arrives while the
+            // refused save looks at the newer version, or before the save.
+            for (const early of [true, false]) {
+              let reply;
+              api.getTagebuchFeedback = () => new Promise(resolve => {
+                server.entry = { ...server.entry, corrected_text: "Korrigiert.", updated_at: `v${++server.version}` };
+                reply = () => resolve({ raw_response: "Reply", entry: server.entry });
+              });
+              app.feedbackButton.listeners.click();
+              for (let i = 0; i < 5; i += 1) await tick();
+              app.type(`Typed on ${early}`);
+              const read = api.getTagebuchEntry;
+              if (early) {
+                api.getTagebuchEntry = async () => { reply(); await tick(); return read(); };
+                await app.controller.flushAutosave();
+                api.getTagebuchEntry = read;
+              }
+              reply();
+              for (let i = 0; i < 5; i += 1) await tick();
+              await app.controller.flushAutosave();
+              results[early] = [server.entry.entry_text, app.shown(), localStorage.getItem(asideKey)];
+            }
+            console.log(JSON.stringify(results));
+        """)
+        self.assertEqual(result["lost"], ["Second and third", "Second and third", "", None])
+        for early in ("true", "false"):
+            self.assertEqual(result[early], [f"Typed on {early}", f"Typed on {early}", None])
+
+    def test_typing_right_after_a_newer_version_loads_edits_that_version(self):
+        result = self.run_set_aside_script("""
+            const app = tab();
+            await app.save("On the page");
+            server.entry = { ...server.entry, entry_text: "Newer", updated_at: "other tab" };
+            app.type("Edits");
+            // The refreshed list has not arrived yet.
+            let listed;
+            api.listTagebuchEntries = () => new Promise(resolve => { listed = () => resolve({ entries: [] }); });
+            void app.controller.saveEntry();
+            for (let i = 0; i < 5; i += 1) await tick();
+            const visible = app.input.value;
+            listed();
+            console.log(JSON.stringify({ visible, shown: app.shown(), kept: kept() }));
+        """)
+        self.assertEqual(result, {"visible": "Newer", "shown": "Newer", "kept": ["Edits"]})
+
+    def test_equal_text_alone_does_not_make_a_version_the_pages_own(self):
+        result = self.run_set_aside_script("""
+            const results = {};
+            const settle = async () => { for (let i = 0; i < 10; i += 1) await tick(); };
+            const newer = changes => { server.entry = { ...server.entry, ...changes, updated_at: `other ${++server.version}` }; };
+            // The same text was sent from the writing opened before this one.
+            const ids = ["a", "b"].map(char => `${day}-${char.repeat(16)}`);
+            const other = tab(ids[0]);
+            await other.save("Hallo!");
+            server.entry = { date: day, id: ids[1], entry_text: "Second", updated_at: "v0" };
+            await other.controller.openEntry(ids[1]);
+            newer({ entry_text: "Hallo!", better_text: "Besser." });
+            other.confirm.listeners.click();
+            await settle();
+            results.attempt = server.entry?.entry_text;
+            // Another tab saved pasted feedback while this page's AI feedback is pending.
+            server.entry = null;
+            storage.clear();
+            const asking = tab();
+            await asking.save("Text");
+            api.getTagebuchFeedback = () => new Promise(() => {});
+            asking.feedbackButton.listeners.click();
+            await settle();
+            newer({ corrected_text: "Pasted" });
+            await asking.save("Text, edited");
+            results.feedback = [server.entry.corrected_text, server.entry.entry_text, kept()];
+            // Another tab added a tag.
+            server.entry = null;
+            storage.clear();
+            const topic = { title: "Letter", task: "", english: "", level: "", tags: ["home"] };
+            const tagged = tab();
+            tagged.state.tagebuch.topic = topic;
+            await tagged.save("Text");
+            newer({ topic: { ...topic, tags: ["home", "exam"] } });
+            await tagged.save("Text, edited");
+            results.tags = [server.entry.topic.tags, server.entry.entry_text, tagged.state.tagebuch.topic.tags, kept()];
+            // Using the kept version brings back its own tags and keeps the others with the page's text.
+            tagged.open();
+            await tagged.use();
+            results.swapped = [server.entry.entry_text, server.entry.topic.tags, tagged.state.tagebuch.topic.tags,
+                               JSON.parse(localStorage.getItem(asideKey)).map(item => item.topic.tags)];
+            console.log(JSON.stringify(results));
+        """)
+        self.assertEqual(result["attempt"], "Hallo!")
+        self.assertEqual(result["feedback"], ["Pasted", "Text", ["Text, edited"]])
+        self.assertEqual(result["tags"], [["home", "exam"], "Text", ["home", "exam"], ["Text, edited"]])
+        self.assertEqual(result["swapped"], ["Text, edited", ["home"], ["home"], [["home", "exam"]]])
+
+    def test_a_damaged_part_of_the_recovery_copy_does_not_lock_the_editor(self):
+        result = self.run_set_aside_script("""
+            const results = [];
+            const good = { ...draft(day, "Unsaved"), base_updated_at: "older" };
+            for (const damaged of [{ ...good, sent: { ...draft(day, ""), entry_text: 42 } }, { ...good, sent: 7 },
+                                   { ...good, topic: { title: "Letter", tags: 42 } }]) {
+              storage.clear();
+              server.entry = { ...draft(day, "Saved"), updated_at: "v1" };
+              localStorage.setItem(key, JSON.stringify(damaged));
+              const app = tab("");
+              await app.controller.refreshEntries();
+              await app.controller.openEntry(day);
+              results.push([app.shown(), app.state.tagebuch.pending, localStorage.getItem(asideKey) ? kept() : null]);
+            }
+            console.log(JSON.stringify(results));
+        """)
+        self.assertEqual(result, [["Saved", False, ["Unsaved"]], ["Saved", False, ["Unsaved"]], ["Saved", False, None]])
+
+    def test_the_text_kept_by_a_swap_is_the_newest_and_the_list_stays_short(self):
+        result = self.run_set_aside_script("""
+            const others = ["1", "2", "3", "4"].map(text => draft("2026-09-09", text));
+            keep(draft(day, "Oldest"), ...others);
+            const app = tab();
+            await app.save("On the page");
+            const failed = [];
+            for (const text of ["First try", "Second try", "Third try"]) {
+              app.open();
+              app.type(text);
+              server.offline = true;
+              await app.use();
+              failed.push(kept());
+            }
+            server.offline = false;
+            app.open();
+            await app.use();
+            console.log(JSON.stringify({ failed, used: app.shown(), kept: kept() }));
+        """)
+        self.assertEqual(result["failed"], [["1", "2", "3", "4", f"{n} try", "Oldest"] for n in ("First", "Second", "Third")])
+        self.assertEqual(result["used"], "Oldest")
+        self.assertEqual(result["kept"], ["1", "2", "3", "4", "Third try"])
+
+    def test_a_damaged_set_aside_draft_is_skipped_but_kept(self):
+        result = self.run_set_aside_script("""
+            keep(draft(day, "Good"), { ...draft(day, "Damaged"), better_text: 42 }, null, { ...draft(day, "Bad ID"), id: 7 });
+            const app = tab();
+            await app.save("On the page");
+            const offered = app.open();
+            await app.use();
+            console.log(JSON.stringify({ offered, shown: app.shown(), error: app.error(),
+                                         kept: JSON.parse(localStorage.getItem(asideKey)).map(item => item?.entry_text) }));
+        """)
+        self.assertEqual((result["offered"], result["shown"], result["error"]), ("Good", "Good", ""))
+        self.assertEqual(result["kept"], ["Damaged", None, "Bad ID", "On the page"])
+
+    def test_a_draft_of_a_writing_deleted_since_opens_and_saves_the_same_attempt(self):
+        result = self.run_persistence_script("""
+            const id = "2026-09-10-0123456789abcdef";
+            localStorage.setItem(key, JSON.stringify({ date: "2026-09-10", id, entry_text: "Unsaved", corrected_text: "",
+              better_text: "", notes_markdown: "", raw_response: "", base_updated_at: "2026-09-10T10:00:00Z", sent: null }));
+            const saved = [];
+            const app = make({ async listTagebuchEntries() { return { entries: [] }; },
+                               async getTagebuchEntry() { return { entry: null }; },
+                               async saveTagebuchEntry(payload) { saved.push(payload); return { entry: payload }; } }, "");
+            await app.controller.refreshEntries();
+            const shown = app.state.tagebuch.draft.entryText;
+            await app.controller.flushAutosave();
+            console.log(JSON.stringify({ shown, saved: saved.map(entry => [entry.id, entry.entry_text]) }));
+        """)
+        self.assertEqual(result["shown"], "Unsaved")
+        self.assertEqual(result["saved"], [["2026-09-10-0123456789abcdef", "Unsaved"]])
+
     def test_text_typed_right_after_a_recovery_survives_a_closed_tab(self):
         result = self.run_persistence_script("""
             const saved = { date: "2026-09-10", entry_text: "Saved", updated_at: "2026-09-10T10:00:00Z" };
@@ -1470,6 +1961,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                 "better_text": "",
                 "notes_markdown": "- Gut.",
                 "raw_response": "## Korrigierter Text\nHeute war es schön.\n\n## Anmerkungen\n- Gut.",
+                "expected_updated_at": "",
             },
         )
         self.assertEqual(result["status"], "")
@@ -1711,6 +2203,7 @@ class FrontendTagebuchTests(unittest.TestCase):
         # last draft sent (the first attempt's).
         pending = result["pending"]
         self.assertEqual(pending.pop("sent")["id"], first["id"])
+        self.assertEqual(second.pop("expected_updated_at"), "")
         self.assertEqual(pending, {**second, "base_updated_at": ""})
 
     def test_legacy_hint_matching_follows_the_editors_diary_topic(self):
@@ -1746,7 +2239,8 @@ class FrontendTagebuchTests(unittest.TestCase):
         """)
         self.assertTrue(result["unchanged"])
         self.assertIsNone(result["remaining"])
-        self.assertEqual(result["writes"], [{**result["draft"], "topic_hints": result["hints"]}])
+        self.assertEqual(result["writes"], [{**result["draft"], "topic_hints": result["hints"],
+                                              "expected_updated_at": ""}])
 
     def test_hints_do_not_resave_the_draft_or_interrupt_feedback(self):
         result = self.run_persistence_script("""

@@ -403,7 +403,16 @@ class ApiContractSmokeTests(unittest.TestCase):
         entries = self.request_json("GET", "/api/tagebuch/entries")["entries"]
         self.assertEqual({entry["id"] for entry in entries}, set(ids))
         self.assertIn("Komma", entries[0]["search_text"])
-        self.request_json("POST", "/api/tagebuch/delete", {"date": ids[0]})
+        # A page that has not seen the saved version can neither delete nor replace it.
+        stale = {"date": ids[0], "expected_updated_at": "older"}
+        self.assertIsNone(self.request_json("POST", "/api/tagebuch/delete", stale)["deleted"])
+        first = self.request_json("GET", "/api/tagebuch/entry?date=" + ids[0])["entry"]
+        self.assertEqual(first["entry_text"], "Liebe Anna")
+        self.assertIsNone(self.request_json("POST", "/api/tagebuch/save", {
+            "id": ids[0], "date": date, "entry_text": "Alt", "expected_updated_at": "older",
+        })["entry"])
+        current = {**stale, "expected_updated_at": first["updated_at"]}
+        self.assertTrue(self.request_json("POST", "/api/tagebuch/delete", current)["deleted"])
         remaining = self.request_json("GET", "/api/tagebuch/entry?date=" + ids[1])["entry"]
         self.assertEqual(remaining["topic"], saved)
 

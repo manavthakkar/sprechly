@@ -1959,6 +1959,15 @@
                   <p class="field-label tagebuch-pane-label tagebuch-flip-label">Your text</p>
                   <div class="tagebuch-face-actions tagebuch-face-header-actions">
                     <span id="tagebuchSaveState" class="tagebuch-save-state" aria-live="polite" hidden></span>
+                    <button id="writingSetAsideButton" class="tagebuch-face-action writing-set-aside-button" type="button"
+                      title="Another version of this text" aria-haspopup="dialog" hidden>
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5M12 7.5V12l3 2" fill="none"
+                          stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                          stroke-width="1.8"></path>
+                      </svg>
+                      <span>Another version of this text</span>
+                    </button>
                     <button id="tagebuchAskChatgptButton" class="tagebuch-feedback-button" type="button"
                       title="Send your text, writing task and tags for feedback" hidden>
                       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -2104,6 +2113,28 @@
       <div class="controls app-dialog-actions">
         <button id="cancelDeleteTagebuchButton" type="button">Cancel</button>
         <button id="confirmDeleteTagebuchButton" type="button" class="danger">Delete</button>
+      </div>
+    </section>
+  </dialog>
+
+  <dialog id="writingSetAsideDialog" class="app-dialog" aria-labelledby="writingSetAsideTitle"
+    aria-describedby="writingSetAsideCopy">
+    <section class="app-dialog-card topic-preview-card">
+      <div class="topic-preview-head">
+        <h2 id="writingSetAsideTitle" class="app-dialog-title">Another version of this text</h2>
+        <button id="closeWritingSetAsideButton" class="dialog-close-button" type="button" aria-label="Close"
+          title="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M6 6l12 12" />
+            <path d="M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+      <p id="writingSetAsideCopy" class="app-dialog-copy">This writing was changed in two places. The page shows the saved text; this version is kept only in this browser. If you use it, the text on the page is kept here instead.</p>
+      <div id="writingSetAsideText" class="writing-set-aside-text" lang="de" tabindex="0"></div>
+      <div class="controls app-dialog-actions">
+        <button id="discardWritingSetAsideButton" type="button" class="danger">Discard</button>
+        <button id="useWritingSetAsideButton" type="button" class="primary">Use this version</button>
       </div>
     </section>
   </dialog>
