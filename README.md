@@ -5,16 +5,18 @@
   </picture>
 </p>
 
-**A free, open-source app for learning to speak German.**
+**Learn German out loud.**
 
 Many learners can read German long before they can speak it. Courses and apps teach vocabulary and
-grammar, but leave little time for speaking. Sprechly makes speaking the main activity.
+grammar, but leave little time for speaking. Sprechly was originally designed to fix that, and has
+since grown into a complete German learning app for speaking, listening, reading and writing.
+Speaking is still at its centre.
 
-Every session starts with a text: an article, a YouTube video, a podcast episode or something you
-wrote yourself. You first repeat it sentence by sentence, then speak along with the full recording
-until the pace feels natural.
+Practice starts with a text: an article, a YouTube video, a podcast episode or something you
+wrote yourself. You listen and read along, repeat it sentence by sentence, then speak with the full
+recording until the pace feels natural.
 
-The rest of the app builds on that practice. Words you look up become flashcards, scheduled for
+The other skills build on that practice. Words you look up become flashcards, scheduled for
 review with spaced repetition. Short writing tasks give you a chance to use them, and the corrected
 version becomes your next speaking exercise. Sprechly measures the time you spend speaking, so
 progress is easy to see.
@@ -27,16 +29,12 @@ AI explanations and corrections are optional and use your own paid ChatGPT plan 
 1. Download `Sprechly-Setup-<version>.exe` only from the
    [Releases page](https://github.com/manavthakkar/sprechly/releases), never from
    another site.
-2. Check that the download is that file before you open it. In PowerShell, run
-   `Get-FileHash $HOME\Downloads\Sprechly-Setup-<version>.exe` and compare the result
-   with the `.sha256` file next to the installer on the Releases page. If they differ,
-   delete the download.
-3. Edge and Windows warn about the installer, because it is new and not code-signed.
-   Only once the check above matches: in Edge, open the `...` menu next to the file,
-   choose `Keep`, then the arrow on the `Delete` button and `Keep anyway`. When you
-   open it and Windows shows "Windows protected your PC", click `More info`, then
-   `Run anyway`. It can take a moment to appear.
-4. Open Sprechly from the Start menu. It opens in your browser.
+2. Edge and Windows warn about the installer, because it is new and not code-signed.
+   In Edge, open the `...` menu next to the file, choose `Keep`, then the arrow on the
+   `Delete` button and `Keep anyway`. When you open it and Windows shows "Windows
+   protected your PC", click `More info`, then `Run anyway`. It can take a moment to
+   appear.
+3. Open Sprechly from the Start menu. It opens in your browser.
 
 Nothing else has to be installed. Keep the small Sprechly window open while you use
 the app and close it to quit. Your texts and cards are stored in
@@ -53,24 +51,6 @@ uv run python server.py
 
 Then open <http://127.0.0.1:8000>. For another port, put `PORT=8011` before the second command.
 After updating, run `uv sync` again and restart.
-
-## Development
-
-Run the tests:
-
-```bash
-uv run python -m unittest discover -s tests
-```
-
-[`AGENTS.md`](AGENTS.md) describes the code. To build the Windows installer, run this on Windows:
-
-```powershell
-winget install astral-sh.uv JRSoftware.InnoSetup
-powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
-```
-
-This writes `dist\Sprechly-Setup-<version>.exe`. Test it with `packaging\windows\smoke-test.ps1` on a
-spare Windows, because it installs and uninstalls Sprechly for the current user.
 
 ## Credits
 
