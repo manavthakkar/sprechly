@@ -1147,6 +1147,22 @@ body.practice-column-is-dragging * {
   line-height: 1;
 }
 
+button.transcript-index {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.transcript-index svg {
+  width: 16px;
+  height: 16px;
+}
+
+.transcript-index:not(.is-playing):not(:hover):not(:focus-visible) svg,
+.transcript-index:is(:hover, :focus-visible) .transcript-index-number {
+  display: none;
+}
+
 .transcript-recording-button {
   display: inline-flex;
   align-items: center;

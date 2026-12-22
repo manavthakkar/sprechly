@@ -1,6 +1,6 @@
 // Single-letter speech practice shortcuts: M marks the current word, C sets or
 // removes the checkpoint on its line, E shows or hides the English script, and
-// Q expands or collapses the speech text. The caller has already ruled out text
+// Q expands or collapses the speech text or, in Repeat mode, the practice cards. The caller has already ruled out text
 // fields and open dialogs.
 export function createSpeechShortcutHandler({ callbacks = {} } = {}) {
   const {
@@ -11,6 +11,7 @@ export function createSpeechShortcutHandler({ callbacks = {} } = {}) {
     toggleSpeechMark = async () => {},
     toggleCheckpointAtWord = () => false,
     toggleEnglish = () => false,
+    expansionAvailable = () => false,
     toggleExpansion = () => {},
   } = callbacks;
 
@@ -25,15 +26,15 @@ export function createSpeechShortcutHandler({ callbacks = {} } = {}) {
   // await, while the event is still being dispatched.
   async function handleKey(event) {
     const key = String(event?.key || "").toLowerCase();
-    if (!["m", "c", "e", "q"].includes(key) || !speechSessionActive()) {
-      return false;
-    }
     if (key === "q") {
+      if (!expansionAvailable()) {
+        return false;
+      }
       event.preventDefault();
       toggleExpansion();
       return true;
     }
-    if (!speechTextLoaded()) {
+    if (!["m", "c", "e"].includes(key) || !speechSessionActive() || !speechTextLoaded()) {
       return false;
     }
     if (key === "m") {

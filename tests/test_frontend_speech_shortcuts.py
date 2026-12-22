@@ -11,7 +11,7 @@ HARNESS = """
 import assert from 'node:assert/strict';
 import { createSpeechShortcutHandler } from './static/js/speech/shortcuts.js';
 
-function setup({ active = true, loaded = true, word = 2, count = 5, checkpoint = true, english = true } = {}) {
+function setup({ active = true, expandable = active, loaded = true, word = 2, count = 5, checkpoint = true, english = true } = {}) {
   const calls = [];
   const handler = createSpeechShortcutHandler({
     callbacks: {
@@ -22,6 +22,7 @@ function setup({ active = true, loaded = true, word = 2, count = 5, checkpoint =
       toggleSpeechMark: async () => { calls.push('mark'); },
       toggleCheckpointAtWord: (index) => { calls.push(`checkpoint:${index}`); return checkpoint; },
       toggleEnglish: () => { calls.push('english'); return english; },
+      expansionAvailable: () => expandable,
       toggleExpansion: () => { calls.push('expand'); },
     },
   });
@@ -78,6 +79,11 @@ class FrontendSpeechShortcutTests(unittest.TestCase):
           const elsewhere = setup({ active: false });
           assert.deepEqual(await elsewhere.press('q'), { handled: false, prevented: false });
           assert.deepEqual(elsewhere.calls, []);
+          // In Repeat mode only Q applies, to the practice cards.
+          const repeat = setup({ active: false, expandable: true });
+          assert.deepEqual(await repeat.press('q'), { handled: true, prevented: true });
+          assert.deepEqual(await repeat.press('m'), { handled: false, prevented: false });
+          assert.deepEqual(repeat.calls, ['expand']);
         """)
 
 

@@ -12,6 +12,7 @@ import {
   mergeAudioBuffers,
   recordedLineSegments,
   trimAudioBuffer,
+  versionedMediaUrl,
 } from "./audio/media.js";
 import { queryDomRefs } from "./dom.js";
 import { createLibraryCreateController } from "./library/create.js";
@@ -619,7 +620,7 @@ const downloadsController = createDownloadsController({
 let appInfoDialogLastAiReady = null;
 state.dailyGoalProgressEnabled = storedBooleanPreference(DAILY_GOAL_PROGRESS_STORAGE_KEY, true);
 state.listeningModeEnabled = storedBooleanPreference(LISTENING_MODE_STORAGE_KEY, false);
-state.repeatEnglishVisible = storedBooleanPreference(REPEAT_ENGLISH_VISIBLE_STORAGE_KEY, true);
+state.repeatEnglishVisible = storedBooleanPreference(REPEAT_ENGLISH_VISIBLE_STORAGE_KEY, false);
 state.goalCarryOverEnabled = storedBooleanPreference(GOAL_CARRY_OVER_STORAGE_KEY, false);
 state.vocabReviewNotificationsEnabled = storedBooleanPreference(VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY, true);
 state.vocabReviewAudioAutoplayEnabled = storedBooleanPreference(VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY, true);
@@ -1032,6 +1033,11 @@ function refreshTranscriptIfVisible({ suppressActiveLineScroll = false } = {}) {
 
 function recordedTurnPreviewPlaying(lineIndex) {
   return state.previewAudioMode === "recorded-line"
+    && state.previewAudioLineIndex === lineIndex;
+}
+
+function lineAudioPreviewPlaying(lineIndex) {
+  return state.previewAudioMode === "line-audio"
     && state.previewAudioLineIndex === lineIndex;
 }
 
@@ -1591,6 +1597,7 @@ const speechShortcutHandler = createSpeechShortcutHandler({
       }
       return false;
     },
+    expansionAvailable: () => practiceTabIsVisible() && Boolean(practiceExpansionMode()),
     toggleExpansion: () => setPracticeExpansion(!practiceExpansionActive()),
   },
 });
@@ -4596,18 +4603,13 @@ function syncSpeechFullscreenUi() {
   if (speechFullscreenButton instanceof HTMLButtonElement) {
     const label = speechSession
       ? (active ? "Collapse speech text (Q)" : "Expand speech text (Q)")
-      : (active ? "Collapse practice cards" : "Expand practice cards");
+      : (active ? "Collapse practice cards (Q)" : "Expand practice cards (Q)");
     speechFullscreenButton.hidden = !available;
     speechFullscreenButton.disabled = !available;
     speechFullscreenButton.dataset.mode = active ? "collapse" : "expand";
     speechFullscreenButton.setAttribute("aria-label", label);
     speechFullscreenButton.setAttribute("aria-pressed", active ? "true" : "false");
-    // Q only expands the speech text, not practice cards.
-    if (speechSession) {
-      speechFullscreenButton.setAttribute("aria-keyshortcuts", "Q");
-    } else {
-      speechFullscreenButton.removeAttribute("aria-keyshortcuts");
-    }
+    speechFullscreenButton.setAttribute("aria-keyshortcuts", "Q");
     speechFullscreenButton.title = label;
   }
   if (practiceLayout instanceof HTMLElement) {
@@ -5573,7 +5575,7 @@ function previewPlaybackInterrupted(error) {
   return error?.name === "AbortError" || /interrupted|aborted/i.test(message);
 }
 
-async function startPreviewAudio(url, { mode = "", lineIndex = null, objectUrl = "" } = {}) {
+async function startPreviewAudio(url, { mode = "", lineIndex = null, objectUrl = "", playbackRate = 1 } = {}) {
   stopPreviewAudio();
 
   if (objectUrl) {
@@ -5614,8 +5616,8 @@ async function startPreviewAudio(url, { mode = "", lineIndex = null, objectUrl =
 
   state.previewAudio.src = url;
   state.previewAudio.load();
-  state.previewAudio.defaultPlaybackRate = 1;
-  state.previewAudio.playbackRate = 1;
+  state.previewAudio.defaultPlaybackRate = playbackRate;
+  state.previewAudio.playbackRate = playbackRate;
   state.previewAudio.addEventListener("ended", onEnded, { once: true });
   state.previewAudio.addEventListener("error", onError, { once: true });
   state.previewAudioCleanup = cleanup;
@@ -5995,7 +5997,9 @@ function syncPracticeRecallContextVisibility() {
 
   const blurred = practiceRecallContextBlurred();
   transcriptList.classList.toggle("practice-context-active-blurred", blurred);
-  transcriptList.setAttribute("aria-hidden", blurred ? "true" : "false");
+  // Only the blurred text is hidden; the line buttons stay available to screen readers.
+  transcriptList.querySelector(".transcript-line.active .transcript-copy")
+    ?.setAttribute("aria-hidden", blurred ? "true" : "false");
 }
 
 function appendPracticeCardVisibilityToggle(card, kind, muted = false, line = currentLine(), text = "") {
@@ -6781,6 +6785,7 @@ function activateSpeechMeaningWordElement(wordElement) {
 }
 
 async function pausePlaybackForVocabLookup() {
+  stopVoicePreview();
   if (currentSessionIsSpeech() && state.speech.playing) {
     await pauseSpeechWordPlayback({ resetAudio: false });
     return;
@@ -6807,6 +6812,7 @@ async function pausePlaybackForGrammarDialog() {
 }
 
 async function pausePlaybackForRecordedTurnPreview() {
+  stopVoicePreview();
   if (state.compareSourceAudioPlaying) {
     await cancelCompareSourceAudioPlayback();
     return;
@@ -7199,6 +7205,33 @@ function scrollActiveTranscriptLine({ immediate = false } = {}) {
   });
 }
 
+const TRANSCRIPT_SPEAKER_ICON = `
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M4.8 14.5h3.4l4.1 3.7a.8.8 0 0 0 1.34-.59V6.42a.8.8 0 0 0-1.34-.6L8.2 9.5H4.8A1.8 1.8 0 0 0 3 11.3v1.4a1.8 1.8 0 0 0 1.8 1.8z" fill="currentColor"></path>
+    <path d="M16.5 9a4.7 4.7 0 0 1 0 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"></path>
+    <path d="M18.95 6.65a8 8 0 0 1 0 10.7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"></path>
+  </svg>
+`;
+
+function createTranscriptLineAudioButton(lineIndex) {
+  const button = document.createElement("button");
+  const playing = lineAudioPreviewPlaying(lineIndex);
+  const label = `${playing ? "Stop" : "Play"} audio for line ${lineIndex + 1}`;
+
+  button.type = "button";
+  button.className = "transcript-index";
+  button.classList.toggle("is-playing", playing);
+  button.dataset.action = "toggle-line-audio";
+  button.dataset.lineIndex = String(lineIndex);
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.innerHTML = playing
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.4" fill="currentColor"></rect></svg>'
+    : `<span class="transcript-index-number">${lineIndex + 1}</span>${TRANSCRIPT_SPEAKER_ICON}`;
+
+  return button;
+}
+
 function createTranscriptRecordingButton(lineIndex) {
   const button = document.createElement("button");
   const playing = recordedTurnPreviewPlaying(lineIndex);
@@ -7215,13 +7248,7 @@ function createTranscriptRecordingButton(lineIndex) {
   button.dataset.lineIndex = String(lineIndex);
   button.setAttribute("aria-label", label);
   button.title = label;
-  button.innerHTML = `
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M4.8 14.5h3.4l4.1 3.7a.8.8 0 0 0 1.34-.59V6.42a.8.8 0 0 0-1.34-.6L8.2 9.5H4.8A1.8 1.8 0 0 0 3 11.3v1.4a1.8 1.8 0 0 0 1.8 1.8z" fill="currentColor"></path>
-      <path d="M16.5 9a4.7 4.7 0 0 1 0 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"></path>
-      <path d="M18.95 6.65a8 8 0 0 1 0 10.7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"></path>
-    </svg>
-  `;
+  button.innerHTML = TRANSCRIPT_SPEAKER_ICON;
 
   return button;
 }
@@ -7229,6 +7256,8 @@ function createTranscriptRecordingButton(lineIndex) {
 function renderTranscript({ suppressActiveLineScroll = false } = {}) {
   const lines = currentLines();
   const previousScrollTop = transcriptList.scrollTop;
+  // Keyboard focus survives the redraw when a line's audio starts or stops.
+  const focusedAudioLine = transcriptList.querySelector("button.transcript-index:focus-visible")?.dataset.lineIndex;
 
   transcriptList.innerHTML = "";
 
@@ -7259,10 +7288,14 @@ function renderTranscript({ suppressActiveLineScroll = false } = {}) {
     const meta = document.createElement("div");
     meta.className = "transcript-meta";
 
-    const lineNumber = document.createElement("span");
-    lineNumber.className = "transcript-index";
-    lineNumber.textContent = `${index + 1}`;
-    meta.append(lineNumber);
+    if (!currentSessionIsSpeech() && line.audio_url) {
+      meta.append(createTranscriptLineAudioButton(index));
+    } else {
+      const lineNumber = document.createElement("span");
+      lineNumber.className = "transcript-index";
+      lineNumber.textContent = `${index + 1}`;
+      meta.append(lineNumber);
+    }
 
     if (recordedTurnForLineIndex(index)) {
       meta.append(createTranscriptRecordingButton(index));
@@ -7290,7 +7323,12 @@ function renderTranscript({ suppressActiveLineScroll = false } = {}) {
   }
 
   transcriptList.append(fragment);
+  syncPracticeRecallContextVisibility();
   transcriptList.scrollTop = previousScrollTop;
+  if (focusedAudioLine) {
+    transcriptList.querySelector(`button.transcript-index[data-line-index="${focusedAudioLine}"]`)
+      ?.focus({ preventScroll: true });
+  }
 
   const activeLine = transcriptList.querySelector(".transcript-line.active");
   if (!(activeLine instanceof HTMLElement) || transcriptList.clientHeight <= 0) {
@@ -7668,8 +7706,6 @@ async function playRecordedTurnForLine(lineIndex) {
     return;
   }
 
-  stopVoicePreview();
-
   try {
     const previewUrl = URL.createObjectURL(turn.blob);
     await startPreviewAudio(previewUrl, {
@@ -7682,6 +7718,31 @@ async function playRecordedTurnForLine(lineIndex) {
       return;
     }
     setRecordingStatus(error?.message || `Could not play line ${lineIndex + 1}.`);
+  }
+}
+
+async function toggleLineAudio(lineIndex) {
+  if (lineAudioPreviewPlaying(lineIndex)) {
+    stopVoicePreview();
+    return;
+  }
+
+  await pausePlaybackForRecordedTurnPreview();
+  const line = currentLines()[lineIndex];
+  if (!line?.audio_url) {
+    return;
+  }
+
+  try {
+    await startPreviewAudio(versionedMediaUrl(line.audio_url, line.audio_cache_key), {
+      mode: "line-audio",
+      lineIndex,
+      playbackRate: Number(rateInput.value) || 1,
+    });
+  } catch (error) {
+    if (!previewPlaybackInterrupted(error)) {
+      setPhase("Playback failed", error?.message || `Could not play line ${lineIndex + 1}.`);
+    }
   }
 }
 
@@ -9197,6 +9258,13 @@ transcriptPanel.addEventListener("click", (event) => {
     if (Number.isInteger(lineIndex)) {
       void playRecordedTurnForLine(lineIndex);
     }
+    return;
+  }
+
+  const lineAudioButton = target.closest("[data-action='toggle-line-audio']");
+  if (lineAudioButton instanceof HTMLButtonElement) {
+    event.preventDefault();
+    void toggleLineAudio(Number(lineAudioButton.dataset.lineIndex));
     return;
   }
 
