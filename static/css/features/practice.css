@@ -1105,7 +1105,8 @@ body.practice-column-is-dragging * {
   color: var(--muted);
 }
 
-.transcript-line.clickable {
+.transcript-list:not(.recording-review) .transcript-line.clickable,
+.transcript-line.clickable:has(.transcript-recording-button) {
   cursor: pointer;
 }
 
@@ -1123,6 +1124,12 @@ body.practice-column-is-dragging * {
 
 .transcript-line.past {
   opacity: 0.78;
+}
+
+.transcript-list:not(.recording-review) .transcript-line.clickable:hover,
+.transcript-line.clickable:has(.transcript-recording-button):hover {
+  color: var(--text);
+  opacity: 1;
 }
 
 .transcript-meta {

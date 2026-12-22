@@ -6944,6 +6944,7 @@ function setAudioMuted(muted) {
 
 function updateTransportMetadata() {
   const recordingMode = state.sessionRecordingMode;
+  transcriptList.classList.toggle("recording-review", recordingMode);
   const playMode = recordingMode
     ? (state.isPlayingSessionRecording ? "pause" : "play")
     : (state.sessionStatus === "running" ? "pause" : "play");
@@ -7275,7 +7276,7 @@ function renderTranscript({ suppressActiveLineScroll = false } = {}) {
     const item = document.createElement("div");
     item.className = "transcript-line";
     item.dataset.lineIndex = String(index);
-    if (currentSessionIsSpeech()) {
+    if (currentSessionIsSpeech() || index !== state.currentIndex) {
       item.classList.add("clickable");
     }
 
@@ -8406,6 +8407,10 @@ async function resumeSessionRecordingPlayback() {
 
   playbackElement.defaultPlaybackRate = 1;
   playbackElement.playbackRate = 1;
+  // Finishing a recording removes its listeners, but Repeat can seek and play it again.
+  if (!sessionRecordingUsesVideo() && !state.audioCleanup) {
+    attachSessionRecordingAudioListeners();
+  }
   state.sessionRecordingPlaybackComplete = false;
   await playbackElement.play();
   if (!sessionRecordingUsesVideo()) {
@@ -8505,6 +8510,11 @@ function seekSessionRecordingSegment(index) {
   }
 
   playbackElement.currentTime = segment.startSeconds;
+  if (state.sessionRecordingPlaybackComplete) {
+    state.sessionRecordingPlaybackComplete = false;
+    setPhase("Recording paused", "Press play to resume your stitched session audio.");
+    updateTransportMetadata();
+  }
   if (!sessionRecordingUsesVideo()) {
     syncSessionPlaybackHighlight();
   }
@@ -9269,10 +9279,16 @@ transcriptPanel.addEventListener("click", (event) => {
   }
 
   const transcriptLine = target.closest(".transcript-line");
-  if (currentSessionIsSpeech() && transcriptLine instanceof HTMLElement) {
+  if (transcriptLine instanceof HTMLElement) {
     const lineIndex = Number.parseInt(transcriptLine.dataset.lineIndex || "", 10);
-    if (Number.isInteger(lineIndex)) {
+    if (!Number.isInteger(lineIndex)) {
+      return;
+    }
+    if (currentSessionIsSpeech()) {
       focusLine(lineIndex);
+    } else if (!String(window.getSelection() || "")) {
+      // Dragging over text to copy it is not a jump.
+      void practicePlaybackController.jumpToLine(lineIndex);
     }
     return;
   }

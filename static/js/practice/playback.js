@@ -300,11 +300,15 @@ export function createPracticePlaybackController({
       state.audio.playbackRate = playbackRate;
       state.audio.play()
         .then(() => {
-          scrollActiveTranscriptLine();
+          if (state.audioCleanup === cleanup) {
+            scrollActiveTranscriptLine();
+          }
         })
         .catch((error) => {
-          cleanup();
-          clearWordHighlight();
+          if (state.audioCleanup === cleanup) {
+            cleanup();
+            clearWordHighlight();
+          }
           reject(error);
         });
 
@@ -397,6 +401,9 @@ export function createPracticePlaybackController({
       setSessionStatus("ready");
       setPhase("Ready for next line", "Use next or play again.");
     } catch (error) {
+      if (loopId !== state.activeLoopId) {
+        return;
+      }
       if (state.completedSessionRevision) {
         abortCompletedSessionRevision(error?.message || String(error));
         return;
@@ -567,6 +574,32 @@ export function createPracticePlaybackController({
     await playLineLoopAt(nextIndex, { countPartialRepeatWindow: true });
   }
 
+  // A running session carries on from the clicked line; otherwise only the position moves.
+  async function jumpToLine(index) {
+    if (state.compareSourceAudioPlaying || index === state.currentIndex || !currentLines()[index]) {
+      return;
+    }
+
+    if (state.sessionRecordingMode) {
+      const segmentIndex = state.sessionRecordingSegments.findIndex((segment) => segment.lineIndex === index);
+      if (segmentIndex >= 0) {
+        seekSessionRecordingSegment(segmentIndex);
+      }
+      return;
+    }
+
+    if (state.sessionStatus === "running") {
+      await playLineLoopAt(index, { countPartialRepeatWindow: index > state.currentIndex });
+      return;
+    }
+
+    stopVoicePreview();
+    focusLine(index);
+    if (state.sessionStatus === "paused") {
+      setPhase("Paused", "Press play to run this line.");
+    }
+  }
+
   return {
     clearRepeatWindowWait,
     completeSession,
@@ -578,6 +611,7 @@ export function createPracticePlaybackController({
     handlePreviousAction,
     hasActiveRepeatWindow,
     interruptCurrentLoop,
+    jumpToLine,
     partialSpeakingSecondsForRepeatWindow,
     playLineAudio,
     playLineLoopAt,
