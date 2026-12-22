@@ -198,6 +198,110 @@ class FrontendSavedControllerTests(unittest.TestCase):
             ["a", "d", "b", "c"], "", "All texts", "Filter library, All texts", "title", True,
         ])
 
+    def test_favorite_star_reacts_before_the_save_and_quick_clicks_stay_in_order(self):
+        result = self.run_node_script(
+            """
+                globalThis.Element = globalThis.HTMLElement = class {
+                  children = []; dataset = {}; listeners = {};
+                  classes = new Set();
+                  classList = {
+                    toggle() {}, add: name => this.classes.add(name), remove: name => this.classes.delete(name),
+                  };
+                  set innerHTML(value) { this.children = []; }
+                  append(...nodes) { this.children.push(...nodes); }
+                  setAttribute() {}
+                  addEventListener(type, handler) { this.listeners[type] = handler; }
+                  closest() { return this; }
+                  querySelector() { return this.find(node => node.className === "saved-library-favorite active"); }
+                  find(test) {
+                    for (const node of this.children) {
+                      const found = test(node) ? node : node.find?.(test);
+                      if (found) return found;
+                    }
+                    return null;
+                  }
+                };
+                globalThis.HTMLButtonElement = class extends HTMLElement {};
+                globalThis.HTMLInputElement = globalThis.HTMLSelectElement = class extends HTMLElement {};
+                globalThis.CSS = { escape: value => value };
+                const { createSavedLibraryController } = await import("./static/js/library/saved.js");
+                const { createLibraryTagsController } = await import("./static/js/library/tags.js");
+                const item = { slug: "a", title: "A", tags: [], lines: [], favorite: false, updated_at: "old" };
+                const state = { savedLibrary: {
+                  items: [item], query: "", tag: "", type: "", sort: "title", selectedSlug: "", loaded: true,
+                }, savedPreview: {}, savedPreviewEdit: {} };
+                const root = new HTMLElement();
+                root.createElement = name => name === "button" ? new HTMLButtonElement() : new HTMLElement();
+                root.createTextNode = text => text;
+                const list = new HTMLElement();
+                const requests = [], timers = [];
+                const controller = createSavedLibraryController({
+                  state, root,
+                  refs: new Proxy({ savedLibraryList: list }, { get: (known, name) => known[name] ??= new HTMLElement() }),
+                  viewport: { requestAnimationFrame() {}, setTimeout: run => timers.push(run) },
+                  api: { updateLibraryItem: payload => new Promise((resolve, reject) => requests.push({
+                    favorite: payload.favorite,
+                    ok: () => resolve({ ...item, favorite: payload.favorite, updated_at: "saved" }),
+                    fail: () => reject(new Error("offline")),
+                  })) },
+                  callbacks: new Proxy({
+                    ...createLibraryTagsController({ state }),
+                    normalizePracticeLines: lines => lines, normalizeSourceText: source => source || "",
+                    normalizeUiText: text => text || "",
+                  }, { get: (known, name) => known[name] || (() => {}) }),
+                });
+                controller.bindEvents();
+                controller.renderSavedLibraryList();
+                const settle = () => new Promise(resolve => setTimeout(resolve));
+                const click = () => {
+                  const button = new HTMLButtonElement();
+                  button.dataset.savedSlug = "a";
+                  list.listeners.click({ target: button });
+                };
+                const shown = () => state.savedLibrary.items[0].favorite;
+                const out = {};
+                click();
+                const star = list.querySelector();
+                out.instant = [shown(), star.classes.has("just-favorited")];
+                await settle();
+                requests[0].ok();
+                await settle();
+                out.sameStarAfterReply = list.querySelector() === star;
+                out.updatedAt = state.savedLibrary.items[0].updated_at;
+                timers.forEach(run => run());
+                out.animationCleared = !star.classes.has("just-favorited");
+
+                click(); click();
+                await settle();
+                out.oneAtATime = requests.length;
+                requests[1].ok();
+                await settle();
+                out.keepsLatest = [shown(), requests[2].favorite];
+                requests[2].fail();
+                await settle();
+                out.failed = [shown(), state.savedPreview.errorMessage];
+
+                click(); click();
+                await settle();
+                requests[3].fail();
+                await settle();
+                requests[4].fail();
+                await settle();
+                out.bothFailed = shown();
+                console.log(JSON.stringify(out));
+            """
+        )
+        self.assertEqual(result, {
+            "instant": [True, True],
+            "sameStarAfterReply": True,
+            "updatedAt": "saved",
+            "animationCleared": True,
+            "oneAtATime": 2,
+            "keepsLatest": [True, True],
+            "failed": [False, "offline"],
+            "bothFailed": False,
+        })
+
     def test_add_sample_texts_button_fills_the_list_and_recovers_from_a_lost_reply(self):
         ids = re.findall(r'id="([^"]+)"', (ROOT / "index.html").read_text(encoding="utf-8"))
         result = self.run_node_script(

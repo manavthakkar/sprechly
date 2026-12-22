@@ -9,12 +9,12 @@ export function dailyGoalHeaderProgress({
   thresholdSeconds = 0,
   newSeconds = 0,
   carryOverActive = false,
+  carrySeconds = carryOverActive ? newSeconds : 0,
 } = {}) {
-  if (carryOverActive && yesterdaySeconds < thresholdSeconds) {
-    const { carried, remaining } = splitCarryOverSeconds(yesterdaySeconds, thresholdSeconds, newSeconds);
-    return remaining > 0
-      ? { seconds: todaySeconds + remaining, finishingYesterday: false }
-      : { seconds: yesterdaySeconds + carried, finishingYesterday: true };
+  // Speech from before 01:00 is still eligible when the window closes.
+  const { carried, remaining } = splitCarryOverSeconds(yesterdaySeconds, thresholdSeconds, carrySeconds);
+  if (carryOverActive && yesterdaySeconds < thresholdSeconds && !remaining) {
+    return { seconds: yesterdaySeconds + carried, finishingYesterday: true };
   }
-  return { seconds: todaySeconds + newSeconds, finishingYesterday: false };
+  return { seconds: todaySeconds + (newSeconds - carried), finishingYesterday: false };
 }

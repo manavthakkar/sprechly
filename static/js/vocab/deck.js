@@ -1755,6 +1755,8 @@ export function createVocabDeckController({
   vocabBackendUnavailableMessage = () => "",
   onCardDeleted = () => {},
   onCardSaved = () => {},
+  playEffect = () => {},
+  onReviewComplete = () => {},
   // Removes the basket items created cards came from (resolves false when
   // that fails).
   onBasketItemsCarded = () => {},
@@ -3381,6 +3383,7 @@ export function createVocabDeckController({
 
     dialogState.pending = false;
     addSavedVocabCardIdentities(savedCardKeys, payloads, priorSavedEntryCount);
+    playEffect("save");
     const completedEntryCount = priorSavedEntryCount + payloads.length;
     for (const payload of payloads) {
       onCardSaved(payload?.card, payload?.summary);
@@ -4015,6 +4018,8 @@ export function createVocabDeckController({
         Math.max(0, Number(review.completedCount) || 0) + 1,
       );
       review.cards.splice(review.currentIndex, 1);
+      playEffect(rating);
+      if (!review.cards.length && state.activeTab === "vocab") onReviewComplete();
       review.currentIndex = Math.min(review.currentIndex, Math.max(0, review.cards.length - 1));
       review.revealed = false;
       resetReviewAudioState();

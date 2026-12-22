@@ -33,6 +33,7 @@ import {
 } from "./library/audio-provider.js";
 import { createLibraryTagsController } from "./library/tags.js";
 import { renderMarkdownPreview } from "./markdown.js";
+import { createSoundEffects } from "./audio/effects.js";
 import { animateFeedback, popIcon } from "./motion.js";
 import { createReadingSlide } from "./practice/reading-slide.js";
 import { createNavigationController } from "./navigation.js";
@@ -94,6 +95,7 @@ import {
   carryOverWindowActiveAt,
   nextStatsCreditBoundaryMs,
   parseStatsCreditKey,
+  splitCarryOverSeconds,
   statsCreditKey,
 } from "./stats/carry-over.js";
 import { createStatsDashboardController } from "./stats/dashboard.js";
@@ -561,6 +563,17 @@ const {
 } = sprechlyDomRefs;
 
 const state = createAppState(sprechlyDomRefs);
+const { play: playEffect, stop: stopEffects } = createSoundEffects(audioContextInstance, () =>
+  Boolean(state.mediaRecorder) || sessionRecordingPlaybackActive()
+);
+
+function celebrate(effect) {
+  playEffect(effect);
+  animateFeedback(appBrandLogo, [
+    { translate: "0 0" }, { translate: "0 -5px", offset: 0.4 }, { translate: "0 0" },
+  ], 320);
+}
+
 const chatgptController = createChatGPTController({
   refs: sprechlyDomRefs,
   modelMenu: enhanceSelects(document, [sprechlyDomRefs.chatgptModelSelect]),
@@ -1313,25 +1326,45 @@ function setDailyGoalHeaderProgressPath() {
   dailyGoalProgressPath.style.strokeWidth = `${progressWidth}px`;
 }
 
-function liveSpeechStatsSeconds() {
-  if (state.listeningModeEnabled || !currentSessionIsSpeech()) {
-    return 0;
-  }
-
-  const todayKey = statsDashboardController.statsDateKey();
-  let liveMs = unloggedSpeechStatsMs(todayKey);
-  if (state.speechStatsStartedAt && state.speechStatsStartedDate === todayKey) {
-    liveMs += Math.max(0, speechStatsNow() - state.speechStatsStartedAt);
-  }
-
-  return liveMs / 1000;
+// A refreshed summary can already include any number of outstanding writes.
+function projectedSpeakingSeconds(date, saved) {
+  return Math.max(saved, pendingSpeakingByDate.get(date)?.total || 0);
 }
 
-function updatePendingSpeaking(date, delta) {
-  const pending = (pendingSpeakingByDate.get(date) || 0) + delta;
-  if (pending > 0) pendingSpeakingByDate.set(date, pending);
-  else pendingSpeakingByDate.delete(date);
-  renderDailyGoalHeaderProgress();
+function trackPendingSpeaking(date, saved, seconds) {
+  if (!seconds) return;
+  const pending = pendingSpeakingByDate.get(date) || { count: 0 };
+  pending.total = projectedSpeakingSeconds(date, saved) + seconds;
+  pending.count++;
+  pendingSpeakingByDate.set(date, pending);
+  return (failed) => {
+    if (failed) pending.total -= seconds;
+    pending.count--;
+    if (!pending.count) pendingSpeakingByDate.delete(date);
+  };
+}
+
+function liveSpeechStatsSeconds(todayKey, inWindow) {
+  if (state.listeningModeEnabled || !currentSessionIsSpeech()) return { plain: 0, carry: 0 };
+  const unlogged = state.speechStatsUnloggedByDate;
+  let plain = unlogged[todayKey] || 0;
+  let carry = unlogged[statsCreditKey(todayKey, true)] || 0;
+  if (state.speechStatsStartedAt && state.speechStatsStartedDate === todayKey) {
+    const elapsed = Math.max(0, speechStatsNow() - state.speechStatsStartedAt);
+    const start = state.speechStatsStartedWallMs;
+    // The animation frame can run before the 01:00 rollover timer.
+    if (inWindow) carry += elapsed;
+    else if (statsCarryOverActiveAt(start)) {
+      const before = elapsed * (nextSpeechStatsBoundaryMs(start) - start) / (speechStatsWallNow() - start);
+      carry += before;
+      plain += elapsed - before;
+    } else plain += elapsed;
+  }
+  // Each credit key is logged in whole seconds independently.
+  return {
+    plain: inWindow ? Math.floor(plain / 1000) : plain / 1000,
+    carry: inWindow ? carry / 1000 : Math.floor(carry / 1000),
+  };
 }
 
 function renderDailyGoalHeaderProgress() {
@@ -1339,38 +1372,38 @@ function renderDailyGoalHeaderProgress() {
     return;
   }
 
-  if (!state.dailyGoalProgressEnabled) {
-    appHeader.classList.remove("has-daily-goal-progress", "daily-goal-complete");
-    appHeader.removeAttribute("title");
-    appHeader.removeAttribute("aria-label");
-    return;
-  }
-
   const todayKey = statsDashboardController.statsDateKey();
-  const newSeconds = (pendingSpeakingByDate.get(todayKey) || 0)
-    + liveSpeechStatsSeconds()
-    + practicePlaybackController.repeatSpeakingSeconds();
+  const yesterdayKey = statsYesterdayDateKey();
+  const savedToday = todaySpeakingSecondsFromSummary();
+  const savedYesterday = yesterdaySpeakingSecondsFromSummary();
+  const projectedToday = projectedSpeakingSeconds(todayKey, savedToday);
+  const yesterdaySeconds = projectedSpeakingSeconds(yesterdayKey, savedYesterday)
+    + Math.floor(unloggedSpeechStatsMs(yesterdayKey) / 1000);
+  const inWindow = statsCarryOverActiveAt();
+  const repeat = practicePlaybackController.repeatSpeakingSeconds();
+  const { plain, carry } = liveSpeechStatsSeconds(todayKey, inWindow);
+  const newSeconds = plain + carry + repeat;
+  const carrySeconds = carry + (inWindow ? repeat : 0);
   const thresholdSeconds = dailyGoalThresholdSecondsFromSummary();
   const { seconds: todaySeconds, finishingYesterday } = dailyGoalHeaderProgress({
-    todaySeconds: todaySpeakingSecondsFromSummary(),
-    yesterdaySeconds: yesterdaySpeakingSecondsFromSummary()
-      + unloggedSpeechStatsMs(statsYesterdayDateKey()) / 1000,
+    todaySeconds: projectedToday,
+    yesterdaySeconds,
     thresholdSeconds,
     newSeconds,
-    // Until the stats are loaded, yesterday's goal only looks unmet.
-    carryOverActive: statsCarryOverActiveAt() && (newSeconds > 0 || Boolean(state.statsSummaryLoaded)),
+    carrySeconds,
+    carryOverActive: inWindow && (newSeconds > 0 || state.statsSummaryLoaded),
   });
-  const goalLabel = finishingYesterday ? "Finishing yesterday's goal" : "Today's goal";
-  const progressRatio = Math.min(1, todaySeconds / thresholdSeconds);
-  const progressText = `${goalLabel}: ${formatDailyGoalDuration(todaySeconds)} of ${formatDailyGoalDuration(thresholdSeconds)}`;
 
-  appHeader.style.setProperty("--daily-goal-progress-ratio", progressRatio.toFixed(4));
-  setDailyGoalHeaderProgressPath();
-  appHeader.classList.toggle("has-daily-goal-progress", todaySeconds > 0);
-  appHeader.classList.toggle("daily-goal-complete", progressRatio >= 1);
-  if (state.statsSummaryLoaded && progressRatio >= 1) {
-    const goalDate = finishingYesterday ? statsYesterdayDateKey() : todayKey;
-    if (newSeconds > 0 && goalDate !== lastCompletedGoalDate) {
+  // One window can finish yesterday and already show today's remaining seconds.
+  const completedYesterday = savedYesterday < thresholdSeconds
+    && yesterdaySeconds + carrySeconds >= thresholdSeconds;
+  const completedToday = !finishingYesterday && savedToday < thresholdSeconds && todaySeconds >= thresholdSeconds;
+  const goalDate = completedToday ? todayKey : completedYesterday ? yesterdayKey : "";
+  if (state.statsSummaryLoaded && goalDate > lastCompletedGoalDate) {
+    lastCompletedGoalDate = goalDate;
+    celebrate("goal");
+    state.goalFillDate = goalDate;
+    if (state.dailyGoalProgressEnabled) {
       animateFeedback(dailyGoalProgressSvg.querySelector(".daily-goal-sweep"), [
         { strokeDashoffset: "0", opacity: 0 },
         { strokeDashoffset: "-0.15", opacity: 1, offset: 0.15 },
@@ -1378,8 +1411,16 @@ function renderDailyGoalHeaderProgress() {
         { strokeDashoffset: "-1", opacity: 0 },
       ], 750);
     }
-    lastCompletedGoalDate = goalDate;
   }
+  if (!state.dailyGoalProgressEnabled) return;
+
+  const goalLabel = finishingYesterday ? "Finishing yesterday's goal" : "Today's goal";
+  const progressRatio = Math.min(1, todaySeconds / thresholdSeconds);
+  const progressText = `${goalLabel}: ${formatDailyGoalDuration(todaySeconds)} of ${formatDailyGoalDuration(thresholdSeconds)}`;
+  appHeader.style.setProperty("--daily-goal-progress-ratio", progressRatio.toFixed(4));
+  setDailyGoalHeaderProgressPath();
+  appHeader.classList.toggle("has-daily-goal-progress", todaySeconds > 0);
+  appHeader.classList.toggle("daily-goal-complete", progressRatio >= 1);
   appHeader.title = progressRatio >= 1 ? `${progressText} complete` : progressText;
   appHeader.setAttribute("aria-label", progressRatio >= 1
     ? `Sprechly navigation. ${progressText} complete.`
@@ -1411,19 +1452,19 @@ function scheduleDailyGoalHeaderProgressFrame() {
     return;
   }
 
-  dailyGoalHeaderProgressFrame = window.requestAnimationFrame(() => {
+  const update = () => {
     dailyGoalHeaderProgressFrame = null;
     renderDailyGoalHeaderProgress();
     if (
-      state.dailyGoalProgressEnabled
-      && (
-        (currentSessionIsSpeech() && state.speech.playing && state.speechStatsStartedAt)
-        || (state.repeatWindowResolve && !state.listeningModeEnabled)
-      )
+      (currentSessionIsSpeech() && state.speech.playing && state.speechStatsStartedAt)
+      || (state.repeatWindowResolve && !state.listeningModeEnabled)
     ) {
       scheduleDailyGoalHeaderProgressFrame();
     }
-  });
+  };
+  dailyGoalHeaderProgressFrame = state.dailyGoalProgressEnabled
+    ? window.requestAnimationFrame(update)
+    : window.setTimeout(update, 250);
 }
 
 function initializeDailyGoalHeaderProgress() {
@@ -1450,7 +1491,6 @@ function applyDayBucketToLoadedStats(bucket, addedSeconds) {
     todayKey: statsDashboardController.statsDateKey(),
     yesterdayKey: statsYesterdayDateKey(),
   });
-  renderDailyGoalHeaderProgress();
 }
 
 let youtubeVideoController = null;
@@ -1864,6 +1904,8 @@ const navigationController = createNavigationController({
   },
   callbacks: {
     onTabChange: () => {
+      state.statsPulseToday = state.activeTab === "stats";
+      if (state.activeTab === "stats" && !state.statsNeedsRefresh) statsDashboardController.watchHeatmap();
       speechLayoutController.render();
       youtubeVideoController.render();
       if (state.activeTab === "vocab" && !state.vocabDeck.needsRefresh && !vocabCardList.hasChildNodes()) {
@@ -2946,9 +2988,13 @@ function setDailyGoalProgressEnabled(enabled, { persist = true } = {}) {
     persistBooleanPreference(DAILY_GOAL_PROGRESS_STORAGE_KEY, state.dailyGoalProgressEnabled);
   }
   renderAppInfoDailyGoalProgressControl();
-  renderDailyGoalHeaderProgress();
   if (state.dailyGoalProgressEnabled) {
+    renderDailyGoalHeaderProgress();
     scheduleDailyGoalHeaderProgressFrame();
+  } else {
+    appHeader.classList.remove("has-daily-goal-progress", "daily-goal-complete");
+    appHeader.removeAttribute("title");
+    appHeader.removeAttribute("aria-label");
   }
 }
 
@@ -2985,8 +3031,17 @@ function renderVocabTabReviewCount(notification) {
     return;
   }
 
+  const previous = vocabTabReviewCount.textContent;
   vocabTabReviewCount.hidden = !notification.show;
+  if (previous === notification.badgeText) return;
   vocabTabReviewCount.textContent = notification.badgeText;
+  if (notification.show && Number(previous) > notification.due) {
+    const digit = document.createElement("span");
+    digit.textContent = notification.badgeText;
+    digit.dataset.previous = previous;
+    vocabTabReviewCount.replaceChildren(digit);
+    animateFeedback(digit, [{ translate: "0 -100%" }, { translate: "0 0" }], 200);
+  }
 }
 
 function renderVocabTabDailyWordWarning(notification) {
@@ -3853,14 +3908,7 @@ function flushSpeechStatsTime({ reset = false } = {}) {
     const speakingSeconds = Math.floor(Math.max(0, Number(state.speechStatsUnloggedByDate[creditKey]) || 0) / 1000);
     if (speakingSeconds > 0) {
       state.speechStatsUnloggedByDate[creditKey] -= speakingSeconds * 1000;
-      if (dateKey === todayKey) {
-        updatePendingSpeaking(dateKey, speakingSeconds);
-      }
-      void logSpeakingWindow(speakingSeconds, {
-        date: dateKey,
-        carryOver,
-        pendingAlreadyAdded: dateKey === todayKey,
-      });
+      void logSpeakingWindow(speakingSeconds, { date: dateKey, carryOver });
     }
     if (state.speechStatsUnloggedByDate[creditKey] <= 0) {
       delete state.speechStatsUnloggedByDate[creditKey];
@@ -5024,9 +5072,8 @@ function updateSessionRecordingButtonState() {
   playSessionRecordingButton.title = label;
   playSessionRecordingButton.disabled = !state.sessionRecordingUrl
     || !state.sessionRecordingSegments.length
-    || state.compareSourceAudioPlaying
     || state.completedSessionRevision
-    || (state.sessionRecordingMode && state.isPlayingSessionRecording);
+    || sessionRecordingPlaybackActive();
   renderSpeechControls();
 }
 
@@ -5108,7 +5155,6 @@ async function logSpeakingWindow(
   {
     date = statsDashboardController.statsDateKey(),
     carryOver = undefined,
-    pendingAlreadyAdded = false,
   } = {},
 ) {
   // Both timers exclude listening time before submitting a window.
@@ -5118,7 +5164,6 @@ async function logSpeakingWindow(
   }
   const statsDate = String(date || "").trim() || statsDashboardController.statsDateKey();
   const isToday = statsDate === statsDashboardController.statsDateKey();
-  const managePendingSpeaking = isToday && !pendingAlreadyAdded;
   // Audio windows log as they end, so the window decides; speech flushes
   // say which of their time fell inside it.
   const carryOverPreviousDay = carryOver === undefined
@@ -5135,10 +5180,20 @@ async function logSpeakingWindow(
   if (sessionIncrement) {
     state.statsSessionCounted = true;
   }
-  if (managePendingSpeaking) {
-    updatePendingSpeaking(statsDate, speakingSeconds);
-  }
+  const yesterday = statsYesterdayDateKey();
+  const savedYesterday = yesterdaySpeakingSecondsFromSummary();
+  const carried = isToday && carryOverPreviousDay
+    ? splitCarryOverSeconds(projectedSpeakingSeconds(yesterday, savedYesterday),
+      dailyGoalThresholdSecondsFromSummary(), speakingSeconds).carried
+    : 0;
+  const finishYesterday = trackPendingSpeaking(yesterday, savedYesterday,
+    statsDate === yesterday && !carryOverPreviousDay ? speakingSeconds : carried);
+  const finishToday = isToday
+    ? trackPendingSpeaking(statsDate, todaySpeakingSecondsFromSummary(), speakingSeconds - carried)
+    : null;
+  renderDailyGoalHeaderProgress();
 
+  let failed = false;
   try {
     const result = await statsLogQueue.enqueue({
       log_id: statsLogId(),
@@ -5168,6 +5223,7 @@ async function logSpeakingWindow(
       void refreshStatsSummary({ silent: true, year: state.statsSelectedYear });
     }
   } catch (error) {
+    failed = true;
     if (sessionIncrement) {
       state.statsSessionCounted = false;
     }
@@ -5178,9 +5234,9 @@ async function logSpeakingWindow(
       setStatsError(error?.message || "Could not log speaking stats.");
     }
   } finally {
-    if (isToday) {
-      updatePendingSpeaking(statsDate, -speakingSeconds);
-    }
+    finishYesterday?.(failed);
+    finishToday?.(failed);
+    renderDailyGoalHeaderProgress();
   }
 }
 
@@ -5297,6 +5353,8 @@ const vocabDeckController = createVocabDeckController({
   vocabBackendUnavailableMessage,
   onCardDeleted: clearDeletedVocabCardSaveState,
   onCardSaved: upsertSavedVocabDeckCard,
+  playEffect,
+  onReviewComplete: () => celebrate("complete"),
   onBasketItemsCarded: (ids) => vocabBasketController.remove(ids),
   vocabReviewAudioAutoplayEnabled: vocabReviewAudioAutoplayReady,
   vocabCardOpenAiVoice: () => cardVoiceSetting.voice(),
@@ -5444,6 +5502,7 @@ async function saveCurrentVocabCard() {
     markVocabSaveCandidateSaved(saveCandidate);
     state.vocabDeck.needsRefresh = true;
     upsertSavedVocabDeckCard(payload.card, payload.summary);
+    playEffect("save");
     if (activeVocabSaveCandidateMatches(saveRequestId, saveCandidate)) {
       state.vocab.saveState = "saved";
       state.vocab.saveMessage = "Saved to Vocab";
@@ -5703,6 +5762,7 @@ function startTurnProgress(seconds, loopId) {
   const startedAt = window.performance?.now?.() || Date.now();
 
   turnProgress.classList.add("active");
+  if (!state.listeningModeEnabled && !state.audioMuted) playEffect("turn");
   turnProgressFill.style.transition = "none";
   turnProgressFill.style.transform = "scaleX(1)";
   scheduleDailyGoalHeaderProgressFrame();
@@ -7054,13 +7114,13 @@ function setPracticeStepperButtonDisabled(button, disabled) {
   }
 }
 
-function practiceStepperControlsDisabled() {
+function sessionRecordingPlaybackActive() {
   return state.compareSourceAudioPlaying
     || (state.sessionRecordingMode && state.isPlayingSessionRecording);
 }
 
 function syncPracticeStepperButtons() {
-  const controlsDisabled = practiceStepperControlsDisabled();
+  const controlsDisabled = sessionRecordingPlaybackActive();
   rateInput.disabled = controlsDisabled;
   pauseInput.disabled = controlsDisabled;
   setPracticeStepperButtonDisabled(
@@ -7890,6 +7950,7 @@ async function startTurnRecording(lineIndex, {
         state.currentRecordingChunks.push(event.data);
       }
     });
+    stopEffects();
     state.mediaRecorder.start();
     setRecordingIndicator(true);
     setRecordingStatus(statusText);

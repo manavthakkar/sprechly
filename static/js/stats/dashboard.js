@@ -1,4 +1,5 @@
 import { enhanceSelects } from "../select-menu.js";
+import { animateFeedback } from "../motion.js";
 import {
   STATS_MIN_YEAR,
   currentCalendarMonth,
@@ -725,6 +726,35 @@ export function createStatsDashboardController({
     }
   }
 
+  const dayObserver = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
+    for (const { target, intersectionRatio } of entries) {
+      if (intersectionRatio < 0.9 || state.activeTab !== "stats" || !target.isConnected) continue;
+      dayObserver.unobserve(target);
+      const fillGoal = state.goalFillDate && target.dataset.goalDate === state.goalFillDate;
+      // Month and year changes rebuild the squares; today pulses once per visit.
+      const pulseToday = state.statsPulseToday && target.classList.contains("stats-day-today");
+      if (pulseToday) state.statsPulseToday = false;
+      if (fillGoal || pulseToday) animateFeedback(target, [
+        { scale: 1, outlineOffset: "1px" },
+        { scale: 1.24, outlineOffset: "3px", offset: 0.45 },
+        { scale: 1, outlineOffset: "1px" },
+      ], 650);
+      if (fillGoal) {
+        animateFeedback(target, [{ backgroundColor: "var(--stats-heat-0)" }, {}], 550);
+        delete target.dataset.goalDate;
+        state.goalFillDate = "";
+      }
+    }
+  }, { threshold: 0.9 });
+
+  function watchHeatmap() {
+    dayObserver?.disconnect();
+    if (!dayObserver || state.activeTab !== "stats") return;
+    for (const cell of statsHeatmap.querySelectorAll(".stats-day-today, [data-goal-date]")) {
+      dayObserver.observe(cell);
+    }
+  }
+
   function renderHeatmap(heatmap) {
     statsHeatmap.innerHTML = "";
     statsHeatmapMonthLabels.innerHTML = "";
@@ -755,6 +785,7 @@ export function createStatsDashboardController({
       }
       if (day.qualifies_for_streak) {
         cell.classList.add("stats-day-streak");
+        if (state.goalFillDate === day.date) cell.dataset.goalDate = day.date;
       }
       if (day.is_today) {
         cell.classList.add("stats-day-today");
@@ -772,6 +803,7 @@ export function createStatsDashboardController({
 
       statsHeatmap.append(cell);
     }
+    watchHeatmap();
   }
 
   function renderSummary() {
@@ -926,6 +958,7 @@ export function createStatsDashboardController({
     normalizeStatsMonthSelection: normalizeMonthSelection,
     refreshSummary,
     renderSummary,
+    watchHeatmap,
     setError,
     shiftVisibleMonth,
     statsDateKey,

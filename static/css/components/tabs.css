@@ -51,7 +51,20 @@
   text-overflow: ellipsis;
 }
 
+.tab-review-count > span {
+  position: relative;
+  display: block;
+}
+
+.tab-review-count > span::after {
+  content: attr(data-previous);
+  position: absolute;
+  top: 100%;
+  right: 0;
+}
+
 .tab-review-count {
+  overflow: hidden;
   min-width: 2ch;
   margin-left: 0.15em;
   color: var(--accent-dark);

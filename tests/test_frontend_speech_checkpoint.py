@@ -164,6 +164,10 @@ class FrontendSpeechCheckpointTests(unittest.TestCase):
                 controller.render();
                 results.set = controller.toggleAtLineOfWord(4);
                 results.afterSet = controller.checkpointWordIndex();
+                const beforeJump = pops;
+                await controller.goTo();
+                if (pops - beforeJump !== 3) throw Error("Highlight only the checkpoint line");
+                pops = beforeJump;
                 results.buttonEnabled = !button.disabled;
                 results.moved = controller.toggleAtLineOfWord(1) && controller.checkpointWordIndex();
                 results.removed = controller.toggleAtLineOfWord(2) && controller.checkpointWordIndex();

@@ -364,9 +364,20 @@
 
 /* Setting rows */
 
+.app-info-sound input {
+  width: min(32vw, 180px);
+  accent-color: var(--accent);
+}
+
+.app-info-sound output {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .app-info-ambient-motion,
 .app-info-card-shadows,
 .app-info-streak-goal,
+.app-info-sound,
 .app-info-daily-goal-progress,
 .app-info-dictionary,
 .app-info-goal-carry-over,
@@ -1032,6 +1043,7 @@
   .app-info-ambient-motion,
   .app-info-card-shadows,
   .app-info-streak-goal,
+  .app-info-sound,
   .app-info-daily-goal-progress,
   .app-info-dictionary,
   .app-info-goal-carry-over,
@@ -1057,6 +1069,7 @@
 
   .app-info-ambient-motion,
   .app-info-card-shadows,
+  .app-info-sound,
   .app-info-daily-goal-progress,
   .app-info-dictionary,
   .app-info-goal-carry-over,

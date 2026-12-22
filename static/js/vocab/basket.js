@@ -1,3 +1,4 @@
+import { animateFeedback } from "../motion.js";
 import { bindVocabWordListPaste, normalizeVocabSentence, parseManualVocabWords } from "./word-list.js";
 
 // Vocabulary basket: words noted in a hurry (e.g. heard in a conversation)
@@ -476,7 +477,22 @@ export function createVocabBasketController({
         for (const id of ids) {
           pendingIds.delete(id);
         }
+        const rows = removedItem && vocabBasketDialog?.open && !items.some((item) => item.id === removedItem.id)
+          ? Array.from(vocabBasketList.children) : [];
+        const index = rows.findIndex((row) => row.dataset.basketId === removedItem.id);
+        const row = rows[index];
+        const height = row?.offsetHeight;
         render();
+        if (height) {
+          row.inert = true;
+          vocabBasketList.insertBefore(row, vocabBasketList.children[index] || null);
+          const animation = animateFeedback(row, [
+            { height: height + "px", opacity: 1, overflow: "hidden" },
+            { height: "0px", paddingBlock: "0px", opacity: 0, overflow: "hidden" },
+          ], 180);
+          if (animation) animation.finished.then(() => row.remove(), () => row.remove());
+          else row.remove();
+        }
       }
     });
   }

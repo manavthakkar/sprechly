@@ -61,6 +61,43 @@ assert.equal(panels.panelGeneral.hidden, true);
 
 
 class FrontendSettingsTabsTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "Node is required for sound effects")
+    def test_sound_preferences_and_recording_guard(self):
+        script = r"""
+          import assert from "node:assert/strict";
+          import { createSoundEffects } from "./js/audio/effects.js";
+          const values = new Map(), controls = {};
+          globalThis.window = { localStorage: {
+            getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value),
+          }};
+          globalThis.document = { getElementById: id => controls[id] = {
+            setAttribute() {}, addEventListener(event, fn) { this[event] = fn; },
+          }};
+          let recording = false, calls = 0;
+          const effects = createSoundEffects(() => { calls++; throw Error("No sound device"); }, () => recording);
+          await effects.play("save");
+          assert.equal(calls, 0);
+          controls.soundEffectsToggle.click();
+          assert.equal(calls, 1);
+          assert.equal(values.get("sprechly-sound-effects"), "true");
+          controls.turnCueToggle.click();
+          await effects.play("turn");
+          assert.equal(calls, 1);
+          recording = true;
+          await effects.play("goal");
+          assert.equal(calls, 1);
+          recording = false;
+          controls.soundEffectsVolume.value = "0";
+          controls.soundEffectsVolume.change();
+          await effects.play("good");
+          assert.equal(calls, 1);
+          assert.equal(values.get("sprechly-effects-volume"), "0");
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            shutil.copytree(ROOT / "static/js", Path(directory) / "js")
+            (Path(directory) / "package.json").write_text('{"type":"module"}')
+            subprocess.run(["node", "--input-type=module", "-e", script], cwd=directory, check=True)
+
     def test_dictionary_retry_and_independent_practice_colours(self):
         if not shutil.which("node"):
             self.skipTest("Node is required for the dictionary controls")

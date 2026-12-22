@@ -382,6 +382,7 @@ export function createTagebuchController({
     }
     if (tagebuchSaveState instanceof HTMLElement) {
       tagebuchSaveState.textContent = text;
+      tagebuchSaveState.classList.toggle("is-saved", text === "Saved");
       tagebuchSaveState.hidden = !text;
     }
     if (text === "Saved") {

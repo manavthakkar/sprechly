@@ -1735,7 +1735,7 @@ export function createSavedLibraryController({
     renderSavedPreview();
   }
 
-  function updateSavedLibraryItemMeta(slug, updates) {
+  function updateSavedLibraryItemMeta(slug, updates, { render = true } = {}) {
     if (!slug) {
       return;
     }
@@ -1756,7 +1756,7 @@ export function createSavedLibraryController({
       ...state.savedLibrary.items[index],
       ...updates,
     });
-    renderSavedLibraryList();
+    if (render) renderSavedLibraryList();
   }
 
   async function addSampleTexts(event) {
@@ -1912,20 +1912,36 @@ export function createSavedLibraryController({
     renderSavedLibraryList();
   }
 
+  const favoriteSaves = new Map();
+
   async function toggleSavedFavorite(slug) {
     const item = state.savedLibrary.items.find((entry) => entry.slug === slug);
     if (!item) {
       return;
     }
 
+    const favorite = !item.favorite;
+    // Quick clicks save in order. The last one settles the star, or restores what the server last confirmed.
+    const pending = favoriteSaves.get(slug)
+      || { confirmed: { favorite: item.favorite, updated_at: item.updated_at }, save: Promise.resolve() };
+    favoriteSaves.set(slug, pending);
+    updateSavedLibraryItemMeta(slug, { favorite, updated_at: new Date().toISOString() });
+    if (favorite) {
+      const star = savedLibraryList.querySelector(`.saved-library-favorite.active[data-saved-slug="${CSS.escape(slug)}"]`);
+      star?.classList.add("just-favorited");
+      // Showing the tab again would replay the animation.
+      viewport.setTimeout(() => star?.classList.remove("just-favorited"), 450);
+    }
+    const save = pending.save.catch(() => {}).then(() => api.updateLibraryItem({ slug, favorite }));
+    pending.save = save;
+
     try {
-      const updatedItem = normalizeSavedPreviewItem(
-        await api.updateLibraryItem({
-          slug,
-          favorite: !item.favorite,
-        }),
-      );
-      updateSavedLibraryItemMeta(slug, updatedItem);
+      const updatedItem = normalizeSavedPreviewItem(await save);
+      pending.confirmed = { favorite: updatedItem.favorite, updated_at: updatedItem.updated_at };
+      if (pending.save !== save) return;
+      // Redraw only if the list was reloaded meanwhile; it would cut off the animation.
+      const listed = state.savedLibrary.items.find((entry) => entry.slug === slug);
+      updateSavedLibraryItemMeta(slug, updatedItem, { render: listed?.favorite !== updatedItem.favorite });
       if (state.savedPreview.item?.slug === slug) {
         state.savedPreview.item = updatedItem;
         renderSavedPreview();
@@ -1938,9 +1954,13 @@ export function createSavedLibraryController({
         };
       }
     } catch (error) {
+      if (pending.save !== save) return;
+      updateSavedLibraryItemMeta(slug, pending.confirmed);
       state.savedPreview.message = error?.message || "Could not update favorite.";
       state.savedPreview.errorMessage = state.savedPreview.message;
       renderSavedPreview();
+    } finally {
+      if (pending.save === save) favoriteSaves.delete(slug);
     }
   }
 

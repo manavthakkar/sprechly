@@ -1,5 +1,5 @@
 import { SPEECH_CHECKPOINTS_STORAGE_KEY } from "../preferences.js";
-import { popIcon } from "../motion.js";
+import { animateFeedback, popIcon } from "../motion.js";
 
 const SPEECH_CHECKPOINT_LINE_TOLERANCE_PX = 2;
 
@@ -383,7 +383,23 @@ export function createSpeechCheckpointController({
       return false;
     }
     await jumpToWord(wordIndex);
+    highlightLine(wordIndex);
     return true;
+  }
+
+  function highlightLine(wordIndex) {
+    const copy = speechCopy();
+    const words = speechWordElements();
+    if (!copy || !words[wordIndex]?.getClientRects().length) return;
+    const boxAt = boxReader(words, geometry(copy));
+    const top = boxAt(wordIndex).top;
+    for (let i = lineStartForWord(wordIndex, boxAt); i < words.length; i++) {
+      if (boxAt(i).top > top + SPEECH_CHECKPOINT_LINE_TOLERANCE_PX) break;
+      animateFeedback(words[i], [
+        { backgroundColor: "rgba(255, 170, 72, 0.42)", offset: 0.45 },
+        { backgroundColor: "transparent" },
+      ], 950);
+    }
   }
 
   function bindEvents() {

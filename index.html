@@ -2395,6 +2395,45 @@
               </div>
             </section>
 
+            <section class="app-info-group" aria-labelledby="soundEffectsTitle">
+              <h4 id="soundEffectsTitle" class="app-info-group-title">Sounds</h4>
+              <div class="app-info-group-card">
+                <div class="app-info-sound" role="group" aria-labelledby="soundEffectsLabel">
+                  <span class="app-info-control-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false">
+                      <path class="app-info-icon-stroke" d="M9 17V5l11-2v12 M9 17a3 3 0 1 1-3-3h3 M20 15a3 3 0 1 1-3-3h3" />
+                    </svg>
+                  </span>
+                  <div class="app-info-control-main">
+                    <span id="soundEffectsLabel" class="field-label">Sound effects</span>
+                    <p class="app-info-control-description">Hear a sound when you save a card, rate it or reach a goal. Silent while recording.</p>
+                  </div>
+                  <button id="soundEffectsToggle" class="switch" type="button" aria-labelledby="soundEffectsLabel" aria-pressed="false">Off</button>
+                </div>
+                <div class="app-info-sound" role="group" aria-label="Volume">
+                  <span class="app-info-control-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false">
+                      <path class="app-info-icon-stroke" d="M3 9h4l5-4v14l-5-4H3z M16 9a4 4 0 0 1 0 6 M19 6a8 8 0 0 1 0 12" />
+                    </svg>
+                  </span>
+                  <label class="field-label" for="soundEffectsVolume">Volume <output id="soundEffectsLevel" for="soundEffectsVolume"></output></label>
+                  <input id="soundEffectsVolume" type="range" min="0" max="100" step="5" disabled>
+                </div>
+                <div class="app-info-sound" role="group" aria-labelledby="turnCueLabel">
+                  <span class="app-info-control-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false">
+                      <path class="app-info-icon-stroke" d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4" />
+                    </svg>
+                  </span>
+                  <div class="app-info-control-main">
+                    <span id="turnCueLabel" class="field-label">Your turn</span>
+                    <p class="app-info-control-description">A quiet cue when it’s time to speak in Repeat mode.</p>
+                  </div>
+                  <button id="turnCueToggle" class="switch" type="button" aria-labelledby="turnCueLabel" aria-pressed="true" disabled>On</button>
+                </div>
+              </div>
+            </section>
+
             <section class="app-info-group" aria-labelledby="appInfoGroupDisplay">
               <h4 id="appInfoGroupDisplay" class="app-info-group-title">Display</h4>
               <div class="app-info-group-card">

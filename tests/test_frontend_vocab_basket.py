@@ -439,7 +439,17 @@ class FrontendVocabBasketTests(unittest.TestCase):
           const refs = {
             vocabBasketButton: new FakeElement('button'), vocabBasketCount: new FakeElement('span'),
             vocabBasketList: new FakeElement('ul'), vocabBasketDialogStatus: new FakeElement('p'),
-            vocabBasketUndo: new FakeElement('p'),
+            vocabBasketUndo: new FakeElement('p'), vocabBasketDialog: { open: true },
+          };
+          const list = refs.vocabBasketList;
+          let finish, cancel;
+          FakeElement.prototype.offsetHeight = 32;
+          FakeElement.prototype.animate = () => ({
+            finished: new Promise((resolve, reject) => { finish = resolve; cancel = reject; }),
+          });
+          list.insertBefore = (row, next) => {
+            list.children.splice(next ? list.children.indexOf(next) : list.children.length, 0, row);
+            row.remove = () => { list.children = list.children.filter(child => child !== row); };
           };
           const basket = createVocabBasketController({ api, refs, windowRef, callbacks: {} });
           basket.bindEvents();
@@ -450,6 +460,10 @@ class FrontendVocabBasketTests(unittest.TestCase):
 
           refs.vocabBasketList.events.get('click')({ target: removeButton(1) });
           await flush();
+          assert.equal(list.children[1].inert, true);
+          finish();
+          await flush();
+          assert.deepEqual(list.children.map(row => row.dataset.basketId), ['b2']);
           assert.equal(refs.vocabBasketUndo.hidden, false);
           assert.equal(refs.vocabBasketUndo.textContent, 'Removed “Termin”.');
           const undoButton = refs.vocabBasketUndo.children.find(child => child.dataset?.basketUndo);
@@ -458,6 +472,12 @@ class FrontendVocabBasketTests(unittest.TestCase):
           assert.deepEqual(calls.at(-1), ['add', ['Termin'], 'Der Termin ist morgen.']);
           assert.equal(refs.vocabBasketUndo.hidden, true);
           assert.deepEqual(basket.items().map(item => item.word), ['Termin', 'Feierabend']);
+
+          await basket.remove('n1', { undoable: true });
+          assert.equal(list.children[0].inert, true);
+          cancel();
+          await flush();
+          assert.deepEqual(list.children.map(row => row.dataset.basketId), ['b2']);
 
           // Removals that are not a single trash click offer no Undo.
           await basket.remove(['n1', 'b2']);

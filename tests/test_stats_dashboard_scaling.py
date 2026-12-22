@@ -30,6 +30,49 @@ class StatsDashboardScalingTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         return json.loads(completed.stdout)
 
+    def test_heatmap_waits_for_today_to_be_visible_and_pulses_once(self):
+        result = self.run_node_cases(
+            """
+                import { createStatsDashboardController } from "./static/js/stats/dashboard.js";
+                let observe, watching = false, pulses = 0;
+                globalThis.IntersectionObserver = class {
+                  constructor(callback) { observe = callback; }
+                  observe() { watching = true; }
+                  unobserve() { watching = false; }
+                  disconnect() { watching = false; }
+                };
+                const makeCell = () => ({
+                  isConnected: true, dataset: {}, classList: { contains: () => true }, animate() { pulses++; },
+                });
+                let cell = makeCell();
+                const state = { activeTab: "stats", statsPulseToday: true };
+                const statsHeatmap = { querySelectorAll: () => [cell] };
+                const dashboard = createStatsDashboardController({
+                  state, refs: {statsHeatmap}, root: {},
+                });
+                dashboard.watchHeatmap();
+                const counts = JSON.parse(process.argv[1]).map(intersectionRatio => {
+                  if (watching) observe([{target: cell, intersectionRatio}]);
+                  return pulses;
+                });
+                const showRebuilt = () => {
+                  cell = makeCell();
+                  dashboard.watchHeatmap();
+                  observe([{target: cell, intersectionRatio: 1}]);
+                  counts.push(pulses);
+                };
+                showRebuilt(); // A month change.
+                cell.dataset.goalDate = state.goalFillDate = "2026-12-22";
+                observe([{target: cell, intersectionRatio: 1}]);
+                counts.push(pulses); // Reaching the goal still pulses and fills.
+                state.statsPulseToday = true; // The next visit.
+                showRebuilt();
+                console.log(JSON.stringify(counts));
+            """,
+            [0, 0.3, 1, 0, 1],
+        )
+        self.assertEqual(result, [0, 0, 1, 1, 1, 1, 3, 4])
+
     def run_visual_peak_cases(self, cases):
         return self.run_node_cases(
             """

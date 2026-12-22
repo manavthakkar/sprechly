@@ -1374,3 +1374,15 @@ button.transcript-index {
     --youtube-control-default-width: 400px;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .draw-nouns .grammar-token-gender {
+    animation: noun-underline 270ms ease-out;
+  }
+}
+
+/* Reveal just the underline, retaining each gender's pattern. */
+@keyframes noun-underline {
+  from { clip-path: polygon(0 -20%, 100% -20%, 100% 96%, 0 96%, 0 140%, 0 140%); }
+  to { clip-path: polygon(0 -20%, 100% -20%, 100% 96%, 100% 96%, 100% 140%, 0 140%); }
+}

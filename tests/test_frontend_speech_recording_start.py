@@ -14,6 +14,7 @@ HARNESS = """
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { createSoundEffects } from './static/js/audio/effects.js';
 import { createSpeechPlaybackController } from './static/js/speech/playback.js';
 import { createSpeechRecordingController } from './static/js/speech/recording.js';
 import { tokenizePracticeGerman } from './static/js/practice/text-context.js';
@@ -67,16 +68,18 @@ function fakeStream() {
   return stream;
 }
 const recorders = [];
+const events = [];
 class FakeMediaRecorder {
   constructor(stream) { this.stream = stream; this.state = 'inactive'; recorders.push(this); }
   addEventListener() {}
-  start() { this.state = 'recording'; }
+  start() { events.push('record'); this.state = 'recording'; }
 }
 const app = readFileSync('./static/js/app.js', 'utf8');
 const fn = name => {
   const start = app.search(new RegExp(`^(async )?function ${name}\\\\(`, 'm'));
   return app.slice(start, app.indexOf('\\n}\\n', start) + 3);
 };
+let stopEffects = () => {};
 const capture = runInNewContext(`
   let captureStreamRequest = null; let captureStreamRequestId = 0;
   ${fn('ensureCaptureStream')} ${fn('releaseMicStream')} ${fn('startTurnRecording')}
@@ -89,7 +92,7 @@ const capture = runInNewContext(`
     return new Promise(resolve => { releaseGum = () => resolve(fakeStream()); });
   } } },
   mediaRecorderOptions: () => ({}), streamHasVideoTrack: () => false,
-  syncSpeechRecordingPreview() {}, setRecordingIndicator() {}, setRecordingStatus,
+  syncSpeechRecordingPreview() {}, setRecordingIndicator() {}, setRecordingStatus, stopEffects: () => stopEffects(),
 });
 const recording = createSpeechRecordingController({ state, windowRef,
   callbacks: { currentSessionIsSpeech, setRecordingStatus, ...capture,
@@ -122,6 +125,57 @@ class FrontendSpeechRecordingStartTests(unittest.TestCase):
                 cwd=temp_root, text=True, capture_output=True, check=False, timeout=30,
             )
         self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_paused_playback_allows_effects_and_capture_disconnects_them_first(self):
+        self.run_node_script("""
+          globalThis.window = { localStorage: { getItem: key => key === 'sprechly-sound-effects' ? 'true' : null } };
+          globalThis.document = { getElementById: () => ({ setAttribute() {}, addEventListener() {} }) };
+          const audio = {
+            currentTime: 0, destination: {},
+            createGain: () => ({
+              gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} },
+              connect() {}, disconnect() { events.push('disconnect'); },
+            }),
+            createOscillator: () => ({
+              frequency: { exponentialRampToValueAtTime() {} },
+              connect: node => node,
+              start(at) { events.push(this.frequency.value); this.startTime = at; },
+              stop(at) { if (at > this.startTime) events.push('stop'); },
+            }),
+          };
+          const wiring = app.slice(app.indexOf('const { play: playEffect'), app.indexOf('function celebrate('));
+          const effects = runInNewContext(fn('sessionRecordingPlaybackActive') + wiring + '({ playEffect, stopEffects })',
+            { state, createSoundEffects, audioContextInstance: () => audio });
+          stopEffects = effects.stopEffects;
+          state.sessionRecordingMode = true;
+          state.isPlayingSessionRecording = true;
+          await effects.playEffect('save');
+          assert.deepEqual(events, []);
+          state.isPlayingSessionRecording = false;
+          await effects.playEffect('save');
+          await effects.playEffect('good');
+          assert.deepEqual(events, [920, 'stop', 540, 'stop', 494, 'stop']);
+          state.sessionRecordingMode = false;
+          const starting = capture.startTurnRecording(0, { enabled: true });
+          releaseGum(); await starting;
+          await effects.playEffect('goal');
+          assert.deepEqual(events.slice(6), ['disconnect', 'record']);
+
+          // Play twice records only the first pass, leaving the Recording switch on.
+          const turn = runInNewContext(fn('startTurnProgress') + 'startTurnProgress', {
+            state, playEffect: effects.playEffect, window: { requestAnimationFrame() {} },
+            turnProgress: new Element(), turnProgressFill: new Element(),
+            clearTurnProgress() {}, scheduleDailyGoalHeaderProgressFrame() {},
+          });
+          state.recordingEnabled = true;
+          turn(2, 1);
+          await settle();
+          assert.equal(events.at(-1), 'record');
+          state.mediaRecorder = null;
+          turn(2, 1);
+          await settle();
+          assert.deepEqual(events.slice(8), [660, 'stop']);
+        """)
 
     def test_reset_then_restart_during_capture_setup_creates_one_tracked_recorder(self):
         self.run_node_script("""

@@ -523,6 +523,11 @@ export function createPracticeGrammarController({
           persistBooleanPreference(GRAMMAR_HINTS_MAIN_STORAGE_KEY, state.showGrammarHintsMain);
         }
         renderGrammarControls();
+        const transcript = button === grammarTranscriptToggleButton;
+        const target = transcript ? transcriptList : sentenceCard;
+        const enabled = transcript ? state.showGrammarHintsTranscript : state.showGrammarHintsMain;
+        target.classList.toggle("draw-nouns", enabled);
+        if (enabled) viewport.setTimeout(() => target.classList.toggle("draw-nouns", false), 350);
       });
     }
   }

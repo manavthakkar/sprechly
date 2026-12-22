@@ -55,6 +55,100 @@ class FrontendGoalCarryOverTests(unittest.TestCase):
         self.assertEqual(result["met"], {"seconds": 30, "finishingYesterday": False})
         self.assertEqual(result["closed"], {"seconds": 5, "finishingYesterday": False})
 
+    def test_goal_feedback_counts_each_window_once_even_when_the_header_is_hidden(self):
+        result = self.run_node_script(
+            r"""
+                import { readFileSync } from "node:fs";
+                import { runInNewContext } from "node:vm";
+                import { splitCarryOverSeconds, statsCreditKey, parseStatsCreditKey } from "./static/js/stats/carry-over.js";
+                import { dailyGoalHeaderProgress } from "./static/js/stats/goal-header.js";
+                import { applyDayBucketToStatsSummary } from "./static/js/stats/summary-bucket.js";
+                const app = readFileSync("./static/js/app.js", "utf8");
+                const functions = ["logSpeakingWindow", "applyDayBucketToLoadedStats", "trackPendingSpeaking",
+                  "projectedSpeakingSeconds", "liveSpeechStatsSeconds", "unloggedSpeechStatsMs", "flushSpeechStatsTime",
+                  "renderDailyGoalHeaderProgress", "dailyGoalThresholdSecondsFromSummary",
+                  "todaySpeakingSecondsFromSummary", "yesterdaySpeakingSecondsFromSummary",
+                  "scheduleDailyGoalHeaderProgressFrame"].map(name => {
+                    const start = app.indexOf("function " + name + "(");
+                    return (name === "logSpeakingWindow" ? "async " : "") + app.slice(start, app.indexOf("\n}\n", start) + 3);
+                  }).join("\n");
+                const today = "2026-11-19", yesterday = "2026-11-18";
+                const day = (date, speaking_seconds) => ({date, speaking_seconds});
+                async function practice(saved, prior, windows, { carry = false, boundary = false, refresh = false } = {}) {
+                  const state = { statsSummaryLoaded: true, dailyGoalProgressEnabled: false,
+                    speechStatsUnloggedByDate: {},
+                    statsSummary: { streaks: {threshold_seconds: 600}, relative_days: {
+                      today: day(today, saved), yesterday: day(yesterday, prior),
+                    } } };
+                  const goals = [], delays = [];
+                  class HTMLElement {}
+                  const run = runInNewContext(functions + `
+                    let lastCompletedGoalDate = "", dailyGoalHeaderProgressFrame = null;
+                    const pendingSpeakingByDate = new Map();
+                    scheduleDailyGoalHeaderProgressFrame();
+                    ({logSpeakingWindow, renderDailyGoalHeaderProgress, flushSpeechStatsTime});
+                  `, {
+                    state, HTMLElement, appHeader: new HTMLElement(), dailyGoalHeaderProgress, applyDayBucketToStatsSummary,
+                    statsDashboardController: {statsDateKey: () => today}, statsYesterdayDateKey: () => yesterday,
+                    statsCarryOverActiveAt: ms => ms === undefined ? carry : ms < 600000,
+                    speechStatsWallNow: () => 601000, nextSpeechStatsBoundaryMs: () => 600000,
+                    speechStatsNow: () => 600001, statsLogId: () => "log",
+                    currentSessionIsSpeech: () => boundary, statsCreditKey, parseStatsCreditKey, splitCarryOverSeconds,
+                    speechStatsDateKey: () => today, accrueSpeechStatsTime() {},
+                    practicePlaybackController: { repeatSpeakingSeconds: () => 0 },
+                    window: { setTimeout: (_, delay) => delays.push(delay) },
+                    celebrate: effect => goals.push(effect),
+                    statsLogQueue: { enqueue: async ({speaking_seconds, carry_over_previous_day}) => {
+                      const carried = carry_over_previous_day ? Math.min(600 - prior, speaking_seconds) : 0;
+                      prior += carried;
+                      saved += speaking_seconds - carried;
+                      if (refresh) {
+                        // A concurrent refresh sees this write before the log reply arrives.
+                        state.statsSummary.relative_days = {today: day(today, saved), yesterday: day(yesterday, prior)};
+                        run.renderDailyGoalHeaderProgress();
+                      }
+                      return { carried_seconds: carried, carried_bucket: day(yesterday, prior), bucket: day(today, saved) };
+                    } },
+                  });
+                  const counts = [];
+                  if (boundary) {
+                    // The display updates once before the timer splits the live speech.
+                    state.speechStatsStartedAt = 1;
+                    state.speechStatsStartedDate = today;
+                    state.speechStatsStartedWallMs = 1000;
+                    run.renderDailyGoalHeaderProgress();
+                    counts.push(goals.length);
+                    state.speechStatsStartedAt = 0;
+                    state.speechStatsUnloggedByDate = { [today + "#carry"]: 599000, [today]: 1000 };
+                    run.renderDailyGoalHeaderProgress();
+                    counts.push(goals.length);
+                    run.flushSpeechStatsTime();
+                    await new Promise(resolve => setImmediate(resolve));
+                    counts.push(goals.length);
+                  }
+                  for (const seconds of windows) {
+                    await run.logSpeakingWindow(seconds);
+                    counts.push(goals.length);
+                  }
+                  return [counts, state.goalFillDate, state.statsSummary.relative_days.today.speaking_seconds, delays];
+                }
+                console.log(JSON.stringify([
+                  await practice(590, 600, [5, 4, 1, 1]),
+                  await practice(0, 599, [1, 1], {carry: true}),
+                  await practice(0, 599, [2, 1], {carry: true}),
+                  await practice(0, 0, [599], {boundary: true}),
+                  await practice(590, 600, [5, 4, 1, 1], {refresh: true}),
+                  await practice(0, 590, [5, 4, 1, 1], {carry: true, refresh: true}),
+                ]));
+            """
+        )
+        self.assertEqual(result[0], [[0, 0, 1, 1], "2026-11-19", 601, [250]])
+        self.assertEqual(result[1], [[1, 1], "2026-11-18", 1, [250]])
+        self.assertEqual(result[2], [[1, 1], "2026-11-18", 2, [250]])
+        self.assertEqual(result[3], [[0, 0, 0, 1], "2026-11-19", 600, [250]])
+        self.assertEqual(result[4], result[0])
+        self.assertEqual(result[5], [[0, 0, 1, 1], "2026-11-18", 1, [250]])
+
     def test_delayed_log_cannot_double_or_roll_back_a_refreshed_summary(self):
         result = self.run_node_script(
             """
