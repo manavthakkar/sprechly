@@ -529,6 +529,8 @@ dependencies = [
     { name = "deno" },
     { name = "fsrs" },
     { name = "pyjwt", extra = ["crypto"] },
+    { name = "websockets", version = "16.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "websockets", version = "17.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "youtube-transcript-api" },
     { name = "yt-dlp", extra = ["default"] },
 ]
@@ -539,6 +541,7 @@ requires-dist = [
     { name = "deno", specifier = ">=2.3.0" },
     { name = "fsrs", specifier = "==6.3.2" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10.1,<3" },
+    { name = "websockets", specifier = ">=16" },
     { name = "youtube-transcript-api" },
     { name = "yt-dlp", extras = ["default"], specifier = ">=2026.8.19" },
 ]

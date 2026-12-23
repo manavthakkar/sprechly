@@ -217,7 +217,7 @@ class AssignConversationVoicesTests(unittest.TestCase):
         voices = [item["voice"] for item in assigned]
         self.assertEqual(voices[0], "coral")
         self.assertEqual(voices[1], "ash")
-        self.assertEqual(voices[2], "nova")
+        self.assertEqual(voices[2], "shimmer")
         self.assertEqual(len(set(voices)), 4)
         self.assertEqual([item["name"] for item in assigned], ["Anna", "Ben", "Lea", "Kim"])
 

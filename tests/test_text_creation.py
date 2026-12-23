@@ -94,6 +94,16 @@ class TranslationTests(unittest.TestCase):
 
 
 class TextCreationTests(unittest.TestCase):
+    def test_retired_voice_stops_creation_before_translation_or_audio(self):
+        with mock.patch.object(server, "translate_sentences_for_provider", side_effect=AssertionError("unexpected translation")):
+            for options in (
+                {"voice": " Nova "},
+                {"voice": "ash", "secondary_voice": "onyx"},
+                {"voice": "ash", "conversation_speakers": [{"voice": "fable"}, {"voice": "echo"}]},
+            ):
+                with self.subTest(options=options), self.assertRaisesRegex(ValueError, "another voice"):
+                    server.create_item_from_text("Test", "Anna: Hallo.\nBen: Hi.", conversation_enabled=True, **options)
+
     def test_build_line_blueprints_maps_multiple_speakers_and_narration_voice(self):
         result = server.build_line_blueprints_from_text(
             (
@@ -105,24 +115,24 @@ class TextCreationTests(unittest.TestCase):
             "alloy",
             conversation_enabled=True,
             conversation_speakers=[
-                {"name": "Sara", "voice": "nova"},
+                {"name": "Sara", "voice": "shimmer"},
                 {"name": "Harry", "voice": "echo"},
-                {"name": "Ron", "voice": "onyx"},
+                {"name": "Ron", "voice": "verse"},
             ],
         )
 
         self.assertTrue(result["conversation_enabled"])
-        self.assertEqual(result["secondary_voice"], "nova")
+        self.assertEqual(result["secondary_voice"], "shimmer")
         self.assertEqual(result["speaker_voices"], [
             {"name": "Harry", "voice": "echo"},
-            {"name": "Sara", "voice": "nova"},
-            {"name": "Ron", "voice": "onyx"},
+            {"name": "Sara", "voice": "shimmer"},
+            {"name": "Ron", "voice": "verse"},
         ])
         self.assertEqual(result["line_blueprints"], [
             {"german": "Harry und Sara trafen sich im Park.", "voice": "alloy"},
             {"german": "Hallo Sara.", "voice": "echo", "speaker_slot": 0, "speaker_name": "Harry"},
-            {"german": "Hallo Harry.", "voice": "nova", "speaker_slot": 1, "speaker_name": "Sara"},
-            {"german": "Guten Abend.", "voice": "onyx", "speaker_slot": 2, "speaker_name": "Ron"},
+            {"german": "Hallo Harry.", "voice": "shimmer", "speaker_slot": 1, "speaker_name": "Sara"},
+            {"german": "Guten Abend.", "voice": "verse", "speaker_slot": 2, "speaker_name": "Ron"},
         ])
 
     def test_build_line_blueprints_uses_unnamed_rows_for_unmatched_speakers(self):
@@ -131,18 +141,18 @@ class TextCreationTests(unittest.TestCase):
             "alloy",
             conversation_enabled=True,
             conversation_speakers=[
-                {"name": "Sara", "voice": "nova"},
+                {"name": "Sara", "voice": "shimmer"},
                 {"name": "", "voice": "echo"},
             ],
         )
 
         self.assertEqual(result["speaker_voices"], [
             {"name": "Harry", "voice": "echo"},
-            {"name": "Sara", "voice": "nova"},
+            {"name": "Sara", "voice": "shimmer"},
         ])
         self.assertEqual(result["line_blueprints"], [
             {"german": "Hallo Sara.", "voice": "echo", "speaker_slot": 0, "speaker_name": "Harry"},
-            {"german": "Hallo Harry.", "voice": "nova", "speaker_slot": 1, "speaker_name": "Sara"},
+            {"german": "Hallo Harry.", "voice": "shimmer", "speaker_slot": 1, "speaker_name": "Sara"},
         ])
 
     @mock.patch.object(server, "save_practice_item", return_value={"slug": "demo"})
@@ -611,7 +621,7 @@ class CreateItemFromDescriptionTests(unittest.TestCase):
 
         self.assertEqual(item["source_type"], "manual")
         self.assertTrue(item["conversation_enabled"])
-        self.assertEqual([line["voice"] for line in item["lines"]], ["coral", "ash", "nova"])
+        self.assertEqual([line["voice"] for line in item["lines"]], ["coral", "ash", "shimmer"])
         self.assertEqual([line["speaker_name"] for line in item["lines"]], ["Anna", "Ben", "Lea"])
         # Only voices that speak are reported, not the unused default.
         self.assertEqual(item["voice"], "coral")
@@ -818,8 +828,8 @@ class CreateItemFromDescriptionTests(unittest.TestCase):
         self.assertTrue(failed_cleanups)
         self.assertEqual(item["slug"], "staging-cleanup")
         saved = server.load_saved_item("staging-cleanup")
-        self.assertTrue((self.library_dir / "staging-cleanup" / "audio" / "001.mp3").exists())
-        self.assertEqual(saved["lines"][0]["audio_url"], "/library/staging-cleanup/audio/001.mp3")
+        self.assertTrue((self.library_dir / "staging-cleanup" / "audio" / "001.wav").exists())
+        self.assertEqual(saved["lines"][0]["audio_url"], "/library/staging-cleanup/audio/001.wav")
 
     def test_failed_create_releases_its_slug(self):
         with (

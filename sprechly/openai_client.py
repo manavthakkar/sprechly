@@ -1,13 +1,26 @@
+import base64
+import io
 import json
 import re
+import time
+import wave
 from contextvars import ContextVar
 from http.client import HTTPException
 from socket import timeout as SocketTimeout
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketException
+from websockets.sync.client import connect as speech_connect
+
 from sprechly import openai_key
-from sprechly.config import RESPONSES_API_TIMEOUT_SECONDS, RESPONSES_API_URL, SETTINGS_LOCATION, TEXT_MODEL
+from sprechly.config import (
+    RESPONSES_API_TIMEOUT_SECONDS,
+    RESPONSES_API_URL,
+    SETTINGS_LOCATION,
+    SPEECH_API_TIMEOUT_SECONDS,
+    TEXT_MODEL,
+)
 from sprechly.text_processing import clean_multiline_text
 
 
@@ -144,6 +157,102 @@ def post_json(url, payload, timeout_seconds=None, require_api_key_fn=None, urlop
     except (OSError, HTTPException) as exc:
         # A cut-off reply (IncompleteRead, reset). Not retried: it may already be billed.
         raise RuntimeError("The connection to OpenAI was interrupted. Please try again.") from exc
+
+
+SPEECH_SAMPLE_RATE = 24000
+
+
+def request_speech(url, payload, timeout_seconds=None, require_api_key_fn=None, connect_fn=None):
+    """Make one billed request and wrap the completed PCM audio in a WAV file."""
+    api_key = (require_api_key_fn or require_api_key)()
+    audio = _speak(url, payload, api_key, timeout_seconds or SPEECH_API_TIMEOUT_SECONDS,
+                   connect_fn or speech_connect)
+    output = io.BytesIO()
+    with wave.open(output, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(SPEECH_SAMPLE_RATE)
+        wav.writeframes(audio)
+    return output.getvalue()
+
+
+def _speech_error(error, api_key):
+    error = error if isinstance(error, dict) else {}
+    status = 401 if error.get("code") == "invalid_api_key" else 0
+    if status or error.get("message") or error.get("code") == "insufficient_quota":
+        return RuntimeError(openai_api_error(status, json.dumps({"error": error}), api_key))
+    return RuntimeError("OpenAI did not complete the audio. Please try again.")
+
+
+def _speak(url, payload, api_key, timeout_seconds, connect_fn):
+    deadline = time.monotonic() + timeout_seconds
+    request = {
+        "conversation": "none",
+        "output_modalities": ["audio"],
+        "instructions": payload["instructions"],
+        "audio": {"output": {
+            "format": {"type": "audio/pcm", "rate": SPEECH_SAMPLE_RATE},
+            "voice": payload["voice"],
+        }},
+        "input": [{
+            "type": "message", "role": "user",
+            "content": [{"type": "input_text", "text": f"<text>{payload['input']}</text>"}],
+        }],
+    }
+    audio = bytearray()
+    try:
+        with connect_fn(
+            f"{url}?model={payload['model']}",
+            additional_headers={"Authorization": f"Bearer {api_key}"},
+            open_timeout=timeout_seconds,
+        ) as connection:
+            connection.send(json.dumps({"type": "response.create", "response": request}))
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError
+                event = json.loads(connection.recv(timeout=remaining))
+                kind = event["type"]
+                if not isinstance(kind, str):
+                    raise ValueError
+                if kind == "response.output_audio.delta":
+                    audio += base64.b64decode(event["delta"], validate=True)
+                elif kind == "error":
+                    raise _speech_error(event.get("error"), api_key)
+                elif kind == "response.done":
+                    response = event["response"]
+                    if response["status"] != "completed":
+                        details = response.get("status_details") or {}
+                        if not isinstance(details, dict):
+                            raise ValueError
+                        raise _speech_error(details.get("error"), api_key)
+                    break
+    except TimeoutError as exc:
+        raise RuntimeError("OpenAI request timed out.") from exc
+    except ImportError as exc:
+        raise RuntimeError(
+            "OpenAI speech needs python-socks for your SOCKS proxy. Choose Local TTS or change the proxy."
+        ) from exc
+    except InvalidStatus as exc:
+        detail = (exc.response.body or b"").decode("utf-8", errors="replace").strip()
+        raise RuntimeError(openai_api_error(exc.response.status_code, detail, api_key)) from exc
+    except ConnectionClosed as exc:
+        # A refused key or empty account closes an open connection, e.g. "invalid_request_error.invalid_api_key".
+        code = (exc.rcvd.reason if exc.rcvd else "").rpartition(".")[2]
+        if code in {"invalid_api_key", "insufficient_quota"}:
+            raise _speech_error({"code": code}, api_key) from exc
+        raise RuntimeError("The connection to OpenAI was interrupted. Please try again.") from exc
+    except WebSocketException as exc:
+        raise RuntimeError("The connection to OpenAI was interrupted. Please try again.") from exc
+    except OSError as exc:
+        raise RuntimeError("Could not reach the OpenAI API.") from exc
+    except (ValueError, KeyError, TypeError) as exc:
+        raise RuntimeError("OpenAI returned an invalid response.") from exc
+    if not audio:
+        raise RuntimeError("OpenAI returned no audio. Please try again.")
+    if len(audio) % 2:
+        raise RuntimeError("OpenAI returned an incomplete audio sample. Please try again.")
+    return audio
 
 
 def openai_api_error(status, detail, api_key):

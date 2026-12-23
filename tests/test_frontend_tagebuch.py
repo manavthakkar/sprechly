@@ -1559,7 +1559,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                   tagebuchVoiceDialog.close();
                   return { items, groups, hidden };
                 };
-                const key = { api_key_present: true, voice_options: ["nova"] };
+                const key = { api_key_present: true, voice_options: ["shimmer"] };
                 const paid = await paidMenu(key);
                 voices = [];
                 const onlyPaid = await paidMenu(key);
@@ -1611,12 +1611,12 @@ class FrontendTagebuchTests(unittest.TestCase):
 
         # OpenAI voices join the menu, and paid audio never starts without a pick.
         self.assertEqual(result["paid"], {
-            "items": ["thorsten-medium", "nova"],
+            "items": ["thorsten-medium", "shimmer"],
             "groups": [["Local TTS", "Free"], ["OpenAI TTS", "Paid API key"]],
             "hidden": False,
         })
         self.assertEqual(
-            result["onlyPaid"], {"items": ["nova"], "groups": [["OpenAI TTS", "Paid API key"]], "hidden": False},
+            result["onlyPaid"], {"items": ["shimmer"], "groups": [["OpenAI TTS", "Paid API key"]], "hidden": False},
         )
         self.assertEqual(result["paidCalls"], 0)
         self.assertIn("Could not open the voice window", result["noMenuError"])
@@ -2026,7 +2026,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                     entries: [
                       { date: "2026-09-10", preview: "Heute war es schoen", word_count: 4, has_correction: true },
                       { date: "2026-09-08", preview: "Gestern", word_count: 1, has_correction: false },
-                      { date: tagebuchDateKey(), preview: "Neu", word_count: 2, has_correction: true, speech_voice: "nova" },
+                      { date: tagebuchDateKey(), preview: "Neu", word_count: 2, has_correction: true, speech_voice: "shimmer" },
                     ],
                     selectedDate: "2026-09-10",
                     draft: {
@@ -2094,7 +2094,7 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(
             result["metas"], ["4 words|10.09.26|Feedback", "1 word|08.09.26|Draft", "2 words|Today|Feedback"],
         )
-        self.assertEqual(result["audio"], [[], [], ["Audio with Nova"]])
+        self.assertEqual(result["audio"], [[], [], ["Audio with Shimmer"]])
         self.assertEqual(result["withAudio"], [result["today"]])
         self.assertEqual(result["afterMidnight"], "25.10.26")
         self.assertTrue(result["emptyHidden"])
@@ -2115,7 +2115,7 @@ class FrontendTagebuchTests(unittest.TestCase):
             const mark = () => marks.push(app.speakClasses.has("has-audio"));
             app.controller.renderPanel();
             mark();
-            app.state.tagebuch.entries = [{ date, speech_voice: "nova" }];
+            app.state.tagebuch.entries = [{ date, speech_voice: "shimmer" }];
             app.controller.renderPanel();
             mark();
             await app.controller.askChatgptFeedback();

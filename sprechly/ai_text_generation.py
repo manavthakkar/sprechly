@@ -17,8 +17,8 @@ DESCRIPTION_MAX_CHARS = 1000
 GENERATION_MAX_ATTEMPTS = 2
 TITLE_MAX_CHARS = 80
 
-FEMALE_VOICE_POOL = ["coral", "nova", "shimmer", "sage", "marin"]
-MALE_VOICE_POOL = ["ash", "echo", "onyx", "verse", "cedar", "ballad"]
+FEMALE_VOICE_POOL = ["coral", "shimmer", "sage", "marin"]
+MALE_VOICE_POOL = ["ash", "echo", "verse", "cedar", "ballad"]
 
 SYSTEM_PROMPT = (
     "You write natural, idiomatic German practice texts for language learners. "

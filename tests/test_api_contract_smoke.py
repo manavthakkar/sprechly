@@ -948,7 +948,7 @@ class ApiContractSmokeTests(unittest.TestCase):
         with mock.patch.object(server, "create_tagebuch_speech_item") as create_speech:
             blocked_speech = Request(
                 f"{self.base_url}/api/tagebuch/speech",
-                data=json.dumps({"date": "2026-05-08", "text": "Gut.", "voice": " Nova "}).encode("utf-8"),
+                data=json.dumps({"date": "2026-05-08", "text": "Gut.", "voice": " Shimmer "}).encode("utf-8"),
                 headers={"Content-Type": "application/json", "Origin": "https://evil.example"},
             )
             with self.assertRaises(HTTPError) as blocked:

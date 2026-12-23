@@ -300,17 +300,22 @@ def request_vocab_review_audio(
             del _pending_review_audio[audio_path]
 
 
-def _load_or_generate_review_audio(audio_path, text, voice, request_audio_fn, write_cache_fn=None):
+def read_vocab_review_audio_cache(audio_path):
     try:
         audio = audio_path.read_bytes()
         if not audio:
             raise RuntimeError("The cached sentence audio is empty. Choose another voice or restore the cached file.")
         return audio
     except FileNotFoundError:
-        pass
+        return None
     except OSError as exc:
         raise RuntimeError("Could not read the cached sentence audio.") from exc
 
+
+def _load_or_generate_review_audio(audio_path, text, voice, request_audio_fn, write_cache_fn=None):
+    audio = read_vocab_review_audio_cache(audio_path)
+    if audio is not None:
+        return audio
     if request_audio_fn is None:
         raise RuntimeError("TTS is not configured.")
 

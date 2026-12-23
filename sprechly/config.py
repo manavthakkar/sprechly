@@ -172,7 +172,7 @@ GERMAN_NOUNS_UPSTREAM_URL = "https://github.com/gambolputty/german-nouns"
 GERMAN_NOUNS_LICENSE = "CC BY-SA 4.0"
 
 RESPONSES_API_URL = "https://api.openai.com/v1/responses"
-SPEECH_API_URL = "https://api.openai.com/v1/audio/speech"
+SPEECH_API_URL = "wss://api.openai.com/v1/realtime"
 _LIBRETRANSLATE_CONFIGURED_URL = os.environ.get(
     "SPRECHLY_LIBRETRANSLATE_URL",
     "http://127.0.0.1:5000",
@@ -185,7 +185,7 @@ LIBRETRANSLATE_API_URL = (
 )
 LIBRETRANSLATE_API_KEY = os.environ.get("SPRECHLY_LIBRETRANSLATE_API_KEY", "").strip()
 TEXT_MODEL = "gpt-6-luna"
-VOICE_MODEL = "gpt-4o-mini-tts"
+VOICE_MODEL = "gpt-realtime-2.1-mini"
 RESPONSES_API_TIMEOUT_SECONDS = 120
 SPEECH_API_TIMEOUT_SECONDS = 120
 LIBRETRANSLATE_TIMEOUT_SECONDS = 60
@@ -248,15 +248,14 @@ SUPPORTED_VOICE_OPTIONS = [
     "ballad",
     "coral",
     "echo",
-    "fable",
-    "nova",
-    "onyx",
     "sage",
     "shimmer",
     "verse",
     "marin",
     "cedar",
 ]
+# Not offered by the current model. Audio already saved in them keeps its label.
+RETIRED_VOICE_OPTIONS = ["fable", "nova", "onyx"]
 VOICE_PREVIEW_TEMPLATE = "Hallo, Ich bin {voice_name}"
 DEFAULT_VOICE_INSTRUCTIONS = (
     "Speak in clear, standard German with natural pronunciation. "
@@ -264,7 +263,9 @@ DEFAULT_VOICE_INSTRUCTIONS = (
     "Articulate each word distinctly so learners can repeat the sentence while shadowing. "
     "Maintain natural rhythm and intonation."
 )
-SPEECH_FORMAT = "mp3"
+# The realtime model sends raw audio, saved as WAV like the local voices.
+SPEECH_FORMAT = "wav"
+VOICE_PREVIEW_FORMAT = "mp3"
 
 
 def ensure_data_directories():

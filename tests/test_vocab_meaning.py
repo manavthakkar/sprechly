@@ -7,7 +7,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import Event
 from unittest import mock
-from urllib.error import HTTPError
+
+from websockets.datastructures import Headers
+from websockets.exceptions import InvalidStatus
+from websockets.http11 import Response
 
 import server
 from sprechly import config, openai_key, vocab
@@ -883,15 +886,54 @@ class VocabSentenceAudioTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def test_sentence_audio_caches_mp3_per_voice(self):
-        with mock.patch.object(server, "request_tts_audio", return_value=b"mp3") as tts:
-            for voice in ("nova", "nova", "alloy"):
+    def test_sentence_audio_caches_wav_per_voice(self):
+        with mock.patch.object(server, "request_tts_audio", return_value=b"wav") as tts:
+            for voice in ("shimmer", "shimmer", "alloy"):
                 result = server.request_vocab_sentence_audio("Das Haus ist alt.", openai_voice=voice)
-                self.assertEqual(result, (b"mp3", "mp3"))
+                self.assertEqual(result, (b"wav", "wav"))
         self.assertEqual(tts.call_args_list, [
-            mock.call("Das Haus ist alt.", voice="nova"),
+            mock.call("Das Haus ist alt.", voice="shimmer"),
             mock.call("Das Haus ist alt.", voice="alloy"),
         ])
+
+    def test_sentence_paid_for_before_the_realtime_voices_is_not_paid_for_again(self):
+        path = vocab.vocab_review_audio_cache_path("Hallo!", "openai-coral", server.CACHE_DIR, "mp3")
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"old mp3")
+        with mock.patch.object(server, "request_tts_audio") as tts:
+            self.assertEqual(server.request_vocab_sentence_audio("Hallo!", openai_voice="coral"), (b"old mp3", "mp3"))
+        tts.assert_not_called()
+
+    def test_retired_voice_from_an_old_tab_reuses_mp3_or_falls_back_without_billing(self):
+        path = vocab.vocab_review_audio_cache_path("Hallo!", "openai-nova", server.CACHE_DIR, "mp3")
+        vocab.write_vocab_review_audio_cache(b"nova", path)
+        with (
+            mock.patch.object(server, "request_tts_audio", return_value=b"paid") as paid,
+            mock.patch.object(server, "request_vocab_review_audio", return_value=b"local") as local,
+        ):
+            self.assertEqual(server.request_vocab_sentence_audio("Hallo!", openai_voice=" Nova "), (b"nova", "mp3"))
+            self.assertEqual(server.request_vocab_sentence_audio("Neu!", openai_voice="nova"),
+                             (b"local", server.THORSTEN_AUDIO_FORMAT))
+            local.assert_called_once_with("Neu!", voice=None)
+            paid.assert_not_called()
+
+    def test_partial_or_malformed_speech_is_never_cached_or_retried(self):
+        for delta, status in (("AQI=", "incomplete"), ("AQI=!", "completed"), ("AA==", "completed")):
+            with (
+                self.subTest(delta=delta, status=status),
+                mock.patch.object(server, "speech_connect") as connect,
+                mock.patch.object(server, "request_vocab_review_audio", return_value=b"local"),
+            ):
+                connection = connect.return_value.__enter__.return_value
+                connection.recv.side_effect = [
+                    json.dumps({"type": "response.output_audio.delta", "delta": delta}),
+                    json.dumps({"type": "response.done", "response": {"status": status}}),
+                ]
+                result = server.request_vocab_sentence_audio("Hallo!", openai_voice="coral")
+                self.assertEqual(result, (b"local", server.THORSTEN_AUDIO_FORMAT))
+                connect.assert_called_once()
+                connection.send.assert_called_once()
+                self.assertFalse(list(server.CACHE_DIR.rglob("*.wav")))
 
     def test_sentence_audio_shares_pending_recording_even_when_cache_write_fails(self):
         waiting = Event()
@@ -903,7 +945,7 @@ class VocabSentenceAudioTests(unittest.TestCase):
 
         def generate(text, voice):
             self.assertTrue(waiting.wait(5))
-            return b"mp3"
+            return b"wav"
 
         with (
             mock.patch.object(vocab, "Future", RecordingFuture),
@@ -912,38 +954,64 @@ class VocabSentenceAudioTests(unittest.TestCase):
             ThreadPoolExecutor(max_workers=2) as pool,
         ):
             requests = [
-                pool.submit(server.request_vocab_sentence_audio, text, openai_voice="nova")
+                pool.submit(server.request_vocab_sentence_audio, text, openai_voice="shimmer")
                 for text in ("Hallo!", " Hallo! ")
             ]
             for request in requests:
-                self.assertEqual(request.result(timeout=6), (b"mp3", "mp3"))
-            tts.assert_called_once_with("Hallo!", voice="nova")
+                self.assertEqual(request.result(timeout=6), (b"wav", "wav"))
+            tts.assert_called_once_with("Hallo!", voice="shimmer")
+
+    def test_legacy_cache_read_error_does_not_trigger_paid_generation(self):
+        read = Path.read_bytes
+
+        def fail_legacy(path):
+            if path.suffix == ".mp3":
+                raise PermissionError()
+            return read(path)
+
+        with (
+            mock.patch.object(Path, "read_bytes", fail_legacy),
+            mock.patch.object(server, "request_tts_audio", return_value=b"wav") as paid,
+            mock.patch.object(server, "request_vocab_review_audio", return_value=b"local"),
+        ):
+            result = server.request_vocab_sentence_audio("Hallo!", openai_voice="shimmer")
+        self.assertEqual(result, (b"local", server.THORSTEN_AUDIO_FORMAT))
+        paid.assert_not_called()
 
     def test_unreadable_paid_cache_falls_back_without_regenerating(self):
         with (
-            mock.patch.object(server, "request_tts_audio", return_value=b"mp3") as tts,
+            mock.patch.object(server, "request_tts_audio", return_value=b"wav") as tts,
             mock.patch.object(server, "request_vocab_review_audio", return_value=b"local"),
         ):
-            path = vocab.vocab_review_audio_cache_path("Hallo!", "openai-nova", server.CACHE_DIR, "mp3")
+            path = vocab.vocab_review_audio_cache_path("Hallo!", "openai-shimmer", server.CACHE_DIR, "wav")
             path.mkdir(parents=True)
-            result = server.request_vocab_sentence_audio("Hallo!", openai_voice="nova")
+            result = server.request_vocab_sentence_audio("Hallo!", openai_voice="shimmer")
             self.assertEqual(result, (b"local", server.THORSTEN_AUDIO_FORMAT))
             tts.assert_not_called()
             path.rmdir()
-            self.assertEqual(server.request_vocab_sentence_audio("Hallo!", openai_voice="nova"), (b"mp3", "mp3"))
+            self.assertEqual(server.request_vocab_sentence_audio("Hallo!", openai_voice="shimmer"), (b"wav", "wav"))
 
     def test_sentence_audio_skips_rejected_key_until_replaced(self):
         with (
-            mock.patch.object(server, "urlopen", side_effect=HTTPError("", 401, "Unauthorized", {}, None)) as send,
+            mock.patch.object(server, "speech_connect", side_effect=InvalidStatus(Response(401, "Unauthorized", Headers()))) as send,
             mock.patch.object(server, "request_vocab_review_audio", return_value=b"local"),
         ):
             for text in ("Eins.", "Zwei."):
-                result = server.request_vocab_sentence_audio(text, openai_voice="nova")
+                result = server.request_vocab_sentence_audio(text, openai_voice="shimmer")
                 self.assertEqual(result, (b"local", server.THORSTEN_AUDIO_FORMAT))
             send.assert_called_once()
             os.environ["OPENAI_API_KEY"] = "sk-replacement"
-            with mock.patch.object(server, "request_tts_audio", return_value=b"mp3"):
-                self.assertEqual(server.request_vocab_sentence_audio("Zwei.", openai_voice="nova"), (b"mp3", "mp3"))
+            with mock.patch.object(server, "request_tts_audio", return_value=b"wav"):
+                self.assertEqual(server.request_vocab_sentence_audio("Zwei.", openai_voice="shimmer"), (b"wav", "wav"))
+
+    def test_missing_socks_support_falls_back_without_retrying(self):
+        with (
+            mock.patch.object(server, "speech_connect", side_effect=ImportError("requires python-socks")) as connect,
+            mock.patch.object(server, "request_vocab_review_audio", return_value=b"local"),
+        ):
+            result = server.request_vocab_sentence_audio("Hallo!", openai_voice="echo")
+        connect.assert_called_once()
+        self.assertEqual(result, (b"local", server.THORSTEN_AUDIO_FORMAT))
 
     def test_sentence_audio_falls_back_to_thorsten_when_openai_fails(self):
         with (
@@ -951,7 +1019,7 @@ class VocabSentenceAudioTests(unittest.TestCase):
             mock.patch.object(server, "thorsten_model_status", return_value={"ready": True}),
             mock.patch.object(server, "request_thorsten_audio", return_value=b"thorsten wav"),
         ):
-            result = server.request_vocab_sentence_audio("Das Haus ist alt.", openai_voice="nova")
+            result = server.request_vocab_sentence_audio("Das Haus ist alt.", openai_voice="shimmer")
         self.assertEqual(result, (b"thorsten wav", server.THORSTEN_AUDIO_FORMAT))
 
     def test_sentence_audio_reports_both_errors_when_thorsten_is_missing(self):
@@ -960,7 +1028,7 @@ class VocabSentenceAudioTests(unittest.TestCase):
             mock.patch.object(server, "thorsten_model_status", return_value={"ready": False}),
         ):
             with self.assertRaisesRegex(RuntimeError, "OpenAI request timed out. Download Thorsten"):
-                server.request_vocab_sentence_audio("Das Haus ist alt.", openai_voice="nova")
+                server.request_vocab_sentence_audio("Das Haus ist alt.", openai_voice="shimmer")
 
 
 if __name__ == "__main__":

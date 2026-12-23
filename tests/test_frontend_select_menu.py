@@ -135,7 +135,7 @@ class FrontendSelectMenuTests(unittest.TestCase):
             window.localStorage = { getItem: () => stored, setItem() { throw Error("blocked"); } };
             const previews = [];
             const setting = createCardVoiceSetting({ select, playPreview: voice => previews.push(voice) });
-            const status = { api_key_present: true, voice_options: ["nova", "alloy"] };
+            const status = { api_key_present: true, voice_options: ["shimmer", "alloy"], retired_voice_options: ["nova", "onyx"] };
             const state = () => [setting.voice(), select.parent.children[1].textContent];
             setting.render(status);
             // A repeated status with nothing new keeps the drawn list, so an open menu keeps focus.
@@ -143,20 +143,36 @@ class FrontendSelectMenuTests(unittest.TestCase):
             setting.render({ ...status });
             const kept = select.parent.children[2].children[0] === drawnOption;
             const states = [state()];
+            const options = () => Array.from(select.options, option => option.value);
+            const initialOptions = options();
+            stored = "shimmer";
+            window.dispatchEvent({ type: "storage", key });
+            states.push(state());
+            const activeOptions = options();
             stored = "";
             window.dispatchEvent({ type: "storage", key });
             states.push(state());
             stored = "alloy";
             window.dispatchEvent({ type: "storage", key });
             states.push(state());
+            stored = "onyx";
+            window.dispatchEvent({ type: "storage", key });
+            states.push(state());
             select.value = "";
             select.dispatchEvent({ type: "change" });
+            const changedOptions = options();
             setting.render(status);
             states.push(state());
-            console.log(JSON.stringify({ states, previews, kept }));
+            console.log(JSON.stringify({ states, previews, kept, initialOptions, activeOptions, changedOptions }));
         """)
         self.assertTrue(result["kept"])
-        self.assertEqual(result["states"], [["nova", "Nova"], ["", "Local TTS"], ["alloy", "Alloy"], ["", "Local TTS"]])
+        self.assertEqual(result["states"], [
+            ["nova", "Nova (cached only)"], ["shimmer", "Shimmer"], ["", "Local TTS"],
+            ["alloy", "Alloy"], ["onyx", "Onyx (cached only)"], ["", "Local TTS"],
+        ])
+        self.assertEqual(result["initialOptions"], ["", "shimmer", "alloy", "nova"])
+        self.assertEqual(result["activeOptions"], ["", "shimmer", "alloy"])
+        self.assertEqual(result["changedOptions"], result["activeOptions"])
         self.assertEqual(result["previews"], [])
 
 

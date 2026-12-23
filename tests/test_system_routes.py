@@ -15,6 +15,7 @@ class FakeApp:
     LIBRARY_DIR = Path("/tmp/library")
     STATS_PATH = Path("/tmp/stats.json")
     SUPPORTED_VOICE_OPTIONS = ["alloy", "echo"]
+    RETIRED_VOICE_OPTIONS = ["nova"]
     DEFAULT_VOICE_NAME = "alloy"
     DEFAULT_THORSTEN_VOICE_OPTIONS = ["thorsten-low", "thorsten-medium", "thorsten-high"]
     THORSTEN_VOICE_OPTIONS = ["thorsten-medium", "thorsten-high"]
@@ -118,6 +119,7 @@ class SystemRoutesTests(unittest.TestCase):
         self.assertEqual(payload["stats_path"], str(Path("/tmp/stats.json")))
         self.assertEqual(payload["saved_count"], 2)
         self.assertEqual(payload["voice_options"], ["alloy", "echo"])
+        self.assertEqual(payload["retired_voice_options"], ["nova"])
         self.assertEqual(payload["default_voice"], "alloy")
         self.assertEqual(payload["thorsten_voice_options"], ["thorsten-medium", "thorsten-high"])
         self.assertEqual(payload["default_thorsten_voice"], "thorsten-high")

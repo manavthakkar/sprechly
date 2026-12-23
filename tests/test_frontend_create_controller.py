@@ -2031,7 +2031,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                     return new HTMLElement();
                   },
                 };
-                const voiceOptions = ["alloy", "echo", "nova", "onyx"].map((voice) => ({
+                const voiceOptions = ["alloy", "echo", "shimmer", "verse"].map((voice) => ({
                   value: voice,
                   textContent: voice,
                 }));
@@ -2130,8 +2130,8 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   content: "Harry: Hallo.\\nSara: Hallo.\\nRon: Abend.",
                   speaker_voices: [
                     { name: "Harry", voice: "echo" },
-                    { name: "Sara", voice: "nova" },
-                    { name: "Ron", voice: "onyx" },
+                    { name: "Sara", voice: "shimmer" },
+                    { name: "Ron", voice: "verse" },
                   ],
                 });
                 const rowCountAfterPrefill = conversationSpeakerList
@@ -2149,8 +2149,8 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["rowCountAfterPrefill"], 3)
         self.assertEqual(result["payload"]["conversation_speakers"], [
             {"name": "Harry", "voice": "echo"},
-            {"name": "Sara", "voice": "nova"},
-            {"name": "Ron", "voice": "onyx"},
+            {"name": "Sara", "voice": "shimmer"},
+            {"name": "Ron", "voice": "verse"},
         ])
 
     def test_conversation_creation_sends_speaker_voice_rows(self):
@@ -2214,8 +2214,8 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const voiceSelect = new HTMLSelectElement("alloy");
                 const conversationSpeakerList = new SpeakerList([
                   new SpeakerRow("Harry", "echo"),
-                  new SpeakerRow("Sara", "nova"),
-                  new SpeakerRow("Ron", "onyx"),
+                  new SpeakerRow("Sara", "shimmer"),
+                  new SpeakerRow("Ron", "verse"),
                 ]);
                 const state = {
                   creatingText: false,
@@ -2284,11 +2284,11 @@ class FrontendCreateControllerTests(unittest.TestCase):
 
         self.assertTrue(result["conversation_enabled"])
         self.assertEqual(result["voice"], "alloy")
-        self.assertEqual(result["secondary_voice"], "nova")
+        self.assertEqual(result["secondary_voice"], "shimmer")
         self.assertEqual(result["conversation_speakers"], [
             {"name": "Harry", "voice": "echo"},
-            {"name": "Sara", "voice": "nova"},
-            {"name": "Ron", "voice": "onyx"},
+            {"name": "Sara", "voice": "shimmer"},
+            {"name": "Ron", "voice": "verse"},
         ])
 
     def test_openai_create_mode_preserves_selected_voice_when_syncing_options(self):
@@ -2319,7 +2319,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                     this.options = [
                       { value: "alloy" },
                       { value: "ash" },
-                      { value: "nova" },
+                      { value: "shimmer" },
                     ];
                     this.selectedIndex = this.options.findIndex((option) => option.value === value);
                   }
@@ -2343,11 +2343,11 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   createReplaceSlug: "",
                   serverStatus: {
                     api_key_present: true, ai_ready: true,
-                    voice_options: ["alloy", "ash", "nova"],
+                    voice_options: ["alloy", "ash", "shimmer"],
                     default_voice: "alloy",
                   },
                   defaultVoice: "alloy",
-                  defaultSecondaryVoice: "nova",
+                  defaultSecondaryVoice: "shimmer",
                   defaultVoicePrompt: "Prompt",
                   createTags: [],
                   savedLibrary: { query: "", tag: "", selectedSlug: "" },

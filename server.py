@@ -21,6 +21,8 @@ from urllib.error import ContentTooShortError, URLError
 from urllib.parse import urlparse
 from urllib.request import urlopen
 
+from websockets.sync.client import connect as speech_connect
+
 from sprechly import ai_text_generation as ai_text_generation_service
 from sprechly import library as library_service
 from sprechly import easy_german_import as easy_german_import_service
@@ -72,6 +74,7 @@ from sprechly.config import (
     LOCAL_PROVIDERS_DIR,
     RESPONSES_API_TIMEOUT_SECONDS,
     RESPONSES_API_URL,
+    RETIRED_VOICE_OPTIONS,
     ROOT,
     SPEECH_API_TIMEOUT_SECONDS,
     SPEECH_API_URL,
@@ -97,6 +100,7 @@ from sprechly.config import (
     VOCAB_DECK_CARDS_DIR,
     VOICE_MODEL,
     VOICE_PREVIEW_DIR,
+    VOICE_PREVIEW_FORMAT,
     VOICE_PREVIEW_TEMPLATE,
     ensure_data_directories,
     add_bundled_certificates,
@@ -866,7 +870,7 @@ def normalize_secondary_voice_name(secondary_voice, primary_voice=None):
     return library_service.normalize_secondary_voice_name(
         secondary_voice,
         primary_voice=primary_voice,
-        supported_voice_options=SUPPORTED_VOICE_OPTIONS,
+        supported_voice_options=[*SUPPORTED_VOICE_OPTIONS, *RETIRED_VOICE_OPTIONS],
         default_voice=DEFAULT_VOICE_NAME,
     )
 
@@ -1305,6 +1309,16 @@ def post_json(url, payload, timeout_seconds=None):
     )
 
 
+def request_speech(url, payload, timeout_seconds=None):
+    return openai_service.request_speech(
+        url,
+        payload,
+        timeout_seconds=timeout_seconds,
+        require_api_key_fn=require_api_key,
+        connect_fn=speech_connect,
+    )
+
+
 def call_responses_json(system_prompt, user_prompt):
     return openai_service.call_responses_json(
         system_prompt,
@@ -1444,17 +1458,27 @@ def request_vocab_review_audio(text, voice=None):
 
 
 def request_cached_openai_audio(text, voice, cache_dir=None, write_cache_fn=None):
-    """A sentence in an OpenAI voice, paid for once: cached on disk and shared
-    with a matching request that is still running."""
-    selected_voice = normalize_voice_name(voice)
-    return vocab_service.request_vocab_review_audio(
+    """Return (audio, format), reusing paid MP3s from before the realtime voices."""
+    selected_voice = clean_text(voice).lower()
+    cache_voice = f"openai-{selected_voice}"
+    cache_dir = cache_dir or CACHE_DIR
+    legacy_path = vocab_service.vocab_review_audio_cache_path(
+        text, cache_voice, cache_dir=cache_dir, audio_format="mp3",
+    )
+    legacy = vocab_service.read_vocab_review_audio_cache(legacy_path)
+    if legacy is not None:
+        return legacy, "mp3"
+    if selected_voice not in SUPPORTED_VOICE_OPTIONS:
+        raise RuntimeError("That OpenAI voice is unavailable. Choose another voice.")
+    audio = vocab_service.request_vocab_review_audio(
         text,
-        f"openai-{selected_voice}",
-        cache_dir=cache_dir or CACHE_DIR,
+        cache_voice,
+        cache_dir=cache_dir,
         request_audio_fn=lambda value, voice=None: request_tts_audio(value, voice=selected_voice),
         audio_format=SPEECH_FORMAT,
         write_cache_fn=write_cache_fn,
     )
+    return audio, SPEECH_FORMAT
 
 
 def request_vocab_sentence_audio(text, voice=None, openai_voice=""):
@@ -1463,7 +1487,7 @@ def request_vocab_sentence_audio(text, voice=None, openai_voice=""):
     openai_error = ""
     if clean_text(openai_voice) and not openai_key.key_status()["api_key_rejected"]:
         try:
-            return request_cached_openai_audio(text, openai_voice), SPEECH_FORMAT
+            return request_cached_openai_audio(text, openai_voice)
         except RuntimeError as exc:
             if str(exc) == "Vocabulary review sentence is required.":
                 raise
@@ -1592,7 +1616,7 @@ def request_tts_audio(text, voice=None, instructions=None):
         text,
         voice=voice,
         instructions=instructions,
-        post_json_fn=post_json,
+        request_speech_fn=request_speech,
         normalize_voice_name_fn=normalize_voice_name,
         resolve_voice_instructions_fn=resolve_voice_instructions,
         supported_voice_options=SUPPORTED_VOICE_OPTIONS,
@@ -1601,7 +1625,6 @@ def request_tts_audio(text, voice=None, instructions=None):
         speech_api_url=SPEECH_API_URL,
         timeout_seconds=SPEECH_API_TIMEOUT_SECONDS,
         voice_model=VOICE_MODEL,
-        speech_format=SPEECH_FORMAT,
     )
 
 
@@ -2103,6 +2126,8 @@ def normalize_saved_voice_name(voice):
         return normalize_thorsten_voice_name(candidate)
     if candidate in DEFAULT_THORSTEN_VOICE_OPTIONS:
         return normalize_thorsten_voice_name(candidate)
+    if candidate in RETIRED_VOICE_OPTIONS:
+        return candidate
     return normalize_voice_name(voice)
 
 
@@ -2133,6 +2158,8 @@ def request_thorsten_audio(text, voice=None, instructions=None):
 
 
 def normalize_voice_name(voice):
+    if clean_text(voice).lower() in RETIRED_VOICE_OPTIONS:
+        raise ValueError("That OpenAI voice has been retired. Reload the page and choose another voice.")
     return tts_service.normalize_voice_name(
         voice,
         supported_voice_options=SUPPORTED_VOICE_OPTIONS,
@@ -2143,7 +2170,7 @@ def normalize_voice_name(voice):
 def voice_preview_asset_filename(voice):
     return tts_service.voice_preview_asset_filename(
         voice,
-        speech_format=SPEECH_FORMAT,
+        speech_format=VOICE_PREVIEW_FORMAT,
         normalize_voice_name_fn=normalize_voice_name,
         supported_voice_options=SUPPORTED_VOICE_OPTIONS,
         default_voice=DEFAULT_VOICE_NAME,
@@ -2161,7 +2188,7 @@ def build_voice_preview_urls():
     return tts_service.build_voice_preview_urls(
         supported_voice_options=SUPPORTED_VOICE_OPTIONS,
         voice_preview_dir=VOICE_PREVIEW_DIR,
-        speech_format=SPEECH_FORMAT,
+        speech_format=VOICE_PREVIEW_FORMAT,
         normalize_voice_name_fn=normalize_voice_name,
         default_voice=DEFAULT_VOICE_NAME,
     )
@@ -2333,14 +2360,14 @@ def build_lines_with_staged_audio(
         english = normalize_translation_text(blueprint.get("english"))
         normalize_line_voice = voice_normalize_fn or normalize_voice_name
         selected_voice = normalize_line_voice(blueprint.get("voice"))
-        filename = (
-            saved_item_audio_filename_with_extension(index, audio_extension)
-            if audio_extension
-            else saved_item_audio_filename(index)
-        )
-        staged_audio_path = staging_audio_dir / filename
         request_audio = audio_request_fn or request_tts_audio
-        staged_audio_path.write_bytes(request_audio(german, voice=selected_voice, instructions=instructions))
+        audio = request_audio(german, voice=selected_voice, instructions=instructions)
+        extension = audio_extension
+        if isinstance(audio, tuple):
+            audio, extension = audio
+        filename = saved_item_audio_filename_with_extension(index, extension)
+        staged_audio_path = staging_audio_dir / filename
+        staged_audio_path.write_bytes(audio)
         line = {
             "id": index,
             "german": german,
@@ -3138,13 +3165,15 @@ def build_tagebuch_speech_item(date_key, script, voice, slug, generation, deleti
             check_generation()
         if uses_openai:
             cache_dir = tagebuch_speech_cache_dir(date_key)
-            audio = request_cached_openai_audio(text, voice, cache_dir=cache_dir, write_cache_fn=cache_audio)
+            audio, audio_format = request_cached_openai_audio(
+                text, voice, cache_dir=cache_dir, write_cache_fn=cache_audio,
+            )
             # Audio shared from a request that was deleted meanwhile is not cached yet.
             with suppress(OSError):
                 cache_audio(audio, vocab_service.vocab_review_audio_cache_path(
-                    text, f"openai-{voice}", cache_dir=cache_dir, audio_format=SPEECH_FORMAT,
+                    text, f"openai-{voice}", cache_dir=cache_dir, audio_format=audio_format,
                 ))
-            return audio
+            return audio, audio_format
         return request_thorsten_audio(text, voice=voice, instructions=instructions)
 
     line_blueprints = build_line_blueprints_from_text(script, voice)["line_blueprints"]

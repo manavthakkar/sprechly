@@ -117,8 +117,8 @@ class VocabRoutesTests(unittest.TestCase):
         self.assertEqual(handler.byte_responses, [(HTTPStatus.OK, b"fake wav", "audio/wav", {})])
 
     def test_review_audio_route_passes_openai_voice_only_for_local_page(self):
-        body = {"text": "Das Haus ist alt.", "openai_voice": "nova"}
-        for local, expected in ((True, "nova"), (False, "")):
+        body = {"text": "Das Haus ist alt.", "openai_voice": "shimmer"}
+        for local, expected in ((True, "shimmer"), (False, "")):
             app = FakeVocabApp()
             handler = FakeVocabHandler(app, body)
             with mock.patch.object(vocab_routes, "is_local_app_request", return_value=local):

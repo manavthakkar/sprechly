@@ -189,8 +189,8 @@ class LibraryModuleTests(unittest.TestCase):
         )
 
     def test_builds_audio_filename_and_url(self):
-        self.assertEqual(library.saved_item_audio_filename(7), "007.mp3")
-        self.assertEqual(library.saved_item_audio_filename(7, speech_format="wav"), "007.wav")
+        self.assertEqual(library.saved_item_audio_filename(7), "007.wav")
+        self.assertEqual(library.saved_item_audio_filename(7, speech_format="mp3"), "007.mp3")
         self.assertEqual(
             library.saved_item_audio_url("morgen üben", "001 demo.mp3"),
             "/library/morgen%20%C3%BCben/audio/001%20demo.mp3",
@@ -1234,7 +1234,7 @@ class LibraryModuleTests(unittest.TestCase):
         )
 
     def test_normalizes_secondary_voice_with_explicit_dependencies(self):
-        voices = ["alloy", "echo", "nova"]
+        voices = ["alloy", "echo", "shimmer"]
 
         self.assertEqual(
             library.normalize_secondary_voice_name("echo", primary_voice="alloy", supported_voice_options=voices),
@@ -1390,7 +1390,7 @@ class LibraryModuleTests(unittest.TestCase):
                 "source_type": " speech ",
                 "source": " imported ",
                 "voice": "echo",
-                "secondary_voice": "nova",
+                "secondary_voice": "shimmer",
                 "conversation_enabled": "yes",
                 "favorite": "on",
                 "prompt": " Speak clearly ",
@@ -1411,7 +1411,7 @@ class LibraryModuleTests(unittest.TestCase):
         self.assertEqual(metadata["source"], "imported")
         self.assertTrue(metadata["favorite"])
         self.assertEqual(metadata["voice"], "voice:echo")
-        self.assertEqual(metadata["secondary_voice"], "secondary:nova:voice:echo")
+        self.assertEqual(metadata["secondary_voice"], "secondary:shimmer:voice:echo")
         self.assertTrue(metadata["conversation_enabled"])
         self.assertEqual(metadata["prompt"], "prompt: Speak clearly ")
         self.assertEqual(metadata["created_at"], "2026-01-01T00:00:00+00:00")
@@ -1428,7 +1428,7 @@ class LibraryModuleTests(unittest.TestCase):
                 "source_type": " speech ",
                 "audio_provider": " thorsten_libretranslate ",
                 "voice": "echo",
-                "secondary_voice": "nova",
+                "secondary_voice": "shimmer",
                 "conversation_enabled": "yes",
                 "tags": ["Saved"],
                 "topics": ["practice", "Saved"],
@@ -1454,7 +1454,7 @@ class LibraryModuleTests(unittest.TestCase):
         self.assertEqual(item["tags"], ["Saved", "Practice", "Conversation"])
         self.assertEqual(item["audio_provider"], "thorsten_libretranslate")
         self.assertEqual(item["voice"], "voice:echo")
-        self.assertEqual(item["secondary_voice"], "secondary:nova:voice:echo")
+        self.assertEqual(item["secondary_voice"], "secondary:shimmer:voice:echo")
         self.assertEqual(item["practice_seconds"], 0)
         self.assertEqual(item["word_count"], 1)
         self.assertEqual(item["prompt"], "prompt:None")
@@ -1573,6 +1573,17 @@ class LibraryModuleTests(unittest.TestCase):
         )
 
         self.assertEqual(item["content"], "Anna: Guten Morgen\nBen: Guten Morgen")
+
+
+    def test_saved_items_keep_a_voice_that_is_no_longer_offered(self):
+        item = server.normalize_saved_item({
+            "slug": "alt", "title": "Alt", "voice": "onyx", "secondary_voice": "nova", "conversation_enabled": True,
+            "speaker_voices": [{"name": "Tom", "voice": "onyx"}, {"name": "Mia", "voice": "nova"}],
+            "lines": [{"id": 1, "german": "Hallo.", "voice": "nova", "audio_url": "/library/alt/audio/001.mp3"}],
+        })
+        self.assertEqual((item["voice"], item["secondary_voice"], item["lines"][0]["voice"]), ("onyx", "nova", "nova"))
+        self.assertEqual([speaker["voice"] for speaker in item["speaker_voices"]], ["onyx", "nova"])
+        self.assertNotIn("nova", server.SUPPORTED_VOICE_OPTIONS)
 
 
 if __name__ == "__main__":
