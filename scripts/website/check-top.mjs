@@ -24,5 +24,5 @@ for (const [n, [tab, title]] of parts.entries()) {
   assert(gone, "the bar scrolls away");
 }
 // every player says its mode in a pill on its top edge, as in the app
-assert.deepEqual(await p.$$eval(".player:not(.idea)", l => l.map(e => [e.id, getComputedStyle(e, "::before").content.replaceAll('"', "")])), [["lari", "Speech mode"], ["cafe", "Speech mode"], ["hamburg", "Speech mode"], ["doctor", "Speech mode"], ["note", "Speech mode"], ["repeat", "Repeat mode"], ["better", "Speech mode"]]);
+assert.deepEqual(await p.$$eval(".player:not(.idea)", l => l.map(e => [e.id, getComputedStyle(e, "::before").content.replaceAll('"', "")])), [["lari", "Speech mode"], ["cafe", "Speech mode"], ["hamburg", "Speech mode"], ["doctor", "Speech mode"], ["note", "Speech mode"], ["repeat", "Repeat mode"], ["better", "Speech mode"], ["better-repeat", "Repeat mode"]]);
 assert.deepEqual(errors, []); await b.close(); console.log("ok");
