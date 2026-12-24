@@ -432,6 +432,7 @@ export function queryDomRefs(root = document) {
     addVocabWordInput: queryOne(root, "#addVocabWordInput"),
     addVocabWordLabel: queryOne(root, "#addVocabWordLabel"),
     addVocabLanguageButton: queryOne(root, "#addVocabLanguageButton"),
+    addVocabWordClearButton: queryOne(root, "#addVocabWordClearButton"),
     addVocabSentenceField: queryOne(root, "#addVocabSentenceField"),
     addVocabSentenceInput: queryOne(root, "#addVocabSentenceInput"),
     addVocabMeaningInput: queryOne(root, "#addVocabMeaningInput"),

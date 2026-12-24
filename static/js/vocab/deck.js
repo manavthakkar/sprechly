@@ -1825,6 +1825,7 @@ export function createVocabDeckController({
     addVocabWordInput,
     addVocabWordLabel,
     addVocabLanguageButton,
+    addVocabWordClearButton,
     addVocabSentenceField,
     addVocabSentenceInput,
     addVocabMeaningInput,
@@ -4245,6 +4246,14 @@ export function createVocabDeckController({
 
     if (addVocabLanguageButton instanceof HTMLButtonElement) {
       addVocabLanguageButton.addEventListener("click", toggleAddVocabLanguage);
+    }
+
+    if (addVocabWordClearButton instanceof HTMLButtonElement) {
+      addVocabWordClearButton.addEventListener("click", () => {
+        addVocabWordInput.value = "";
+        addVocabWordInput.dispatchEvent(new Event("input", { bubbles: true }));
+        addVocabWordInput.focus();
+      });
     }
 
     if (addVocabWordInput instanceof HTMLElement) {

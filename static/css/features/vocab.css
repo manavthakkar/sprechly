@@ -927,6 +927,13 @@
   font-size: 1.15rem;
 }
 
+.add-vocab-word-control .search-clear-button {
+  position: static;
+  flex: 0 0 auto;
+  margin-right: 12px;
+  transform: none;
+}
+
 .add-vocab-word-control:has(input:focus),
 .add-vocab-editor:has(.add-vocab-meaning-input:focus),
 .add-vocab-dialog-card .add-vocab-sentence-input:focus {
