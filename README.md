@@ -55,7 +55,8 @@ uv sync
 uv run python server.py
 ```
 
-Then open <http://127.0.0.1:8000>. For another port, put `PORT=8011` before the second command.
+Sprechly opens in your browser. If it doesn't, open <http://127.0.0.1:8000>. To start it without opening the browser,
+add `--no-browser` to the second command. For another port, put `PORT=8011` before it.
 After updating, run `uv sync` again and restart.
 
 ## Credits

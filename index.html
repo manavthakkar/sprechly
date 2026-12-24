@@ -2580,7 +2580,7 @@
                 <div class="app-info-control-main">
                   <span id="ambientMotionLabel" class="field-label">Ambient motion</span>
                   <p id="ambientMotionDescription" class="app-info-control-description">
-                    <span>Gently shifts the background. Pauses in Practice and behind open windows.</span>
+                    <span>Adds slow, subtle movement to the background. Pauses in Practice.</span>
                     <span>Paused by your device’s reduced motion setting.</span>
                   </p>
                 </div>
@@ -2598,7 +2598,7 @@
                 </span>
                 <div class="app-info-control-main">
                   <label id="windowOpacityLabel" class="field-label" for="windowOpacityInput">Window opacity</label>
-                  <p class="app-info-control-description">Lower it to let the background show through the top bar and main window.</p>
+                  <p class="app-info-control-description">Lower values show more of the background through the top bar and main window.</p>
                 </div>
                 <div class="app-info-scroll-sensitivity-control">
                   <input id="windowOpacityInput" type="range" min="40" max="100" step="5" value="55" />
@@ -3061,8 +3061,13 @@
                       while you read. Select a word, right-click it, and open <em>Sprechly Basket</em>. Save just the word,
                       or the word with its sentence.</p>
                     <p>If Sprechly is closed, the words arrive the next time it runs.</p>
-                    <p>To install it in Firefox, open <code>about:addons</code>, click the gear, choose <em>Install Add-on
-                      From File</em>, and pick the file in Sprechly&rsquo;s <code>assets/browser-extension</code> folder.</p>
+                    <!-- A new tab keeps beforeunload from dropping a recording; Firefox blocks the install without rel="opener". -->
+                    <p><a class="app-info-guide-link" href="/assets/browser-extension/sprechly-basket-0.1.4.xpi"
+                      target="_blank" rel="opener">Install it in Firefox</a>. Firefox asks you to confirm.</p>
+                    <p>For Chrome, <a class="app-info-guide-link" href="/assets/browser-extension/sprechly-basket-0.1.4.xpi"
+                      download="sprechly-basket.zip">download the extension ZIP</a> and extract it to a folder you&rsquo;ll keep.
+                      Open <code>chrome://extensions</code>, turn on <em>Developer mode</em>, click <em>Load unpacked</em>,
+                      and select the extracted folder containing <code>manifest.json</code>.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">

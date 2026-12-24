@@ -125,10 +125,15 @@ class ApiContractSmokeTests(unittest.TestCase):
             self.assertEqual(response.headers["Content-Length"], "3")
             self.assertEqual(response.read(), b"old")
 
-    def test_script_and_style_types_ignore_the_windows_registry(self):
+    def test_asset_types_ignore_the_windows_registry(self):
+        extension = next(server.ASSET_ROOT.glob("assets/browser-extension/*.xpi"))
         with mock.patch("mimetypes.guess_type", return_value=("text/plain", None)):
-            for path, expected in (("js/main.js", "text/javascript"), ("css/main.css", "text/css")):
-                with urlopen(f"{self.base_url}/static/{path}", timeout=5) as response:
+            for path, expected in (
+                ("static/js/main.js", "text/javascript"),
+                ("static/css/main.css", "text/css"),
+                (extension.relative_to(server.ASSET_ROOT).as_posix(), "application/x-xpinstall"),
+            ):
+                with urlopen(f"{self.base_url}/{path}", timeout=5) as response:
                     self.assertEqual(response.headers.get_content_type(), expected)
 
     def test_damaged_card_is_named_in_deck_and_review_errors(self):

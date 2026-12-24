@@ -172,6 +172,30 @@ class ConfigExtractionTests(unittest.TestCase):
         self.assertEqual(args.host, "127.0.0.1")
         self.assertEqual(args.port, 8000)
 
+    @mock.patch.dict("os.environ", {"SPRECHLY_HOST": "127.0.0.1", "PORT": "8000"})
+    def test_browser_opens_only_when_started_from_a_terminal(self):
+        for argv, terminal, opened in (
+            ([], True, ["http://127.0.0.1:8123"]),
+            (["--host", "0.0.0.0"], True, ["http://127.0.0.1:8123"]),
+            (["--no-browser"], True, []),
+            ([], False, []),
+            ([], None, []),
+        ):
+            stdout = mock.Mock()
+            stdout.isatty.return_value = terminal
+            with self.subTest(argv=argv, terminal=terminal), \
+                    mock.patch.object(server, "hold_instance_lock"), \
+                    mock.patch.object(server, "SprechlyServer") as bound, \
+                    mock.patch.object(server, "serve") as serve, \
+                    mock.patch.object(server.sys, "stdout", None if terminal is None else stdout), \
+                    mock.patch.object(server, "Thread") as thread:
+                bound.return_value.server_address = ("127.0.0.1", 8123)
+                server.main(argv)
+                # On its own thread: a text browser would keep the server from starting.
+                self.assertEqual([call.kwargs["args"][0] for call in thread.call_args_list], opened)
+                self.assertEqual(thread.return_value.start.call_count, len(opened))
+                serve.assert_called_once()
+
     def test_server_host_can_be_configured_explicitly(self):
         env_args = server.parse_server_args([], environ={"SPRECHLY_HOST": "0.0.0.0", "PORT": "8011"})
         cli_args = server.parse_server_args(["--host", "127.0.0.2", "--port", "8022"], environ={})

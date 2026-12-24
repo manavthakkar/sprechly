@@ -1,8 +1,10 @@
 import json
+import re
 import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from zipfile import ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -289,6 +291,17 @@ assert.equal(context.readSelection().sentence, sentence);
 
 
 class BrowserExtensionTest(unittest.TestCase):
+    def test_both_install_links_use_the_packaged_extension(self):
+        page = (ROOT / "index.html").read_text(encoding="utf-8")
+        links = re.findall(r'href="/(assets/browser-extension/[^"]+\.xpi)"\s+target="_blank" rel="opener"', page)
+        self.assertEqual(len(links), 1)
+        self.assertRegex(page, rf'href="/{re.escape(links[0])}"\s+download="sprechly-basket\.zip"')
+        with ZipFile(ROOT / links[0]) as extension:
+            manifest = json.loads(extension.read("manifest.json"))
+            self.assertIn(manifest["background"]["service_worker"], extension.namelist())
+        packaged = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn('"share/sprechly-assets/assets/browser-extension" = ["assets/browser-extension/*.xpi"]', packaged)
+
     def test_manifest_references_existing_files(self):
         manifest = json.loads((EXTENSION_DIR / "manifest.json").read_text(encoding="utf-8"))
 

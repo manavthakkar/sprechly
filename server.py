@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import uuid
+import webbrowser
 from contextlib import suppress
 from datetime import date, datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
@@ -4734,6 +4735,7 @@ def parse_server_args(argv=None, environ=None):
     parser = argparse.ArgumentParser(description="Run the Sprechly local web app.")
     parser.add_argument("--host", default=environ.get("SPRECHLY_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(environ.get("PORT", "8000")))
+    parser.add_argument("--no-browser", action="store_true", help="Do not open the browser at startup.")
     return parser.parse_args(argv)
 
 
@@ -4758,7 +4760,13 @@ def hold_instance_lock():
 def main(argv=None):
     args = parse_server_args(argv)
     locks = hold_instance_lock()
-    serve(SprechlyServer((args.host, args.port), SprechlyHandler), locks)
+    server = SprechlyServer((args.host, args.port), SprechlyHandler)
+    # Scripts and services have no terminal and should not open tabs.
+    if not args.no_browser and sys.stdout is not None and sys.stdout.isatty():
+        host = "127.0.0.1" if args.host in ("", "0.0.0.0") else args.host
+        # In the background, because a text browser (over SSH) blocks until it closes.
+        Thread(target=webbrowser.open, args=(f"http://{host}:{server.server_address[1]}",), daemon=True).start()
+    serve(server, locks)
 
 
 def serve(server, locks):
