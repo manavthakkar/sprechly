@@ -37,7 +37,7 @@ export function createSpeechLayoutController({ refs = {}, callbacks = {}, window
     readingColumn: practiceReadingColumn,
     controlsColumn: practiceControlsColumn,
     handle: speechColumnsDragHandle,
-    enabled: () => currentSessionIsSpeech() && desktopQuery.matches,
+    enabled: () => desktopQuery.matches,
     swap: toggleSwapped,
     windowRef,
   });
@@ -120,13 +120,10 @@ export function createSpeechLayoutController({ refs = {}, callbacks = {}, window
   }
 
   function render() {
-    const available = currentSessionIsSpeech();
-    practiceLayout?.classList.toggle("speech-columns-swapped", available && swapped);
+    practiceLayout?.classList.toggle("speech-columns-swapped", swapped);
     if (speechColumnsDragHandle) {
       const label = swapped ? "Drag or click to move the controls to the right"
         : "Drag or click to move the controls to the left";
-      speechColumnsDragHandle.hidden = !available;
-      speechColumnsDragHandle.disabled = !available;
       speechColumnsDragHandle.setAttribute("aria-label", label);
       speechColumnsDragHandle.title = label;
     }
@@ -152,9 +149,6 @@ export function createSpeechLayoutController({ refs = {}, callbacks = {}, window
   }
 
   function toggleSwapped() {
-    if (!currentSessionIsSpeech()) {
-      return;
-    }
     endDrag();
     swapped = !swapped;
     persistBooleanPreference(SPEECH_COLUMNS_SWAPPED_STORAGE_KEY, swapped);

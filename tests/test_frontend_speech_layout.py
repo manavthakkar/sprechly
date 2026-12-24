@@ -142,7 +142,7 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
             assert.equal(h.handle.hidden, false); near(h.controlWidth, 972 * 0.45);
           }
           h.setSpeech(false); h.controller.render();
-          assert.equal(h.handle.hidden, true); assert.equal(h.grip.hidden, true);
+          assert.equal(h.handle.hidden, true);
           h.setSpeech(true); h.setDesktop(false); h.controller.render();
           assert.equal(h.handle.hidden, true);
         """)
@@ -186,7 +186,7 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
     def test_grip_drag_past_the_middle_or_click_swaps_columns(self):
         self.run_script("""
           const h = setup(); const swapped = () => h.layout.classList.contains('speech-columns-swapped');
-          assert.equal(h.grip.hidden, false); assert(h.grip.attributes['aria-label'].includes('left'));
+          assert(h.grip.attributes['aria-label'].includes('left'));
           const drag = (from, to) => {
             h.grip.emit('pointerdown', { clientX: from });
             h.grip.emit('pointermove', { clientX: to }); h.grip.emit('pointerup', { clientX: to });
@@ -199,8 +199,10 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
           assert(h.grip.attributes['aria-label'].includes('right'));
           h.grip.emit('pointerdown', { clientX: 300 }); h.grip.emit('pointerup', { clientX: 302 });
           h.grip.emit('click'); assert.equal(swapped(), false);
-          h.setSpeech(false); h.controller.render(); assert.equal(h.grip.hidden, true);
-          h.grip.emit('click'); assert.equal(swapped(), false);
+          // Repeat mode has the grip too and shares the side with Speech mode.
+          h.setSpeech(false); h.controller.render(); drag(900, 300); assert.equal(swapped(), true);
+          h.setSpeech(true); h.controller.render(); assert.equal(swapped(), true);
+          h.setDesktop(false); h.grip.emit('click'); assert.equal(swapped(), true);
         """)
 
     def test_cancelled_grip_drag_never_swaps_even_if_released_over_the_grip(self):
