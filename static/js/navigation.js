@@ -273,7 +273,7 @@ export function createNavigationController({
     const normalizedTab = normalizeTabName(nextTab);
     if (normalizedTab === state.activeTab) {
       if (normalizedTab === "stats" && state.statsNeedsRefresh) {
-        await refreshStatsSummary({ silent: false });
+        await refreshStatsSummary();
       }
       if (normalizedTab === "vocab" && state.vocabDeck.needsRefresh) {
         await refreshVocabDeckData({ silent: false });
@@ -297,7 +297,7 @@ export function createNavigationController({
     setActiveTab(normalizedTab, options);
 
     if (state.activeTab === "stats" && state.statsNeedsRefresh) {
-      await refreshStatsSummary({ silent: false });
+      await refreshStatsSummary();
     }
     if (state.activeTab === "vocab" && state.vocabDeck.needsRefresh) {
       await refreshVocabDeckData({ silent: false });

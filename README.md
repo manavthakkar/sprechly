@@ -32,9 +32,11 @@ AI explanations and corrections are optional and use your own paid ChatGPT plan 
 
 ## Install on Windows
 
-1. Download `Sprechly-Setup-<version>.exe` only from the
-   [Releases page](https://github.com/manavthakkar/sprechly/releases), never from
-   another site.
+1. Download `Sprechly-Setup-<version>.exe` from the
+   [Releases page](https://github.com/manavthakkar/sprechly/releases).
+   <p align="center">
+     <a href="https://github.com/manavthakkar/sprechly/releases"><img src="docs/media/download-windows.svg" alt="Download for Windows"></a>
+   </p>
 2. Edge and Windows warn about the installer, because it is new and not code-signed.
    In Edge, open the `...` menu next to the file, choose `Keep`, then the arrow on the
    `Delete` button and `Keep anyway`. When you open it and Windows shows "Windows
@@ -48,15 +50,17 @@ the app and close it to quit. Your texts and cards are stored in
 
 ## Run From Source
 
-You need [uv](https://docs.astral.sh/uv/). From the repository folder:
+You need [uv](https://docs.astral.sh/uv/).
 
 ```bash
+git clone https://github.com/manavthakkar/sprechly
+cd sprechly
 uv sync
 uv run python server.py
 ```
 
 Sprechly opens in your browser. If it doesn't, open <http://127.0.0.1:8000>. To start it without opening the browser,
-add `--no-browser` to the second command. For another port, put `PORT=8011` before it.
+add `--no-browser` to the last command. For another port, put `PORT=8011` before it.
 After updating, run `uv sync` again and restart.
 
 ## Credits

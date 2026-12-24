@@ -30,7 +30,6 @@
   min-width: 140px;
 }
 
-.stats-updated,
 .stats-error,
 .stats-empty,
 .stats-note,
@@ -38,12 +37,6 @@
   margin: 0;
   color: var(--stats-muted);
   line-height: 1.5;
-}
-
-.stats-updated {
-  padding-top: 6px;
-  font-size: 0.92rem;
-  text-align: right;
 }
 
 .stats-error,
@@ -88,18 +81,11 @@
 }
 
 .stats-card-meta {
-  justify-content: space-between;
-  gap: 16px;
   background: var(--stats-card-meta-bg);
 }
 
 .stats-card-meta .stats-year-picker {
   min-width: 0;
-}
-
-.stats-card-meta .stats-updated {
-  padding-top: 0;
-  text-align: left;
 }
 
 .stats-label {
@@ -481,11 +467,6 @@
 
   .stats-year-picker {
     min-width: 0;
-  }
-
-  .stats-updated {
-    text-align: left;
-    padding-top: 0;
   }
 
   .stats-grid {

@@ -480,7 +480,6 @@ export function queryDomRefs(root = document) {
     vocabCardDialogContent: queryOne(root, "#vocabCardDialogContent"),
     vocabCardAudioButton: queryOne(root, "#vocabCardAudioButton"),
     vocabCardAutoplayButton: queryOne(root, "#vocabCardAutoplayButton"),
-    statsUpdatedAt: queryOne(root, "#statsUpdatedAt"),
     statsError: queryOne(root, "#statsError"),
     statsEmpty: queryOne(root, "#statsEmpty"),
     statsYearSelect: queryOne(root, "#statsYearSelect"),

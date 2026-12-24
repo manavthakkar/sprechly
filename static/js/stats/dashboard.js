@@ -136,7 +136,6 @@ export function normalizeStatsSummary(summary, {
       month_labels: Array.isArray(heatmap.month_labels) ? heatmap.month_labels : [],
       days: Array.isArray(heatmap.days) ? heatmap.days : [],
     },
-    updated_at: String(summary?.updated_at || ""),
   };
 }
 
@@ -180,24 +179,6 @@ export function canRetreatStatsMonth(year = currentCalendarYear(), month = curre
   const selection = normalizeStatsMonthSelection(year, month);
   return selection.year > STATS_MIN_YEAR
     || (selection.year === STATS_MIN_YEAR && selection.month > 1);
-}
-
-function formatStatsUpdatedAt(value) {
-  if (!value) {
-    return "No speaking stats yet";
-  }
-
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return "Stats updated";
-  }
-
-  return `Updated ${new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(parsed)}`;
 }
 
 // Called for every heatmap day; building an Intl formatter each time is slow.
@@ -558,7 +539,6 @@ export function createStatsDashboardController({
   root = document,
 } = {}) {
   const {
-    statsUpdatedAt,
     statsError,
     statsEmpty,
     statsYearSelect,
@@ -831,7 +811,7 @@ export function createStatsDashboardController({
     currentStreakValue.textContent = `${summary.streaks.current_days} day${summary.streaks.current_days === 1 ? "" : "s"}`;
     longestStreakValue.textContent = `${summary.streaks.longest_days} day${summary.streaks.longest_days === 1 ? "" : "s"}`;
     if (currentStreakNote) {
-      currentStreakNote.textContent = `Days in a row with at least ${formatStreakGoalMinutes(summary.streaks.threshold_seconds)} of speaking`;
+      currentStreakNote.textContent = `At least ${formatStreakGoalMinutes(summary.streaks.threshold_seconds)} a day`;
     }
 
     const goalNote = summary.streaks.threshold_seconds
@@ -846,7 +826,6 @@ export function createStatsDashboardController({
     yearlyPeriodMeta.textContent = year.active_days ? `${year.active_days} active days` : "Calendar year";
 
     const hasStats = summary.total_speaking_seconds > 0;
-    statsUpdatedAt.textContent = hasStats ? formatStatsUpdatedAt(summary.updated_at) : "No speaking stats yet";
     heatmapSubtitle.textContent = hasStats
       ? `${year.active_days} active days and ${formatDurationStat(year.speaking_seconds)} of speaking in ${summary.selected_year}.`
       : `No speaking recorded in ${summary.selected_year}.`;
@@ -883,7 +862,6 @@ export function createStatsDashboardController({
   }
 
   async function refreshSummary({
-    silent = false,
     year = state.statsSelectedYear,
     month = state.statsSelectedMonth,
   } = {}) {
@@ -892,10 +870,6 @@ export function createStatsDashboardController({
     state.statsSelectedYear = selection.year;
     state.statsSelectedMonth = selection.month;
     syncMonthNavigation(selection);
-
-    if (!silent) {
-      statsUpdatedAt.textContent = "Loading stats…";
-    }
 
     try {
       const today = statsDateKey();

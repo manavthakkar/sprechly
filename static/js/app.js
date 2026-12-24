@@ -523,7 +523,6 @@ const {
   vocabCardDialogContent,
   vocabCardAudioButton,
   vocabCardAutoplayButton,
-  statsUpdatedAt,
   statsError,
   appInfoOpenAiKeyStatus,
   appInfoOpenAiKeyTextToggle,
@@ -1104,7 +1103,6 @@ function vocabReviewAudioAutoplayReady() {
 }
 
 const statsDashboardRefs = {
-  statsUpdatedAt,
   statsError,
   statsEmpty,
   statsYearSelect,
@@ -3168,7 +3166,6 @@ async function adjustAppInfoStreakGoal(deltaMinutes) {
     renderDailyGoalHeaderProgress();
     renderAppInfoStreakGoalControls();
     await refreshStatsSummary({
-      silent: true,
       year: state.statsSelectedYear,
       month: state.statsSelectedMonth,
     });
@@ -5221,7 +5218,7 @@ async function logSpeakingWindow(
     }
     state.statsNeedsRefresh = true;
     if (result.retried || state.activeTab === "stats") {
-      void refreshStatsSummary({ silent: true, year: state.statsSelectedYear });
+      void refreshStatsSummary({ year: state.statsSelectedYear });
     }
   } catch (error) {
     failed = true;
@@ -9662,7 +9659,7 @@ window.addEventListener("beforeunload", () => {
 async function init() {
   void tagebuchController.refreshSummaries();
   void statsLogQueue.restore().then((restored) => {
-    if (restored) void refreshStatsSummary({ silent: true });
+    if (restored) void refreshStatsSummary();
   });
   applyTheme(storedThemePreference() || DEFAULT_THEME, { persist: false });
   syncAppFullscreenUi();
@@ -9702,7 +9699,7 @@ async function init() {
   renderAppInfoVocabReviewNotificationsControl();
   renderVocabReviewAudioAutoplayControl();
   renderAppInfoScrollSensitivityControl();
-  const statsReady = refreshStatsSummary({ silent: true });
+  const statsReady = refreshStatsSummary();
   const vocabReady = vocabDeckController.loadDeck({ silent: true, summaryOnly: true });
   await loadServerStatus();
   try {
