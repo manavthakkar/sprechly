@@ -7,6 +7,9 @@
 
 **Learn German out loud.**
 
+**[Try the demos on the website](https://manavthakkar.github.io/sprechly/)**: speak along, click a word,
+review a card. Nothing to install.
+
 Many learners can read German long before they can speak it. Courses and apps teach vocabulary and
 grammar, but leave little time for speaking. Sprechly was originally designed to fix that, and has
 since grown into a complete German learning app for speaking, listening, reading and writing.
@@ -23,6 +26,9 @@ progress is easy to see.
 
 Sprechly runs on your computer and keeps your data there. Speech and translation can work offline.
 AI explanations and corrections are optional and use your own paid ChatGPT plan or OpenAI API key.
+
+<!-- A <pre> because GitHub lets it scroll sideways -->
+<pre><img src="docs/media/screen-library.webp" width="760" alt="Library"> <img src="docs/media/screen-speech.webp" width="760" alt="Speech mode"> <img src="docs/media/screen-repeat.webp" width="760" alt="Repeat mode"> <img src="docs/media/screen-vocab.webp" width="760" alt="Vocab"> <img src="docs/media/screen-review.webp" width="760" alt="Vocab review, before the answer"> <img src="docs/media/screen-review-back.webp" width="760" alt="Vocab review, with the answer"> <img src="docs/media/screen-writing.webp" width="760" alt="Writing"> <img src="docs/media/screen-stats.webp" width="760" alt="Stats"></pre>
 
 ## Install on Windows
 
