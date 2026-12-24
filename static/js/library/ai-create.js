@@ -253,7 +253,7 @@ export function createLibraryAiCreateController({
 
     const billed = state.serverStatus?.ai_provider === "api_key";
     if (providerBadge) {
-      providerBadge.textContent = billed ? "Paid API key" : aiReady() ? "ChatGPT plan" : "Uses AI";
+      providerBadge.textContent = billed ? "Paid API key" : aiReady() ? "ChatGPT plan" : "Your own AI";
     }
     if (aiDescriptionInput instanceof HTMLTextAreaElement) {
       aiDescriptionInput.disabled = loading;
