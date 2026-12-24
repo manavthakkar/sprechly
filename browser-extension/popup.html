@@ -11,30 +11,37 @@
       <span id="count" class="count"></span>
     </header>
 
-    <form id="addForm">
-      <input id="wordInput" type="text" placeholder="German word" maxlength="200" autocomplete="off" aria-label="German word">
+    <form id="addForm" class="field">
+      <input id="wordInput" type="text" lang="de" placeholder="German word" maxlength="200" autocomplete="off" aria-label="German word">
       <button type="submit">Add</button>
     </form>
 
-    <p id="status" class="status" role="status"></p>
+    <p id="youtube" class="youtube" hidden>
+      <span>Allow access to YouTube to save words from its captions.</span>
+      <button id="youtubeButton" type="button">Allow</button>
+    </p>
 
     <ul id="list" class="list"></ul>
-    <p id="empty" class="empty" hidden>Nothing waiting. Select a word on a page, right-click, and save it from the Sprechly Basket menu.</p>
+    <section id="empty" class="empty" hidden>
+      <img src="icons/sprechly-128.png" width="56" height="56" alt="">
+      <h2>No words waiting</h2>
+      <p>Select a word on any page and right-click to save it. In German YouTube captions, just click it.</p>
+    </section>
 
-    <footer>
-      <button id="sendButton" type="button" class="primary">Send to Sprechly</button>
+    <p id="status" class="status" role="status"></p>
+    <button id="sendButton" type="button" class="primary" hidden>Send to Sprechly</button>
+
+    <details>
+      <summary>Shortcuts and address</summary>
       <dl class="shortcuts">
-        <div><dt><kbd id="shortcutSentence"></kbd></dt><dd>Save selected word with its sentence</dd></div>
-        <div><dt><kbd id="shortcutWord"></kbd></dt><dd>Save selected word only</dd></div>
+        <div><dt>Save word</dt><dd><kbd id="shortcutWord"></kbd></dd></div>
+        <div><dt>Save word with sentence</dt><dd><kbd id="shortcutSentence"></kbd></dd></div>
       </dl>
-      <details>
-        <summary>Sprechly address</summary>
-        <form id="serverForm">
-          <input id="serverInput" type="text" spellcheck="false" aria-label="Sprechly address">
-          <button type="submit">Save</button>
-        </form>
-      </details>
-    </footer>
+      <form id="serverForm" class="field">
+        <input id="serverInput" type="text" spellcheck="false" aria-label="Sprechly address">
+        <button type="submit">Save</button>
+      </form>
+    </details>
 
     <script src="popup.js"></script>
   </body>

@@ -3,6 +3,8 @@ const elements = {
   addForm: document.getElementById("addForm"),
   wordInput: document.getElementById("wordInput"),
   status: document.getElementById("status"),
+  youtube: document.getElementById("youtube"),
+  youtubeButton: document.getElementById("youtubeButton"),
   list: document.getElementById("list"),
   empty: document.getElementById("empty"),
   sendButton: document.getElementById("sendButton"),
@@ -27,9 +29,9 @@ function plural(count) {
 }
 
 function render(pending) {
-  elements.count.textContent = pending.length ? `${plural(pending.length)} waiting` : "";
+  elements.count.textContent = pending.length ? `${pending.length} waiting` : "";
   elements.empty.hidden = pending.length > 0;
-  elements.sendButton.disabled = pending.length === 0;
+  elements.sendButton.hidden = pending.length === 0;
   elements.list.replaceChildren(
     ...pending.map((item) => {
       const row = document.createElement("li");
@@ -75,7 +77,7 @@ async function send() {
     elements.status.textContent = "";
   }
   show(result);
-  elements.sendButton.disabled = elements.list.children.length === 0;
+  elements.sendButton.disabled = false;
 }
 
 elements.addForm.addEventListener("submit", async (event) => {
@@ -100,6 +102,20 @@ elements.serverForm.addEventListener("submit", async (event) => {
   await send();
 });
 
+// Firefox does not turn on a site that an update adds, so the learner has to allow YouTube once.
+const YOUTUBE_ACCESS = { origins: ["https://www.youtube.com/*"] };
+
+async function showYoutubeAccess() {
+  elements.youtube.hidden = await chrome.permissions.contains(YOUTUBE_ACCESS);
+}
+
+elements.youtubeButton.addEventListener("click", async () => {
+  if (await chrome.permissions.request(YOUTUBE_ACCESS)) {
+    elements.status.textContent = "Reload open YouTube pages, then click a word in the captions.";
+  }
+  await showYoutubeAccess();
+});
+
 // The shortcuts as currently set; they can be changed in the browser's extension settings.
 async function showShortcuts() {
   const commands = await chrome.commands.getAll();
@@ -110,6 +126,7 @@ async function showShortcuts() {
 
 (async () => {
   showShortcuts();
+  showYoutubeAccess();
   const state = await ask({ type: "state" });
   elements.serverInput.value = state.server;
   render(state.pending);

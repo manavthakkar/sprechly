@@ -1,0 +1,39 @@
+[data-sprechly-hold] .caption-window:not(.ytp-dragging) {
+  margin-top: var(--sprechly-caption-top) !important;
+  margin-bottom: var(--sprechly-caption-bottom) !important;
+  pointer-events: auto !important;
+}
+
+.sprechly-caption-word .caption-window,
+.sprechly-caption-word .caption-window * {
+  cursor: pointer !important;
+}
+
+.sprechly-caption-box {
+  position: absolute;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.sprechly-caption-box.is-word {
+  border-radius: 3px 3px 0 0;
+  background: rgb(255 141 86 / 30%);
+  box-shadow: 0 3px #ff8d56;
+}
+
+.sprechly-caption-note {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #13233a;
+  color: #fff;
+  font: 700 14px/1.4 "Avenir Next", "Trebuchet MS", sans-serif;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.sprechly-caption-note:empty {
+  display: none;
+}

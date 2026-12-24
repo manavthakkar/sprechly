@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Sprechly Basket",
-  "version": "0.1.4",
+  "version": "0.1.6",
   "description": "Collect German words while you read and send them to your Sprechly vocabulary basket.",
   "permissions": ["activeTab", "alarms", "contextMenus", "scripting", "storage"],
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
@@ -9,6 +9,10 @@
     "service_worker": "background.js",
     "scripts": ["background.js"]
   },
+  "content_scripts": [
+    { "matches": ["https://www.youtube.com/*"], "js": ["youtube-language.js"], "world": "MAIN" },
+    { "matches": ["https://www.youtube.com/*"], "js": ["youtube.js"], "css": ["youtube.css"] }
+  ],
   "icons": {
     "16": "icons/sprechly-16.png",
     "32": "icons/sprechly-32.png",

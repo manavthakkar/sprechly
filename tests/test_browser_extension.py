@@ -290,6 +290,104 @@ assert.equal(context.readSelection().sentence, sentence);
 """
 
 
+YOUTUBE_HARNESS = r"""
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const handlers = {};
+const sent = [];
+const element = () => ({
+  classList: { toggle() {} }, style: {}, setAttribute() {}, append() {},
+  addEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0 }),
+});
+const video = { paused: false, pause() { this.paused = true; }, async play() { this.paused = false; } };
+const text = { data: '3 E-Mail-Adressen für Überraschung!' };
+let track = { languageCode: 'de-AT' };
+const player = {
+  ...element(), dataset: {}, style: { setProperty(name, value) { this[name] = value; } },
+  getOption: () => track,
+  dispatchEvent: () => handlers['sprechly-caption-language']({ target: player }),
+  querySelectorAll: () => [{}],
+  querySelector: () => video,
+};
+const caption = { closest: () => ({ closest: () => player }) };
+const elsewhere = { closest: () => null };
+const context = vm.createContext({
+  document: {
+    createElement: element, documentElement: element(),
+    addEventListener(name, callback) { handlers[name] = callback; },
+    createTreeWalker: () => ({ currentNode: text, done: false, nextNode() { return !this.done && (this.done = true); } }),
+    // Every character is 10px wide.
+    createRange: () => ({
+      setStart(node, at) { this.from = at; }, setEnd(node, at) { this.to = at; },
+      getClientRects() { return [{ left: this.from * 10, right: this.to * 10, top: 0, bottom: 20 }]; },
+    }),
+  },
+  getComputedStyle: () => ({ marginTop: '0px', marginBottom: '70px' }),
+  NodeFilter: {}, CustomEvent: class {}, setTimeout() {}, clearTimeout() {},
+  chrome: { runtime: { async sendMessage(message) { sent.push(message); return {}; } } },
+});
+for (const file of process.argv.slice(2)) vm.runInContext(readFileSync(file, 'utf8'), context);
+
+const at = (character, target = caption) => ({
+  target, clientX: character * 10 + 5, clientY: 10, button: 0, buttons: 0,
+  preventDefault() {}, stopImmediatePropagation() {},
+});
+const click = async (character) => {
+  handlers.mousedown(at(character));
+  handlers.click(at(character));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+};
+
+handlers.mousemove(at(4));
+assert.equal(video.paused, true);
+// The captions are held in place until the pointer leaves, so they cannot slide out from under it.
+assert.equal('sprechlyHold' in player.dataset, true);
+assert.equal(player.style['--sprechly-caption-bottom'], '70px');
+await click(4);
+await click(0); // a number on its own
+await click(24);
+assert.deepEqual(sent.filter((message) => message.type === 'add').map((message) => ({ ...message })), [
+  { type: 'add', word: 'E-Mail-Adressen' }, { type: 'add', word: 'Überraschung' },
+]);
+handlers.mousemove(at(6, elsewhere));
+assert.equal(video.paused, false);
+assert.equal('sprechlyHold' in player.dataset, false);
+
+// A click on a caption that appeared under a resting pointer pauses too, and leaving resumes.
+await click(4);
+assert.equal(video.paused, true);
+handlers.mousemove(at(7, elsewhere));
+assert.equal(video.paused, false);
+
+// Slipping off the captions and straight back: the late play event must not cancel the new pause.
+handlers.mousemove(at(4));
+handlers.mousemove(at(7, elsewhere));
+handlers.mousemove(at(4));
+handlers.play({ target: video });
+handlers.mousemove(at(7, elsewhere));
+assert.equal(video.paused, false);
+
+// Dragged captions are no longer held, so they stay where they are dropped.
+handlers.mousemove(at(4));
+handlers.mousemove({ ...at(5), buttons: 1 });
+assert.equal('sprechlyHold' in player.dataset, false);
+handlers.mousemove(at(7, elsewhere));
+
+// Moving the captions is not a click on a word.
+sent.length = 0;
+handlers.mousedown(at(4));
+handlers.click(at(9));
+// Captions in another language, also when translated from German, are left alone.
+track = { languageCode: 'de', translationLanguage: { languageCode: 'en' } };
+handlers.mousemove(at(5));
+await click(4);
+assert.equal(video.paused, false);
+assert.equal(sent.length, 0);
+"""
+
+
 class BrowserExtensionTest(unittest.TestCase):
     def test_both_install_links_use_the_packaged_extension(self):
         page = (ROOT / "index.html").read_text(encoding="utf-8")
@@ -313,11 +411,24 @@ class BrowserExtensionTest(unittest.TestCase):
             "popup.js",
             "popup.css",
             *manifest["icons"].values(),
+            *(name for entry in manifest["content_scripts"] for name in entry["js"] + entry.get("css", [])),
             *manifest["action"]["default_icon"].values(),
         ]
         for name in referenced:
             self.assertTrue((EXTENSION_DIR / name).is_file(), name)
         self.assertEqual(manifest["host_permissions"], ["http://127.0.0.1/*", "http://localhost/*"])
+
+    @unittest.skipUnless(shutil.which("node"), "node is required")
+    def test_clicking_a_german_youtube_caption_saves_the_word(self):
+        scripts = [str(EXTENSION_DIR / name) for name in ("youtube-language.js", "youtube.js")]
+        result = subprocess.run(
+            ["node", "--input-type=module", "-", *scripts],
+            input=YOUTUBE_HARNESS,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     @unittest.skipUnless(shutil.which("node"), "node is required")
     def test_words_wait_until_sprechly_runs(self):
