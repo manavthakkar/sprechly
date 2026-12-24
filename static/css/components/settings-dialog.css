@@ -262,7 +262,8 @@
   stroke: none;
 }
 
-.app-info-dialog-icon-link .app-info-dialog-email-icon {
+.app-info-dialog-icon-link .app-info-dialog-email-icon,
+.app-info-dialog-icon-link .app-info-dialog-website-icon {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
