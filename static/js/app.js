@@ -11,6 +11,7 @@ import {
   mediaRecorderOptions,
   mergeAudioBuffers,
   recordedLineSegments,
+  sessionRecordingFileName,
   trimAudioBuffer,
   versionedMediaUrl,
 } from "./audio/media.js";
@@ -5164,7 +5165,8 @@ function sessionRecordingSummaryText(durationSeconds) {
     return `${mediaLabel} • Length: ${formatDuration(durationSeconds)}`;
   }
 
-  return `Recorded ${state.recordedTurns.length} lines • Session length: ${formatDuration(durationSeconds)}\nSave it or discard it`;
+  const lineCount = state.recordedTurns.length;
+  return `Recorded ${lineCount} ${lineCount === 1 ? "line" : "lines"} • Session length: ${formatDuration(durationSeconds)}\nSave it or discard it`;
 }
 
 function formatDuration(seconds) {
@@ -9220,18 +9222,9 @@ saveSessionRecordingButton.addEventListener("click", () => {
     return;
   }
 
-  const baseName = (state.currentItem?.title || "sprechly-session")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "") || "sprechly-session";
-  const timestamp = new Date()
-    .toISOString()
-    .replace(/\.\d{3}Z$/, "Z")
-    .replace(/[:T]/g, "-")
-    .toLowerCase();
   const link = document.createElement("a");
   link.href = state.sessionRecordingUrl;
-  link.download = `${baseName}-session-${timestamp}.${sessionRecordingDownloadExtension()}`;
+  link.download = `${sessionRecordingFileName(state.currentItem?.title)}.${sessionRecordingDownloadExtension()}`;
   document.body.append(link);
   link.click();
   link.remove();

@@ -58,6 +58,25 @@ class FrontendMediaHelperTests(unittest.TestCase):
         self.assertEqual(result["blob"], "blob:http://localhost/audio")
         self.assertEqual(result["emptyVersion"], "/library/demo/audio/001.mp3")
 
+    def test_session_recording_file_name_spells_out_umlauts_and_uses_local_time(self):
+        result = self.run_node_script(
+            """
+            process.env.TZ = "Europe/Berlin";
+            const { sessionRecordingFileName } = await import("./static/js/audio/media.js");
+            const date = new Date("2026-12-24T23:30:05Z");
+            console.log(JSON.stringify([
+              sessionRecordingFileName("Frühstück in Köln: Größe & Café", date),
+              sessionRecordingFileName("Fru\u0308hstu\u0308ck", date),
+              sessionRecordingFileName("", date),
+            ]));
+            """
+        )
+        self.assertEqual(result, [
+            "fruehstueck-in-koeln-groesse-cafe-session-2026-12-25-00-30-05",
+            "fruehstueck-session-2026-12-25-00-30-05",
+            "sprechly-session-2026-12-25-00-30-05",
+        ])
+
 
 if __name__ == "__main__":
     unittest.main()

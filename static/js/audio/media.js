@@ -174,3 +174,22 @@ export function recordedLineSegments(buffers, turnsInLineOrder) {
 
   return segments;
 }
+
+// The download name of a recording, without its extension: German spelled
+// without umlauts, and the learner's own clock time.
+export function sessionRecordingFileName(title, date = new Date()) {
+  const umlauts = { ä: "ae", ö: "oe", ü: "ue", ß: "ss" };
+  const baseName = String(title || "")
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/[äöüß]/g, (letter) => umlauts[letter])
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "sprechly";
+  const localTime = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 19)
+    .replace(/[:T]/g, "-");
+  return `${baseName}-session-${localTime}`;
+}

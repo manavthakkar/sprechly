@@ -46,6 +46,7 @@ include = ["sprechly*"]
 
 [tool.setuptools.data-files]
 "share/sprechly-assets" = ["index.html"]
+"share/sprechly-assets/static" = ["static/icon.svg"]
 "share/sprechly-assets/static/backgrounds" = ["static/backgrounds/*.svg", "static/backgrounds/*.webp"]
 "share/sprechly-assets/static/css" = ["static/css/*.css"]
 "share/sprechly-assets/static/css/components" = ["static/css/components/*.css"]
