@@ -25,4 +25,9 @@ for (const [n, [tab, title]] of parts.entries()) {
 }
 // every player says its mode in a pill on its top edge, as in the app
 assert.deepEqual(await p.$$eval(".player:not(.idea)", l => l.map(e => [e.id, getComputedStyle(e, "::before").content.replaceAll('"', "")])), [["lari", "Speech mode"], ["cafe", "Speech mode"], ["hamburg", "Speech mode"], ["doctor", "Speech mode"], ["note", "Speech mode"], ["repeat", "Repeat mode"], ["better", "Speech mode"], ["better-repeat", "Repeat mode"]]);
+// phones, upright or sideways, get the note to come back on a computer; tablets and narrow windows get the page
+for (const [width, height, touch, note] of [[390, 844, true, true], [844, 390, true, true], [820, 1180, true, false], [500, 800, false, false]]) {
+  await p.setViewport({ width, height, isMobile: touch, hasTouch: touch }); await p.reload(); await wait(300);
+  assert.deepEqual(await p.evaluate(() => [".phone", "main"].map(s => !!document.querySelector(s).offsetHeight)), [note, !note], `${width} x ${height}`);
+}
 assert.deepEqual(errors, []); await b.close(); console.log("ok");
