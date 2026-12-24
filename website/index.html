@@ -143,7 +143,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:20px;pa
 .writing:is([data-state=text],[data-state=asking]) :is([role=tablist],#writing-text,.undo),.writing[data-state=done] .go{visibility:hidden}
 @media(prefers-reduced-motion:no-preference){.writing[data-state=done] :is(#writing-text,.why),.writing[data-state=speech] #better,.writing[data-state=repeat] #better-repeat{animation:made .4s}}
 /* Ends just below the start of the yearly squares, so they invite scrolling */
-.stats{aspect-ratio:1358/752;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:rgba(165,180,201,.6) transparent}.stats img{display:block;height:auto}
+.stats{aspect-ratio:1358/709;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:rgba(165,180,201,.6) transparent}.stats img{display:block;height:auto}
 @media(max-width:860px){.writing{grid-template-columns:minmax(0,1fr)}.writing>.sheet{height:auto;min-height:340px;grid-column:1}.writing>.tutor{grid-row:2;min-height:430px}.writing>.why{grid-row:3;height:230px}.writing>.aloud{grid-row:4;grid-column:1;max-width:none;margin:0;place-self:start;justify-content:flex-start}.writing>.player{grid-row:1/4}}
 #card{display:grid}#card:not(.back) .behind,#card.back .front{visibility:hidden}#card .front,#card .behind{grid-area:1/1;position:relative}
 #card button{position:absolute;padding:0;border:0;border-radius:1.2cqw;background:none;cursor:pointer}#card .reveal{inset:0}#card .rate{left:1%;right:1%;bottom:2.4%;height:10.2%}
@@ -497,7 +497,7 @@ Do not say <b>Ich bin verschlafen</b> for “I overslept.” That means “I am 
 <section class="scene wrap" id="time">
   <h2>Watch your speaking time grow</h2>
   <p class="lead">Set a daily goal and keep your streak. Only the time you practice speaking counts.</p>
-  <div class="shot stats" id="stats" tabindex="0" role="region" aria-label="The Stats page, scrollable"><img src="img/stats-full.webp" width="2716" height="1906" loading="lazy" alt="Stats: total speaking time, current streak, charts for the month and the year, and a square for every day of the year"></div>
+  <div class="shot stats" id="stats" tabindex="0" role="region" aria-label="The Stats page, scrollable"><img src="img/stats-full.webp" width="2716" height="1820" loading="lazy" alt="Stats: total speaking time, current streak, charts for the month and the year, and a square for every day of the year"></div>
 </section>
 
 <section class="view" style="--pic:url(img/alps.svg)"><div class="wrap"><h2><span>10 minutes a day</span><b class="lit">is 60 hours a year.</b></h2></div></section>

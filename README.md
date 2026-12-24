@@ -27,8 +27,15 @@ progress is easy to see.
 Sprechly runs on your computer and keeps your data there. Speech and translation can work offline.
 AI explanations and corrections are optional and use your own paid ChatGPT plan or OpenAI API key.
 
-<!-- A <pre> because GitHub lets it scroll sideways -->
-<pre><img src="docs/media/screen-library.webp" width="760" alt="Library"> <img src="docs/media/screen-speech.webp" width="760" alt="Speech mode"> <img src="docs/media/screen-repeat.webp" width="760" alt="Repeat mode"> <img src="docs/media/screen-vocab.webp" width="760" alt="Vocab"> <img src="docs/media/screen-review.webp" width="760" alt="Vocab review, before the answer"> <img src="docs/media/screen-review-back.webp" width="760" alt="Vocab review, with the answer"> <img src="docs/media/screen-writing.webp" width="760" alt="Writing"> <img src="docs/media/screen-stats.webp" width="760" alt="Stats"></pre>
+<p align="center">
+  <img src="docs/media/screen-speech.webp" width="100%" alt="Speech mode">
+  <img src="docs/media/screen-library.webp" width="49%" alt="Library">
+  <img src="docs/media/screen-repeat.webp" width="49%" alt="Repeat mode">
+  <img src="docs/media/screen-vocab.webp" width="49%" alt="Vocab">
+  <img src="docs/media/screen-review-back.webp" width="49%" alt="Vocab review, with the answer">
+  <img src="docs/media/screen-writing.webp" width="49%" alt="Writing">
+  <img src="docs/media/screen-stats.webp" width="49%" alt="Stats">
+</p>
 
 ## Install on Windows
 
