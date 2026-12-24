@@ -8,6 +8,8 @@ import { bindVocabWordListPaste, normalizeVocabSentence, parseManualVocabWords }
 // ticked words at once, with the AI prompt already copied; each created card
 // removes its item.
 
+const SAVED_MESSAGE_MS = 2000;
+
 export function normalizeVocabBasketItems(value) {
   if (!Array.isArray(value)) {
     return [];
@@ -87,6 +89,7 @@ export function createVocabBasketController({
   // and whether it reports a success rather than an error.
   let statusFromForm = false;
   let statusIsSuccess = false;
+  let statusTimer = 0;
   let loadRequestId = 0;
   // The latest load, which a save waits for so it compares against fresh items.
   let loading = Promise.resolve();
@@ -254,10 +257,18 @@ export function createVocabBasketController({
   // "Saved for later" label until the next change.
   let undoItem = null;
 
-  function setStatus(text, { fromForm = false, success = false } = {}) {
+  function setStatus(text, { fromForm = false, success = false, keep = false } = {}) {
     status = text;
     statusFromForm = fromForm;
     statusIsSuccess = success;
+    windowRef.clearTimeout?.(statusTimer);
+    // Errors and `keep` messages stay until the next change.
+    if (success && !keep) {
+      statusTimer = windowRef.setTimeout?.(() => {
+        setStatus("");
+        renderStatus();
+      }, SAVED_MESSAGE_MS);
+    }
   }
 
   function renderStatus() {
@@ -423,11 +434,12 @@ export function createVocabBasketController({
       const added = await add(words, sentence);
       const message = vocabBasketSavedMessage(words, added, { sentenceUpdated });
       // A greyed-out sentence was not sent; say so rather than drop it silently.
+      const sentenceLeftOut = Boolean(typedSentence && !sentence);
       setStatus(
-        typedSentence && !sentence
+        sentenceLeftOut
           ? `${message} The sentence was left out: it only goes with a single word.`
           : message,
-        { fromForm: true, success: true },
+        { fromForm: true, success: true, keep: sentenceLeftOut },
       );
       // Clear the form for the next word, unless it was edited while saving.
       if (

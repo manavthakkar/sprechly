@@ -90,7 +90,14 @@ class FrontendVocabBasketTests(unittest.TestCase):
             vocabBasketAddForm: new FakeElement('form'), vocabBasketWordInput: new FakeElement('input'),
             vocabBasketSentenceInput: new FakeElement('input'), vocabBasketAddButton: new FakeElement('button'),
           };
-          const basket = createVocabBasketController({ api, refs, windowRef });
+          const timers = new Map();
+          let lastTimer = 0;
+          const timedWindow = {
+            ...windowRef,
+            setTimeout(run, ms) { timers.set(++lastTimer, { run, ms }); return lastTimer; },
+            clearTimeout(id) { timers.delete(id); },
+          };
+          const basket = createVocabBasketController({ api, refs, windowRef: timedWindow });
           basket.bindEvents();
           await basket.load();
           let prevented = 0;
@@ -110,6 +117,7 @@ class FrontendVocabBasketTests(unittest.TestCase):
           failNext = true;
           await submit();
           assert.equal(refs.vocabBasketDialogStatus.textContent, 'Disk full.');
+          assert.equal(timers.size, 0);
           assert.equal(refs.vocabBasketWordInput.value, 'priorisieren');
           assert.equal(refs.vocabBasketAddButton.disabled, false);
 
@@ -133,6 +141,8 @@ class FrontendVocabBasketTests(unittest.TestCase):
           assert.equal(refs.vocabBasketDialogStatus.textContent,
             'Saved 1 of 2 words to the basket; 1 were already there. '
             + 'The sentence was left out: it only goes with a single word.');
+          // It is the only sign of the dropped sentence, so it does not time out.
+          assert.equal(timers.size, 0);
           assert.equal(refs.vocabBasketSentenceInput.disabled, false);
           assert.equal(refs.vocabBasketSentenceInput.value, '');
 
@@ -150,6 +160,10 @@ class FrontendVocabBasketTests(unittest.TestCase):
           refs.vocabBasketSentenceInput.value = 'Schönen Feierabend!';
           await submit();
           assert.equal(refs.vocabBasketDialogStatus.textContent, '"Feierabend" is already in the basket.');
+          // Only the latest saved message has a timer, and it goes away by itself.
+          assert.deepEqual([...timers.values()].map(timer => timer.ms), [2000]);
+          [...timers.values()][0].run();
+          assert.equal(refs.vocabBasketDialogStatus.hidden, true);
 
           // The sentence follows edits to its word, but not a switch to another word
           // made while it was greyed out.
@@ -466,6 +480,15 @@ class FrontendVocabBasketTests(unittest.TestCase):
           assert.deepEqual(list.children.map(row => row.dataset.basketId), ['b2']);
           assert.equal(refs.vocabBasketUndo.hidden, false);
           assert.equal(refs.vocabBasketUndo.textContent, 'Removed “Termin”.');
+
+          // A later failed removal keeps the earlier Undo on offer.
+          const deleteItems = api.deleteVocabBasketItems;
+          api.deleteVocabBasketItems = async () => { throw new Error('Offline.'); };
+          await basket.remove('b2', { undoable: true });
+          api.deleteVocabBasketItems = deleteItems;
+          assert.equal(refs.vocabBasketDialogStatus.textContent, 'Offline.');
+          assert.equal(refs.vocabBasketUndo.hidden, false);
+
           const undoButton = refs.vocabBasketUndo.children.find(child => child.dataset?.basketUndo);
           refs.vocabBasketUndo.events.get('click')({ target: undoButton });
           await flush();
