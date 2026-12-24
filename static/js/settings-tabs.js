@@ -1,8 +1,9 @@
 // Vertical tabs in the Settings dialog. Each [role="tab"][data-settings-tab]
 // shows the panel named by its aria-controls; [data-settings-open] elements
-// switch to the tab they name.
-export function createSettingsTabs({ root, onSelect = () => {} } = {}) {
-  const tabs = root ? Array.from(root.querySelectorAll('[role="tab"][data-settings-tab]')) : [];
+// switch to the tab they name. Another `name` runs a second set inside a panel:
+// "ai" uses data-ai-tab and data-ai-open for the three AI options.
+export function createSettingsTabs({ root, name: set = "settings", onSelect = () => {} } = {}) {
+  const tabs = root ? Array.from(root.querySelectorAll(`[role="tab"][data-${set}-tab]`)) : [];
 
   function panelFor(tab) {
     const id = tab.getAttribute("aria-controls");
@@ -10,7 +11,7 @@ export function createSettingsTabs({ root, onSelect = () => {} } = {}) {
   }
 
   function select(name, { focus = false } = {}) {
-    const target = tabs.find(tab => tab.dataset.settingsTab === name);
+    const target = tabs.find(tab => tab.dataset[`${set}Tab`] === name);
     if (!target) return;
     for (const tab of tabs) {
       const selected = tab === target;
@@ -32,16 +33,16 @@ export function createSettingsTabs({ root, onSelect = () => {} } = {}) {
     else if (event.key === "End") next = tabs.length - 1;
     if (next < 0) return;
     event.preventDefault();
-    select(tabs[next].dataset.settingsTab, { focus: true });
+    select(tabs[next].dataset[`${set}Tab`], { focus: true });
   }
 
   function bindEvents() {
     for (const tab of tabs) {
-      tab.addEventListener("click", () => select(tab.dataset.settingsTab));
+      tab.addEventListener("click", () => select(tab.dataset[`${set}Tab`]));
       tab.addEventListener("keydown", onKeydown);
     }
-    for (const opener of root?.querySelectorAll("[data-settings-open]") || []) {
-      opener.addEventListener("click", () => select(opener.dataset.settingsOpen, { focus: true }));
+    for (const opener of root?.querySelectorAll(`[data-${set}-open]`) || []) {
+      opener.addEventListener("click", () => select(opener.dataset[`${set}Open`], { focus: true }));
     }
   }
 

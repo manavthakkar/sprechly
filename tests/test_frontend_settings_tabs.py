@@ -192,6 +192,74 @@ class FrontendSettingsTabsTests(unittest.TestCase):
                                     capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_settings_name_what_pays_and_follow_the_claude_models_on_offer(self):
+        if not shutil.which("node"):
+            self.skipTest("Node is required for the API key controls")
+        script = r"""
+          import assert from 'node:assert/strict';
+          import { aiOptions, createClaudeModelSetting } from './openai-key.mjs';
+          assert.equal(aiOptions({}).inUse, '');
+          assert.deepEqual(aiOptions({ chatgpt_connected: true, api_key_present: true, anthropic_key_rejected: true }).states,
+            { chatgpt: 'Needs attention', openai: 'Key saved', anthropic: 'Key rejected' });
+          for (const [provider, name] of [['chatgpt', 'chatgpt'], ['api_key', 'openai'], ['anthropic_key', 'anthropic']]) {
+            const options = aiOptions({ ai_ready: true, ai_provider: provider });
+            assert.equal(options.inUse, name);
+            assert.equal(options.states[name], 'In use');
+          }
+          globalThis.Option = class { constructor(text, value) { Object.assign(this, { text, value }); } };
+          globalThis.HTMLSelectElement = class {
+            options = [];
+            replaceChildren(...options) { this.options = options; }
+            addEventListener(name, fn) { this[name] = fn; }
+          };
+          const select = new HTMLSelectElement(), description = {}, chosen = [];
+          let offer = { models: [{ id: 'claude-sonnet-6', name: 'Claude Sonnet 6' }], model: '', active_model: 'claude-sonnet-6' };
+          const api = { getClaudeModels: async () => offer, setClaudeModel: async model => { chosen.push(model); } };
+          const flush = () => new Promise(resolve => setImmediate(resolve));
+          let errors = 0;
+          const setting = createClaudeModelSetting({ select, description, api, onError: () => errors++ });
+          setting.render({});
+          assert.ok(select.disabled);
+          const status = { anthropic_key_present: true, local_app_request: true };
+          setting.render(status);
+          await flush();
+          assert.equal(select.options[0].text, 'Automatic (Sonnet 6)');
+          assert.equal(select.disabled, false);
+          select.value = 'claude-sonnet-6';
+          select.change();
+          await flush();
+          assert.deepEqual(chosen, ['claude-sonnet-6']);
+          offer = { ...offer, model: 'claude-sonnet-5-6' };
+          setting.render(status, { reload: true });
+          await flush();
+          assert.equal(select.value, 'claude-sonnet-6');
+          assert.match(description.textContent, /claude-sonnet-5-6 is no longer available, so Sprechly uses Claude Sonnet 6/);
+          offer = { models: [], model: 'claude-opus-5-6', active_model: 'claude-opus-5-6' };
+          setting.render(status, { reload: true });
+          await flush();
+          assert.equal(select.value, 'claude-opus-5-6');
+          assert.match(description.textContent, /Using claude-opus-5-6/);
+          assert.deepEqual(select.options.map(o => o.value), ['', 'claude-opus-5-6']);
+          offer = { models: [], model: '', active_model: 'claude-sonnet-5-6' };
+          select.value = '';
+          select.change();
+          await flush();
+          assert.equal(chosen.at(-1), '');
+          assert.equal(select.value, '');
+          assert.match(select.options[0].text, /sonnet/);
+          api.getClaudeModels = async () => { throw Error('Invalid key'); };
+          setting.render(status, { reload: true });
+          await flush();
+          assert.equal(errors, 1);
+          assert.equal(select.disabled, true);
+          assert.equal(description.textContent, 'Invalid key');
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            shutil.copy(ROOT / "static/js/openai-key.js", Path(directory) / "openai-key.mjs")
+            result = subprocess.run(["node", "--input-type=module", "-e", script], cwd=directory,
+                                    capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_saved_key_status_is_replaced_when_openai_rejects_it(self):
         if not shutil.which("node"):
             self.skipTest("Node is required for the OpenAI key controls")
@@ -256,6 +324,19 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           await controller.refresh();
           assert.equal(changes, 6);
           assert.equal(toggle["aria-pressed"], "true");
+          api.getOpenAiKeyStatus = async () => ({ ...saved, api_key_text_enabled: true, anthropic_key_rejected: true });
+          await controller.refresh();
+          assert.equal(changes, 7, "an Anthropic-only change refreshes the whole app");
+          await controller.refresh();
+          assert.equal(changes, 7);
+          let finish;
+          api.getOpenAiKeyStatus = () => new Promise(resolve => { finish = resolve; });
+          const pending = controller.refresh();
+          controller.render({ ...saved, local_app_request: true });
+          finish({ ...saved, api_key_rejected: true });
+          await pending;
+          assert.equal(changes, 7, "an older read cannot overwrite a newer app status");
+          assert.match(refs.status.textContent, /Key saved/);
           controller.render({ ...saved, local_app_request: false });
           assert.ok(toggle.disabled);
           controller.render({ ...saved, api_key_source: "environment", local_app_request: true });

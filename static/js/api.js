@@ -417,3 +417,27 @@ export function removeOpenAiKey() {
 export function getOpenAiKeyStatus() {
   return fetchJson("/api/openai-key");
 }
+
+export function saveAnthropicKey(apiKey) {
+  return fetchJson("/api/anthropic-key", { api_key: apiKey }, "POST");
+}
+
+export function setAnthropicKeyTextEnabled(enabled) {
+  return fetchJson("/api/anthropic-key/text", { enabled }, "POST");
+}
+
+export function removeAnthropicKey() {
+  return fetchJson("/api/anthropic-key/delete", {}, "POST");
+}
+
+export function getAnthropicKeyStatus() {
+  return fetchJson("/api/anthropic-key");
+}
+
+export function getClaudeModels() {
+  return fetchJson("/api/anthropic-key/models");
+}
+
+export function setClaudeModel(model) {
+  return fetchJson("/api/anthropic-key/model", { model }, "POST");
+}

@@ -25,7 +25,7 @@ version becomes your next speaking exercise. Sprechly measures the time you spen
 progress is easy to see.
 
 Sprechly runs on your computer and keeps your data there. Speech and translation can work offline.
-AI explanations and corrections are optional and use your own paid ChatGPT plan or OpenAI API key.
+AI explanations and corrections are optional and use your own paid ChatGPT plan, or an OpenAI or Anthropic API key.
 
 <p align="center">
   <img src="docs/media/screen-speech.webp" width="100%" alt="Speech mode">

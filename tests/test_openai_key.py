@@ -8,7 +8,8 @@ from pathlib import Path
 from unittest import mock
 from urllib.error import HTTPError, URLError
 
-from sprechly import config, openai_client, openai_key
+from sprechly import config, openai_client
+from sprechly.api_keys import openai_key
 from sprechly.routes import system_routes
 
 
@@ -33,16 +34,22 @@ def offline_urlopen(request, timeout=None):
     raise URLError("offline")
 
 
-class OpenAiKeyTests(unittest.TestCase):
+class IsolatedKeyTests(unittest.TestCase):
     def setUp(self):
-        self.path = Path(tempfile.mkdtemp()) / "openai" / "api_key.json"
-        patcher = mock.patch.object(config, "OPENAI_KEY_PATH", self.path)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        env = mock.patch.dict(os.environ, {}, clear=True)
-        env.start()
-        self.addCleanup(env.stop)
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        self.path = root / "openai" / "api_key.json"
+        for patcher in (
+            mock.patch.object(config, "OPENAI_KEY_PATH", self.path),
+            mock.patch.object(config, "ANTHROPIC_KEY_PATH", root / "anthropic" / "api_key.json"),
+            mock.patch.dict(os.environ, {}, clear=True),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
+
+class OpenAiKeyTests(IsolatedKeyTests):
     def test_windows_retries_removing_a_key_that_is_being_read(self):
         openai_key.save_api_key("sk-good", urlopen_fn=accepting_urlopen)
         openai_key.set_text_enabled(True)
@@ -193,16 +200,12 @@ class FakeHandler:
         self.responses.append((status, payload))
 
 
-class OpenAiKeyRouteTests(unittest.TestCase):
+class OpenAiKeyRouteTests(IsolatedKeyTests):
     def setUp(self):
-        self.path = Path(tempfile.mkdtemp()) / "api_key.json"
-        for patcher in (
-            mock.patch.object(config, "OPENAI_KEY_PATH", self.path),
-            mock.patch.dict(os.environ, {}, clear=True),
-            mock.patch.object(system_routes, "require_local_app_request", return_value=True),
-        ):
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        super().setUp()
+        patcher = mock.patch.object(system_routes, "require_local_app_request", return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_save_reports_source_but_never_the_key(self):
         handler = FakeHandler({"api_key": "sk-good"})

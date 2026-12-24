@@ -190,7 +190,7 @@ class GenerateGermanTextTests(unittest.TestCase):
                 self.assertIn("retry_reason", prompts[1])
 
     def test_repeated_bad_replies_raise_runtime_error(self):
-        with self.assertRaises(RuntimeError):
+        with self.assertRaisesRegex(RuntimeError, "The AI did not return a usable text"):
             ai_text_generation.generate_german_text_from_description(
                 "anything",
                 lambda _s, _u: {"title": "X", "text": ""},

@@ -4,7 +4,7 @@ import {
   withoutEmptySentenceTranslation,
   withoutSentenceTranslation,
 } from "../speech/meanings.js";
-import { aiUsageText, ASK_AI_UNAVAILABLE_MESSAGE, setTextWithSettingsLink } from "../chatgpt.js";
+import { aiUsageText, keyBiller, ASK_AI_UNAVAILABLE_MESSAGE, setTextWithSettingsLink } from "../chatgpt.js";
 import { animateFeedback, revealMeaning } from "../motion.js";
 import { normalizeVocabBasketItems } from "./basket.js";
 import { bindVocabWordListPaste, normalizeVocabSentence, parseManualVocabWords } from "./word-list.js";
@@ -2337,7 +2337,7 @@ export function createVocabDeckController({
         hint = "You can close this window. The meaning will be kept as a draft.";
       } else if (!aiReady) {
         hint = ADD_VOCAB_AI_UNAVAILABLE_MESSAGE;
-      } else if (state.serverStatus.ai_provider === "api_key") {
+      } else if (keyBiller(state.serverStatus.ai_provider)) {
         hint += ` ${aiUsageText(state.serverStatus.ai_provider)}`;
       }
       setTextWithSettingsLink(addVocabGenerateHint, hint);

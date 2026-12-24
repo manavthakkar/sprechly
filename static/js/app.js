@@ -1,6 +1,6 @@
 import * as sprechlyApi from "./api.js";
 import { createChatGPTController } from "./chatgpt.js";
-import { createOpenAiKeyController } from "./openai-key.js";
+import { ANTHROPIC, aiOptions, createClaudeModelSetting, createOpenAiKeyController, openAiSpeechAvailable } from "./openai-key.js";
 import { createCardVoiceSetting } from "./vocab/card-voice.js";
 import { enhanceSelects } from "./select-menu.js";
 import { createSettingsTabs } from "./settings-tabs.js";
@@ -586,6 +586,7 @@ const chatgptController = createChatGPTController({
     ? {
       connected: state.serverStatus.chatgpt_connected,
       ready: state.serverStatus.ai_ready && state.serverStatus.ai_provider === "chatgpt",
+      provider: state.serverStatus.ai_provider,
     }
     : null),
 });
@@ -593,6 +594,7 @@ const openAiKeyController = createOpenAiKeyController({
   refs: {
     status: appInfoOpenAiKeyStatus,
     textToggle: appInfoOpenAiKeyTextToggle,
+    textDescription: sprechlyDomRefs.appInfoOpenAiKeyTextDescription,
     form: appInfoOpenAiKeyForm,
     input: appInfoOpenAiKeyInput,
     saveButton: appInfoOpenAiKeySaveButton,
@@ -600,16 +602,42 @@ const openAiKeyController = createOpenAiKeyController({
     replaceButton: appInfoOpenAiKeyReplaceButton,
     envDetails: appInfoOpenAiKeyEnv,
     message: appInfoOpenAiKeyMessage,
+    card: sprechlyDomRefs.aiOptionPanelOpenAi,
   },
   api: sprechlyApi,
   // Refresh AI readiness and audio options without resetting the create form.
   onChange: () => loadServerStatus({ connectionChange: true }),
-  onStatus: keyStatus => {
-    if (!state.serverStatus || state.serverStatus.unreachable) return;
-    Object.assign(state.serverStatus, keyStatus);
-    cardVoiceSetting.render(state.serverStatus);
-  },
 });
+const anthropicKeyController = createOpenAiKeyController({
+  provider: ANTHROPIC,
+  refs: {
+    status: sprechlyDomRefs.appInfoAnthropicKeyStatus,
+    textToggle: sprechlyDomRefs.appInfoAnthropicKeyTextToggle,
+    textDescription: sprechlyDomRefs.appInfoAnthropicKeyTextDescription,
+    form: sprechlyDomRefs.appInfoAnthropicKeyForm,
+    input: sprechlyDomRefs.appInfoAnthropicKeyInput,
+    saveButton: sprechlyDomRefs.appInfoAnthropicKeySaveButton,
+    removeButton: sprechlyDomRefs.appInfoAnthropicKeyRemoveButton,
+    replaceButton: sprechlyDomRefs.appInfoAnthropicKeyReplaceButton,
+    envDetails: sprechlyDomRefs.appInfoAnthropicKeyEnv,
+    message: sprechlyDomRefs.appInfoAnthropicKeyMessage,
+    card: sprechlyDomRefs.aiOptionPanelAnthropic,
+  },
+  api: {
+    saveOpenAiKey: sprechlyApi.saveAnthropicKey,
+    setOpenAiKeyTextEnabled: sprechlyApi.setAnthropicKeyTextEnabled,
+    removeOpenAiKey: sprechlyApi.removeAnthropicKey,
+    getOpenAiKeyStatus: sprechlyApi.getAnthropicKeyStatus,
+  },
+  onChange: () => loadServerStatus({ connectionChange: true }),
+});
+const claudeModelSetting = createClaudeModelSetting({
+  select: sprechlyDomRefs.appInfoClaudeModelSelect,
+  description: sprechlyDomRefs.appInfoClaudeModelDescription,
+  api: sprechlyApi,
+  onError: () => openAiKeyController.refresh(),
+});
+enhanceSelects(document, [sprechlyDomRefs.appInfoClaudeModelSelect]);
 const cardVoiceSetting = createCardVoiceSetting({ select: appInfoCardVoiceSelect, playPreview: playVoicePreview });
 const settingsTabs = createSettingsTabs({
   root: appInfoDialog,
@@ -617,6 +645,7 @@ const settingsTabs = createSettingsTabs({
     if (name === "downloads") void downloadsController.refresh();
   },
 });
+const aiOptionTabs = createSettingsTabs({ root: appInfoDialog, name: "ai" });
 const downloadsController = createDownloadsController({
   root: appInfoDialog,
   api: sprechlyApi,
@@ -3204,7 +3233,9 @@ function closeAppInfoDialog({ restoreFocus = true } = {}) {
 
 function openAppInfoDialog() {
   void chatgptController.refresh();
+  // Both key endpoints report both keys. Compare one snapshot before updating either card.
   void openAiKeyController.refresh();
+  claudeModelSetting.render(state.serverStatus, { reload: true });
   void downloadsController.refresh();
   // Land on the ChatGPT controls, for "… in Sprechly settings" prompts, when AI
   // is not ready on the first open or has stopped working since the last one.
@@ -3216,6 +3247,7 @@ function openAppInfoDialog() {
   if (aiReady !== null) {
     appInfoDialogLastAiReady = aiReady;
   }
+  aiOptionTabs.select(aiOptions(state.serverStatus).inUse || "chatgpt");
   state.appInfoDialog.open = true;
   state.appInfoDialog.returnFocus = appBrandButton instanceof HTMLButtonElement
     ? appBrandButton
@@ -8669,15 +8701,39 @@ async function endSpeechPractice() {
   }
 }
 
-// Whether an OpenAI API key is set, shown on the OpenAI TTS card in Settings.
+// Render the provider tiles and voice controls from the same server status.
 function renderOpenAiKeyStatus() {
+  chatgptController.render();
   openAiKeyController.render(state.serverStatus);
+  anthropicKeyController.render(state.serverStatus);
+  if (state.serverStatus && !state.serverStatus.unreachable) {
+    const { inUse, states, note } = aiOptions(state.serverStatus);
+    for (const [name, element] of [
+      ["chatgpt", sprechlyDomRefs.aiOptionStateChatgpt],
+      ["openai", sprechlyDomRefs.aiOptionStateOpenAi],
+      ["anthropic", sprechlyDomRefs.aiOptionStateAnthropic],
+    ]) {
+      element.textContent = states[name];
+      element.classList.toggle("is-in-use", name === inUse);
+      element.classList.toggle("is-error", /rejected|attention/.test(states[name]));
+    }
+    sprechlyDomRefs.appInfoAiSourceNote.textContent = note;
+    const voiceReady = openAiSpeechAvailable(state.serverStatus);
+    sprechlyDomRefs.appInfoOpenAiVoiceBadge.textContent = voiceReady ? "Ready" : "Needs OpenAI key";
+    sprechlyDomRefs.appInfoOpenAiVoiceBadge.classList.toggle("app-info-badge-included", voiceReady);
+    sprechlyDomRefs.appInfoOpenAiVoiceBadge.classList.toggle("app-info-badge-billing", !voiceReady);
+    sprechlyDomRefs.appInfoOpenAiVoiceKeyButton.textContent = voiceReady ? "Manage OpenAI key" : "Add OpenAI key";
+  }
+  claudeModelSetting.render(state.serverStatus);
   cardVoiceSetting.render(state.serverStatus);
 }
 
+let serverStatusRequest = 0;
 async function loadServerStatus({ connectionChange = false } = {}) {
+  const request = ++serverStatusRequest;
   try {
     const payload = await getSprechlyApi().getSystemStatus();
+    if (request !== serverStatusRequest) return;
     const previousWarning = normalizeUiText(state.serverStatus?.warning || "");
     state.serverStatus = payload;
     const previousDefaultPrompt = state.defaultVoicePrompt;
@@ -8728,6 +8784,7 @@ async function loadServerStatus({ connectionChange = false } = {}) {
     syncCreateButtonState();
     syncAiComposer();
   } catch (_error) {
+    if (request !== serverStatusRequest) return;
     state.serverStatus = { api_key_present: false, unreachable: true };
     setSourceStatus(sprechlyApi.NETWORK_ERROR_MESSAGE);
     syncCreateButtonState();
@@ -9051,7 +9108,9 @@ if (confirmGenerateAudioButton instanceof HTMLButtonElement) {
 
 chatgptController.bindEvents();
 settingsTabs.bindEvents();
+aiOptionTabs.bindEvents();
 openAiKeyController.bindEvents();
+anthropicKeyController.bindEvents();
 bindBackgroundSettings(appInfoDialog);
 libraryCreateController.bindEvents();
 librarySpeechCreateController.bindEvents();

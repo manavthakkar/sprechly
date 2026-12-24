@@ -1,4 +1,4 @@
-import { AI_SETUP, aiUsageText } from "../chatgpt.js";
+import { AI_SETUP, aiUsageText, keyBiller } from "../chatgpt.js";
 import { createTextCreateProgressPoller, textCreateOperationId } from "./text-create-progress.js";
 
 function noop() {}
@@ -251,7 +251,7 @@ export function createLibraryAiCreateController({
 
     ensureAvailableProvider();
 
-    const billed = state.serverStatus?.ai_provider === "api_key";
+    const billed = Boolean(keyBiller(state.serverStatus?.ai_provider));
     if (providerBadge) {
       providerBadge.textContent = billed ? "Paid API key" : aiReady() ? "ChatGPT plan" : "Your own AI";
     }

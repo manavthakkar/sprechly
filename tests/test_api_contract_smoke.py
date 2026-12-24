@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 from unittest import mock
 
 import server
-from sprechly import http_handler
+from sprechly import config, http_handler
 from sprechly import vocab
 
 
@@ -241,6 +241,9 @@ class ApiContractSmokeTests(unittest.TestCase):
         self.grammar_dir.mkdir(parents=True, exist_ok=True)
 
         patchers = [
+            mock.patch.object(config, "OPENAI_KEY_PATH", self.root / "openai" / "api_key.json"),
+            mock.patch.object(config, "ANTHROPIC_KEY_PATH", self.root / "anthropic" / "api_key.json"),
+            mock.patch.dict(os.environ, OPENAI_API_KEY="", ANTHROPIC_API_KEY=""),
             mock.patch.object(server, "CHATGPT_AUTH_DIR", self.root / "chatgpt"),
             mock.patch.object(server, "LIBRARY_DIR", self.library_dir),
             mock.patch.object(server, "CACHE_DIR", self.cache_dir),

@@ -13,7 +13,8 @@ from websockets.exceptions import InvalidStatus
 from websockets.http11 import Response
 
 import server
-from sprechly import config, openai_key, vocab
+from sprechly import config, vocab
+from sprechly.api_keys import openai_key
 
 
 class VocabModuleTests(unittest.TestCase):

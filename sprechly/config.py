@@ -140,6 +140,7 @@ LIBRARY_DIR = _DATA_PATHS["library_dir"]
 APP_DATA_DIR = _DATA_PATHS["app_data_dir"]
 CHATGPT_AUTH_DIR = APP_DATA_DIR / "chatgpt"
 OPENAI_KEY_PATH = APP_DATA_DIR / "openai" / "api_key.json"
+ANTHROPIC_KEY_PATH = APP_DATA_DIR / "anthropic" / "api_key.json"
 STATS_PATH = APP_DATA_DIR / "stats.json"
 VOCAB_DECK_DIR = APP_DATA_DIR / "vocab_deck"
 VOCAB_DECK_CARDS_DIR = VOCAB_DECK_DIR / "cards"
@@ -185,6 +186,11 @@ LIBRETRANSLATE_API_URL = (
 )
 LIBRETRANSLATE_API_KEY = os.environ.get("SPRECHLY_LIBRETRANSLATE_API_KEY", "").strip()
 TEXT_MODEL = "gpt-6-luna"
+# Used only when Anthropic does not list its models; otherwise the newest Sonnet or the learner's choice.
+ANTHROPIC_TEXT_MODEL = "claude-sonnet-5-6"
+ANTHROPIC_MESSAGES_URL = "https://api.anthropic.com/v1/messages"
+ANTHROPIC_API_VERSION = "2026-10-21"
+ANTHROPIC_MAX_TOKENS = 16000
 VOICE_MODEL = "gpt-realtime-2.1-mini"
 RESPONSES_API_TIMEOUT_SECONDS = 120
 SPEECH_API_TIMEOUT_SECONDS = 120

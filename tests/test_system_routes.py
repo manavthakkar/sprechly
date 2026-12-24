@@ -81,9 +81,16 @@ class LocalFakeHandler(FakeHandler):
 class SystemRoutesTests(unittest.TestCase):
     def setUp(self):
         # A key saved in this checkout must not leak into the "no key" cases.
-        patcher = mock.patch.object(config, "OPENAI_KEY_PATH", Path(tempfile.mkdtemp()) / "missing.json")
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        for patcher in (
+            mock.patch.object(config, "OPENAI_KEY_PATH", root / "openai" / "api_key.json"),
+            mock.patch.object(config, "ANTHROPIC_KEY_PATH", root / "anthropic" / "api_key.json"),
+            mock.patch.dict(os.environ, OPENAI_API_KEY="", ANTHROPIC_API_KEY=""),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def test_status_reports_whether_the_page_may_use_loopback_only_actions(self):
         cases = {

@@ -1,9 +1,14 @@
 // Where user-facing messages send people to connect ChatGPT or pick a model.
 export const SETTINGS_LOCATION = "Sprechly settings";
 
+// The company that bills AI text to the learner's key, or "" when the ChatGPT plan is used.
+export function keyBiller(provider) {
+  return { api_key: "OpenAI", anthropic_key: "Anthropic" }[provider] || "";
+}
+
 export function aiUsageText(provider) {
-  return provider === "api_key"
-    ? "OpenAI bills each request to your API key."
+  return keyBiller(provider)
+    ? `${keyBiller(provider)} bills each request to your API key.`
     : "This counts toward your ChatGPT plan’s usage limits.";
 }
 
@@ -99,7 +104,7 @@ export function createChatGPTController({
     if (state === "attention") {
       return "Signed in without plan access. Choose Allow plan access and turn on ‘Use your ChatGPT plan’ to enable AI features.";
     }
-    return "Connect your paid ChatGPT plan for meanings, text generation, and translation.";
+    return "Use the paid ChatGPT plan you already have.";
   }
 
   function render() {
@@ -132,18 +137,20 @@ export function createChatGPTController({
   }
 
   function renderSummary(state, accounts, models, selectedModel) {
-    const [title, detail] = {
+    // Without ChatGPT, an API key may be doing the work: say so instead of asking to connect.
+    const key = state === "disconnected" ? keyBiller(appConnection()?.provider) : "";
+    const [title, detail] = key ? [`${key} API key`, "In use for AI features"] : {
       ready: ["ChatGPT connected", models.find(model => model.slug === selectedModel)?.display_name || "Your ChatGPT plan"],
       pending: ["Signing in…", "Finish in the ChatGPT window"],
       attention: ["ChatGPT needs plan access", "Allow it to turn on AI"],
       disconnected: ["ChatGPT not connected", "Connect to use your plan"],
     }[state];
     if (chatgptSettings) chatgptSettings.dataset.state = state;
-    if (chatgptSummary) chatgptSummary.dataset.state = state;
+    if (chatgptSummary) chatgptSummary.dataset.state = key ? "ready" : state;
     if (chatgptSummaryTitle) chatgptSummaryTitle.textContent = title;
     if (chatgptSummaryDetail) chatgptSummaryDetail.textContent = detail;
     if (appInfoAiTabDot) {
-      appInfoAiTabDot.hidden = state === "ready";
+      appInfoAiTabDot.hidden = state === "ready" || Boolean(key);
       appInfoAiTabDot.title = title;
     }
     if (chatgptAccountLabel) {
@@ -383,5 +390,5 @@ export function createChatGPTController({
     viewport.addEventListener("beforeunload", stopPolling);
   }
 
-  return { bindEvents, refresh };
+  return { bindEvents, refresh, render };
 }

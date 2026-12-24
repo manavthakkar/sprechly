@@ -2850,8 +2850,8 @@
                   <summary>Do I need AI?</summary>
                   <div class="app-info-guide-body">
                     <p>No. You can listen, speak, save and review cards, and write without it.</p>
-                    <p>If you want AI, you bring your own: a paid ChatGPT plan, or an OpenAI API key, which OpenAI bills per
-                      use. You pay OpenAI, never Sprechly. AI can then write texts, explain words, translate video
+                    <p>If you want AI, you bring your own: a paid ChatGPT plan, or an OpenAI or Anthropic API key,
+                      billed per use. You pay them, never Sprechly. AI can then write texts, explain words, translate video
                       transcripts and correct your writing inside Sprechly. Set it up in
                       <button class="app-info-guide-link" type="button" data-settings-open="ai">AI &amp; voice</button>.
                       With an API key, also turn on <em>Use my API key for AI features</em>.</p>
@@ -3006,7 +3006,7 @@
                         <path id="iconBookmark" d="M7.2 4.5h9.6A1.7 1.7 0 0 1 18.5 6.2v13.1l-6.5-5.1-6.5 5.1V6.2A1.7 1.7 0 0 1 7.2 4.5Z"></path>
                       </svg>&nbsp;bookmark to save it as a card with its meaning and sentence. You can review it in Vocab.</p>
                     <p>Write the meaning yourself or use <em>Ask AI</em>. Without a paid ChatGPT plan
-                      or an OpenAI API key, press
+                      or an API key, press
                       <svg aria-hidden="true"><use href="#iconCopyPrompt"></use></svg>&nbsp;<em>Copy meaning prompt</em>,
                       ask in any AI chat and paste the answer back.</p>
                     <p>A filled <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><use href="#iconBookmark"></use></svg>&nbsp;bookmark
@@ -3019,7 +3019,7 @@
                     <p>Turn on <em>Show English</em> in Practice, or press <kbd>E</kbd>. You see the translation of the
                       sentence you are practicing.</p>
                     <p>Texts with Local TTS or OpenAI TTS audio come with a translation. For a YouTube video, Sprechly first
-                      asks if you want to translate the transcript. This needs a paid ChatGPT plan or an OpenAI API key. Easy German
+                      asks if you want to translate the transcript. This needs a paid ChatGPT plan or an API key. Easy German
                       episodes and texts without audio have no translation.</p>
                   </div>
                 </details>
@@ -3088,7 +3088,7 @@
                       button next to <em>Start review</em>. Type a German word and, if you
                       like, a sentence with it.</p>
                     <p>For the meaning, choose <em>Ask AI</em> or <em>Write it myself</em>. Without a paid ChatGPT plan or an
-                      OpenAI API key, choose <em>Write it myself</em>, press
+                      API key, choose <em>Write it myself</em>, press
                       <svg aria-hidden="true"><use href="#iconCopyPrompt"></use></svg>&nbsp;<em>Copy meaning prompt</em>,
                       ask in any AI chat and paste the answer back.</p>
                     <p>If you only know the English word, switch <em>DE</em> to <em>EN</em>, and <em>Ask AI</em> finds the
@@ -3109,9 +3109,9 @@
                     <p>If you get stuck, press the
                       <svg aria-hidden="true"><use href="#iconHints"></use></svg>&nbsp;light bulb under the task.
                       AI suggests words, connectors, phrases
-                      and grammar for it. This needs a paid ChatGPT plan or an OpenAI API key turned on for AI text.</p>
+                      and grammar for it. This needs a paid ChatGPT plan or an API key turned on for AI features.</p>
                     <p>When you finish, press <em>Get feedback</em>. AI corrects your text, explains the mistakes and shows a
-                      more natural version. Without a paid ChatGPT plan or an OpenAI API key, press
+                      more natural version. Without a paid ChatGPT plan or an API key, press
                       <svg aria-hidden="true"><use href="#iconCopyPrompt"></use></svg>&nbsp;<em>Copy prompt</em>, ask
                       in any AI chat, paste the answer back and press <em>Add feedback</em>.</p>
                     <p>To speak the natural version out loud, open <em>Better</em> and click the
@@ -3146,84 +3146,74 @@
             <h3 class="app-info-panel-title">AI &amp; voice</h3>
           </header>
           <div class="app-info-panel-body">
-            <section class="app-info-group" aria-labelledby="chatgptSettingsTitle">
-              <h4 id="chatgptSettingsTitle" class="app-info-group-title">ChatGPT plan</h4>
-              <div id="chatgptSettings" class="app-info-group-card chatgpt-settings" data-state="disconnected">
-                <div class="chatgpt-connect-intro">
-                  <span class="chatgpt-connect-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" focusable="false">
-                      <path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" />
-                      <path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" />
-                    </svg>
-                  </span>
-                  <strong class="chatgpt-connect-title">Connect your ChatGPT plan</strong>
-                </div>
-                <div class="chatgpt-account-line">
-                  <span id="chatgptAccountLabel" class="chatgpt-account-label"></span>
-                  <div class="chatgpt-account-meta">
-                    <span class="chatgpt-connected-pill">Connected</span>
-                  </div>
-                </div>
-                <p id="chatgptStatus" class="app-info-control-description" role="status" aria-live="polite">Connect your paid ChatGPT plan for AI features.</p>
-                <div class="chatgpt-actions">
-                  <button id="chatgptConnectButton" type="button" data-oai-siwc-button>Continue with ChatGPT</button>
-                  <a class="chatgpt-usage-link" href="https://chatgpt.com/settings/usage" target="_blank"
-                    rel="noopener noreferrer">Manage usage
-                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                      <path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4" />
-                    </svg>
-                  </a>
-                  <button id="chatgptDisconnectButton" class="chatgpt-disconnect-button" type="button"
-                    hidden>Disconnect</button>
-                </div>
-              </div>
-            </section>
-
-            <section class="app-info-group" aria-labelledby="appInfoGroupModel">
-              <h4 id="appInfoGroupModel" class="app-info-group-title">Model</h4>
-              <div id="chatgptModelField" class="app-info-group-card chatgpt-model-field" hidden>
-                <div class="app-info-control-main">
-                  <span class="field-label">AI model</span>
-                  <p class="app-info-control-description">Models included with your plan.</p>
-                </div>
-                <select id="chatgptModelSelect" aria-label="AI model"></select>
-                <button id="chatgptRefreshModelsButton" class="chatgpt-refresh-button" type="button"
-                  aria-label="Refresh models" title="Refresh models">
-                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4" />
-                  </svg>
+            <section class="app-info-group" aria-labelledby="appInfoGroupAiSource">
+              <h4 id="appInfoGroupAiSource" class="app-info-group-title">AI features</h4>
+              <p id="appInfoAiSourceNote" class="app-info-group-note" role="status">For meanings, texts, translation and
+                feedback. You need only one of these.</p>
+              <div class="ai-options" role="tablist" aria-label="AI features">
+                <button id="aiOptionChatgpt" class="ai-option" type="button" role="tab" data-ai-tab="chatgpt"
+                  aria-controls="aiOptionPanelChatgpt" aria-selected="true">
+                  <strong>ChatGPT</strong>
+                  <span class="ai-option-kind">Your paid plan</span>
+                  <span id="aiOptionStateChatgpt" class="ai-option-state">Not set up</span>
+                </button>
+                <button id="aiOptionOpenAi" class="ai-option" type="button" role="tab" data-ai-tab="openai"
+                  aria-controls="aiOptionPanelOpenAi" aria-selected="false" tabindex="-1">
+                  <strong>OpenAI</strong>
+                  <span class="ai-option-kind">API key, pay per use</span>
+                  <span id="aiOptionStateOpenAi" class="ai-option-state">Not set up</span>
+                </button>
+                <button id="aiOptionAnthropic" class="ai-option" type="button" role="tab" data-ai-tab="anthropic"
+                  aria-controls="aiOptionPanelAnthropic" aria-selected="false" tabindex="-1">
+                  <strong>Anthropic</strong>
+                  <span class="ai-option-kind">API key, pay per use</span>
+                  <span id="aiOptionStateAnthropic" class="ai-option-state">Not set up</span>
                 </button>
               </div>
-              <div class="app-info-group-card chatgpt-model-placeholder">
-                <div class="app-info-control-main">
-                  <span class="field-label">AI model</span>
-                  <p class="app-info-control-description">Connect ChatGPT to see the models on your plan.</p>
-                </div>
-                <span class="chatgpt-model-placeholder-value">Not available</span>
-              </div>
-            </section>
 
-            <section class="app-info-group" aria-labelledby="appInfoGroupVoice">
-              <h4 id="appInfoGroupVoice" class="app-info-group-title">Voice</h4>
-              <div class="app-info-voice-options">
-                <div class="app-info-voice-option">
-                  <div class="app-info-voice-option-head">
-                    <strong>Local TTS</strong>
-                    <span class="app-info-badge app-info-badge-included">Free</span>
+              <div id="aiOptionPanelChatgpt" class="app-info-group-card app-info-key-card" role="tabpanel"
+                aria-labelledby="aiOptionChatgpt">
+                <div id="chatgptSettings" class="app-info-key-head chatgpt-settings" data-state="disconnected">
+                  <span class="app-info-control-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false">
+                      <path class="app-info-icon-stroke" d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" />
+                      <path class="app-info-icon-stroke" d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" />
+                    </svg>
+                  </span>
+                  <div class="app-info-control-main">
+                    <span class="field-label chatgpt-connect-title">ChatGPT plan</span>
+                    <span id="chatgptAccountLabel" class="field-label chatgpt-account-label"></span>
+                    <p id="chatgptStatus" class="app-info-control-description" role="status" aria-live="polite">Use the paid ChatGPT plan you already have.</p>
                   </div>
-                  <p class="app-info-control-description">Free German voices that run on this computer. Get one in
-                    <button class="app-info-guide-link" type="button" data-settings-open="downloads">Downloads</button>.</p>
+                  <div class="chatgpt-actions">
+                    <button id="chatgptConnectButton" type="button" data-oai-siwc-button>Continue with ChatGPT</button>
+                    <a class="chatgpt-usage-link" href="https://chatgpt.com/settings/usage" target="_blank"
+                      rel="noopener noreferrer">Manage usage
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4" />
+                      </svg>
+                    </a>
+                    <button id="chatgptDisconnectButton" class="chatgpt-disconnect-button" type="button"
+                      hidden>Disconnect</button>
+                  </div>
                 </div>
-                <div class="app-info-voice-option">
-                  <div class="app-info-voice-option-head">
-                    <strong>OpenAI TTS</strong>
-                    <span class="app-info-badge app-info-badge-billing">Your OpenAI key</span>
+                <div id="chatgptModelField" class="app-info-key-head app-info-key-option" hidden>
+                  <div class="app-info-control-main">
+                    <span class="field-label">ChatGPT model</span>
+                    <p class="app-info-control-description">Models included with your plan.</p>
                   </div>
-                  <p class="app-info-control-description">Uses your own OpenAI API key, which OpenAI bills
-                    separately from your ChatGPT plan.</p>
+                  <button id="chatgptRefreshModelsButton" class="chatgpt-refresh-button" type="button"
+                    aria-label="Refresh models" title="Refresh models">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4" />
+                    </svg>
+                  </button>
+                  <select id="chatgptModelSelect" aria-label="ChatGPT model"></select>
                 </div>
               </div>
-              <div class="app-info-group-card app-info-key-card">
+
+              <div id="aiOptionPanelOpenAi" class="app-info-group-card app-info-key-card" role="tabpanel"
+                aria-labelledby="aiOptionOpenAi" hidden>
                 <div class="app-info-key-head">
                   <span class="app-info-control-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" focusable="false">
@@ -3247,25 +3237,15 @@
                     placeholder="Paste your API key (sk-…)" aria-labelledby="appInfoOpenAiKeyLabel">
                   <button id="appInfoOpenAiKeySaveButton" class="primary" type="submit">Save key</button>
                 </form>
-                <div class="app-info-key-head">
+                <div class="app-info-key-head app-info-key-option">
                   <div class="app-info-control-main">
                     <span id="appInfoOpenAiKeyTextLabel" class="field-label">Use my API key for AI features</span>
-                    <p id="appInfoOpenAiKeyTextDescription" class="app-info-control-description">Used when
-                      ChatGPT isn’t connected. OpenAI bills each request.</p>
+                    <p id="appInfoOpenAiKeyTextDescription" class="app-info-control-description">OpenAI bills
+                      each request. Only one API key can be on.</p>
                   </div>
                   <button id="appInfoOpenAiKeyTextToggle" class="switch" type="button" disabled
                     aria-labelledby="appInfoOpenAiKeyTextLabel" aria-describedby="appInfoOpenAiKeyTextDescription"
                     aria-pressed="false">Off</button>
-                </div>
-                <div class="app-info-key-head">
-                  <div class="app-info-control-main">
-                    <span class="field-label">Vocab card sentence voice</span>
-                    <p id="appInfoCardVoiceDescription" class="app-info-control-description">OpenAI voices are
-                      billed for each new recording.</p>
-                  </div>
-                  <select id="appInfoCardVoiceSelect" aria-label="Vocab card sentence voice" disabled>
-                    <option value="">Local TTS</option>
-                  </select>
                 </div>
                 <p id="appInfoOpenAiKeyMessage" class="app-dialog-status app-info-key-message" role="status"
                   aria-live="polite" hidden></p>
@@ -3275,7 +3255,7 @@
                     <path d="m9 12 2.2 2.2L15.5 10" />
                   </svg>
                   <p>Your key stays on this computer and is sent only to OpenAI.
-                    <a href="https://github.com/manavthakkar/sprechly/blob/main/sprechly/openai_key.py" target="_blank"
+                    <a href="https://github.com/manavthakkar/sprechly/blob/main/sprechly/api_keys.py" target="_blank"
                       rel="noopener noreferrer">See the code</a></p>
                 </div>
                 <details id="appInfoOpenAiKeyEnv" class="app-info-key-env">
@@ -3295,7 +3275,117 @@
                   </div>
                 </details>
               </div>
-              <p class="app-info-group-note">Choose a text’s voice each time you create its audio.</p>
+
+              <div id="aiOptionPanelAnthropic" class="app-info-group-card app-info-key-card" role="tabpanel"
+                aria-labelledby="aiOptionAnthropic" hidden>
+                <div class="app-info-key-head">
+                  <span class="app-info-control-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false">
+                      <circle class="app-info-icon-stroke" cx="8" cy="15" r="4" />
+                      <path class="app-info-icon-stroke" d="m10.85 12.15 7.65-7.65M15.5 7.5l2.5 2.5M17.5 5.5l2 2" />
+                    </svg>
+                  </span>
+                  <div class="app-info-control-main">
+                    <span id="appInfoAnthropicKeyLabel" class="field-label">Anthropic API key</span>
+                    <p id="appInfoAnthropicKeyStatus" class="app-info-key-status" hidden></p>
+                  </div>
+                  <div class="app-info-key-actions">
+                    <button id="appInfoAnthropicKeyReplaceButton" class="app-info-key-button" type="button"
+                      hidden>Replace key</button>
+                    <button id="appInfoAnthropicKeyRemoveButton" class="app-info-key-remove-button" type="button"
+                      hidden>Remove key</button>
+                  </div>
+                </div>
+                <form id="appInfoAnthropicKeyForm" class="app-info-key-form" hidden>
+                  <input id="appInfoAnthropicKeyInput" type="password" autocomplete="off" spellcheck="false"
+                    placeholder="Paste your API key (sk-ant-…)" aria-labelledby="appInfoAnthropicKeyLabel">
+                  <button id="appInfoAnthropicKeySaveButton" class="primary" type="submit">Save key</button>
+                </form>
+                <div class="app-info-key-head app-info-key-option">
+                  <div class="app-info-control-main">
+                    <span id="appInfoAnthropicKeyTextLabel" class="field-label">Use my API key for AI features</span>
+                    <p id="appInfoAnthropicKeyTextDescription" class="app-info-control-description">Anthropic bills
+                      each request. Only one API key can be on.</p>
+                  </div>
+                  <button id="appInfoAnthropicKeyTextToggle" class="switch" type="button" disabled
+                    aria-labelledby="appInfoAnthropicKeyTextLabel" aria-describedby="appInfoAnthropicKeyTextDescription"
+                    aria-pressed="false">Off</button>
+                </div>
+                <div class="app-info-key-head app-info-key-option">
+                  <div class="app-info-control-main">
+                    <span class="field-label">Claude model</span>
+                    <p id="appInfoClaudeModelDescription" class="app-info-control-description">Automatic uses the
+                      newest Sonnet.</p>
+                  </div>
+                  <select id="appInfoClaudeModelSelect" aria-label="Claude model" disabled>
+                    <option value="">Automatic</option>
+                  </select>
+                </div>
+                <p id="appInfoAnthropicKeyMessage" class="app-dialog-status app-info-key-message" role="status"
+                  aria-live="polite" hidden></p>
+                <div class="app-info-key-trust">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M12 3.5 5 6.3v5.2c0 4.3 2.9 7.6 7 9 4.1-1.4 7-4.7 7-9V6.3z" />
+                    <path d="m9 12 2.2 2.2L15.5 10" />
+                  </svg>
+                  <p>Your key stays on this computer and is sent only to Anthropic.
+                    <a href="https://github.com/manavthakkar/sprechly/blob/main/sprechly/api_keys.py" target="_blank"
+                      rel="noopener noreferrer">See the code</a></p>
+                </div>
+                <details id="appInfoAnthropicKeyEnv" class="app-info-key-env">
+                  <summary>Set it yourself instead</summary>
+                  <div class="app-info-key-env-body">
+                    <p>Set <code>ANTHROPIC_API_KEY</code> in the terminal before you start Sprechly.</p>
+                    <div class="app-info-key-command">
+                      <span>macOS or Linux</span>
+                      <code>export ANTHROPIC_API_KEY="sk-ant-..."</code>
+                    </div>
+                    <div class="app-info-key-command">
+                      <span>Windows PowerShell</span>
+                      <code>$env:ANTHROPIC_API_KEY="sk-ant-..."</code>
+                    </div>
+                    <p>A key set this way is used instead of a saved one. To change it, set it again and restart
+                      Sprechly.</p>
+                  </div>
+                </details>
+              </div>
+            </section>
+
+            <section class="app-info-group" aria-labelledby="appInfoGroupVoice">
+              <h4 id="appInfoGroupVoice" class="app-info-group-title">Voices</h4>
+              <p class="app-info-group-note">For reading German aloud. ChatGPT and Anthropic can’t make voices.</p>
+              <div class="app-info-voice-options">
+                <div class="app-info-voice-option">
+                  <div class="app-info-voice-option-head">
+                    <strong>Local TTS</strong>
+                    <span class="app-info-badge app-info-badge-included">Free</span>
+                  </div>
+                  <p class="app-info-control-description">German voices that run on this computer. No key needed.</p>
+                  <button class="app-info-guide-link" type="button" data-settings-open="downloads">Open Downloads</button>
+                </div>
+                <div class="app-info-voice-option">
+                  <div class="app-info-voice-option-head">
+                    <strong>OpenAI TTS</strong>
+                    <span id="appInfoOpenAiVoiceBadge" class="app-info-badge app-info-badge-billing">Needs OpenAI key</span>
+                  </div>
+                  <p class="app-info-control-description">More natural voices. Works only with an OpenAI API key, billed
+                    per recording.</p>
+                  <button id="appInfoOpenAiVoiceKeyButton" class="app-info-guide-link" type="button"
+                    data-ai-open="openai">Add OpenAI key</button>
+                </div>
+              </div>
+              <div class="app-info-group-card app-info-key-card app-info-voice-card">
+                <div class="app-info-key-head">
+                  <div class="app-info-control-main">
+                    <span class="field-label">Vocab card sentence voice</span>
+                    <p id="appInfoCardVoiceDescription" class="app-info-control-description">Texts: choose the voice when
+                      you create the audio.</p>
+                  </div>
+                  <select id="appInfoCardVoiceSelect" aria-label="Vocab card sentence voice" disabled>
+                    <option value="">Local TTS</option>
+                  </select>
+                </div>
+              </div>
             </section>
           </div>
         </section>

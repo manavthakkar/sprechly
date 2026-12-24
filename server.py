@@ -32,7 +32,7 @@ from sprechly import local_providers as local_provider_service
 from sprechly import noun_dictionary as noun_dictionary_service
 from sprechly import speech_translation as speech_translation_service
 from sprechly import openai_client as openai_service
-from sprechly import openai_key
+from sprechly.api_keys import openai_key
 from sprechly.chatgpt_auth import ChatGPTAuth, shared_chatgpt_auth
 from sprechly import tagebuch as tagebuch_service
 from sprechly import vocab_basket as vocab_basket_service
@@ -2969,7 +2969,7 @@ def generate_german_text_from_description(description):
 
 
 def create_item_from_description(description, provider=AI_TEXT_PROVIDER_NONE, progress_callback=None):
-    """Have ChatGPT write a German text from a description and save it.
+    """Generate a German text from a description and save it.
 
     No audio saves a speech-mode item; OpenAI or local audio goes through
     the regular text creation, with voices picked for each speaker.
@@ -3302,7 +3302,7 @@ def create_speech_text_item(title, text, tags=None, source=None, conversation_en
 
 
 def translate_saved_item_english(slug, progress_callback=None):
-    """Translates a timed transcript sentence by sentence with OpenAI and saves it as english_snippets."""
+    """Translate a timed transcript sentence by sentence and save it as english_snippets."""
     try:
         item = load_saved_item(slug)
     except RuntimeError as exc:
@@ -3332,6 +3332,8 @@ def save_english_translation(item, lines, segments, progress_callback=None):
     translations = translate_sentences(
         [segment["german"] for segment in segments], speech_transcript=True, **translate_kwargs,
     )
+    # The provider that translated, even if Settings changed since.
+    provider = (openai_service.text_provider_pin.get() or {}).get("provider")
     snippets = speech_translation_service.english_snippets_from_translations(segments, translations)
     if not snippets:
         # Every sentence came back empty (noise), so saving would show nothing and invite a paid retry.
@@ -3357,7 +3359,7 @@ def save_english_translation(item, lines, segments, progress_callback=None):
         ):
             raise ValueError("The transcript changed during translation. Try again.")
         stored_lines[0]["english_snippets"] = snippets
-        stored["english_transcript_kind"] = "openai"
+        stored["english_transcript_kind"] = "anthropic" if provider == "anthropic_key" else "openai"
         write_saved_item(stored)
     return load_saved_item(item["slug"])
 

@@ -3,7 +3,7 @@ import {
   SPEECH_ENGLISH_VISIBLE_STORAGE_KEY,
   storedBooleanPreference,
 } from "../preferences.js";
-import { AI_SETUP, aiUsageText } from "../chatgpt.js";
+import { AI_SETUP, aiUsageText, keyBiller } from "../chatgpt.js";
 import { youtubeVideoIdForImportedItem } from "./youtube-video.js";
 
 const PROGRESS_POLL_MS = 800;
@@ -183,7 +183,8 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
       disabled = true;
     } else {
       const error = translateErrors.get(itemSlug(item));
-      const provider = aiProvider() === "api_key" ? "OpenAI (paid API key)" : "ChatGPT";
+      const biller = keyBiller(aiProvider());
+      const provider = biller ? `${biller} (paid API key)` : "ChatGPT";
       label = error ? `${error} Click to try again.` : `Translate to English with ${provider}`;
       // A running translation of another text blocks starting a second one.
       disabled = Boolean(translating);

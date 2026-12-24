@@ -559,129 +559,23 @@
 
 /* ChatGPT plan */
 
-.chatgpt-settings {
-  gap: 12px;
-  padding: 16px;
-}
-
-.chatgpt-connect-intro {
-  display: grid;
-  justify-items: start;
-  gap: 12px;
-}
-
-.chatgpt-connect-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--accent-bright) 16%, transparent);
-  color: var(--accent-text);
-}
-
-.chatgpt-connect-icon svg {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2;
-}
-
-.chatgpt-connect-title {
-  color: var(--text);
-  font-size: 1.02rem;
-  line-height: 1.3;
-}
-
-.chatgpt-account-line {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  min-width: 0;
+.chatgpt-settings[data-state="ready"] .chatgpt-connect-title,
+.chatgpt-settings:not([data-state="ready"]) .chatgpt-account-label {
+  display: none;
 }
 
 .chatgpt-account-label {
   min-width: 0;
   overflow: hidden;
-  color: var(--text);
-  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.chatgpt-account-meta {
-  flex: 0 0 auto;
-  margin-left: auto;
-}
-
-.chatgpt-connected-pill {
-  padding: 4px 8px;
-  border: 1px solid color-mix(in srgb, var(--success) 45%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--success) 12%, transparent);
-  color: var(--success);
-  font-size: 0.76rem;
-  font-weight: 700;
-}
-
-.chatgpt-settings[data-state="ready"] .chatgpt-connect-intro,
-.chatgpt-settings:not([data-state="ready"]) .chatgpt-account-line {
-  display: none;
-}
-
-.chatgpt-settings p {
-  margin: 0;
-}
-
 .chatgpt-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 8px 16px;
-}
-
-/* Connected: account and status on the left; the badge, then Manage usage
-   and Disconnect, on the right. */
-.chatgpt-settings[data-state="ready"] {
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "account meta"
-    "status actions";
-  gap: 6px 16px;
-}
-
-.chatgpt-settings[data-state="ready"] .chatgpt-account-line {
-  display: contents;
-}
-
-.chatgpt-settings[data-state="ready"] .chatgpt-account-label {
-  grid-area: account;
-  align-self: center;
-}
-
-.chatgpt-settings[data-state="ready"] .chatgpt-account-meta {
-  grid-area: meta;
-  justify-self: end;
-}
-
-.chatgpt-settings[data-state="ready"] #chatgptStatus {
-  grid-area: status;
-  align-self: end;
-}
-
-.chatgpt-settings[data-state="ready"] .chatgpt-actions {
-  grid-area: actions;
-  justify-content: flex-end;
-  gap: 6px 12px;
-}
-
-.chatgpt-settings[data-state="ready"] .chatgpt-disconnect-button {
-  margin-left: 0;
-  padding: 0 2px;
+  gap: 12px;
 }
 
 /* Usage only means something once a plan is connected. */
@@ -729,7 +623,6 @@
 }
 
 .app-info-dialog-card .chatgpt-disconnect-button {
-  margin-left: auto;
   padding: 8px 4px;
   border: 0;
   background: transparent;
@@ -744,19 +637,6 @@
 }
 
 .chatgpt-disconnect-button[hidden] {
-  display: none;
-}
-
-.chatgpt-model-field {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 12px;
-  min-height: 64px;
-  padding: 12px 16px;
-}
-
-.chatgpt-model-field[hidden],
-.chatgpt-model-field:not([hidden]) + .chatgpt-model-placeholder {
   display: none;
 }
 
@@ -797,28 +677,6 @@
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 1.9;
-}
-
-.chatgpt-model-placeholder {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  min-height: 64px;
-  padding: 12px 16px;
-  border-style: dashed;
-  background: transparent;
-}
-
-.chatgpt-model-placeholder .field-label {
-  color: var(--muted);
-}
-
-.chatgpt-model-placeholder-value {
-  padding: 8px 12px;
-  border: 1px solid var(--divider);
-  border-radius: 12px;
-  color: var(--muted);
-  font-size: 0.86rem;
 }
 
 /* Background */
@@ -916,11 +774,24 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  margin: 4px 0;
+}
+
+.app-info-dialog-card .app-info-voice-option .app-info-guide-link {
+  color: var(--accent-text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.app-info-dialog-card .app-info-voice-option .app-info-guide-link:hover {
+  text-decoration: underline;
 }
 
 .app-info-voice-option {
   display: grid;
-  align-content: start;
+  grid-template-rows: auto 1fr auto;
+  justify-items: start;
   gap: 8px;
   padding: 12px 16px;
   border: 1px solid var(--divider);
@@ -1323,7 +1194,76 @@
   background: none;
 }
 
-/* OpenAI API key card, below the voice options */
+/* AI & voice: three equal option tiles, with the chosen one's card below. */
+
+.ai-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 4px 0;
+}
+
+.app-info-dialog-card .ai-option {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding: 12px 16px;
+  border: 1px solid var(--divider);
+  border-radius: 12px;
+  background: var(--surface-strong);
+  color: var(--text);
+  text-align: left;
+}
+
+.app-info-dialog-card .ai-option[aria-selected="false"]:hover {
+  transform: none;
+  border-color: var(--border);
+  background: var(--row-hover-bg);
+}
+
+.app-info-dialog-card .ai-option[aria-selected="true"]:not(:disabled) {
+  transform: none;
+  border-color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent-bright) 8%, var(--surface-strong));
+}
+
+.ai-option strong {
+  font-size: 0.95rem;
+}
+
+.ai-option-kind,
+.ai-option-state {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.ai-option-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-weight: 600;
+}
+
+.ai-option-state::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.ai-option-state.is-in-use {
+  color: var(--success);
+}
+
+.ai-option-state.is-error {
+  color: var(--error);
+}
+
+/* The cards under the tiles, and the card voice */
 
 .app-info-key-card {
   gap: 12px;
@@ -1334,6 +1274,16 @@
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.app-info-key-head[hidden],
+.app-info-key-card[id^="aiOptionPanel"]:not(#aiOptionPanelChatgpt, .has-key) .app-info-key-option {
+  display: none;
+}
+
+.app-info-key-option {
+  padding-top: 12px;
+  border-top: 1px solid var(--divider);
 }
 
 .app-info-key-head .app-info-control-main {
@@ -1459,19 +1409,14 @@
 
 .app-info-key-trust {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
-  padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--success) 22%, var(--divider));
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--success) 7%, transparent);
 }
 
 .app-info-key-trust svg {
   flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
+  width: 16px;
+  height: 16px;
   color: var(--success);
   fill: none;
   stroke: currentColor;
@@ -1575,9 +1520,8 @@
   margin-top: 0.42em;
 }
 
-/* Settings dropdowns (AI model, card sentence voice) use the themed menu,
+/* Settings dropdowns (AI models, card sentence voice) use the themed menu,
    sized like the other Settings fields. Their cards must not clip the list. */
-.chatgpt-model-field,
 .app-info-key-card {
   overflow: visible;
 }
@@ -1590,8 +1534,7 @@
 
 .app-info-dialog-card .saved-library-menu-field {
   flex: 0 0 auto;
-  min-width: 150px;
-  max-width: 220px;
+  width: 216px;
 }
 
 .app-info-dialog-card .saved-library-menu-button {
@@ -1610,9 +1553,8 @@
   font-size: 0.92rem;
 }
 
-/* The card voice row sits near the bottom of the scrolling panel, so its
-   list opens upward. */
-.app-info-key-card .saved-library-menu {
+/* These rows sit low in the scrolling panel, so their lists open upward. */
+:is(.app-info-voice-card, #aiOptionPanelAnthropic) .saved-library-menu {
   top: auto;
   bottom: calc(100% + 6px);
 }

@@ -1,6 +1,6 @@
 """Write a German practice text from a learner's description.
 
-The connected ChatGPT plan writes the text; this module builds the prompt,
+The active AI provider writes the text; this module builds the prompt,
 validates the reply, and picks speaker voices for generated conversations.
 """
 
@@ -139,7 +139,7 @@ def validate_generated_text(payload):
 
 
 def generate_german_text_from_description(description, call_responses_json_fn):
-    """Ask ChatGPT for a text matching a description from normalize_description.
+    """Ask for a text matching a description from normalize_description.
 
     Returns {title, conversation, speakers: [{name, gender}], text}. A reply
     that is not readable JSON, or not a usable text, is retried once with the
@@ -157,7 +157,7 @@ def generate_german_text_from_description(description, call_responses_json_fn):
             return validate_generated_text(payload)
         except ValueError as exc:
             retry_reason = str(exc)
-    raise RuntimeError("ChatGPT did not return a usable text. Please try again.")
+    raise RuntimeError("The AI did not return a usable text. Please try again.")
 
 
 def assign_conversation_voices(speakers, voice_options):

@@ -634,9 +634,12 @@ class ChatGPTAuthTests(unittest.TestCase):
 class ChatGPTResponseTests(unittest.TestCase):
     def setUp(self):
         # Exercise provider selection with text billing explicitly allowed.
-        consent = mock.patch.object(openai_client.openai_key, "text_enabled", return_value=True)
-        consent.start()
-        self.addCleanup(consent.stop)
+        for patcher in (
+            mock.patch.object(openai_client.anthropic_key, "api_key", return_value=""),
+            mock.patch.object(openai_client.openai_key, "text_enabled", return_value=True),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     @staticmethod
     def stream(*events):

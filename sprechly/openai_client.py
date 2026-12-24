@@ -13,8 +13,11 @@ from urllib.request import Request, urlopen
 from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketException
 from websockets.sync.client import connect as speech_connect
 
-from sprechly import openai_key
+from sprechly.api_keys import anthropic_key, openai_key
 from sprechly.config import (
+    ANTHROPIC_API_VERSION,
+    ANTHROPIC_MAX_TOKENS,
+    ANTHROPIC_MESSAGES_URL,
     RESPONSES_API_TIMEOUT_SECONDS,
     RESPONSES_API_URL,
     SETTINGS_LOCATION,
@@ -39,19 +42,21 @@ def require_api_key():
     return api_key
 
 
-def text_key_ready(connected, key_status=None):
+def text_key_provider(connected, key_status=None):
+    """The key that pays for AI text: "api_key" (OpenAI), "anthropic_key", or "" for none."""
     if connected is not False:
-        return False
-    status = key_status or openai_key.key_status()
-    return status["api_key_present"] and status["api_key_text_enabled"] and not status["api_key_rejected"]
+        return ""
+    if openai_key.text_ready(key_status):
+        return "api_key"
+    return "anthropic_key" if anthropic_key.text_ready(key_status) else ""
 
 
 def text_uses_api_key(chatgpt_auth):
     try:
         connected = chatgpt_auth.status().get("connected")
     except (RuntimeError, OSError):
-        return False
-    return text_key_ready(connected)
+        return ""
+    return text_key_provider(connected)
 
 
 def pin_text_provider(provider):
@@ -59,7 +64,7 @@ def pin_text_provider(provider):
     Without a confirmed provider, only the ChatGPT plan may be used."""
     pin = text_provider_pin.get()
     if pin is not None:
-        pin["provider"] = provider if provider in ("chatgpt", "api_key") else "chatgpt"
+        pin["provider"] = provider if provider in ("chatgpt", "api_key", "anthropic_key") else "chatgpt"
 
 
 def read_response_text(payload):
@@ -103,12 +108,14 @@ def post_json(url, payload, timeout_seconds=None, require_api_key_fn=None, urlop
         uses_key = text_uses_api_key(chatgpt_auth)
         if uses_key and not allow_billed_text.get():
             raise RuntimeError("AI features on other devices need a connected ChatGPT plan.")
-        provider = "api_key" if uses_key else "chatgpt"
+        provider = uses_key or "chatgpt"
         pin = text_provider_pin.get()
         if pin is not None and pin.setdefault("provider", provider) != provider:
             raise RuntimeError(PROVIDER_CHANGED_MESSAGE)
         if not uses_key:
             return post_chatgpt_response(payload, chatgpt_auth, timeout_seconds, urlopen_fn)
+        if provider == "anthropic_key":
+            return post_anthropic_message(payload, chatgpt_auth, timeout_seconds, urlopen_fn)
         payload = {**payload, "model": payload.get("model") or TEXT_MODEL, "stream": False}
     require_key = require_api_key_fn or require_api_key
     opener = urlopen_fn or urlopen
@@ -371,6 +378,91 @@ def post_chatgpt_response(payload, auth, timeout_seconds=None, urlopen_fn=None):
             raise RuntimeError("Could not reach ChatGPT. Please try again.") from exc
 
 
+def anthropic_api_error(status, detail, api_key):
+    """A message the learner can act on for a failed Anthropic request."""
+    try:
+        error = json.loads(detail).get("error") or {}
+        kind, message = error.get("type"), str(error.get("message") or "").strip()
+    except (ValueError, AttributeError):
+        kind, message = "", ""
+    if status == 401:
+        anthropic_key.mark_rejected(api_key)
+        if anthropic_key.api_key_source() == "environment":
+            return "Anthropic did not accept the key in ANTHROPIC_API_KEY. Set a new one and restart Sprechly."
+        return f"Anthropic did not accept your API key. Replace it in {SETTINGS_LOCATION} under AI & voice."
+    if kind == "billing_error":
+        return "Your Anthropic account has a billing problem or no credit left. Check it in the Claude Console."
+    if kind == "overloaded_error":
+        return "Claude is overloaded right now. Please try again in a moment."
+    return message or "Anthropic request failed."
+
+
+def post_anthropic_message(payload, chatgpt_auth, timeout_seconds=None, urlopen_fn=None):
+    """Send a Responses text payload to Claude and return the reply in the Responses shape."""
+    opener = urlopen_fn or urlopen
+    api_key = anthropic_key.api_key()
+    # No model-specific options, so every current and future model accepts the request.
+    message = {
+        "model": anthropic_key.text_model(urlopen_fn=opener),
+        "max_tokens": ANTHROPIC_MAX_TOKENS,
+        "system": payload.get("instructions") or "",
+        "messages": [
+            {"role": item["role"], "content": "\n".join(part["text"] for part in item["content"])}
+            for item in payload.get("input", [])
+        ],
+    }
+    for attempt in range(2):
+        request = Request(ANTHROPIC_MESSAGES_URL, data=json.dumps(message).encode("utf-8"), headers={
+            "x-api-key": api_key, "anthropic-version": ANTHROPIC_API_VERSION, "Content-Type": "application/json",
+        }, method="POST")
+        # Both model discovery and a 404 refresh can outlast the learner's consent.
+        if text_uses_api_key(chatgpt_auth) != "anthropic_key" or anthropic_key.api_key() != api_key:
+            raise RuntimeError(PROVIDER_CHANGED_MESSAGE)
+        try:
+            with opener(request, timeout=timeout_seconds or RESPONSES_API_TIMEOUT_SECONDS) as response:
+                result = json.loads(response.read())
+            break
+        except HTTPError as exc:
+            if exc.code == 404 and attempt == 0:
+                # The model was retired since the list was read. Nothing was billed, so use its successor.
+                model = anthropic_key.text_model(refresh=True, urlopen_fn=opener)
+                if model != message["model"]:
+                    message["model"] = model
+                    continue
+            try:
+                detail = exc.read().decode("utf-8", errors="replace")
+            except (OSError, HTTPException):
+                detail = ""
+            raise RuntimeError(anthropic_api_error(exc.code, detail, api_key)) from exc
+        except ValueError as exc:
+            raise RuntimeError("Anthropic returned an invalid response.") from exc
+        except SocketTimeout as exc:
+            raise RuntimeError("Anthropic request timed out.") from exc
+        except URLError as exc:
+            if isinstance(exc.reason, SocketTimeout):
+                raise RuntimeError("Anthropic request timed out.") from exc
+            raise RuntimeError("Could not reach the Anthropic API.") from exc
+        except (OSError, HTTPException) as exc:
+            # A cut-off reply. Not retried: it may already be billed.
+            raise RuntimeError("The connection to Anthropic was interrupted. Please try again.") from exc
+    stop_reason = result.get("stop_reason") if isinstance(result, dict) else None
+    if stop_reason == "refusal":
+        raise RuntimeError("Claude declined this request. Try a different wording or text.")
+    if stop_reason == "max_tokens":
+        raise RuntimeError("Claude’s reply was too long and got cut off. Try a shorter text.")
+    if stop_reason != "end_turn":
+        raise RuntimeError("Anthropic did not complete the request. Please try again.")
+    blocks = result.get("content")
+    if not isinstance(blocks, list) or any(
+        not isinstance(block, dict) or not isinstance(block.get("type"), str)
+        or (block["type"] == "text" and not isinstance(block.get("text"), str))
+        for block in blocks
+    ):
+        raise RuntimeError("Anthropic returned an invalid response.")
+    text = "".join(block["text"] for block in blocks if block["type"] == "text")
+    return json.dumps({"status": "completed", "output_text": text}).encode("utf-8")
+
+
 def call_responses_json(
     system_prompt,
     user_prompt,
@@ -396,7 +488,7 @@ def call_responses_json(
     if not text:
         # A completed but empty reply is an unusable model reply, like bad
         # JSON, so callers that retry those retry this too.
-        raise InvalidModelJSONError("OpenAI returned an empty response.")
+        raise InvalidModelJSONError("The AI returned an empty response.")
     return (extract_json_object_fn or extract_json_object)(text)
 
 
@@ -423,7 +515,7 @@ def call_responses_text(
     response_payload = json.loads(raw.decode("utf-8", errors="replace"))
     text = (read_response_text_fn or read_response_text)(response_payload)
     if not text:
-        raise RuntimeError("OpenAI returned an empty response.")
+        raise RuntimeError("The AI returned an empty response.")
     cleaner = clean_multiline_text_fn or clean_multiline_text
     return cleaner(text)
 

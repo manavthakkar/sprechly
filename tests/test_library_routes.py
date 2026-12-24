@@ -6,7 +6,7 @@ from http import HTTPStatus
 from unittest import mock
 
 import server
-from sprechly import openai_key
+from sprechly.api_keys import openai_key
 from sprechly.routes import library_routes
 
 

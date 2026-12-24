@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 import server
 from sprechly import config
+from sprechly.api_keys import anthropic_key
 from sprechly.chatgpt_auth import ChatGPTAuth, ChatGPTAuthError, COOKIE_NAME
 from tests import test_chatgpt_auth as auth_tests
 
@@ -32,6 +33,9 @@ class ChatGPTRouteTests(unittest.TestCase):
             mock.patch.object(server, "ASSET_ROOT", self.root),
             mock.patch.object(server, "CHATGPT_AUTH_DIR", self.auth.directory),
             mock.patch.object(config, "OPENAI_KEY_PATH", self.root / "openai" / "api_key.json"),
+            mock.patch.object(config, "ANTHROPIC_KEY_PATH", self.root / "anthropic" / "api_key.json"),
+            mock.patch.object(anthropic_key, "_rejected_key_hash", ""),
+            mock.patch.object(anthropic_key, "_models", ("", [])),
             mock.patch.object(server, "get_chatgpt_auth", return_value=self.auth),
             mock.patch.object(server, "list_saved_items", return_value=[]),
             mock.patch.object(server, "thorsten_model_status", return_value={"ready": False}),
@@ -196,6 +200,46 @@ class ChatGPTRouteTests(unittest.TestCase):
                         server.call_responses_text("Tutor", "Haus")
                     opener.assert_not_called()
         self.assertEqual(server.require_api_key(), "sk-legacy")
+
+    @mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "", "OPENAI_API_KEY": ""})
+    def test_anthropic_key_routes_save_choose_and_hide_the_key(self):
+        def anthropic(request, timeout=None):
+            return io.BytesIO(b'{"data":[{"id":"claude-sonnet-6","display_name":"Claude Sonnet 6","created_at":"2028"}]}')
+
+        self.assertEqual(self.request("POST", "/api/anthropic-key/text", {"enabled": True})[0], 400)
+        with mock.patch.object(anthropic_key, "check_api_key", side_effect=lambda key, **_: anthropic(None).read()):
+            replies = [
+                self.request("POST", "/api/anthropic-key", {"api_key": "sk-ant-secret-1234"}),
+                self.request("POST", "/api/anthropic-key/text", {"enabled": True}),
+                self.request("POST", "/api/anthropic-key/model", {"model": "claude-sonnet-6"}),
+                self.request("GET", "/api/anthropic-key/models"),
+                self.request("GET", "/api/status"),
+            ]
+            self.assertEqual(self.request("POST", "/api/anthropic-key/model", {"model": "gone"})[0], 400)
+        for status, _, raw in replies:
+            self.assertEqual(status, 200)
+            self.assertNotIn(b"sk-ant-secret", raw)
+        self.assertEqual(json.loads(replies[3][2])["model"], "claude-sonnet-6")
+        self.assertEqual(json.loads(replies[4][2])["ai_provider"], "anthropic_key")
+        self.assertEqual(self.request("GET", "/anthropic/api_key.json")[0], 404)
+        with mock.patch.object(anthropic_key, "check_api_key", side_effect=RuntimeError("offline")):
+            status, _, raw = self.request("GET", "/api/anthropic-key/models")
+            self.assertEqual((status, json.loads(raw)), (200, {
+                "models": [], "model": "claude-sonnet-6", "active_model": "claude-sonnet-6"}))
+        with mock.patch.object(anthropic_key, "check_api_key", return_value=b""):
+            restricted = json.loads(self.request("GET", "/api/anthropic-key/models")[2])
+            self.assertEqual(restricted["models"], [])
+            self.assertEqual(restricted["active_model"], "claude-sonnet-6")
+            self.assertEqual(self.request("POST", "/api/anthropic-key/model", {"model": ""})[0], 200)
+            automatic = json.loads(self.request("GET", "/api/anthropic-key/models")[2])
+            self.assertEqual(automatic["active_model"], config.ANTHROPIC_TEXT_MODEL)
+        with mock.patch.object(anthropic_key, "check_api_key", side_effect=ValueError("Invalid key")):
+            self.assertEqual(self.request("GET", "/api/anthropic-key/models")[0], 502)
+        rejected = json.loads(self.request("GET", "/api/status")[2])
+        self.assertTrue(rejected["anthropic_key_rejected"])
+        self.assertFalse(rejected["ai_ready"])
+        self.assertEqual(self.request("POST", "/api/anthropic-key/delete", {})[0], 200)
+        self.assertFalse(json.loads(self.request("GET", "/api/status")[2])["ai_ready"])
 
     def test_openai_key_directory_and_temporary_writes_are_private(self):
         directory = config.OPENAI_KEY_PATH.parent

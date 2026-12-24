@@ -255,7 +255,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         return super().translate_path(path)
 
     def end_headers(self):
-        if urlparse(self.path).path.startswith(("/api/chatgpt/", "/auth/chatgpt/", "/api/openai-key")):
+        if urlparse(self.path).path.startswith(("/api/chatgpt/", "/auth/chatgpt/", "/api/openai-key", "/api/anthropic-key")):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
         if self.static_library_media_request():
@@ -293,6 +293,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         credential_dirs = (
             Path(getattr(self.app, "CHATGPT_AUTH_DIR", config.CHATGPT_AUTH_DIR)),
             config.OPENAI_KEY_PATH.parent,
+            config.ANTHROPIC_KEY_PATH.parent,
         )
         requested_path = Path(super().translate_path(self.path)).resolve()
         if any(requested_path.is_relative_to(directory.resolve()) for directory in credential_dirs):
@@ -372,8 +373,11 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if route == "/api/status":
             self.handle_status_request()
             return
-        if route == "/api/openai-key":
+        if route in ("/api/openai-key", "/api/anthropic-key"):
             system_routes.handle_openai_key_status_request(self)
+            return
+        if route == "/api/anthropic-key/models":
+            system_routes.handle_anthropic_models_request(self)
             return
         if route == "/api/stats/summary":
             self.handle_stats_summary_request(query)
@@ -427,7 +431,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
     def do_POST(self):
         if chatgpt_routes.handle_post(self, self.path):
             return
-        if self.path in system_routes.OPENAI_KEY_ROUTES:
+        if self.path in system_routes.API_KEY_ROUTES:
             system_routes.handle_openai_key_request(self, self.path)
             return
         if self.path == "/api/stats/streak-goal":

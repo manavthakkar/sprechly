@@ -1,24 +1,24 @@
 from http import HTTPStatus
 
-from sprechly import openai_key
-from sprechly.config import SETTINGS_LOCATION
-from sprechly.openai_client import text_key_ready
+from sprechly.api_keys import anthropic_key, openai_key
+from sprechly.config import ANTHROPIC_TEXT_MODEL, SETTINGS_LOCATION
+from sprechly.openai_client import text_key_provider
 from sprechly.routes.request_guard import is_local_app_request, require_local_app_request
 
 
 def handle_status_request(handler):
     app = handler.app
-    key_status = openai_key.key_status()
+    key_status = all_key_status()
     local_app_request = is_local_app_request(handler)
     if not local_app_request:
         # The key's last characters stay with pages on this computer.
-        key_status["api_key_hint"] = ""
+        key_status["api_key_hint"] = key_status["anthropic_key_hint"] = ""
     api_key_present = key_status["api_key_present"]
     try:
         chatgpt = app.get_chatgpt_auth().status()
     except (RuntimeError, OSError):
         chatgpt = {"ready": False, "connected": None}
-    uses_api_key = local_app_request and text_key_ready(chatgpt["connected"], key_status)
+    key_provider = text_key_provider(chatgpt["connected"], key_status) if local_app_request else ""
     vocab_review_audio_voice = app.DEFAULT_THORSTEN_VOICE_NAME
     try:
         vocab_review_audio_voice = app.default_ready_thorsten_voice()
@@ -28,8 +28,8 @@ def handle_status_request(handler):
     payload = {
         "ready": True,
         **key_status,
-        "ai_ready": chatgpt["ready"] or uses_api_key,
-        "ai_provider": "api_key" if uses_api_key else "chatgpt",
+        "ai_ready": bool(chatgpt["ready"] or key_provider),
+        "ai_provider": key_provider or "chatgpt",
         "chatgpt_connected": bool(chatgpt["connected"]),
         "local_app_request": local_app_request,
         "cache_dir": str(app.CACHE_DIR),
@@ -114,27 +114,37 @@ def handle_local_provider_install_request(handler):
     handler.respond_json(HTTPStatus.OK, status)
 
 
-OPENAI_KEY_ROUTES = {"/api/openai-key", "/api/openai-key/delete", "/api/openai-key/text"}
+API_KEY_ROUTES = {
+    "/api/openai-key", "/api/openai-key/delete", "/api/openai-key/text",
+    "/api/anthropic-key", "/api/anthropic-key/delete", "/api/anthropic-key/text", "/api/anthropic-key/model",
+}
+
+
+def all_key_status():
+    return {**openai_key.key_status(), **anthropic_key.key_status()}
 
 
 def handle_openai_key_request(handler, route):
     if not require_local_app_request(
         handler,
         mutation=True,
-        error_message="The OpenAI API key can be changed only from the local Sprechly app.",
+        error_message="API keys can be changed only from the local Sprechly app.",
     ):
         return
     payload, error = handler.read_json_body()
     if error or not isinstance(payload, dict):
         handler.respond_json(HTTPStatus.BAD_REQUEST, error or {"error": "Expected a JSON object."})
         return
+    key = anthropic_key if route.startswith("/api/anthropic-key") else openai_key
     try:
-        if route == "/api/openai-key/delete":
-            openai_key.remove_api_key()
-        elif route == "/api/openai-key/text":
-            openai_key.set_text_enabled(payload.get("enabled"))
+        if route.endswith("/delete"):
+            key.remove_api_key()
+        elif route.endswith("/text"):
+            key.set_text_enabled(payload.get("enabled"))
+        elif route.endswith("/model"):
+            key.choose_model(payload.get("model"))
         else:
-            openai_key.save_api_key(payload.get("api_key"))
+            key.save_api_key(payload.get("api_key"))
     except ValueError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return
@@ -142,12 +152,31 @@ def handle_openai_key_request(handler, route):
         handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
         return
     except OSError:
-        handler.respond_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Could not save the OpenAI key settings. Please try again."})
+        handler.respond_json(HTTPStatus.SERVICE_UNAVAILABLE,
+                             {"error": f"Could not save the {key.name} key settings. Please try again."})
         return
-    handler.respond_json(HTTPStatus.OK, openai_key.key_status())
+    handler.respond_json(HTTPStatus.OK, all_key_status())
 
 
 def handle_openai_key_status_request(handler):
-    if not require_local_app_request(handler, error_message="The OpenAI API key is available only to the local Sprechly app."):
+    if not require_local_app_request(handler, error_message="API keys are available only to the local Sprechly app."):
         return
-    handler.respond_json(HTTPStatus.OK, openai_key.key_status())
+    handler.respond_json(HTTPStatus.OK, all_key_status())
+
+
+def handle_anthropic_models_request(handler):
+    """The Claude models the key may use, the saved choice ("" is automatic) and the one in use."""
+    if not require_local_app_request(handler, error_message="API keys are available only to the local Sprechly app."):
+        return
+    try:
+        models = anthropic_key.models(refresh=True)
+        active_model = anthropic_key.text_model()
+    except ValueError as exc:
+        handler.respond_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+        return
+    except RuntimeError:
+        # Without the list, still show the saved choice, which AI requests keep using.
+        models, active_model = [], anthropic_key.chosen_model() or ANTHROPIC_TEXT_MODEL
+    handler.respond_json(HTTPStatus.OK, {
+        "models": models, "model": anthropic_key.chosen_model(), "active_model": active_model,
+    })

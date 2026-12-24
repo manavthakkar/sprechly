@@ -259,6 +259,10 @@ class FrontendChatGPTTests(unittest.TestCase):
           refs.chatgptDisconnectButton.emit('click'); await flush();
           assert.equal(refs.chatgptSettings.dataset.state, 'disconnected');
           assert.equal(refs.chatgptSummaryTitle.textContent, 'ChatGPT not connected');
+          appStatus = { connected: false, ready: false, provider: 'anthropic_key' };
+          await controller.refresh();
+          assert.equal(refs.chatgptSummaryTitle.textContent, 'Anthropic API key');
+          assert.equal(refs.appInfoAiTabDot.hidden, true);
         """)
 
     def test_model_refresh_keeps_errors_and_always_finishes(self):
