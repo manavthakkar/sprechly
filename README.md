@@ -11,8 +11,7 @@
 speak along, click a word, review a card and more.
 
 <p align="center">
-  <a href="https://manavthakkar.github.io/sprechly/sprechly-video.mp4"><img src="docs/media/sprechly-video.webp" width="100%" alt="Watch the Sprechly video (32 seconds, with sound)"></a><br>
-  <sub>The voice is AI-generated. Music: <a href="https://ende.app/en">Happy Beats &amp; Business Moves Vol. 12</a> by Sascha Ende, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, shortened and mixed.</sub>
+  <a href="https://manavthakkar.github.io/sprechly/sprechly-video.mp4"><img src="docs/media/sprechly-video.webp" width="100%" alt="Watch the Sprechly video (32 seconds, with sound)"></a>
 </p>
 
 Many learners can read German long before they can speak it. Courses and apps teach vocabulary and
@@ -77,7 +76,7 @@ After updating, run `uv sync` again and restart.
 
 ## Credits
 
-Sprechly's free offline features are built on the work of these projects:
+Sprechly and its video are built on the work of these projects and people:
 
 - **German voice:** [Thorsten-Voice](https://github.com/thorstenMueller/Thorsten-Voice) by
   Thorsten Müller, whose recordings are released under CC0, and
@@ -95,6 +94,9 @@ Sprechly's free offline features are built on the work of these projects:
   Deutsch mit Lari, also licensed under [CC BY](https://creativecommons.org/licenses/by/3.0/),
   shortened to its first 3:52 and bundled at a lower resolution. The voices
   in "Im Café" are AI-generated with OpenAI TTS, and "Ein Morgen in Berlin" uses Thorsten High.
+- **Video:** the music is [Happy Beats & Business Moves Vol. 12](https://ende.app/en) by Sascha Ende,
+  licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), shortened and mixed. The
+  voice is AI-generated with OpenAI TTS.
 - **Noun list:** [german-nouns](https://github.com/gambolputty/german-nouns), compiled from the
   German [Wiktionary](https://de.wiktionary.org) and licensed under
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
