@@ -7,8 +7,8 @@
 
 **Learn German out loud.**
 
-**[Try the demos on the website](https://manavthakkar.github.io/sprechly/)**: speak along, click a word,
-review a card. Nothing to install.
+**[Try Sprechly in your browser](https://manavthakkar.github.io/sprechly/)** before you install anything:
+speak along, click a word, review a card and more.
 
 Many learners can read German long before they can speak it. Courses and apps teach vocabulary and
 grammar, but leave little time for speaking. Sprechly was originally designed to fix that, and has
