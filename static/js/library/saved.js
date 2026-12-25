@@ -1,3 +1,4 @@
+import { germanTextMatcher } from "../german-search.js";
 import { createSelectMenus } from "../select-menu.js";
 import {
   itemIsEasyGermanImport,
@@ -905,23 +906,8 @@ export function createSavedLibraryController({
     syncSavedLibraryControls();
   }
 
-  function libraryQueryMatches(item, query) {
-    if (!query) {
-      return true;
-    }
-
-    const haystack = [
-      item.title,
-      item.content,
-      item.tags.join(" "),
-    ]
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(query);
-  }
-
   function filteredSavedLibraryItems() {
-    const query = state.savedLibrary.query.trim().toLowerCase();
+    const matchesQuery = germanTextMatcher(state.savedLibrary.query);
     const typeFilter = LIBRARY_TYPE_FILTERS[state.savedLibrary.type];
     const items = state.savedLibrary.items.filter((item) => {
       if (typeFilter && !typeFilter.matches(item)) {
@@ -933,7 +919,7 @@ export function createSavedLibraryController({
           return false;
         }
       }
-      return libraryQueryMatches(item, query);
+      return matchesQuery([item.title, item.content, item.tags.join(" ")].join(" "));
     });
 
     const sorted = [...items];

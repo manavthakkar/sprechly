@@ -1,6 +1,7 @@
 import ast
 import re
 import sys
+import unicodedata
 
 # Match the browser tokenizer (PRACTICE_TEXT_SEGMENT_RE): words are \p{L} letter
 # runs or ASCII digit runs. Python's \w also accepts numeric symbols such as
@@ -361,6 +362,22 @@ ORDINAL_NON_LIST_FIRST_WORDS = {
 
 def clean_text(text):
     return WHITESPACE_RE.sub(" ", str(text or "").strip())
+
+
+# What each letter of a search may stand for in a text, so "fruhstuck" and
+# "fruehstueck" both find "Frühstück". A typed umlaut stays strict: "schön"
+# does not find "schon". Keep in step with static/js/german-search.js.
+SEARCH_LETTERS = {
+    "ae": "(?:ae|ä|aë)", "oe": "(?:oe|ö|oë)", "ue": "(?:ue|ü)", "ss": "(?:ss|ß)",
+    "ä": "(?:ä|ae)", "ö": "(?:ö|oe)", "ü": "(?:ü|ue)", "ß": "(?:ß|ss)",
+    "a": "[aäàáâ]", "c": "[cç]", "e": "[eéèêë]", "o": "[oöóô]", "s": "[sß]", "u": "[uüùúû]",
+}
+SEARCH_LETTERS_RE = re.compile("ae|oe|ue|ss|[äöüßaceosu]")
+
+
+def german_search_pattern(query):
+    escaped = re.escape(unicodedata.normalize("NFC", clean_text(query)).lower())
+    return re.compile(SEARCH_LETTERS_RE.sub(lambda match: SEARCH_LETTERS[match.group()], escaped), re.IGNORECASE)
 
 
 def normalize_translation_text(value):

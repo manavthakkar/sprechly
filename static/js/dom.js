@@ -88,6 +88,7 @@ export function queryDomRefs(root = document) {
     tagebuchNewEntryButton: queryOne(root, "#tagebuchNewEntryButton"),
     tagebuchToggleEntriesButton: queryOne(root, "#tagebuchToggleEntriesButton"),
     tagebuchSearchInput: queryOne(root, "#tagebuchSearchInput"),
+    topicSearchInput: queryOne(root, "#topicSearch"),
     tagebuchWeekDays: queryOne(root, "#tagebuchWeekDays"),
     tagebuchDeleteButton: queryOne(root, "#tagebuchDeleteButton"),
     tagebuchStatus: queryOne(root, "#tagebuchStatus"),

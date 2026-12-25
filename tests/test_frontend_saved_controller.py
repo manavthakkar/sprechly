@@ -484,6 +484,28 @@ class FrontendSavedControllerTests(unittest.TestCase):
         self.assertEqual(result["legacy"], 1)
         self.assertTrue(result["localMatch"])
 
+    def test_playback_speed_is_remembered_per_mode_and_kind_of_audio(self):
+        result = self.run_node_script(
+            """
+                const stored = new Map();
+                globalThis.window = { localStorage: {
+                  getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value),
+                } };
+                const { persistPlaybackSpeed, rememberedPlaybackSpeed } =
+                  await import("./static/js/library/audio-provider.js");
+                const local = { has_audio: true, audio_provider: "thorsten_libretranslate" };
+                const other = { has_audio: true };
+                persistPlaybackSpeed(local, "1.1");
+                persistPlaybackSpeed(other, 0.7000000000000001, { speech: true });
+                console.log(JSON.stringify([
+                  rememberedPlaybackSpeed(local), rememberedPlaybackSpeed(local, { speech: true }),
+                  rememberedPlaybackSpeed(other), rememberedPlaybackSpeed(other, { speech: true }),
+                  rememberedPlaybackSpeed({}, { speech: true }),
+                ]));
+            """
+        )
+        self.assertEqual(result, [1.1, 0.8, 1, 0.7, 1])
+
     def test_library_pending_meanings_follow_word_count_and_disappear_at_zero(self):
         result = self.run_node_script(
             """

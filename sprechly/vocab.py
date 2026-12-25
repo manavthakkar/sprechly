@@ -12,7 +12,7 @@ from threading import Lock
 
 from sprechly.config import CACHE_DIR, THORSTEN_AUDIO_FORMAT, VOCAB_DECK_CARDS_DIR
 from sprechly.file_storage import file_signature, read_stored_text, retry_while_in_use, write_file_atomic
-from sprechly.text_processing import clean_multiline_text, clean_text
+from sprechly.text_processing import clean_multiline_text, clean_text, german_search_pattern
 from sprechly import vocab_fsrs
 
 
@@ -897,11 +897,7 @@ def build_vocab_deck_summary(cards, utc_now_fn=None):
     return summary
 
 
-def vocab_card_matches_query(card, query):
-    normalized_query = clean_text(query).casefold()
-    if not normalized_query:
-        return True
-
+def vocab_card_matches_pattern(card, pattern):
     haystack = [
         card.get("word"),
         card.get("surface_word"),
@@ -912,7 +908,7 @@ def vocab_card_matches_query(card, query):
         haystack.append(context.get("meaning_markdown"))
 
     # split handles runs of whitespace in long Markdown meanings without a regex per word.
-    return normalized_query in " ".join(" ".join(str(value or "").split()) for value in haystack).casefold()
+    return bool(pattern.search(" ".join(" ".join(str(value or "").split()) for value in haystack)))
 
 
 def vocab_card_in_bucket(card, bucket, now=None, utc_now_fn=None):
@@ -932,10 +928,11 @@ def _vocab_card_results(cards_dir, now_iso_fn, utc_now_fn, *, bucket, query="", 
     def request_time():
         return now
 
+    pattern = german_search_pattern(query) if query else None
     visible = [] if limit == 0 else [
         card for card in cards
         if vocab_card_in_bucket(card, bucket, now=now, utc_now_fn=request_time)
-        and (not query or vocab_card_matches_query(card, query))
+        and (not pattern or vocab_card_matches_pattern(card, pattern))
     ]
     visible.sort(key=lambda card: vocab_card_sort_key(card, utc_now_fn=request_time))
     if limit is not None:

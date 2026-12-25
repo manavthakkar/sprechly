@@ -15,6 +15,7 @@ from websockets.http11 import Response
 import server
 from sprechly import config, vocab
 from sprechly.api_keys import openai_key
+from sprechly.text_processing import german_search_pattern
 
 
 class VocabModuleTests(unittest.TestCase):
@@ -832,8 +833,8 @@ class VocabMeaningMarkdownTests(unittest.TestCase):
             }
         )
 
-        self.assertTrue(vocab.vocab_card_matches_query(card, "building"))
-        self.assertTrue(vocab.vocab_card_matches_query(card, "BUILDING where"))
+        self.assertTrue(vocab.vocab_card_matches_pattern(card, german_search_pattern("building")))
+        self.assertTrue(vocab.vocab_card_matches_pattern(card, german_search_pattern("BUILDING where")))
 
     def test_manual_vocab_without_example_stores_no_placeholder_context(self):
         with tempfile.TemporaryDirectory() as tmpdir:

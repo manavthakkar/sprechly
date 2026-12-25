@@ -1,4 +1,5 @@
 import { versionedMediaUrl } from "../audio/media.js";
+import { persistPlaybackSpeed } from "../library/audio-provider.js";
 import { lineEnglishSegments } from "./line-english.js";
 
 export const SPEECH_SPEED_MIN = 0.6;
@@ -1676,6 +1677,7 @@ export function createSpeechPlaybackController({
 
   function adjustSpeechSpeed(delta) {
     setSpeechSpeed(state.speech.speed + delta);
+    persistPlaybackSpeed(state.practiceSourceItem, state.speech.speed, { speech: true });
   }
 
   function clearSpeechHighlightTimer() {

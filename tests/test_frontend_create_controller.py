@@ -1103,17 +1103,17 @@ class FrontendCreateControllerTests(unittest.TestCase):
         loader_end = source.index("function discardSessionRecordingAndResetPractice", loader_start)
         loader = source[loader_start:loader_end]
 
-        self.assertIn("setPracticePlaybackSpeed(defaultPlaybackSpeed);", loader)
+        self.assertIn("setPracticePlaybackSpeed(playbackSpeed);", loader)
         self.assertIn(
             "if (speechSession) {\n"
-            "    state.speech.speed = defaultPlaybackSpeed;\n"
+            "    state.speech.speed = playbackSpeed;\n"
             "    setAudioMuted(false);\n"
             "  }",
             loader,
         )
         self.assertNotIn(
-            "setPracticePlaybackSpeed(defaultPlaybackSpeed);\n"
-            "  state.speech.speed = defaultPlaybackSpeed;",
+            "setPracticePlaybackSpeed(playbackSpeed);\n"
+            "  state.speech.speed = playbackSpeed;",
             loader,
         )
 
@@ -1145,7 +1145,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   resolvePracticeLineIndex: () => 0,
                   resetSpeechPlaybackState() { state.speech.wordIndex = -1; state.speech.pendingResumeWordIndex = null; },
                   speechWordCount: () => state.currentItem.lines[0].german.split(' ').length,
-                  playbackSpeedDefaultForSavedItem: () => 1,
+                  rememberedPlaybackSpeed: () => 1,
                   speechSourceAudioAvailable: () => true,
                   currentPracticeTitle: () => 'KI Summit',
                 };

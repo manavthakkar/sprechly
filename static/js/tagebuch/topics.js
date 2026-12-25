@@ -1,3 +1,4 @@
+import { germanTextMatcher } from "../german-search.js";
 import { enhanceSelects } from "../select-menu.js";
 
 // Library's pencil and the Vocab card bin.
@@ -69,9 +70,9 @@ export function topicTags(topics) {
 }
 
 export function matchesTopic(topic, query, tag, level, extra = "") {
-  const text = [topic.title, topic.task, topic.english, ...topic.tags, extra].join(" ").toLocaleLowerCase();
+  const text = [topic.title, topic.task, topic.english, ...topic.tags, extra].join(" ");
   return (!level || topic.level === level) && (!tag || topic.tags.includes(tag))
-    && text.includes(query.trim().toLocaleLowerCase());
+    && germanTextMatcher(query)(text);
 }
 
 // Replaces the options after the first `fixed` ones, keeping the choice if it is still there.

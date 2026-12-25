@@ -27,9 +27,11 @@ import { createLibraryYoutubeCreateController } from "./library/youtube-create.j
 import { createLibraryEasyGermanCreateController } from "./library/easy-german-create.js";
 import { createLibraryAiCreateController } from "./library/ai-create.js";
 import { createSavedLibraryController } from "./library/saved.js";
+import { germanTextMatcher } from "./german-search.js";
 import { itemIsTimedTranscriptImport } from "./library/source-kind.js";
 import {
-  playbackSpeedDefaultForSavedItem,
+  persistPlaybackSpeed,
+  rememberedPlaybackSpeed,
   STANDARD_DEFAULT_PLAYBACK_SPEED,
 } from "./library/audio-provider.js";
 import { createLibraryTagsController } from "./library/tags.js";
@@ -57,6 +59,8 @@ import {
   GRAMMAR_HINTS_MAIN_STORAGE_KEY,
   GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY,
   LISTENING_MODE_STORAGE_KEY,
+  REPEAT_AUTOPLAY_STORAGE_KEY,
+  REPEAT_PLAY_TWICE_STORAGE_KEY,
   REPEAT_ENGLISH_VISIBLE_STORAGE_KEY,
   loadPersistedGrammarHintSettings,
   normalizeTheme,
@@ -192,6 +196,7 @@ const {
   tagebuchNewEntryButton,
   tagebuchToggleEntriesButton,
   tagebuchSearchInput,
+  topicSearchInput,
   tagebuchWeekDays,
   tagebuchDeleteButton,
   tagebuchStatus,
@@ -664,6 +669,8 @@ let appInfoDialogLastAiReady = null;
 state.dailyGoalProgressEnabled = storedBooleanPreference(DAILY_GOAL_PROGRESS_STORAGE_KEY, true);
 state.listeningModeEnabled = storedBooleanPreference(LISTENING_MODE_STORAGE_KEY, false);
 state.repeatEnglishVisible = storedBooleanPreference(REPEAT_ENGLISH_VISIBLE_STORAGE_KEY, false);
+state.repeatPlayback = storedBooleanPreference(REPEAT_PLAY_TWICE_STORAGE_KEY, false);
+state.autoplayEnabled = storedBooleanPreference(REPEAT_AUTOPLAY_STORAGE_KEY, false);
 state.goalCarryOverEnabled = storedBooleanPreference(GOAL_CARRY_OVER_STORAGE_KEY, false);
 state.vocabReviewNotificationsEnabled = storedBooleanPreference(VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY, true);
 state.vocabReviewAudioAutoplayEnabled = storedBooleanPreference(VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY, true);
@@ -6320,11 +6327,7 @@ function vocabCardMatchesSaveCandidate(card, candidate = currentVocabSaveCandida
 }
 
 function savedVocabCardMatchesCurrentQuery(card) {
-  const query = String(state.vocabDeck.query || "").trim().toLocaleLowerCase();
-  if (!query) {
-    return true;
-  }
-
+  const matches = germanTextMatcher(state.vocabDeck.query);
   const haystack = [
     card.word,
     card.surface_word,
@@ -6334,7 +6337,7 @@ function savedVocabCardMatchesCurrentQuery(card) {
       context.meaning_markdown,
     ]),
   ];
-  return haystack.some((value) => String(value || "").toLocaleLowerCase().includes(query));
+  return haystack.some((value) => matches(String(value || "")));
 }
 
 function savedVocabCardVisibleInCurrentDeck(card) {
@@ -8276,10 +8279,10 @@ function loadItemIntoPractice(
       lastPlaybackProgressKey = `${sourceItem.slug}:${savedWordIndex}:${totalWords}`;
     }
   }
-  const defaultPlaybackSpeed = playbackSpeedDefaultForSavedItem(sourceItem);
-  setPracticePlaybackSpeed(defaultPlaybackSpeed);
+  const playbackSpeed = rememberedPlaybackSpeed(sourceItem, { speech: speechSession });
+  setPracticePlaybackSpeed(playbackSpeed);
   if (speechSession) {
-    state.speech.speed = defaultPlaybackSpeed;
+    state.speech.speed = playbackSpeed;
     setAudioMuted(false);
   }
   state.speech.audioEnabled = speechSession && speechSourceAudioAvailable();
@@ -9239,12 +9242,12 @@ vocabDeckController.bindEvents();
 vocabBasketController.bindEvents();
 void vocabBasketController.load();
 
-rateDecreaseButton.addEventListener("click", () => {
-  adjustPracticeStepperInput(rateInput, -1);
-});
-rateIncreaseButton.addEventListener("click", () => {
-  adjustPracticeStepperInput(rateInput, 1);
-});
+for (const [button, direction] of [[rateDecreaseButton, -1], [rateIncreaseButton, 1]]) {
+  button.addEventListener("click", () => {
+    adjustPracticeStepperInput(rateInput, direction);
+    persistPlaybackSpeed(state.practiceSourceItem, rateInput.value);
+  });
+}
 pauseDecreaseButton.addEventListener("click", () => {
   adjustPracticeStepperInput(pauseInput, -1);
 });
@@ -9255,6 +9258,7 @@ rateInput.addEventListener("input", updateSliderLabels);
 pauseInput.addEventListener("input", updateSliderLabels);
 repeatToggleButton.addEventListener("click", () => {
   state.repeatPlayback = !state.repeatPlayback;
+  persistBooleanPreference(REPEAT_PLAY_TWICE_STORAGE_KEY, state.repeatPlayback);
   updateSliderLabels();
 });
 repeatEnglishToggleButton.addEventListener("click", () => {
@@ -9276,6 +9280,7 @@ recordingToggleButton.addEventListener("click", async () => {
 });
 autoplayToggleButton.addEventListener("click", () => {
   state.autoplayEnabled = !state.autoplayEnabled;
+  persistBooleanPreference(REPEAT_AUTOPLAY_STORAGE_KEY, state.autoplayEnabled);
   updateSliderLabels();
 });
 if (speechFullscreenButton instanceof HTMLButtonElement) {
@@ -9522,6 +9527,31 @@ window.addEventListener("keydown", (event) => {
     : null;
   settingsTabs.select("shortcuts", { focus: true });
 });
+
+// "/" goes to the visible tab's search box. Its own listener, as a German
+// keyboard types "/" with Shift.
+const searchInputs = [savedSearchInput, vocabSearchInput, tagebuchSearchInput, topicSearchInput];
+window.addEventListener("keydown", (event) => {
+  if (event.key !== "/" || event.altKey || event.ctrlKey || event.metaKey || letterShortcutBlocked(event.target)) {
+    return;
+  }
+  const input = searchInputs.find((candidate) => !candidate.disabled && candidate.checkVisibility());
+  if (input) {
+    event.preventDefault();
+    input.focus();
+    input.select();
+  }
+});
+
+for (const input of searchInputs) {
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && input.value && !event.isComposing) {
+      event.preventDefault();
+      input.value = "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
+}
 
 window.addEventListener("keydown", async (event) => {
   if (event.defaultPrevented) {

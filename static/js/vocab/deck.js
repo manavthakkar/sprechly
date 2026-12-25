@@ -4359,7 +4359,7 @@ export function createVocabDeckController({
     return vocabRatingButtonList.find((button) => button?.dataset?.vocabRating === rating) || null;
   }
 
-  // Review keys: Space or Enter reveals the answer, 1-4 rate it. A focused
+  // Review keys: Space or Enter reveals the answer, 1-4 rate it, R plays the sentence. A focused
   // button or link keeps Space and Enter for itself. Returns whether the key
   // was handled.
   function handleReviewKey(event) {
@@ -4378,8 +4378,10 @@ export function createVocabDeckController({
       return true;
     }
     const rating = REVIEW_KEY_RATINGS[event.key];
-    const button = rating && review.revealed ? reviewRatingButton(rating) : null;
-    if (!(button instanceof HTMLButtonElement) || button.disabled) {
+    const button = event.key.toLowerCase() === "r"
+      ? (review.revealed ? vocabReviewCardContent?.querySelector(".vocab-review-replay-button") : vocabReviewAudioButton)
+      : rating && review.revealed ? reviewRatingButton(rating) : null;
+    if (!(button instanceof HTMLButtonElement) || button.disabled || button.hidden) {
       return false;
     }
     event.preventDefault();
