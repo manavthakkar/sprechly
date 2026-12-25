@@ -11,7 +11,7 @@
 speak along, click a word, review a card and more.
 
 <p align="center">
-  <a href="docs/media/sprechly-video.mp4"><img src="docs/media/sprechly-video.webp" width="100%" alt="Watch the Sprechly video (32 seconds, with sound)"></a><br>
+  <a href="https://manavthakkar.github.io/sprechly/sprechly-video.mp4"><img src="docs/media/sprechly-video.webp" width="100%" alt="Watch the Sprechly video (32 seconds, with sound)"></a><br>
   <sub>The voice is AI-generated. Music: <a href="https://ende.app/en">Happy Beats &amp; Business Moves Vol. 12</a> by Sascha Ende, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, shortened and mixed.</sub>
 </p>
 
