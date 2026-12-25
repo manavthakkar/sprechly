@@ -12,6 +12,12 @@ assert.deepEqual(await p.$$eval(".top nav a", l => l.map(a => a.textContent)), p
 assert(await p.$eval(".top", e => e.scrollWidth <= e.clientWidth && [...e.querySelectorAll("nav a")].every(a => a.scrollWidth <= a.clientWidth + 1)), "every tab fits");
 assert.equal(await p.$eval(".top .git", a => a.href), "https://github.com/manavthakkar/sprechly");
 
+// the button beside GitHub turns full screen on and off, and says which
+for (const [on, label] of [[true, "Leave full screen"], [false, "Enter full screen"]]) {
+  await p.click(".top .full"); await wait(500);
+  assert.deepEqual(await p.evaluate(() => [!!document.fullscreenElement, document.querySelector(".full").ariaLabel, !!document.querySelector(".full .exit").getClientRects().length]), [on, label, on]);
+}
+
 for (const [n, [tab, title]] of parts.entries()) {
   await p.evaluate(() => scrollTo({ top: 0, behavior: "instant" })); await wait(150);
   await (await p.$$(".top nav a"))[n].click(); await wait(2000); // the page glides there

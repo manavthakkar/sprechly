@@ -41,7 +41,10 @@ img{display:block;max-width:100%;height:auto}
 
 header{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-block:22px}
 /* The app's top bar, with a tab for each part of the page */
-.top{gap:14px;margin-top:20px;padding:8px 16px;border:1px solid var(--line);border-radius:16px;background:rgba(20,19,58,.6);box-shadow:0 14px 34px rgba(3,8,18,.35);backdrop-filter:blur(24px) saturate(180%)}.top img{display:block;width:150px;height:auto}.top nav{flex:1;display:flex;gap:10px}.top nav a{flex:1;padding:10px 8px;border:1px solid transparent;border-radius:12px;color:#ccd6e6;text-align:center;text-decoration:none}.top nav a:hover{background:rgba(34,52,79,.8);color:var(--ink)}.git{display:grid;color:var(--ink)}.git:hover{color:var(--peach)}.git svg{width:28px;height:28px}
+.top{gap:14px;margin-top:20px;padding:8px 16px;border:1px solid var(--line);border-radius:16px;background:rgba(20,19,58,.6);box-shadow:0 14px 34px rgba(3,8,18,.35);backdrop-filter:blur(24px) saturate(180%)}.top img{display:block;width:150px;height:auto}.top nav{flex:1;display:flex;gap:10px}.top nav a{flex:1;padding:10px 8px;border:1px solid transparent;border-radius:12px;color:#ccd6e6;text-align:center;text-decoration:none}.top nav a:hover{background:rgba(34,52,79,.8);color:var(--ink)}
+/* The app's pill for theme and full screen, with GitHub in place of the theme */
+.pill{display:flex;flex:none;align-items:center;padding:3px;border:1px solid rgba(142,170,207,.18);border-radius:999px;background:rgba(14,23,38,.9)}.git{display:grid;place-items:center;width:48px;height:40px;border-radius:999px 0 0 999px;color:var(--soft)}.git:has(+[hidden]){border-radius:999px}.git:hover{background:rgba(34,52,79,.8)}.git svg{width:22px;height:22px}
+.full{display:grid;place-items:center;width:48px;height:40px;padding:0;border:0;border-left:1px solid rgba(142,170,207,.18);border-radius:0 999px 999px 0;background:none;color:var(--soft);cursor:pointer}.full[hidden]{display:none}.full:hover{background:rgba(34,52,79,.8)}.full svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.full .exit,:fullscreen .full .enter{display:none}:fullscreen .full .exit{display:inline}
 #speak{scroll-margin-top:40px}
 
 .hero{padding-block:clamp(24px,3vw,40px) clamp(48px,4.5vw,64px)}
@@ -186,7 +189,7 @@ footer{background:#0f1226;padding-block:44px;color:#a5b4c9;font-size:15px}footer
 <div class="wrap"><header class="top">
   <a href="#top"><img src="img/logo.svg" alt="Sprechly" width="1290" height="296"></a>
   <nav aria-label="Main"><a href="#speak">Practice</a><a href="#shelf">Library</a><a href="#words">Vocab</a><a href="#write">Writing</a><a href="#time">Stats</a></nav>
-  <a class="git" href="https://github.com/manavthakkar/sprechly" aria-label="Sprechly on GitHub" title="Sprechly on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a>
+  <div class="pill"><a class="git" href="https://github.com/manavthakkar/sprechly" aria-label="Sprechly on GitHub" title="Sprechly on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a><button class="full" aria-label="Enter full screen" title="Enter full screen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="enter" d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M16 21h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/><path class="exit" d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M16 21v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg></button></div>
 </header></div>
 
 <section class="phone wrap">
@@ -733,6 +736,11 @@ uv run python server.py</code></pre>
 const $ = id => document.getElementById(id);
 const press = (b, on) => b.setAttribute("aria-pressed", on);
 const flip = (b, then) => b.onclick = () => { const on = b.getAttribute("aria-pressed") !== "true"; press(b, on); then(on); };
+// Stays hidden where the browser has no full screen, as on iPhones.
+const full = document.querySelector(".full");
+full.hidden = !document.fullscreenEnabled;
+full.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+document.addEventListener("fullscreenchange", () => { full.title = document.fullscreenElement ? "Leave full screen" : "Enter full screen"; full.setAttribute("aria-label", full.title); });
 // A clicked word pauses its player and shows its meaning in place of the video and controls. Closing it plays on if it was playing.
 const explainer = (root, pause, resume) => {
   const q = s => root.querySelector(s), meaning = q(".meaning"), save = q(".save");
