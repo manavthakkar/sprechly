@@ -932,7 +932,12 @@ export function createTagebuchController({
     }
     renderSpeakButton();
     if (showReview && typeof renderMarkdownPreview === "function") {
-      if (reviewVersion() === "better") {
+      const better = reviewVersion() === "better";
+      // Without a text the box shows an English message.
+      if (tagebuchCorrectedPreview) {
+        tagebuchCorrectedPreview.lang = (better ? draft.betterText : draft.correctedText) ? "de" : "";
+      }
+      if (better) {
         renderMarkdownPreview(tagebuchCorrectedPreview, draft.betterText || "", {
           emptyMessage: "The tutor's reply had no better version in it. Copy the prompt again to ask for one.",
         });

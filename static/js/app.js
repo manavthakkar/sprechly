@@ -28,6 +28,8 @@ import { createLibraryEasyGermanCreateController } from "./library/easy-german-c
 import { createLibraryAiCreateController } from "./library/ai-create.js";
 import { createSavedLibraryController } from "./library/saved.js";
 import { germanTextMatcher } from "./german-search.js";
+import { bindMediaKeys } from "./media-keys.js";
+import { createScreenWakeLock } from "./wake-lock.js";
 import { itemIsTimedTranscriptImport } from "./library/source-kind.js";
 import {
   persistPlaybackSpeed,
@@ -671,6 +673,7 @@ state.listeningModeEnabled = storedBooleanPreference(LISTENING_MODE_STORAGE_KEY,
 state.repeatEnglishVisible = storedBooleanPreference(REPEAT_ENGLISH_VISIBLE_STORAGE_KEY, false);
 state.repeatPlayback = storedBooleanPreference(REPEAT_PLAY_TWICE_STORAGE_KEY, false);
 state.autoplayEnabled = storedBooleanPreference(REPEAT_AUTOPLAY_STORAGE_KEY, false);
+const screenWakeLock = createScreenWakeLock();
 state.goalCarryOverEnabled = storedBooleanPreference(GOAL_CARRY_OVER_STORAGE_KEY, false);
 state.vocabReviewNotificationsEnabled = storedBooleanPreference(VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY, true);
 state.vocabReviewAudioAutoplayEnabled = storedBooleanPreference(VOCAB_REVIEW_AUDIO_AUTOPLAY_STORAGE_KEY, true);
@@ -1950,6 +1953,7 @@ const navigationController = createNavigationController({
     },
     cancelCompareSourceAudioPlayback,
     currentLines,
+    currentPracticeTitle,
     currentSessionIsSpeech,
     hasActiveRepeatWindow,
     interruptCurrentLoop,
@@ -6020,6 +6024,8 @@ function renderSentenceWords(german, line = null) {
   sentenceCard.innerHTML = "";
   const copy = document.createElement("div");
   copy.className = "sentence-card-copy";
+  // Without a line it is an English message, such as "All sentences completed".
+  if (line) copy.lang = "de";
   copy.append(createPracticeGermanFragment(german, line, {
     interactive: true,
   }));
@@ -7071,6 +7077,7 @@ function updateTransportMetadata() {
 
 function setSessionStatus(status) {
   state.sessionStatus = status;
+  screenWakeLock.setRunning(status === "running");
   controlPanel.classList.toggle("session-ended", sessionUsesCompletedLayout());
   updateTransportMetadata();
   updateTransportControls();
@@ -7403,6 +7410,7 @@ function renderTranscript({ suppressActiveLineScroll = false } = {}) {
 
     const german = document.createElement("p");
     german.className = "transcript-text";
+    german.lang = "de";
     german.append(createPracticeGermanFragment(line.german, line, {
       className: "transcript-token",
     }));
@@ -9203,6 +9211,18 @@ restartButton.addEventListener("click", async () => {
 });
 
 playPauseButton.addEventListener("click", handlePlayPauseAction);
+
+bindMediaKeys({
+  isPlaying: () => (state.sessionRecordingMode ? state.isPlayingSessionRecording : state.sessionStatus === "running"),
+  // Speech mode pauses when its window loses focus, so a key must not start it there.
+  canPlay: () => practiceTabIsVisible() && currentLines().length > 0
+    && (!currentSessionIsSpeech() || document.hasFocus()),
+  toggle: handlePlayPauseAction,
+  stopOtherAudio: () => {
+    stopVoicePreview();
+    stopVocabReviewAudio();
+  },
+});
 
 nextButton.addEventListener("click", handleNextAction);
 

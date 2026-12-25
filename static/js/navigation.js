@@ -29,6 +29,7 @@ export function createNavigationController({
   const {
     cancelCompareSourceAudioPlayback,
     currentLines,
+    currentPracticeTitle = () => "",
     currentSessionIsSpeech,
     hasActiveRepeatWindow,
     interruptCurrentLoop,
@@ -50,6 +51,9 @@ export function createNavigationController({
     updateTransportMetadata,
     onTabChange = () => {},
   } = callbacks || {};
+
+  const page = viewport.document;
+  const defaultPageTitle = page?.title;
 
   function practiceTabIsEnabled() {
     return true;
@@ -120,6 +124,11 @@ export function createNavigationController({
     }
     if (practicePanel instanceof HTMLElement) {
       practicePanel.hidden = !hasPracticeLines;
+    }
+    if (page) {
+      // The text comes first: browsers cut long tab titles off at the end.
+      const title = state.activeTab === "practice" && hasPracticeLines ? currentPracticeTitle() : "";
+      page.title = title ? `${title} | Sprechly` : defaultPageTitle;
     }
   }
 

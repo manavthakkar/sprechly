@@ -302,7 +302,7 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
               const expected = Math.max(360, 972 * ratio);
               let videoRenders = 0, heightUpdates = 0;
               context.youtubeVideoController = { render() { videoRenders++; } };
-              for (const name of ['cancelCompareSourceAudioPlayback', 'currentLines',
+              for (const name of ['cancelCompareSourceAudioPlayback', 'currentLines', 'currentPracticeTitle',
                 'currentSessionIsSpeech', 'hasActiveRepeatWindow', 'interruptCurrentLoop',
                 'pauseSessionRecordingPlayback', 'pauseSpeechWordPlayback', 'refreshStatsSummary',
                 'refreshTagebuchEntries', 'refreshVocabDeckData', 'schedulePracticeLayoutUpdate',

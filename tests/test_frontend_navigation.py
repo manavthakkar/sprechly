@@ -50,6 +50,8 @@ class FrontendNavigationTests(unittest.TestCase):
                   sessionStatus: "paused",
                   speech: { playing: false, wordIndex: 0 },
                 };
+                const page = { title: "Sprechly | Deutsch Sprechen" };
+                const titles = [];
                 const refs = {};
                 for (const name of ["setup", "practice", "vocab", "stats", "tagebuch"]) {
                   refs[`${name}TabButton`] = new HTMLElement();
@@ -61,9 +63,10 @@ class FrontendNavigationTests(unittest.TestCase):
                 const controller = createNavigationController({
                   state,
                   refs,
-                  viewport: { scrollTo() {} },
+                  viewport: { scrollTo() {}, document: page },
                   callbacks: {
                     currentLines: () => state.currentItem?.lines || [],
+                    currentPracticeTitle: () => state.currentItem?.title || "",
                     currentSessionIsSpeech: () => state.practiceSessionType === "speech",
                     hasActiveRepeatWindow: () => false,
                     stopVoicePreview() {},
@@ -73,6 +76,7 @@ class FrontendNavigationTests(unittest.TestCase):
                 });
                 const snapshots = [];
                 function snapshot() {
+                  titles.push(page.title);
                   snapshots.push({
                     empty: !refs.practiceEmptyState.hidden,
                     player: !refs.practicePanel.hidden,
@@ -91,13 +95,14 @@ class FrontendNavigationTests(unittest.TestCase):
 
                 const sessions = [];
                 for (const mode of ["saved", "speech"]) {
-                  state.currentItem = { slug: mode, lines: [{ id: 1 }, { id: 2 }] };
+                  state.currentItem = { slug: mode, title: mode === "saved" ? "Im Café" : "", lines: [{ id: 1 }, { id: 2 }] };
                   state.practiceSessionType = mode;
                   state.currentIndex = 1;
                   state.speech.wordIndex = 7;
                   controller.syncTabUi();
                   snapshot();
                   await controller.activateTab("setup");
+                  titles.push(page.title);
                   await controller.activateTab("practice");
                   snapshot();
                   sessions.push({
@@ -111,7 +116,7 @@ class FrontendNavigationTests(unittest.TestCase):
                 state.currentItem = null;
                 controller.syncTabUi();
                 snapshot();
-                console.log(JSON.stringify({ snapshots, sessions }));
+                console.log(JSON.stringify({ snapshots, sessions, titles }));
             """
         )
 
@@ -121,6 +126,10 @@ class FrontendNavigationTests(unittest.TestCase):
             {**empty, "practiceVisible": False}, empty, empty,
             loaded, loaded, loaded, loaded, empty,
         ])
+        default = "Sprechly | Deutsch Sprechen"
+        text = "Im Café | Sprechly"
+        # A text without a name keeps the usual title.
+        self.assertEqual(result["titles"], [default] * 3 + [text, default, text] + [default] * 4)
         self.assertEqual(result["sessions"], [
             {"slug": "saved", "mode": "saved", "line": 1, "word": 7},
             {"slug": "speech", "mode": "speech", "line": 1, "word": 7},
