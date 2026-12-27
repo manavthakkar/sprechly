@@ -9543,6 +9543,17 @@ document.addEventListener("click", (event) => {
   settingsTabs.select(opener.dataset.settingsOpen, { focus: true });
 });
 
+// Let go of a button clicked with the pointer, so Space plays instead of pressing
+// it again. Keyboard clicks (detail 0) keep their place.
+document.addEventListener("click", (event) => {
+  const button = event.target instanceof Element
+    ? event.target.closest(".app-header button, #practiceTabPanel button")
+    : null;
+  if (event.detail > 0 && button && button === document.activeElement) {
+    button.blur();
+  }
+});
+
 // "?" opens the list of shortcuts in Settings.
 window.addEventListener("keydown", (event) => {
   if (

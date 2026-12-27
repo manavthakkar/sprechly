@@ -61,6 +61,29 @@ class FrontendSearchAndReviewKeyTests(unittest.TestCase):
         """)
         self.assertEqual(result, {"handled": [False, True, False, True, False], "clicks": ["front", "back"]})
 
+    def test_pointer_clicks_release_practice_buttons_but_keyboard_clicks_do_not(self):
+        source = (ROOT / "static/js/app.js").read_text(encoding="utf-8")
+        start = source.index("// Let go of a button clicked with the pointer")
+        block = source[start:source.index('// "?" opens the list of shortcuts', start)]
+        result = self.run_node_script("""
+            let listener, blurred = 0;
+            globalThis.Element = class { closest() { return this.button; } };
+            globalThis.document = { addEventListener(_type, fn) { listener = fn; } };
+        """ + block + """
+            const button = { blur() { blurred += 1; } }, target = new Element();
+            const click = (detail, found, active) => {
+              blurred = 0;
+              target.button = found;
+              document.activeElement = active;
+              listener({ target, detail });
+              return blurred;
+            };
+            console.log(JSON.stringify([
+              click(1, button, button), click(0, button, button), click(1, button, {}), click(1, null, null),
+            ]));
+        """)
+        self.assertEqual(result, [1, 0, 0, 0])
+
     def test_slash_focuses_the_visible_search_and_escape_clears_it(self):
         source = (ROOT / "static/js/app.js").read_text(encoding="utf-8")
         start = source.index("const searchInputs = [")
