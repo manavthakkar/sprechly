@@ -433,6 +433,7 @@ export function createAppState(domRefs = {}) {
         requestId: 0,
         active: false,
         revealed: false,
+        lastRating: null,
         currentIndex: 0,
         completedCount: 0,
         sessionTotal: 0,

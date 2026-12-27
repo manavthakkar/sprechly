@@ -121,11 +121,14 @@ def handle_vocab_review_submit_request(handler):
         handler.respond_json(HTTPStatus.BAD_REQUEST, parse_error)
         return
 
+    review_kwargs = {
+        "card_key": str(payload.get("card_key") or ""),
+        "rating": str(payload.get("rating") or ""),
+    }
+    if "undo_token" in payload:
+        review_kwargs["undo_token"] = str(payload["undo_token"] or "")
     try:
-        item = handler.app.submit_vocab_review(
-            card_key=str(payload.get("card_key") or ""),
-            rating=str(payload.get("rating") or ""),
-        )
+        item = handler.app.submit_vocab_review(**review_kwargs)
     except RuntimeError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return

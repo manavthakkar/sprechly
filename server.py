@@ -1591,11 +1591,12 @@ def save_vocab_card(
     return result
 
 
-def submit_vocab_review(card_key, rating):
+def submit_vocab_review(card_key, rating="", *, undo_token=None):
     with VOCAB_DECK_LOCK:
         return vocab_service.submit_vocab_review(
             card_key,
             rating,
+            undo_token=undo_token,
             cards_dir=VOCAB_DECK_CARDS_DIR,
             now_iso_fn=utc_now_iso,
             utc_now_fn=utc_now,

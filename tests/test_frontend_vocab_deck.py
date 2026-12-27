@@ -841,6 +841,58 @@ class FrontendVocabDeckTests(unittest.TestCase):
             },
         )
 
+    def test_undo_reveal_and_last_rating_including_after_completion(self):
+        self.run_node_script("""
+            import assert from "node:assert/strict";
+            globalThis.Audio = class Audio {};
+            globalThis.HTMLElement = class HTMLElement {};
+            globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+            const { createVocabDeckController } = await import("./static/js/vocab/deck.js");
+            const { createAppState } = await import("./static/js/state.js");
+            const state = createAppState(), review = state.vocabDeck.review;
+            const button = () => ({addEventListener(event, fn) { this[event] = fn; }, focus() {}});
+            const reveal = button(), undo = button(), calls = [];
+            let fail = false;
+            const controller = createVocabDeckController({
+              state, root:{}, windowRef:{},
+              refs:{vocabStartReviewButton:button(), vocabEndReviewButton:button(), vocabRevealButton:reveal,
+                vocabUndoButton:undo, vocabSearchInput:button(), vocabRatingButtonList:[], vocabFilterButtons:[]},
+              renderer:{setStatus() {}, render() {}, currentReviewCard: () => review.cards[0]},
+              api:{async submitVocabReview(payload) {
+                calls.push(payload);
+                if (fail) throw new Error("offline");
+                return {summary:{due:payload.undo_token ? 2 : 1}, card:{key:payload.card_key}, undo_token:"token"};
+              }},
+            });
+            controller.bindEvents();
+            Object.assign(review, {active:true, cards:[{key:"haus"}, {key:"baum"}], sessionTotal:2});
+            reveal.click();
+            await undo.click();
+            assert.equal(review.revealed, false);
+            assert.deepEqual(calls, []);
+            reveal.click();
+            await controller.submitReview("easy");
+            reveal.click();
+            await undo.click();
+            assert.equal(review.cards[0].key, "baum");
+            fail = true;
+            await undo.click();
+            assert.deepEqual([review.completedCount, review.revealed, review.cards.length], [1,false,1]);
+            fail = false;
+            await Promise.all([undo.click(), undo.click()]);
+            assert.equal(calls.length, 3);
+            assert.deepEqual(calls.at(-1), {card_key:"haus", undo_token:"token"});
+            assert.deepEqual(review.cards.map(c => c.key), ["haus","baum"]);
+            assert.deepEqual([review.completedCount, review.revealed, state.vocabDeck.summary.due], [0,true,2]);
+            await controller.submitReview("hard");
+            reveal.click();
+            await controller.submitReview("again");
+            assert.equal(review.cards.length, 0);
+            await undo.click();
+            assert.deepEqual([review.cards[0].key, review.completedCount, review.revealed], ["baum",1,true]);
+            console.log(true);
+        """)
+
     def test_rating_replies_cannot_change_a_new_review_session(self):
         result = self.run_node_script("""
             globalThis.Audio = class Audio {};

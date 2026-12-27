@@ -1372,6 +1372,7 @@
 }
 
 .vocab-review-heading {
+  overflow-wrap: anywhere;
   color: var(--text);
   font-size: clamp(1.55rem, 2.8vw, 2.1rem);
   font-weight: 750;
@@ -1384,6 +1385,7 @@
 
 .vocab-review-session-actions {
   display: flex;
+  flex-wrap: wrap;
   flex: 0 0 auto;
   align-items: center;
   gap: 8px;
@@ -2441,7 +2443,6 @@
   }
 
   .vocab-deck-panel.is-review-active .vocab-review-card {
-    min-height: 52dvh;
     padding: 24px 16px;
   }
 

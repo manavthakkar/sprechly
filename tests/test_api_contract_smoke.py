@@ -191,6 +191,32 @@ class ApiContractSmokeTests(unittest.TestCase):
             self.assertEqual((self.vocab_dir.parent / "fsrs-backup-v1" / path.name).read_bytes(), original_bytes)
             deck = self.request_json("GET", "/api/vocab/deck")
             self.assertEqual(deck["cards"][0]["srs"], srs)
+            restored = self.request_json("POST", "/api/vocab/review", {
+                "card_key": saved["key"], "undo_token": reviewed["undo_token"],
+            })
+            self.assertEqual(restored["card"]["srs"], saved["srs"])
+            self.assertEqual(restored["summary"], queue["summary"])
+            self.assertEqual(json.loads(path.read_text())["review_history"], [])
+
+    def test_undo_only_reverts_the_matching_rating_and_keeps_later_examples(self):
+        endpoint = "/api/vocab/review"
+        card = self.request_json("POST", "/api/vocab/save", {"word": "Haus", "context": "Ein Haus."})["card"]
+        key = card["key"]
+        first = self.request_json("POST", endpoint, {"card_key": key, "rating": "easy"})
+        path = vocab.vocab_deck_card_path(card["id"], self.vocab_dir)
+        history = json.loads(path.read_text())["review_history"]
+        second = self.request_json("POST", endpoint, {"card_key": key, "rating": "again"})
+        self.request_json("POST", "/api/vocab/save", {"word": "Haus", "context": "Das Haus ist alt."})
+        before = path.read_bytes()
+        self.assert_post_error(endpoint, {"card_key": key, "undo_token": first["undo_token"]}, 400)
+        self.assertEqual(path.read_bytes(), before)
+        undo = {"card_key": key, "undo_token": second["undo_token"]}
+        self.request_json("POST", endpoint, undo)
+        restored = json.loads(path.read_text())
+        self.assertEqual(restored["srs"], first["card"]["srs"])
+        self.assertEqual(restored["review_history"], history)
+        self.assertEqual(len(restored["contexts"]), 2)
+        self.assert_post_error(endpoint, undo, 400)
 
     def test_add_samples_fills_an_empty_library_once_and_every_file_is_packaged(self):
         added = self.request_json("POST", "/api/library/add-samples", {})["added"]

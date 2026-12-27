@@ -829,6 +829,7 @@ export function createVocabDeckRenderer({
     vocabReviewCard,
     vocabReviewCardContent,
     vocabRevealButton,
+    vocabUndoButton,
     vocabReviewAudioButton,
     vocabRatingButtons,
     vocabEndReviewButton,
@@ -882,6 +883,7 @@ export function createVocabDeckRenderer({
     state.vocabDeck.review.cards = [];
     state.vocabDeck.review.currentIndex = 0;
     state.vocabDeck.review.revealed = false;
+    state.vocabDeck.review.lastRating = null;
     state.vocabDeck.review.completedCount = 0;
     state.vocabDeck.review.sessionTotal = 0;
   }
@@ -1322,10 +1324,17 @@ export function createVocabDeckRenderer({
     const review = state.vocabDeck.review;
     const card = currentReviewCard();
     const backendBlocked = vocabBackendBlocked();
-    // Keep the answer, scroll position and progress intact until the rating commits.
+    if (vocabUndoButton) {
+      vocabUndoButton.hidden = backendBlocked || !review.active || (!review.revealed && !review.lastRating);
+      vocabUndoButton.disabled = review.loading;
+      vocabUndoButton.textContent = review.revealed ? "Undo reveal" : "Undo rating";
+    }
+    // Keep the card, scroll position and progress intact during a write.
     const savingRating = Boolean(card && review.revealed && review.loading && !backendBlocked);
     vocabRatingButtons.setAttribute?.("aria-busy", String(savingRating));
-    if (savingRating) {
+    if (savingRating || (review.loading && review.lastRating && !backendBlocked)) {
+      vocabRevealButton.disabled = true;
+      if (vocabReviewAudioButton) vocabReviewAudioButton.disabled = true;
       for (const button of vocabRatingButtonList) button.disabled = true;
       return;
     }
@@ -1804,6 +1813,7 @@ export function createVocabDeckController({
     vocabStartReviewButton,
     vocabAddButton,
     vocabRevealButton,
+    vocabUndoButton,
     vocabReviewCardContent,
     vocabReviewAudioButton,
     vocabEndReviewButton,
@@ -1906,6 +1916,7 @@ export function createVocabDeckController({
 
   function resetReviewAudioState() {
     clearReviewAudioAutoplayTimer();
+    lastAutoPlayedReviewAudioKey = "";
     const audio = reviewAudioState();
     nextReviewAudioRequestId(audio);
     revokeReviewAudioUrl();
@@ -3763,8 +3774,8 @@ export function createVocabDeckController({
 
   async function loadReviewQueue({ silent = false } = {}) {
     clearSearchDebounce();
+    state.vocabDeck.review.lastRating = null;
     resetReviewAudioState();
-    lastAutoPlayedReviewAudioKey = "";
     if (vocabBackendBlocked()) {
       state.vocabDeck.review.loading = false;
       state.vocabDeck.review.error = "";
@@ -3980,7 +3991,8 @@ export function createVocabDeckController({
   async function submitReview(rating) {
     const review = state.vocabDeck.review;
     const card = currentReviewCard();
-    if (!card || review.loading) {
+    const undo = rating === "undo";
+    if (!review.active || review.loading || (undo ? !review.lastRating : !card)) {
       return;
     }
 
@@ -3997,10 +4009,7 @@ export function createVocabDeckController({
     render();
 
     try {
-      const payload = await api.submitVocabReview({
-        card_key: card.key,
-        rating,
-      });
+      const payload = await api.submitVocabReview(undo ? review.lastRating : { card_key: card.key, rating });
       if (!isCurrent()) {
         if (state.vocabDeck.review.active) return;
         // Keep the confirmed counts after Exit unless a newer result arrived.
@@ -4014,15 +4023,22 @@ export function createVocabDeckController({
         return;
       }
       setDeckSummary(payload.summary);
-      review.completedCount = Math.min(
-        Math.max(0, Number(review.sessionTotal) || review.cards.length),
-        Math.max(0, Number(review.completedCount) || 0) + 1,
-      );
-      review.cards.splice(review.currentIndex, 1);
-      playEffect(rating);
-      if (!review.cards.length && state.activeTab === "vocab") onReviewComplete();
-      review.currentIndex = Math.min(review.currentIndex, Math.max(0, review.cards.length - 1));
-      review.revealed = false;
+      if (undo) {
+        review.lastRating = null;
+        review.completedCount -= 1;
+        review.cards.splice(review.currentIndex, 0, normalizeSavedVocabCard(payload.card));
+      } else {
+        review.lastRating = payload.undo_token ? { card_key: card.key, undo_token: payload.undo_token } : null;
+        review.completedCount = Math.min(
+          Math.max(0, Number(review.sessionTotal) || review.cards.length),
+          Math.max(0, Number(review.completedCount) || 0) + 1,
+        );
+        review.cards.splice(review.currentIndex, 1);
+        playEffect(rating);
+        if (!review.cards.length && state.activeTab === "vocab") onReviewComplete();
+        review.currentIndex = Math.min(review.currentIndex, Math.max(0, review.cards.length - 1));
+      }
+      review.revealed = undo;
       resetReviewAudioState();
       review.error = "";
       // The rating response has current counts. Refresh browse rows once on exit.
@@ -4033,12 +4049,12 @@ export function createVocabDeckController({
         return;
       }
       review.loading = false;
-      review.error = error?.message || "Could not save review rating.";
-      setStatus(review.error, "error");
+      setStatus(error?.message || (undo ? "Could not undo rating." : "Could not save review rating."), "error");
     }
 
     if (!isCurrent()) return;
     render();
+    if (undo && review.revealed && state.activeTab === "vocab") vocabRatingButtons?.focus();
     maybeAutoPlayReviewSentenceAudio();
   }
 
@@ -4083,6 +4099,17 @@ export function createVocabDeckController({
       // Focus the row, not a button: a held or repeated Space or Enter would
       // otherwise press that button and rate the card unread.
       vocabRatingButtons?.focus();
+    });
+
+    vocabUndoButton?.addEventListener("click", () => {
+      const review = state.vocabDeck.review;
+      if (review.loading || !review.active) return;
+      if (!review.revealed) return submitReview("undo");
+      review.revealed = false;
+      resetReviewAudioState();
+      render();
+      vocabRevealButton.focus();
+      maybeAutoPlayReviewSentenceAudio();
     });
 
     vocabEndReviewButton.addEventListener("click", () => {

@@ -620,6 +620,7 @@ def load_vocab_deck_card_from_path(path, now_iso_fn=None):
 
 # The server serializes deck reads and writes under VOCAB_DECK_LOCK.
 _card_cache = {}
+_review_undo = {}
 
 
 def _read_deck_card(path, now_iso_fn):
@@ -689,8 +690,11 @@ def load_vocab_deck_store(cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, *, so
     cards = {}
 
     paths = iter_vocab_deck_card_paths(cards_dir=cards_dir)
-    for stale_path in _card_cache.keys() - set(paths):
+    current_paths = set(paths)
+    for stale_path in _card_cache.keys() - current_paths:
         _card_cache.pop(stale_path, None)
+    for stale_path in _review_undo.keys() - current_paths:
+        del _review_undo[stale_path]
     for path in paths:
         card, needs_id = _read_deck_card(path, now_iso_fn)
 
@@ -1120,21 +1124,41 @@ def schedule_reviewed_vocab_card(card, rating, now_iso_fn=None, utc_now_fn=None)
     return normalized
 
 
-def submit_vocab_review(card_key, rating, cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, utc_now_fn=None):
+def submit_vocab_review(card_key, rating="", cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, utc_now_fn=None,
+                        *, undo_token=None):
     normalized_key = normalize_vocab_deck_key(card_key)
     sources = {}
     store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn, sources=sources)
     card = store["cards"].get(normalized_key)
     if not card:
         raise RuntimeError("Vocabulary card not found.")
-    updated_card = schedule_reviewed_vocab_card(card, rating, now_iso_fn=now_iso_fn, utc_now_fn=utc_now_fn)
     path, needs_id = sources[normalized_key]
-    if needs_id or not card["srs"].get("fsrs"):
-        backup_vocab_card_file(path)
+    if undo_token is not None:
+        undo = _review_undo.get(path)
+        if (rating or not undo or undo_token != undo["token"] or card["id"] != undo["id"]
+                or card["srs"] != undo["rated_srs"] or card["review_history"][:1] != [undo["entry"]]):
+            raise RuntimeError("That rating can no longer be undone.")
+        # Keep any examples added since the rating, even from another tab.
+        updated_card = {
+            **card, "srs": undo["previous_srs"], "review_history": card["review_history"][1:],
+            "updated_at": (utc_now_fn or utc_now)().isoformat(),
+        }
+    else:
+        updated_card = schedule_reviewed_vocab_card(card, rating, now_iso_fn=now_iso_fn, utc_now_fn=utc_now_fn)
+        if needs_id or not card["srs"].get("fsrs"):
+            backup_vocab_card_file(path)
     saved_card = save_vocab_deck_card(updated_card, cards_dir=cards_dir, now_iso_fn=now_iso_fn, path=path)
     store["cards"][normalized_key] = saved_card
 
+    if undo_token is None:
+        _review_undo[path] = {
+            "token": uuid.uuid4().hex, "id": saved_card["id"], "previous_srs": card["srs"],
+            "rated_srs": saved_card["srs"], "entry": saved_card["review_history"][0],
+        }
+    else:
+        del _review_undo[path]
     return {
+        "undo_token": _review_undo[path]["token"] if undo_token is None else None,
         "card": _serialize_normalized_card(saved_card, utc_now_fn=utc_now_fn),
         "summary": build_vocab_deck_summary(store["cards"].values(), utc_now_fn=utc_now_fn),
     }
