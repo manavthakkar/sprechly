@@ -58,7 +58,7 @@ export function bindBackupSettings(root, { api, prepare, speech }) {
     message.textContent = "Checking and restoring your backup…";
     const keepProgress = speech.keepSavedPlaybackProgress;
     try {
-      await prepare({ restoring: true });
+      await prepare();
       // Reload may run before the reply arrives, even after the server replaced the data.
       speech.keepSavedPlaybackProgress = true;
       const result = await api.restoreBackup(input.files[0]);

@@ -81,8 +81,7 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           globalThis.window = { location: { reload() { reloads++; } } };
           bindBackupSettings(root, {
             speech,
-            async prepare({ restoring }) {
-              assert.equal(restoring, true);
+            async prepare() {
               if (!ready) throw Error("Unsaved writing");
             },
             api: { async restoreBackup(zip) {

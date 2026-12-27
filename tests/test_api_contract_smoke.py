@@ -128,6 +128,57 @@ class ApiContractSmokeTests(unittest.TestCase):
         self.restore_backup(Path(recovery).read_bytes())
         self.assertEqual(path.read_bytes(), b"mp4 audio")
 
+    def test_restore_replaces_orphaned_media_and_progress_only_for_incoming_items(self):
+        slug = server.create_speech_text_item("Heute", "Guten Tag!")["slug"]
+        audio = server.saved_item_dir(slug) / "audio" / "001.wav"
+        audio.parent.mkdir(exist_ok=True)
+        audio.write_bytes(b"original")
+        data = self.download_backup()
+        server.saved_item_path(slug).unlink()
+        audio.write_bytes(b"orphan")
+        progress = server.saved_item_playback_progress_path(slug)
+        progress.write_bytes(b'{"word_index": 1, "total_words": 2}')
+        other = self.library_dir / "other" / "audio" / "001.wav"
+        other.parent.mkdir(parents=True)
+        other.write_bytes(b"unrelated")
+
+        recovery = self.restore_backup(data)["recovery_path"]
+        self.assertEqual(audio.read_bytes(), b"original")
+        self.assertFalse(progress.exists())
+        self.assertEqual(other.read_bytes(), b"unrelated")
+        with zipfile.ZipFile(recovery) as previous:
+            self.assertEqual(previous.read(f"library/{slug}/audio/001.wav"), b"orphan")
+            self.assertIn(f"library/{slug}/playback-progress.json", previous.namelist())
+            self.assertNotIn("library/other/audio/001.wav", previous.namelist())
+
+    def test_empty_referenced_media_rejected_except_in_recovery_copy(self):
+        slug = server.create_speech_text_item("Heute", "Guten Tag!")["slug"]
+        path = server.saved_item_path(slug)
+        item = server.read_saved_item_json(path)
+        item["lines"][0]["audio_url"] = f"/library/{slug}/audio/001.wav"
+        item["video_url"] = f"/library/{slug}/video/source.mp4"
+        path.write_text(json.dumps(item), encoding="utf-8")
+        urls = (item["lines"][0]["audio_url"], item["video_url"])
+        for url in urls:
+            media = self.root / url[1:]
+            media.parent.mkdir(exist_ok=True)
+            media.write_bytes(b"valid")
+        data = self.download_backup()
+        for url in urls:
+            with self.subTest(url=url):
+                media = self.root / url[1:]
+                media.write_bytes(b"")
+                with self.assertRaises(HTTPError) as failed:
+                    self.download_backup()
+                with failed.exception as response:
+                    self.assertEqual(response.code, 400)
+                    self.assertIn(slug, json.load(response)["error"])
+                recovery = self.restore_backup(data)["recovery_path"]
+                with zipfile.ZipFile(recovery) as previous:
+                    self.assertEqual(previous.read(url[1:]), b"")
+                self.restore_backup(Path(recovery).read_bytes(), 400)
+                self.assertEqual(media.read_bytes(), b"valid")
+
     def test_unreadable_directory_blocks_backup_and_restore(self):
         server.merge_stats_log("2026-03-01", 20)
         data = self.download_backup()

@@ -111,7 +111,7 @@ def _exists(path):
     return True
 
 
-def _files(app):
+def _files(app, replacing=()):
     names = []
     for name in ("stats.json", "vocab_deck/basket.json", "tagebuch/entries/topics/saved.json"):
         if _exists(_destination(app, name)):
@@ -120,10 +120,14 @@ def _files(app):
                            (app.TAGEBUCH_ENTRIES_DIR, "tagebuch/entries")):
         names.extend(f"{prefix}/{path.name}" for path in folder.iterdir() if path.match("*.json"))
     for directory in app.LIBRARY_DIR.iterdir():
-        if not stat.S_ISDIR(directory.stat().st_mode) or not _exists(directory / "item.json"):
+        if not stat.S_ISDIR(directory.stat().st_mode):
             continue
         slug = directory.name
-        names.append(f"library/{slug}/item.json")
+        if _exists(directory / "item.json"):
+            names.append(f"library/{slug}/item.json")
+        elif directory / "item.json" not in replacing:
+            continue
+        # A missing item.json can leave media and a playback position at the incoming path.
         if _exists(directory / "playback-progress.json"):
             names.append(f"library/{slug}/playback-progress.json")
         for kind in ("audio", "video"):
@@ -253,16 +257,18 @@ def _validate_record(app, name, path, files, data=None):
     _check(data.get("slug", slug) == slug and isinstance(data.get("lines"), list) and data["lines"])
     if data.get("tagebuch_date"):
         _check(slug == app.tagebuch_speech_slug(data["tagebuch_date"]))
+
+    def check_media(url, kind):
+        if url:
+            _check(url.startswith(f"/library/{slug}/{kind}/") and url[1:] in files)
+            _check((path.parent / kind / Path(url).name).stat().st_size > 0)
+
     for line in data["lines"]:
         _check(isinstance(line, dict) and isinstance(line.get("german"), str) and "staged_audio_path" not in line)
         if line.get("audio_filename"):
             _check(_allowed(f"library/{slug}/audio/{line['audio_filename']}"))
-        url = line.get("audio_url")
-        if url:
-            _check(url.startswith(f"/library/{slug}/audio/") and url[1:] in files)
-    video = data.get("video_url")
-    if video:
-        _check(video.startswith(f"/library/{slug}/video/") and video[1:] in files)
+        check_media(line.get("audio_url"), "audio")
+    check_media(data.get("video_url"), "video")
     app.normalize_saved_item(data, slug_hint=slug)
 
 
@@ -299,7 +305,7 @@ def _stage(app, stream, folder):
 
 
 def _replace(app, incoming, folder):
-    current = _files(app)
+    current = _files(app, replacing=set(incoming.values()))
     recovery = None
     if current:
         backups = app.STATS_PATH.parent / ".backups"

@@ -85,9 +85,25 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
   await settle();
   assert.equal(logged.bucket.speaking_seconds, 10);
   assert.deepEqual(pending(), [window]);
-  finishPractice({ok:true});
+  let ready = false;
+  const backup = queue.flush().then(ok => { ready = ok; });
   await settle();
+  assert.equal(ready, false);
+  finishPractice({ok:true});
+  await backup;
+  assert.equal(ready, true);
   assert.deepEqual(pending(), []);
+
+  // A tab closed after the stats write. Finish its log before replacing the data.
+  localStorage.setItem("sprechly-stats-log-" + window.log_id, JSON.stringify(window));
+  const beforeRestore = harness();
+  const flushed = beforeRestore.queue.flush();
+  assert.deepEqual(beforeRestore.names(), [window]);
+  beforeRestore.sent[0].resolve({ok:true});
+  assert.equal(await flushed, true);
+  const afterRestore = harness();
+  assert.equal(await afterRestore.queue.restore(), false);
+  assert.deepEqual(afterRestore.names(), []);
 
   const offline = harness();
   offline.queue.enqueue(window);
@@ -127,12 +143,30 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
   separate.sent[1].resolve({ok:true});
   await settle();
   assert.deepEqual(pending(), [window]);
+  const blocked = separate.queue.flush();
+  [...separate.timers.values()].at(-1)();
+  assert.equal(await blocked, false);
+  assert.deepEqual(pending(), [window]);
   [...separate.timers.values()][0]();
   assert.deepEqual(separate.names(), [window, b, window]);
   separate.sent[2].resolve({ok:true});
   await settle();
   assert.deepEqual(pending(), []);
   delete globalThis.localStorage;
+}
+
+// A slow request can release the queue and still be writing when backup starts.
+{
+  const h = harness();
+  h.queue.enqueue({log_id: statsLogId()});
+  [...h.timers.values()][0]();
+  let ready = false;
+  const flushed = h.queue.flush().then(ok => { ready = ok; });
+  await settle();
+  assert.equal(ready, false);
+  h.sent[0].resolve({ok:true});
+  await flushed;
+  assert.equal(ready, true);
 }
 // A malformed success reply is not an acknowledgement. Retry even without browser storage.
 {

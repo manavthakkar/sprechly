@@ -9208,14 +9208,17 @@ bindBackgroundSettings(appInfoDialog);
 bindBackupSettings(appInfoDialog, {
   api: sprechlyApi,
   speech: state.speech,
-  async prepare({ restoring = false } = {}) {
-    if (restoring && (state.sessionStatus === "running" || speechTakeFinalizing())) {
+  async prepare() {
+    if (state.sessionStatus === "running" || speechTakeFinalizing()) {
       throw new Error("Pause practice and finish recording first.");
     }
     if (!await tagebuchController.flushAutosave()) {
       throw new Error("Couldn’t save your writing. Check Writing before continuing.");
     }
     await persistTimedPlaybackProgress();
+    if (!await statsLogQueue.flush()) {
+      throw new Error("Practice time is still waiting to save. Close other Sprechly tabs and try again.");
+    }
   },
 });
 libraryCreateController.bindEvents();
@@ -9308,7 +9311,7 @@ playPauseButton.addEventListener("click", handlePlayPauseAction);
 bindMediaKeys({
   isPlaying: () => (state.sessionRecordingMode ? state.isPlayingSessionRecording : state.sessionStatus === "running"),
   // Speech mode pauses when its window loses focus, so a key must not start it there.
-  canPlay: () => practiceTabIsVisible() && currentLines().length > 0
+  canPlay: () => !state.appInfoDialog.open && practiceTabIsVisible() && currentLines().length > 0
     && (!currentSessionIsSpeech() || document.hasFocus()),
   toggle: handlePlayPauseAction,
   stopOtherAudio: () => {

@@ -52,9 +52,21 @@ export async function sendSpeakingWindow(api, { practice, ...log }, onPracticed,
 // at once. `send(payload)` should use keepalive so it outlives the page.
 export function createStatsLogQueue({ send, waitMs = 5000, timers = globalThis } = {}) {
   const waiting = [];
+  const idleWaiters = new Set();
+  let pending = 0;
   let running = null;
   let closing = false;
   let retryTimer = null;
+
+  // The header can acknowledge Stats early. Backups also need the Library write,
+  // including slow requests and retries that aren't in the waiting list.
+  function finish(payload) {
+    storePending(payload, false);
+    pending--;
+    if (!pending) {
+      for (const done of idleWaiters) done();
+    }
+  }
 
   async function start(job) {
     const { payload, resolve, reject } = job;
@@ -80,12 +92,12 @@ export function createStatsLogQueue({ send, waitMs = 5000, timers = globalThis }
           startNext();
         }, waitMs);
       } else {
-        storePending(payload, false);
+        finish(payload);
       }
       acknowledge(result);
     } catch (error) {
       if (!payload.log_id || error?.status === 400) {
-        storePending(payload, false);
+        finish(payload);
         reject(error);
       } else {
         job.retried = true;
@@ -106,6 +118,7 @@ export function createStatsLogQueue({ send, waitMs = 5000, timers = globalThis }
   }
 
   function enqueue(payload) {
+    pending++;
     storePending(payload, true);
     return new Promise((resolve, reject) => {
       waiting.push({ payload, resolve, reject });
@@ -117,24 +130,47 @@ export function createStatsLogQueue({ send, waitMs = 5000, timers = globalThis }
     });
   }
 
-  async function restore() {
+  function storedLogs() {
     let keys;
     try {
       keys = Object.keys(globalThis.localStorage).filter(key => key.startsWith(STORAGE_PREFIX)).sort();
     } catch {
-      return false;
+      return [];
     }
     const jobs = [];
     for (const key of keys) {
       try {
         const payload = JSON.parse(globalThis.localStorage.getItem(key));
-        if (payload?.log_id && key === STORAGE_PREFIX + payload.log_id) jobs.push(enqueue(payload));
+        if (payload?.log_id && key === STORAGE_PREFIX + payload.log_id) jobs.push(payload);
       } catch {
         // A damaged record must not block other windows.
       }
     }
-    await Promise.allSettled(jobs);
+    return jobs;
+  }
+
+  async function restore() {
+    const jobs = storedLogs();
+    await Promise.allSettled(jobs.map(enqueue));
     return jobs.length > 0;
+  }
+
+  async function flush() {
+    // Another tab may have closed since startup, leaving a log for this tab.
+    if (!pending) void restore();
+    if (pending) {
+      if (retryTimer !== null) reopen();
+      await new Promise(resolve => {
+        const done = () => {
+          timers.clearTimeout(timeout);
+          idleWaiters.delete(done);
+          resolve();
+        };
+        const timeout = timers.setTimeout(done, 2 * waitMs);
+        idleWaiters.add(done);
+      });
+    }
+    return !pending && !storedLogs().length;
   }
 
   function sendAllWaiting() {
@@ -157,5 +193,5 @@ export function createStatsLogQueue({ send, waitMs = 5000, timers = globalThis }
     startNext();
   }
 
-  return { enqueue, close, reopen, restore };
+  return { enqueue, close, reopen, restore, flush };
 }
