@@ -637,6 +637,11 @@ _card_cache = {}
 _review_undo = {}
 
 
+def clear_deck_session():
+    _card_cache.clear()
+    _review_undo.clear()
+
+
 def _read_deck_card(path, now_iso_fn):
     try:
         signature = file_signature(path)

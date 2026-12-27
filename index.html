@@ -2560,6 +2560,39 @@
                 </div>
               </div>
             </section>
+
+            <section class="app-info-group" aria-labelledby="backupTitle" data-backup hidden>
+              <h4 id="backupTitle" class="app-info-group-title">Backup &amp; restore</h4>
+              <div class="app-info-group-card">
+                <div class="app-info-backup" role="group" aria-labelledby="backupExportLabel">
+                  <span class="app-info-control-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false">
+                      <path class="app-info-icon-stroke" d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
+                    </svg>
+                  </span>
+                  <div class="app-info-control-main">
+                    <span id="backupExportLabel" class="field-label">Save a copy</span>
+                    <p class="app-info-control-description">A ZIP with your texts, media, vocabulary, writing and stats.</p>
+                  </div>
+                  <button class="app-info-key-button" type="button" data-backup-download>Download backup</button>
+                </div>
+                <div class="app-info-backup" role="group" aria-labelledby="backupRestoreLabel">
+                  <span class="app-info-control-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false">
+                      <path class="app-info-icon-stroke" d="M12 15V3m-5 5 5-5 5 5M4 15v5h16v-5" />
+                    </svg>
+                  </span>
+                  <div class="app-info-control-main">
+                    <span id="backupRestoreLabel" class="field-label">Restore from a ZIP</span>
+                    <p class="app-info-control-description">Replace saved data on this computer with a Sprechly backup.</p>
+                  </div>
+                  <button class="app-info-key-button" type="button" data-backup-restore>Restore backup</button>
+                  <input type="file" accept=".zip,application/zip" data-backup-file hidden />
+                </div>
+              </div>
+              <p class="app-info-group-note">API keys, ChatGPT sign-in and browser settings stay on this device.</p>
+              <p class="app-info-group-note" role="status" data-backup-status hidden></p>
+            </section>
           </div>
         </section>
 
@@ -3761,6 +3794,20 @@
       <div class="controls app-dialog-actions">
         <button id="cancelClearNoteButton" type="button">Cancel</button>
         <button id="confirmClearNoteButton" type="button" class="danger">Clear</button>
+      </div>
+    </section>
+  </dialog>
+
+  <dialog id="restoreBackupDialog" class="app-dialog" aria-labelledby="restoreBackupTitle" aria-describedby="restoreBackupText">
+    <section class="app-dialog-card">
+      <h2 id="restoreBackupTitle" class="app-dialog-title">Replace saved data?</h2>
+      <p class="app-dialog-copy" data-backup-name></p>
+      <p id="restoreBackupText" class="app-dialog-copy">This replaces your texts, vocabulary, writing and stats.
+        Sprechly will keep a copy of your current saved data. Unsaved changes and recordings will be lost on reload.</p>
+      <p class="app-dialog-copy" role="status" data-restore-status>Close other Sprechly tabs before continuing.</p>
+      <div class="controls app-dialog-actions">
+        <button type="button" data-restore-cancel autofocus>Cancel</button>
+        <button type="button" class="danger" data-restore-confirm>Replace data</button>
       </div>
     </section>
   </dialog>

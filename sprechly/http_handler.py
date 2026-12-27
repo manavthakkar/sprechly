@@ -9,10 +9,11 @@ from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from sprechly import config
+from sprechly import backup, config
 from sprechly.file_storage import open_deletable
 
 from sprechly.routes import (
+    backup_routes,
     chatgpt_routes,
     grammar_routes,
     library_routes,
@@ -255,7 +256,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         return super().translate_path(path)
 
     def end_headers(self):
-        if urlparse(self.path).path.startswith(("/api/chatgpt/", "/auth/chatgpt/", "/api/openai-key", "/api/anthropic-key")):
+        if urlparse(self.path).path.startswith(("/api/backup", "/api/chatgpt/", "/auth/chatgpt/", "/api/openai-key", "/api/anthropic-key")):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
         if self.static_library_media_request():
@@ -370,6 +371,8 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if chatgpt_routes.handle_get(self, route, query):
             return
 
+        if route == "/api/backup":
+            return backup_routes.download(self)
         if route == "/api/status":
             self.handle_status_request()
             return
@@ -429,6 +432,16 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
+        if self.path == "/api/backup/restore":
+            return backup_routes.restore(self)
+        if not self.path.startswith(("/api/library/", "/api/stats/", "/api/tagebuch/", "/api/vocab/")):
+            return self.dispatch_post()
+        with backup.learner_request() as allowed:
+            if not allowed:
+                return self.respond_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "A backup is being restored."})
+            return self.dispatch_post()
+
+    def dispatch_post(self):
         if chatgpt_routes.handle_post(self, self.path):
             return
         if self.path in system_routes.API_KEY_ROUTES:

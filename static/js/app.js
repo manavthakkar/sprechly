@@ -4,6 +4,7 @@ import { ANTHROPIC, aiOptions, createClaudeModelSetting, createOpenAiKeyControll
 import { createCardVoiceSetting } from "./vocab/card-voice.js";
 import { enhanceSelects } from "./select-menu.js";
 import { createSettingsTabs } from "./settings-tabs.js";
+import { bindBackupSettings } from "./backup.js";
 import { createDownloadsController } from "./downloads.js";
 import { bindBackgroundSettings } from "./backgrounds.js";
 import {
@@ -8823,6 +8824,7 @@ async function loadServerStatus({ connectionChange = false } = {}) {
     if (request !== serverStatusRequest) return;
     const previousWarning = normalizeUiText(state.serverStatus?.warning || "");
     state.serverStatus = payload;
+    appInfoDialog.querySelector("[data-backup]").hidden = !payload.local_app_request;
     const previousDefaultPrompt = state.defaultVoicePrompt;
     state.defaultVoicePrompt = payload.default_voice_prompt || state.defaultVoicePrompt;
     if (!promptInput.value.trim() || promptInput.value.trim() === previousDefaultPrompt) {
@@ -9199,6 +9201,21 @@ aiOptionTabs.bindEvents();
 openAiKeyController.bindEvents();
 anthropicKeyController.bindEvents();
 bindBackgroundSettings(appInfoDialog);
+bindBackupSettings(appInfoDialog, {
+  api: sprechlyApi,
+  async prepare({ restoring = false } = {}) {
+    if (restoring && (state.sessionStatus === "running" || speechTakeFinalizing())) {
+      throw new Error("Pause practice and finish recording first.");
+    }
+    if (!await tagebuchController.flushAutosave()) {
+      throw new Error("Couldn’t save your writing. Check Writing before continuing.");
+    }
+    await persistTimedPlaybackProgress();
+  },
+  onRestored() {
+    state.speech.keepSavedPlaybackProgress = true;
+  },
+});
 libraryCreateController.bindEvents();
 librarySpeechCreateController.bindEvents();
 libraryYoutubeCreateController.bindEvents();

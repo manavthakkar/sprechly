@@ -124,6 +124,17 @@ function withQuery(path, params = {}) {
   return queryString ? `${path}?${queryString}` : path;
 }
 
+export function downloadBackup() {
+  return fetchBlob("/api/backup");
+}
+
+export function restoreBackup(file) {
+  return fetchJson("/api/backup/restore", null, "POST", {
+    headers: { "Content-Type": "application/zip", "X-Sprechly-Restore": "replace" },
+    body: file,
+  });
+}
+
 export function getSystemStatus() {
   return fetchJson("/api/status");
 }

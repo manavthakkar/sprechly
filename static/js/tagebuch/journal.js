@@ -1897,6 +1897,7 @@ export function createTagebuchController({
     if (unsavedChanges) {
       await saveEntry({ keepalive });
     }
+    return !unsavedChanges;
   }
 
   function supportsDeleteDialogElement() {

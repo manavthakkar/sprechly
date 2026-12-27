@@ -337,6 +337,10 @@
   min-width: 0;
 }
 
+#restoreBackupDialog .app-dialog-card {
+  overflow-wrap: anywhere;
+}
+
 .app-info-group-title {
   margin: 0;
   padding-left: 2px;
@@ -377,6 +381,7 @@
 
 .app-info-ambient-motion,
 .app-info-card-shadows,
+.app-info-backup,
 .app-info-streak-goal,
 .app-info-sound,
 .app-info-daily-goal-progress,
@@ -914,6 +919,7 @@
 
   .app-info-ambient-motion,
   .app-info-card-shadows,
+  .app-info-backup,
   .app-info-streak-goal,
   .app-info-sound,
   .app-info-daily-goal-progress,
@@ -928,6 +934,7 @@
     padding: 12px 12px;
   }
 
+  .app-info-backup button,
   .app-info-streak-goal-controls,
   .app-info-scroll-sensitivity-control {
     grid-column: 2 / -1;

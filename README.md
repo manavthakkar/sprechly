@@ -74,6 +74,22 @@ Sprechly opens in your browser. If it doesn't, open <http://127.0.0.1:8000>. To 
 add `--no-browser` to the last command. For another port, put `PORT=8011` before it.
 After updating, run `uv sync` again and restart.
 
+## Back up or move your data
+
+On the computer running Sprechly, click the logo and open **General → Backup & restore**.
+**Download backup** saves a ZIP with your Library texts and media, vocabulary cards and
+review history, basket, writing, saved topics and stats. You can close Settings and
+keep practicing while the ZIP is prepared. Leave the tab open until the download
+starts. Changes saved after the snapshot go into your next backup.
+
+Keep the ZIP private. It’s unencrypted. API keys, ChatGPT sign-in, browser preferences, unsaved drafts and caches
+stay on the original device.
+
+To restore, close other Sprechly tabs, choose **Restore backup**, select your ZIP and
+confirm. This replaces all saved learner data. If you already have data, Sprechly
+saves a recovery ZIP in the hidden `.backups` folder next to `stats.json` and shows
+its path. You can restore that ZIP the same way. Reload Sprechly when prompted.
+
 ## Credits
 
 Sprechly and its video are built on the work of these projects and people:

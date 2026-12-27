@@ -1,9 +1,12 @@
+import io
 import json
 import os
 import sys
 import tempfile
 import threading
 import unittest
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -12,7 +15,7 @@ from urllib.request import Request, urlopen
 from unittest import mock
 
 import server
-from sprechly import config, http_handler
+from sprechly import backup, config, http_handler
 from sprechly import vocab
 
 
@@ -34,6 +37,215 @@ class ApiContractSmokeTests(unittest.TestCase):
         with failed.exception as response:
             self.assertEqual(response.code, status)
             self.assertIn("error", json.load(response))
+
+    def download_backup(self):
+        with urlopen(self.base_url + "/api/backup", timeout=5) as response:
+            self.assertEqual(response.headers.get_content_type(), "application/zip")
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            self.assertIn("attachment", response.headers["Content-Disposition"])
+            return response.read()
+
+    def restore_backup(self, data, status=200, **headers):
+        request = Request(self.base_url + "/api/backup/restore", data=data, headers={
+            "Content-Type": "application/zip", "X-Sprechly-Restore": "replace", **headers,
+        })
+        if status != 200:
+            with self.assertRaises(HTTPError) as failed:
+                urlopen(request, timeout=5)
+            with failed.exception as response:
+                self.assertEqual(response.code, status)
+                self.assertIn("error", json.load(response))
+            return
+        with urlopen(request, timeout=5) as response:
+            return json.load(response)
+
+    def test_backup_round_trip_recovery_and_private_files(self):
+        private = [config.OPENAI_KEY_PATH, config.ANTHROPIC_KEY_PATH,
+                   server.CHATGPT_AUTH_DIR / "accounts.json", self.cache_dir / "private.txt"]
+        for path in private:
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(b"private-secret")
+        lock = self.library_dir / ".running-app.lock"
+        lock.write_bytes(b"private-secret")
+        slug = server.create_speech_text_item("Grüße", "Grüß dich!")["slug"]
+        with mock.patch("sprechly.log_receipts.RECEIPT_BATCH", 1):
+            for log_id in ("one", "two"):
+                server.mark_saved_item_practiced(slug, 20, log_id=log_id)
+                server.merge_stats_log("2026-03-01", 20, log_id=log_id)
+        server.saved_item_playback_progress_path(slug).write_text('{"word_index": 1, "total_words": 2}')
+        for kind, filename in (("audio", "001.wav"), ("video", "source.mp4")):
+            media = server.saved_item_dir(slug) / kind / filename
+            media.parent.mkdir(exist_ok=True)
+            media.write_bytes(kind.encode())
+        server.save_tagebuch_entry({"date": "2026-03-01", "entry_text": "Hallo!"})
+        topics = server.writing_topics({"title": "Meine Stadt", "task": "Wo wohnst du?"})
+        items, _ = server.add_vocab_basket_items(["Käse"])
+        card = self.request_json("POST", "/api/vocab/save", {"word": "Haus", "context": "Ein Haus."})["card"]
+        rated = server.submit_vocab_review(card["key"], "good")
+        data = self.download_backup()
+        self.assertNotIn(b"private-secret", data)
+        self.assertNotIn(b".sqlite3", data)
+        server.delete_saved_item(slug)
+        server.create_speech_text_item("Later", "Später.")
+        server.delete_tagebuch_entry("2026-03-01")
+        server.delete_writing_topic(topics[0])
+        server.delete_vocab_basket_items([items[0]["id"]])
+        server.merge_stats_log("2026-03-01", 7)
+        recovery = self.restore_backup(data)["recovery_path"]
+        self.assertEqual([item["slug"] for item in server.list_saved_items()], [slug])
+        self.assertEqual(server.saved_item_playback_progress(slug)["word_index"], 1)
+        self.assertEqual(media.read_bytes(), b"video")
+        if os.name != "nt":
+            self.assertEqual(self.stats_path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(Path(recovery).stat().st_mode & 0o777, 0o600)
+        self.assertEqual(server.mark_saved_item_practiced(slug, 20, log_id="one")["practice_seconds"], 40)
+        self.assertEqual(server.merge_stats_log("2026-03-01", 20, log_id="one")["speaking_seconds"], 40)
+        self.assertEqual(server.list_vocab_basket(), items)
+        self.assertEqual(server.list_vocab_cards()["cards"][0]["srs"], rated["card"]["srs"])
+        with self.assertRaises(RuntimeError):
+            server.submit_vocab_review(card["key"], undo_token=rated["undo_token"])
+        self.assertEqual(server.load_tagebuch_entry("2026-03-01")["entry_text"], "Hallo!")
+        self.assertEqual(server.writing_topics(), topics)
+        self.restore_backup(Path(recovery).read_bytes())
+        self.assertEqual([item["slug"] for item in server.list_saved_items()], ["later"])
+        self.assertFalse(server.saved_item_dir(slug).exists())
+        self.assertEqual(server.load_stats_store()["daily"]["2026-03-01"]["speaking_seconds"], 47)
+        for path in [*private, lock]:
+            self.assertEqual(path.read_bytes(), b"private-secret")
+
+    def test_saves_and_deletion_during_backup_keep_the_original_snapshot(self):
+        slug = server.create_speech_text_item("Heute", "Hallo!")["slug"]
+        media = server.saved_item_dir(slug) / "video" / "source.mp4"
+        media.parent.mkdir(exist_ok=True)
+        media.write_bytes(b"video")
+        with mock.patch("sprechly.log_receipts.RECEIPT_BATCH", 1):
+            for log_id in ("first", "second"):
+                server.merge_stats_log("2026-03-01", 20, log_id=log_id)
+
+            # Stop the ZIP writer with the media open, as a slow disk would.
+            started, resume = threading.Event(), threading.Event()
+            copy = backup.shutil.copyfileobj
+
+            def slow_copy(source, target, length=0):
+                if str(getattr(source, "name", "")).endswith(".mp4"):
+                    started.set()
+                    resume.wait(timeout=12)
+                return copy(source, target, length)
+
+            with mock.patch.object(backup.shutil, "copyfileobj", slow_copy), ThreadPoolExecutor(1) as pool:
+                download = pool.submit(self.download_backup)
+                try:
+                    self.assertTrue(started.wait(timeout=4))
+                    self.request_json("POST", "/api/stats/log", {
+                        "date": "2026-03-01", "speaking_seconds": 10, "log_id": "third",
+                    })
+                    self.request_json("POST", "/api/library/delete", {"slug": slug})
+                    self.request_json("POST", "/api/vocab/basket/add", {"words": ["Brot"]})
+                finally:
+                    resume.set()
+                data = download.result()
+        self.assertFalse(media.exists())
+        self.assertEqual(server.load_stats_store()["daily"]["2026-03-01"]["speaking_seconds"], 50)
+        self.assertEqual(server.list_vocab_basket()[0]["word"], "Brot")
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            self.assertEqual(archive.read(f"library/{slug}/video/source.mp4"), b"video")
+            self.assertNotIn("vocab_deck/basket.json", archive.namelist())
+            original = json.loads(archive.read("stats.json"))
+            self.assertEqual(original["daily"]["2026-03-01"]["speaking_seconds"], 40)
+            self.assertEqual(set(original["log_receipts"]), {"first", "second"})
+
+    @unittest.skipUnless(os.name == "nt", "Windows sharing violation")
+    def test_windows_backup_restore_with_a_locked_destination(self):
+        server.merge_stats_log("2026-03-01", 20)
+        server.add_vocab_basket_items(["Käse"])
+        data = self.download_backup()
+        server.merge_stats_log("2026-03-01", 30)
+        with server.VOCAB_BASKET_PATH.open("rb"):
+            self.restore_backup(data, 500)
+        self.assertEqual(server.load_stats_store()["daily"]["2026-03-01"]["speaking_seconds"], 50)
+        self.assertEqual(server.list_vocab_basket()[0]["word"], "Käse")
+        self.restore_backup(data)
+        self.assertEqual(server.load_stats_store()["daily"]["2026-03-01"]["speaking_seconds"], 20)
+
+    def test_backup_guards_and_rejected_archives_leave_data_alone(self):
+        server.merge_stats_log("2026-03-01", 20)
+        before = self.stats_path.read_bytes()
+        data = self.download_backup()
+        for headers in ({"Origin": "https://example.com"}, {"Sec-Fetch-Site": "same-site"},
+                        {"Host": "example.com"}):
+            with self.assertRaises(HTTPError) as failed:
+                urlopen(Request(self.base_url + "/api/backup", headers=headers), timeout=5)
+            self.assertEqual(failed.exception.code, 403)
+            self.restore_backup(data, 403, **headers)
+        self.restore_backup(data, 403, **{"X-Sprechly-Restore": ""})
+        self.restore_backup(data[:-15], 400)
+        for name, payload in (
+            ("../outside.json", {}), ("chatgpt/accounts.json", {}), ("library/demo/audio/test.html", {}),
+            ("stats.json", {"daily": []}), ("vocab_deck/cards/test.json", {}),
+            ("library/demo/item.json", {"slug": "../x", "lines": [{"german": "Hi"}]}),
+            ("library/demo/item.json", {"lines": [{"german": "Hi", "staged_audio_path": "private"}]}),
+            ("library/demo/item.json", {"lines": [{"german": "Hi", "audio_url": "/library/demo/audio/missing.wav"}]}),
+        ):
+            with self.subTest(name=name):
+                stream = io.BytesIO()
+                with zipfile.ZipFile(stream, "w") as archive:
+                    archive.writestr(name, json.dumps(payload))
+                    archive.writestr("manifest.json", json.dumps({"format": backup.FORMAT, "files": [name]}))
+                self.restore_backup(stream.getvalue(), 400)
+        with backup.learner_request():
+            self.restore_backup(data, 409)
+        self.assertEqual(self.stats_path.read_bytes(), before)
+        self.assertFalse((self.root / "outside.json").exists())
+
+    def test_backup_on_a_fresh_install_and_over_damaged_stats(self):
+        with self.assertRaises(HTTPError) as failed:
+            urlopen(self.base_url + "/api/backup", timeout=5)
+        self.assertEqual(failed.exception.code, 400)
+        server.merge_stats_log("2026-03-01", 20)
+        data = self.download_backup()
+        self.stats_path.unlink()
+        self.assertIsNone(self.restore_backup(data)["recovery_path"])
+        self.stats_path.write_bytes(b'{"daily":')
+        result = self.restore_backup(data)
+        with zipfile.ZipFile(result["recovery_path"]) as previous:
+            self.assertEqual(previous.read("stats.json"), b'{"daily":')
+        self.assertEqual(server.load_stats_store()["daily"]["2026-03-01"]["speaking_seconds"], 20)
+
+    def test_backup_refuses_linked_data(self):
+        server.merge_stats_log("2026-03-01", 20)
+        data = self.download_backup()
+        self.stats_path.unlink()
+        private = self.root / "private.json"
+        private.write_bytes(b'{"daily": {}, "key": "private-secret"}')
+        try:
+            self.stats_path.symlink_to(private)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 1314:
+                self.skipTest("This Windows account cannot create symbolic links")
+            raise
+        with self.assertRaises(HTTPError) as failed:
+            urlopen(self.base_url + "/api/backup", timeout=5)
+        self.assertEqual(failed.exception.code, 400)
+        self.restore_backup(data, 500)
+        self.assertIn(b"private-secret", private.read_bytes())
+
+    def test_backup_rolls_back_a_failed_install(self):
+        server.merge_stats_log("2026-03-01", 20)
+        data = self.download_backup()
+        server.merge_stats_log("2026-03-01", 10)
+        before = self.stats_path.read_bytes()
+        server.create_speech_text_item("Later", "Später.")
+        rename = Path.rename
+
+        def fail_install(source, target):
+            if target == self.stats_path and source.parent.name.startswith(".restore-"):
+                raise OSError("disk failure")
+            return rename(source, target)
+
+        with mock.patch.object(Path, "rename", fail_install):
+            self.restore_backup(data, 500)
+        self.assertEqual(self.stats_path.read_bytes(), before)
+        self.assertEqual(server.load_saved_item("later")["title"], "Later")
 
     def test_log_retries_after_damaged_storage_and_rejects_bad_input(self):
         log = {"date": "2026-05-08", "speaking_seconds": 45, "log_id": "retry-1"}
