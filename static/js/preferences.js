@@ -23,6 +23,7 @@ export const VOCAB_CARD_AUDIO_AUTOPLAY_STORAGE_KEY = "sprechly-vocab-card-audio-
 export const VOCAB_CARD_OPENAI_VOICE_STORAGE_KEY = "sprechly-vocab-card-openai-voice";
 export const TAGEBUCH_ENTRIES_COLLAPSED_STORAGE_KEY = "sprechly-tagebuch-entries-collapsed";
 export const TAGEBUCH_NOTES_OPEN_STORAGE_KEY = "sprechly-tagebuch-notes-open";
+export const WRITING_MARKINGS_STORAGE_KEY = "sprechly-writing-markings";
 export const WRITING_COLUMNS_SWAPPED_STORAGE_KEY = "sprechly-writing-columns-swapped";
 export const TAGEBUCH_SPEECH_VOICE_STORAGE_KEY = "sprechly-tagebuch-speech-voice";
 export const TAGEBUCH_DRAFT_STORAGE_KEY = "sprechly-tagebuch-pending-draft";

@@ -4,6 +4,7 @@ import { enhanceSelects } from "../select-menu.js";
 import { createColumnDragController } from "../speech/column-drag.js";
 import { createTopicPicker, fillOptions, LEVELS, matchesTopic, parseTags, TOPICS, topicTags } from "./topics.js";
 import { hintsKey, renderHints } from "./hints.js";
+import { bindCorrectionLinks, markCorrections } from "./corrections.js";
 import { renderTagChipList } from "../library/tags.js";
 import {
   TAGEBUCH_NOTES_OPEN_STORAGE_KEY,
@@ -11,6 +12,7 @@ import {
   TAGEBUCH_DRAFT_STORAGE_KEY,
   TAGEBUCH_SET_ASIDE_DRAFT_STORAGE_KEY,
   WRITING_COLUMNS_SWAPPED_STORAGE_KEY,
+  WRITING_MARKINGS_STORAGE_KEY,
   persistBooleanPreference,
   persistStringPreference,
   storedBooleanPreference,
@@ -162,9 +164,12 @@ export function buildTagebuchPrompt(entryText, topic = TOPICS[0]) {
     "is not the same as natural, so there is almost always a better way to say it.",
     "",
     "## Anmerkungen",
-    "One bullet per mistake. For each bullet give the original phrase, the correction,",
-    "and a one-line explanation in English of the rule behind it (case, gender, word",
-    "order, tense, preposition, word choice, spelling). If there are no mistakes, write",
+    "One bullet per mistake, in exactly this form:",
+    "- „original phrase“ → „corrected phrase“: explanation",
+    "Copy the original phrase word for word from my entry and the corrected phrase word",
+    "for word from Korrigierter Text. The explanation is one line in English on the rule",
+    "behind it (case, gender, word order, tense, preposition, word choice, spelling).",
+    "If there are no mistakes, write",
     "the single bullet \"- Keine Fehler.\"",
     "",
     "Rules:",
@@ -289,6 +294,8 @@ export function createTagebuchController({
   const tagList = byId("writingTagList");
   const langButtons = [...(byId("writingTranslation")?.querySelectorAll("[data-writing-lang]") || [])];
   const hintsButton = byId("writingHintsButton");
+  const markingsButton = byId("writingMarkingsButton");
+  let markingsShown = storedBooleanPreference(WRITING_MARKINGS_STORAGE_KEY, true);
   let taskLanguage = "de";
   let hintsShown = false;
   let hintsOffered = false;
@@ -589,10 +596,10 @@ export function createTagebuchController({
 
   // The corrected text and the better version share one box; the strip
   // along its top switches between them.
-  // A day opens on its better version, the one worth reading and speaking;
-  // a day corrected before there was one opens on the correction instead.
+  // A day opens on the correction, which is what the remarks explain.
   function defaultReviewVersion() {
-    return journalState().draft.betterText?.trim() ? "better" : "corrected";
+    const { draft } = journalState();
+    return !draft.correctedText.trim() && draft.betterText?.trim() ? "better" : "corrected";
   }
 
   function reviewVersion() {
@@ -615,6 +622,24 @@ export function createTagebuchController({
     const activeTab = version === "better" ? tagebuchBetterTab : tagebuchCorrectedTab;
     if (tagebuchCorrectedPreview instanceof HTMLElement && activeTab instanceof HTMLElement && activeTab.id) {
       tagebuchCorrectedPreview.setAttribute("aria-labelledby", activeTab.id);
+    }
+  }
+
+  function renderMarkings(better) {
+    const { draft } = journalState();
+    if (!draft.correctedText.trim() || (better && !markingsShown)) {
+      if (markingsButton) markingsButton.hidden = true;
+      return;
+    }
+    let source = tagebuchCorrectedPreview;
+    if (better && source?.ownerDocument) {
+      source = source.ownerDocument.createElement("div");
+      renderMarkdownPreview(source, draft.correctedText);
+    }
+    const found = markCorrections(source, tagebuchNotesPreview, draft.entryText, markingsShown);
+    if (markingsButton) {
+      markingsButton.hidden = better || !found;
+      markingsButton.setAttribute("aria-pressed", markingsShown ? "true" : "false");
     }
   }
 
@@ -949,6 +974,8 @@ export function createTagebuchController({
       renderMarkdownPreview(tagebuchNotesPreview, draft.notesMarkdown, {
         emptyMessage: "The tutor's reply had no notes in it.",
       });
+      // On the better version the remarks still lead back to the correction.
+      renderMarkings(better);
     }
 
     const hasEntry = Boolean(draft.entryText.trim());
@@ -2110,6 +2137,16 @@ export function createTagebuchController({
     });
 
     bindColumnSwap();
+
+    bindCorrectionLinks(tagebuchCorrectedPreview, tagebuchNotesPreview, {
+      showNotes() { tagebuchNotesPane.open = true; },
+      showCorrected() { if (reviewVersion() === "better") setReviewVersion("corrected"); },
+    });
+    markingsButton?.addEventListener("click", () => {
+      markingsShown = !markingsShown;
+      persistBooleanPreference(WRITING_MARKINGS_STORAGE_KEY, markingsShown);
+      renderDraft();
+    });
 
     // The remarks stay folded or open the way they were last left.
     if (tagebuchNotesPane instanceof HTMLElement) {

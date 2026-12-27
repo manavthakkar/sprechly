@@ -1703,7 +1703,7 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(result, {"reviewed": True, "reopened": [False, "true"], "draft": False,
                                   "applied": [True, "false"]})
 
-    def test_a_corrected_day_opens_on_its_better_version(self):
+    def test_a_corrected_day_opens_on_its_correction(self):
         result = self.run_node_script(
             """
                 globalThis.HTMLElement = class HTMLElement {};
@@ -1723,7 +1723,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                   "2026-09-01": {
                     date: "2026-09-01",
                     entry_text: "Alt.",
-                    corrected_text: "Alt.",
+                    better_text: "Sehr alt.",
                     notes_markdown: "- Keine Fehler.",
                   },
                 };
@@ -1757,23 +1757,167 @@ class FrontendTagebuchTests(unittest.TestCase):
                 const withBetter = state.tagebuch.reviewVersion;
                 controller.setReviewVersion("corrected");
                 await controller.openEntry("2026-09-01");
-                const withoutBetter = state.tagebuch.reviewVersion;
+                const withoutCorrected = state.tagebuch.reviewVersion;
                 await controller.openEntry("2026-09-26");
                 const backAgain = state.tagebuch.reviewVersion;
 
                 state.tagebuch.draft.rawResponse = "## Korrigierter Text\\nA.\\n## Bessere Version\\nB.\\n## Anmerkungen\\n- C.";
-                controller.setReviewVersion("corrected");
+                controller.setReviewVersion("better");
                 controller.applyPastedResponse();
                 const afterFeedback = state.tagebuch.reviewVersion;
 
-                console.log(JSON.stringify({ withBetter, withoutBetter, backAgain, afterFeedback }));
+                console.log(JSON.stringify({ withBetter, withoutCorrected, backAgain, afterFeedback }));
             """
         )
 
-        self.assertEqual(result["withBetter"], "better")
-        self.assertEqual(result["withoutBetter"], "corrected")
-        self.assertEqual(result["backAgain"], "better")
-        self.assertEqual(result["afterFeedback"], "better")
+        self.assertEqual(result["withBetter"], "corrected")
+        self.assertEqual(result["withoutCorrected"], "better")
+        self.assertEqual(result["backAgain"], "corrected")
+        self.assertEqual(result["afterFeedback"], "corrected")
+
+    def test_corrections_are_marked_and_linked_to_their_remarks(self):
+        result = self.run_node_script(
+            """
+            const { correctionMarks } = await import("./static/js/tagebuch/corrections.js");
+            const marks = (entry, corrected, remarks) => correctionMarks(entry, corrected, remarks)
+              .map((mark) => [corrected.slice(mark.start, mark.end), mark.remarks]);
+            const dative = (entry) => marks(entry, "Ich helfe dem Mann. Ich sehe ihn mit dem Hund.",
+              ["„den“ → „dem“: after mit", "„der“ → „dem“: after helfen"]);
+            const dog = "„mit der Hund“ → „mit dem Hund“";
+            const twice = (remarks) => marks("Ich gehe mit der Hund. Ich esse mit der Hund.",
+              "Ich gehe mit dem Hund. Ich esse mit dem Hund.", remarks);
+            const closing = (ending) => marks("Viele Grüße" + ending, "Viele Grüße", ["„Viele Grüße.“ → „Viele Grüße“"]);
+            const long = (count) => marks("gut ".repeat(count - 1) + "alt", "gut ".repeat(count - 1) + "neu", []);
+            console.log(JSON.stringify({
+              reversed: dative("Ich helfe der Mann. Ich sehe ihn mit den Hund."),
+              partlyFixed: dative("Ich helfe dem Mann. Ich sehe ihn mit den Hund."),
+              fixed: dative("Ich helfe dem Mann. Ich sehe ihn mit dem Hund."),
+              shortPair: marks("Mit der Mann. Mit der Hund.", "Mit dem Mann. Mit dem Hund.", ["„der“ → „dem“"]),
+              shared: twice([dog]),
+              separate: twice([dog + ": first", "Unrelated.", dog + ": second"]),
+              mixed: marks("Mit der Mann. Mit den Hund. Mit der Bus.", "Mit dem Mann. Mit dem Hund. Mit dem Bus.",
+                ["„der“ → „dem“", "„den“ → „dem“"]),
+              punctuation: [".", "!", " Tom", ""].map(closing),
+              signature: marks("Viele Grüße.\\nTom", "Viele Grüße\\nThomas", ["„Viele Grüße.“ → „Viele Grüße“"]),
+              replaced: marks("Viele Grüße.", "Viele Grüße!", ["„Viele Grüße.“ → „Viele Grüße“"]),
+              limit: [long(1022), long(1023), long(1024), long(65536)],
+              linked: marks("Ich fahre mit das Fahrrad and singe.", "Ich fahre mit dem Fahrrad und singe.",
+                ["„mit das Fahrrad“ → „mit dem Fahrrad“: Dative.", "Umfang: too short."]),
+              // "dem Hund" occurs twice; only the second one was corrected.
+              repeated: correctionMarks("Mit dem Hund. Von der Hund.", "Mit dem Hund. Von dem Hund.",
+                ['"der Hund" -> "dem Hund"']).map((mark) => mark.start),
+              removed: marks("Ich gebe an Ihnen das.", "Ich gebe Ihnen das.", ["„an Ihnen“ → „Ihnen“"]),
+              split: marks("Ich lade Ihnen heute ein.", "Ich lade Sie heute ein.", ["„lade Ihnen ein“ → „lade Sie … ein“"]),
+              nested: marks("Halo gute Tag", "Hallo guten Tag",
+                ["„Halo gute Tag“ → „Hallo guten Tag“", "„Halo“ → „Hallo“"]),
+              plain: marks("Halo du", "Hallo du", ["**Halo** → Hallo — spelling"]),
+              loose: ["mit das Fahrrad → mit dem Fahrrad - Dative", "mit das Fahrrad → mit dem Fahrrad, dative case",
+                "„mit das Fahrrad“ ⇒ „mit dem Fahrrad“", "'mit das Fahrrad' should be 'mit dem Fahrrad'",
+                // The correction is not in the text, but the learner's phrase is.
+                "„mit das Fahrrad“ → „mit dem Rad“", "Use the dative after mit."]
+                .map((remark) => marks("Ich fahre mit das Fahrrad.", "Ich fahre mit dem Fahrrad.", [remark])),
+              removedLoose: marks("Ich gebe an Ihnen das.", "Ich gebe Ihnen das.", ["„an Ihnen“ → „dir“"]),
+              rewritten: marks("Ich fahre mit das Rad zur Arbeit.", "Zur Arbeit nehme ich immer gern den Bus.",
+                ["„mit das Rad“ → „mit dem Rad“"]).flatMap(([, remarks]) => remarks),
+              same: marks("Gut.", "Gut.", ["Keine Fehler."]),
+              noEntry: marks("", "Gut.", []),
+            }));
+            """
+        )
+        self.assertEqual(result, {
+            "reversed": [["dem", [1]], ["dem", [0]]],
+            "partlyFixed": [["dem", [0]]],
+            "fixed": [],
+            "shortPair": [["dem", [0]], ["dem", [0]]],
+            "shared": [["mit dem Hund", [0]], ["mit dem Hund", [0]]],
+            "separate": [["mit dem Hund", [0]], ["mit dem Hund", [2]]],
+            "mixed": [["dem", [0]], ["dem", [1]], ["dem", [0]]],
+            "punctuation": [[["Viele Grüße", [0]]], [], [], []],
+            "signature": [["Viele Grüße", [0]], ["Thomas", []]],
+            "replaced": [["!", []]],
+            "limit": [[["neu", []]], [["neu", []]], [], []],
+            "linked": [["mit dem Fahrrad", [0]], ["und", []]],
+            "repeated": [18],
+            "removed": [["Ihnen", [0]]],
+            "split": [["lade Sie", [0]], ["ein", [0]]],
+            "nested": [["Hallo", [1, 0]], ["guten Tag", [0]]],
+            "plain": [["Hallo", [0]]],
+            "loose": [[["mit dem Fahrrad", [0]]]] * 4 + [[["dem", [0]]], [["dem", []]]],
+            "removedLoose": [["Ihnen", [0]]],
+            "rewritten": [],
+            "same": [],
+            "noEntry": [],
+        })
+
+    def test_remark_keyboard_navigation_and_markings_toggle(self):
+        result = self.run_persistence_script("""
+            globalThis.window = { localStorage };
+            let focused;
+            class Box extends HTMLElement {
+              ownerDocument = doc;
+              dataset = {};
+              classList = { add() {}, remove() {} };
+              setAttribute(name, value) { this[name] = value; }
+              focus() { focused = this; }
+              scrollIntoView() {}
+              append() {}
+              matches(selector) { return selector === (this.dataset.remark ? "[data-remark]" : "[data-remarks]"); }
+              querySelector(selector) { return this.querySelectorAll(selector)[0]; }
+              querySelectorAll(selector) {
+                if (selector === "li:not(li li)") return [this.item];
+                if (selector === '[data-remark="0"]' && this.item?.dataset.remark) return [this.item];
+                if (selector === '[data-remarks~="0"]' && this.mark?.dataset.remarks) return [this.mark];
+                return [];
+              }
+            }
+            const doc = {
+              createElement: () => new Box(),
+              createTreeWalker(box) {
+                const node = { data: box.text, splitText: () => node, replaceWith(mark) { box.mark = mark; } };
+                return { nextNode() { if (this.currentNode) return false; return this.currentNode = node; } };
+              },
+            };
+            const text = new Box(), notes = new Box(), pane = new Box(), button = new Box();
+            const state = { tagebuch: { entries: [], selectedDate: "2026-09-10", draft: {
+              entryText: "Halo", correctedText: "Hallo", betterText: "Guten Tag",
+              notesMarkdown: "„Halo“ → „Hallo“", rawResponse: "",
+            } } };
+            const controller = createTagebuchController({
+              state, root: { getElementById: id => id === "writingMarkingsButton" ? button : null },
+              refs: { tagebuchCorrectedPreview: text, tagebuchNotesPreview: notes, tagebuchNotesPane: pane },
+              renderMarkdownPreview(box, value) {
+                box.mark = null;
+                box.text = value;
+                if (box === notes) box.item = Object.assign(new Box(), { textContent: value });
+              },
+            });
+            controller.bindEvents();
+            controller.setReviewVersion("better");
+            const role = notes.item.role;
+            notes.listeners.keydown({ key: "Enter", target: notes.item, preventDefault() {} });
+            const jumped = [state.tagebuch.reviewVersion, focused === text.mark, button.hidden];
+            text.listeners.keydown({ key: " ", target: text.mark, preventDefault() {} });
+            const returned = [pane.open, focused === notes.item];
+            button.listeners.click();
+            const off = [button["aria-pressed"], text.mark, notes.item.role, storage.get("sprechly-writing-markings")];
+            const original = state.tagebuch.draft;
+            state.tagebuch.draft = { ...original, entryText: "sehr sehr müde", correctedText: "sehr müde", notesMarkdown: "" };
+            controller.setReviewVersion("corrected");
+            const deletion = [button.hidden];
+            const shorter = state.tagebuch.draft;
+            state.tagebuch.draft = original;
+            controller.setReviewVersion("corrected");
+            button.listeners.click();
+            const on = text.mark.dataset.remarks;
+            state.tagebuch.draft = shorter;
+            controller.setReviewVersion("corrected");
+            deletion.push(button.hidden);
+            console.log(JSON.stringify({ role, jumped, returned, off, on, deletion }));
+        """)
+        self.assertEqual(result, {
+            "role": "button", "jumped": ["corrected", True, False], "returned": [True, True],
+            "off": ["false", None, None, "false"], "on": "0", "deletion": [True, True],
+        })
 
     def test_reused_audio_opens_without_flashing_the_loading_label(self):
         result = self.run_node_script(

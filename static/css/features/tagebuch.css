@@ -1537,6 +1537,67 @@
   border-radius: 4px;
 }
 
+.writing-markings-button {
+  align-self: center;
+  height: 26px;
+  margin-left: auto;
+  padding: 0 8px;
+  font-size: 0.8rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.writing-markings-button[aria-pressed="true"],
+.writing-markings-button[aria-pressed="true"]:hover:not(:disabled) {
+  color: var(--accent-text);
+}
+
+.tagebuch-speak:has(> button[hidden]) {
+  display: none;
+}
+
+/* A change no remark explains only gets an underline. */
+.writing-correction {
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  text-decoration: underline dotted var(--accent);
+  text-underline-offset: 4px;
+}
+
+.writing-correction[data-remarks] {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.writing-correction[data-remarks]:hover {
+  background: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+.writing-correction.is-selected {
+  background: color-mix(in srgb, var(--accent) 48%, transparent);
+}
+
+.tagebuch-notes-pane li[data-remark] {
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.tagebuch-notes-pane li[data-remark]:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.tagebuch-notes-pane li.is-selected {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.writing-correction:focus-visible,
+.tagebuch-notes-pane li[data-remark]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 /* The better version can be practiced aloud from the strip's far end. The
    menu of voices drops over the text below and keeps the box's own type. */
 .tagebuch-speak {
