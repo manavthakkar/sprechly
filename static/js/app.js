@@ -161,6 +161,7 @@ const {
   practiceTabButton,
   listeningModeToggles,
   practiceTabListeningModeIcon,
+  timePausedNote,
   vocabTabButton,
   vocabTabReviewCount,
   vocabTabDailyWordWarning,
@@ -2971,6 +2972,9 @@ function renderListeningModeControl() {
 
   if (practiceTabListeningModeIcon instanceof HTMLElement) {
     practiceTabListeningModeIcon.hidden = !enabled;
+  }
+  if (timePausedNote instanceof HTMLElement) {
+    timePausedNote.hidden = !enabled;
   }
   if (practiceTabButton instanceof HTMLButtonElement) {
     if (enabled) {

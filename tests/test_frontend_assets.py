@@ -176,6 +176,9 @@ class FrontendAssetTests(unittest.TestCase):
         self.assertEqual(index.count('data-listening-mode'), 3)
         self.assertIn('id="practiceTabListeningModeIcon"', index)
         self.assertIn('class="practice-tab-listening-mode-icon" aria-hidden="true"', index)
+        self.assertIn('id="timePausedNote"', index)
+        self.assertIn('timePausedNote: queryOne(root, "#timePausedNote")', dom)
+        self.assertIn("timePausedNote.hidden = !enabled", app)
         self.assertIn('LISTENING_MODE_STORAGE_KEY = "sprechly-listening-mode"', preferences)
         self.assertIn('storedBooleanPreference(LISTENING_MODE_STORAGE_KEY, false)', app)
         self.assertIn('persistBooleanPreference(LISTENING_MODE_STORAGE_KEY, nextEnabled)', app)
@@ -195,6 +198,12 @@ class FrontendAssetTests(unittest.TestCase):
         tabs_css = (STATIC_CSS_DIR / "components" / "tabs.css").read_text(encoding="utf-8")
         self.assertIn(".practice-tab-listening-mode-icon", tabs_css)
         self.assertNotIn("listening-mode-indicator", practice_css)
+
+    def test_practice_header_keeps_title_on_one_line_in_both_modes(self):
+        css = (STATIC_CSS_DIR / "features" / "practice.css").read_text(encoding="utf-8")
+        self.assertRegex(css, r"\.practice-status-row\s*\{[^}]*flex-wrap: wrap")
+        self.assertRegex(css, r"(?m)^\.session-title\s*\{[^}]*text-overflow: ellipsis;\s*white-space: nowrap")
+        self.assertRegex(css, r"(?m)^\.practice-status-copy\s*\{[^}]*flex: 1 1 0;[^}]*min-width: 0;")
 
     def test_vocab_utility_actions_use_accessible_icon_buttons(self):
         index = (ROOT / "index.html").read_text(encoding="utf-8")

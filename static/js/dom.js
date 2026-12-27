@@ -50,6 +50,7 @@ export function queryDomRefs(root = document) {
     practiceTabButton: queryOne(root, "#practiceTabButton"),
     listeningModeToggles: queryAll(root, "[data-listening-mode]"),
     practiceTabListeningModeIcon: queryOne(root, "#practiceTabListeningModeIcon"),
+    timePausedNote: queryOne(root, "#timePausedNote"),
     vocabTabButton: queryOne(root, "#vocabTabButton"),
     vocabTabReviewCount: queryOne(root, "#vocabTabReviewCount"),
     vocabTabDailyWordWarning: queryOne(root, "#vocabTabDailyWordWarning"),
