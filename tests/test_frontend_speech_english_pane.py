@@ -34,7 +34,7 @@ class Element {
   addEventListener(name, callback) {
     const listeners = this.events.get(name) || []; listeners.push(callback); this.events.set(name, listeners);
   }
-  emit(name) { for (const listener of this.events.get(name) || []) listener({}); }
+  emit(type, key) { for (const listener of this.events.get(type) || []) listener({ type, key }); }
   scrollTo({ top, behavior }) { this.scrollTop = top; this.lastBehavior = behavior; }
 }
 
@@ -48,14 +48,15 @@ function setup({ snippets = null, stored = null, apiKey = true, provider = "chat
   const storage = new Map();
   if (stored !== null) storage.set('sprechly-speech-english-visible', String(stored));
   const timers = new Map();
-  let nextTimer = 0;
-  const windowRef = {
+  let nextTimer = 0, time = 0;
+  const windowRef = Object.assign(new Element(), {
+    performance: { now: () => time },
     document: { createElement: tag => new Element(tag) },
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     setTimeout(callback) { const id = ++nextTimer; timers.set(id, callback); return id; },
     clearTimeout(id) { timers.delete(id); },
     confirm: () => false,
-  };
+  });
   globalThis.window = windowRef;
   let item = {
     slug: 'demo', source_kind: 'youtube', youtube_video_id: 'c4nE091F970', word_count: 1234,
@@ -107,6 +108,8 @@ function setup({ snippets = null, stored = null, apiKey = true, provider = "chat
   const flush = () => new Promise(resolve => setImmediate(resolve));
   return {
     controller, panel, pane, button, card, label, refs, requests, storage, progress, flush,
+    pressE: () => controller.toggleVisibility({ fromKey: true }),
+    releaseE(ms) { time += ms; windowRef.emit('keyup', 'e'); },
     get item() { return item; }, setItem(next) { item = next; },
     setProvider(value) { provider = value; },
     setSpeech(value) { speech = value; }, setWord(value) { wordIndex = value; }, setApiKey(value) { key = value; },
@@ -226,26 +229,76 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           assert.equal(again.pane.hidden, true); assert.equal(again.button.disabled, false);
         """)
 
+    def test_only_a_tap_saves_the_english_preference(self):
+        self.run_script("""
+          for (const stored of [false, true]) {
+            for (const ms of [349, 350, 351]) {
+              const h = setup({ snippets: SNIPPETS, stored });
+              h.controller.render();
+              assert.equal(h.pressE(), true);
+              window.emit('keyup', 'ArrowRight');
+              assert.equal(h.pane.hidden, stored, 'changes immediately');
+              assert.equal(h.storage.get('sprechly-speech-english-visible'), String(stored));
+              h.releaseE(ms);
+              h.releaseE(900);
+              const expected = ms < 350 ? !stored : stored;
+              assert.equal(h.pane.hidden, !expected);
+              assert.equal(h.storage.get('sprechly-speech-english-visible'), String(expected));
+            }
+          }
+        """)
+
+    def test_leaving_speech_or_losing_focus_cancels_the_peek(self):
+        self.run_script("""
+          const h = setup({ snippets: SNIPPETS, stored: false });
+          h.controller.render();
+          h.pressE();
+          h.setSpeech(false); h.controller.render();
+          h.releaseE(900);
+          h.setSpeech(true); h.controller.render();
+          assert.equal(h.pane.hidden, true);
+          h.pressE();
+          window.emit('blur');
+          assert.equal(h.pane.hidden, true);
+          h.releaseE(100);
+          assert.equal(h.storage.get('sprechly-speech-english-visible'), 'false');
+        """)
+
+    def test_switching_texts_or_clicking_the_button_ends_the_peek(self):
+        self.run_script("""
+          const h = setup({ snippets: SNIPPETS, stored: false });
+          h.controller.render();
+          h.pressE();
+          h.setItem({ ...h.item, slug: 'other' }); h.controller.render();
+          assert.equal(h.pane.hidden, true);
+          h.releaseE(100);
+          h.pressE();
+          h.button.emit('click');
+          h.releaseE(900);
+          assert.equal(h.pane.hidden, true);
+          assert.equal(h.storage.get('sprechly-speech-english-visible'), 'false');
+        """)
+
     def test_e_key_toggles_saved_english_but_never_starts_a_translation(self):
         self.run_script("""
           const h = setup({ snippets: SNIPPETS });
           h.controller.render();
           assert.equal(h.button.attributes['aria-keyshortcuts'], 'E');
-          assert.equal(h.controller.toggleVisibility(), true);
+          assert.equal(h.pressE(), true); h.releaseE(100);
           assert.equal(h.pane.hidden, true);
           assert.equal(h.storage.get('sprechly-speech-english-visible'), 'false');
-          assert.equal(h.controller.toggleVisibility(), true);
+          assert.equal(h.pressE(), true); h.releaseE(100);
           assert.equal(h.pane.hidden, false);
           const untranslated = setup(); untranslated.controller.render();
           assert.equal(untranslated.button.attributes['aria-keyshortcuts'], undefined);
-          assert.equal(untranslated.controller.toggleVisibility(), false); await untranslated.flush();
+          assert.equal(untranslated.pressE(), false); await untranslated.flush();
           assert.equal(untranslated.refs.englishTranslationDialog.open, false);
           assert.equal(untranslated.requests.length, 0);
           // Missing English is reported, so E can say how to make it.
           assert.equal(untranslated.controller.englishMissing(), true);
           assert.equal(h.controller.englishMissing(), false);
           h.setSpeech(false);
-          assert.equal(h.controller.toggleVisibility(), false);
+          assert.equal(h.pressE(), false);
           assert.equal(h.controller.englishMissing(), false, 'only a YouTube text in Speech mode');
         """)
 
@@ -438,8 +491,11 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           Object.assign(h.progress, { current: 40, total: 157 }); await h.runTimers();
           assert.deepEqual(h.shown(), ['Translating to English… 40 / 157']);
           assert.equal(h.button.title, 'Translating to English… 40 / 157');
+          assert.equal(h.pressE(), false);
           h.finishTranslation.resolve({ ...h.item, lines: [{ ...h.item.lines[0], english_snippets: SNIPPETS }] });
           await h.flush();
+          h.releaseE(900);
+          assert.equal(h.pane.hidden, false, 'an ignored press cannot hide the completed translation');
           assert.equal(h.button.textContent, 'On');
           assert.deepEqual(h.shown(), ['One two']); assert.equal(h.button.disabled, false);
           assert.equal(h.button.attributes['aria-pressed'], 'true');

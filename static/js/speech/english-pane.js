@@ -7,6 +7,7 @@ import { AI_SETUP, aiUsageText, keyBiller } from "../chatgpt.js";
 import { youtubeVideoIdForImportedItem } from "./youtube-video.js";
 
 const PROGRESS_POLL_MS = 800;
+const PEEK_HOLD_MS = 350;
 const FIT_MIN_SCALE = 0.6;
 const FIT_STEP = 0.05;
 const NO_API_KEY_LABEL = `${AI_SETUP} to translate to English`;
@@ -94,6 +95,7 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     slideLayout = (change) => change(),
   } = callbacks;
   let visible = storedBooleanPreference(SPEECH_ENGLISH_VISIBLE_STORAGE_KEY, true);
+  let peek = null;
   let renderedSignature = "";
   let renderedSnippets = [];
   // Set while the pane shows a multi-line text's saved line English instead of timed snippets.
@@ -260,6 +262,10 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
 
   function render() {
     const item = englishItem();
+    if (peek && (!item || peek.slug !== itemSlug(item))) {
+      visible = peek.previous;
+      peek = null;
+    }
     syncToggleButton(item);
     const lines = item && !youtubeVideoIdForImportedItem(item) ? lineEnglishRanges() : null;
     const snippets = item && !lines ? englishSnippetsForItem(item) : [];
@@ -440,8 +446,7 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     try {
       const updatedItem = await translateEnglish(slug, progressId, provider);
       if (updatedItem && Array.isArray(updatedItem.lines)) {
-        visible = true;
-        persistBooleanPreference(SPEECH_ENGLISH_VISIBLE_STORAGE_KEY, visible);
+        saveVisibility(true);
         onItemUpdated(updatedItem);
       }
     } catch (error) {
@@ -454,16 +459,37 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     }
   }
 
-  // The E key only shows or hides existing English; it never starts a paid translation.
-  function toggleVisibility() {
+  function saveVisibility(value) {
+    peek = null;
+    visible = value;
+    persistBooleanPreference(SPEECH_ENGLISH_VISIBLE_STORAGE_KEY, visible);
+  }
+
+  // Show the change immediately, but only save a keyboard toggle once we know it was a tap.
+  function toggleVisibility({ fromKey = false } = {}) {
     const item = englishItem();
     if (!item || translatingItem(item) || !hasSavedEnglish(item)) {
       return false;
     }
-    visible = !visible;
-    persistBooleanPreference(SPEECH_ENGLISH_VISIBLE_STORAGE_KEY, visible);
+    if (fromKey) {
+      peek = { previous: visible, slug: itemSlug(item), since: windowRef.performance.now() };
+      visible = !visible;
+    } else {
+      saveVisibility(!visible);
+    }
     slideLayout(render);
     return true;
+  }
+
+  function releaseEnglishKey(event) {
+    if (!peek || (event.type === "keyup" && event.key.toLowerCase() !== "e")) return;
+    if (event.type === "keyup" && windowRef.performance.now() - peek.since < PEEK_HOLD_MS) {
+      saveVisibility(visible);
+      return;
+    }
+    visible = peek.previous;
+    peek = null;
+    slideLayout(render);
   }
 
   // A YouTube text in Speech mode that has no English and none on the way.
@@ -494,6 +520,8 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
   }
 
   function bindEvents() {
+    windowRef.addEventListener("keyup", releaseEnglishKey);
+    windowRef.addEventListener("blur", releaseEnglishKey);
     toggleButton?.addEventListener("click", () => {
       void handleToggleClick();
     });

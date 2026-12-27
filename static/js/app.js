@@ -1679,7 +1679,7 @@ const speechShortcutHandler = createSpeechShortcutHandler({
     toggleSpeechMark: () => speechMeaningsController.toggleSpeechMark(),
     toggleCheckpointAtWord: (wordIndex) => speechCheckpointController.toggleAtLineOfWord(wordIndex),
     toggleEnglish: () => {
-      if (speechEnglishPaneController.toggleVisibility()) {
+      if (speechEnglishPaneController.toggleVisibility({ fromKey: true })) {
         return true;
       }
       // A YouTube text without English yet: say how to make it, since E never starts a translation.
