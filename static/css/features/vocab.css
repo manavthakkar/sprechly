@@ -1563,7 +1563,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: min(560px, 100%);
+  width: min(640px, 100%);
   margin: auto;
   gap: 12px;
 }
@@ -1626,6 +1626,42 @@
 
 .vocab-review-complete-copy {
   max-width: 58ch;
+}
+
+/* How often each rating was given, in the colours of the rating buttons. */
+.vocab-review-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vocab-review-tiles li {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 8px;
+  border: 1px solid color-mix(in srgb, var(--rating-color) 45%, var(--border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--rating-color) 10%, var(--surface));
+}
+
+.vocab-review-tiles li.is-zero {
+  opacity: 0.5;
+}
+
+.vocab-review-tiles strong {
+  font-size: 1.25rem;
+  line-height: 1.1;
+}
+
+.vocab-review-tiles span {
+  color: var(--muted);
+  font-size: 0.9rem;
 }
 
 .vocab-deck-panel.is-review-active .vocab-review-word {
@@ -1773,7 +1809,8 @@
   line-height: 1.55;
 }
 
-/* A source still in the Library opens it in Practice. */
+/* A source still in the Library opens it in Practice. Only a faint line sets
+   it apart from the grey text around it, until the pointer is on it. */
 .vocab-source-link {
   display: inline;
   min-height: 0;
@@ -1781,16 +1818,17 @@
   border: 0;
   background: none;
   box-shadow: none;
-  color: var(--accent-text);
+  color: inherit;
   font: inherit;
   text-align: left;
-  text-decoration: underline;
+  text-decoration: underline 1px color-mix(in srgb, currentColor 40%, transparent);
   text-underline-offset: 3px;
 }
 
 .vocab-source-link:hover:not(:disabled) {
   background: none;
   color: var(--text);
+  text-decoration-color: currentColor;
   transform: none;
 }
 
@@ -1921,10 +1959,10 @@
 }
 
 /* Each rating has its own colour (tokens.css): a tinted fill and border. */
-.vocab-rating-buttons [data-vocab-rating="again"] { --rating-color: var(--rating-again); }
-.vocab-rating-buttons [data-vocab-rating="hard"] { --rating-color: var(--rating-hard); }
-.vocab-rating-buttons [data-vocab-rating="good"] { --rating-color: var(--rating-good); }
-.vocab-rating-buttons [data-vocab-rating="easy"] { --rating-color: var(--rating-easy); }
+.vocab-rating-buttons [data-vocab-rating="again"], .vocab-review-tiles [data-rating="again"] { --rating-color: var(--rating-again); }
+.vocab-rating-buttons [data-vocab-rating="hard"], .vocab-review-tiles [data-rating="hard"] { --rating-color: var(--rating-hard); }
+.vocab-rating-buttons [data-vocab-rating="good"], .vocab-review-tiles [data-rating="good"] { --rating-color: var(--rating-good); }
+.vocab-rating-buttons [data-vocab-rating="easy"], .vocab-review-tiles [data-rating="easy"] { --rating-color: var(--rating-easy); }
 
 .vocab-rating-buttons > button[data-vocab-rating] {
   border-color: color-mix(in srgb, var(--rating-color) 58%, var(--border));
@@ -1978,10 +2016,37 @@
   flex-basis: 18px;
 }
 
-/* Why Start review is off, in the same row. */
+/* In place of Start review while nothing is due: a round tick and the time. */
 .vocab-review-next-due {
-  color: var(--muted);
-  font-size: 0.92rem;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 10px;
+  padding: 0 18px 0 14px;
+  border: 1px solid color-mix(in srgb, var(--success) 38%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--success) 9%, transparent);
+}
+
+.vocab-review-next-due::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--success) 20%, transparent);
+}
+
+.vocab-review-next-due::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 6px);
+  left: 20px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--success);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
 }
 
 .vocab-review-next-due[hidden] {

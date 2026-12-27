@@ -72,7 +72,18 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 const hiddenRows = refs.vocabCardList.children.length;
                 refs.vocabTabPanel.hidden = false;
                 renderer.renderCardList();
-                console.log(JSON.stringify({ empty, reloading, oneCard: shown(), hiddenRows, rows: refs.vocabCardList.children.length }));
+                const rows = refs.vocabCardList.children.length;
+                const oneCard = shown();
+                const texts = () => ({ ...shown(), note: !refs.vocabReviewNextDue.hidden,
+                  heading: refs.vocabEmptyHeading.textContent, text: refs.vocabEmptyText.textContent });
+                Object.assign(state.vocabDeck, { cards: [], bucket: "due" });
+                state.vocabDeck.summary.next_due_at = new Date(Date.now() + 4 * 3600000).toISOString();
+                renderer.render(); const caughtUp = texts();
+                state.vocabDeck.query = "haus"; renderer.render(); const searching = shown();
+                Object.assign(state.vocabDeck, { query: "", bucket: "all" }); renderer.render(); const all = texts();
+                Object.assign(state.vocabDeck, { bucket: "due", summary: { ...summary(1), due: 1 } }); renderer.render(); const due = shown();
+                Object.assign(state.vocabDeck, { summary: summary(0) }); renderer.render(); const emptied = texts();
+                console.log(JSON.stringify({ empty, reloading, oneCard, hiddenRows, rows, caughtUp, searching, all, due, emptied }));
             """
         )
 
@@ -82,6 +93,16 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertEqual(result["reloading"], hidden_list)
         self.assertEqual(result["oneCard"], {"empty": False, "controls": True, "list": True})
         self.assertEqual((result["hiddenRows"], result["rows"]), (0, 1))
+        # Nothing due: the unsearched Due filter shows the caught-up screen, and every filter keeps the note.
+        shows_list = {"empty": False, "controls": True, "list": True}
+        self.assertEqual(result["caughtUp"], {
+            "empty": True, "controls": True, "list": False, "note": True,
+            "heading": "You’re all caught up", "text": "Your next card is due in 4 hours.",
+        })
+        self.assertEqual(result["searching"], shows_list)
+        self.assertEqual(result["due"], shows_list)
+        self.assertTrue(result["all"]["list"] and result["all"]["note"])
+        self.assertEqual(result["emptied"]["heading"], "No cards yet")
 
     def test_manual_card_dialog_copies_prompt_previews_markdown_and_saves(self):
         result = self.run_node_script(
@@ -884,12 +905,14 @@ class FrontendVocabDeckTests(unittest.TestCase):
             assert.deepEqual(calls.at(-1), {card_key:"haus", undo_token:"token"});
             assert.deepEqual(review.cards.map(c => c.key), ["haus","baum"]);
             assert.deepEqual([review.completedCount, review.revealed, state.vocabDeck.summary.due], [0,true,2]);
+            assert.deepEqual(review.ratings, []);
             await controller.submitReview("hard");
             reveal.click();
             await controller.submitReview("again");
             assert.equal(review.cards.length, 0);
             await undo.click();
             assert.deepEqual([review.cards[0].key, review.completedCount, review.revealed], ["baum",1,true]);
+            assert.deepEqual(review.ratings, ["hard"]);
             console.log(true);
         """)
 
@@ -1243,6 +1266,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
             const olderSearch = controller.loadDeck();
             search.value = "Haus";
             search.input();
+            deck.review.ratings = ["easy"];
             const pending = start.click();
             await olderSearch;
             timer?.();
@@ -1252,6 +1276,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
             assert.deepEqual(calls, ["", "review"]);
             finish({summary:{due:1}, cards:[{word:"Baum"}]});
             await pending;
+            assert.deepEqual(deck.review.ratings, []);
             assert.deepEqual(calls, ["", "review"]);
             exit.click();
             await new Promise(resolve => setImmediate(resolve));
@@ -1272,10 +1297,10 @@ class FrontendVocabDeckTests(unittest.TestCase):
             const deck = state.vocabDeck;
             const now = new Date(2026, 11, 11, 12, 0);
             const due = new Date(now.getTime() + 60000);
-            let reads = 0;
+            let reads = 0, labelUpdates = 0;
             const controller = createVocabDeckController({
               state, root: {}, windowRef: {}, refs: {},
-              renderer: { setStatus() {}, render() {} },
+              renderer: { setStatus() {}, render() {}, renderDueLabels() { labelUpdates++; } },
               api: { async getVocabDeck() {
                 reads++;
                 const summary = {counted_on:vocabLocalDayKey(now), due:reads-1, next_due_at:reads===1 ? due.toISOString() : ""};
@@ -1284,15 +1309,16 @@ class FrontendVocabDeckTests(unittest.TestCase):
             });
             await controller.loadDeck();
             await controller.refreshIfDue(now);
+            const labelsOnTick = labelUpdates;
             Object.assign(deck.review, {active:true, revealed:true, cards:[{key:"alt"}], completedCount:2});
             const before = JSON.stringify(deck.review);
             await controller.refreshIfDue(due);
             await controller.refreshIfDue(now);
             console.log(JSON.stringify({
-              reads, due:deck.summary.due, card:deck.cards[0]?.key, unchanged:before === JSON.stringify(deck.review),
+              reads, labelsOnTick, due:deck.summary.due, card:deck.cards[0]?.key, unchanged:before === JSON.stringify(deck.review),
             }));
         """)
-        self.assertEqual(result, {"reads": 2, "due": 1, "card": "neu", "unchanged": True})
+        self.assertEqual(result, {"reads": 2, "labelsOnTick": 1, "due": 1, "card": "neu", "unchanged": True})
 
     def test_last_reviewed_card_completes_session_without_reloading_queue(self):
         result = self.run_node_script(
@@ -1332,6 +1358,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                       revealed: true,
                       currentIndex: 0,
                       completedCount: 0,
+                      ratings: [],
                       sessionTotal: 1,
                     },
                     deleteDialog: {},
@@ -1513,6 +1540,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                       currentIndex: 0,
                       revealed: false,
                       completedCount: 4,
+                      ratings: ["good", "again", "good", "easy"],
                       sessionTotal: 4,
                     },
                   },
@@ -1539,12 +1567,22 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 });
 
                 renderer.renderReviewCard();
+                const complete = cardContent.children[0];
+                const cardText = cardContent.textContent;
+                const now = Date.parse("2026-12-12T10:00:00Z");
+                const copies = [["2026-12-12T10:05:00Z", 0], ["2026-12-12T10:02:00Z", 0], ["2026-12-12T09:59:00Z", 1]].map(([next, due]) => {
+                  Object.assign(state.vocabDeck.summary, { next_due_at: next, due });
+                  renderer.renderNextDue(now);
+                  return complete.children[1].textContent;
+                });
 
                 console.log(JSON.stringify({
                   heading: heading.textContent,
                   meta: meta.textContent,
                   metaHidden: meta.hidden,
-                  cardText: cardContent.textContent,
+                  cardText,
+                  tiles: complete.children[2].children.map((tile) => tile.children.map((part) => part.textContent).join(" ")),
+                  copies,
                   endButtonText: endButton.textContent,
                   progressCount: progressCount.textContent,
                   completeClass: card.classList.has("is-review-complete"),
@@ -1557,6 +1595,9 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertTrue(result["metaHidden"])
         self.assertIn("4 cards reviewed", result["cardText"])
         self.assertIn("You are caught up for this session.", result["cardText"])
+        self.assertEqual(result["tiles"], ["1 I don't know", "0 Hard", "2 Good", "1 Easy"])
+        # The open screen keeps counting down, then says that a card is due again.
+        self.assertEqual(result["copies"], ["Next review in 5 min", "Next review in 2 min", "1 card due now"])
         self.assertNotIn("Exit review when you are ready to browse your deck.", result["cardText"])
         self.assertEqual(result["endButtonText"], "End review")
         self.assertEqual(result["progressCount"], "4 / 4")
@@ -2628,6 +2669,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                       revealed: true,
                       currentIndex: 0,
                       completedCount: 0,
+                      ratings: [],
                       sessionTotal: 2,
                       audio: {
                         loading: false,
@@ -3470,6 +3512,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 globalThis.HTMLElement = class HTMLElement {};
                 const { createVocabDeckHelpers, createVocabDeckRenderer } = await import("./static/js/vocab/deck.js");
                 const line = new HTMLElement();
+                const startButton = new HTMLElement();
                 const now = Date.parse("2026-12-12T10:00:00Z");
                 const state = {
                   vocabDeck: {
@@ -3480,11 +3523,14 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 };
                 const renderer = createVocabDeckRenderer({
                   state, helpers: createVocabDeckHelpers({ root: {} }), root: {},
-                  refs: { vocabReviewNextDue: line },
+                  refs: { vocabReviewNextDue: line, vocabStartReviewButton: startButton },
                 });
-                const read = () => ({ text: line.textContent, hidden: line.hidden });
+                const read = () => ({ text: line.textContent, hidden: line.hidden, start: !startButton.hidden });
                 renderer.renderNextDue(now);
                 const nothingDue = read();
+                state.vocabDeck.summary.next_due_at = "2026-12-12T09:59:58Z";
+                renderer.renderNextDue(now);
+                const justPassed = read();
                 state.vocabDeck.summary.next_due_at = "";
                 renderer.renderNextDue(now);
                 const noTime = read();
@@ -3494,13 +3540,23 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 state.vocabDeck.summary = { total: 0, due: 0 };
                 renderer.renderNextDue(now);
                 const empty = read();
-                console.log(JSON.stringify({ nothingDue, noTime, due, empty }));
+                const label = (seconds) => ({ dataset: { dueAt: new Date(Date.now() + seconds * 1000).toISOString() }, textContent: "Due in 5m" });
+                const labels = [label(40), label(-2), label(180)];
+                createVocabDeckRenderer({
+                  state, helpers: createVocabDeckHelpers({ root: {} }), root: {},
+                  refs: { vocabCardList: { querySelectorAll: () => labels } },
+                }).renderDueLabels();
+                console.log(JSON.stringify({ nothingDue, justPassed, noTime, due, empty, labels: labels.map((l) => l.textContent) }));
             """
         )
-        self.assertEqual(result["nothingDue"], {"text": "Nothing due · next card in 4 hours", "hidden": False})
-        self.assertEqual(result["noTime"], {"text": "Nothing due right now", "hidden": False})
-        self.assertEqual(result["due"], {"text": "", "hidden": True})
-        self.assertEqual(result["empty"], {"text": "", "hidden": True})
+        self.assertEqual(result["nothingDue"], {"text": "Next review in 4 hours", "hidden": False, "start": False})
+        # Until the counts are read again, the box must not claim that nothing is coming.
+        self.assertEqual(result["justPassed"], {"text": "Next review in 1 min", "hidden": False, "start": False})
+        # The cards agree with the box: "Due now" only once the time is up.
+        self.assertEqual(result["labels"], ["Due in 1m", "Due now", "Due in 3m"])
+        self.assertEqual(result["noTime"], {"text": "All caught up", "hidden": False, "start": False})
+        self.assertEqual(result["due"], {"text": "", "hidden": True, "start": True})
+        self.assertEqual(result["empty"], {"text": "", "hidden": True, "start": True})
 
     def test_review_delays_are_rounded_and_spelled_out(self):
         result = self.run_node_script(

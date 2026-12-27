@@ -424,6 +424,8 @@ export function queryDomRefs(root = document) {
     vocabSearchClearButton: queryOne(root, "#vocabSearchClearButton"),
     vocabCardList: queryOne(root, "#vocabCardList"),
     vocabEmptyState: queryOne(root, "#vocabEmptyState"),
+    vocabEmptyHeading: queryOne(root, "#vocabEmptyHeading"),
+    vocabEmptyText: queryOne(root, "#vocabEmptyText"),
     vocabEmptyAddButton: queryOne(root, "#vocabEmptyAddButton"),
     vocabFilterButtons: queryAll(root, "[data-vocab-bucket]"),
     vocabRatingButtonList: queryAll(root, "[data-vocab-rating]"),

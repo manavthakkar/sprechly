@@ -668,7 +668,7 @@ export function createVocabDeckHelpers({
     const deltaMs = parsed.getTime() - Date.now();
     const absMinutes = Math.max(1, Math.round(Math.abs(deltaMs) / 60000));
 
-    if (deltaMs <= 0 || Math.abs(deltaMs) < 60000) {
+    if (deltaMs <= 0) {
       return "Due now";
     }
     if (absMinutes < 60) {
@@ -843,6 +843,8 @@ export function createVocabDeckRenderer({
     vocabSearchInput,
     vocabCardList,
     vocabEmptyState,
+    vocabEmptyHeading,
+    vocabEmptyText,
     vocabFilterButtons,
     vocabRatingButtonList,
     vocabCardDialogContent,
@@ -889,6 +891,7 @@ export function createVocabDeckRenderer({
     state.vocabDeck.review.revealed = false;
     state.vocabDeck.review.lastRating = null;
     state.vocabDeck.review.completedCount = 0;
+    state.vocabDeck.review.ratings = [];
     state.vocabDeck.review.sessionTotal = 0;
   }
 
@@ -1333,6 +1336,8 @@ export function createVocabDeckRenderer({
     }
   }
 
+  let completeCopy = null;
+
   function renderReviewCard() {
     const review = state.vocabDeck.review;
     const card = currentReviewCard();
@@ -1359,6 +1364,7 @@ export function createVocabDeckRenderer({
     let promptAudioSentenceText = "";
 
     cardContent.innerHTML = "";
+    completeCopy = null;
     vocabReviewCard.classList.toggle("vocab-review-card-empty", !card || review.loading || Boolean(review.error));
     vocabReviewCard.classList.toggle("is-review-complete", sessionComplete);
     vocabReviewCard.classList.toggle(
@@ -1422,9 +1428,25 @@ export function createVocabDeckRenderer({
 
         const copy = root.createElement("p");
         copy.className = "vocab-empty-copy vocab-review-complete-copy";
-        copy.textContent = "You are caught up for this session.";
+        completeCopy = copy;
+        renderCompleteCopy();
 
-        complete.append(count, copy);
+        const tiles = root.createElement("ul");
+        tiles.className = "vocab-review-tiles";
+        for (const [rating, title] of Object.entries(VOCAB_REVIEW_RATING_TITLES)) {
+          const tile = root.createElement("li");
+          const amount = root.createElement("strong");
+          const label = root.createElement("span");
+          const given = review.ratings.filter((entry) => entry === rating).length;
+          tile.dataset.rating = rating;
+          tile.classList.toggle("is-zero", !given);
+          amount.textContent = String(given);
+          label.textContent = title;
+          tile.append(amount, label);
+          tiles.append(tile);
+        }
+
+        complete.append(count, copy, tiles);
         cardContent.append(complete);
       } else {
         const copy = root.createElement("p");
@@ -1588,19 +1610,55 @@ export function createVocabDeckRenderer({
     renderNextDue();
   }
 
-  // Beside a disabled Start review: why, and when the next card is due.
+  // The Due filter with nothing due and no search: the empty state says so instead of the list.
+  function caughtUp() {
+    const { summary, summaryDay, review, bucket, query, error } = state.vocabDeck;
+    return !vocabBackendBlocked() && !review.active && !error && Boolean(summaryDay)
+      && summary.total > 0 && summary.due === 0 && bucket === "due" && !query;
+  }
+
+  // Stays at "1 min" once the time has passed, until the deck read that brings back Start review.
+  function nextDueDelay(now) {
+    return formatVocabReviewDelay(Math.max(1, (Date.parse(state.vocabDeck.summary.next_due_at) - now) / 1000));
+  }
+
+  // On the finished session: when to come back.
+  function renderCompleteCopy(now = Date.now()) {
+    const { due } = state.vocabDeck.summary;
+    const delay = nextDueDelay(now);
+    completeCopy.textContent = due
+      ? `${plural(due, "card")} due now`
+      : (delay ? `Next review in ${delay}` : "You are caught up for this session.");
+  }
+
+  // Takes the place of Start review while nothing is due: when the next card is.
   function renderNextDue(now = Date.now()) {
+    if (completeCopy) renderCompleteCopy(now);
     if (!(vocabReviewNextDue instanceof HTMLElement)) {
       return;
     }
     const summary = state.vocabDeck.summary;
     const show = !vocabBackendBlocked() && !state.vocabDeck.review.active
       && Boolean(state.vocabDeck.summaryDay) && summary.total > 0 && summary.due === 0;
-    const delay = formatVocabReviewDelay((Date.parse(summary.next_due_at) - now) / 1000);
+    const delay = nextDueDelay(now);
     vocabReviewNextDue.textContent = show
-      ? (delay ? `Nothing due · next card in ${delay}` : "Nothing due right now")
+      ? (delay ? `Next review in ${delay}` : "All caught up")
       : "";
     vocabReviewNextDue.hidden = !show;
+    if (vocabStartReviewButton instanceof HTMLElement) {
+      vocabStartReviewButton.hidden = show;
+    }
+    if (caughtUp() && vocabEmptyText instanceof HTMLElement) {
+      vocabEmptyText.textContent = delay ? `Your next card is due in ${delay}.` : "No cards are due right now.";
+    }
+  }
+
+  // Keeps the listed cards in step with the countdown above them.
+  function renderDueLabels() {
+    for (const label of vocabCardList.querySelectorAll(".vocab-card-due-label")) {
+      const text = formatVocabDueLabel(label.dataset.dueAt);
+      if (label.textContent !== text) label.textContent = text;
+    }
   }
 
   function renderCardList() {
@@ -1689,6 +1747,7 @@ export function createVocabDeckRenderer({
       if (dueLabel) {
         const due = root.createElement("span");
         due.className = "vocab-card-due-label";
+        due.dataset.dueAt = card.srs.due_at;
         due.textContent = dueLabel;
         detailButton.append(due);
       }
@@ -1736,9 +1795,16 @@ export function createVocabDeckRenderer({
     const deckEmpty = !reviewActive && !backendBlocked && !state.vocabDeck.error
       && Boolean(state.vocabDeck.summaryDay) && !state.vocabDeck.summary.total;
     vocabBrowserControls.hidden = reviewActive || deckEmpty;
-    vocabCardList.hidden = deckEmpty;
+    const showEmptyState = deckEmpty || caughtUp();
+    vocabCardList.hidden = showEmptyState;
     if (vocabEmptyState instanceof HTMLElement) {
-      vocabEmptyState.hidden = !deckEmpty;
+      vocabEmptyState.hidden = !showEmptyState;
+    }
+    if (deckEmpty) {
+      vocabEmptyHeading.textContent = "No cards yet";
+      vocabEmptyText.textContent = "Save words while you practice, or add one yourself.";
+    } else if (showEmptyState) {
+      vocabEmptyHeading.textContent = "You’re all caught up";
     }
     vocabSearchInput.disabled = backendBlocked || reviewActive;
     for (const button of vocabFilterButtons) {
@@ -1755,6 +1821,7 @@ export function createVocabDeckRenderer({
     renderSummary,
     renderReviewCard,
     renderNextDue,
+    renderDueLabels,
     renderCardList,
     renderVocabCardDialog,
     render,
@@ -3780,6 +3847,7 @@ export function createVocabDeckController({
       // Start review fetches its own queue. A clock tick must leave the current session alone.
       return loadDeck({ silent: true, summaryOnly: refs.vocabTabPanel?.hidden === true });
     }
+    deckRenderer.renderDueLabels?.();
   }
 
   async function loadReviewQueue({ silent = false } = {}) {
@@ -3793,6 +3861,7 @@ export function createVocabDeckController({
       state.vocabDeck.review.currentIndex = 0;
       state.vocabDeck.review.revealed = false;
       state.vocabDeck.review.completedCount = 0;
+      state.vocabDeck.review.ratings = [];
       state.vocabDeck.review.sessionTotal = 0;
       if (!silent) {
         setStatus(vocabBackendUnavailableMessage(), "error");
@@ -3830,6 +3899,7 @@ export function createVocabDeckController({
       state.vocabDeck.review.currentIndex = 0;
       state.vocabDeck.review.revealed = false;
       state.vocabDeck.review.completedCount = 0;
+      state.vocabDeck.review.ratings = [];
       state.vocabDeck.review.sessionTotal = reviewCards.length;
       state.vocabDeck.review.error = "";
       state.vocabDeck.review.loading = false;
@@ -4036,6 +4106,7 @@ export function createVocabDeckController({
       if (undo) {
         review.lastRating = null;
         review.completedCount -= 1;
+        review.ratings.pop();
         review.cards.splice(review.currentIndex, 0, normalizeSavedVocabCard(payload.card));
       } else {
         review.lastRating = payload.undo_token ? { card_key: card.key, undo_token: payload.undo_token } : null;
@@ -4043,6 +4114,7 @@ export function createVocabDeckController({
           Math.max(0, Number(review.sessionTotal) || review.cards.length),
           Math.max(0, Number(review.completedCount) || 0) + 1,
         );
+        review.ratings.push(rating);
         review.cards.splice(review.currentIndex, 1);
         playEffect(rating);
         if (!review.cards.length && state.activeTab === "vocab") onReviewComplete();
