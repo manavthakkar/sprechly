@@ -1153,6 +1153,31 @@
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
 }
 
-.speech-speaker-names-card[hidden] {
+.speech-speaker-names-card[hidden],
+.speech-role-card[hidden] {
   display: none !important;
+}
+
+.speech-role-card > span {
+  flex: none;
+}
+
+.speech-role-card .saved-library-menu-button {
+  max-width: 130px;
+  padding: 4px 30px 4px 12px;
+  font-size: 0.88rem;
+}
+
+.speech-role-card .saved-library-menu-button::after {
+  right: 13px;
+  width: 6px;
+  height: 6px;
+}
+
+/* Opens upwards: the card sits in the last row of the controls. */
+.speech-role-card .saved-library-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: auto;
+  min-width: 130px;
 }

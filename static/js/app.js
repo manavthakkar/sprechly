@@ -96,6 +96,7 @@ import { createSpeechShortcutHandler } from "./speech/shortcuts.js";
 import { createVocabBasketController } from "./vocab/basket.js";
 import { createSpeechLayoutController } from "./speech/layout.js";
 import { createSpeechPlaybackController } from "./speech/playback.js";
+import { createSpeechRoleController } from "./speech/role.js";
 import { createYouTubeVideoController } from "./speech/youtube-video.js";
 import { createSpeechRecordingController } from "./speech/recording.js";
 import {
@@ -1535,6 +1536,7 @@ function applyDayBucketToLoadedStats(bucket, addedSeconds) {
 let youtubeVideoController = null;
 let speechEnglishPaneController = null;
 let speechSpeakerNamesController = null;
+let speechRoleController = null;
 
 const speechPlaybackController = createSpeechPlaybackController({
   state,
@@ -1588,6 +1590,7 @@ const speechPlaybackController = createSpeechPlaybackController({
     stopVoicePreview,
     syncSpeechRecordingPreview,
     syncSpeechVideo: (options) => {
+      applyAudioMuteState();
       youtubeVideoController?.syncPlayback(options);
       speechEnglishPaneController?.sync();
     },
@@ -1617,6 +1620,15 @@ const speechLayoutController = createSpeechLayoutController({
 });
 
 speechSpeakerNamesController = createSpeechSpeakerNamesController({ refs: sprechlyDomRefs });
+speechRoleController = createSpeechRoleController({
+  refs: sprechlyDomRefs,
+  callbacks: {
+    currentItemKey: () => currentPracticeSourceItem()?.slug || "",
+    currentTurns: () => (currentSessionIsSpeech() && currentLine()?.speech_conversation_turns) || [],
+    audioAvailable: speechSourceAudioAvailable,
+    onChange: applyAudioMuteState,
+  },
+});
 speechEnglishPaneController = createSpeechEnglishPaneController({
   refs: sprechlyDomRefs,
   callbacks: {
@@ -6031,6 +6043,7 @@ function renderSentenceWords(german, line = null) {
   }));
   sentenceCard.append(copy);
   speechSpeakerNamesController?.sync();
+  speechRoleController?.sync();
   syncSpeechFullscreenUi();
 }
 
@@ -7013,7 +7026,8 @@ function currentSessionRecordingSegmentIndex() {
 
 function applyAudioMuteState() {
   const muted = Boolean(state.audioMuted);
-  state.audio.muted = muted;
+  state.audio.muted = muted
+    || Boolean(state.speech.playing && speechRoleController?.isMyTurn(state.speech.wordIndex));
   if (sessionRecordingVideo instanceof HTMLVideoElement) {
     sessionRecordingVideo.muted = muted;
   }
