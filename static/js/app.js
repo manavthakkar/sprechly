@@ -9207,6 +9207,7 @@ anthropicKeyController.bindEvents();
 bindBackgroundSettings(appInfoDialog);
 bindBackupSettings(appInfoDialog, {
   api: sprechlyApi,
+  speech: state.speech,
   async prepare({ restoring = false } = {}) {
     if (restoring && (state.sessionStatus === "running" || speechTakeFinalizing())) {
       throw new Error("Pause practice and finish recording first.");
@@ -9215,9 +9216,6 @@ bindBackupSettings(appInfoDialog, {
       throw new Error("Couldn’t save your writing. Check Writing before continuing.");
     }
     await persistTimedPlaybackProgress();
-  },
-  onRestored() {
-    state.speech.keepSavedPlaybackProgress = true;
   },
 });
 libraryCreateController.bindEvents();

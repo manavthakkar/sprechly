@@ -54,8 +54,7 @@ class ApiContractSmokeTests(unittest.TestCase):
                 urlopen(request, timeout=5)
             with failed.exception as response:
                 self.assertEqual(response.code, status)
-                self.assertIn("error", json.load(response))
-            return
+                return json.load(response)["error"]
         with urlopen(request, timeout=5) as response:
             return json.load(response)
 
@@ -112,6 +111,42 @@ class ApiContractSmokeTests(unittest.TestCase):
         self.assertEqual(server.load_stats_store()["daily"]["2026-03-01"]["speaking_seconds"], 47)
         for path in [*private, lock]:
             self.assertEqual(path.read_bytes(), b"private-secret")
+
+    def test_youtube_mp4_audio_survives_backup_and_recovery(self):
+        source = self.cache_dir / "source.mp4"
+        source.write_bytes(b"mp4 audio")
+        transcript = {"snippets": [{"text": "Guten Tag", "start": 0, "duration": 2}]}
+        youtube = server.youtube_import_service
+        with (mock.patch.object(youtube, "fetch_german_transcript", return_value=transcript),
+              mock.patch.object(youtube, "download_youtube_audio", return_value=source)):
+            item = server.create_youtube_library_item("Test", "https://www.youtube.com/watch?v=abcdefghijk")
+        path = server.audio_storage_path_from_url(item["lines"][0]["audio_url"])
+        data = self.download_backup()
+        recovery = self.restore_backup(data)["recovery_path"]
+        self.assertEqual(path.read_bytes(), b"mp4 audio")
+        server.delete_saved_item(item["slug"])
+        self.restore_backup(Path(recovery).read_bytes())
+        self.assertEqual(path.read_bytes(), b"mp4 audio")
+
+    def test_unreadable_directory_blocks_backup_and_restore(self):
+        server.merge_stats_log("2026-03-01", 20)
+        data = self.download_backup()
+        server.merge_stats_log("2026-03-01", 10)
+        self.request_json("POST", "/api/vocab/save", {"word": "Haus", "context": "Ein Haus."})
+        iterdir = Path.iterdir
+
+        def denied(path):
+            if path == self.vocab_dir:
+                raise PermissionError
+            return iterdir(path)
+
+        with mock.patch.object(Path, "iterdir", denied):
+            with self.assertRaises(HTTPError) as failed:
+                self.download_backup()
+            self.assertEqual(failed.exception.code, 400)
+            self.restore_backup(data, 500)
+        self.assertEqual(server.load_stats_store()["daily"]["2026-03-01"]["speaking_seconds"], 30)
+        self.assertEqual(server.list_vocab_cards()["summary"]["total"], 1)
 
     def test_saves_and_deletion_during_backup_keep_the_original_snapshot(self):
         slug = server.create_speech_text_item("Heute", "Hallo!")["slug"]
@@ -289,6 +324,34 @@ class ApiContractSmokeTests(unittest.TestCase):
         self.assertEqual(list((self.stats_path.parent / ".backups").iterdir()), [])
         self.assertEqual(self.stats_path.read_bytes(), before)
         self.assertEqual(server.load_saved_item("later")["title"], "Later")
+
+    def test_rollback_continues_after_an_error_and_keeps_unrestored_files(self):
+        server.merge_stats_log("2026-03-01", 20)
+        items, _ = server.add_vocab_basket_items(["Käse"])
+        data = self.download_backup()
+        server.merge_stats_log("2026-03-01", 10)
+        before = self.stats_path.read_bytes()
+        server.create_speech_text_item("Later", "Später.")
+        rename = Path.rename
+
+        def fail_twice(source, target):
+            if target == server.VOCAB_BASKET_PATH and "old" not in source.parts:
+                raise OSError("install failed")
+            if source == self.stats_path and "old" not in target.parts:
+                raise OSError("rollback failed")
+            return rename(source, target)
+
+        with mock.patch.object(Path, "rename", fail_twice):
+            error = self.restore_backup(data, 500)
+        recovery, = (self.stats_path.parent / ".backups").glob("*.zip")
+        original, = self.stats_path.parent.glob(".restore-*/old/stats.json")
+        self.assertIn(str(recovery), error)
+        self.assertIn(str(original.parent), error)
+        self.assertEqual(original.read_bytes(), before)
+        self.assertEqual(server.list_vocab_basket(), items)
+        self.assertEqual(server.load_saved_item("later")["title"], "Later")
+        self.restore_backup(recovery.read_bytes())
+        self.assertEqual(server.load_stats_store()["daily"]["2026-03-01"]["speaking_seconds"], 30)
 
     def test_log_retries_after_damaged_storage_and_rejects_bad_input(self):
         log = {"date": "2026-05-08", "speaking_seconds": 45, "log_id": "retry-1"}

@@ -890,7 +890,6 @@ export function createVocabDeckRenderer({
     state.vocabDeck.review.currentIndex = 0;
     state.vocabDeck.review.revealed = false;
     state.vocabDeck.review.lastRating = null;
-    state.vocabDeck.review.completedCount = 0;
     state.vocabDeck.review.ratings = [];
     state.vocabDeck.review.sessionTotal = 0;
   }
@@ -1141,7 +1140,7 @@ export function createVocabDeckRenderer({
   }
 
   function reviewProgressSnapshot(review, card) {
-    const completedCount = Math.max(0, Number(review.completedCount) || 0);
+    const completedCount = review.ratings.length;
     const loadedTotal = Array.isArray(review.cards) ? review.cards.length : 0;
     const sessionTotal = Math.max(
       0,
@@ -1157,7 +1156,6 @@ export function createVocabDeckRenderer({
       : 0;
 
     return {
-      completedCount,
       currentPosition,
       sessionTotal,
       percent,
@@ -1359,7 +1357,7 @@ export function createVocabDeckRenderer({
     const cardContent = vocabReviewCardContent instanceof HTMLElement
       ? vocabReviewCardContent
       : vocabReviewCard;
-    const completedCount = Math.max(0, Number(review.completedCount) || 0);
+    const completedCount = review.ratings.length;
     const sessionComplete = review.active && !card && !review.loading && !review.error && completedCount > 0;
     let promptAudioSentenceText = "";
 
@@ -2051,7 +2049,7 @@ export function createVocabDeckController({
     if (!text) {
       return null;
     }
-    const completedCount = Math.max(0, Number(review.completedCount) || 0);
+    const completedCount = review.ratings.length;
     const currentIndex = Math.max(0, Number(review.currentIndex) || 0);
     const cardKey = String(card.key || "").trim();
     return {
@@ -3860,7 +3858,6 @@ export function createVocabDeckController({
       state.vocabDeck.review.cards = [];
       state.vocabDeck.review.currentIndex = 0;
       state.vocabDeck.review.revealed = false;
-      state.vocabDeck.review.completedCount = 0;
       state.vocabDeck.review.ratings = [];
       state.vocabDeck.review.sessionTotal = 0;
       if (!silent) {
@@ -3898,7 +3895,6 @@ export function createVocabDeckController({
       state.vocabDeck.review.cards = reviewCards;
       state.vocabDeck.review.currentIndex = 0;
       state.vocabDeck.review.revealed = false;
-      state.vocabDeck.review.completedCount = 0;
       state.vocabDeck.review.ratings = [];
       state.vocabDeck.review.sessionTotal = reviewCards.length;
       state.vocabDeck.review.error = "";
@@ -4105,15 +4101,10 @@ export function createVocabDeckController({
       setDeckSummary(payload.summary);
       if (undo) {
         review.lastRating = null;
-        review.completedCount -= 1;
         review.ratings.pop();
         review.cards.splice(review.currentIndex, 0, normalizeSavedVocabCard(payload.card));
       } else {
         review.lastRating = payload.undo_token ? { card_key: card.key, undo_token: payload.undo_token } : null;
-        review.completedCount = Math.min(
-          Math.max(0, Number(review.sessionTotal) || review.cards.length),
-          Math.max(0, Number(review.completedCount) || 0) + 1,
-        );
         review.ratings.push(rating);
         review.cards.splice(review.currentIndex, 1);
         playEffect(rating);

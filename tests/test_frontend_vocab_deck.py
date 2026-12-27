@@ -57,7 +57,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 const summary = (total) => ({ total, due: 0, new: total, learning: 0, review: 0, next_due_at: "" });
                 const state = { vocabDeck: {
                   summary: summary(0), summaryDay: "2026-12-17", cards: [], loading: false, error: "", query: "", bucket: "all",
-                  review: { active: false, loading: false, error: "", cards: [], currentIndex: 0 },
+                  review: { active: false, loading: false, error: "", cards: [], ratings: [], currentIndex: 0 },
                   detailDialog: { open: false, key: "" },
                 } };
                 const renderer = createVocabDeckRenderer({ state, refs, helpers: createVocabDeckHelpers({ root }), root });
@@ -203,7 +203,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                       active: false,
                       revealed: false,
                       currentIndex: 0,
-                      completedCount: 0,
+                      ratings: [],
                       sessionTotal: 0,
                     },
                     addDialog: {},
@@ -898,21 +898,19 @@ class FrontendVocabDeckTests(unittest.TestCase):
             assert.equal(review.cards[0].key, "baum");
             fail = true;
             await undo.click();
-            assert.deepEqual([review.completedCount, review.revealed, review.cards.length], [1,false,1]);
+            assert.deepEqual([review.ratings.length, review.revealed, review.cards.length], [1,false,1]);
             fail = false;
             await Promise.all([undo.click(), undo.click()]);
             assert.equal(calls.length, 3);
             assert.deepEqual(calls.at(-1), {card_key:"haus", undo_token:"token"});
             assert.deepEqual(review.cards.map(c => c.key), ["haus","baum"]);
-            assert.deepEqual([review.completedCount, review.revealed, state.vocabDeck.summary.due], [0,true,2]);
-            assert.deepEqual(review.ratings, []);
+            assert.deepEqual([review.ratings, review.revealed, state.vocabDeck.summary.due], [[],true,2]);
             await controller.submitReview("hard");
             reveal.click();
             await controller.submitReview("again");
             assert.equal(review.cards.length, 0);
             await undo.click();
-            assert.deepEqual([review.cards[0].key, review.completedCount, review.revealed], ["baum",1,true]);
-            assert.deepEqual(review.ratings, ["hard"]);
+            assert.deepEqual([review.cards[0].key, review.ratings, review.revealed], ["baum",["hard"],true]);
             console.log(true);
         """)
 
@@ -1043,7 +1041,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
             state.vocabDeck.query = "Haus";
             await controller.refreshData();
             const review = state.vocabDeck.review;
-            Object.assign(review, {active:true, revealed:true, cards:[{key:"alt"}], completedCount:2});
+            Object.assign(review, {active:true, revealed:true, cards:[{key:"alt"}], ratings:["good","hard"]});
             const before = JSON.stringify(review);
             await controller.refreshData({silent:true});
             console.log(JSON.stringify({requests, due:state.vocabDeck.summary.due, unchanged:before === JSON.stringify(review)}));
@@ -1310,7 +1308,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
             await controller.loadDeck();
             await controller.refreshIfDue(now);
             const labelsOnTick = labelUpdates;
-            Object.assign(deck.review, {active:true, revealed:true, cards:[{key:"alt"}], completedCount:2});
+            Object.assign(deck.review, {active:true, revealed:true, cards:[{key:"alt"}], ratings:["good","hard"]});
             const before = JSON.stringify(deck.review);
             await controller.refreshIfDue(due);
             await controller.refreshIfDue(now);
@@ -1357,7 +1355,6 @@ class FrontendVocabDeckTests(unittest.TestCase):
                       active: true,
                       revealed: true,
                       currentIndex: 0,
-                      completedCount: 0,
                       ratings: [],
                       sessionTotal: 1,
                     },
@@ -1392,7 +1389,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     state.vocabDeck.review.cards = [];
                     state.vocabDeck.review.currentIndex = 0;
                     state.vocabDeck.review.revealed = false;
-                    state.vocabDeck.review.completedCount = 0;
+                    state.vocabDeck.review.ratings = [];
                     state.vocabDeck.review.sessionTotal = 0;
                   },
                   syncFilterUi() {},
@@ -1539,7 +1536,6 @@ class FrontendVocabDeckTests(unittest.TestCase):
                       cards: [],
                       currentIndex: 0,
                       revealed: false,
-                      completedCount: 4,
                       ratings: ["good", "again", "good", "easy"],
                       sessionTotal: 4,
                     },
@@ -1761,7 +1757,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                         }],
                         currentIndex: 0,
                         revealed,
-                        completedCount: 0,
+                        ratings: [],
                         sessionTotal: 1,
                         audio,
                       },
@@ -2316,7 +2312,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                       active: !detailPreview,
                       revealed: detailPreview || revealedReplay,
                       currentIndex: 0,
-                      completedCount: 0,
+                      ratings: [],
                       sessionTotal: 1,
                       audio: { loading: false, playing: false, text: "", objectUrl: "" },
                     },
@@ -2507,7 +2503,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                       active: true,
                       revealed: false,
                       currentIndex: 0,
-                      completedCount: 0,
+                      ratings: [],
                       sessionTotal: 0,
                       audio: { loading: false, playing: false, text: "", objectUrl: "", requestId: 0 },
                     },
@@ -2668,7 +2664,6 @@ class FrontendVocabDeckTests(unittest.TestCase):
                       active: true,
                       revealed: true,
                       currentIndex: 0,
-                      completedCount: 0,
                       ratings: [],
                       sessionTotal: 2,
                       audio: {
@@ -2827,7 +2822,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                       active: true,
                       revealed: false,
                       currentIndex: 0,
-                      completedCount: 0,
+                      ratings: [],
                       sessionTotal: 0,
                       audio: { loading: false, playing: false, text: "", objectUrl: "", requestId: 0 },
                     },
@@ -3007,7 +3002,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                       active: !detailPreview,
                       revealed: detailPreview,
                       currentIndex: 0,
-                      completedCount: 0,
+                      ratings: [],
                       sessionTotal: 1,
                       audio: { loading: false, playing: false, text: "", objectUrl: "" },
                     },
@@ -3693,7 +3688,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   cards: [card],
                   currentIndex: 0,
                   revealed: true,
-                  completedCount: 0,
+                  ratings: [],
                   sessionTotal: 1,
                 };
                 const renderer = createVocabDeckRenderer({

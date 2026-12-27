@@ -1,6 +1,6 @@
 import { statsDateKey } from "./stats/dashboard.js";
 
-export function bindBackupSettings(root, { api, prepare, onRestored }) {
+export function bindBackupSettings(root, { api, prepare, speech }) {
   const download = root.querySelector("[data-backup-download]");
   const restore = root.querySelector("[data-backup-restore]");
   const input = root.querySelector("[data-backup-file]");
@@ -56,12 +56,14 @@ export function bindBackupSettings(root, { api, prepare, onRestored }) {
     if (restored) return dialog.close();
     confirm.disabled = cancel.disabled = true;
     message.textContent = "Checking and restoring your backup…";
+    const keepProgress = speech.keepSavedPlaybackProgress;
     try {
       await prepare({ restoring: true });
+      // Reload may run before the reply arrives, even after the server replaced the data.
+      speech.keepSavedPlaybackProgress = true;
       const result = await api.restoreBackup(input.files[0]);
       if (!result.ok) throw new Error("Restore couldn’t be confirmed. Reload to check your data.");
       restored = true;
-      onRestored();
       dialog.querySelector("h2").textContent = "Backup restored";
       dialog.querySelector("#restoreBackupText").hidden = true;
       message.textContent = result.recovery_path
@@ -71,6 +73,7 @@ export function bindBackupSettings(root, { api, prepare, onRestored }) {
       confirm.classList.remove("danger");
       confirm.textContent = "Reload Sprechly";
     } catch (error) {
+      if (error.status >= 400 && error.status < 500) speech.keepSavedPlaybackProgress = keepProgress;
       dialog.close();
       message.textContent = reminder;
       showStatus(error.network ? "Restore couldn’t be confirmed. Reload to check your data." : error.message);

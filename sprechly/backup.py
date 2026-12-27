@@ -14,7 +14,7 @@ from pathlib import Path
 from threading import Lock
 
 from sprechly import stats, tagebuch, vocab, vocab_basket
-from sprechly.file_storage import open_deletable
+from sprechly.file_storage import open_deletable, retry_while_in_use
 from sprechly.log_receipts import validate_log_id
 from sprechly.text_processing import WINDOWS_RESERVED_NAMES
 
@@ -22,6 +22,7 @@ from sprechly.text_processing import WINDOWS_RESERVED_NAMES
 MAX_BYTES = 32 * 1024**3
 MAX_JSON = 64 * 1024**2
 FORMAT = "sprechly-backup-v1"
+LIBRARY_AUDIO_EXTENSIONS = set(vocab.VOCAB_REVIEW_AUDIO_CONTENT_TYPES) | {"mp4"}
 INVALID = "This ZIP is damaged or isn’t a supported Sprechly backup."
 _gate = Lock()
 _active_requests = 0
@@ -30,6 +31,10 @@ _restoring = False
 
 class BackupError(ValueError):
     """A message safe to display to the learner."""
+
+
+class RollbackError(OSError):
+    """Keep the original files when a failed restore cannot be undone."""
 
 
 @contextmanager
@@ -75,7 +80,7 @@ def _allowed(name):
         return parts[2] in {"item.json", "playback-progress.json"}
     if len(parts) == 4:
         extension = Path(name).suffix.lower()[1:]
-        return (parts[2] == "audio" and extension in vocab.VOCAB_REVIEW_AUDIO_CONTENT_TYPES
+        return (parts[2] == "audio" and extension in LIBRARY_AUDIO_EXTENSIONS
                 or parts[2] == "video" and extension in {"mp4", "webm"})
     return False
 
@@ -97,21 +102,34 @@ def _destination(app, name):
     return path
 
 
+def _exists(path):
+    # Path.exists() can hide access errors on newer Python versions.
+    try:
+        path.stat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def _files(app):
     names = []
     for name in ("stats.json", "vocab_deck/basket.json", "tagebuch/entries/topics/saved.json"):
-        if _destination(app, name).exists():
+        if _exists(_destination(app, name)):
             names.append(name)
     for folder, prefix in ((app.VOCAB_DECK_CARDS_DIR, "vocab_deck/cards"),
                            (app.TAGEBUCH_ENTRIES_DIR, "tagebuch/entries")):
-        names.extend(f"{prefix}/{path.name}" for path in folder.glob("*.json"))
-    for item in app.LIBRARY_DIR.glob("*/item.json"):
-        slug = item.parent.name
+        names.extend(f"{prefix}/{path.name}" for path in folder.iterdir() if path.match("*.json"))
+    for directory in app.LIBRARY_DIR.iterdir():
+        if not stat.S_ISDIR(directory.stat().st_mode) or not _exists(directory / "item.json"):
+            continue
+        slug = directory.name
         names.append(f"library/{slug}/item.json")
-        if (item.parent / "playback-progress.json").exists():
+        if _exists(directory / "playback-progress.json"):
             names.append(f"library/{slug}/playback-progress.json")
         for kind in ("audio", "video"):
-            for path in (item.parent / kind).glob("*"):
+            if not _exists(directory / kind):
+                continue
+            for path in (directory / kind).iterdir():
                 name = f"library/{slug}/{kind}/{path.name}"
                 if _allowed(name):
                     names.append(name)
@@ -187,7 +205,7 @@ def export_backup(app, stream):
                 shutil.copy2(path, target)
                 if name == "stats.json" or name.endswith("/item.json"):
                     database = path.with_suffix(".receipts.sqlite3")
-                    if database.exists():
+                    if _exists(database):
                         if database.resolve() != database.absolute():
                             raise OSError("Linked receipts")
                         shutil.copyfile(database, target.with_suffix(".receipts.sqlite3"))
@@ -301,7 +319,7 @@ def _replace(app, incoming, folder):
 
     def move(source, target):
         target.parent.mkdir(parents=True, exist_ok=True)
-        if target.exists() or target.is_symlink():
+        if _exists(target) or target.is_symlink():
             raise FileExistsError(target)
         source.rename(target)
         moves.append((source, target))
@@ -311,13 +329,24 @@ def _replace(app, incoming, folder):
             move(path, folder / "old" / name)
             if name == "stats.json" or name.endswith("/item.json"):
                 database = path.with_suffix(".receipts.sqlite3")
-                if database.exists():
+                if _exists(database):
                     move(database, (folder / "old" / name).with_suffix(".receipts.sqlite3"))
         for name, path in incoming.items():
             move(folder / name, path)
     except OSError:
+        failed = False
         for source, target in reversed(moves):
-            target.rename(source)
+            try:
+                if _exists(source):
+                    raise FileExistsError(source)
+                retry_while_in_use(lambda: target.rename(source))
+            except OSError:
+                failed = True
+        if failed:
+            message = "Restore failed and some changes could not be undone."
+            if recovery:
+                message += f" Your previous backup is at {recovery}. Remaining originals are in {folder / 'old'}."
+            raise RollbackError(message)
         # Everything is back in place, so retries must not pile up full copies.
         if recovery:
             with suppress(OSError):
@@ -338,8 +367,8 @@ def _replace(app, incoming, folder):
 
 def restore_backup(app, stream):
     global _restoring
-    with tempfile.TemporaryDirectory(dir=app.STATS_PATH.parent, prefix=".restore-", ignore_cleanup_errors=True) as tmp:
-        folder = Path(tmp)
+    folder = Path(tempfile.mkdtemp(dir=app.STATS_PATH.parent, prefix=".restore-"))
+    try:
         try:
             incoming = _stage(app, stream, folder)
         except (ValueError, KeyError, TypeError, AttributeError, RuntimeError, OverflowError,
@@ -355,3 +384,9 @@ def restore_backup(app, stream):
         finally:
             with _gate:
                 _restoring = False
+    except RollbackError:
+        folder = None  # The learner may need the originals that could not be moved back.
+        raise
+    finally:
+        if folder is not None:
+            shutil.rmtree(folder, ignore_errors=True)

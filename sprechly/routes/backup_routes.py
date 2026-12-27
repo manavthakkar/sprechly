@@ -52,6 +52,8 @@ def restore(handler):
             recovery = backup.restore_backup(handler.app, stream)
     except BlockingIOError:
         return handler.respond_json(HTTPStatus.CONFLICT, {"error": "Finish other saves and imports, then try again."})
+    except backup.RollbackError as exc:
+        return handler.respond_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
     except backup.BackupError as exc:
         return handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
     except (ValueError, TypeError, AttributeError, RuntimeError):

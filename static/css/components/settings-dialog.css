@@ -337,7 +337,8 @@
   min-width: 0;
 }
 
-#restoreBackupDialog .app-dialog-card {
+#restoreBackupDialog .app-dialog-card,
+[data-backup-status] {
   overflow-wrap: anywhere;
 }
 

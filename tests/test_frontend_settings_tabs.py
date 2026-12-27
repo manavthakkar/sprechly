@@ -61,6 +61,72 @@ assert.equal(panels.panelGeneral.hidden, true);
 
 
 class FrontendSettingsTabsTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "Node is required for backup settings")
+    def test_backup_confirmation_and_playback_protection(self):
+        script = r"""
+          import assert from "node:assert/strict";
+          import { bindBackupSettings } from "./js/backup.js";
+          const controls = {};
+          const find = key => controls[key] ||= {
+            addEventListener(name, fn) { this[name] = fn; },
+            focus() {}, scrollIntoView() {}, classList: { remove() {} },
+          };
+          const dialog = { querySelector: find, showModal() { this.open = true; },
+            addEventListener(name, fn) { this["on" + name] = fn; },
+            close() { this.open = false; this.onclose(); } };
+          const root = { querySelector: find, ownerDocument: { getElementById: () => dialog } };
+          const speech = { keepSavedPlaybackProgress: false };
+          const file = { name: "saved.zip" };
+          let result, sends = 0, reloads = 0, ready = false;
+          globalThis.window = { location: { reload() { reloads++; } } };
+          bindBackupSettings(root, {
+            speech,
+            async prepare({ restoring }) {
+              assert.equal(restoring, true);
+              if (!ready) throw Error("Unsaved writing");
+            },
+            api: { async restoreBackup(zip) {
+              sends++;
+              assert.equal(zip, file);
+              assert.equal(speech.keepSavedPlaybackProgress, true);
+              if (result instanceof Error) throw result;
+              return result;
+            } },
+          });
+          const input = find("[data-backup-file]"), confirm = find("[data-restore-confirm]");
+          const status = find("[data-backup-status]");
+          input.files = [file];
+          input.change();
+          assert.equal(dialog.open, true);
+          find("[data-restore-cancel]").click();
+          assert.equal(dialog.open, false);
+          input.change();
+          await confirm.click();
+          assert.equal(sends, 0);
+          assert.equal(status.textContent, "Unsaved writing");
+          assert.equal(speech.keepSavedPlaybackProgress, false);
+          ready = true;
+          for (result of [Object.assign(Error("Busy"), { status: 409 }), {}, Object.assign(Error(), { network: true })]) {
+            speech.keepSavedPlaybackProgress = false;
+            input.change();
+            await confirm.click();
+            assert.equal(speech.keepSavedPlaybackProgress, result.status !== 409);
+            assert.match(status.textContent, result.status ? /Busy/ : /Reload/);
+          }
+          result = { ok: true, recovery_path: "previous.zip" };
+          input.change();
+          await confirm.click();
+          assert.match(find("[data-restore-status]").textContent, /previous.zip/);
+          assert.equal(reloads, 0);
+          await confirm.click();
+          assert.equal(reloads, 1);
+          assert.equal(sends, 4);
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            shutil.copytree(ROOT / "static/js", Path(directory) / "js")
+            (Path(directory) / "package.json").write_text('{"type":"module"}')
+            subprocess.run(["node", "--input-type=module", "-e", script], cwd=directory, check=True)
+
     @unittest.skipUnless(shutil.which("node"), "Node is required for sound effects")
     def test_sound_preferences_and_recording_guard(self):
         script = r"""

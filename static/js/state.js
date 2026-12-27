@@ -436,7 +436,6 @@ export function createAppState(domRefs = {}) {
         revealed: false,
         lastRating: null,
         currentIndex: 0,
-        completedCount: 0,
         // The ratings given this session, in order, for the tiles at the end.
         ratings: [],
         sessionTotal: 0,
