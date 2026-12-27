@@ -877,6 +877,8 @@ class ApiContractSmokeTests(unittest.TestCase):
                 "surface_word": "Rauchtestwort",
                 "context": "Das ist ein Rauchtestwort.",
                 "source_title": "API Contract Smoke",
+                "source_slug": "api-contract-smoke",
+                "source_meaning_key": "meaning-1",
                 "meaning_markdown": generated_meaning["meaning_markdown"],
             },
         )
@@ -901,6 +903,8 @@ class ApiContractSmokeTests(unittest.TestCase):
 
         reviewed = self.request_json("POST", "/api/vocab/review", {"card_key": card_key, "rating": "good"})
         self.assertEqual(reviewed["card"]["key"], card_key)
+        self.assertEqual(reviewed["card"]["contexts"][0]["source_slug"], "api-contract-smoke")
+        self.assertEqual(reviewed["card"]["contexts"][0]["source_meaning_key"], "meaning-1")
 
         deleted_vocab = self.request_json("POST", "/api/vocab/delete", {"card_key": card_key})
         self.assertTrue(deleted_vocab["ok"])

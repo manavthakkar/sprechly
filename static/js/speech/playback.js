@@ -2022,6 +2022,7 @@ export function createSpeechPlaybackController({
     try {
       applyInitialSeek();
       await audio.play();
+      if (speechAudioIsCurrent()) state.speech.keepSavedPlaybackProgress = false;
       applyInitialSeek();
     } catch (error) {
       if (!speechAudioIsCurrent()) {
@@ -2383,6 +2384,7 @@ export function createSpeechPlaybackController({
       return;
     }
 
+    state.speech.keepSavedPlaybackProgress = false;
     state.speech.pendingResumeWordIndex = null;
     if (state.speech.wordIndex < 0) {
       advanceSpeechWordPlayback();

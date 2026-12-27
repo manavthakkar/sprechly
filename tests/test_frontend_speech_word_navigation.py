@@ -73,6 +73,7 @@ let speech = true, visible = true, finalizing = false, unsaved = false, recordin
 let previous = 0, next = 0, forcedSeeks = 0, video;
 const startOptions = [];
 const savedProgress = [], marks = [], recordingStatuses = [];
+let progress;
 const currentSessionIsSpeech = () => speech;
 const playback = createSpeechPlaybackController({ state, refs: { sentenceCard: card }, windowRef,
   callbacks: {
@@ -83,7 +84,11 @@ const playback = createSpeechPlaybackController({ state, refs: { sentenceCard: c
     setRecordingStatus(text) { recordingStatuses.push(text); },
     clearActiveVocabHelp() { state.vocab.mode = 'transcript'; },
     clearAudioListeners() { state.audioCleanup?.(); },
-    persistSpeechPlaybackProgress() { savedProgress.push(state.speech.wordIndex); },
+    updateProgress() { progress?.scheduleTimedPlaybackProgressSave(); },
+    persistSpeechPlaybackProgress(options) {
+      if (progress) return progress.persistTimedPlaybackProgress(options);
+      savedProgress.push(state.speech.wordIndex);
+    },
     syncSpeechVideo(options) {
       video = playback.speechVideoPlaybackSnapshot();
       if (options?.forceSeek) forcedSeeks++;
@@ -150,6 +155,66 @@ class FrontendSpeechWordNavigationTests(unittest.TestCase):
                 cwd=temp_root, text=True, capture_output=True, check=False, timeout=30,
             )
         self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_card_source_protects_notes_centers_once_and_waits_for_playback(self):
+        self.run_node_script("""
+          const { createVocabSourceController } = await import('./static/js/vocab/source.js');
+          const item = { slug: 'demo', lines: [line], playback_progress: { word_index: 1 } };
+          state.activeTab = 'vocab';
+          state.savedLibrary.items = [item];
+          state.vocabDeck = { detailDialog: { key: 'drei' }, review: {} };
+          state.notes = { lineDrafts: new Map([[7, 'my draft']]) };
+          state.speech.playing = false;
+          windowRef.requestAnimationFrame = callback => callback();
+          const api = {
+            async loadLibraryItem() { return item; },
+            async saveLibraryPlaybackProgress(slug, { wordIndex }) { savedProgress.push(wordIndex); },
+          };
+          let warning;
+          progress = {
+            state, window: windowRef, document: {}, currentSessionIsSpeech,
+            createVocabSourceController, getSprechlyApi: () => api,
+            practiceModeSwitchBlockedByRecording: () => false, speechTakeFinalizing: () => false,
+            vocabMeaningActive: () => false, confirmPracticeLoss({ text }) { warning = text; return false; },
+            vocabDeckController: { closeVocabCardDialog() {} }, stopTurnRecording() {},
+            loadItemIntoPractice(item, { initialWordIndex }) { state.speech.wordIndex = initialWordIndex; },
+            activateTab(tab) { state.activeTab = tab; }, centerSpeechFocusWord: playback.centerSpeechFocusWord,
+            currentPracticeSourceItem: () => item, practiceItemIsYouTubeSource: () => true,
+            speechWordCount: () => 4, playbackProgressSaveTimer: null, lastPlaybackProgressKey: '',
+            playbackProgressSync: Promise.resolve(), playbackProgressPositionVersion: 0,
+            PLAYBACK_PROGRESS_SAVE_INTERVAL_MS: 10000,
+          };
+          const source = runInNewContext(
+            app.slice(app.indexOf('function timedPlaybackProgressSnapshot'), app.indexOf('function practiceModeSwitchBlockedByRecording'))
+            + app.slice(app.indexOf('async function confirmOpeningAnotherText'), app.indexOf('function confirmPracticeLoss'))
+            + app.slice(app.indexOf('const vocabSourceController ='), app.indexOf('const vocabDeckRenderer ='))
+            + 'vocabSourceController', progress);
+          const context = { source_slug: 'demo', context: line.german, surface_word: 'drei' };
+          await source.open(context);
+          assert.match(warning, /unsaved notes/);
+          assert.equal(state.activeTab, 'vocab');
+          state.notes.lineDrafts.clear();
+          await source.open(context);
+          assert.equal(state.activeTab, 'practice');
+          assert.ok(card.scrollTop > 0);
+          assert.equal(state.speech.autoscrollEnabled, false);
+          await progress.persistTimedPlaybackProgress({ force: true, keepalive: true });
+          const play = audio.play;
+          audio.play = async () => { throw new Error('failed'); };
+          await playback.startSpeechWordPlayback();
+          await progress.playbackProgressSync;
+          assert.deepEqual(savedProgress, []);
+          assert.equal(item.playback_progress.word_index, 1);
+          audio.play = play;
+          await playback.startSpeechWordPlayback();
+          await playback.pauseSpeechWordPlayback();
+          await progress.playbackProgressSync;
+          assert.deepEqual(savedProgress, [2]);
+          state.speech.keepSavedPlaybackProgress = true;
+          state.speech.audioEnabled = false;
+          await playback.startSpeechWordPlayback();
+          assert.equal(state.speech.keepSavedPlaybackProgress, false);
+        """)
 
     def test_autoscroll_toggle_preserves_paused_position_and_end_spacing(self):
         self.run_node_script("""

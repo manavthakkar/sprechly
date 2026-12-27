@@ -1773,6 +1773,27 @@
   line-height: 1.55;
 }
 
+/* A source still in the Library opens it in Practice. */
+.vocab-source-link {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--accent-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.vocab-source-link:hover:not(:disabled) {
+  background: none;
+  color: var(--text);
+  transform: none;
+}
+
 .vocab-review-context-source {
   color: color-mix(in srgb, var(--muted) 76%, transparent);
   font-size: 0.82rem;

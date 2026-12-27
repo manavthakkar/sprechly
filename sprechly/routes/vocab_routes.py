@@ -105,6 +105,9 @@ def handle_vocab_save_request(handler):
     }
     if "context_hidden" in payload:
         save_kwargs["context_hidden"] = payload.get("context_hidden")
+    for field in ("source_slug", "source_meaning_key"):
+        if field in payload:
+            save_kwargs[field] = str(payload.get(field) or "")
 
     try:
         item = handler.app.save_vocab_card(**save_kwargs)

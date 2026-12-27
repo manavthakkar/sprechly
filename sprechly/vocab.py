@@ -328,6 +328,14 @@ def _load_or_generate_review_audio(audio_path, text, voice, request_audio_fn, wr
     return bytes(audio)
 
 
+def vocab_source_fields(item):
+    return {
+        field: value
+        for field in ("source_slug", "source_meaning_key")
+        if (value := clean_text(item.get(field)))
+    }
+
+
 def vocab_context_key(context, source_title):
     return context.casefold(), source_title.casefold()
 
@@ -363,6 +371,7 @@ def normalize_vocab_context_items(items, allow_empty=False, now_iso_fn=None):
             {
                 "context": context,
                 "source_title": source_title,
+                **vocab_source_fields(item),
                 "meaning_markdown": meaning_markdown,
                 "surface_word": surface_word,
                 "context_hidden": context_hidden,
@@ -502,9 +511,14 @@ def merge_vocab_context_item(existing_context, incoming_context, now_iso_fn=None
     if incoming_saved_at and incoming_saved_at > latest_saved_at:
         latest_saved_at = incoming_saved_at
 
+    source = vocab_source_fields(existing)
+    if incoming.get("source_slug") and incoming["source_slug"] != existing.get("source_slug"):
+        source.clear()
+    source.update(vocab_source_fields(incoming))
     return {
         "context": clean_text(incoming.get("context") or existing.get("context")),
         "source_title": clean_text(incoming.get("source_title") or existing.get("source_title")),
+        **source,
         "meaning_markdown": clean_multiline_text(
             incoming.get("meaning_markdown") or existing.get("meaning_markdown")
         ),
@@ -822,17 +836,7 @@ def _serialize_normalized_card(normalized, utc_now_fn=None, *, include_review_de
         "key": normalized["key"],
         "word": normalized["word"],
         "surface_word": normalized["surface_word"],
-        "contexts": [
-            {
-                "context": context.get("context", ""),
-                "source_title": context.get("source_title", ""),
-                "meaning_markdown": context.get("meaning_markdown", ""),
-                "surface_word": context.get("surface_word", ""),
-                "context_hidden": bool(context.get("context_hidden")),
-                "saved_at": context.get("saved_at", ""),
-            }
-            for context in normalized["contexts"]
-        ],
+        "contexts": [dict(context) for context in normalized["contexts"]],
         "saved_count": normalized["saved_count"],
         "created_at": normalized["created_at"],
         "updated_at": normalized["updated_at"],
@@ -991,6 +995,8 @@ def save_vocab_card(
     now_iso_fn=None,
     utc_now_fn=None,
     context_hidden=False,
+    source_slug="",
+    source_meaning_key="",
 ):
     positional_values = args
     if positional_values and isinstance(positional_values[0], bool):
@@ -1037,6 +1043,8 @@ def save_vocab_card(
     incoming_context = {
         "context": normalized_context,
         "source_title": normalized_source_title,
+        "source_slug": source_slug,
+        "source_meaning_key": source_meaning_key,
         "meaning_markdown": normalized_meaning_markdown,
         "surface_word": normalized_surface_word,
         "context_hidden": bool(context_hidden),

@@ -127,6 +127,7 @@ import {
   vocabReviewNotificationState,
 } from "./vocab/deck.js";
 import { normalizeVocabLemma } from "./vocab/normalization.js";
+import { createVocabSourceController } from "./vocab/source.js";
 
 const sprechlyDomRefs = queryDomRefs(document);
 
@@ -374,6 +375,7 @@ const {
   confirmClearNoteButton,
   practiceModeSwitchDialog,
   practiceModeSwitchDialogTitle,
+  practiceModeSwitchDialogText,
   cancelPracticeModeSwitchButton,
   confirmPracticeModeSwitchButton,
   generateAudioDialog,
@@ -908,7 +910,7 @@ function persistTimedPlaybackProgress({ clear = false, force = false, keepalive 
     playbackProgressSaveTimer = null;
   }
   const snapshot = timedPlaybackProgressSnapshot({ clear });
-  if (!snapshot) {
+  if (!snapshot || (state.speech.keepSavedPlaybackProgress && !clear)) {
     return Promise.resolve();
   }
   const progressKey = `${snapshot.slug}:${snapshot.wordIndex}:${snapshot.totalWords}`;
@@ -1957,6 +1959,7 @@ const navigationController = createNavigationController({
   },
   callbacks: {
     onTabChange: () => {
+      vocabSourceController.cancel();
       state.statsPulseToday = state.activeTab === "stats";
       if (state.activeTab === "stats" && !state.statsNeedsRefresh) statsDashboardController.watchHeatmap();
       speechLayoutController.render();
@@ -3427,9 +3430,33 @@ function resolvePracticeModeSwitchDialog(confirmed, { restoreFocus = true } = {}
 }
 
 function confirmPracticeModeSwitchRecordingLoss() {
+  return confirmPracticeLoss({
+    title: currentSessionIsSpeech() ? "Switch to Repeat mode?" : "Switch to Speech mode?",
+    text: "Your current recording will be lost if you switch modes.",
+    action: "Switch",
+    returnFocus: practiceModeSwitchButtons().find((button) => !button.hidden) || null,
+  });
+}
+
+// Asks before a vocab card's source replaces unsaved work in Practice.
+async function confirmOpeningAnotherText() {
+  const lost = [
+    practiceModeSwitchBlockedByRecording() || speechTakeFinalizing() ? "recording" : "",
+    vocabMeaningActive() && speechMeaningHasSavableChange() ? "unsaved meaning" : "",
+    state.notes.lineDrafts.size ? "unsaved notes" : "",
+  ].filter(Boolean).join(" and ");
+  return !lost || confirmPracticeLoss({
+    title: "Open another text?",
+    text: `Your ${lost} in Practice will be lost.`,
+    action: "Open",
+    returnFocus: document.activeElement,
+  });
+}
+
+function confirmPracticeLoss({ title, text, action, returnFocus }) {
   if (!supportsPracticeModeSwitchDialogElement()) {
     return Promise.resolve(
-      window.confirm("Your current recording will be lost if you switch modes. Continue?"),
+      window.confirm(`${text} Continue?`),
     );
   }
 
@@ -3439,13 +3466,10 @@ function confirmPracticeModeSwitchRecordingLoss() {
   }
 
   state.practiceModeSwitchDialog.open = true;
-  state.practiceModeSwitchDialog.returnFocus = practiceModeSwitchButtons()
-    .find((button) => !button.hidden) || null;
-  if (practiceModeSwitchDialogTitle instanceof HTMLElement) {
-    practiceModeSwitchDialogTitle.textContent = currentSessionIsSpeech()
-      ? "Switch to Repeat mode?"
-      : "Switch to Speech mode?";
-  }
+  state.practiceModeSwitchDialog.returnFocus = returnFocus;
+  practiceModeSwitchDialogTitle.textContent = title;
+  practiceModeSwitchDialogText.textContent = text;
+  confirmPracticeModeSwitchButton.textContent = action;
 
   return new Promise((resolve) => {
     practiceModeSwitchDialogResolve = resolve;
@@ -5393,7 +5417,34 @@ const vocabDeckRefs = {
   vocabCardAutoplayButton,
 };
 
+const vocabSourceController = createVocabSourceController({
+  state,
+  api: getSprechlyApi(),
+  confirmLeavingPractice: confirmOpeningAnotherText,
+  openText: async (item, wordIndex, isCurrent) => {
+    await stopTurnRecording({ persist: false, suppressStatus: true });
+    if (!isCurrent()) return;
+    loadItemIntoPractice(item, { sessionType: "speech", initialWordIndex: wordIndex });
+    // Looking up a word must not move the place saved in a video.
+    state.speech.keepSavedPlaybackProgress = practiceItemIsYouTubeSource(item);
+    vocabDeckController.closeVocabCardDialog({ restoreFocus: false });
+    await activateTab("practice");
+    if (wordIndex >= 0 && !state.speech.autoscrollEnabled) {
+      // The tab sets the reading panel's height on the next frame.
+      window.requestAnimationFrame(() => centerSpeechFocusWord({ force: true }));
+    }
+    // Closing the card focuses the Vocab tab again, where Space would go back instead of playing.
+    document.activeElement?.blur();
+  },
+  onError: (error) => {
+    vocabDeckController.closeVocabCardDialog();
+    setVocabDeckStatus(error?.message || String(error), "error");
+  },
+});
+
 const vocabDeckRenderer = createVocabDeckRenderer({
+  sourceInLibrary: vocabSourceController.inLibrary,
+  openSource: vocabSourceController.open,
   state,
   refs: vocabDeckRefs,
   helpers: vocabDeckHelpers,
@@ -5557,6 +5608,8 @@ async function saveCurrentVocabCard() {
       context: saveCandidate.context,
       context_hidden: saveCandidate.contextHidden,
       source_title: state.currentItem?.title || "",
+      source_slug: state.currentItem?.slug || "",
+      source_meaning_key: sharedMeaningPayload?.key || "",
       meaning_markdown: meaningMarkdown,
     });
 
@@ -8264,6 +8317,7 @@ function loadItemIntoPractice(
   } = {},
 ) {
   void persistTimedPlaybackProgress({ force: true });
+  state.speech.keepSavedPlaybackProgress = false;
   const previousSessionWasSpeech = currentSessionIsSpeech();
   const speechSession = sessionType === "speech";
   const sourceItem = normalizeSavedPreviewItem(item);

@@ -1546,6 +1546,8 @@ def save_vocab_card(
     source_title="",
     meaning_markdown="",
     context_hidden=False,
+    source_slug="",
+    source_meaning_key="",
 ):
     positional_values = args
     if positional_values and isinstance(positional_values[0], bool):
@@ -1576,6 +1578,8 @@ def save_vocab_card(
             context,
             context_hidden=context_hidden,
             source_title=source_title,
+            source_slug=source_slug,
+            source_meaning_key=source_meaning_key,
             meaning_markdown=meaning_markdown,
             cards_dir=VOCAB_DECK_CARDS_DIR,
             now_iso_fn=utc_now_iso,

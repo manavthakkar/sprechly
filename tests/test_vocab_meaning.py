@@ -315,6 +315,13 @@ class VocabModuleTests(unittest.TestCase):
         self.assertEqual(reviewed["review_history"][0]["from_status"], "new")
         self.assertIn(reviewed["srs"]["status"], {"learning", "review"})
 
+    def test_meaning_key_stays_with_its_source_when_merging_examples(self):
+        context = {"context": "Das ist das Haus.", "source_slug": "demo", "source_meaning_key": "second"}
+        merged = vocab.merge_vocab_context_item(context, {"source_slug": "demo"})
+        self.assertEqual(merged["source_meaning_key"], "second")
+        replaced = vocab.merge_vocab_context_item(merged, {"source_slug": "other"})
+        self.assertNotIn("source_meaning_key", replaced)
+
     def test_newest_context_survives_the_limit_and_case_edits(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             cards_dir = Path(tmpdir) / "cards"
@@ -683,6 +690,8 @@ class VocabMeaningMarkdownTests(unittest.TestCase):
 
         context = payload["card"]["contexts"][0]
         self.assertEqual(context["source_title"], "Lesson 3")
+        self.assertNotIn("source_slug", context)
+        self.assertNotIn("source_meaning_key", context)
         self.assertEqual(context["meaning_markdown"], "## Meaning\nThe house in this sentence.")
         self.assertFalse(context["context_hidden"])
 

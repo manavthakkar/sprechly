@@ -3769,6 +3769,8 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 };
                 const content = element();
                 const audioButton = new FakeButton();
+                let libraryTitle = "";
+                const opened = [];
                 const state = {
                   vocabDeck: {
                     cards: [card],
@@ -3784,6 +3786,8 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     vocabCardDialogContent: content,
                     vocabCardAudioButton: audioButton,
                   },
+                  sourceInLibrary: (context) => context.source_title === libraryTitle,
+                  openSource: (context) => opened.push(context.context),
                 });
 
                 renderer.renderVocabCardDialog();
@@ -3791,7 +3795,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 function walk(node) {
                   return [
                     node,
-                    ...node.children.flatMap((child) => walk(child)),
+                    ...node.children.filter((child) => child instanceof FakeElement).flatMap((child) => walk(child)),
                   ];
                 }
 
@@ -3827,6 +3831,10 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   label: audioButton.attributes["aria-label"],
                   hidden: audioButton.hidden,
                 };
+                libraryTitle = card.contexts[0].source_title;
+                FakeButton.prototype.addEventListener = function (_type, listener) { this.click = listener; };
+                renderer.renderVocabCardDialog();
+                walk(content).filter((node) => node.className === "vocab-source-link").forEach((link) => link.click());
                 audioButton.focus();
                 state.vocabDeck.review.audio = {
                   loading: true,
@@ -3869,6 +3877,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 const missingCardHidden = audioButton.hidden && audioButton.disabled;
 
                 console.log(JSON.stringify({
+                  opened,
                   audioButtonDetails,
                   inlineButtonCount,
                   loadingState,
@@ -3892,6 +3901,10 @@ class FrontendVocabDeckTests(unittest.TestCase):
         )
 
         self.assertEqual(result["inlineButtonCount"], 0)
+        self.assertEqual(result["opened"], [
+            "You should top up your ticket online before the trip.",
+            "Remember to top up the card at the machine.",
+        ])
         self.assertEqual(result["audioButtonDetails"], {
             "key": "aufladen",
             "text": "You should top up your ticket online before the trip.",
@@ -3923,6 +3936,100 @@ class FrontendVocabDeckTests(unittest.TestCase):
         )
         self.assertIn("To top up or recharge something.", result["text"])
         self.assertIn("To add credit to a card or ticket.", result["text"])
+
+    def test_source_prefers_the_saved_meaning_for_repeated_and_corrected_words(self):
+        result = self.run_node_script("""
+            const { sourceWordIndex } = await import("./static/js/vocab/source.js");
+            const { createVocabDeckHelpers } = await import("./static/js/vocab/deck.js");
+            const { normalizeSavedVocabCard } = createVocabDeckHelpers({ root: {} });
+            const item = { content: "Das ist das Haus. Ich kann mich gut ausdrucken.",
+              speech_word_state: { meaning_keys: { 2: "second", 8: "original" } } };
+            const card = normalizeSavedVocabCard({ contexts: [
+              { context: "Das ist das Haus.", surface_word: "das", source_meaning_key: "second" },
+              { context: "Ich kann mich gut ausdrücken.", surface_word: "ausdrücken", source_meaning_key: "original" },
+              { context: "Das ist das Haus.", surface_word: "Haus", source_meaning_key: "gone", source_title: "Other" },
+            ] });
+            console.log(JSON.stringify(card.contexts.map(context => sourceWordIndex(item, context))));
+        """)
+        self.assertEqual(result, [2, 8, 3])
+
+    def test_only_the_current_source_request_can_confirm_open_or_report_errors(self):
+        result = self.run_node_script("""
+            const { createVocabSourceController } = await import("./static/js/vocab/source.js");
+            const state = { activeTab: "vocab", vocabDeck: { detailDialog: { key: "card" }, review: {} },
+              savedLibrary: { items: [{ slug: "demo" }] } };
+            const requests = [], events = [];
+            const source = createVocabSourceController({
+              state,
+              api: { loadLibraryItem: () => new Promise((resolve, reject) => requests.push({ resolve, reject })) },
+              confirmLeavingPractice: async () => { events.push("confirm"); return true; },
+              openText: async item => events.push(item.title),
+              onError: error => events.push(error.message),
+            });
+            const open = () => source.open({ source_slug: "demo", context: "Hallo" });
+            const first = open(), second = open(), latest = open();
+            requests[0].resolve({ title: "old" });
+            requests[1].reject(new Error("stale error"));
+            requests[2].resolve({ title: "latest" });
+            await Promise.all([first, second, latest]);
+            const left = open();
+            source.cancel();
+            requests[3].resolve({ title: "after tab switch" });
+            await left;
+            const closed = open();
+            state.vocabDeck.detailDialog.key = "";
+            requests[4].resolve({ title: "after closing" });
+            await closed;
+            console.log(JSON.stringify(events));
+        """)
+        self.assertEqual(result, ["confirm", "latest"])
+
+    def test_card_source_opens_the_text_with_its_sentence_at_the_word(self):
+        result = self.run_node_script("""
+            const { createVocabSourceController, sourceWordIndex } = await import("./static/js/vocab/source.js");
+            const lines = [{ german: "Guten Tag!" }, { german: "Ein Stück Kuchen mit Sahne, bitte." }];
+            const context = { context: "Kuchen mit Sahne", surface_word: "Sahne", source_title: "Im Café" };
+            const items = {
+              other: { slug: "other", lines: [{ german: "Hallo." }] },
+              cafe: { slug: "cafe", lines },
+            };
+            const state = { activeTab: "vocab", vocabDeck: { detailDialog: {}, review: {} }, savedLibrary: { items: [
+              { slug: "other", title: "Im Café" }, { slug: "cafe", title: "Im Café" },
+            ] } };
+            let allowed = true, loads = 0;
+            const opened = [], errors = [];
+            const source = createVocabSourceController({
+              state,
+              api: { async loadLibraryItem(slug) { loads += 1; if (!items[slug]) throw new Error("gone"); return items[slug]; } },
+              confirmLeavingPractice: async () => allowed,
+              openText: async (item, wordIndex) => { opened.push([item.slug, wordIndex]); },
+              onError: (error) => errors.push(error.message),
+            });
+            await source.open(context);
+            await source.open({ ...context, context: "Diesen Satz gibt es nicht." });
+            await source.open({ ...context, source_title: "Alter Titel", source_slug: "cafe" });
+            allowed = false;
+            await source.open(context);
+            const loadsWhenRefused = loads;
+            allowed = true;
+            delete items.other;
+            await source.open(context);
+            console.log(JSON.stringify({
+              opened, errors, loadsWhenRefused,
+              inLibrary: [
+                { source_title: "Im Café" }, { source_title: "Weg" }, {},
+                { source_title: "Alter Titel", source_slug: "cafe" }, { source_title: "Im Café", source_slug: "weg" },
+              ].map(source.inLibrary),
+              empty: sourceWordIndex(items.cafe, { context: "" }),
+            }));
+        """)
+        self.assertEqual(result, {
+            "opened": [["cafe", 6], ["other", -1], ["cafe", 6]],
+            "errors": ["gone"],
+            "loadsWhenRefused": 7,
+            "inLibrary": [True, False, False, True, True],
+            "empty": -1,
+        })
 
 
 if __name__ == "__main__":

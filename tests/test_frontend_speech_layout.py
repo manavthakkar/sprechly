@@ -301,6 +301,7 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
               context.practiceEmptyState = new Element();
               const expected = Math.max(360, 972 * ratio);
               let videoRenders = 0, heightUpdates = 0;
+              context.vocabSourceController = { cancel() {} };
               context.youtubeVideoController = { render() { videoRenders++; } };
               for (const name of ['cancelCompareSourceAudioPlayback', 'currentLines', 'currentPracticeTitle',
                 'currentSessionIsSpeech', 'hasActiveRepeatWindow', 'interruptCurrentLoop',

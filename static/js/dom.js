@@ -379,6 +379,7 @@ export function queryDomRefs(root = document) {
     clearNoteButton: queryOne(root, "#clearNoteButton"),
     practiceModeSwitchDialog: queryOne(root, "#practiceModeSwitchDialog"),
     practiceModeSwitchDialogTitle: queryOne(root, "#practiceModeSwitchDialogTitle"),
+    practiceModeSwitchDialogText: queryOne(root, "#practiceModeSwitchDialogText"),
     cancelPracticeModeSwitchButton: queryOne(root, "#cancelPracticeModeSwitchButton"),
     confirmPracticeModeSwitchButton: queryOne(root, "#confirmPracticeModeSwitchButton"),
     generateAudioDialog: queryOne(root, "#generateAudioDialog"),

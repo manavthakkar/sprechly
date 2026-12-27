@@ -612,6 +612,8 @@ export function createVocabDeckHelpers({
       contexts.push({
         context,
         source_title: sourceTitle,
+        ...(item.source_slug ? { source_slug: String(item.source_slug) } : {}),
+        ...(item.source_meaning_key ? { source_meaning_key: String(item.source_meaning_key) } : {}),
         meaning_markdown: meaningMarkdown,
         surface_word: surfaceWord,
         context_hidden: contextHidden,
@@ -787,6 +789,8 @@ export function createVocabDeckRenderer({
   vocabBackendUnavailableMessage = () => "",
   normalizePracticeLineNote = defaultNormalizePracticeLineNote,
   renderMarkdownPreview = defaultRenderMarkdownPreview,
+  sourceInLibrary = () => false,
+  openSource = async () => {},
   onRender = () => {},
   root = document,
 } = {}) {
@@ -962,15 +966,27 @@ export function createVocabDeckRenderer({
       .trim();
   }
 
-  function appendVocabContextSourceMeta(container, sourceTitle) {
-    const normalizedSource = String(sourceTitle || "").trim();
+  function appendVocabContextSourceMeta(container, context) {
+    const normalizedSource = formatVocabContextMeta(context);
     if (!normalizedSource) {
       return false;
     }
 
     const source = root.createElement("p");
     source.className = "vocab-review-context-meta vocab-review-context-source";
-    source.textContent = `Source: ${normalizedSource}`;
+    if (sourceInLibrary(context)) {
+      const link = root.createElement("button");
+      link.type = "button";
+      link.className = "vocab-source-link";
+      link.title = "Open this sentence in Practice";
+      link.textContent = normalizedSource;
+      link.addEventListener("click", () => {
+        void openSource(context);
+      });
+      source.append("Source: ", link);
+    } else {
+      source.textContent = `Source: ${normalizedSource}`;
+    }
     container.append(source);
     return true;
   }
@@ -1177,9 +1193,6 @@ export function createVocabDeckRenderer({
     const contexts = visibleVocabContexts(card.contexts);
     const promotedMeaningContext = firstVocabMarkdownMeaningContext(card.contexts) || contexts[0] || null;
     const promotedMeaningMarkdown = reviewMeaningMarkdown(promotedMeaningContext);
-    const promotedSourceTitle = promotedMeaningContext
-      ? formatVocabContextMeta(promotedMeaningContext)
-      : "";
     const reviewContexts = promotedMeaningContext
       ? contexts.filter((context) => context !== promotedMeaningContext)
       : contexts;
@@ -1195,7 +1208,7 @@ export function createVocabDeckRenderer({
       sentence.className = "vocab-review-context-text";
       sentence.textContent = promotedSentenceText;
       sentenceBlock.append(sentence);
-      promotedSourceShown = appendVocabContextSourceMeta(sentenceBlock, promotedSourceTitle);
+      promotedSourceShown = appendVocabContextSourceMeta(sentenceBlock, promotedMeaningContext);
 
       sentenceSection.append(sentenceBlock);
       container.append(sentenceSection);
@@ -1213,7 +1226,7 @@ export function createVocabDeckRenderer({
       });
       markdownMeaningSection.append(markdownMeaningPreview);
       if (!promotedSourceShown) {
-        promotedSourceShown = appendVocabContextSourceMeta(markdownMeaningSection, promotedSourceTitle);
+        promotedSourceShown = appendVocabContextSourceMeta(markdownMeaningSection, promotedMeaningContext);
       }
       container.append(markdownMeaningSection);
     }
@@ -1228,7 +1241,7 @@ export function createVocabDeckRenderer({
       sentence.className = "vocab-review-context-text";
       sentence.textContent = sentenceText;
       block.append(sentence);
-      appendVocabContextSourceMeta(block, formatVocabContextMeta(context));
+      appendVocabContextSourceMeta(block, context);
 
       const meaningMarkdown = reviewMeaningMarkdown(context);
       if (meaningMarkdown) {
@@ -1247,10 +1260,10 @@ export function createVocabDeckRenderer({
       container.append(contextSection);
     }
 
-    if (promotedSourceTitle && !promotedSourceShown) {
+    if (!promotedSourceShown && promotedMeaningContext?.source_title) {
       const sourceSection = root.createElement("div");
       sourceSection.className = "vocab-review-section";
-      appendVocabContextSourceMeta(sourceSection, promotedSourceTitle);
+      appendVocabContextSourceMeta(sourceSection, promotedMeaningContext);
       container.append(sourceSection);
     }
   }
@@ -1473,9 +1486,6 @@ export function createVocabDeckRenderer({
         const contexts = visibleVocabContexts(card.contexts).slice(0, 2);
         const promotedMeaningContext = firstVocabMarkdownMeaningContext(card.contexts);
         const promotedMeaningMarkdown = reviewMeaningMarkdown(promotedMeaningContext);
-        const promotedSourceTitle = promotedMeaningContext
-          ? formatVocabContextMeta(promotedMeaningContext)
-          : "";
         const reviewContexts = promotedMeaningContext
           ? contexts.filter((context) => context !== promotedMeaningContext)
           : contexts;
@@ -1496,7 +1506,7 @@ export function createVocabDeckRenderer({
           sentence.className = "vocab-review-context-text";
           sentence.textContent = promotedSentenceText;
           sentenceBlock.append(sentence);
-          promotedSourceShown = appendVocabContextSourceMeta(sentenceBlock, promotedSourceTitle);
+          promotedSourceShown = appendVocabContextSourceMeta(sentenceBlock, promotedMeaningContext);
 
           sentenceSection.append(sentenceBlock);
           cardContent.append(sentenceSection);
@@ -1514,7 +1524,7 @@ export function createVocabDeckRenderer({
           });
           markdownMeaningSection.append(markdownMeaningPreview);
           if (!promotedSourceShown) {
-            promotedSourceShown = appendVocabContextSourceMeta(markdownMeaningSection, promotedSourceTitle);
+            promotedSourceShown = appendVocabContextSourceMeta(markdownMeaningSection, promotedMeaningContext);
           }
           cardContent.append(markdownMeaningSection);
         }
@@ -1535,7 +1545,7 @@ export function createVocabDeckRenderer({
             contextMeaningBlock.className = "vocab-review-context-meaning";
 
             block.append(sentence);
-            appendVocabContextSourceMeta(block, formatVocabContextMeta(context));
+            appendVocabContextSourceMeta(block, context);
             if (meaningMarkdown) {
               const contextMeaningPreview = root.createElement("div");
               contextMeaningPreview.className = "notes-preview vocab-review-markdown";
@@ -1551,10 +1561,10 @@ export function createVocabDeckRenderer({
           cardContent.append(contextSection);
         }
 
-        if (promotedSourceTitle && !promotedSourceShown) {
+        if (!promotedSourceShown && promotedMeaningContext?.source_title) {
           const sourceSection = root.createElement("div");
           sourceSection.className = "vocab-review-section";
-          appendVocabContextSourceMeta(sourceSection, promotedSourceTitle);
+          appendVocabContextSourceMeta(sourceSection, promotedMeaningContext);
           cardContent.append(sourceSection);
         }
       }
