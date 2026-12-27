@@ -57,7 +57,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:20px;pa
 .player{position:relative}.player:not(.idea)::before{content:"Speech mode";position:absolute;z-index:1;top:0;right:22px;translate:0 -50%;padding:4px 12px;border:1px solid var(--line);border-radius:999px;background:#111c2e;box-shadow:0 6px 16px rgba(2,7,17,.32);color:#f39a5b;font-size:14.4px;font-weight:700;line-height:1.2;letter-spacing:.14em;white-space:nowrap;pointer-events:none}.player.rep::before{content:"Repeat mode"}
 .player video{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:14px;background:#000}
 /* Hidden, the video keeps its space below the controls: they move up, the page does not. */
-.side{position:relative;display:flex;flex-direction:column}.novideo .screen{order:1;visibility:hidden}.who{grid-column:1/-1}
+.side{position:relative;display:flex;flex-direction:column}.novideo .screen{order:1;visibility:hidden}
 .see{flex:none;display:grid;place-items:center;width:46px;height:46px;padding:0;border:1px solid var(--line);border-radius:50%;background:rgba(20,31,51,.95)!important;color:var(--ink);cursor:pointer}.see:hover{border-color:var(--peach)!important}.see[aria-pressed=true]{color:#f39a5b!important;border-color:var(--line)!important}.see svg{width:22px;height:22px}.see[aria-pressed=false] .off{display:none}
 .bar{display:flex;align-items:center;gap:12px;margin-block:14px}
 .play{flex:none;width:58px;height:58px;border:0;border-radius:50%;background:var(--orange);color:#fff8f1;cursor:pointer;display:grid;place-items:center}.play:hover{background:#f39a5b}
@@ -65,8 +65,9 @@ header{display:flex;align-items:center;justify-content:space-between;gap:20px;pa
 .bar progress{flex:1;height:6px;appearance:none;border:0;border-radius:6px;overflow:hidden;background:rgba(142,170,207,.2)}
 .bar progress::-webkit-progress-bar{background:rgba(142,170,207,.2)}.bar progress::-webkit-progress-value{background:#f39a5b}.bar progress::-moz-progress-bar{background:#f39a5b}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.opts button,.pick button{min-height:48px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(24,36,58,.82);color:var(--soft);font:inherit;font-size:16px;text-align:left;cursor:pointer}
-.opts button:hover,.pick button:hover{color:var(--ink);border-color:var(--peach)}
+.opts :is(button,select),.pick button{min-height:48px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(24,36,58,.82);color:var(--soft);font:inherit;font-size:16px;text-align:left;cursor:pointer}
+.part{position:relative;color:var(--soft);font-size:16px}.part span{position:absolute;left:15px;top:50%;translate:0 -50%;pointer-events:none}.part:has(.on) span{color:#ffe0c9}.opts select{appearance:none;width:100%;height:100%;padding:8px 38px 8px 80px;background:rgba(24,36,58,.82) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b7c4d8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center/16px}.opts option{background:#18243a;color:var(--ink)}.opts select.on{background-color:rgba(243,154,91,.24);color:#ffe0c9;border-color:rgba(243,154,91,.6)}
+.opts :is(button,select):hover,.pick button:hover{color:var(--ink);border-color:var(--peach)}
 [aria-pressed=true]{background:rgba(243,154,91,.24)!important;color:#ffe0c9!important;border-color:rgba(243,154,91,.6)!important}
 .ask{width:fit-content;max-width:100%;margin:18px 0 0;padding:16px 22px;border:1px solid var(--peach);border-radius:20px 20px 20px 5px;background:rgba(20,31,51,.95);font-size:22px;line-height:1.4}.ask+.player{margin-top:16px}/* in the player's bottom frame */
 #lari{position:relative;padding-bottom:22px}.credit{position:absolute;right:20px;bottom:3px;font-size:11px;line-height:16px;color:#8a94b3}.credit a{color:inherit;text-decoration:none}.credit a:hover{text-decoration:underline}
@@ -255,7 +256,7 @@ footer{background:#0f1226;padding-block:44px;color:#a5b4c9;font-size:15px}footer
       <div class="opts">
         <button class="slow" aria-pressed="false">Slower, 0.8x</button><button class="again">From the start</button>
         <button class="en" aria-pressed="false">Show English</button><button class="gender" aria-pressed="false">Colour nouns</button>
-        <button class="who" aria-pressed="true">Speakers</button>
+        <button class="who" aria-pressed="true">Speakers</button><label class="part" title="Your role's lines play silently, so you can speak them."><span>My role:</span><select class="role" autocomplete="off"><option value="">Off</option></select></label>
       </div>
       <p class="hint">The full player in the app can do much more.</p>
     </div>
@@ -769,7 +770,7 @@ const explainer = (root, pause, resume) => {
 };
 // A text whose words light up with its video or audio. `turns`: [first word, speaker, 0 or 1]; without a speaker it is a plain paragraph
 const createPlayer = (root, {words, english, turns = []}, gender) => {
-  const q = s => root.querySelector(s), media = q("video, audio"), box = q(".words"), text = q(".english"), play = q(".play");
+  const q = s => root.querySelector(s), media = q("video, audio"), box = q(".words"), text = q(".english"), play = q(".play"), role = q(".role");
   let into = box, speaker, last = -2;
   const spans = words.map(([word, after], i) => {
     const turn = turns.find(x => x[0] === i);
@@ -784,6 +785,7 @@ const createPlayer = (root, {words, english, turns = []}, gender) => {
   });
   const draw = () => {
     const t = media.currentTime, i = words.findLastIndex(w => w[2] <= t);
+    if (role?.value) media.muted = turns.findLast(x => x[0] <= Math.max(i, 0))[1] === role.value;
     q("progress").value = media.duration ? t / media.duration : 0;
     text.textContent = (english.findLast(s => s[0] <= t) || english[0])[2];
     if (i === last) return;
@@ -795,7 +797,7 @@ const createPlayer = (root, {words, english, turns = []}, gender) => {
   const start = () => media.play().catch(() => {});
   const state = () => { root.classList.toggle("playing", !media.paused); play.setAttribute("aria-label", media.paused ? "Play" : "Pause"); };
   media.onplay = () => { document.querySelectorAll("video, audio").forEach(m => m !== media && m.pause()); state(); loop(); };
-  media.onpause = state; media.onseeked = draw;
+  media.onpause = state; media.onseeked = media.ontimeupdate = draw;
   play.onclick = media.onclick = () => media.paused ? start() : media.pause();
   q(".again").onclick = () => { media.currentTime = 0; start(); };
   flip(q(".slow"), on => media.playbackRate = on ? .8 : 1);
@@ -807,6 +809,11 @@ const createPlayer = (root, {words, english, turns = []}, gender) => {
     spans.filter(s => s.tagName === "BUTTON").forEach(s => s.onclick = () => explain.open(s));
   }
   if (q(".who")) flip(q(".who"), on => box.classList.toggle("anon", !on));
+  // The chosen speaker's lines play silently, for the visitor to say
+  if (role) {
+    for (const name of new Set(turns.map(x => x[1]))) role.add(new Option(name, name));
+    role.onchange = () => { media.muted = false; role.classList.toggle("on", role.value !== ""); draw(); };
+  }
   draw();
 };
 createPlayer($("lari"), LARI, {Wäschewaschen: "n", Wäsche: "f", Wörter: "p", Video: "n", Waschmaschine: "f", Wäschekorb: "m", Korb: "m", Textilien: "p", Beispiel: "n", Kleidung: "f"});
@@ -820,7 +827,7 @@ document.querySelector(".talk").after(second);
 createPlayer($("doctor"), DOCTOR, {Morgen: "m", Doktor: "m", Tagen: "p", Tage: "p", Erkältung: "f", Beschwerden: "p", Nase: "f", Hals: "m", Husten: "m", Fieber: "n", Abend: "m", Grad: "m", Kopfschmerzen: "p", Schmerzen: "p", Gliedern: "p", Schleim: "m", Medikamente: "p", Nasenspray: "n", Hustentee: "m", Symptome: "p", Wasser: "n", Tee: "m", Antibiotika: "p", Moment: "m", Viren: "p", Halsschmerzen: "p", Salzwasser: "n", Lutschtabletten: "p", Paracetamol: "n", Woche: "f", Dank: "m", Besserung: "f"});
 // Between the two conversations comes a text for one voice, so it has no speakers to hide
 const third = document.querySelector(".talk").cloneNode(true);
-third.classList.remove("on"); third.querySelector(".player").id = "hamburg"; third.querySelector("audio").src = "hamburg.mp3"; third.querySelector(".who").remove();
+third.classList.remove("on"); third.querySelector(".player").id = "hamburg"; third.querySelector("audio").src = "hamburg.mp3"; third.querySelectorAll(".who, .part").forEach(e => e.remove());
 third.querySelector("progress").setAttribute("aria-label", "Position in the text");
 third.querySelector(".ask").textContent = "I spent a day in Hamburg and want to tell a friend about it. Write it as a short story I can practice.";
 second.before(third);

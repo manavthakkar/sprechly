@@ -36,6 +36,11 @@ for (const [w, h] of [process.argv.slice(3).map(Number)]) {
   await p.click("#lari .play"); await words[2].click(); assert(!await closed()); await p.keyboard.press("Escape"); await wait(300); assert(await closed() && await paused());
   await p.click("#cafe .play"); await wait(300);
   await p.click("#cafe .who"); assert.equal(await p.$eval("#cafe small", e => getComputedStyle(e).display), "none"); await p.click("#cafe .who");
+  // the chosen speaker's lines are silent, the other's are not, and Off gives them back
+  const silent = async t => { await p.evaluate(t => new Promise(r => { const a = document.querySelector("#cafe audio"); a.addEventListener("seeked", r, { once: true }); a.currentTime = t; }), t); await wait(100); return p.$eval("#cafe audio", a => a.muted); };
+  assert.deepEqual(await p.$$eval("#cafe .role option", l => l.map(e => e.textContent)), ["Off", "Ben", "Lena"]); assert.equal(await silent(7), false);
+  await p.select("#cafe .role", "Lena"); assert.deepEqual([await silent(1), await silent(7), await silent(12.5)], [false, true, false]); await silent(7); await p.screenshot({ path: `${process.argv[2]}/${w}-role.png` });
+  await p.select("#cafe .role", "Ben"); assert.deepEqual([await silent(0), await silent(7)], [true, false]); await silent(1); await p.select("#cafe .role", ""); assert.equal(await p.$eval("#cafe audio", a => a.muted), false); assert(!await p.$("#hamburg .part"));
   await p.evaluate(() => { document.querySelector("#cafe audio").currentTime = CAFE.english.find(e => /cash/.test(e[2]))[0]; }); await wait(1200); assert.match(await p.$eval("#cafe .english", e => e.textContent), /cash/);
   // the arrows swap request and player, stop the sound and move nothing
   const spot = await places(), arrow = n => p.click(`.turner button:nth-of-type(${n})`), on = () => p.$eval(".talk.on .player", e => e.id), quiet = () => p.$$eval("audio", l => l.every(a => a.paused));
