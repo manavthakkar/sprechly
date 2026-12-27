@@ -510,8 +510,9 @@ function plural(value, unit) {
 }
 
 // A delay in seconds as people say it: "1 min", "3 hours", "12 days",
-// "1.5 months", "4 months", "1.5 years". Months from 45 days, in halves so
-// Hard and Good tie less often, capped at 11 so "12 months" never sits beside "1 year".
+// "1.5 months", "4 months", "1.2 years". Months from 45 days, in halves, and
+// years in tenths so Hard and Good tie less often. Months are capped at 11 so
+// "12 months" never sits beside "1 year".
 export function formatVocabReviewDelay(seconds) {
   const value = Number(seconds);
   if (!Number.isFinite(value) || value <= 0) {
@@ -532,8 +533,7 @@ export function formatVocabReviewDelay(seconds) {
     const rounded = Math.min(11, Math.round(months * 2) / 2);
     return `${rounded} month${rounded === 1 ? "" : "s"}`;
   }
-  const years = Math.round(days / 365 * 2) / 2;
-  return `${String(years).replace(/\.0$/, "")} year${years === 1 ? "" : "s"}`;
+  return plural(Math.round(days / 365 * 10) / 10, "year");
 }
 
 export function vocabReviewDelayLabel(card, rating) {
