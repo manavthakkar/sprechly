@@ -57,8 +57,9 @@ export function bindBackupSettings(root, { api, prepare, speech }) {
     confirm.disabled = cancel.disabled = true;
     message.textContent = "Checking and restoring your backup…";
     const keepProgress = speech.keepSavedPlaybackProgress;
+    let resumeLogs;
     try {
-      await prepare();
+      resumeLogs = await prepare({ restoring: true });
       // Reload may run before the reply arrives, even after the server replaced the data.
       speech.keepSavedPlaybackProgress = true;
       const result = await api.restoreBackup(input.files[0]);
@@ -69,11 +70,18 @@ export function bindBackupSettings(root, { api, prepare, speech }) {
       message.textContent = result.recovery_path
         ? `Your previous data is saved in ${result.recovery_path}`
         : "Reload Sprechly to see your data.";
+      if (result.manual_recovery_path) {
+        message.textContent += ` Some files need manual recovery. Extract them from ${result.manual_recovery_path}`;
+      }
       cancel.hidden = true;
       confirm.classList.remove("danger");
       confirm.textContent = "Reload Sprechly";
     } catch (error) {
-      if (error.status >= 400 && error.status < 500) speech.keepSavedPlaybackProgress = keepProgress;
+      // Only a 500 or a lost reply can mean that saved data changed.
+      if (error.status && error.status !== 500) {
+        speech.keepSavedPlaybackProgress = keepProgress;
+        resumeLogs?.();
+      }
       dialog.close();
       message.textContent = reminder;
       showStatus(error.network ? "Restore couldn’t be confirmed. Reload to check your data." : error.message);

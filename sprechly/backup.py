@@ -156,34 +156,46 @@ def _portable_record(app, path):
     return data
 
 
-def _write_zip(app, files, stream, *, recovery=False):
+def _copy_to_zip(archive, name, path):
+    if name.endswith(".json"):
+        archive.write(path, name)
+    else:
+        # A player or a backup must not keep Windows from deleting the live media.
+        with open_deletable(path) as source, archive.open(name, "w", force_zip64=True) as target:
+            shutil.copyfileobj(source, target, 1024 * 1024)
+
+
+def _write_zip(app, files, stream, *, manual=None):
     if len({name.casefold() for name in files}) != len(files):
         raise BackupError("Two saved files have the same name when capitalization is ignored.")
     with zipfile.ZipFile(stream, "w", strict_timestamps=False) as archive:
         for name, path in files.items():
             if not path.is_file():
                 raise OSError("Missing data file")
+            # _files lists each item before its progress and media.
+            if manual is not None and name.startswith("library/"):
+                item = f"library/{name.split('/')[1]}/item.json"
+                if item not in files or item in manual:
+                    manual[name] = path
+                    continue
             data = None
             try:
                 if name == "stats.json" or name.endswith("/item.json"):
                     data = _portable_record(app, path)
-                if not recovery and name.endswith(".json"):
+                if name.endswith(".json"):
                     _validate_record(app, name, path, files, data)
             except Exception as exc:
-                # A damaged record must not prevent restoring a known good backup.
-                if not recovery:
+                if manual is None:
                     raise BackupError(
                         f"Could not back up “{name}”. It is damaged, or its audio or video is missing."
                     ) from exc
+                manual[name] = path
+                continue
             if data is not None:
                 archive.writestr(name, json.dumps(data, ensure_ascii=False))
-            elif name.endswith(".json"):
-                archive.write(path, name)
             else:
-                # A player or a backup must not keep Windows from deleting the live media.
-                with open_deletable(path) as source, archive.open(name, "w", force_zip64=True) as target:
-                    shutil.copyfileobj(source, target, 1024 * 1024)
-        archive.writestr("manifest.json", json.dumps({"format": FORMAT, "files": list(files)}))
+                _copy_to_zip(archive, name, path)
+        archive.writestr("manifest.json", json.dumps({"format": FORMAT, "files": archive.namelist()}))
     if stream.tell() > MAX_BYTES or any(
         entry.filename.endswith(".json") and entry.file_size > MAX_JSON for entry in archive.infolist()
     ):
@@ -304,23 +316,41 @@ def _stage(app, stream, folder):
     return files
 
 
-def _replace(app, incoming, folder):
-    current = _files(app, replacing=set(incoming.values()))
-    recovery = None
-    if current:
-        backups = app.STATS_PATH.parent / ".backups"
-        backups.mkdir(mode=0o700, exist_ok=True)
-        if backups.resolve() != backups.absolute():
-            raise OSError("Linked backup folder")
-        # Only publish a complete, synced recovery copy before moving live files.
-        prefix = datetime.now().strftime("before-restore-%Y%m%d-%H%M%S-")
-        with tempfile.NamedTemporaryFile(dir=folder, prefix=prefix, suffix=".zip", delete=False) as stream:
-            _write_zip(app, current, stream, recovery=True)
+def _save_recovery(app, current, folder):
+    recovery = manual_path = None
+    if not current:
+        return recovery, manual_path
+    backups = app.STATS_PATH.parent / ".backups"
+    backups.mkdir(mode=0o700, exist_ok=True)
+    if backups.resolve() != backups.absolute():
+        raise OSError("Linked backup folder")
+    # Only publish complete, synced recovery copies before moving live files.
+    prefix = datetime.now().strftime("before-restore-%Y%m%d-%H%M%S-")
+    manual = {}
+    with tempfile.NamedTemporaryFile(dir=folder, prefix=prefix, suffix=".zip", delete=False) as stream:
+        _write_zip(app, current, stream, manual=manual)
+        stream.flush()
+        os.fsync(stream.fileno())
+    staged_zip = Path(stream.name)
+    if manual:
+        staged_manual = staged_zip.with_suffix(".manual.zip")
+        with staged_manual.open("xb") as stream:
+            staged_manual.chmod(0o600)
+            with zipfile.ZipFile(stream, "w", strict_timestamps=False) as archive:
+                for name, path in manual.items():
+                    _copy_to_zip(archive, name, path)
             stream.flush()
             os.fsync(stream.fileno())
-        staged_zip = Path(stream.name)
+        manual_path = str(staged_manual.rename(backups / staged_manual.name).absolute())
+    if len(manual) < len(current):
         recovery = str(staged_zip.rename(backups / staged_zip.name).absolute())
+    return recovery, manual_path
 
+
+def _replace(app, incoming, folder):
+    current = _files(app, replacing=set(incoming.values()))
+    recovery, manual_path = _save_recovery(app, current, folder)
+    paths = {"stats.json": app.STATS_PATH, **current, **incoming}
     moves = []
 
     def move(source, target):
@@ -333,10 +363,17 @@ def _replace(app, incoming, folder):
     try:
         for name, path in current.items():
             move(path, folder / "old" / name)
-            if name == "stats.json" or name.endswith("/item.json"):
-                database = path.with_suffix(".receipts.sqlite3")
-                if _exists(database):
-                    move(database, (folder / "old" / name).with_suffix(".receipts.sqlite3"))
+        # A missing counter file can leave its old receipt database behind.
+        for name, path in paths.items():
+            if name != "stats.json" and not (name.startswith("library/") and name.endswith("/item.json")):
+                continue
+            database = path.with_suffix(".receipts.sqlite3")
+            if database.is_symlink():
+                raise OSError("Linked receipts")
+            if _exists(database):
+                if not database.is_file():
+                    raise OSError("Invalid receipts path")
+                move(database, (folder / "old" / name).with_suffix(".receipts.sqlite3"))
         for name, path in incoming.items():
             move(folder / name, path)
     except OSError:
@@ -351,16 +388,20 @@ def _replace(app, incoming, folder):
         if failed:
             message = "Restore failed and some changes could not be undone."
             if recovery:
-                message += f" Your previous backup is at {recovery}. Remaining originals are in {folder / 'old'}."
+                message += f" Your previous backup is at {recovery}."
+            if manual_path:
+                message += f" Files for manual recovery are at {manual_path}."
+            message += f" Remaining originals are in {folder / 'old'}."
             raise RollbackError(message)
         # Everything is back in place, so retries must not pile up full copies.
-        if recovery:
-            with suppress(OSError):
-                Path(recovery).unlink()
+        for path in (recovery, manual_path):
+            if path:
+                with suppress(OSError):
+                    Path(path).unlink()
         raise
     finally:
         # Empty item directories reserve their slug, including Writing audio.
-        directories = {path.parent for name, path in {**current, **incoming}.items() if name.startswith("library/")}
+        directories = {path.parent for name, path in paths.items() if name.startswith("library/")}
         for directory in sorted(directories, key=lambda p: len(p.parts), reverse=True):
             with suppress(OSError):
                 directory.rmdir()
@@ -368,7 +409,7 @@ def _replace(app, incoming, folder):
     app.SAVED_LIBRARY_ENTRY_CACHE.clear()
     app.YOUTUBE_IMPORT_JOBS.clear()
     app.TEXT_CREATE_PROGRESS.clear()
-    return recovery
+    return recovery, manual_path
 
 
 def restore_backup(app, stream):

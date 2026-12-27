@@ -77,12 +77,14 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           const root = { querySelector: find, ownerDocument: { getElementById: () => dialog } };
           const speech = { keepSavedPlaybackProgress: false };
           const file = { name: "saved.zip" };
-          let result, sends = 0, reloads = 0, ready = false;
+          let result, sends = 0, reloads = 0, resumes = 0, ready = false;
           globalThis.window = { location: { reload() { reloads++; } } };
           bindBackupSettings(root, {
             speech,
-            async prepare() {
+            async prepare({ restoring }) {
+              assert.equal(restoring, true);
               if (!ready) throw Error("Unsaved writing");
+              return () => resumes++;
             },
             api: { async restoreBackup(zip) {
               sends++;
@@ -105,21 +107,27 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           assert.equal(status.textContent, "Unsaved writing");
           assert.equal(speech.keepSavedPlaybackProgress, false);
           ready = true;
-          for (result of [Object.assign(Error("Busy"), { status: 409 }), {}, Object.assign(Error(), { network: true })]) {
+          const failed = status => Object.assign(Error("Failed"), { status });
+          for (result of [failed(409), failed(503), failed(500), {}, Object.assign(Error(), { network: true })]) {
+            const unchanged = [409, 503].includes(result.status);
             speech.keepSavedPlaybackProgress = false;
+            resumes = 0;
             input.change();
             await confirm.click();
-            assert.equal(speech.keepSavedPlaybackProgress, result.status !== 409);
-            assert.match(status.textContent, result.status ? /Busy/ : /Reload/);
+            assert.equal(speech.keepSavedPlaybackProgress, !unchanged);
+            assert.equal(resumes, unchanged ? 1 : 0);
+            assert.match(status.textContent, result.status ? /Failed/ : /Reload/);
           }
-          result = { ok: true, recovery_path: "previous.zip" };
+          result = { ok: true, recovery_path: "previous.zip", manual_recovery_path: "broken.manual.zip" };
           input.change();
           await confirm.click();
           assert.match(find("[data-restore-status]").textContent, /previous.zip/);
+          assert.match(find("[data-restore-status]").textContent, /broken.manual.zip/);
           assert.equal(reloads, 0);
           await confirm.click();
           assert.equal(reloads, 1);
-          assert.equal(sends, 4);
+          assert.equal(sends, 6);
+          assert.equal(resumes, 0);
         """
         with tempfile.TemporaryDirectory() as directory:
             shutil.copytree(ROOT / "static/js", Path(directory) / "js")

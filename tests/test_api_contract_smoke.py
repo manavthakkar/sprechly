@@ -141,15 +141,53 @@ class ApiContractSmokeTests(unittest.TestCase):
         other = self.library_dir / "other" / "audio" / "001.wav"
         other.parent.mkdir(parents=True)
         other.write_bytes(b"unrelated")
+        server.merge_stats_log("2026-03-01", 42)
 
-        recovery = self.restore_backup(data)["recovery_path"]
+        result = self.restore_backup(data)
         self.assertEqual(audio.read_bytes(), b"original")
         self.assertFalse(progress.exists())
         self.assertEqual(other.read_bytes(), b"unrelated")
-        with zipfile.ZipFile(recovery) as previous:
+        with zipfile.ZipFile(result["manual_recovery_path"]) as previous:
             self.assertEqual(previous.read(f"library/{slug}/audio/001.wav"), b"orphan")
             self.assertIn(f"library/{slug}/playback-progress.json", previous.namelist())
             self.assertNotIn("library/other/audio/001.wav", previous.namelist())
+        self.restore_backup(Path(result["manual_recovery_path"]).read_bytes(), 400)
+        self.restore_backup(Path(result["recovery_path"]).read_bytes())
+        self.assertEqual(server.load_stats_store()["daily"]["2026-03-01"]["speaking_seconds"], 42)
+
+    def test_restore_detaches_orphan_receipts_and_rolls_them_back_on_failure(self):
+        slug = server.create_speech_text_item("Heute", "Hallo!")["slug"]
+        paths = (self.stats_path, server.saved_item_path(slug))
+        databases = [path.with_suffix(".receipts.sqlite3") for path in paths]
+
+        def log(key):
+            daily = server.merge_stats_log("2026-03-01", 10, log_id=key)
+            item = server.mark_saved_item_practiced(slug, 10, log_id=key)
+            return daily["speaking_seconds"], item["practice_seconds"]
+
+        with mock.patch("sprechly.log_receipts.RECEIPT_BATCH", 1):
+            log("first")
+            data = self.download_backup()
+            log("later")
+            log("last")
+            originals = [db.read_bytes() for db in databases]
+            for path in paths:
+                path.unlink()
+            rename = Path.rename
+
+            def fail_install(source, target):
+                if target == self.stats_path:
+                    raise OSError("install failed")
+                return rename(source, target)
+
+            with mock.patch.object(Path, "rename", fail_install):
+                self.restore_backup(data, 503)
+            self.assertEqual([db.read_bytes() for db in databases], originals)
+            self.restore_backup(data)
+            self.assertFalse(any(db.exists() for db in databases))
+            self.assertEqual(log("new"), (20, 20))
+            self.assertEqual(log("later"), (30, 30))
+            self.assertEqual(log("first"), (30, 30))
 
     def test_empty_referenced_media_rejected_except_in_recovery_copy(self):
         slug = server.create_speech_text_item("Heute", "Guten Tag!")["slug"]
@@ -173,7 +211,7 @@ class ApiContractSmokeTests(unittest.TestCase):
                 with failed.exception as response:
                     self.assertEqual(response.code, 400)
                     self.assertIn(slug, json.load(response)["error"])
-                recovery = self.restore_backup(data)["recovery_path"]
+                recovery = self.restore_backup(data)["manual_recovery_path"]
                 with zipfile.ZipFile(recovery) as previous:
                     self.assertEqual(previous.read(url[1:]), b"")
                 self.restore_backup(Path(recovery).read_bytes(), 400)
@@ -195,7 +233,7 @@ class ApiContractSmokeTests(unittest.TestCase):
             with self.assertRaises(HTTPError) as failed:
                 self.download_backup()
             self.assertEqual(failed.exception.code, 400)
-            self.restore_backup(data, 500)
+            self.restore_backup(data, 503)
         self.assertEqual(server.load_stats_store()["daily"]["2026-03-01"]["speaking_seconds"], 30)
         self.assertEqual(server.list_vocab_cards()["summary"]["total"], 1)
 
@@ -247,7 +285,7 @@ class ApiContractSmokeTests(unittest.TestCase):
         data = self.download_backup()
         server.merge_stats_log("2026-03-01", 30)
         with server.VOCAB_BASKET_PATH.open("rb"):
-            self.restore_backup(data, 500)
+            self.restore_backup(data, 503)
         self.assertEqual(server.load_stats_store()["daily"]["2026-03-01"]["speaking_seconds"], 50)
         self.assertEqual(server.list_vocab_basket()[0]["word"], "Käse")
         self.restore_backup(data)
@@ -293,7 +331,8 @@ class ApiContractSmokeTests(unittest.TestCase):
         self.assertIsNone(self.restore_backup(data)["recovery_path"])
         self.stats_path.write_bytes(b'{"daily":')
         result = self.restore_backup(data)
-        with zipfile.ZipFile(result["recovery_path"]) as previous:
+        self.assertIsNone(result["recovery_path"])
+        with zipfile.ZipFile(result["manual_recovery_path"]) as previous:
             self.assertEqual(previous.read("stats.json"), b'{"daily":')
         self.assertEqual(server.load_stats_store()["daily"]["2026-03-01"]["speaking_seconds"], 20)
 
@@ -309,7 +348,7 @@ class ApiContractSmokeTests(unittest.TestCase):
                 self.stats_path.write_bytes(damaged)
                 if receipts:
                     archive.write_bytes(receipts)
-                recovery = self.restore_backup(data)["recovery_path"]
+                recovery = self.restore_backup(data)["manual_recovery_path"]
                 with zipfile.ZipFile(recovery) as previous:
                     self.assertEqual(previous.read("stats.json"), damaged)
                 self.assertFalse(archive.exists())
@@ -354,7 +393,7 @@ class ApiContractSmokeTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as failed:
             urlopen(self.base_url + "/api/backup", timeout=5)
         self.assertEqual(failed.exception.code, 400)
-        self.restore_backup(data, 500)
+        self.restore_backup(data, 503)
         self.assertIn(b"private-secret", private.read_bytes())
 
     def test_backup_rolls_back_a_failed_install(self):
@@ -371,7 +410,7 @@ class ApiContractSmokeTests(unittest.TestCase):
             return rename(source, target)
 
         with mock.patch.object(Path, "rename", fail_install):
-            self.restore_backup(data, 500)
+            self.restore_backup(data, 503)
         self.assertEqual(list((self.stats_path.parent / ".backups").iterdir()), [])
         self.assertEqual(self.stats_path.read_bytes(), before)
         self.assertEqual(server.load_saved_item("later")["title"], "Later")

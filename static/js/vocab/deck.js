@@ -3845,7 +3845,7 @@ export function createVocabDeckController({
       // Start review fetches its own queue. A clock tick must leave the current session alone.
       return loadDeck({ silent: true, summaryOnly: refs.vocabTabPanel?.hidden === true });
     }
-    deckRenderer.renderDueLabels?.();
+    if (!refs.vocabTabPanel?.hidden) deckRenderer.renderDueLabels?.();
   }
 
   async function loadReviewQueue({ silent = false } = {}) {

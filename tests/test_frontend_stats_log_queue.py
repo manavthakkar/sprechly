@@ -152,6 +152,66 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
   separate.sent[2].resolve({ok:true});
   await settle();
   assert.deepEqual(pending(), []);
+
+  // Only an explicit recovery after a failed storage write can stop retries.
+  const damaged = harness();
+  damaged.queue.enqueue(a);
+  damaged.queue.enqueue(b);
+  damaged.sent[0].reject({status:503});
+  await settle();
+  assert.equal(damaged.queue.setAsideForRestore(() => false), undefined);
+  assert.deepEqual(pending(), [a, b]);
+  const write = localStorage.setItem;
+  localStorage.setItem = () => { throw Error("quota"); };
+  assert.throws(() => damaged.queue.setAsideForRestore(() => true), /browser storage/);
+  localStorage.setItem = write;
+  assert.deepEqual(pending(), [a, b]);
+  const resume = damaged.queue.setAsideForRestore(() => true);
+  assert.deepEqual(pending(), [[a, b]]);
+  assert.equal(await harness().queue.restore(), false);
+  damaged.queue.close();
+  damaged.queue.reopen();
+  assert.deepEqual(damaged.names(), [a]);
+  resume();
+  assert.deepEqual(pending(), [a, b]);
+  assert.deepEqual(damaged.names(), [a, a]);
+  damaged.sent[1].resolve({ok:true});
+  await settle();
+  assert.deepEqual(damaged.names(), [a, a, b]);
+  damaged.sent[2].resolve({ok:true});
+  await settle();
+
+  // A closed tab's log must not block this tab's own recovery.
+  const own = harness();
+  own.queue.enqueue(a);
+  own.sent[0].reject({status:503});
+  await settle();
+  localStorage.setItem("sprechly-stats-log-" + b.log_id, JSON.stringify(b));
+  assert.equal(own.queue.setAsideForRestore(() => true), undefined);
+  const ownFlush = own.queue.flush();
+  assert.deepEqual(own.names(), [a, a]);
+  own.sent[1].reject({status:503});
+  await settle();
+  for (const callback of [...own.timers.values()]) callback();
+  assert.equal(await ownFlush, false);
+  assert.deepEqual(own.names(), [a, a, a]);
+  own.sent[2].reject({status:503});
+  await settle();
+  assert.equal(typeof own.queue.setAsideForRestore(() => true), "function");
+  assert.deepEqual(pending().at(-1), [a, b]);
+  for (const key of Object.keys(localStorage)) if (key.startsWith("sprechly-")) delete localStorage[key];
+
+  const library = harness();
+  library.queue.enqueue(window);
+  library.queue.enqueue(b);
+  library.sent[0].resolve({ok:true, practicePending:true, storageError:true});
+  await settle();
+  assert.equal(library.queue.setAsideForRestore(() => true), undefined);
+  library.sent[1].resolve({ok:true});
+  await settle();
+  assert.equal(typeof library.queue.setAsideForRestore(() => true), "function");
+  assert.equal(library.timers.size, 0);
+  assert.equal(await harness().queue.restore(), false);
   delete globalThis.localStorage;
 }
 

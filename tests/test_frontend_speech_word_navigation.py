@@ -168,7 +168,7 @@ class FrontendSpeechWordNavigationTests(unittest.TestCase):
           windowRef.requestAnimationFrame = callback => callback();
           const api = {
             async loadLibraryItem() { return item; },
-            async saveLibraryPlaybackProgress(slug, { wordIndex }) { savedProgress.push(wordIndex); },
+            async saveLibraryPlaybackProgress(slug, { wordIndex }) { savedProgress.push(wordIndex); return {ok:true}; },
           };
           let warning;
           progress = {
@@ -210,6 +210,19 @@ class FrontendSpeechWordNavigationTests(unittest.TestCase):
           await playback.pauseSpeechWordPlayback();
           await progress.playbackProgressSync;
           assert.deepEqual(savedProgress, [2]);
+          const save = api.saveLibraryPlaybackProgress;
+          api.saveLibraryPlaybackProgress = async () => { throw Error('disk full'); };
+          Object.assign(progress, {
+            appInfoDialog: {}, sprechlyApi: api, bindBackupSettings: (_, options) => options.prepare,
+            tagebuchController: {flushAutosave: async () => true}, statsLogQueue: {flush: async () => true},
+          });
+          const prepare = runInNewContext(app.slice(app.indexOf('bindBackupSettings(appInfoDialog,'),
+            app.indexOf('libraryCreateController.bindEvents();')), progress);
+          state.speech.wordIndex = 3;
+          await assert.rejects(prepare(), /playback position/);
+          api.saveLibraryPlaybackProgress = save;
+          await prepare();
+          assert.deepEqual(savedProgress, [2,3]);
           state.speech.keepSavedPlaybackProgress = true;
           state.speech.audioEnabled = false;
           await playback.startSpeechWordPlayback();

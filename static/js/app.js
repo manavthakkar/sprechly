@@ -798,7 +798,7 @@ let vocabDeckLayoutFrame = null;
 let statsPanelLayoutFrame = null;
 let tagebuchPanelLayoutFrame = null;
 let practiceModeSwitchDialogResolve = null;
-let playbackProgressSync = Promise.resolve();
+let playbackProgressSync = Promise.resolve(true);
 let playbackProgressSaveTimer = null;
 let lastPlaybackProgressKey = "";
 let playbackProgressPositionVersion = Date.now() * 1000;
@@ -914,7 +914,7 @@ function persistTimedPlaybackProgress({ clear = false, force = false, keepalive 
   }
   const snapshot = timedPlaybackProgressSnapshot({ clear });
   if (!snapshot || (state.speech.keepSavedPlaybackProgress && !clear)) {
-    return Promise.resolve();
+    return Promise.resolve(true);
   }
   const progressKey = `${snapshot.slug}:${snapshot.wordIndex}:${snapshot.totalWords}`;
   if (!force && progressKey === lastPlaybackProgressKey) {
@@ -932,14 +932,17 @@ function persistTimedPlaybackProgress({ clear = false, force = false, keepalive 
     Date.now() * 1000,
   );
   const positionVersion = playbackProgressPositionVersion;
-  const save = () => getSprechlyApi().saveLibraryPlaybackProgress(snapshot.slug, {
-    wordIndex: snapshot.wordIndex,
-    totalWords: snapshot.totalWords,
-    positionVersion,
-    keepalive,
-  }).catch(() => {
-    lastPlaybackProgressKey = "";
-  });
+  const save = async () => {
+    const result = await getSprechlyApi().saveLibraryPlaybackProgress(snapshot.slug, {
+      wordIndex: snapshot.wordIndex,
+      totalWords: snapshot.totalWords,
+      positionVersion,
+      keepalive,
+    }).catch(() => null);
+    if (result?.ok) return true;
+    if (lastPlaybackProgressKey === progressKey) lastPlaybackProgressKey = "";
+    return false;
+  };
   if (keepalive) {
     return save();
   }
@@ -1967,8 +1970,9 @@ const navigationController = createNavigationController({
       if (state.activeTab === "stats" && !state.statsNeedsRefresh) statsDashboardController.watchHeatmap();
       speechLayoutController.render();
       youtubeVideoController.render();
-      if (state.activeTab === "vocab" && !state.vocabDeck.needsRefresh && !vocabCardList.hasChildNodes()) {
-        vocabDeckRenderer.renderCardList();
+      if (state.activeTab === "vocab" && !state.vocabDeck.needsRefresh) {
+        if (vocabCardList.hasChildNodes()) vocabDeckRenderer.renderDueLabels();
+        else vocabDeckRenderer.renderCardList();
       }
     },
     cancelCompareSourceAudioPlayback,
@@ -8364,6 +8368,8 @@ function loadItemIntoPractice(
       state.speech.wordIndex = savedWordIndex;
       state.speech.pendingResumeWordIndex = savedWordIndex;
       lastPlaybackProgressKey = `${sourceItem.slug}:${savedWordIndex}:${totalWords}`;
+      // This position is already saved. A failed save of the previous text must not count against it.
+      playbackProgressSync = playbackProgressSync.then(() => true);
     }
   }
   const playbackSpeed = rememberedPlaybackSpeed(sourceItem, { speech: speechSession });
@@ -9208,15 +9214,24 @@ bindBackgroundSettings(appInfoDialog);
 bindBackupSettings(appInfoDialog, {
   api: sprechlyApi,
   speech: state.speech,
-  async prepare() {
+  async prepare({ restoring = false } = {}) {
     if (state.sessionStatus === "running" || speechTakeFinalizing()) {
       throw new Error("Pause practice and finish recording first.");
     }
     if (!await tagebuchController.flushAutosave()) {
       throw new Error("Couldn’t save your writing. Check Writing before continuing.");
     }
-    await persistTimedPlaybackProgress();
+    if (!await persistTimedPlaybackProgress()) {
+      throw new Error("Couldn’t save your playback position. Try again before continuing.");
+    }
     if (!await statsLogQueue.flush()) {
+      if (restoring) {
+        const resume = statsLogQueue.setAsideForRestore(() => window.confirm(
+          "Sprechly couldn’t save practice time. Keep a separate copy in this browser and restore anyway? "
+          + "Pending time won’t be added to the restored data. Cancel to keep retrying.",
+        ));
+        if (resume) return resume;
+      }
       throw new Error("Practice time is still waiting to save. Close other Sprechly tabs and try again.");
     }
   },

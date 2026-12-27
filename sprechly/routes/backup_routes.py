@@ -49,7 +49,7 @@ def restore(handler):
                     raise ValueError
                 stream.write(chunk)
                 remaining -= len(chunk)
-            recovery = backup.restore_backup(handler.app, stream)
+            recovery, manual = backup.restore_backup(handler.app, stream)
     except BlockingIOError:
         return handler.respond_json(HTTPStatus.CONFLICT, {"error": "Finish other saves and imports, then try again."})
     except backup.RollbackError as exc:
@@ -59,7 +59,10 @@ def restore(handler):
     except (ValueError, TypeError, AttributeError, RuntimeError):
         return handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": backup.INVALID})
     except (OSError, sqlite3.Error):
-        return handler.respond_json(HTTPStatus.INTERNAL_SERVER_ERROR, {
+        # The old data is intact. Only a failed rollback returns 500.
+        return handler.respond_json(HTTPStatus.SERVICE_UNAVAILABLE, {
             "error": "Could not restore your backup. Check your saved files and free disk space.",
         })
-    handler.respond_json(HTTPStatus.OK, {"ok": True, "recovery_path": recovery})
+    handler.respond_json(HTTPStatus.OK, {
+        "ok": True, "recovery_path": recovery, "manual_recovery_path": manual,
+    })

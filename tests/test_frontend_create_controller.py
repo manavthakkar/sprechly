@@ -1202,6 +1202,46 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertIn("state.speech.wordIndex = savedWordIndex;", loader)
         self.assertIn("state.speech.pendingResumeWordIndex = savedWordIndex;", loader)
 
+    def test_a_failed_save_of_the_previous_text_does_not_count_against_the_next(self):
+        source = (ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
+        code = (source[source.index("function timedPlaybackProgressSnapshot("):
+                       source.index("function scheduleTimedPlaybackProgressSave(")]
+                + source[source.index("function loadItemIntoPractice("):
+                         source.index("function discardSessionRecordingAndResetPractice")])
+        result = self.run_node_script(
+            "const code = " + json.dumps(code) + ";"
+            + """
+                const text = slug => ({ slug, lines: [{}], playback_progress: { word_index: 3 } });
+                const saves = [];
+                const state = { practiceSessionType: 'speech', speech: { wordIndex: 5 },
+                  practiceSourceItem: text('deleted') };
+                const known = { state, playbackProgressSaveTimer: null, lastPlaybackProgressKey: '',
+                  playbackProgressSync: Promise.resolve(true), playbackProgressPositionVersion: 0,
+                  currentPracticeSourceItem: () => state.practiceSourceItem,
+                  currentSessionIsSpeech: () => state.practiceSessionType === 'speech',
+                  practiceItemIsYouTubeSource: () => true, speechWordCount: () => 9,
+                  normalizeSavedPreviewItem: item => item, speechPracticeItemFromSavedItem: item => item,
+                  getSprechlyApi: () => ({ async saveLibraryPlaybackProgress(slug) {
+                    saves.push(slug);
+                    if (slug === 'deleted') throw Error('Saved practice not found.');
+                    return { ok: true };
+                  } }),
+                };
+                // Everything else the loader calls does nothing here.
+                const scope = new Proxy(known, {
+                  has: () => true,
+                  get: (target, key) => typeof key === 'symbol' ? undefined
+                    : key in target ? target[key] : globalThis[key] ?? (() => {}),
+                });
+                const app = new Function('scope',
+                  `with (scope) { ${code}; return { loadItemIntoPractice, persistTimedPlaybackProgress }; }`)(scope);
+                app.loadItemIntoPractice(text('next'), { sessionType: 'speech' });
+                const saved = await app.persistTimedPlaybackProgress();
+                console.log(JSON.stringify({ saved, saves, word: state.speech.wordIndex }));
+            """
+        )
+        self.assertEqual(result, {"saved": True, "saves": ["deleted"], "word": 3})
+
     def test_timed_playback_progress_is_throttled_and_saved_on_background(self):
         source = (ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
 

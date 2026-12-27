@@ -38,6 +38,7 @@ export async function sendSpeakingWindow(api, { practice, ...log }, onPracticed,
       });
     } catch (error) {
       if (error?.status === 400) throw error;
+      if (error?.status === 503) return { ...result, practicePending: true, storageError: true };
     }
     if (!saved?.ok) return { ...result, practicePending: true };
     if (!saved.skipped) onPracticed(saved, practice.created_at);
@@ -53,17 +54,17 @@ export async function sendSpeakingWindow(api, { practice, ...log }, onPracticed,
 export function createStatsLogQueue({ send, waitMs = 5000, timers = globalThis } = {}) {
   const waiting = [];
   const idleWaiters = new Set();
-  let pending = 0;
+  const pending = new Set();
   let running = null;
   let closing = false;
   let retryTimer = null;
 
   // The header can acknowledge Stats early. Backups also need the Library write,
   // including slow requests and retries that aren't in the waiting list.
-  function finish(payload) {
-    storePending(payload, false);
-    pending--;
-    if (!pending) {
+  function finish(job) {
+    storePending(job.payload, false);
+    pending.delete(job);
+    if (!pending.size) {
       for (const done of idleWaiters) done();
     }
   }
@@ -71,6 +72,7 @@ export function createStatsLogQueue({ send, waitMs = 5000, timers = globalThis }
   async function start(job) {
     const { payload, resolve, reject } = job;
     running = job;
+    job.sending = true;
     const next = () => {
       if (running !== job) {
         return;
@@ -85,21 +87,23 @@ export function createStatsLogQueue({ send, waitMs = 5000, timers = globalThis }
       const result = await send(payload, acknowledge);
       if (payload.log_id && !result?.ok) throw new Error("Missing stats acknowledgement.");
       if (result?.practicePending) {
+        job.storageError = result.storageError;
         // The daily count is final. A problem with one text must not block
         // other windows. Keep the durable entry until both writes succeed.
-        timers.setTimeout(() => {
+        job.retry = timers.setTimeout(() => {
           waiting.push(job);
           startNext();
         }, waitMs);
       } else {
-        finish(payload);
+        finish(job);
       }
       acknowledge(result);
     } catch (error) {
       if (!payload.log_id || error?.status === 400) {
-        finish(payload);
+        finish(job);
         reject(error);
       } else {
+        job.storageError = error?.status === 503;
         job.retried = true;
         waiting.unshift(job);
         if (!closing && retryTimer === null) {
@@ -107,6 +111,7 @@ export function createStatsLogQueue({ send, waitMs = 5000, timers = globalThis }
         }
       }
     } finally {
+      job.sending = false;
       next();
     }
   }
@@ -118,10 +123,11 @@ export function createStatsLogQueue({ send, waitMs = 5000, timers = globalThis }
   }
 
   function enqueue(payload) {
-    pending++;
     storePending(payload, true);
     return new Promise((resolve, reject) => {
-      waiting.push({ payload, resolve, reject });
+      const job = { payload, resolve, reject };
+      pending.add(job);
+      waiting.push(job);
       if (closing) {
         sendAllWaiting();
       } else {
@@ -150,15 +156,16 @@ export function createStatsLogQueue({ send, waitMs = 5000, timers = globalThis }
   }
 
   async function restore() {
-    const jobs = storedLogs();
+    const ids = new Set([...pending].map(job => job.payload.log_id));
+    const jobs = storedLogs().filter(log => !ids.has(log.log_id));
     await Promise.allSettled(jobs.map(enqueue));
     return jobs.length > 0;
   }
 
   async function flush() {
     // Another tab may have closed since startup, leaving a log for this tab.
-    if (!pending) void restore();
-    if (pending) {
+    void restore();
+    if (pending.size) {
       if (retryTimer !== null) reopen();
       await new Promise(resolve => {
         const done = () => {
@@ -170,7 +177,45 @@ export function createStatsLogQueue({ send, waitMs = 5000, timers = globalThis }
         idleWaiters.add(done);
       });
     }
-    return !pending && !storedLogs().length;
+    return !pending.size && !storedLogs().length;
+  }
+
+  // Only a failed storage write can be set aside. A slow request may still commit.
+  function setAsideForRestore(confirm) {
+    const jobs = [...pending];
+    if (!jobs.some(job => job.storageError) || jobs.some(job => job.sending)) return;
+    const logs = jobs.map(job => job.payload);
+    const ids = new Set(logs.map(log => log.log_id));
+    if (storedLogs().some(log => !ids.has(log.log_id)) || !confirm()) return;
+
+    // Keep a separate copy before removing anything the next page would replay.
+    const key = "sprechly-before-restore-" + statsLogId();
+    try {
+      globalThis.localStorage.setItem(key, JSON.stringify(logs));
+      for (const log of logs) globalThis.localStorage.removeItem(STORAGE_PREFIX + log.log_id);
+    } catch {
+      for (const log of logs) storePending(log, true);
+      throw new Error("Couldn’t keep a copy of pending practice time. Check browser storage and try again.");
+    }
+    timers.clearTimeout(retryTimer);
+    retryTimer = null;
+    for (const job of jobs) timers.clearTimeout(job.retry);
+    waiting.length = 0;
+    pending.clear();
+    return () => {
+      for (const job of jobs) {
+        storePending(job.payload, true);
+        pending.add(job);
+        waiting.push(job);
+      }
+      try {
+        const storage = globalThis.localStorage;
+        if (logs.every(log => storage.getItem(STORAGE_PREFIX + log.log_id))) storage.removeItem(key);
+      } catch {
+        // Keep the separate copy if the retry records cannot be verified.
+      }
+      startNext();
+    };
   }
 
   function sendAllWaiting() {
@@ -193,5 +238,5 @@ export function createStatsLogQueue({ send, waitMs = 5000, timers = globalThis }
     startNext();
   }
 
-  return { enqueue, close, reopen, restore, flush };
+  return { enqueue, close, reopen, restore, flush, setAsideForRestore };
 }

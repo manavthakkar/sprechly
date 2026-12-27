@@ -1296,8 +1296,9 @@ class FrontendVocabDeckTests(unittest.TestCase):
             const now = new Date(2026, 11, 11, 12, 0);
             const due = new Date(now.getTime() + 60000);
             let reads = 0, labelUpdates = 0;
+            const vocabTabPanel = {hidden:false};
             const controller = createVocabDeckController({
-              state, root: {}, windowRef: {}, refs: {},
+              state, root: {}, windowRef: {}, refs: {vocabTabPanel},
               renderer: { setStatus() {}, render() {}, renderDueLabels() { labelUpdates++; } },
               api: { async getVocabDeck() {
                 reads++;
@@ -1307,6 +1308,9 @@ class FrontendVocabDeckTests(unittest.TestCase):
             });
             await controller.loadDeck();
             await controller.refreshIfDue(now);
+            vocabTabPanel.hidden = true;
+            await controller.refreshIfDue(now);
+            vocabTabPanel.hidden = false;
             const labelsOnTick = labelUpdates;
             Object.assign(deck.review, {active:true, revealed:true, cards:[{key:"alt"}], ratings:["good","hard"]});
             const before = JSON.stringify(deck.review);
