@@ -211,6 +211,48 @@ class ApiContractSmokeTests(unittest.TestCase):
             self.assertEqual(previous.read("stats.json"), b'{"daily":')
         self.assertEqual(server.load_stats_store()["daily"]["2026-03-01"]["speaking_seconds"], 20)
 
+    def test_restore_over_damaged_stats_with_archived_receipts(self):
+        with mock.patch("sprechly.log_receipts.RECEIPT_BATCH", 1):
+            for log_id in ("one", "two"):
+                server.merge_stats_log("2026-03-01", 20, log_id=log_id)
+        archive = self.stats_path.with_suffix(".receipts.sqlite3")
+        self.assertTrue(archive.exists())
+        data = self.download_backup()
+        for damaged, receipts in ((b'{"daily":', None), (b'{"daily": {}, "log_archive": true}', b"damaged")):
+            with self.subTest(damaged=damaged):
+                self.stats_path.write_bytes(damaged)
+                if receipts:
+                    archive.write_bytes(receipts)
+                recovery = self.restore_backup(data)["recovery_path"]
+                with zipfile.ZipFile(recovery) as previous:
+                    self.assertEqual(previous.read("stats.json"), damaged)
+                self.assertFalse(archive.exists())
+                self.assertEqual(server.merge_stats_log("2026-03-01", 20, log_id="one")["speaking_seconds"], 40)
+
+    def test_backup_names_the_file_that_blocks_it(self):
+        def error(path, data=None):
+            headers = {"Content-Type": "application/zip", "X-Sprechly-Restore": "replace"} if data else {}
+            with self.assertRaises(HTTPError) as failed:
+                urlopen(Request(self.base_url + path, data=data, headers=headers), timeout=5)
+            with failed.exception as response:
+                self.assertEqual(response.code, 400)
+                return json.load(response)["error"]
+
+        self.request_json("POST", "/api/vocab/save", {"word": "Haus", "context": "Ein Haus."})
+        data = self.download_backup()
+        card = next(server.VOCAB_DECK_CARDS_DIR.glob("*.json"))
+        copied = card.with_name("haus (1).json")
+        copied.write_bytes(card.read_bytes())
+        self.assertIn(copied.name, error("/api/backup"))
+        self.assertIn(copied.name, error("/api/backup/restore", data))
+        copied.unlink()
+        slug = server.create_speech_text_item("Hallo", "Hallo!")["slug"]
+        path = server.saved_item_path(slug)
+        item = json.loads(path.read_text(encoding="utf-8"))
+        item["lines"][0]["audio_url"] = f"/library/{slug}/audio/missing.mp3"
+        path.write_text(json.dumps(item), encoding="utf-8")
+        self.assertIn(f"library/{slug}/item.json", error("/api/backup"))
+
     def test_backup_refuses_linked_data(self):
         server.merge_stats_log("2026-03-01", 20)
         data = self.download_backup()
@@ -244,6 +286,7 @@ class ApiContractSmokeTests(unittest.TestCase):
 
         with mock.patch.object(Path, "rename", fail_install):
             self.restore_backup(data, 500)
+        self.assertEqual(list((self.stats_path.parent / ".backups").iterdir()), [])
         self.assertEqual(self.stats_path.read_bytes(), before)
         self.assertEqual(server.load_saved_item("later")["title"], "Later")
 

@@ -115,6 +115,9 @@ def _files(app):
                 name = f"library/{slug}/{kind}/{path.name}"
                 if _allowed(name):
                     names.append(name)
+    for name in names:
+        if not _allowed(name):
+            raise BackupError(f"“{name}” has a name Sprechly can’t back up. Rename it or move it elsewhere, then try again.")
     return {name: _destination(app, name) for name in names}
 
 
@@ -139,15 +142,17 @@ def _write_zip(app, files, stream, *, recovery=False):
             if not path.is_file():
                 raise OSError("Missing data file")
             data = None
-            if name == "stats.json" or name.endswith("/item.json"):
-                try:
+            try:
+                if name == "stats.json" or name.endswith("/item.json"):
                     data = _portable_record(app, path)
-                except (ValueError, OSError):
-                    # A damaged record must not prevent restoring a known good backup.
-                    if not recovery or path.with_suffix(".receipts.sqlite3").exists():
-                        raise
-            if not recovery and name.endswith(".json"):
-                _validate_record(app, name, path, files, data)
+                if not recovery and name.endswith(".json"):
+                    _validate_record(app, name, path, files, data)
+            except Exception as exc:
+                # A damaged record must not prevent restoring a known good backup.
+                if not recovery:
+                    raise BackupError(
+                        f"Could not back up “{name}”. It is damaged, or its audio or video is missing."
+                    ) from exc
             if data is not None:
                 archive.writestr(name, json.dumps(data, ensure_ascii=False))
             elif name.endswith(".json"):
@@ -313,6 +318,10 @@ def _replace(app, incoming, folder):
     except OSError:
         for source, target in reversed(moves):
             target.rename(source)
+        # Everything is back in place, so retries must not pile up full copies.
+        if recovery:
+            with suppress(OSError):
+                Path(recovery).unlink()
         raise
     finally:
         # Empty item directories reserve their slug, including Writing audio.

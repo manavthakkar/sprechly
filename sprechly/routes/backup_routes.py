@@ -12,7 +12,8 @@ def download(handler):
         return
     if handler.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"}:
         return handler.respond_json(HTTPStatus.FORBIDDEN, {"error": "Download from Sprechly settings."})
-    with tempfile.TemporaryFile() as stream:
+    # The system temp folder can be a small one in memory.
+    with tempfile.TemporaryFile(dir=handler.app.STATS_PATH.parent) as stream:
         try:
             backup.export_backup(handler.app, stream)
         except backup.BackupError as exc:
@@ -41,7 +42,7 @@ def restore(handler):
         remaining = int(handler.headers.get("Content-Length", "0"))
         if remaining <= 0 or remaining > backup.MAX_BYTES:
             return handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "Choose a ZIP file up to 32 GB."})
-        with tempfile.TemporaryFile() as stream:
+        with tempfile.TemporaryFile(dir=handler.app.STATS_PATH.parent) as stream:
             while remaining:
                 chunk = handler.rfile.read(min(remaining, 1024 * 1024))
                 if not chunk:
