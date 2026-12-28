@@ -85,6 +85,7 @@ class FrontendSavedControllerTests(unittest.TestCase):
                   set innerHTML(value) { this.children = []; }
                   append(...nodes) { this.children.push(...nodes); }
                   contains(node) { return this.children.includes(node); }
+                  querySelectorAll() { return this.children.filter(node => node instanceof HTMLButtonElement); }
                   closest(selector) { return selector === "." + this.className ? this : null; }
                   setAttribute(name, value) { this.attributes[name] = value; }
                   addEventListener(type, handler) { this.listeners[type] = handler; }
@@ -119,6 +120,7 @@ class FrontendSavedControllerTests(unittest.TestCase):
                   items, query: "", tag: "", type: "", sort: "title", selectedSlug: "", loaded: true, disabled: false,
                 }, savedPreview: {}, savedPreviewEdit: {} };
                 const root = new HTMLElement();
+                root.activeElement = root;
                 root.createElement = name => name === "button" ? new HTMLButtonElement() : new HTMLElement();
                 const clear = new HTMLButtonElement();
                 const refs = {

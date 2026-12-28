@@ -654,7 +654,12 @@ const claudeModelSetting = createClaudeModelSetting({
   api: sprechlyApi,
   onError: () => openAiKeyController.refresh(),
 });
-enhanceSelects(document, [sprechlyDomRefs.appInfoClaudeModelSelect]);
+enhanceSelects(document, [
+  sprechlyDomRefs.appInfoClaudeModelSelect,
+  voiceSelect,
+  ...document.querySelectorAll(".conversation-speaker-voice-select"),
+  youtubeDownloadVideoSelect,
+]);
 const cardVoiceSetting = createCardVoiceSetting({ select: appInfoCardVoiceSelect, playPreview: playVoicePreview });
 const settingsTabs = createSettingsTabs({
   root: appInfoDialog,
@@ -2249,6 +2254,7 @@ const libraryCreateController = createLibraryCreateController({
   api: getSprechlyApi(),
   callbacks: {
     addTagToEditor,
+    enhanceVoiceSelect: (select) => enhanceSelects(document, [select]),
     loadItemIntoPractice,
     normalizeSavedPreviewItem,
     normalizeSourceText,

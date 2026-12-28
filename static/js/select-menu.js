@@ -1,6 +1,6 @@
 // The app's themed dropdown: a button and an option list drawn over a hidden
 // native <select>, which stays the source of truth (its value and "change").
-// Used by the Library filters and the Writing tab.
+// Used by every dropdown in the app.
 //
 // Each config is { key, select, button, menu } plus optional
 // label(text) -> aria-label for the button, and reselectChanges: picking the
@@ -59,6 +59,8 @@ export function createSelectMenus({ root, viewport, configs }) {
     }
 
     const open = !menu.hidden;
+    // A redraw while the list is open must not drop the keyboard focus.
+    const focusedIndex = open ? menuOptions(menu).indexOf(activeRootElement()) : -1;
     button.classList.toggle("is-open", open);
     button.setAttribute("aria-expanded", open ? "true" : "false");
 
@@ -87,6 +89,9 @@ export function createSelectMenus({ root, viewport, configs }) {
       menuOption.classList.toggle("is-selected", option.selected);
       menu.append(menuOption);
     });
+    if (focusedIndex >= 0) {
+      focusOption(menu, focusedIndex);
+    }
   }
 
   function syncAll() {
@@ -264,6 +269,8 @@ export function createSelectMenus({ root, viewport, configs }) {
   return { bind, sync: syncAll, closeAll };
 }
 
+let unnamedMenus = 0;
+
 // Puts the themed dropdown over each existing <select>: the select is hidden
 // in place and a button and menu are added after it. The menu follows option
 // changes and "change" events on its own (a label click can still focus the
@@ -284,7 +291,7 @@ export function enhanceSelects(root, selects) {
     button.setAttribute("aria-haspopup", "listbox");
     const menu = root.createElement("div");
     menu.className = "saved-library-menu";
-    menu.id = `${select.id || select.name}Menu`;
+    menu.id = `${select.id || select.name || `select${++unnamedMenus}`}Menu`;
     menu.setAttribute("role", "listbox");
     menu.setAttribute("aria-label", name);
     menu.hidden = true;
@@ -294,7 +301,13 @@ export function enhanceSelects(root, selects) {
     select.tabIndex = -1;
     select.replaceWith(field);
     field.append(select, button, menu);
-    configs.push({ key: menu.id, select, button, menu, label: (text) => `${name}, ${text}` });
+    configs.push({
+      key: menu.id,
+      select,
+      button,
+      menu,
+      label: (text) => `${select.getAttribute("aria-label") || name}, ${text}`,
+    });
   }
 
   const menus = createSelectMenus({ root, viewport: root.defaultView || globalThis, configs: () => configs });

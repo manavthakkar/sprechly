@@ -32,6 +32,7 @@ class Element {
   replaceChildren() { this.children = []; }
   remove() { this.removed = true; }
   click() { this.events.click(); }
+  dispatchEvent(event) { this.events[event.type]?.(event); }
 }
 class Video extends Element {
   constructor() {
@@ -222,6 +223,10 @@ class FrontendYouTubeVideoTests(unittest.TestCase):
               'startYoutubeImportButton', 'youtubeImportStatus', 'youtubeImportProgressLabel'].map(key => [key, new Element()]));
             refs.youtubeTitleInput.value = 'Demo'; refs.youtubeUrlInput.value = 'https://youtu.be/nGFZAe2az9Q';
             refs.youtubeDownloadVideoSelect.value = choice;
+            let themedMenuValue = choice;
+            refs.youtubeDownloadVideoSelect.addEventListener('change', () => {
+              themedMenuValue = refs.youtubeDownloadVideoSelect.value;
+            });
             refs.startYoutubeImportButton.textContent = 'Start import';
             refs.startYoutubeImportButton.classList = { toggle() {} };
             refs.youtubeImportStatus.classList = { toggle() {} };
@@ -241,6 +246,7 @@ class FrontendYouTubeVideoTests(unittest.TestCase):
             c.bindEvents(); refs.startYoutubeImportButton.click();
             for (let step = 0; step < 10; step++) await flush();
             assert.equal(refs.youtubeDownloadVideoSelect.value, 'no');
+            assert.equal(themedMenuValue, 'no');
             assert.equal(refs.youtubeDownloadVideoSelect.disabled, false);
           }
           assert.equal(payloads[0].download_video, true);

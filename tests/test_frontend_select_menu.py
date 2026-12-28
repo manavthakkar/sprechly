@@ -67,7 +67,7 @@ class FrontendSelectMenuTests(unittest.TestCase):
                 if (event.bubbles && this.parent) this.parent.dispatchEvent(event);
               }
               click() { this.dispatchEvent({ type: "click", bubbles: true, target: this }); }
-              focus() {}
+              focus() { root.activeElement = this; }
             }
             class HTMLButtonElement extends Element {}
             class HTMLSelectElement extends Element {
@@ -84,6 +84,7 @@ class FrontendSelectMenuTests(unittest.TestCase):
               { textContent: text, value, selected });
 
             const root = new Element("body");
+            root.activeElement = root;
             root.createElement = (tag) => tag === "button" ? new HTMLButtonElement(tag) : new Element(tag);
             root.defaultView = { requestAnimationFrame(fn) { fn(); } };
             const label = new Element("label");
@@ -123,6 +124,33 @@ class FrontendSelectMenuTests(unittest.TestCase):
         self.assertEqual(result["afterChange"], "A1")
         self.assertEqual(result["options"], ["Any level", "A1", "B1"])
         self.assertEqual(result["picked"], ["B1", "B1", True])
+
+    def test_open_list_keeps_focus_when_redrawn_and_unnamed_selects_get_their_own_menu(self):
+        result = self.run_node_script(self.DOM + """
+            const { enhanceSelects } = await import("./static/js/select-menu.js");
+            const speakers = [new HTMLSelectElement("select"), new HTMLSelectElement("select")];
+            for (const speaker of speakers) {
+              speaker.setAttribute("aria-label", "Voice");
+              speaker.append(option("Alloy", "alloy", true), option("Ash", "ash"));
+              root.append(speaker);
+              enhanceSelects(root, [speaker]);
+            }
+            const [, button, menu] = speakers[0].parent.children;
+            button.click();
+            menu.dispatchEvent({ type: "keydown", key: "ArrowDown", preventDefault() {} });
+            const before = root.activeElement;
+            speakers[0].replaceChildren(option("Alloy", "alloy", true), option("Ash", "ash"));
+            speakers[0].setAttribute("aria-label", "Model");
+            observers.forEach((observer) => observer.fn());
+            console.log(JSON.stringify({
+              ids: speakers.map((speaker) => speaker.parent.children[2].id),
+              redrawn: root.activeElement !== before, focused: root.activeElement.textContent,
+              open: !menu.hidden, label: button.getAttribute("aria-label"),
+            }));
+        """)
+        self.assertEqual(len(set(result["ids"])), 2)
+        self.assertEqual([result["redrawn"], result["focused"], result["open"]], [True, "Ash", True])
+        self.assertEqual(result["label"], "Model, Alloy")
 
     def test_card_voice_follows_other_tabs_and_keeps_session_choice_if_storage_fails(self):
         result = self.run_node_script(self.DOM + """

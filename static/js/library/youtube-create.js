@@ -150,6 +150,8 @@ export function createLibraryYoutubeCreateController({
     }
     if (youtubeDownloadVideoSelect) {
       youtubeDownloadVideoSelect.value = "no";
+      // Its themed menu follows "change" events.
+      youtubeDownloadVideoSelect.dispatchEvent(new Event("change"));
     }
     if (youtubeTagsInput instanceof HTMLInputElement) {
       youtubeTagsInput.value = "";

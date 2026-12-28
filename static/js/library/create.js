@@ -162,6 +162,7 @@ export function createLibraryCreateController({
 
   const {
     addTagToEditor = noop,
+    enhanceVoiceSelect = noop,
     loadItemIntoPractice = noop,
     normalizeSavedPreviewItem = (item) => item,
     normalizeSourceText = defaultNormalizeSourceText,
@@ -1033,7 +1034,9 @@ export function createLibraryCreateController({
     const voiceInput = root.createElement("select");
     voiceInput.className = CONVERSATION_SPEAKER_VOICE_SELECTOR.slice(1);
     populateSpeakerVoiceSelect(voiceInput);
+    voiceInput.setAttribute?.("aria-label", "Voice");
     voiceLabel.append(voiceLabelText, voiceInput);
+    enhanceVoiceSelect(voiceInput);
 
     const removeButton = root.createElement("button");
     removeButton.type = "button";
@@ -1452,6 +1455,7 @@ export function createLibraryCreateController({
     }
     if (voiceSelect instanceof HTMLSelectElement) {
       voiceSelect.disabled = false;
+      voiceSelect.setAttribute?.("aria-label", localProvider ? "Model" : "Voice");
     }
     if (createPromptField instanceof HTMLElement) {
       createPromptField.hidden = localProvider;

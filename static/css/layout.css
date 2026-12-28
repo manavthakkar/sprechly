@@ -628,7 +628,7 @@ h1 {
 
 :root[data-window-glass][data-card-shadows] .panel :is(
   .saved-library-item, .saved-preview, .saved-search-field input,
-  .saved-library-menu-button:not(.stats-card *, #writingTopicForm *),
+  .saved-library-menu-button:not(.stats-card *, #writingTopicForm *, .saved-create-sidebar *),
   .vocab-search-field input, .vocab-filter-group, .vocab-card-item, .vocab-review-card,
   .stats-card, .stats-visual-card,
   .practice-reading-column:not(.speech-mode) .sentence-card, .translation-card, .transcript-panel,

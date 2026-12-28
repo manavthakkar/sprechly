@@ -551,6 +551,27 @@
   border-radius: 10px;
 }
 
+/* The themed dropdowns keep the size of the fields around them. */
+.saved-create-sidebar .saved-library-native-select {
+  width: 1px;
+  padding: 0;
+}
+
+.saved-create-sidebar .saved-library-menu-button {
+  padding: 8px 36px 8px 12px;
+  border-color: var(--field-border);
+  border-radius: 10px;
+  background: var(--field-bg);
+}
+
+.saved-create-sidebar .saved-library-menu-button:hover:not(:disabled) {
+  background: var(--field-bg);
+}
+
+.saved-create-sidebar .saved-library-menu-button::after {
+  right: 14px;
+}
+
 .saved-create-sidebar .prompt-input {
   min-height: 170px;
 }
