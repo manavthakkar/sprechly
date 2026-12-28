@@ -131,6 +131,15 @@ class TranslateSavedItemEnglishTests(unittest.TestCase):
             saved = json.loads((Path(tmpdir) / "demo" / "item.json").read_text(encoding="utf-8"))
             self.assertEqual(len(saved["lines"][0]["english_snippets"]), 2)
 
+    def test_translates_easy_german_episodes(self):
+        with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
+            self.write_item("podcast", source_kind="easy_german_podcast", youtube_video_id="")
+            with mock.patch.object(server, "translate_sentences", return_value=["Hello world.", "How are you?"]):
+                item = server.translate_saved_item_english("podcast")
+
+            self.assertEqual(item["source_kind"], "easy_german_podcast")
+            self.assertEqual(len(item["lines"][0]["english_snippets"]), 2)
+
     def test_speech_transcript_translation_allows_empty_items(self):
         payload = {"translations": [{"id": 1, "english": "Hello world."}, {"id": 2, "english": ""}]}
         with mock.patch.object(server, "call_responses_json", return_value=payload) as call:
@@ -165,7 +174,7 @@ class TranslateSavedItemEnglishTests(unittest.TestCase):
             with mock.patch.object(server, "translate_sentences", side_effect=RuntimeError("OPENAI_API_KEY is not set.")):
                 with self.assertRaisesRegex(RuntimeError, "OPENAI_API_KEY"):
                     server.translate_saved_item_english("demo")
-            with self.assertRaisesRegex(ValueError, "imported video transcripts"):
+            with self.assertRaisesRegex(ValueError, "imported transcripts"):
                 server.translate_saved_item_english("manual")
             self.assertNotIn("english_snippets", server.load_saved_item("demo")["lines"][0])
 

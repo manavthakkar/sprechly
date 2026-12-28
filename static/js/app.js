@@ -1691,7 +1691,7 @@ const speechShortcutHandler = createSpeechShortcutHandler({
       if (speechEnglishPaneController.toggleVisibility({ fromKey: true })) {
         return true;
       }
-      // A YouTube text without English yet: say how to make it, since E never starts a translation.
+      // An imported transcript without English yet: say how to make it, since E never starts a translation.
       if (speechEnglishPaneController.englishMissing()) {
         flashSpeechStatus("No English yet. Use Show English in the controls.");
         return true;

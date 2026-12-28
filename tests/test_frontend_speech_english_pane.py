@@ -323,6 +323,20 @@ class FrontendSpeechEnglishPaneTests(unittest.TestCase):
           assert.equal(h.button.hidden, true); assert.equal(h.pane.hidden, true);
         """)
 
+    def test_easy_german_episodes_can_be_translated(self):
+        self.run_script("""
+          const h = setup();
+          h.setItem({ ...h.item, source_kind: 'easy_german_podcast', youtube_video_id: '' });
+          h.controller.render();
+          assert.equal(h.card.hidden, false); assert.equal(h.controller.englishMissing(), true);
+          h.button.emit('click'); await h.flush();
+          h.refs.confirmEnglishTranslationButton.emit('click'); await h.flush();
+          assert.equal(h.requests[0].slug, 'demo');
+          h.finishTranslation.resolve({ ...h.item, lines: [{ ...h.item.lines[0], english_snippets: SNIPPETS }] });
+          await h.flush();
+          assert.equal(h.pane.hidden, false); assert.deepEqual(h.shown(), ['One two']);
+        """)
+
     def test_multi_line_texts_show_their_saved_line_english(self):
         self.run_script("""
           const lineEnglish = [

@@ -4,7 +4,7 @@ import {
   storedBooleanPreference,
 } from "../preferences.js";
 import { AI_SETUP, aiUsageText, keyBiller } from "../chatgpt.js";
-import { youtubeVideoIdForImportedItem } from "./youtube-video.js";
+import { itemIsTimedTranscriptImport } from "../library/source-kind.js";
 
 const PROGRESS_POLL_MS = 800;
 const PEEK_HOLD_MS = 350;
@@ -110,9 +110,9 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
   let pendingConfirm = null;
   const translateErrors = new Map();
 
-  function youtubeItem() {
+  function importedItem() {
     const item = currentItem();
-    return currentSessionIsSpeech() && youtubeVideoIdForImportedItem(item) ? item : null;
+    return currentSessionIsSpeech() && itemIsTimedTranscriptImport(item) ? item : null;
   }
 
   // A text (such as a grammar explainer) whose lines already have English, as in Repeat mode, with
@@ -132,21 +132,21 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
 
   function lineEnglishItem() {
     const item = currentItem();
-    if (!item || !currentSessionIsSpeech() || youtubeVideoIdForImportedItem(item)) {
+    if (!item || !currentSessionIsSpeech() || itemIsTimedTranscriptImport(item)) {
       return null;
     }
     return lineEnglishRanges().length ? item : null;
   }
 
   function englishItem() {
-    return youtubeItem() || lineEnglishItem();
+    return importedItem() || lineEnglishItem();
   }
 
   function hasSavedEnglish(item) {
     if (!item) {
       return false;
     }
-    return youtubeVideoIdForImportedItem(item)
+    return itemIsTimedTranscriptImport(item)
       ? englishSnippetsForItem(item).length > 0
       : lineEnglishRanges().length > 0;
   }
@@ -267,7 +267,7 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
       peek = null;
     }
     syncToggleButton(item);
-    const lines = item && !youtubeVideoIdForImportedItem(item) ? lineEnglishRanges() : null;
+    const lines = item && !itemIsTimedTranscriptImport(item) ? lineEnglishRanges() : null;
     const snippets = item && !lines ? englishSnippetsForItem(item) : [];
     const progressShown = Boolean(pane && !lines && translatingItem(item));
     const show = progressShown || Boolean(pane && item && visible && (lines ? lines.length : snippets.length));
@@ -492,9 +492,9 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     slideLayout(render);
   }
 
-  // A YouTube text in Speech mode that has no English and none on the way.
+  // An imported transcript in Speech mode that has no English and none on the way.
   function englishMissing() {
-    const item = youtubeItem();
+    const item = importedItem();
     return Boolean(item) && !translatingItem(item) && !englishSnippetsForItem(item).length;
   }
 
@@ -502,7 +502,7 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     if (toggleVisibility()) {
       return;
     }
-    const item = youtubeItem();
+    const item = importedItem();
     if (!item) {
       return;
     }
@@ -513,7 +513,7 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
     }
     // A provider change needs a new confirmation.
     if (!apiKeyPresent() || provider !== aiProvider()) return;
-    const latest = youtubeItem();
+    const latest = importedItem();
     if (latest && !translating && itemSlug(latest) === itemSlug(item) && !englishSnippetsForItem(latest).length) {
       await startTranslation(latest, provider);
     }

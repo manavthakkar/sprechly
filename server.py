@@ -3315,7 +3315,7 @@ def translate_saved_item_english(slug, progress_callback=None):
         raise ValueError(str(exc)) from exc
     lines = item.get("lines") or []
     if not saved_item_is_timed_external_transcript(item) or len(lines) != 1:
-        raise ValueError("English translation is only available for imported video transcripts.")
+        raise ValueError("English translation is only available for imported transcripts.")
     segments = speech_translation_service.translation_segments(lines[0].get("german"), lines[0].get("word_timings"))
     if not segments:
         raise ValueError("This transcript has no timed sentences to translate.")
