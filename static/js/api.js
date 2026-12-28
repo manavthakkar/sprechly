@@ -296,12 +296,13 @@ export function markLibraryItemPracticed(slug, {
 
 export function saveLibraryPlaybackProgress(
   slug,
-  { wordIndex = 0, totalWords = 0, positionVersion = 0, keepalive = false } = {},
+  { createdAt, wordIndex = 0, totalWords = 0, positionVersion = 0, keepalive = false } = {},
 ) {
   return fetchJson(
     "/api/library/playback-progress",
     {
       slug,
+      created_at: createdAt,
       word_index: Math.max(0, Math.trunc(Number(wordIndex) || 0)),
       total_words: Math.max(0, Math.trunc(Number(totalWords) || 0)),
       position_version: Math.max(0, Math.trunc(Number(positionVersion) || 0)),

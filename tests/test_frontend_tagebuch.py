@@ -516,6 +516,56 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertEqual(result["deleted"], ["2026-09-10"])
         self.assertIsNone(result["remaining"])
 
+    def test_restore_prevents_unopened_writing_edits_and_deletions_from_replaying(self):
+        result = self.run_persistence_script("""
+            const { TAGEBUCH_SET_ASIDE_DRAFT_STORAGE_KEY: aside } = await import("./static/js/preferences.js");
+            const writes = [];
+            const api = {
+              async getTagebuchEntry() { return { entry: {date:"2026-09-10", entry_text:"Original"} }; },
+              async saveTagebuchEntry() { writes.push("saved"); },
+              async deleteTagebuchEntry() { writes.push("deleted"); },
+            };
+            const resumed = [];
+            for (const text of ["", "Not yet saved"]) {
+              const first = make(api);
+              first.type(text);
+              first.state.tagebuch.selectedDate = "";
+              await first.controller.flushAutosave();
+              const backup = make(api, "").controller;
+              const resume = backup.setAsideForRestore();
+              if (storage.has(key)) throw Error("draft still pending");
+              resume();
+              resumed.push(JSON.parse(storage.get(key)).entry_text);
+              backup.setAsideForRestore();
+              const reopened = make(api, "").controller;
+              await reopened.refreshEntries();
+              await reopened.flushAutosave();
+            }
+            console.log(JSON.stringify({writes, resumed, kept: JSON.parse(storage.get(aside)).map(d => d.entry_text)}));
+        """)
+        self.assertEqual(result, {"writes": [], "resumed": ["", "Not yet saved"], "kept": ["Not yet saved"]})
+
+    def test_restore_keeps_damaged_pending_writing_verbatim(self):
+        result = self.run_persistence_script("""
+            const backup = make({}, "").controller;
+            const saved = [];
+            for (const raw of ["{broken", "{}", ""]) {
+              storage.set(key, raw);
+              const resume = backup.setAsideForRestore();
+              if (storage.has(key)) throw Error("still pending");
+              resume();
+              if (storage.size !== 1 || storage.get(key) !== raw) throw Error("resume failed");
+              backup.setAsideForRestore();
+              saved.push(...storage.values());
+              storage.clear();
+            }
+            storage.set(key, "{bad");
+            localStorage.setItem = () => { throw Error("quota"); };
+            try { backup.setAsideForRestore(); } catch (error) { saved.push(storage.get(key)); }
+            console.log(JSON.stringify(saved));
+        """)
+        self.assertEqual(result, ["{broken", "{}", "", "{bad"])
+
     def test_draft_typed_over_an_older_version_never_replaces_newer_writing(self):
         result = self.run_persistence_script("""
             const { TAGEBUCH_SET_ASIDE_DRAFT_STORAGE_KEY: asideKey } = await import("./static/js/preferences.js");
@@ -678,6 +728,40 @@ class FrontendTagebuchTests(unittest.TestCase):
               };
             }
         """ + script)
+
+    def test_kept_draft_missing_from_restored_library_needs_explicit_recovery(self):
+        result = self.run_set_aside_script("""
+            const id = day + "-0123456789abcdef";
+            const results = [];
+            for (const conflict of [false, true]) {
+              server.entry = null;
+              keep({ ...draft(day, "Unsaved"), id }, draft(day, "Already listed"));
+              const app = tab("");
+              app.state.tagebuch.entries = [{date: day}];
+              const buttons = [];
+              app.nodes.writingKeptDrafts = {
+                replaceChildren() { buttons.length = 0; }, append(b) { buttons.push(b); },
+                get childElementCount() { return buttons.length; },
+              };
+              app.root.createElement = () => new HTMLButtonElement();
+              app.controller.renderPanel();
+              if (buttons.length !== 1 || app.nodes.writingKeptDrafts.hidden) throw Error("missing draft");
+              buttons[0].listeners.click();
+              if (server.entry || app.nodes.writingSetAsideText.textContent !== "Unsaved") throw Error("preview");
+              server.offline = true;
+              await app.use();
+              if (kept().length !== 2 || !app.error()) throw Error("lost on failure");
+              server.offline = false;
+              buttons[0].listeners.click();
+              if (conflict) server.entry = { date: day, id, entry_text: "Newer", updated_at: "new" };
+              await app.use();
+              results.push([server.entry.id, server.entry.entry_text, app.shown(), kept()]);
+            }
+            console.log(JSON.stringify(results));
+        """)
+        key = "2026-09-10-0123456789abcdef"
+        self.assertEqual(result, [[key, "Unsaved", "Unsaved", ["Already listed"]],
+                                  [key, "Newer", "Newer", ["Unsaved", "Already listed"]]])
 
     def test_a_set_aside_draft_can_be_used_or_discarded(self):
         result = self.run_set_aside_script("""

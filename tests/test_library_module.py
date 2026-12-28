@@ -106,6 +106,20 @@ class LibraryModuleTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "timed transcripts"):
                 server.save_saved_item_playback_progress("speech", word_index=1, total_words=2)
 
+    def test_playback_retry_skips_deleted_and_replaced_texts(self):
+        with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(server, "LIBRARY_DIR", Path(temp_dir)):
+            item = {"slug": "episode", "title": "Episode", "source_kind": "youtube",
+                    "lines": [{"id": 1, "german": "eins zwei"}]}
+            server.write_saved_item(item)
+            original = server.load_saved_item("episode")["created_at"]
+            self.assertIsNotNone(server.save_saved_item_playback_progress("episode", 1, 2, created_at=original))
+            server.delete_saved_item("episode")
+            self.assertIsNone(server.save_saved_item_playback_progress("episode", 1, 2, created_at=original))
+            for kind in ("youtube", ""):
+                server.write_saved_item({**item, "source_kind": kind, "created_at": "2025-01-01T00:00:00+00:00"})
+                self.assertIsNone(server.save_saved_item_playback_progress("episode", 1, 2, created_at=original))
+                self.assertNotIn("playback_progress", server.load_saved_item("episode"))
+
     def test_playback_progress_rejects_path_traversal_slug(self):
         with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(server, "LIBRARY_DIR", Path(temp_dir)):
             outside = Path(temp_dir).parent / f"{Path(temp_dir).name}-outside"

@@ -1217,6 +1217,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   practiceSourceItem: text('deleted') };
                 const known = { state, playbackProgressSaveTimer: null, lastPlaybackProgressKey: '',
                   playbackProgressSync: Promise.resolve(true), playbackProgressPositionVersion: 0,
+                  unsavedPlaybackPositions: new Map(),
                   currentPracticeSourceItem: () => state.practiceSourceItem,
                   currentSessionIsSpeech: () => state.practiceSessionType === 'speech',
                   practiceItemIsYouTubeSource: () => true, speechWordCount: () => 9,

@@ -230,7 +230,7 @@ def export_backup(app, stream):
         _write_zip(app, snapshot, stream)
 
 
-def _validate_record(app, name, path, files, data=None):
+def _validate_record(app, name, path, files, data=None, *, restoring=False):
     if name.startswith("vocab_deck/cards/"):
         vocab.load_vocab_deck_card_from_path(path)
         return
@@ -248,6 +248,10 @@ def _validate_record(app, name, path, files, data=None):
         return
     if path.name == "playback-progress.json":
         _check(all(type(data.get(key)) is int and data[key] >= 0 for key in ("word_index", "total_words")))
+        # Ordering only applies to writes from the original clock.
+        if restoring and "position_version" in data:
+            del data["position_version"]
+            path.write_text(json.dumps(data), encoding="utf-8")
         return
 
     receipts = data.get("log_receipts", {})
@@ -312,13 +316,13 @@ def _stage(app, stream, folder):
         if name.startswith("library/"):
             _check(f"library/{name.split('/')[1]}/item.json" in files)
         if name.endswith(".json"):
-            _validate_record(app, name, folder / name, files)
+            _validate_record(app, name, folder / name, files, restoring=True)
     return files
 
 
-def _save_recovery(app, current, folder):
+def _save_recovery(app, current, databases, folder):
     recovery = manual_path = None
-    if not current:
+    if not current and not databases:
         return recovery, manual_path
     backups = app.STATS_PATH.parent / ".backups"
     backups.mkdir(mode=0o700, exist_ok=True)
@@ -332,6 +336,11 @@ def _save_recovery(app, current, folder):
         stream.flush()
         os.fsync(stream.fileno())
     staged_zip = Path(stream.name)
+    has_recovery = len(manual) < len(current)
+    # Damaged or missing counters could not carry their archived receipts into JSON.
+    for name, database in databases.items():
+        if name in manual or name not in current:
+            manual[Path(name).with_suffix(".receipts.sqlite3").as_posix()] = database
     if manual:
         staged_manual = staged_zip.with_suffix(".manual.zip")
         with staged_manual.open("xb") as stream:
@@ -342,15 +351,26 @@ def _save_recovery(app, current, folder):
             stream.flush()
             os.fsync(stream.fileno())
         manual_path = str(staged_manual.rename(backups / staged_manual.name).absolute())
-    if len(manual) < len(current):
+    if has_recovery:
         recovery = str(staged_zip.rename(backups / staged_zip.name).absolute())
     return recovery, manual_path
 
 
 def _replace(app, incoming, folder):
     current = _files(app, replacing=set(incoming.values()))
-    recovery, manual_path = _save_recovery(app, current, folder)
     paths = {"stats.json": app.STATS_PATH, **current, **incoming}
+    databases = {}
+    for name, path in paths.items():
+        if name != "stats.json" and not (name.startswith("library/") and name.endswith("/item.json")):
+            continue
+        database = path.with_suffix(".receipts.sqlite3")
+        if database.is_symlink():
+            raise OSError("Linked receipts")
+        if _exists(database):
+            if not database.is_file():
+                raise OSError("Invalid receipts path")
+            databases[name] = database
+    recovery, manual_path = _save_recovery(app, current, databases, folder)
     moves = []
 
     def move(source, target):
@@ -363,17 +383,8 @@ def _replace(app, incoming, folder):
     try:
         for name, path in current.items():
             move(path, folder / "old" / name)
-        # A missing counter file can leave its old receipt database behind.
-        for name, path in paths.items():
-            if name != "stats.json" and not (name.startswith("library/") and name.endswith("/item.json")):
-                continue
-            database = path.with_suffix(".receipts.sqlite3")
-            if database.is_symlink():
-                raise OSError("Linked receipts")
-            if _exists(database):
-                if not database.is_file():
-                    raise OSError("Invalid receipts path")
-                move(database, (folder / "old" / name).with_suffix(".receipts.sqlite3"))
+        for name, database in databases.items():
+            move(database, (folder / "old" / name).with_suffix(".receipts.sqlite3"))
         for name, path in incoming.items():
             move(folder / name, path)
     except OSError:
@@ -409,6 +420,7 @@ def _replace(app, incoming, folder):
     app.SAVED_LIBRARY_ENTRY_CACHE.clear()
     app.YOUTUBE_IMPORT_JOBS.clear()
     app.TEXT_CREATE_PROGRESS.clear()
+    app.ENGLISH_TRANSLATIONS_FINISHED.clear()
     return recovery, manual_path
 
 

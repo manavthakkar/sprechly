@@ -159,7 +159,7 @@ class FrontendSpeechWordNavigationTests(unittest.TestCase):
     def test_card_source_protects_notes_centers_once_and_waits_for_playback(self):
         self.run_node_script("""
           const { createVocabSourceController } = await import('./static/js/vocab/source.js');
-          const item = { slug: 'demo', lines: [line], playback_progress: { word_index: 1 } };
+          const item = { slug: 'demo', created_at: 'original', lines: [line], playback_progress: { word_index: 1 } };
           state.activeTab = 'vocab';
           state.savedLibrary.items = [item];
           state.vocabDeck = { detailDialog: { key: 'drei' }, review: {} };
@@ -168,7 +168,11 @@ class FrontendSpeechWordNavigationTests(unittest.TestCase):
           windowRef.requestAnimationFrame = callback => callback();
           const api = {
             async loadLibraryItem() { return item; },
-            async saveLibraryPlaybackProgress(slug, { wordIndex }) { savedProgress.push(wordIndex); return {ok:true}; },
+            async saveLibraryPlaybackProgress(slug, { wordIndex, createdAt }) {
+              assert.equal(createdAt, 'original');
+              savedProgress.push(wordIndex);
+              return {ok:true};
+            },
           };
           let warning;
           progress = {
@@ -182,6 +186,7 @@ class FrontendSpeechWordNavigationTests(unittest.TestCase):
             currentPracticeSourceItem: () => item, practiceItemIsYouTubeSource: () => true,
             speechWordCount: () => 4, playbackProgressSaveTimer: null, lastPlaybackProgressKey: '',
             playbackProgressSync: Promise.resolve(), playbackProgressPositionVersion: 0,
+            unsavedPlaybackPositions: new Map(),
             PLAYBACK_PROGRESS_SAVE_INTERVAL_MS: 10000,
           };
           const source = runInNewContext(
@@ -223,6 +228,23 @@ class FrontendSpeechWordNavigationTests(unittest.TestCase):
           api.saveLibraryPlaybackProgress = save;
           await prepare();
           assert.deepEqual(savedProgress, [2,3]);
+          for (const keepalive of [true, false]) {
+            let finish;
+            api.saveLibraryPlaybackProgress = () => new Promise(resolve => { finish = resolve; });
+            void progress.persistTimedPlaybackProgress({force:true, keepalive});
+            progress.practiceItemIsYouTubeSource = () => false;
+            let done = false;
+            const checking = prepare().finally(() => { done = true; });
+            await new Promise(resolve => setImmediate(resolve));
+            assert.equal(done, false);
+            finish({ok:false});
+            await assert.rejects(checking, /playback position/);
+            api.saveLibraryPlaybackProgress = save;
+            await prepare();
+            assert.equal(progress.unsavedPlaybackPositions.size, 0);
+            progress.practiceItemIsYouTubeSource = () => true;
+          }
+          assert.deepEqual(savedProgress, [2,3,3,3]);
           state.speech.keepSavedPlaybackProgress = true;
           state.speech.audioEnabled = false;
           await playback.startSpeechWordPlayback();

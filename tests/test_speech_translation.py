@@ -203,6 +203,38 @@ class TranslateSavedItemEnglishTests(unittest.TestCase):
         )
         self.assertNotIn("demo", server.ENGLISH_TRANSLATIONS_FINISHED)
 
+    def test_retry_after_provider_change_keeps_completed_batches_and_single_sentences(self):
+        pin = server.openai_service.text_provider_pin
+        token = pin.set({"provider": "anthropic_key"})
+        self.addCleanup(pin.reset, token)
+        german = "Eins. Zwei. Drei. Vier."
+        sent = []
+
+        def respond(_system, prompt):
+            ids = [row["id"] for row in json.loads(prompt)["items"]]
+            sent.append(ids)
+            if ids == [3, 4]:
+                return {"translations": []}
+            if ids == [4] and pin.get()["provider"] == "anthropic_key":
+                raise RuntimeError("interrupted")
+            return {"translations": [{"id": i, "english": f"Translation {i}."} for i in ids]}
+
+        with (tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)),
+              mock.patch.object(server, "TRANSLATION_BATCH_SIZE", 2),
+              mock.patch.object(server, "call_responses_json", side_effect=respond)):
+            self.write_item("demo", lines=[{"german": german, "word_timings": timed(german)}])
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                server.translate_saved_item_english("demo")
+            self.assertEqual(sent[-2:], [[3], [4]])
+            sent.clear()
+            pin.set({"provider": "chatgpt"})
+            item = server.translate_saved_item_english("demo")
+
+        self.assertEqual(sent, [[4]])
+        self.assertEqual(item["english_transcript_kind"], "mixed")
+        self.assertEqual([s["text"] for s in item["lines"][0]["english_snippets"]],
+                         [f"Translation {i}." for i in range(1, 5)])
+
     def test_a_second_translation_of_the_same_text_is_refused_while_one_runs(self):
         with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
             self.write_item("demo")

@@ -2213,7 +2213,7 @@ def notify_text_create_translation_progress(progress_callback, current, total):
         })
 
 
-def translate_sentences(sentences, progress_callback=None, speech_transcript=False, finished=None):
+def translate_sentences(sentences, progress_callback=None, speech_transcript=False, finished=None, kinds=None):
     if not sentences:
         return []
 
@@ -2299,15 +2299,14 @@ def translate_sentences(sentences, progress_callback=None, speech_transcript=Fal
             payload = call_responses_json(system_prompt, user_prompt)
             translations = parse_translation_batch(payload, batch_items)
             if translations is not None:
-                return translations
+                provider = (openai_service.text_provider_pin.get() or {}).get("provider")
+                kind = "anthropic" if provider == "anthropic_key" else "openai"
+                return [(text, kind) for text in translations]
 
         if len(batch_items) == 1:
             raise RuntimeError("Translation response did not match the sentence count.")
 
-        recovered = []
-        for offset, sentence in enumerate(batch_sentences):
-            recovered.extend(translate_batch([sentence], start_index + offset))
-        return recovered
+        return []
 
     finished = {} if finished is None else finished
     translated = []
@@ -2316,7 +2315,15 @@ def translate_sentences(sentences, progress_callback=None, speech_transcript=Fal
         batch = tuple(sentences[index:index + TRANSLATION_BATCH_SIZE])
         if batch not in finished:
             finished[batch] = translate_batch(batch, index + 1)
-        translated.extend(finished[batch])
+        results = finished[batch]
+        # A malformed batch falls back to single requests. Keep each success before the next call.
+        while len(results) < len(batch):
+            offset = len(results)
+            results.extend(translate_batch([batch[offset]], index + offset + 1))
+        for text, kind in results:
+            translated.append(text)
+            if kinds is not None and text:
+                kinds.add(kind)
         notify_text_create_translation_progress(progress_callback, len(translated), total)
     return translated
 
@@ -3339,15 +3346,14 @@ def translate_saved_item_english(slug, progress_callback=None):
 def save_english_translation(item, lines, segments, progress_callback=None):
     if progress_callback:
         progress_callback({"active": True, "phase": "translating", "current": 0, "total": len(segments)})
-    translate_kwargs = {"progress_callback": progress_callback} if progress_callback else {}
+    kinds = set()
     translations = translate_sentences(
         [segment["german"] for segment in segments],
         speech_transcript=True,
         finished=ENGLISH_TRANSLATIONS_FINISHED.setdefault(item["slug"], {}),
-        **translate_kwargs,
+        kinds=kinds,
+        progress_callback=progress_callback,
     )
-    # The provider that translated, even if Settings changed since.
-    provider = (openai_service.text_provider_pin.get() or {}).get("provider")
     snippets = speech_translation_service.english_snippets_from_translations(segments, translations)
     if not snippets:
         ENGLISH_TRANSLATIONS_FINISHED.pop(item["slug"], None)
@@ -3374,7 +3380,7 @@ def save_english_translation(item, lines, segments, progress_callback=None):
         ):
             raise ValueError("The transcript changed during translation. Try again.")
         stored_lines[0]["english_snippets"] = snippets
-        stored["english_transcript_kind"] = "anthropic" if provider == "anthropic_key" else "openai"
+        stored["english_transcript_kind"] = "mixed" if len(kinds) > 1 else next(iter(kinds), "openai")
         write_saved_item(stored)
     ENGLISH_TRANSLATIONS_FINISHED.pop(item["slug"], None)
     return load_saved_item(item["slug"])
@@ -3677,12 +3683,18 @@ def load_saved_item(slug):
     return item
 
 
-def save_saved_item_playback_progress(slug, word_index=0, total_words=0, position_version=None):
+@serialized_saved_item_update
+def save_saved_item_playback_progress(slug, word_index=0, total_words=0, position_version=None, *, created_at=None):
     candidate = validated_saved_delete_slug(slug)
-    item_path = saved_item_path(candidate)
-    if not item_path.exists():
-        raise RuntimeError("Saved practice not found.")
-    item = normalize_saved_item(read_saved_item_json(item_path), slug_hint=candidate)
+    try:
+        raw = read_saved_item_json(saved_item_path(candidate))
+    except FileNotFoundError:
+        if created_at:
+            return None
+        raise RuntimeError("Saved practice not found.") from None
+    item = normalize_saved_item(raw, slug_hint=candidate)
+    if created_at and item["created_at"] != created_at:
+        return None  # A retry belongs to the deleted text that used this slug.
     if not saved_item_is_timed_external_transcript(item):
         raise RuntimeError("Playback progress is only available for timed transcripts.")
 
@@ -3729,6 +3741,7 @@ def delete_saved_item(slug):
             retry_while_in_use(lambda: shutil.rmtree(item_dir))
         except OSError as exc:
             raise RuntimeError("Could not delete the saved practice.") from exc
+    ENGLISH_TRANSLATIONS_FINISHED.pop(candidate, None)
 
     return {
         "ok": True,

@@ -57,9 +57,9 @@ export function bindBackupSettings(root, { api, prepare, speech }) {
     confirm.disabled = cancel.disabled = true;
     message.textContent = "Checking and restoring your backup…";
     const keepProgress = speech.keepSavedPlaybackProgress;
-    let resumeLogs;
+    let resumeSaves;
     try {
-      resumeLogs = await prepare({ restoring: true });
+      resumeSaves = await prepare({ restoring: true });
       // Reload may run before the reply arrives, even after the server replaced the data.
       speech.keepSavedPlaybackProgress = true;
       const result = await api.restoreBackup(input.files[0]);
@@ -80,7 +80,7 @@ export function bindBackupSettings(root, { api, prepare, speech }) {
       // Only a 500 or a lost reply can mean that saved data changed.
       if (error.status && error.status !== 500) {
         speech.keepSavedPlaybackProgress = keepProgress;
-        resumeLogs?.();
+        resumeSaves?.();
       }
       dialog.close();
       message.textContent = reminder;

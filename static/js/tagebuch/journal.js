@@ -466,9 +466,24 @@ export function createTagebuchController({
   }
 
   function renderEntryList() {
-    if (!(tagebuchEntryList instanceof HTMLElement)) return;
     const journal = journalState();
     const entries = journal.entries || [];
+    const drafts = byId("writingKeptDrafts");
+    if (drafts) {
+      drafts.replaceChildren();
+      for (const draft of setAsideDrafts()) {
+        if (!isStoredDraft(draft) || !draft.entry_text.trim()) continue;
+        if (entries.some((entry) => entryKey(entry) === entryKey(draft))) continue;
+        const button = root.createElement("button");
+        button.type = "button";
+        button.disabled = journal.pending;
+        button.textContent = `Review draft · ${draft.date} · ${draft.entry_text.trim().slice(0, 24)}`;
+        button.addEventListener("click", () => previewSetAsideDraft(draft));
+        drafts.append(button);
+      }
+      drafts.hidden = journal.needsRefresh || !drafts.childElementCount;
+    }
+    if (!(tagebuchEntryList instanceof HTMLElement)) return;
     const query = journal.searchQuery || "";
     const feedback = feedbackFilter;
     const withFeedback = entries.filter((entry) => entry.has_correction).length;
@@ -1558,9 +1573,9 @@ export function createTagebuchController({
       && DRAFT_TEXT_FIELDS.every((field) => typeof payload[field] === "string");
   }
 
-  function readPendingDraft() {
+  function readPendingDraft(snapshot) {
     try {
-      const payload = JSON.parse(windowRef?.localStorage?.getItem(TAGEBUCH_DRAFT_STORAGE_KEY) || "null");
+      const payload = JSON.parse(snapshot ?? windowRef?.localStorage?.getItem(TAGEBUCH_DRAFT_STORAGE_KEY) ?? "null");
       return isStoredDraft(payload) ? payload : null;
     } catch {
       return null;
@@ -1606,6 +1621,35 @@ export function createTagebuchController({
     windowRef?.localStorage?.setItem(TAGEBUCH_SET_ASIDE_DRAFT_STORAGE_KEY, JSON.stringify(kept));
   }
 
+  // An unopened draft (including a pending deletion) must never autosave over restored writing.
+  function setAsideForRestore() {
+    try {
+      const storage = windowRef.localStorage;
+      const snapshot = storage.getItem(TAGEBUCH_DRAFT_STORAGE_KEY);
+      if (snapshot === null) return;
+      const draft = readPendingDraft(snapshot);
+      const damagedKey = draft ? "" : "sprechly-before-restore-writing-" + crypto.randomUUID();
+      if (damagedKey) storage.setItem(damagedKey, snapshot);
+      const previous = setAsideDrafts();
+      const kept = draft?.entry_text.trim() ? [...previous, draft].slice(-5) : null;
+      if (kept) storeSetAsideDrafts(kept);
+      if (storage.getItem(TAGEBUCH_DRAFT_STORAGE_KEY) !== snapshot) throw new Error();
+      storage.removeItem(TAGEBUCH_DRAFT_STORAGE_KEY);
+      return () => {
+        try {
+          if (storage.getItem(TAGEBUCH_DRAFT_STORAGE_KEY) !== null) return;
+          storage.setItem(TAGEBUCH_DRAFT_STORAGE_KEY, snapshot);
+          if (damagedKey && storage.getItem(damagedKey) === snapshot) storage.removeItem(damagedKey);
+          if (kept && JSON.stringify(setAsideDrafts()) === JSON.stringify(kept)) storeSetAsideDrafts(previous);
+        } catch {
+          // Keep the separate copy if the pending draft cannot be put back.
+        }
+      };
+    } catch {
+      throw new Error("Couldn’t set aside pending writing. Check Writing and browser storage before restoring.");
+    }
+  }
+
   // Where the open writing's newest set-aside draft with any text is in the list, or -1.
   // A damaged draft is not offered, but stays in the list.
   function setAsideIndex(kept) {
@@ -1615,7 +1659,10 @@ export function createTagebuchController({
 
   function openSetAsideDialog() {
     const kept = setAsideDrafts();
-    const draft = kept[setAsideIndex(kept)];
+    previewSetAsideDraft(kept[setAsideIndex(kept)]);
+  }
+
+  function previewSetAsideDraft(draft) {
     if (!draft) return;
     previewedDraft = JSON.stringify(draft);
     byId("writingSetAsideText").textContent = draft.entry_text;
@@ -1723,26 +1770,30 @@ export function createTagebuchController({
     const journal = journalState();
     // A save queued before this one found a newer version, which the learner has not seen yet.
     if (journal.draft !== draft) return;
-    const page = draftPayload();
+    const page = journal.selectedDate ? draftPayload() : null;
     try {
       const kept = setAsideDrafts();
       const chosen = kept[previewedIndex(kept)];
-      keepPageText(page, draft, chosen);
-      const lastSent = sentDraft;
+      const key = entryKey(chosen);
+      if (page && entryKey(page) !== key) return;
+      if (page) keepPageText(page, draft, chosen);
+      const lastSent = page ? sentDraft : null;
       // The whole version, with its tags. The server keeps the hints if it has none.
       const restored = { ...page, topic_hints: undefined, ...chosen };
       delete restored.base_updated_at;
       delete restored.sent;
       sentDraft = restored;
       const { result, newer } = await sendChecked((version) => api.saveTagebuchEntry({ ...restored, ...version }),
-        draft, journal.selectedDate, [restored, lastSent]);
-      forgetPageText(page);
+        page ? draft : {}, key, [restored, lastSent]);
+      if (page) forgetPageText(page);
       if (newer) {
         showNewerVersion(newer);
         await loadEntryList();
         return;
       }
-      applyEntry({ topic_english: journal.topicEnglish, ...(result?.entry || restored) }, journal.selectedDate);
+      if (!page && !result?.entry) throw new Error("Could not confirm the draft was saved.");
+      applyEntry({ topic_english: journal.topicEnglish, ...(result?.entry || restored) }, key);
+      if (!page) journal.face = "write";
       feedbackErrors.delete(journal.selectedDate);
       try {
         storeSetAsideDrafts(setAsideDrafts().filter((other) => JSON.stringify(other) !== previewedDraft));
@@ -2303,6 +2354,7 @@ export function createTagebuchController({
     applyPastedResponse,
     saveEntry,
     flushAutosave,
+    setAsideForRestore,
     syncDay() {
       if (activityDay && activityDay !== tagebuchDateKey()) {
         renderStats();

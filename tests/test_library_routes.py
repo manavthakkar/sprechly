@@ -144,7 +144,7 @@ class FakeLibraryApp:
             "practice_seconds": 5520,
         }
 
-    def save_saved_item_playback_progress(self, slug, word_index=0, total_words=0, position_version=None):
+    def save_saved_item_playback_progress(self, slug, word_index=0, total_words=0, position_version=None, *, created_at=None):
         self.calls.append((
             "save_saved_item_playback_progress",
             {
@@ -152,6 +152,7 @@ class FakeLibraryApp:
                 "word_index": word_index,
                 "total_words": total_words,
                 "position_version": position_version,
+                "created_at": created_at,
             },
         ))
         self._maybe_raise("save_saved_item_playback_progress")
@@ -1171,6 +1172,7 @@ class LibraryRoutesTests(unittest.TestCase):
             "word_index": 4000,
             "total_words": 6000,
             "position_version": 42,
+            "created_at": "original",
         })
 
         library_routes.handle_library_playback_progress_request(handler)
@@ -1184,6 +1186,7 @@ class LibraryRoutesTests(unittest.TestCase):
                     "word_index": 4000,
                     "total_words": 6000,
                     "position_version": 42,
+                    "created_at": "original",
                 },
             ),
         )

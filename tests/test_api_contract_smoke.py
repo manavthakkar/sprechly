@@ -121,8 +121,14 @@ class ApiContractSmokeTests(unittest.TestCase):
               mock.patch.object(youtube, "download_youtube_audio", return_value=source)):
             item = server.create_youtube_library_item("Test", "https://www.youtube.com/watch?v=abcdefghijk")
         path = server.audio_storage_path_from_url(item["lines"][0]["audio_url"])
+        server.save_saved_item_playback_progress(item["slug"], 1, 2, position_version=200)
         data = self.download_backup()
+        server.ENGLISH_TRANSLATIONS_FINISHED[item["slug"]] = {}
         recovery = self.restore_backup(data)["recovery_path"]
+        self.assertNotIn(item["slug"], server.ENGLISH_TRANSLATIONS_FINISHED)
+        self.assertEqual(server.saved_item_playback_progress(item["slug"])["word_index"], 1)
+        server.save_saved_item_playback_progress(item["slug"], 0, 2, position_version=100)
+        self.assertIsNone(server.saved_item_playback_progress(item["slug"]))
         self.assertEqual(path.read_bytes(), b"mp4 audio")
         server.delete_saved_item(item["slug"])
         self.restore_backup(Path(recovery).read_bytes())
@@ -183,7 +189,10 @@ class ApiContractSmokeTests(unittest.TestCase):
             with mock.patch.object(Path, "rename", fail_install):
                 self.restore_backup(data, 503)
             self.assertEqual([db.read_bytes() for db in databases], originals)
-            self.restore_backup(data)
+            result = self.restore_backup(data)
+            with zipfile.ZipFile(result["manual_recovery_path"]) as manual:
+                self.assertEqual(manual.read("stats.receipts.sqlite3"), originals[0])
+                self.assertEqual(manual.read(f"library/{slug}/item.receipts.sqlite3"), originals[1])
             self.assertFalse(any(db.exists() for db in databases))
             self.assertEqual(log("new"), (20, 20))
             self.assertEqual(log("later"), (30, 30))
@@ -348,9 +357,12 @@ class ApiContractSmokeTests(unittest.TestCase):
                 self.stats_path.write_bytes(damaged)
                 if receipts:
                     archive.write_bytes(receipts)
+                original = archive.read_bytes()
                 recovery = self.restore_backup(data)["manual_recovery_path"]
                 with zipfile.ZipFile(recovery) as previous:
                     self.assertEqual(previous.read("stats.json"), damaged)
+                    self.assertEqual(previous.read("stats.receipts.sqlite3"), original)
+                self.restore_backup(Path(recovery).read_bytes(), 400)
                 self.assertFalse(archive.exists())
                 self.assertEqual(server.merge_stats_log("2026-03-01", 20, log_id="one")["speaking_seconds"], 40)
 

@@ -799,6 +799,7 @@ let statsPanelLayoutFrame = null;
 let tagebuchPanelLayoutFrame = null;
 let practiceModeSwitchDialogResolve = null;
 let playbackProgressSync = Promise.resolve(true);
+const unsavedPlaybackPositions = new Map();
 let playbackProgressSaveTimer = null;
 let lastPlaybackProgressKey = "";
 let playbackProgressPositionVersion = Date.now() * 1000;
@@ -904,7 +905,7 @@ function timedPlaybackProgressSnapshot({ clear = false } = {}) {
   }
   const totalWords = Math.max(0, speechWordCount());
   const wordIndex = clear ? 0 : Math.max(0, Math.trunc(Number(state.speech.wordIndex) || 0));
-  return totalWords ? { slug, wordIndex, totalWords } : null;
+  return totalWords ? { slug, createdAt: item.created_at, wordIndex, totalWords } : null;
 }
 
 function persistTimedPlaybackProgress({ clear = false, force = false, keepalive = false } = {}) {
@@ -932,22 +933,43 @@ function persistTimedPlaybackProgress({ clear = false, force = false, keepalive 
     Date.now() * 1000,
   );
   const positionVersion = playbackProgressPositionVersion;
-  const save = async () => {
+  const job = { failed: false };
+  job.save = async () => {
     const result = await getSprechlyApi().saveLibraryPlaybackProgress(snapshot.slug, {
+      createdAt: snapshot.createdAt,
       wordIndex: snapshot.wordIndex,
       totalWords: snapshot.totalWords,
       positionVersion,
       keepalive,
     }).catch(() => null);
-    if (result?.ok) return true;
+    if (unsavedPlaybackPositions.get(snapshot.slug) !== job) return true;
+    if (result?.ok) {
+      unsavedPlaybackPositions.delete(snapshot.slug);
+      return true;
+    }
+    job.failed = true;
     if (lastPlaybackProgressKey === progressKey) lastPlaybackProgressKey = "";
     return false;
   };
+  unsavedPlaybackPositions.set(snapshot.slug, job);
   if (keepalive) {
-    return save();
+    // Send immediately on page hide, and let backup wait for both writes.
+    const sent = job.save();
+    playbackProgressSync = Promise.all([playbackProgressSync, sent]).then(([, ok]) => ok);
+    return sent;
   }
-  playbackProgressSync = playbackProgressSync.catch(() => {}).then(save);
+  playbackProgressSync = playbackProgressSync.then(job.save);
   return playbackProgressSync;
+}
+
+async function flushPlaybackProgress() {
+  void persistTimedPlaybackProgress();
+  // Switching texts can leave a failed position behind. Retry with its original version.
+  for (const job of unsavedPlaybackPositions.values()) {
+    if (job.failed) playbackProgressSync = playbackProgressSync.then(job.save);
+  }
+  await playbackProgressSync;
+  return !unsavedPlaybackPositions.size;
 }
 
 function scheduleTimedPlaybackProgressSave() {
@@ -9221,18 +9243,31 @@ bindBackupSettings(appInfoDialog, {
     if (!await tagebuchController.flushAutosave()) {
       throw new Error("Couldn’t save your writing. Check Writing before continuing.");
     }
-    if (!await persistTimedPlaybackProgress()) {
+    const logsSaved = await statsLogQueue.flush();
+    if (!await flushPlaybackProgress()) {
       throw new Error("Couldn’t save your playback position. Try again before continuing.");
     }
-    if (!await statsLogQueue.flush()) {
+    let resumeLogs;
+    if (!logsSaved) {
       if (restoring) {
-        const resume = statsLogQueue.setAsideForRestore(() => window.confirm(
+        resumeLogs = statsLogQueue.setAsideForRestore(() => window.confirm(
           "Sprechly couldn’t save practice time. Keep a separate copy in this browser and restore anyway? "
           + "Pending time won’t be added to the restored data. Cancel to keep retrying.",
         ));
-        if (resume) return resume;
       }
-      throw new Error("Practice time is still waiting to save. Close other Sprechly tabs and try again.");
+      if (!resumeLogs) throw new Error("Practice time is still waiting to save. Close other Sprechly tabs and try again.");
+    }
+    if (restoring) {
+      try {
+        const resumeDraft = tagebuchController.setAsideForRestore();
+        return () => {
+          resumeLogs?.();
+          resumeDraft?.();
+        };
+      } catch (error) {
+        resumeLogs?.();
+        throw error;
+      }
     }
   },
 });

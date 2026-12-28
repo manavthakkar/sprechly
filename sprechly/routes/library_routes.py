@@ -563,6 +563,7 @@ def handle_library_playback_progress_request(handler):
             word_index=payload.get("word_index"),
             total_words=payload.get("total_words"),
             position_version=payload.get("position_version"),
+            created_at=payload.get("created_at"),
         )
     except RuntimeError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

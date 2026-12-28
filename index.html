@@ -1841,6 +1841,7 @@
             </div>
             <button id="tagebuchNewEntryButton" type="button" class="primary">New writing</button>
           </div>
+          <div id="writingKeptDrafts" class="writing-row" role="group" aria-label="Drafts kept in this browser" hidden></div>
           <div class="writing-browser">
             <div class="writing-filters">
               <label class="vocab-search-field">
@@ -2163,7 +2164,7 @@
     aria-describedby="writingSetAsideCopy">
     <section class="app-dialog-card topic-preview-card">
       <div class="topic-preview-head">
-        <h2 id="writingSetAsideTitle" class="app-dialog-title">Another version of this text</h2>
+        <h2 id="writingSetAsideTitle" class="app-dialog-title">Draft kept in this browser</h2>
         <button id="closeWritingSetAsideButton" class="dialog-close-button" type="button" aria-label="Close"
           title="Close">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -2172,7 +2173,7 @@
           </svg>
         </button>
       </div>
-      <p id="writingSetAsideCopy" class="app-dialog-copy">This writing was changed in two places. The page shows the saved text; this version is kept only in this browser. If you use it, the text on the page is kept here instead.</p>
+      <p id="writingSetAsideCopy" class="app-dialog-copy">Use this version to save it to My writing. If you have this writing open, the text on the page will be kept here instead.</p>
       <div id="writingSetAsideText" class="writing-set-aside-text" lang="de" tabindex="0"></div>
       <div class="controls app-dialog-actions">
         <button id="discardWritingSetAsideButton" type="button" class="danger">Discard</button>
