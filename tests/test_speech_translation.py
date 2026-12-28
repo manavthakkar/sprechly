@@ -178,6 +178,31 @@ class TranslateSavedItemEnglishTests(unittest.TestCase):
                 server.translate_saved_item_english("manual")
             self.assertNotIn("english_snippets", server.load_saved_item("demo")["lines"][0])
 
+    def test_a_retry_after_a_failure_only_sends_the_unfinished_batches(self):
+        german = " ".join(f"Satz {letter} endet." for letter in "abcdefghijklmnopqrstuvwxy")
+        sent = []
+
+        def respond(_system, prompt):
+            items = json.loads(prompt)["items"]
+            sent.append([item["id"] for item in items])
+            if len(sent) == 2:
+                raise RuntimeError("Your ChatGPT usage limit was reached.")
+            return {"translations": [{"id": item["id"], "english": f"English {item['id']}."} for item in items]}
+
+        with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)), \
+                mock.patch.object(server, "call_responses_json", side_effect=respond):
+            self.write_item("demo", lines=[{"id": 1, "german": german, "english": "", "word_timings": timed(german)}])
+            with self.assertRaisesRegex(RuntimeError, "usage limit"):
+                server.translate_saved_item_english("demo")
+            item = server.translate_saved_item_english("demo")
+
+        self.assertEqual([ids[0] for ids in sent], [1, 11, 11, 21])
+        self.assertEqual(
+            [snippet["text"] for snippet in item["lines"][0]["english_snippets"]],
+            [f"English {number}." for number in range(1, 26)],
+        )
+        self.assertNotIn("demo", server.ENGLISH_TRANSLATIONS_FINISHED)
+
     def test_a_second_translation_of_the_same_text_is_refused_while_one_runs(self):
         with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
             self.write_item("demo")

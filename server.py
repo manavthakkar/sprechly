@@ -142,6 +142,9 @@ SAVED_ITEM_UPDATE_LOCK = RLock()
 AUDIO_REPLACEMENTS_RUNNING = set()
 # Slugs with an English translation running, so a second tab cannot start (and pay for) another.
 ENGLISH_TRANSLATIONS_RUNNING = set()
+# Finished batches of translations that failed, by slug, so a retry does not pay for them again.
+# shortcut: kept in memory, save them to disk if they must survive a restart.
+ENGLISH_TRANSLATIONS_FINISHED = {}
 ENGLISH_TRANSLATIONS_LOCK = Lock()
 VOCAB_DECK_LOCK = Lock()
 TAGEBUCH_LOCK = RLock()
@@ -2210,7 +2213,7 @@ def notify_text_create_translation_progress(progress_callback, current, total):
         })
 
 
-def translate_sentences(sentences, progress_callback=None, speech_transcript=False):
+def translate_sentences(sentences, progress_callback=None, speech_transcript=False, finished=None):
     if not sentences:
         return []
 
@@ -2306,11 +2309,14 @@ def translate_sentences(sentences, progress_callback=None, speech_transcript=Fal
             recovered.extend(translate_batch([sentence], start_index + offset))
         return recovered
 
+    finished = {} if finished is None else finished
     translated = []
     total = len(sentences)
     for index in range(0, len(sentences), TRANSLATION_BATCH_SIZE):
-        batch = sentences[index:index + TRANSLATION_BATCH_SIZE]
-        translated.extend(translate_batch(batch, index + 1))
+        batch = tuple(sentences[index:index + TRANSLATION_BATCH_SIZE])
+        if batch not in finished:
+            finished[batch] = translate_batch(batch, index + 1)
+        translated.extend(finished[batch])
         notify_text_create_translation_progress(progress_callback, len(translated), total)
     return translated
 
@@ -3335,12 +3341,16 @@ def save_english_translation(item, lines, segments, progress_callback=None):
         progress_callback({"active": True, "phase": "translating", "current": 0, "total": len(segments)})
     translate_kwargs = {"progress_callback": progress_callback} if progress_callback else {}
     translations = translate_sentences(
-        [segment["german"] for segment in segments], speech_transcript=True, **translate_kwargs,
+        [segment["german"] for segment in segments],
+        speech_transcript=True,
+        finished=ENGLISH_TRANSLATIONS_FINISHED.setdefault(item["slug"], {}),
+        **translate_kwargs,
     )
     # The provider that translated, even if Settings changed since.
     provider = (openai_service.text_provider_pin.get() or {}).get("provider")
     snippets = speech_translation_service.english_snippets_from_translations(segments, translations)
     if not snippets:
+        ENGLISH_TRANSLATIONS_FINISHED.pop(item["slug"], None)
         # Every sentence came back empty (noise), so saving would show nothing and invite a paid retry.
         raise RuntimeError("No English came back for this transcript. It may be mostly noise.")
 
@@ -3366,6 +3376,7 @@ def save_english_translation(item, lines, segments, progress_callback=None):
         stored_lines[0]["english_snippets"] = snippets
         stored["english_transcript_kind"] = "anthropic" if provider == "anthropic_key" else "openai"
         write_saved_item(stored)
+    ENGLISH_TRANSLATIONS_FINISHED.pop(item["slug"], None)
     return load_saved_item(item["slug"])
 
 
