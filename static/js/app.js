@@ -61,6 +61,7 @@ import {
   GOAL_CARRY_OVER_STORAGE_KEY,
   GRAMMAR_HINTS_MAIN_STORAGE_KEY,
   GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY,
+  NOUN_LINE_SHAPES_STORAGE_KEY,
   LISTENING_MODE_STORAGE_KEY,
   REPEAT_AUTOPLAY_STORAGE_KEY,
   REPEAT_PLAY_TWICE_STORAGE_KEY,
@@ -1881,6 +1882,7 @@ const practiceGrammarController = createPracticeGrammarController({
   preferences: {
     GRAMMAR_HINTS_MAIN_STORAGE_KEY,
     GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY,
+    NOUN_LINE_SHAPES_STORAGE_KEY,
     persistBooleanPreference,
   },
 });
@@ -6061,7 +6063,18 @@ function createPracticeGermanFragment(
     }
 
     if (!className && !highlightMap.has(segment.tokenIndex)) {
-      target.append(document.createTextNode(segment.text));
+      if (!interactive) {
+        target.append(document.createTextNode(segment.text));
+        return;
+      }
+      // One span per run, such as “.”, so it can dim with the words beside it.
+      let punctuation = target.lastChild;
+      if (punctuation?.className !== "sentence-punctuation") {
+        punctuation = document.createElement("span");
+        punctuation.className = "sentence-punctuation";
+        target.append(punctuation);
+      }
+      punctuation.append(segment.text);
       return;
     }
 

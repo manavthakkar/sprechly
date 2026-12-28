@@ -1,6 +1,7 @@
 export const THEME_STORAGE_KEY = "sprechly-theme";
 export const GRAMMAR_HINTS_MAIN_STORAGE_KEY = "sprechly-grammar-hints-main";
 export const GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY = "sprechly-grammar-hints-transcript";
+export const NOUN_LINE_SHAPES_STORAGE_KEY = "sprechly-noun-line-shapes";
 export const SPEECH_SCROLL_SENSITIVITY_STORAGE_KEY = "sprechly-speech-scroll-sensitivity";
 export const SPEECH_CHECKPOINTS_STORAGE_KEY = "sprechly-speech-checkpoints";
 export const SPEECH_COLUMNS_SWAPPED_STORAGE_KEY = "sprechly-speech-columns-swapped";
@@ -119,4 +120,5 @@ export function persistThemePreference(theme) {
 export function loadPersistedGrammarHintSettings(state) {
   state.showGrammarHintsMain = storedBooleanPreference(GRAMMAR_HINTS_MAIN_STORAGE_KEY, true);
   state.showGrammarHintsTranscript = storedBooleanPreference(GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY, true);
+  state.nounLineShapes = storedBooleanPreference(NOUN_LINE_SHAPES_STORAGE_KEY, true);
 }

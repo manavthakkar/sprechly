@@ -189,14 +189,15 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           };
           const refs = { grammarLegendDialog: new HTMLDialogElement() };
           for (const id of ['grammarMainToggleButton', 'grammarTranscriptToggleButton', 'speechGrammarToggleButton',
-            'sentenceCard', 'transcriptList', 'grammarLegendButton', 'practiceNounKeyButton', 'grammarCloseButton',
+            'sentenceCard', 'transcriptList', 'grammarLineShapesToggle', 'appInfoNounLineShapesToggle', 'grammarLegendButton', 'practiceNounKeyButton', 'grammarCloseButton',
             'grammarDownloadButton', 'grammarReinstallButton', 'grammarDictionaryPanel', 'grammarDictionaryMeta',
             'grammarLegendDialogText', 'appInfoDictionaryDescription']) refs[id] = new HTMLElement();
           const state = {
             grammarDictionary: { requestId: 0 }, grammarHintCache: new Map(), grammarHintPendingKeys: new Set(),
-            showGrammarHintsMain: true, showGrammarHintsTranscript: true,
+            showGrammarHintsMain: true, showGrammarHintsTranscript: true, nounLineShapes: true,
           };
           let poll, fail, api, statusCalls = 0, paused = false;
+          const saved = {};
           const controller = createPracticeGrammarController({
             state, refs, root: { contains: () => true },
             viewport: { setTimeout(fn) { poll = fn; }, clearTimeout() {} },
@@ -205,6 +206,7 @@ class FrontendSettingsTabsTests(unittest.TestCase):
               getGrammarStatus: async () => (++statusCalls === 1 ? { operation: { active: true } } : { installed: false }),
               downloadGrammarDictionary: () => new Promise((_, reject) => { fail = reject; }),
             },
+            preferences: { persistBooleanPreference(key, value) { saved[key] = value; } },
             callbacks: {
               currentLines: () => [{ german: 'Das Haus.' }],
               pausePlaybackForGrammarDialog() { paused = true; },
@@ -236,6 +238,19 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           await refs.grammarMainToggleButton.click();
           assert.equal(refs.speechGrammarToggleButton['aria-pressed'], 'true');
           assert.equal(refs.grammarTranscriptToggleButton['aria-pressed'], 'false');
+
+          // The line shape switches in the dialog and in Settings are one preference.
+          const plain = {};
+          for (const id of ['sentenceCard', 'transcriptList', 'grammarLegendDialog']) {
+            refs[id].classList.toggle = (name, on) => { if (name === 'noun-lines-plain') plain[id] = on; };
+          }
+          const shapes = [refs.grammarLineShapesToggle, refs.appInfoNounLineShapesToggle];
+          for (const [button, on] of [[shapes[0], false], [shapes[1], true]]) {
+            button.click();
+            assert.deepEqual(shapes.map(shape => shape['aria-pressed']), [String(on), String(on)]);
+            assert.deepEqual(plain, { sentenceCard: !on, transcriptList: !on, grammarLegendDialog: !on });
+            assert.equal(saved['sprechly-noun-line-shapes'], on);
+          }
 
           // Unknown status (startup fetch failed): a click asks the server before offering a download.
           state.grammarDictionary.metadata = null;

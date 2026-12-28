@@ -44,6 +44,8 @@ export function createPracticeGrammarController({
   const {
     grammarLegendButton,
     practiceNounKeyButton,
+    grammarLineShapesToggle,
+    appInfoNounLineShapesToggle,
     grammarLegendDialog,
     appInfoDictionaryDescription,
     grammarCloseButton,
@@ -74,10 +76,12 @@ export function createPracticeGrammarController({
   const {
     GRAMMAR_HINTS_MAIN_STORAGE_KEY = "sprechly-grammar-hints-main",
     GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY = "sprechly-grammar-hints-transcript",
+    NOUN_LINE_SHAPES_STORAGE_KEY = "sprechly-noun-line-shapes",
     persistBooleanPreference = noop,
   } = preferences;
 
   const colourButtons = [grammarMainToggleButton, speechGrammarToggleButton, grammarTranscriptToggleButton];
+  const lineShapeButtons = [grammarLineShapesToggle, appInfoNounLineShapesToggle];
   let dialogOpener = null;
   let eventsBound = false;
   let grammarProgressTimer = 0;
@@ -361,6 +365,13 @@ export function createPracticeGrammarController({
     // Keep word nodes in place so changing colours never restarts highlighting or scrolls the text.
     sentenceCard.classList.toggle("noun-colours-off", !state.showGrammarHintsMain);
     transcriptList.classList.toggle("noun-colours-off", !state.showGrammarHintsTranscript);
+    for (const element of [sentenceCard, transcriptList, grammarLegendDialog]) {
+      element.classList.toggle("noun-lines-plain", !state.nounLineShapes);
+    }
+    for (const button of lineShapeButtons) {
+      button.textContent = state.nounLineShapes ? "On" : "Off";
+      button.setAttribute("aria-pressed", String(state.nounLineShapes));
+    }
     for (const button of colourButtons) {
       const transcript = button === grammarTranscriptToggleButton;
       const on = installed && (transcript ? state.showGrammarHintsTranscript : state.showGrammarHintsMain);
@@ -425,7 +436,7 @@ export function createPracticeGrammarController({
     grammarDictionaryMeta.textContent = installed ? "Installed" : "One-time download";
     grammarDictionaryMeta.classList.toggle("is-installed", installed);
     grammarLegendDialogText.textContent = installed
-      ? "Underlines show gender or plural. In “vor dem Haus”, the wavy line under Haus still means it’s neuter (das Haus)."
+      ? "Underlines show gender or plural. In “vor dem Haus”, the line under Haus still means it’s neuter (das Haus)."
       : "Download the noun list to underline nouns by gender in Practice. Your text stays on this device.";
     grammarDictionaryPanel.hidden = installed;
     renderGrammarDownloadProgress();
@@ -504,6 +515,13 @@ export function createPracticeGrammarController({
     if (grammarReinstallButton instanceof HTMLButtonElement) {
       grammarReinstallButton.addEventListener("click", async () => {
         await installGrammarDictionary({ reinstall: true });
+      });
+    }
+    for (const button of lineShapeButtons) {
+      button.addEventListener("click", () => {
+        state.nounLineShapes = !state.nounLineShapes;
+        persistBooleanPreference(NOUN_LINE_SHAPES_STORAGE_KEY, state.nounLineShapes);
+        renderGrammarControls();
       });
     }
     for (const button of colourButtons) {

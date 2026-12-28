@@ -2419,6 +2419,21 @@
                   <button id="grammarLegendButton" class="app-info-key-button" type="button"
                     aria-haspopup="dialog" aria-controls="grammarLegendDialog" disabled>Manage</button>
                 </div>
+                <div class="app-info-noun-lines" role="group" aria-labelledby="appInfoNounLineShapesLabel">
+                  <span class="app-info-control-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false">
+                      <path class="app-info-icon-stroke" d="M4 7h16 M4 17q2-4 4 0t4 0 4 0 4 0" />
+                    </svg>
+                  </span>
+                  <div class="app-info-control-main">
+                    <span id="appInfoNounLineShapesLabel" class="field-label">Different line shapes</span>
+                    <p id="appInfoNounLineShapesDescription" class="app-info-control-description">A different line for each gender. Turn off for color only.</p>
+                  </div>
+                  <div class="app-info-toggle-row">
+                    <button id="appInfoNounLineShapesToggle" class="switch" type="button" aria-pressed="true"
+                      aria-labelledby="appInfoNounLineShapesLabel" aria-describedby="appInfoNounLineShapesDescription">On</button>
+                  </div>
+                </div>
               </div>
             </section>
 
@@ -3902,6 +3917,14 @@
           Plural
           <strong lang="de">die <span class="grammar-token-gender grammar-token-gender-plural">Häuser</span></strong>
         </div>
+      </div>
+      <div class="grammar-line-shapes" role="group" aria-labelledby="grammarLineShapesLabel">
+        <div class="app-info-control-main">
+          <span id="grammarLineShapesLabel" class="field-label">Different line shapes</span>
+          <p id="grammarLineShapesDescription" class="app-info-control-description">A different line for each gender. Turn off for color only.</p>
+        </div>
+        <button id="grammarLineShapesToggle" class="switch" type="button" aria-pressed="true"
+          aria-labelledby="grammarLineShapesLabel" aria-describedby="grammarLineShapesDescription">On</button>
       </div>
       <p class="grammar-dictionary-credit">Source · <a href="https://github.com/gambolputty/german-nouns"
         target="_blank" rel="noopener noreferrer">gambolputty/german-nouns</a> ·

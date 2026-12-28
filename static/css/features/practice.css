@@ -577,6 +577,8 @@ body.practice-column-is-dragging * {
   position: relative;
   z-index: 0;
   max-height: 100%;
+  /* Room for the gender line under the last row, which overflow would cut off. */
+  padding-bottom: 0.2em;
   overflow-y: auto;
 }
 
@@ -791,6 +793,17 @@ body.practice-column-is-dragging * {
   font-size: 1.1rem;
 }
 
+.grammar-line-shapes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.grammar-line-shapes .field-label {
+  color: var(--text);
+}
+
 .grammar-dictionary-credit a {
   color: inherit;
   text-underline-offset: 3px;
@@ -885,6 +898,12 @@ body.practice-column-is-dragging * {
   text-underline-offset: 0.18em;
 }
 
+.noun-lines-plain .grammar-token-gender {
+  text-decoration-style: solid;
+  text-decoration-thickness: 0.1em;
+  text-underline-offset: 0.18em;
+}
+
 .sentence-card-compare-button {
   position: absolute;
   bottom: 8px;
@@ -927,13 +946,10 @@ body.practice-column-is-dragging * {
 
 .sentence-card.vocab-ready .sentence-word {
   cursor: pointer;
-  text-decoration: underline dotted var(--word-underline);
-  text-underline-offset: 0.16em;
 }
 
 .sentence-card.vocab-ready .sentence-word.has-meaning {
   color: var(--word-meaning);
-  text-decoration-color: color-mix(in srgb, var(--word-meaning) 70%, transparent);
 }
 
 .sentence-card.vocab-ready .sentence-word:hover:not(.active) {
@@ -947,7 +963,10 @@ body.practice-column-is-dragging * {
   box-shadow: var(--word-selected-shadow);
 }
 
-.sentence-word.spoken {
+/* shortcut: punctuation that opens a text or turn stays bright. A :has() rule
+   would dim it but takes about 30 ms per word in long texts. */
+.sentence-word.spoken,
+.sentence-word.spoken + .sentence-punctuation {
   color: var(--word-spoken);
 }
 
