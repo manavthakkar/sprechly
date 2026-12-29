@@ -102,7 +102,6 @@ export function createLibrarySpeechCreateController({
     renderPracticeSidebar = noop,
     renderSavedLibraryList = noop,
     renderTagEditor = noop,
-    resetSpeechPlaybackState = noop,
     setActiveTab = noop,
     setSavedPreviewItem = noop,
     setSetupView = noop,
@@ -233,12 +232,11 @@ export function createLibrarySpeechCreateController({
       renderSavedLibraryList();
       const speechItem = normalizeSavedPreviewItem(item);
       setSavedPreviewItem(speechItem);
-      resetSpeechPlaybackState();
-      loadItemIntoPractice(speechItem, { sessionType: "speech" });
+      const opened = await loadItemIntoPractice(speechItem, { sessionType: "speech" });
       resetSpeechTextComposer();
       setSpeechStatus("Speech session ready.");
       setSetupView("library");
-      setActiveTab("practice");
+      if (opened) setActiveTab("practice");
     } catch (error) {
       if (requestId !== state.speech.requestId) {
         return;

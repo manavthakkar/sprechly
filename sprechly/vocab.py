@@ -1138,11 +1138,13 @@ def schedule_reviewed_vocab_card(card, rating, now_iso_fn=None, utc_now_fn=None)
 
 
 def submit_vocab_review(card_key, rating="", cards_dir=VOCAB_DECK_CARDS_DIR, now_iso_fn=None, utc_now_fn=None,
-                        *, undo_token=None):
+                        *, undo_token=None, expected_updated_at=None):
     normalized_key = normalize_vocab_deck_key(card_key)
     sources = {}
     store = load_vocab_deck_store(cards_dir=cards_dir, now_iso_fn=now_iso_fn, sources=sources)
     card = store["cards"].get(normalized_key)
+    if expected_updated_at is not None and (not card or card["updated_at"] != expected_updated_at):
+        return None
     if not card:
         raise RuntimeError("Vocabulary card not found.")
     path, needs_id = sources[normalized_key]

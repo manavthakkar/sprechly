@@ -1,6 +1,6 @@
 import { statsDateKey } from "./stats/dashboard.js";
 
-export function bindBackupSettings(root, { api, prepare, speech }) {
+export function bindBackupSettings(root, { api, prepare, speech, onRestored }) {
   const download = root.querySelector("[data-backup-download]");
   const restore = root.querySelector("[data-backup-restore]");
   const input = root.querySelector("[data-backup-file]");
@@ -65,6 +65,7 @@ export function bindBackupSettings(root, { api, prepare, speech }) {
       const result = await api.restoreBackup(input.files[0]);
       if (!result.ok) throw new Error("Restore couldn’t be confirmed. Reload to check your data.");
       restored = true;
+      onRestored?.();
       dialog.querySelector("h2").textContent = "Backup restored";
       dialog.querySelector("#restoreBackupText").hidden = true;
       message.textContent = result.recovery_path

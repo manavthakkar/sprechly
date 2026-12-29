@@ -165,7 +165,6 @@ class FrontendCreateControllerTests(unittest.TestCase):
                     refreshLibrary: async () => calls.push(["refresh"]),
                     renderTagEditor: () => {},
                     renderSavedLibraryList: () => calls.push(["render"]),
-                    resetSpeechPlaybackState: () => calls.push(["reset"]),
                     setActiveTab: (tab) => calls.push(["tab", tab]),
                     setEasyGermanTags: (tags) => { state.easyGermanTags = tags; },
                     setSavedPreviewItem: (item) => calls.push(["preview", item.slug]),
@@ -273,7 +272,6 @@ class FrontendCreateControllerTests(unittest.TestCase):
               if (globalThis.failRefresh) throw new Error("offline");
             },
             renderSavedLibraryList: () => {},
-            resetSpeechPlaybackState: () => {},
             setActiveTab: (tab) => calls.push(["tab", tab]),
             setSavedPreviewItem: () => {},
             setSetupView: (view) => calls.push(["view", view]),
@@ -982,6 +980,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                     },
                     loadItemIntoPractice(savedItem, options) {
                       calls.push(["practice", savedItem.slug, options.sessionType]);
+                      return true;
                     },
                     setSetupView(view) {
                       calls.push(["view", view]);
@@ -993,7 +992,6 @@ class FrontendCreateControllerTests(unittest.TestCase):
                       state.youtubeTags = tags;
                     },
                     renderTagEditor() {},
-                    resetSpeechPlaybackState() {},
                     syncSetupViewButtons() {},
                     syncTagAddButtonState() {},
                     syncSelectAddButtonState() {},
@@ -1136,7 +1134,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   currentLine: () => state.currentItem.lines[state.currentIndex],
                   speechTakeFinalizing: () => false,
                   speechRecordingModeValue: () => state.speech.recordingMode,
-                  practiceModeSwitchBlockedByRecording: () => false,
+                  unsavedPracticeWork: () => "",
                   practiceItemHasAudio: () => true,
                   practiceItemIsYouTubeSource: () => false,
                   rememberedAudioPracticeLineStateForItem: () => ({ lineId: 1, index: 0 }),
@@ -1510,6 +1508,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   callbacks: {
                     loadItemIntoPractice(_item, options = {}) {
                       loadedSessions.push(options.sessionType || "saved");
+                      return true;
                     },
                     normalizeSavedPreviewItem: (item) => item,
                     refreshLibrary: async () => {},

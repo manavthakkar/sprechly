@@ -191,7 +191,7 @@ class FrontendSpeechWordNavigationTests(unittest.TestCase):
           };
           const source = runInNewContext(
             app.slice(app.indexOf('function timedPlaybackProgressSnapshot'), app.indexOf('function practiceModeSwitchBlockedByRecording'))
-            + app.slice(app.indexOf('async function confirmOpeningAnotherText'), app.indexOf('function confirmPracticeLoss'))
+            + app.slice(app.indexOf('function unsavedPracticeWork'), app.indexOf('function confirmPracticeLoss'))
             + app.slice(app.indexOf('const vocabSourceController ='), app.indexOf('const vocabDeckRenderer ='))
             + 'vocabSourceController', progress);
           const context = { source_slug: 'demo', context: line.german, surface_word: 'drei' };

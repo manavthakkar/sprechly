@@ -39,8 +39,23 @@ async function fromServer(step) {
   }
 }
 
-function serverErrorMessage(body, response) {
-  return body.error || `Sprechly ran into a problem (error ${response.status}). Try again.`;
+async function readJsonResponse(response) {
+  const rawText = await fromServer(response.text());
+  let body;
+  try {
+    body = JSON.parse(rawText);
+  } catch {
+    // An unreadable reply must not acknowledge a save or discard a draft.
+  }
+  if (!response.ok) {
+    const error = new Error(body?.error || `Sprechly ran into a problem (error ${response.status}). Try again.`);
+    error.status = response.status;
+    throw error;
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new Error("Sprechly returned an unreadable reply. Check whether your changes were saved.");
+  }
+  return body;
 }
 
 export async function fetchJson(path, payload = null, method = "GET", requestOptions = {}) {
@@ -50,24 +65,7 @@ export async function fetchJson(path, payload = null, method = "GET", requestOpt
     options.body = JSON.stringify(payload);
   }
 
-  const response = await fromServer(fetch(path, options));
-  const rawText = await fromServer(response.text());
-  let body = {};
-  if (rawText) {
-    try {
-      body = JSON.parse(rawText);
-    } catch (_error) {
-      body = {};
-    }
-  }
-  if (!response.ok) {
-    const message = serverErrorMessage(body, response);
-    const error = new Error(message);
-    // Lets callers tell a server answer from a request that never got one.
-    error.status = response.status;
-    throw error;
-  }
-  return body;
+  return readJsonResponse(await fromServer(fetch(path, options)));
 }
 
 export async function fetchBlob(path, payload = null, method = "GET") {
@@ -78,37 +76,12 @@ export async function fetchBlob(path, payload = null, method = "GET") {
   }
 
   const response = await fromServer(fetch(path, options));
-  if (!response.ok) {
-    const rawText = await fromServer(response.text());
-    let body = {};
-    if (rawText) {
-      try {
-        body = JSON.parse(rawText);
-      } catch (_error) {
-        body = {};
-      }
-    }
-    const message = serverErrorMessage(body, response);
-    throw new Error(message);
-  }
+  if (!response.ok) return readJsonResponse(response);
   return fromServer(response.blob());
 }
 
 export async function fetchFormJson(path, formData) {
-  const response = await fromServer(fetch(path, { method: "POST", body: formData }));
-  const rawText = await fromServer(response.text());
-  let body = {};
-  if (rawText) {
-    try {
-      body = JSON.parse(rawText);
-    } catch (_error) {
-      body = {};
-    }
-  }
-  if (!response.ok) {
-    throw new Error(serverErrorMessage(body, response));
-  }
-  return body;
+  return fetchJson(path, null, "POST", { body: formData });
 }
 
 function withQuery(path, params = {}) {

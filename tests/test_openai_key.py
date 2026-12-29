@@ -123,6 +123,22 @@ class OpenAiKeyTests(IsolatedKeyTests):
                                     require_api_key_fn=lambda: "sk-new", urlopen_fn=opener)
         opener.assert_not_called()
 
+    def test_plan_reconnecting_during_key_lookup_blocks_billed_text(self):
+        openai_key.save_api_key("sk-saved", urlopen_fn=accepting_urlopen)
+        openai_key.set_text_enabled(True)
+        auth = mock.Mock()
+        auth.status.return_value = {"connected": False}
+        opener = mock.Mock(return_value=FakeResponse(b'{"status": "completed"}'))
+
+        def reconnect():
+            auth.status.return_value = {"connected": True}
+            return openai_key.api_key()
+
+        with self.assertRaisesRegex(RuntimeError, "provider changed"):
+            openai_client.post_json(openai_client.RESPONSES_API_URL, {}, chatgpt_auth=auth,
+                                    require_api_key_fn=reconnect, urlopen_fn=opener)
+        opener.assert_not_called()
+
     def test_missing_or_rejected_key_cannot_enable_text(self):
         with self.assertRaises(ValueError):
             openai_key.set_text_enabled(True)

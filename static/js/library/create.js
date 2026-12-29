@@ -1913,11 +1913,11 @@ export function createLibraryCreateController({
       renderSavedLibraryList();
       const savedItem = normalizeSavedPreviewItem(item);
       setSavedPreviewItem(savedItem);
-      loadItemIntoPractice(savedItem);
+      const opened = await loadItemIntoPractice(savedItem);
       resetCreateTextComposer();
       setSourceStatus(`Saved "${item.title}" • Future practice will use the saved copy`);
       setSetupView("library");
-      setActiveTab("practice");
+      if (opened) setActiveTab("practice");
     } catch (error) {
       const message = error?.message || String(error);
       if (item?.slug) {

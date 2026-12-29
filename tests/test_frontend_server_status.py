@@ -30,6 +30,20 @@ class FrontendServerStatusTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         return json.loads(completed.stdout)
 
+    def test_unreadable_success_never_acknowledges_a_write(self):
+        self.run_node_script("""
+            import assert from "node:assert/strict";
+            import { saveTagebuchEntry, fetchFormJson } from "./static/js/api.js";
+            for (const body of ["", "{", "null", "[]", "true"]) {
+              globalThis.fetch = async () => ({ ok: true, text: async () => body });
+              await assert.rejects(saveTagebuchEntry({}), /unreadable reply/);
+              await assert.rejects(fetchFormJson("/upload", {}), /unreadable reply/);
+            }
+            globalThis.fetch = async () => ({ ok: false, status: 503, text: async () => "<html>" });
+            await assert.rejects(saveTagebuchEntry({}), { status: 503 });
+            console.log(true);
+        """)
+
     def test_offline_pill_shows_without_an_answer_retries_and_hides_on_any_answer(self):
         result = self.run_node_script(
             """

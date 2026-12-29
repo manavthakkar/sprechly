@@ -240,6 +240,7 @@ export function createTagebuchController({
   playVoiceSample,
   stopVoiceSample,
   onEntryDeleted,
+  unsavedPracticeWork,
   root = document,
   windowRef = typeof window === "undefined" ? undefined : window,
 } = {}) {
@@ -1961,8 +1962,10 @@ export function createTagebuchController({
       return;
     }
     if (deleteTagebuchDialogText instanceof HTMLElement) {
+      const lost = state.currentItem?.tagebuch_date === journal.selectedDate && unsavedPracticeWork?.();
       deleteTagebuchDialogText.textContent = (
         `${journal.topic?.title || "Daily Diary"} · ${formatTagebuchDateLabel(journal.selectedDate.slice(0, 10))} will be removed permanently.`
+        + (lost ? ` This will also discard your ${lost} in Practice.` : "")
       );
     }
     if (supportsDeleteDialogElement() && !deleteTagebuchDialog.open) {

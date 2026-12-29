@@ -46,7 +46,6 @@ export function createLibraryYoutubeCreateController({
     removeTagFromEditor = noop,
     renderSavedLibraryList = noop,
     renderTagEditor = noop,
-    resetSpeechPlaybackState = noop,
     setActiveTab = noop,
     setSavedPreviewItem = noop,
     setSetupView = noop,
@@ -184,14 +183,13 @@ export function createLibraryYoutubeCreateController({
     renderSavedLibraryList();
     const speechItem = normalizeSavedPreviewItem(item);
     setSavedPreviewItem(speechItem);
-    resetSpeechPlaybackState();
-    loadItemIntoPractice(speechItem, { sessionType: "speech" });
+    const opened = await loadItemIntoPractice(speechItem, { sessionType: "speech" });
     resetYouTubeImportComposer();
     setYouTubeStatus(item.video_download_error
       ? "YouTube speech session ready. Video download failed; playback will use YouTube."
       : "YouTube speech session ready.");
     setSetupView("library");
-    setActiveTab("practice");
+    if (opened) setActiveTab("practice");
   }
 
   async function pollImportStatus(requestId) {

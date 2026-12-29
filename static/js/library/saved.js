@@ -152,6 +152,7 @@ export function createSavedLibraryController({
     removeTagFromEditor,
     renderTagEditor,
     resetLoadedPracticeItem,
+    unsavedPracticeWork,
     scheduleSavedLibraryLayoutUpdate,
     setActiveTab,
     setCreateTags,
@@ -804,7 +805,9 @@ export function createSavedLibraryController({
     const safeTitle = String(title || "").trim();
     const what = safeTitle ? `“${safeTitle}”` : "This text";
     const audio = audioCount > 0 ? " and its audio" : "";
-    return `${what}${audio} will be deleted permanently. This can’t be undone.`;
+    const lost = state.currentItem?.slug === state.deleteDialog.slug && unsavedPracticeWork?.();
+    const warning = lost ? ` This will also discard your ${lost} in Practice.` : "";
+    return `${what}${audio} will be deleted permanently. This can’t be undone.${warning}`;
   }
 
   function deleteSuccessMessage(title, relatedAudioCount, deletedAudioCount) {
@@ -1850,7 +1853,7 @@ export function createSavedLibraryController({
     }
   }
 
-  function loadPreviewedItemIntoPractice() {
+  async function loadPreviewedItemIntoPractice() {
     if (!savedPreviewMatchesSelection() || !state.savedPreview.item || state.savedPreview.loading) {
       return;
     }
@@ -1861,17 +1864,15 @@ export function createSavedLibraryController({
       return;
     }
 
-    loadItemIntoPractice(state.savedPreview.item);
-    setActiveTab("practice");
+    if (await loadItemIntoPractice(state.savedPreview.item)) setActiveTab("practice");
   }
 
-  function loadPreviewedItemIntoSpeechPractice() {
+  async function loadPreviewedItemIntoSpeechPractice() {
     if (!savedPreviewMatchesSelection() || !state.savedPreview.item || state.savedPreview.loading) {
       return;
     }
 
-    loadItemIntoPractice(state.savedPreview.item, { sessionType: "speech" });
-    setActiveTab("practice");
+    if (await loadItemIntoPractice(state.savedPreview.item, { sessionType: "speech" })) setActiveTab("practice");
   }
 
   function setSavedPreviewEditTags(tags) {

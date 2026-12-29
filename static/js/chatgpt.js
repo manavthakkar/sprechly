@@ -387,7 +387,7 @@ export function createChatGPTController({
     chatgptDisconnectButton?.addEventListener("click", () => { void (polling ? cancelSignIn() : disconnect()); });
     chatgptModelSelect?.addEventListener("change", () => { void changeModel(); });
     chatgptRefreshModelsButton?.addEventListener("click", () => { void refreshModels(); });
-    viewport.addEventListener("beforeunload", stopPolling);
+    viewport.addEventListener("pagehide", stopPolling);
   }
 
   return { bindEvents, refresh, render };

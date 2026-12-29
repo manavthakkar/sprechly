@@ -61,6 +61,7 @@ export function createSpeechRecordingController({
   } = media;
   const {
     clearSavedSessionRecordingArtifacts = () => {},
+    confirmDiscardRecording,
     currentSessionIsSpeech = () => false,
     currentPracticeRecordingLabel = () => "recording",
     ensureCaptureStream = async () => null,
@@ -630,6 +631,8 @@ export function createSpeechRecordingController({
   }
 
   async function cycleSpeechRecordingMode() {
+    if (!speechRecordingReviewReady() && (speechRecordingActive() || speechRecordingDraftAvailable())
+        && !await confirmDiscardRecording("Change recording mode?", speechRecordingToggleButton)) return false;
     return setSpeechRecordingMode(nextSpeechRecordingMode(speechRecordingModeValue()));
   }
 

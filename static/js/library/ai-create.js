@@ -57,7 +57,6 @@ export function createLibraryAiCreateController({
     normalizeUiText = defaultNormalizeUiText,
     refreshLibrary = async () => {},
     renderSavedLibraryList = noop,
-    resetSpeechPlaybackState = noop,
     setActiveTab = noop,
     setSavedPreviewItem = noop,
     setSetupView = noop,
@@ -449,15 +448,11 @@ export function createLibraryAiCreateController({
     renderSavedLibraryList();
     const savedItem = normalizeSavedPreviewItem(item);
     setSavedPreviewItem(savedItem);
-    if (provider === AI_TEXT_PROVIDER_NONE) {
-      resetSpeechPlaybackState();
-      loadItemIntoPractice(savedItem, { sessionType: "speech" });
-    } else {
-      loadItemIntoPractice(savedItem);
-    }
+    const opened = await loadItemIntoPractice(savedItem,
+      provider === AI_TEXT_PROVIDER_NONE ? { sessionType: "speech" } : undefined);
     resetAiComposer();
     setSetupView("library");
-    setActiveTab("practice");
+    if (opened) setActiveTab("practice");
   }
 
   async function startAiText() {

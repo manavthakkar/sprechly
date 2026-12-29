@@ -351,15 +351,18 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
 
     def copyfile(self, source, outputfile):
         remaining = getattr(self, "_library_audio_bytes_remaining", None)
-        if remaining is None:
-            return super().copyfile(source, outputfile)
         try:
+            if remaining is None:
+                return super().copyfile(source, outputfile)
             while remaining > 0:
                 chunk = source.read(min(64 * 1024, remaining))
                 if not chunk:
                     break
                 outputfile.write(chunk)
                 remaining -= len(chunk)
+        except ConnectionError:
+            # Seeking or leaving a video cancels the browser's previous range request.
+            self.close_connection = True
         finally:
             self._library_audio_bytes_remaining = None
 
@@ -565,13 +568,19 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         self.send_error(HTTPStatus.NOT_FOUND, "Unknown endpoint")
 
     def read_json_body(self):
-        content_length = int(self.headers.get("Content-Length", "0"))
-        raw_body = self.rfile.read(content_length)
-
         try:
-            return json.loads(raw_body), None
-        except json.JSONDecodeError:
+            content_length = int(self.headers.get("Content-Length", "0"))
+            if content_length <= 0:
+                raise ValueError
+            raw_body = self.rfile.read(content_length)
+            if len(raw_body) != content_length:
+                raise ValueError
+            payload = json.loads(raw_body)
+        except (ValueError, OverflowError, RecursionError):
             return None, {"error": "Invalid JSON body."}
+        if not isinstance(payload, dict):
+            return None, {"error": "Request body must be a JSON object."}
+        return payload, None
 
     def read_multipart_form(self, max_bytes=None):
         try:

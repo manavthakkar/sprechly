@@ -163,7 +163,6 @@ export function createLibraryEasyGermanCreateController({
     removeTagFromEditor = noop,
     renderSavedLibraryList = noop,
     renderTagEditor = noop,
-    resetSpeechPlaybackState = noop,
     setActiveTab = noop,
     setEasyGermanTags = noop,
     setSavedPreviewItem = noop,
@@ -430,11 +429,10 @@ export function createLibraryEasyGermanCreateController({
       renderSavedLibraryList();
       const speechItem = normalizeSavedPreviewItem(item);
       setSavedPreviewItem(speechItem);
-      resetSpeechPlaybackState();
-      loadItemIntoPractice(speechItem, { sessionType: "speech" });
+      const opened = await loadItemIntoPractice(speechItem, { sessionType: "speech" });
       resetEasyGermanImportComposer();
       setSetupView("library");
-      setActiveTab("practice");
+      if (opened) setActiveTab("practice");
     } catch (error) {
       if (requestId === state.easyGermanImport.requestId) {
         state.easyGermanImport.loading = false;

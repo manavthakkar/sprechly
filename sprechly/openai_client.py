@@ -120,9 +120,6 @@ def post_json(url, payload, timeout_seconds=None, require_api_key_fn=None, urlop
     require_key = require_api_key_fn or require_api_key
     opener = urlopen_fn or urlopen
     api_key = require_key()
-    # A key replacement or opt-out may have happened since provider selection.
-    if url == RESPONSES_API_URL and not openai_key.text_enabled(api_key):
-        raise RuntimeError("API key access for AI features changed. Check AI & voice in Sprechly settings.")
     request = Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
@@ -132,6 +129,12 @@ def post_json(url, payload, timeout_seconds=None, require_api_key_fn=None, urlop
         },
         method="POST",
     )
+
+    # Sign-in or key settings can change while preparing a billed request.
+    if url == RESPONSES_API_URL and (
+        text_uses_api_key(chatgpt_auth) != "api_key" or openai_key.api_key() != api_key
+    ):
+        raise RuntimeError(PROVIDER_CHANGED_MESSAGE)
 
     try:
         if timeout_seconds is None:

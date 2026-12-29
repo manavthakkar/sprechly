@@ -618,6 +618,19 @@ class ApiContractSmokeTests(unittest.TestCase):
             self.assertEqual(restored["summary"], queue["summary"])
             self.assertEqual(json.loads(path.read_text())["review_history"], [])
 
+    def test_stale_review_and_lost_reply_retry_cannot_rate_twice(self):
+        endpoint = "/api/vocab/review"
+        card = self.request_json("POST", "/api/vocab/save", {"word": "Haus", "context": "Ein Haus."})["card"]
+        request = {"card_key": card["key"], "rating": "good", "expected_updated_at": card["updated_at"]}
+        first = self.request_json("POST", endpoint, request)
+        self.assert_post_error(endpoint, request, 409)
+        self.assert_post_error(endpoint, {**request, "rating": "hard"}, 409)
+        self.assertEqual(self.request_json("GET", "/api/vocab/deck")["cards"][0]["srs"], first["card"]["srs"])
+        restored = self.request_json("POST", endpoint, {"card_key": card["key"], "undo_token": first["undo_token"]})
+        self.assertEqual(restored["card"]["srs"], card["srs"])
+        self.request_json("POST", "/api/vocab/delete", {"card_key": card["key"]})
+        self.assert_post_error(endpoint, request, 409)
+
     def test_undo_only_reverts_the_matching_rating_and_keeps_later_examples(self):
         endpoint = "/api/vocab/review"
         card = self.request_json("POST", "/api/vocab/save", {"word": "Haus", "context": "Ein Haus."})["card"]

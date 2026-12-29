@@ -77,10 +77,11 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           const root = { querySelector: find, ownerDocument: { getElementById: () => dialog } };
           const speech = { keepSavedPlaybackProgress: false };
           const file = { name: "saved.zip" };
-          let result, sends = 0, reloads = 0, resumes = 0, ready = false;
+          let result, sends = 0, reloads = 0, resumes = 0, ready = false, restored = false;
           globalThis.window = { location: { reload() { reloads++; } } };
           bindBackupSettings(root, {
             speech,
+            onRestored() { restored = true; },
             async prepare({ restoring }) {
               assert.equal(restoring, true);
               if (!ready) throw Error("Unsaved writing");
@@ -116,6 +117,7 @@ class FrontendSettingsTabsTests(unittest.TestCase):
             await confirm.click();
             assert.equal(speech.keepSavedPlaybackProgress, !unchanged);
             assert.equal(resumes, unchanged ? 1 : 0);
+            assert.equal(restored, false);
             assert.match(status.textContent, result.status ? /Failed/ : /Reload/);
           }
           result = { ok: true, recovery_path: "previous.zip", manual_recovery_path: "broken.manual.zip" };
@@ -124,6 +126,7 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           assert.match(find("[data-restore-status]").textContent, /previous.zip/);
           assert.match(find("[data-restore-status]").textContent, /broken.manual.zip/);
           assert.equal(reloads, 0);
+          assert.equal(restored, true);
           await confirm.click();
           assert.equal(reloads, 1);
           assert.equal(sends, 6);

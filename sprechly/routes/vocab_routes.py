@@ -130,12 +130,17 @@ def handle_vocab_review_submit_request(handler):
     }
     if "undo_token" in payload:
         review_kwargs["undo_token"] = str(payload["undo_token"] or "")
+    if "expected_updated_at" in payload:
+        review_kwargs["expected_updated_at"] = str(payload["expected_updated_at"] or "")
     try:
         item = handler.app.submit_vocab_review(**review_kwargs)
     except RuntimeError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return
 
+    if item is None:
+        handler.respond_json(HTTPStatus.CONFLICT, {"error": "This card changed. Start a new review to see what’s due."})
+        return
     handler.respond_json(HTTPStatus.OK, item)
 
 

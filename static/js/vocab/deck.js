@@ -4085,7 +4085,9 @@ export function createVocabDeckController({
     render();
 
     try {
-      const payload = await api.submitVocabReview(undo ? review.lastRating : { card_key: card.key, rating });
+      const payload = await api.submitVocabReview(undo ? review.lastRating : {
+        card_key: card.key, rating, expected_updated_at: card.updated_at,
+      });
       if (!isCurrent()) {
         if (state.vocabDeck.review.active) return;
         // Keep the confirmed counts after Exit unless a newer result arrived.
@@ -4122,6 +4124,12 @@ export function createVocabDeckController({
         return;
       }
       review.loading = false;
+      if (error?.status === 409) {
+        state.vocabDeck.needsRefresh = true;
+        const refresh = endReviewSession();
+        setStatus(error.message, "error");
+        return refresh;
+      }
       setStatus(error?.message || (undo ? "Could not undo rating." : "Could not save review rating."), "error");
     }
 

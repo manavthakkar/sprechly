@@ -1,0 +1,207 @@
+// Run from the checkout with the project venv active and puppeteer-core on NODE_PATH.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
+
+const puppeteer = createRequire(import.meta.url)("puppeteer-core");
+const data = await mkdtemp(join(tmpdir(), "sprechly-browser-"));
+const errors = [];
+let server, browser;
+
+async function start(port = 0) {
+  server = spawn("python", ["-u", "server.py", "--no-browser", "--host", "127.0.0.1", "--port", String(port)], {
+    env: { ...process.env, SPRECHLY_DATA_DIR: data, OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  server.stderr.on("data", bytes => { if (!bytes.toString().startsWith("127.0.0.1 ")) process.stderr.write(bytes); });
+  const lines = createInterface({ input: server.stdout });
+  for await (const line of lines) {
+    if (line.startsWith("Serving Sprechly on ")) return new URL(line.split(" ").at(-1));
+  }
+  throw Error("Server failed to start");
+}
+
+async function stop() {
+  if (server?.kill()) await once(server, "exit");
+}
+
+try {
+  const url = await start();
+  browser = await puppeteer.launch({
+    executablePath: process.env.CHROME_PATH || "/usr/bin/google-chrome",
+    args: ["--mute-audio", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+    defaultViewport: { width: 1440, height: 900 },
+  });
+  const context = await browser.createBrowserContext({ downloadBehavior: { policy: "allow", downloadPath: data } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(12000);
+  page.on("pageerror", error => errors.push(error.message));
+  const visible = selector => page.waitForSelector(selector, { visible: true });
+  async function click(selector) {
+    await page.locator(selector).click();
+  }
+  await page.goto(url.href);
+  console.log("Recording and offline practice logs");
+  await click("#savedPreviewAddSamplesButton:enabled");
+  await click('[data-saved-slug="im-cafe"]');
+  await click("#openSavedSpeechButton:enabled");
+  await click("#speechRecordingToggleButton:enabled");
+  await visible('#speechRecordingToggleButton[data-recording-mode="audio"]');
+  await click("#speechPlayPauseButton:enabled");
+  await visible("#recordingIndicator.active");
+  await delay(1200);
+  await page.setOfflineMode(true);
+  await page.keyboard.press("Space");
+  await page.waitForSelector('#recordingIndicator[aria-hidden="true"]');
+  await visible("#serverOfflineIndicator");
+  const pendingLog = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find(key => key.startsWith("sprechly-stats-log-"));
+    return JSON.parse(localStorage.getItem(key));
+  });
+  assert.ok(pendingLog.speaking_seconds > 0);
+  await page.setOfflineMode(false);
+  await page.waitForFunction(() => !Object.keys(localStorage).some(key => key.startsWith("sprechly-stats-log-")));
+  const stats = await (await fetch(new URL("/api/stats/summary", url))).json();
+  const library = await (await fetch(new URL("/api/library/list", url))).json();
+  assert.equal(stats.total_speaking_seconds, pendingLog.speaking_seconds);
+  assert.equal(library.items.find(item => item.slug === "im-cafe").practice_seconds, pendingLog.speaking_seconds);
+
+  console.log("Recording and draft protection");
+  await click("#speechRecordingToggleButton");
+  await click("#cancelPracticeModeSwitchButton");
+  await visible('#speechRecordingToggleButton[data-recording-mode="audio"]');
+  await click("#endSpeechButton:enabled");
+  await visible("#saveSessionRecordingButton:enabled");
+  await click("#endSpeechButton[data-action=reset]");
+  await click("#cancelPracticeModeSwitchButton");
+  await click("#setupTabButton");
+  await click('[data-saved-slug="ein-morgen-in-berlin"]');
+  await click("#loadSavedButton:enabled");
+  await visible("#practiceModeSwitchDialog[open]");
+  await click("#cancelPracticeModeSwitchButton");
+  await click("#practiceTabButton");
+  await visible("#saveSessionRecordingButton:enabled");
+  const warning = new Promise(resolve => page.once("dialog", resolve));
+  await page.evaluate(() => setTimeout(() => location.reload(), 0));
+  const prompt = await Promise.race([warning, delay(3000)]);
+  assert.equal(prompt?.type(), "beforeunload");
+  await prompt.dismiss();
+  await click("#playSessionRecordingButton:enabled");
+  await page.waitForFunction(() => playSessionRecordingButton.textContent.startsWith("Playing"));
+  await click("#setupTabButton");
+  await click("#loadSavedButton:enabled");
+  await click("#confirmPracticeModeSwitchButton");
+  await visible("#playPauseButton:enabled");
+  await page.keyboard.press("Space");
+  await page.waitForFunction(() => playPauseButton.title.includes("Pause"));
+  await page.keyboard.press("Space");
+  await page.waitForFunction(() => !playPauseButton.title.includes("Pause"));
+  await click("#openNotesButton");
+  await page.type("#notesTextarea", "Mein Entwurf");
+
+  await click("#setupTabButton");
+  await click('[data-saved-slug="fuenf-fakten-ueber-hamburg"]');
+  await click("#openSavedSpeechButton:enabled");
+  await visible("#practiceModeSwitchDialog[open]");
+  assert.match(await page.$eval("#practiceModeSwitchDialogText", el => el.textContent), /unsaved notes/);
+  await click("#confirmPracticeModeSwitchButton");
+  console.log("Local video playback and keyboard controls");
+  await visible("#youtubeVideoToggleButton");
+  if (await page.$eval("#youtubeVideoPanel", el => el.hidden)) await click("#youtubeVideoToggleButton");
+  await click("#speechPlayPauseButton:enabled");
+  await page.waitForFunction(() => {
+    const video = document.querySelector("#youtubeVideoHost video");
+    return video?.muted && !video.paused && video.currentTime > 1;
+  });
+  await page.keyboard.press("Space");
+  await page.waitForFunction(() => document.querySelector("#youtubeVideoHost video").paused);
+
+  console.log("Concurrent reviews and undo");
+  await click("#vocabTabButton");
+  await click("#vocabEmptyAddButton");
+  await page.type("#addVocabWordInput", "Haus");
+  await page.type("#addVocabMeaningInput", "house");
+  await click("#confirmAddVocabButton:enabled");
+  await click("#vocabStartReviewButton:enabled");
+  await click("#vocabRevealButton:enabled");
+  const second = await context.newPage();
+  second.setDefaultTimeout(8000);
+  second.on("pageerror", error => errors.push(error.message));
+  await second.goto(url.href);
+  for (const selector of ["#vocabTabButton", "#vocabStartReviewButton:enabled", "#vocabRevealButton:enabled"]) {
+    await second.locator(selector).click();
+  }
+  const rate = '[data-vocab-rating="good"]:enabled';
+  await second.locator(rate).click();
+  await second.waitForSelector(".is-review-complete");
+  await page.bringToFront();
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith("/api/vocab/review")), click(rate),
+  ]);
+  assert.equal(response.status(), 409);
+  await visible("#vocabDeckStatus");
+  const deck = await (await fetch(new URL("/api/vocab/deck", url))).json();
+  assert.equal(deck.cards[0].srs.review_count, 1);
+  await second.bringToFront();
+  await second.locator("#vocabUndoButton").click();
+  await second.waitForSelector(rate, { visible: true });
+  await second.close();
+  await page.bringToFront();
+  console.log("Stats and writing across a server restart");
+  await click("#statsTabButton");
+  await visible("#statsTabPanel");
+  await click("#tagebuchTabButton");
+  await click("#writingSuggestions .writing-topic");
+  await click("#startTopicPreviewButton");
+  await visible("#tagebuchEntryInput");
+  await stop();
+  await page.type("#tagebuchEntryInput", "Ich lerne");
+  await visible("#serverOfflineIndicator");
+  await start(url.port);
+  await page.waitForSelector("#serverOfflineIndicator", { hidden: true });
+  assert.equal(await page.$eval("#tagebuchEntryInput", el => el.value), "Ich lerne");
+  await page.type("#tagebuchEntryInput", " Deutsch.");
+  await page.waitForFunction(() => tagebuchSaveState.textContent === "Saved");
+
+  await click("#appBrandButton");
+  console.log("Backup, restore and reload");
+  await click('[data-settings-tab="general"]');
+  await click("[data-backup-download]");
+  let archive;
+  for (let i = 0; i < 150 && !archive; i++) {
+    await delay(100);
+    archive = (await readdir(data)).find(name => name.endsWith(".zip"));
+  }
+  assert.ok(archive, await page.$eval("[data-backup-status]", el => el.textContent));
+  await click("#appInfoDialogCloseButton");
+  const [saved] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith("/api/tagebuch/save")),
+    page.type("#tagebuchEntryInput", " Noch ein Satz."),
+  ]);
+  assert.ok(saved.ok());
+  await page.waitForFunction(() => tagebuchSaveState.textContent === "Saved");
+  await click("#appBrandButton");
+  const input = await page.$("[data-backup-file]");
+  await input.uploadFile(join(data, archive));
+  await click("[data-restore-confirm]");
+  await visible("[data-restore-confirm]:enabled:not(.danger)");
+  await Promise.all([page.waitForNavigation(), click("[data-restore-confirm]")]);
+  await click("#tagebuchTabButton");
+  await click(".tagebuch-entry-button");
+  await visible("#tagebuchEntryInput");
+  assert.equal(await page.$eval("#tagebuchEntryInput", el => el.value), "Ich lerne Deutsch.");
+  assert.deepEqual(errors, []);
+} catch (error) {
+  console.error(errors);
+  throw error;
+} finally {
+  await browser?.close();
+  await stop();
+  await rm(data, { recursive: true, force: true });
+}

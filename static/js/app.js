@@ -1266,13 +1266,14 @@ const tagebuchController = createTagebuchController({
   playVoiceSample,
   stopVoiceSample: stopVoicePreview,
   onEntryDeleted: closeDeletedTagebuchSpeechItem,
+  unsavedPracticeWork,
 });
 
 // A Tagebuch text spoken by a local voice opens in speech mode the same way
 // a library text does, though it is never listed in the library.
 async function openTagebuchSpeechItem(item) {
+  if (!await confirmOpeningAnotherText()) return;
   const speechItem = normalizeSavedPreviewItem(item);
-  resetSpeechPlaybackState();
   loadItemIntoPractice(speechItem, { sessionType: "speech" });
   await activateTab("practice", { focus: true });
 }
@@ -1746,6 +1747,7 @@ const speechRecordingController = createSpeechRecordingController({
   },
   callbacks: {
     clearSavedSessionRecordingArtifacts,
+    confirmDiscardRecording,
     currentSessionIsSpeech,
     currentPracticeRecordingLabel,
     ensureCaptureStream,
@@ -1850,6 +1852,7 @@ async function playLineLoopAt(index, options = {}) {
 }
 
 async function restartSessionFromBeginning() {
+  if (practiceModeSwitchBlockedByRecording() && !await confirmDiscardRecording("Restart session?", restartButton)) return;
   await practicePlaybackController.restartSessionFromBeginning();
 }
 
@@ -2175,7 +2178,7 @@ const savedLibraryController = createSavedLibraryController({
     canonicalizeLibraryTags,
     legacyLibraryTagFromItem,
     libraryTagKey,
-    loadItemIntoPractice,
+    loadItemIntoPractice: openLibraryPractice,
     normalizeLibraryTags,
     normalizePracticeLines,
     normalizeSourceText,
@@ -2183,6 +2186,7 @@ const savedLibraryController = createSavedLibraryController({
     removeTagFromEditor,
     renderTagEditor,
     resetLoadedPracticeItem,
+    unsavedPracticeWork,
     scheduleSavedLibraryLayoutUpdate,
     setActiveTab,
     setCreateTags,
@@ -2255,7 +2259,7 @@ const libraryCreateController = createLibraryCreateController({
   callbacks: {
     addTagToEditor,
     enhanceVoiceSelect: (select) => enhanceSelects(document, [select]),
-    loadItemIntoPractice,
+    loadItemIntoPractice: openLibraryPractice,
     normalizeSavedPreviewItem,
     normalizeSourceText,
     refreshLibrary,
@@ -2300,7 +2304,7 @@ librarySpeechCreateController = createLibrarySpeechCreateController({
   callbacks: {
     addTagToEditor,
     currentSessionIsSpeech,
-    loadItemIntoPractice,
+    loadItemIntoPractice: openLibraryPractice,
     normalizeSavedPreviewItem,
     normalizeSourceText,
     normalizeUiText,
@@ -2309,7 +2313,6 @@ librarySpeechCreateController = createLibrarySpeechCreateController({
     renderPracticeSidebar,
     renderSavedLibraryList,
     renderTagEditor,
-    resetSpeechPlaybackState,
     setActiveTab,
     setSavedPreviewItem,
     setSetupView,
@@ -2338,14 +2341,13 @@ libraryYoutubeCreateController = createLibraryYoutubeCreateController({
   api: getSprechlyApi(),
   callbacks: {
     addTagToEditor,
-    loadItemIntoPractice,
+    loadItemIntoPractice: openLibraryPractice,
     normalizeSavedPreviewItem,
     normalizeUiText,
     refreshLibrary,
     removeTagFromEditor,
     renderSavedLibraryList,
     renderTagEditor,
-    resetSpeechPlaybackState,
     setActiveTab,
     setSavedPreviewItem,
     setSetupView,
@@ -2373,14 +2375,13 @@ libraryEasyGermanCreateController = createLibraryEasyGermanCreateController({
   api: getSprechlyApi(),
   callbacks: {
     addTagToEditor,
-    loadItemIntoPractice,
+    loadItemIntoPractice: openLibraryPractice,
     normalizeSavedPreviewItem,
     normalizeUiText,
     refreshLibrary,
     removeTagFromEditor,
     renderSavedLibraryList,
     renderTagEditor,
-    resetSpeechPlaybackState,
     setActiveTab,
     setEasyGermanTags,
     setSavedPreviewItem,
@@ -2411,12 +2412,11 @@ libraryAiCreateController = createLibraryAiCreateController({
   },
   api: getSprechlyApi(),
   callbacks: {
-    loadItemIntoPractice,
+    loadItemIntoPractice: openLibraryPractice,
     normalizeSavedPreviewItem,
     normalizeUiText,
     refreshLibrary,
     renderSavedLibraryList,
-    resetSpeechPlaybackState,
     setActiveTab,
     setSavedPreviewItem,
     setSetupView,
@@ -3466,25 +3466,37 @@ function resolvePracticeModeSwitchDialog(confirmed, { restoreFocus = true } = {}
   }
 }
 
-function confirmPracticeModeSwitchRecordingLoss() {
+function confirmDiscardRecording(title, returnFocus) {
+  return confirmPracticeLoss({
+    title,
+    text: "This will discard your current recording.",
+    action: "Discard recording",
+    returnFocus,
+  });
+}
+
+function confirmPracticeModeSwitchLoss(lost) {
   return confirmPracticeLoss({
     title: currentSessionIsSpeech() ? "Switch to Repeat mode?" : "Switch to Speech mode?",
-    text: "Your current recording will be lost if you switch modes.",
+    text: `Switching modes will discard your ${lost}.`,
     action: "Switch",
     returnFocus: practiceModeSwitchButtons().find((button) => !button.hidden) || null,
   });
 }
 
-// Asks before a vocab card's source replaces unsaved work in Practice.
-async function confirmOpeningAnotherText() {
-  const lost = [
+function unsavedPracticeWork() {
+  return [
     practiceModeSwitchBlockedByRecording() || speechTakeFinalizing() ? "recording" : "",
     vocabMeaningActive() && speechMeaningHasSavableChange() ? "unsaved meaning" : "",
     state.notes.lineDrafts.size ? "unsaved notes" : "",
   ].filter(Boolean).join(" and ");
+}
+
+async function confirmOpeningAnotherText() {
+  const lost = unsavedPracticeWork();
   return !lost || confirmPracticeLoss({
     title: "Open another text?",
-    text: `Your ${lost} in Practice will be lost.`,
+    text: `Opening this text will discard your ${lost} in Practice.`,
     action: "Open",
     returnFocus: document.activeElement,
   });
@@ -4166,10 +4178,6 @@ function setSpeechPracticePhase() {
   speechPlaybackController.setSpeechPracticePhase();
 }
 
-function stopSpeechPlaybackUi({ markComplete = false, focusBehavior = "auto", resetAudio = true } = {}) {
-  speechPlaybackController.stopSpeechPlaybackUi({ markComplete, focusBehavior, resetAudio });
-}
-
 async function pauseSpeechWordPlayback({ persistRecording = true, resetAudio = true } = {}) {
   await speechPlaybackController.pauseSpeechWordPlayback({ persistRecording, resetAudio });
 }
@@ -4187,6 +4195,8 @@ function advanceSpeechWordPlayback() {
 }
 
 async function startSpeechWordPlayback({ restart = false } = {}) {
+  if (speechRecordingEnabled() && speechRecordingReviewReady()
+      && !await confirmDiscardRecording("Record a new take?", speechPlayPauseButton)) return;
   await speechPlaybackController.startSpeechWordPlayback({ restart });
 }
 
@@ -8355,6 +8365,13 @@ function abortCompletedSessionRevision(message) {
   setPhase("Playback failed", message);
 }
 
+async function openLibraryPractice(item, options) {
+  // A background import may finish after the learner has resumed practice.
+  if (state.activeTab !== "setup" || !await confirmOpeningAnotherText()) return false;
+  loadItemIntoPractice(item, options);
+  return true;
+}
+
 function loadItemIntoPractice(
   item,
   {
@@ -8500,8 +8517,9 @@ async function switchCurrentPracticeMode() {
   const audioRecordingWasEnabled = state.recordingEnabled;
   const speechRecordingModeBeforeSwitch = speechRecordingModeValue();
 
-  if (practiceModeSwitchBlockedByRecording()) {
-    const confirmed = await confirmPracticeModeSwitchRecordingLoss();
+  const lost = unsavedPracticeWork();
+  if (lost) {
+    const confirmed = await confirmPracticeModeSwitchLoss(lost);
     if (!confirmed) {
       return false;
     }
@@ -8829,13 +8847,12 @@ async function endSpeechPractice() {
   }
 
   if (!speechRecordingEnabled() || speechRecordingReviewReady()) {
+    if (speechRecordingReviewReady() && !await confirmDiscardRecording("Reset speech?", endSpeechButton)) return;
     await resetSpeechWordPlayback();
     return;
   }
 
-  stopSpeechPlaybackUi({ markComplete: true, focusBehavior: "smooth" });
-  const finalized = await finalizeSpeechTake();
-  if (!finalized) {
+  if (!await completeSpeechTakeAfterPlayback()) {
     await resetSpeechWordPlayback();
   }
 }
@@ -9255,6 +9272,7 @@ bindBackgroundSettings(appInfoDialog);
 bindBackupSettings(appInfoDialog, {
   api: sprechlyApi,
   speech: state.speech,
+  onRestored: () => window.removeEventListener("beforeunload", warnBeforeLeavingPractice),
   async prepare({ restoring = false } = {}) {
     if (state.sessionStatus === "running" || speechTakeFinalizing()) {
       throw new Error("Pause practice and finish recording first.");
@@ -9905,7 +9923,16 @@ window.addEventListener("keyup", (event) => {
   }
 });
 
-window.addEventListener("beforeunload", () => {
+window.addEventListener("beforeunload", warnBeforeLeavingPractice);
+
+function warnBeforeLeavingPractice(event) {
+  if (!unsavedPracticeWork()) return;
+  event.preventDefault();
+  event.returnValue = true;
+}
+
+window.addEventListener("pagehide", (event) => {
+  if (event.persisted) return;
   stopAppFullscreenClock();
   if (practiceLayoutFrame) {
     window.cancelAnimationFrame(practiceLayoutFrame);

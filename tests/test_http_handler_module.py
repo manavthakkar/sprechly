@@ -111,6 +111,20 @@ class HttpHandlerModuleTests(unittest.TestCase):
             self.assertIn(("Content-Length", "10"), headers)
             self.assertEqual(output.getvalue(), bytes(range(40, 50)))
 
+    def test_cancelled_media_transfer_closes_connection_but_read_errors_propagate(self):
+        for remaining in (None, 3):
+            handler, _ = fake_handler()
+            handler._library_audio_bytes_remaining = remaining
+            sink = mock.Mock()
+            sink.write.side_effect = ConnectionResetError()
+            handler.copyfile(io.BytesIO(b"abc"), sink)
+            self.assertTrue(handler.close_connection)
+            self.assertIsNone(handler._library_audio_bytes_remaining)
+            source = mock.Mock()
+            source.read.side_effect = OSError("disk failure")
+            with self.assertRaisesRegex(OSError, "disk failure"):
+                handler.copyfile(source, sink)
+
     def test_server_configures_extracted_handler_runtime(self):
         self.assertIs(server.SprechlyHandler, http_handler.SprechlyHandler)
         self.assertIs(http_handler.get_handler_runtime(), server)
@@ -317,6 +331,14 @@ class HttpHandlerModuleTests(unittest.TestCase):
 
         self.assertIsNone(payload)
         self.assertEqual(error, {"error": "Invalid JSON body."})
+
+        for raw, length in [(b"{}", "3"), (b"{}", "-1"), (b"{}", "bad"), (b"\xff", "1"), (b"[]", "2")]:
+            with self.subTest(raw=raw, length=length):
+                handler.rfile = io.BytesIO(raw)
+                handler.headers = {"Content-Length": length}
+                payload, error = handler.read_json_body()
+                self.assertIsNone(payload)
+                self.assertIn("error", error)
 
     def test_read_multipart_form_returns_fields_and_files(self):
         boundary = "sprechly-test-boundary"

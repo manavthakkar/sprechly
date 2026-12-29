@@ -411,16 +411,20 @@ class FrontendSavedControllerTests(unittest.TestCase):
                 const controller = createSavedLibraryController({
                   state,
                   refs: { deleteSavedDialog: dialog, deleteSavedDialogTitle: title, deleteSavedDialogText: text },
-                  callbacks: { normalizeUiText: (value) => String(value || "") },
+                  callbacks: { normalizeUiText: (value) => String(value || ""), unsavedPracticeWork: () => "recording" },
                   root: {},
                   viewport: { requestAnimationFrame() {} },
                 });
                 controller.openDeleteSavedDialog();
-                console.log(JSON.stringify({ title: title.textContent, text: text.textContent }));
+                const original = text.textContent;
+                state.currentItem = item;
+                controller.openDeleteSavedDialog();
+                console.log(JSON.stringify({ title: title.textContent, text: original, warning: text.textContent }));
             """
         )
         self.assertEqual(result["title"], "Delete this text?")
         self.assertEqual(result["text"], "“Am Bahnhof” and its audio will be deleted permanently. This can’t be undone.")
+        self.assertIn("discard your recording", result["warning"])
 
     def test_saved_item_audio_keeps_its_server_version_over_the_item_timestamp(self):
         result = self.run_node_script(

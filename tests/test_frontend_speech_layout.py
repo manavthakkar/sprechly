@@ -326,11 +326,12 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
                     state.currentItem = loaded;
                     h.setItem(loaded); h.controller.render();
                     assert.equal(h.layout.properties.has('--youtube-controls-track'), false);
+                    return true;
                   },
                   setActiveTab: context.navigation.setActiveTab,
                 },
               });
-              library.loadPreviewedItemIntoSpeechPractice();
+              await library.loadPreviewedItemIntoSpeechPractice();
               assert.equal(state.activeTab, 'practice'); assert.equal(practice.hidden, false);
               assert.equal(context.practicePanel.hidden, false);
               assert.equal(context.practiceEmptyState.hidden, true);
