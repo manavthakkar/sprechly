@@ -177,6 +177,24 @@ class FrontendSpeechRecordingStartTests(unittest.TestCase):
           assert.deepEqual(events.slice(8), [660, 'stop']);
         """)
 
+    def test_overlapping_background_pauses_keep_the_audio_once(self):
+        self.run_node_script("""
+          state.mediaRecorder = {};
+          state.recordingLineIndex = 0;
+          state.speech.draftKind = 'audio';
+          const blob = new Blob(['take']);
+          let stops = 0;
+          const controller = createSpeechRecordingController({ state, windowRef,
+            callbacks: { currentSessionIsSpeech, async stopTurnRecording() {
+              stops++;
+              return { blob };
+            } },
+          });
+          await Promise.all([controller.stopSpeechTurnRecording(), controller.stopSpeechTurnRecording()]);
+          assert.equal(stops, 1);
+          assert.deepEqual(state.speech.recordingSegments, [blob]);
+        """)
+
     def test_late_audio_decode_cannot_replace_or_clear_a_new_sessions_take(self):
         self.run_node_script("""
           for (const fail of [false, true]) {

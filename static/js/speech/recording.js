@@ -537,11 +537,20 @@ export function createSpeechRecordingController({
     return true;
   }
 
-  async function stopSpeechTurnRecording({ persist = true } = {}) {
+  // Blur and visibilitychange can both arrive before the recorder delivers its final audio.
+  const speechStops = new WeakMap();
+  function stopSpeechTurnRecording({ persist = true } = {}) {
     if (!speechRecordingActive()) {
-      return false;
+      return Promise.resolve(false);
     }
+    const recorder = state.mediaRecorder;
+    if (!speechStops.has(recorder)) {
+      speechStops.set(recorder, finishSpeechTurn(persist));
+    }
+    return speechStops.get(recorder);
+  }
 
+  async function finishSpeechTurn(persist) {
     const loopId = state.activeLoopId;
     const result = await stopTurnRecording({ persist: false, suppressStatus: true });
     if (loopId !== state.activeLoopId) return false;

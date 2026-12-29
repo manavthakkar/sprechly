@@ -8052,10 +8052,13 @@ function toggleSpeechRecordingPreviewMinimized() {
 
 function clearSavedSessionRecordingArtifacts() {
   clearSessionPlaybackTimer();
-  clearAudioListeners();
+  // The same player may already be playing the source text during a retake.
+  if (state.sessionRecordingUrl && state.audio.src === state.sessionRecordingUrl) {
+    clearAudioListeners();
+    state.audio.pause();
+    state.audio.currentTime = 0;
+  }
   clearSessionRecordingVideoListeners();
-  state.audio.pause();
-  state.audio.currentTime = 0;
   if (sessionRecordingVideo instanceof HTMLVideoElement) {
     sessionRecordingVideo.pause();
     sessionRecordingVideo.currentTime = 0;

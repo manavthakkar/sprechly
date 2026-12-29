@@ -112,9 +112,21 @@ try {
   await click("#cancelPracticeModeSwitchButton");
   await visible('#speechRecordingToggleButton[data-recording-mode="off"]');
   await visible("#saveSessionRecordingButton:enabled");
-  await click("#speechPlayPauseButton");
+
+  console.log("Mid-play retake and background pause");
   await click("#speechRecordingToggleButton");
+  await click("#confirmPracticeModeSwitchButton");
   await visible('#speechRecordingToggleButton[data-recording-mode="audio"]');
+  await visible("#recordingIndicator.active");
+  const spoken = await page.$$eval(".sentence-word.spoken", words => words.length);
+  await page.waitForFunction(count =>
+    document.querySelectorAll(".sentence-word.spoken").length >= count + 3, {}, spoken);
+  const blank = await context.newPage();
+  await page.waitForSelector('#recordingIndicator[aria-hidden="true"]');
+  await blank.close();
+  await page.bringToFront();
+  await click("#endSpeechButton:enabled");
+  await visible("#saveSessionRecordingButton:enabled");
   await click('.sentence-word[data-token-index="2"]');
   await visible("textarea.speech-meaning-input");
   await page.type("textarea.speech-meaning-input", "Discard this meaning");
