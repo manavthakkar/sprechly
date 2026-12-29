@@ -4,7 +4,15 @@
 <meta charset="utf-8">
 <title>Sprechly: learn German by shadowing</title>
 <meta name="description" content="Sprechly is a free app for learning German by shadowing real videos, podcasts and texts. It runs on your computer, without an account.">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=1280">
+<script>
+// Phones first get a note at their own width. Its button opens the PC page, scaled to fit.
+const phone = matchMedia("(pointer:coarse)").matches && Math.min(screen.width, screen.height) <= 600;
+if (phone && location.search !== "?continue") {
+  document.documentElement.classList.add("on-phone");
+  document.querySelector("meta[name=viewport]").content = "width=device-width, initial-scale=1";
+}
+</script>
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Sprechly: learn German by shadowing">
@@ -17,7 +25,7 @@
 <style>
 :root{color-scheme:dark;--night:#252342;--panel:#111b2c;--line:rgba(185,210,249,.22);--ink:#edf3ff;--soft:#c3cde0;--peach:#ffb27c;--orange:#e4824a}
 *{box-sizing:border-box;min-width:0}
-html{scroll-behavior:smooth}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:var(--night);color:var(--ink);font:18px/1.55 "Trebuchet MS","Fira Sans",sans-serif;overflow-x:clip}
 body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(rgba(25,22,52,.35),rgba(25,22,52,.35)),url(img/violet-dusk.webp) center/cover}
 h1,h2,h3,p,ul,dl,dd,figure{margin:0;padding:0}
@@ -181,9 +189,7 @@ pre{margin:16px 0 0;padding:18px 20px;border-radius:14px;background:#0b1524;bord
 .end .wrap{position:relative}.end .mark{position:absolute;inset:0 0 0 680px;margin:auto;width:clamp(170px,19vw,270px);aspect-ratio:240/296}@media(max-width:940px){.end .mark{display:none}}.end .pick{margin-top:44px}.ways-in{display:grid;margin-top:26px;max-width:680px}.ways-in>div{grid-area:1/1;min-width:0}.ways-in p{color:var(--soft)}.ways-in pre+p{margin-top:16px}.ways-in .btn{margin-top:22px}.ways-in[data-k=windows] .source,.ways-in[data-k=source] .windows{visibility:hidden}
 footer{background:#0f1226;padding-block:44px;color:#a5b4c9;font-size:15px}footer .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 32px}footer p{margin:0}.repo,.repo a{display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none}.repo a:hover{color:var(--peach);text-decoration:underline}.repo svg{width:18px;height:18px}
 @media(max-width:860px){.player,.two,.word,.chat,.tools{grid-template-columns:minmax(0,1fr)}.chat .script{order:1}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.wide img,.wide .card{width:820px;max-width:none}.cards b{font-size:16px}.cards div{padding-inline:11px}.filter button{padding:0;font-size:14px}.filter small{margin-left:4px;font-size:13px}#card .answer{padding:12px calc(100% - 318px) 16px 14px}.top nav{display:none}.words{height:300px;flex:none;padding-inline:18px}}
-/* The demos need room and a pointer: phones, upright or sideways, get an invitation to come back on a computer. Tablets get the page. */
-.phone{display:none}
-@media(hover:none) and (pointer:coarse) and (max-width:600px),(hover:none) and (pointer:coarse) and (max-height:500px){main,footer{display:none}.phone{display:block;padding-block:56px}.phone p{margin-top:20px;color:var(--soft)}.phone .address{padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:rgba(10,17,30,.9);color:var(--peach);font-weight:700;text-align:center;overflow-wrap:anywhere;user-select:all}}
+.phone{display:none}.on-phone :is(main,footer){display:none}.on-phone .phone{display:block;padding-block:56px}.phone p{margin-top:20px;color:var(--soft)}.phone .btn{margin-block:28px 12px}.phone .address{color:var(--peach);font-weight:700;overflow-wrap:anywhere;user-select:all}
 </style>
 </head>
 <body>
@@ -195,10 +201,9 @@ footer{background:#0f1226;padding-block:44px;color:#a5b4c9;font-size:15px}footer
 
 <section class="phone wrap">
   <h1>Better on a bigger screen</h1>
-  <p>Sprechly helps you learn German by speaking along with real videos, podcasts and texts. It runs on your computer, and the demos on this page need more room than a phone has.</p>
-  <p>Open this page on your PC and play around: speak along, click a word, review a card. Nothing to install.</p>
-  <p class="address">manavthakkar.github.io/sprechly</p>
-  <p>See you there. Bis gleich!</p>
+  <p>Sprechly runs on your computer, and this page is made for one too. You can still look around here, best with your phone turned sideways.</p>
+  <a class="btn main" href="?continue">Continue anyway</a>
+  <p>Or open it on your PC: <span class="address">manavthakkar.github.io/sprechly</span></p>
 </section>
 
 <main id="top">
@@ -737,9 +742,9 @@ uv run python server.py</code></pre>
 const $ = id => document.getElementById(id);
 const press = (b, on) => b.setAttribute("aria-pressed", on);
 const flip = (b, then) => b.onclick = () => { const on = b.getAttribute("aria-pressed") !== "true"; press(b, on); then(on); };
-// Stays hidden where the browser has no full screen, as on iPhones.
+// Hidden on phones, and where the browser has no full screen.
 const full = document.querySelector(".full");
-full.hidden = !document.fullscreenEnabled;
+full.hidden = phone || !document.fullscreenEnabled;
 full.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
 document.addEventListener("fullscreenchange", () => { full.title = document.fullscreenElement ? "Leave full screen" : "Enter full screen"; full.setAttribute("aria-label", full.title); });
 // A clicked word pauses its player and shows its meaning in place of the video and controls. Closing it plays on if it was playing.

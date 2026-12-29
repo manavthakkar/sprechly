@@ -31,9 +31,16 @@ for (const [n, [tab, title]] of parts.entries()) {
 }
 // every player says its mode in a pill on its top edge, as in the app
 assert.deepEqual(await p.$$eval(".player:not(.idea)", l => l.map(e => [e.id, getComputedStyle(e, "::before").content.replaceAll('"', "")])), [["lari", "Speech mode"], ["cafe", "Speech mode"], ["hamburg", "Speech mode"], ["doctor", "Speech mode"], ["note", "Speech mode"], ["repeat", "Repeat mode"], ["better", "Speech mode"], ["better-repeat", "Repeat mode"]]);
-// phones, upright or sideways, get the note to come back on a computer; tablets and narrow windows get the page
+// phones, upright or sideways, get a note first, and its button opens the PC layout, also after a reload; tablets get the PC layout at once, and a narrow window on a computer keeps its own width
+const page = p.url(), layout = () => p.evaluate(() => [innerWidth, ...[".phone", "main", ".top nav"].map(s => !!document.querySelector(s).offsetHeight), document.documentElement.scrollWidth <= innerWidth]);
 for (const [width, height, touch, note] of [[390, 844, true, true], [844, 390, true, true], [820, 1180, true, false], [500, 800, false, false]]) {
-  await p.setViewport({ width, height, isMobile: touch, hasTouch: touch }); await p.reload(); await wait(300);
-  assert.deepEqual(await p.evaluate(() => [".phone", "main"].map(s => !!document.querySelector(s).offsetHeight)), [note, !note], `${width} x ${height}`);
+  await p.setViewport({ width, height, isMobile: touch, hasTouch: touch }); await p.goto(page.split("#")[0]); await wait(300);
+  if (note) {
+    assert.deepEqual((await layout()).slice(0, 3), [width, true, false], `note at ${width} x ${height}`); await p.screenshot({ path: `${dir}/note-${width}.png` });
+    await Promise.all([p.waitForNavigation(), p.tap(".phone .btn")]); await wait(300);
+    assert.deepEqual(await layout(), [1280, false, true, true, true], `continued at ${width} x ${height}`); await p.reload(); await wait(300);
+  }
+  assert.equal(await p.$eval(".full", e => e.hidden), note, "phones have no full screen button");
+  assert.deepEqual(await layout(), [touch ? 1280 : width, false, true, touch, true], `${width} x ${height}`);
 }
 assert.deepEqual(errors, []); await b.close(); console.log("ok");
