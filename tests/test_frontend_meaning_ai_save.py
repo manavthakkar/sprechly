@@ -130,6 +130,7 @@ class FrontendMeaningAiSaveTests(unittest.TestCase):
             assert.equal(h.state.vocab.meaning.saving, true);
             assert.deepEqual(h.views, ['loading']);
             h.finishSave(); await asking;
+            assert.equal([...h.state.vocab.meaningDrafts.values()][0].dirty, false);
             assert.ok(!h.views.includes('edit'));
             assert.deepEqual(h.views.slice(-2), ['preview', 'fade']);
             assert.equal(h.state.vocab.meaning.asking, false);
@@ -150,6 +151,7 @@ class FrontendMeaningAiSaveTests(unittest.TestCase):
           const asking = h.controller.askSpeechMeaningAi();
           h.ai.resolve(answer); await flush();
           h.save.reject(new Error('Disk is full')); await asking;
+          assert.equal([...h.state.vocab.meaningDrafts.values()][0].dirty, true);
           assert.equal(h.state.vocab.meaning.draftMarkdown, answer.meaning_markdown);
           assert.equal(h.state.vocab.meaning.error, true);
           assert.equal(h.state.vocab.meaning.status, 'Disk is full');
@@ -157,6 +159,20 @@ class FrontendMeaningAiSaveTests(unittest.TestCase):
           assert.ok(!h.views.includes('fade'));
           assert.equal(h.controller.speechMeaningReadyForFlashcard(), false);
           assert.equal(h.cardCalls, 0);
+        """)
+
+    def test_late_save_only_clears_the_matching_draft(self):
+        self.run_script(r"""
+          const h = harness();
+          const asking = h.controller.askSpeechMeaningAi();
+          h.ai.resolve(answer); await flush();
+          h.state.vocab.meaning.draftMarkdown = 'Newer edit';
+          h.controller.saveSpeechMeaningDraftForActiveWord();
+          h.controller.clearActiveVocabHelp();
+          h.finishSave(); await asking;
+          const [draft] = h.state.vocab.meaningDrafts.values();
+          assert.equal(draft.draftMarkdown, 'Newer edit');
+          assert.equal(draft.dirty, true);
         """)
 
     def test_failed_or_empty_ai_response_does_not_save_or_clear_existing_meaning(self):

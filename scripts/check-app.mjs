@@ -46,11 +46,33 @@ try {
   async function click(selector) {
     await page.locator(selector).click();
   }
+  async function cancelReload() {
+    const warning = new Promise(resolve => page.once("dialog", resolve));
+    await page.evaluate(() => setTimeout(() => location.reload(), 0));
+    const prompt = await Promise.race([warning, delay(3000)]);
+    assert.equal(prompt?.type(), "beforeunload");
+    await prompt.dismiss();
+  }
   await page.goto(url.href);
-  console.log("Recording and offline practice logs");
+  console.log("Closed meaning drafts and reload");
   await click("#savedPreviewAddSamplesButton:enabled");
   await click('[data-saved-slug="im-cafe"]');
   await click("#openSavedSpeechButton:enabled");
+  const word = '.sentence-word[data-token-index="0"]';
+  await click(word);
+  await visible("textarea.speech-meaning-input");
+  await page.type("textarea.speech-meaning-input", "My draft");
+  await page.keyboard.press("Escape");
+  await cancelReload();
+  await click(word);
+  await click("#notesEditModeButton");
+  assert.equal(await page.$eval("textarea.speech-meaning-input", el => el.value), "My draft");
+  await click('[data-action="save-speech-meaning"]:enabled');
+  await visible(".speech-meaning-preview");
+  await page.keyboard.press("Escape");
+  assert.ok(await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))));
+
+  console.log("Recording and offline practice logs");
   await click("#speechRecordingToggleButton:enabled");
   await visible('#speechRecordingToggleButton[data-recording-mode="audio"]');
   await click("#speechPlayPauseButton:enabled");
@@ -80,6 +102,17 @@ try {
   await visible("#saveSessionRecordingButton:enabled");
   await click("#endSpeechButton[data-action=reset]");
   await click("#cancelPracticeModeSwitchButton");
+  await click('.sentence-word[data-token-index="2"]');
+  await visible("textarea.speech-meaning-input");
+  await page.keyboard.press("Escape");
+  await click("#speechPlayPauseButton:enabled");
+  await click("#confirmPracticeModeSwitchButton");
+  await visible("#recordingIndicator.active");
+  await visible("#endSpeechButton[data-action=end]");
+  assert.ok(await page.$eval("#saveSessionRecordingButton", el => el.disabled));
+  await delay(700);
+  await click("#endSpeechButton:enabled");
+  await visible("#saveSessionRecordingButton:enabled");
   await click("#setupTabButton");
   await click('[data-saved-slug="ein-morgen-in-berlin"]');
   await click("#loadSavedButton:enabled");
@@ -87,11 +120,7 @@ try {
   await click("#cancelPracticeModeSwitchButton");
   await click("#practiceTabButton");
   await visible("#saveSessionRecordingButton:enabled");
-  const warning = new Promise(resolve => page.once("dialog", resolve));
-  await page.evaluate(() => setTimeout(() => location.reload(), 0));
-  const prompt = await Promise.race([warning, delay(3000)]);
-  assert.equal(prompt?.type(), "beforeunload");
-  await prompt.dismiss();
+  await cancelReload();
   await click("#playSessionRecordingButton:enabled");
   await page.waitForFunction(() => playSessionRecordingButton.textContent.startsWith("Playing"));
   await click("#setupTabButton");
@@ -104,6 +133,15 @@ try {
   await page.waitForFunction(() => !playPauseButton.title.includes("Pause"));
   await click("#openNotesButton");
   await page.type("#notesTextarea", "Mein Entwurf");
+  await click("#backToControlsButton");
+  await click("#recordingToggleButton");
+  await click("#playPauseButton");
+  await visible("#recordingIndicator.active");
+  await delay(700);
+  await click("#endSessionButton");
+  await click("#discardSessionRecordingButton:enabled");
+  await click("#openNotesButton");
+  assert.equal(await page.$eval("#notesTextarea", el => el.value), "Mein Entwurf");
 
   await click("#setupTabButton");
   await click('[data-saved-slug="fuenf-fakten-ueber-hamburg"]');

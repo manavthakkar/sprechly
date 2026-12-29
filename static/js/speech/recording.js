@@ -523,7 +523,7 @@ export function createSpeechRecordingController({
       return false;
     }
 
-    if (restartTake) {
+    if (restartTake || speechRecordingReviewReady()) {
       clearSpeechRecordingDraft();
     }
 

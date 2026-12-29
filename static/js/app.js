@@ -8377,6 +8377,7 @@ function loadItemIntoPractice(
   {
     sessionType = "saved",
     preserveRecordingState = false,
+    preserveNoteDrafts = false,
     preserveExpansionState = false,
     initialLineId = 0,
     initialIndex = 0,
@@ -8439,7 +8440,7 @@ function loadItemIntoPractice(
   state.speech.audioEnabled = speechSession && speechSourceAudioAvailable();
   state.paused = false;
   state.practiceSidebarMode = "control";
-  clearAllNotesDrafts();
+  if (!preserveNoteDrafts) clearAllNotesDrafts();
   syncNotesDraftForCurrentLine({ preserveViewMode: false, resetStatus: true });
   syncTabUi();
   updateSliderLabels();
@@ -8477,6 +8478,7 @@ function discardSessionRecordingAndResetPractice() {
   loadItemIntoPractice(currentItem, {
     sessionType: speechSession ? "speech" : "saved",
     preserveRecordingState: speechSession,
+    preserveNoteDrafts: true,
   });
   setRecordingStatus(statusText);
 }
@@ -9926,7 +9928,7 @@ window.addEventListener("keyup", (event) => {
 window.addEventListener("beforeunload", warnBeforeLeavingPractice);
 
 function warnBeforeLeavingPractice(event) {
-  if (!unsavedPracticeWork()) return;
+  if (!unsavedPracticeWork() && !Array.from(state.vocab.meaningDrafts.values()).some(draft => draft.dirty)) return;
   event.preventDefault();
   event.returnValue = true;
 }

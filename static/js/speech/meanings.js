@@ -2115,6 +2115,8 @@ export function createSpeechMeaningsController({
 
     try {
       const updatedItem = await getApi().saveLibrarySpeechMeaning(payload);
+      const draft = state.vocab.meaningDrafts.get(meaningDraftKey(payload));
+      if (draft) draft.dirty = normalizePracticeLineNote(draft.draftMarkdown) !== payload.meaning_markdown;
       applyUpdatedSavedItem(updatedItem, { rerenderPractice: false });
       if (normalizePracticeLineNote(payload.meaning_markdown)) {
         clearSpeechWordMarkElement(payload, updatedItem);
@@ -2247,12 +2249,21 @@ export function createSpeechMeaningsController({
     timerByKey.set(timerKey, windowRef.setTimeout(run, delay));
   }
 
+  // The prompt changes when the sentence is trimmed, but the draft belongs to the same word.
+  function meaningDraftKey(payload) {
+    const wordKey = payload ? speechMeaningPersistenceKey({
+      lineId: payload.line_id, tokenIndex: payload.token_index,
+      surfaceWord: payload.surface_word, context: payload.context,
+    }) : currentSpeechMeaningPersistenceKey();
+    return `${payload?.slug ?? state.currentItem?.slug}\n${wordKey}`;
+  }
+
   function saveSpeechMeaningDraftForActiveWord() {
     if (!vocabMeaningActive()) {
       return "";
     }
 
-    const key = currentSpeechMeaningRequestKey();
+    const key = meaningDraftKey();
     const draftMarkdown = normalizePracticeNoteDraftValue(state.vocab.meaning.draftMarkdown);
     const draft = normalizePracticeLineNote(draftMarkdown);
     if (!draft) {
@@ -2264,6 +2275,7 @@ export function createSpeechMeaningsController({
       || helpers.lemmaFromMeaningMarkdown(draftMarkdown);
     state.vocab.meaningDrafts.set(key, {
       draftMarkdown,
+      dirty: speechMeaningHasSavableChange(),
       lemma,
       viewMode: state.vocab.meaning.viewMode === "preview" ? "preview" : "edit",
     });
@@ -2275,7 +2287,7 @@ export function createSpeechMeaningsController({
       return false;
     }
 
-    const entry = state.vocab.meaningDrafts.get(currentSpeechMeaningRequestKey());
+    const entry = state.vocab.meaningDrafts.get(meaningDraftKey());
     if (!entry || !normalizePracticeLineNote(entry.draftMarkdown)) {
       return false;
     }
