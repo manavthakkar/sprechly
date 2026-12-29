@@ -85,6 +85,20 @@ def _allowed(name):
     return False
 
 
+def _linked(path):
+    path = path.absolute()
+    # resolve() also expands Windows short names such as RUNNER~1, which are not links.
+    if path.resolve() == path:
+        return False
+    for part in (path, *path.parents):
+        try:
+            os.readlink(part)  # Also reads Windows junctions, unlike is_symlink().
+            return True
+        except (OSError, ValueError):
+            pass
+    return False
+
+
 def _destination(app, name):
     _check(_allowed(name))
     if name == "stats.json":
@@ -97,7 +111,7 @@ def _destination(app, name):
         path = app.TAGEBUCH_ENTRIES_DIR / name.removeprefix("tagebuch/entries/")
     else:
         path = app.LIBRARY_DIR / name.removeprefix("library/")
-    if path.resolve() != path.absolute():
+    if _linked(path):
         raise OSError("Linked data path")
     return path
 
@@ -149,7 +163,7 @@ def _portable_record(app, path):
     # Transfer receipt rows as data, never install an uploaded SQLite database.
     if data.pop("log_archive", False):
         database = path.with_suffix(".receipts.sqlite3").absolute()
-        if database.resolve() != database:
+        if _linked(database):
             raise OSError("Linked receipts")
         with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)) as db:
             data.setdefault("log_receipts", {}).update(db.execute("SELECT id, carried FROM receipts"))
@@ -222,7 +236,7 @@ def export_backup(app, stream):
                 if name == "stats.json" or name.endswith("/item.json"):
                     database = path.with_suffix(".receipts.sqlite3")
                     if _exists(database):
-                        if database.resolve() != database.absolute():
+                        if _linked(database):
                             raise OSError("Linked receipts")
                         shutil.copyfile(database, target.with_suffix(".receipts.sqlite3"))
         if not snapshot:
@@ -326,7 +340,7 @@ def _save_recovery(app, current, databases, folder):
         return recovery, manual_path
     backups = app.STATS_PATH.parent / ".backups"
     backups.mkdir(mode=0o700, exist_ok=True)
-    if backups.resolve() != backups.absolute():
+    if _linked(backups):
         raise OSError("Linked backup folder")
     # Only publish complete, synced recovery copies before moving live files.
     prefix = datetime.now().strftime("before-restore-%Y%m%d-%H%M%S-")

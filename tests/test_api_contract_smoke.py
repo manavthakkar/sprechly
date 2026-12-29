@@ -390,6 +390,18 @@ class ApiContractSmokeTests(unittest.TestCase):
         path.write_text(json.dumps(item), encoding="utf-8")
         self.assertIn(f"library/{slug}/item.json", error("/api/backup"))
 
+    def test_backup_link_check_ignores_other_spellings_of_a_path(self):
+        folder = self.root / "folder"
+        folder.mkdir()
+        self.assertFalse(backup._linked(folder / ".." / "folder" / "item.json"))
+        link = self.root / "link"
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(folder), str(link))
+        else:
+            link.symlink_to(folder)
+        self.assertTrue(backup._linked(link / "item.json"))
+
     def test_backup_refuses_linked_data(self):
         server.merge_stats_log("2026-03-01", 20)
         data = self.download_backup()

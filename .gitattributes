@@ -1,0 +1,2 @@
+# Tests cut functions out of the JavaScript at "\n}\n", so Windows needs LF too.
+* text=auto eol=lf

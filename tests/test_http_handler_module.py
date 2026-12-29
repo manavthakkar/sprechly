@@ -142,7 +142,7 @@ class HttpHandlerModuleTests(unittest.TestCase):
             (video_dir / "escape.mp4").symlink_to(outside)
             handler = http_handler.SprechlyHandler.__new__(http_handler.SprechlyHandler)
             with mock.patch.object(server, "LIBRARY_DIR", library_dir):
-                self.assertEqual(handler.static_library_video_path("/library/demo/video/source.mp4"), path)
+                self.assertEqual(handler.static_library_video_path("/library/demo/video/source.mp4"), path.resolve())
                 for route in (
                     "/library/demo/video/escape.mp4", "/library/demo/video/missing.mp4",
                     "/library/demo/video/%2e%2e/source.mp4", "/library/demo/video/..%2fsource.mp4",
