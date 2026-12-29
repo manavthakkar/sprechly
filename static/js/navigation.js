@@ -145,6 +145,10 @@ export function createNavigationController({
 
     state.activeTab = normalizedTab;
     syncTabUi();
+    // The browser drops focus from a hidden button only at its next frame, and Space would not play until then.
+    if (page?.activeElement?.checkVisibility?.() === false) {
+      page.activeElement.blur();
+    }
     onTabChange();
 
     const button = activeTabButton();

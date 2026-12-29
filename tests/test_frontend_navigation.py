@@ -135,6 +135,37 @@ class FrontendNavigationTests(unittest.TestCase):
             {"slug": "speech", "mode": "speech", "line": 1, "word": 7},
         ])
 
+    def test_switching_tabs_lets_go_of_a_hidden_button_only(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {
+                  classList = { toggle() {} };
+                  style = {};
+                  setAttribute() {}
+                };
+                const { createNavigationController } = await import("./static/js/navigation.js");
+                const refs = {};
+                for (const name of ["setup", "practice", "vocab", "stats", "tagebuch"]) {
+                  refs[`${name}TabButton`] = new HTMLElement();
+                  refs[`${name}TabPanel`] = new HTMLElement();
+                }
+                const blurred = [];
+                // Older browsers have no checkVisibility, and the tab must still switch.
+                for (const visible of [false, true, undefined]) {
+                  const activeElement = { blur: () => blurred.push(visible) };
+                  if (visible !== undefined) activeElement.checkVisibility = () => visible;
+                  createNavigationController({
+                    state: { activeTab: "setup" },
+                    refs,
+                    viewport: { scrollTo() {}, document: { activeElement } },
+                    callbacks: { currentLines: () => [], schedulePracticeLayoutUpdate() {} },
+                  }).setActiveTab("practice");
+                }
+                console.log(JSON.stringify(blurred));
+            """
+        )
+        self.assertEqual(result, [False])
+
     def test_leaving_vocab_tab_stops_vocab_review_audio(self):
         result = self.run_node_script(
             """
