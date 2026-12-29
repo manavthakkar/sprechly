@@ -592,7 +592,11 @@ export function createSpeechRecordingController({
       return true;
     }
 
-    const wasPlaying = state.speech.playing && !state.sessionRecordingMode && !state.compareSourceAudioPlaying;
+    const loopId = state.activeLoopId;
+    const modeIsCurrent = mode => currentSessionIsSpeech() && loopId === state.activeLoopId
+      && speechRecordingModeValue() === mode;
+    const playing = () => state.speech.playing && !state.sessionRecordingMode && !state.compareSourceAudioPlaying;
+    const wasPlaying = playing();
     const replacingDraft = speechRecordingDraftAvailable() || speechRecordingActive();
     const shouldRestartTake = replacingDraft
       || speechRecordingReviewReady()
@@ -600,6 +604,7 @@ export function createSpeechRecordingController({
       || state.speech.wordIndex < 0;
 
     await stopSpeechTurnRecording({ persist: false });
+    if (!modeIsCurrent(previousMode)) return false;
     clearSpeechRecordingDraft({ preserveReview: true });
 
     if (nextMode === "off") {
@@ -610,31 +615,36 @@ export function createSpeechRecordingController({
       return true;
     }
 
-    try {
-      state.speech.recordingMode = nextMode;
-      await ensureCaptureStream({ video: nextMode === "video" });
-      if (wasPlaying) {
-        const started = await startSpeechTurnRecording({ restartTake: shouldRestartTake });
-        if (!started) {
-          throw new Error(`${speechRecordingModeLabel(nextMode)} recording failed.`);
-        }
-      } else {
-        setRecordingStatus(speechRecordingStatusText(nextMode));
+    async function prepareMode(mode) {
+      state.speech.recordingMode = mode;
+      await ensureCaptureStream({ video: mode === "video" });
+      // Playback can pause while the browser waits for microphone or camera permission.
+      const shouldStart = () => modeIsCurrent(mode) && wasPlaying && playing();
+      if (shouldStart()) {
+        const started = await startSpeechTurnRecording({ restartTake: shouldRestartTake, shouldStart });
+        if (!started && shouldStart()) throw new Error(`${speechRecordingModeLabel(mode)} recording failed.`);
+      } else if (modeIsCurrent(mode)) {
+        setRecordingStatus(speechRecordingStatusText(mode));
       }
+    }
+
+    try {
+      await prepareMode(nextMode);
+      if (!modeIsCurrent(nextMode)) return false;
       renderSpeechControls();
       syncSpeechRecordingPreview();
       return true;
     } catch (error) {
-      state.speech.recordingMode = previousMode;
+      if (!modeIsCurrent(nextMode)) return false;
       if (previousMode === "off") {
+        state.speech.recordingMode = "off";
         releaseMicStream();
       } else {
         try {
-          await ensureCaptureStream({ video: previousMode === "video" });
-          if (wasPlaying) {
-            await startSpeechTurnRecording({ restartTake: shouldRestartTake });
-          }
+          await prepareMode(previousMode);
+          if (!modeIsCurrent(previousMode)) return false;
         } catch (_restoreError) {
+          if (!modeIsCurrent(previousMode)) return false;
           state.speech.recordingMode = "off";
           releaseMicStream();
         }

@@ -618,6 +618,19 @@ class ApiContractSmokeTests(unittest.TestCase):
             self.assertEqual(restored["summary"], queue["summary"])
             self.assertEqual(json.loads(path.read_text())["review_history"], [])
 
+    def test_undated_legacy_card_can_be_rated_once_with_its_queue_version(self):
+        path = self.vocab_dir / "haus.json"
+        original = b'{"word":"Haus"}'
+        path.write_bytes(original)
+        os.utime(path, (1700000000, 1700000000))
+        endpoint = "/api/vocab/review"
+        card = self.request_json("GET", endpoint)["cards"][0]
+        self.assertEqual(card["updated_at"], datetime.fromtimestamp(1700000000, timezone.utc).isoformat())
+        self.assertEqual(path.read_bytes(), original)
+        request = {"card_key": card["key"], "rating": "good", "expected_updated_at": card["updated_at"]}
+        self.assertEqual(self.request_json("POST", endpoint, request)["card"]["srs"]["review_count"], 1)
+        self.assert_post_error(endpoint, request, 409)
+
     def test_stale_review_and_lost_reply_retry_cannot_rate_twice(self):
         endpoint = "/api/vocab/review"
         card = self.request_json("POST", "/api/vocab/save", {"word": "Haus", "context": "Ein Haus."})["card"]

@@ -987,6 +987,7 @@ export function createSpeechMeaningsController({
     centerSpeechFocusWord = noop,
     clearVocabSaveState = noop,
     clearWordHighlightClasses = noop,
+    confirmPracticeLoss,
     currentLine = () => null,
     currentPracticeSourceItem = () => null,
     currentSessionIsSpeech = () => false,
@@ -2275,6 +2276,7 @@ export function createSpeechMeaningsController({
       || helpers.lemmaFromMeaningMarkdown(draftMarkdown);
     state.vocab.meaningDrafts.set(key, {
       draftMarkdown,
+      tokenIndex: Number(state.vocab.tokenIndex),
       dirty: speechMeaningHasSavableChange(),
       lemma,
       viewMode: state.vocab.meaning.viewMode === "preview" ? "preview" : "edit",
@@ -2864,6 +2866,27 @@ export function createSpeechMeaningsController({
     renderContextPanel();
   }
 
+  function remapTranscriptDrafts(editedIndex, oldCount, discardEdited) {
+    const drafts = state.vocab.meaningDrafts;
+    if (!drafts.size) return;
+    const words = sentenceWordElements();
+    const shift = words.length - oldCount;
+    // Even an unchanged word can have a new sentence, and later words can move.
+    const previous = [...drafts.values()];
+    drafts.clear();
+    for (const draft of previous) {
+      if (!draft.dirty || (discardEdited && draft.tokenIndex === editedIndex)) continue;
+      if (draft.tokenIndex > editedIndex) draft.tokenIndex += shift;
+      const target = speechWordTargetFromElement(words[draft.tokenIndex]);
+      if (!target) continue;
+      const key = meaningDraftKey({
+        line_id: speechMeaningSourceLineIdForContext(target.context),
+        token_index: target.tokenIndex, surface_word: target.surfaceWord, context: target.context,
+      });
+      drafts.set(key, draft);
+    }
+  }
+
   async function saveTranscriptWordCorrection() {
     if (!transcriptWordCorrectionAvailable()) {
       return;
@@ -2890,6 +2913,14 @@ export function createSpeechMeaningsController({
       return;
     }
     const { lineId, wordIndex, globalWordIndex } = target;
+    const discardEdited = state.vocab.meaningDrafts.get(meaningDraftKey())?.dirty
+      && (speechTranscriptWordCount(replacement) !== 1 || !normalizeVocabWord(replacement));
+    if (discardEdited && !await confirmPracticeLoss({
+      title: "Discard this meaning?",
+      text: "This correction will discard the unsaved meaning for this word.",
+      action: "Discard meaning",
+      returnFocus: documentRef.activeElement,
+    })) return;
 
     clearTranscriptCorrectionStatusTimer();
     correction.saving = true;
@@ -2915,7 +2946,11 @@ export function createSpeechMeaningsController({
       return;
     }
 
+    const oldCount = sentenceWordElements().length;
     applyUpdatedSavedItem(updatedItem, { rerenderPractice: true });
+    if (!currentSessionIsSpeech() || currentPracticeSourceItem()?.slug !== slug) return;
+    remapTranscriptDrafts(globalWordIndex, oldCount, discardEdited);
+    if (correction !== transcriptCorrectionState()) return;
 
     const correctedWordElement = selectedSentenceWordElementByTokenIndex(globalWordIndex);
     const correctedSurface = String(
@@ -2941,6 +2976,7 @@ export function createSpeechMeaningsController({
       state.vocab.contextTrim = rememberedContextTrim();
     }
     state.vocab.meaning = emptyVocabMeaningState();
+    if (!restoreSpeechMeaningDraftForActiveWord()) restorePersistedSpeechMeaningForActiveWord();
     clearVocabSaveState();
     resetTranscriptCorrectionState({ preserveStatus: true });
     state.vocab.transcriptCorrection.status = "Corrected transcript.";
@@ -3938,7 +3974,8 @@ export function createSpeechMeaningsController({
     textarea.rows = 8;
     textarea.placeholder = "Enter the meaning in Markdown, or ask AI.";
     textarea.value = meaningState.asking ? loadingMessage : meaningState.draftMarkdown;
-    textarea.disabled = meaningState.asking || meaningState.saving || state.vocab.savingCard;
+    textarea.disabled = meaningState.asking || meaningState.saving || state.vocab.savingCard
+      || transcriptCorrectionState().saving;
     textarea.setAttribute("aria-label", "Meaning markdown");
     if (meaningState.asking) {
       textarea.setAttribute("aria-busy", "true");

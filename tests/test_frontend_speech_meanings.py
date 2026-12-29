@@ -2514,6 +2514,7 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                 const state = {
                   vocab: {
                     mode: "vocab",
+                    meaningDrafts: new Map(),
                     word: "berlin",
                     surfaceWord: "berlin",
                     tokenIndex: "4",
@@ -2905,6 +2906,7 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                 const state = {
                   vocab: {
                     mode: "vocab",
+                    meaningDrafts: new Map(),
                     word: "walt",
                     surfaceWord: "Walt",
                     tokenIndex: "1",
@@ -3218,6 +3220,7 @@ class FrontendSpeechMeaningsTests(unittest.TestCase):
                 const state = {
                   vocab: {
                     mode: "vocab",
+                    meaningDrafts: new Map(),
                     word: "walt",
                     surfaceWord: "Walt",
                     tokenIndex: "1",

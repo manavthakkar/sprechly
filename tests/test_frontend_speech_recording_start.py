@@ -59,7 +59,7 @@ const currentSessionIsSpeech = () => speech;
 const statuses = [];
 const setRecordingStatus = text => statuses.push(text);
 
-let gumCalls = 0, releaseGum;
+let gumCalls = 0, releaseGum, rejectGum;
 const streams = [];
 function fakeStream() {
   const track = { readyState: 'live', stop() { this.readyState = 'ended'; } };
@@ -89,7 +89,10 @@ const capture = runInNewContext(`
   window: { MediaRecorder: FakeMediaRecorder }, MediaRecorder: FakeMediaRecorder,
   navigator: { mediaDevices: { getUserMedia() {
     gumCalls++;
-    return new Promise(resolve => { releaseGum = () => resolve(fakeStream()); });
+    return new Promise((resolve, reject) => {
+      releaseGum = () => resolve(fakeStream());
+      rejectGum = reject;
+    });
   } } },
   mediaRecorderOptions: () => ({}), streamHasVideoTrack: () => false,
   syncSpeechRecordingPreview() {}, setRecordingIndicator() {}, setRecordingStatus, stopEffects: () => stopEffects(),
@@ -268,6 +271,33 @@ class FrontendSpeechRecordingStartTests(unittest.TestCase):
           await playback.startSpeechWordPlayback();
           assert.equal(gumCalls, 1); assert.equal(recorders.length, 1);
           assert.equal(state.mediaRecorder.state, 'recording'); assert.equal(state.speech.playing, true);
+        """)
+
+    def test_background_pause_cancels_mid_play_recording_start_and_camera_fallback(self):
+        self.run_node_script("""
+          state.speech.recordingMode = 'off';
+          await playback.startSpeechWordPlayback();
+          const enabling = recording.cycleSpeechRecordingMode();
+          await settle();
+          playback.pauseSpeechPlaybackForBackground();
+          releaseGum();
+          assert.equal(await enabling, true);
+          assert.equal(recorders.length, 0);
+          assert.equal(state.speech.recordingMode, 'audio');
+
+          state.speech.playing = true;
+          const switching = recording.cycleSpeechRecordingMode();
+          await settle();
+          rejectGum(Error('Camera denied'));
+          await settle();
+          assert.equal(gumCalls, 3);
+          playback.pauseSpeechPlaybackForBackground();
+          releaseGum();
+          assert.equal(await switching, false);
+          assert.equal(recorders.length, 0);
+          assert.equal(state.speech.recordingMode, 'audio');
+          await playback.startSpeechWordPlayback();
+          assert.equal(recorders.length, 1);
         """)
 
     def test_recording_mode_cannot_change_while_capture_setup_is_pending(self):

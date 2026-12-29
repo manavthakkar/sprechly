@@ -763,6 +763,7 @@ const speechMeaningsController = createSpeechMeaningsController({
     centerSpeechFocusWord,
     clearVocabSaveState,
     clearWordHighlightClasses,
+    confirmPracticeLoss,
     currentLine,
     currentPracticeSourceItem,
     currentSessionIsSpeech,
@@ -9705,7 +9706,8 @@ window.addEventListener("pageshow", () => {
 window.addEventListener("online", statsLogQueue.reopen);
 
 window.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || state.vocab.mode !== "vocab" || !practiceTabIsVisible()) {
+  if (event.key !== "Escape" || state.practiceModeSwitchDialog.open
+      || state.vocab.mode !== "vocab" || !practiceTabIsVisible()) {
     return;
   }
 

@@ -607,6 +607,9 @@ def _stored_card_date(value):
 def _normalize_stored_vocab_card(payload, path, now_iso_fn):
     try:
         card = normalize_vocab_card(payload, fallback_id=path.stem, now_iso_fn=now_iso_fn)
+        # A legacy card needs the same review version on every read until its first save.
+        if not (_clean_response_copy(payload.get("updated_at")) or _clean_response_copy(payload.get("created_at"))):
+            card["updated_at"] = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()
         # Summary dates must also be representable in the learner's time zone.
         _stored_card_date(card["created_at"]).astimezone()
         _stored_card_date(card["updated_at"])
