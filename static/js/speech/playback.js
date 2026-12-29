@@ -2253,6 +2253,7 @@ export function createSpeechPlaybackController({
       return false;
     }
 
+    const loopId = state.activeLoopId;
     state.speech.finalizingTake = true;
     stopSpeechPlaybackUi({ markComplete: true, focusBehavior: "smooth" });
     setPhase("Finishing speech recording", "Preparing it for review.");
@@ -2264,14 +2265,16 @@ export function createSpeechPlaybackController({
       finalized = await finalizeSpeechTake();
       return finalized;
     } finally {
-      state.speech.finalizingTake = false;
-      if (!finalized) {
-        if (state.statusRecording === "Finishing your speech recording…") {
-          setRecordingStatus(speechRecordingStatusText());
+      if (loopId === state.activeLoopId) {
+        state.speech.finalizingTake = false;
+        if (!finalized) {
+          if (state.statusRecording === "Finishing your speech recording…") {
+            setRecordingStatus(speechRecordingStatusText());
+          }
+          setSpeechPracticePhase();
         }
-        setSpeechPracticePhase();
+        renderSpeechControls();
       }
-      renderSpeechControls();
     }
   }
 

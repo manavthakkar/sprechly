@@ -177,6 +177,36 @@ class FrontendSpeechRecordingStartTests(unittest.TestCase):
           assert.deepEqual(events.slice(8), [660, 'stop']);
         """)
 
+    def test_late_audio_decode_cannot_replace_or_clear_a_new_sessions_take(self):
+        self.run_node_script("""
+          for (const fail of [false, true]) {
+            let finish;
+            state.activeLoopId = 1;
+            state.speech.draftKind = 'audio';
+            state.speech.recordingSegments = [new Blob(['audio'])];
+            state.audioContext = { decodeAudioData: () => new Promise((resolve, reject) => {
+              finish = () => fail ? reject(Error('bad audio')) : resolve({ duration: 1 });
+            }) };
+            const calls = [];
+            const controller = createSpeechRecordingController({ state, windowRef,
+              media: { mergeAudioBuffers: buffers => buffers[0], audioBufferToWavBlob: () => new Blob(['wav']) },
+              callbacks: {
+                finalizeSessionRecording: () => calls.push('replace'),
+                clearSavedSessionRecordingArtifacts: () => calls.push('clear'),
+                setRecordingStatus: text => calls.push(text),
+              },
+            });
+            const finishing = controller.finalizeSpeechTake();
+            await settle();
+            state.activeLoopId++;
+            state.recordedTurns = ['new take'];
+            finish();
+            await finishing;
+            assert.deepEqual(calls, []);
+            assert.deepEqual(state.recordedTurns, ['new take']);
+          }
+        """)
+
     def test_reset_then_restart_during_capture_setup_creates_one_tracked_recorder(self):
         self.run_node_script("""
           const first = playback.startSpeechWordPlayback(); await settle();

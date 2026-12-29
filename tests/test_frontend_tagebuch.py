@@ -67,10 +67,11 @@ class FrontendTagebuchTests(unittest.TestCase):
               speakButton.classList = { toggle(name, on) { speakClasses[on ? "add" : "delete"](name); } };
               const controller = createTagebuchController({ state, api,
                 refs: { tagebuchEntryInput: input, confirmDeleteTagebuchButton: confirm,
+                        deleteTagebuchDialog: nodes.deleteTagebuchDialog, deleteTagebuchDialogText: nodes.deleteTagebuchDialogText,
                         tagebuchToggleEntriesButton: new HTMLButtonElement(),
                         tagebuchSaveState: saveState, tagebuchAskChatgptButton: feedbackButton,
                         tagebuchSpeakButton: speakButton },
-                root, windowRef: { localStorage }, openInSpeechMode,
+                root, windowRef: { localStorage }, openInSpeechMode, unsavedPracticeWork: () => state.unsavedWork,
               });
               controller.bindEvents();
               return { state, root, input, confirm, controller, saveState, feedbackButton, speakClasses,
@@ -79,6 +80,36 @@ class FrontendTagebuchTests(unittest.TestCase):
               };
             }
         """ + script)
+
+    def test_clearing_practiced_writing_asks_before_queuing_a_deletion(self):
+        result = self.run_persistence_script("""
+            globalThis.HTMLDialogElement = class extends HTMLElement {
+              showModal() { this.open = true; }
+              close() { this.open = false; }
+            };
+            const dialog = new HTMLDialogElement(), text = new HTMLElement(), deleted = [];
+            const date = "2026-09-10-0123456789abcdef";
+            const app = make({
+              async deleteTagebuchEntry(id) { deleted.push(id); return { deleted: true }; },
+              async listTagebuchEntries() { return { entries: [] }; },
+            }, date, undefined, { deleteTagebuchDialog: dialog, deleteTagebuchDialogText: text });
+            app.input.select = () => {};
+            app.state.currentItem = { tagebuch_date: date };
+            app.state.unsavedWork = "recording";
+            app.type(" ");
+            const warning = dialog.open && text.textContent;
+            dialog.close();
+            app.hide();
+            await app.controller.flushAutosave();
+            const cancelled = [app.input.value, deleted.length, localStorage.getItem(key)];
+            app.type("");
+            app.confirm.listeners.click();
+            await tick();
+            console.log(JSON.stringify({ warning, cancelled, deleted }));
+        """)
+        self.assertIn("discard your recording", result["warning"])
+        self.assertEqual(result["cancelled"], ["Original", 0, None])
+        self.assertEqual(result["deleted"], ["2026-09-10-0123456789abcdef"])
 
     def test_hidden_draft_is_recovered_without_waiting_for_in_flight_network(self):
         result = self.run_persistence_script("""

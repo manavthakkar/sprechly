@@ -122,6 +122,20 @@ class FrontendTranscriptJumpTests(unittest.TestCase):
           assert.equal(state.sessionStatus, 'ready');
         """)
 
+    def test_interrupt_stops_the_repeat_recorder_only_once(self):
+        self.run_node("""
+          const stops = [];
+          const repeat = createPracticePlaybackController({
+            state, windowRef, refs: { rateInput: { value: '1' }, pauseInput: { value: '0' } },
+            callbacks: { stopTurnRecording: options => stops.push(options) },
+          });
+          const turn = repeat.runRepeatWindowForLine(0, {}, state.activeLoopId, 'Repeat');
+          await Promise.resolve();
+          await repeat.interruptCurrentLoop({ persistRecording: true });
+          assert.equal(await turn, false);
+          assert.deepEqual(stops, [{ persist: true }]);
+        """)
+
     def test_recording_can_finish_again_after_seeking(self):
         self.run_node("""
           state.sessionRecordingMode = true;

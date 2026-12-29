@@ -360,8 +360,10 @@ export function createSpeechRecordingController({
     blobs = state.speech.recordingSegments,
     kind = state.speech.draftKind,
   } = {}) {
+    const loopId = state.activeLoopId;
     try {
       const result = await buildSpeechRecordingResult({ blobs, kind });
+      if (loopId !== state.activeLoopId) return false;
       if (!result) {
         clearSavedSessionRecordingArtifacts();
         return false;
@@ -373,11 +375,12 @@ export function createSpeechRecordingController({
       }];
 
       await finalizeSessionRecording({ preparedResult: result });
-      if (kind === "video" || state.captureStreamMode === "video") {
+      if (loopId === state.activeLoopId && (kind === "video" || state.captureStreamMode === "video")) {
         releaseMicStream();
       }
       return true;
     } catch (error) {
+      if (loopId !== state.activeLoopId) return false;
       clearSavedSessionRecordingArtifacts();
       setRecordingStatus(error?.message || `Could not build the ${currentPracticeRecordingLabel()}.`);
       return false;
@@ -478,9 +481,11 @@ export function createSpeechRecordingController({
   }
 
   async function finalizeSpeechTake() {
+    const loopId = state.activeLoopId;
     const draftKind = state.speech.draftKind;
     if (speechRecordingActive()) {
       await stopSpeechTurnRecording({ persist: true });
+      if (loopId !== state.activeLoopId) return false;
     }
 
     const recordedBlobs = state.speech.recordingSegments.filter(
@@ -537,7 +542,9 @@ export function createSpeechRecordingController({
       return false;
     }
 
+    const loopId = state.activeLoopId;
     const result = await stopTurnRecording({ persist: false, suppressStatus: true });
+    if (loopId !== state.activeLoopId) return false;
     if (!persist || !result.blob?.size) {
       state.speech.draftKind = "off";
       return false;
@@ -631,9 +638,12 @@ export function createSpeechRecordingController({
   }
 
   async function cycleSpeechRecordingMode() {
-    if (!speechRecordingReviewReady() && (speechRecordingActive() || speechRecordingDraftAvailable())
-        && !await confirmDiscardRecording("Change recording mode?", speechRecordingToggleButton)) return false;
-    return setSpeechRecordingMode(nextSpeechRecordingMode(speechRecordingModeValue()));
+    const nextMode = nextSpeechRecordingMode(speechRecordingModeValue());
+    const losesTake = speechRecordingReviewReady()
+      ? state.speech.playing && nextMode !== "off"
+      : speechRecordingActive() || speechRecordingDraftAvailable();
+    if (losesTake && !await confirmDiscardRecording("Change recording mode?", speechRecordingToggleButton)) return false;
+    return setSpeechRecordingMode(nextMode);
   }
 
   function syncSpeechRecordingToggle() {

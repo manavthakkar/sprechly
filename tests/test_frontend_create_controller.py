@@ -1151,7 +1151,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   'persistTimedPlaybackProgress', 'closeClearNoteDialog', 'closeGrammarLegendDialog',
                   'stopEverything', 'clearSessionRecordingState', 'resetStatsSessionTracking',
                   'setRecordingStatus', 'resetGrammarDictionaryState', 'releaseMicStream',
-                  'setPracticePlaybackSpeed', 'setAudioMuted', 'clearAllNotesDrafts',
+                  'setPracticePlaybackSpeed', 'setAudioMuted', 'clearPracticeDrafts',
                   'syncNotesDraftForCurrentLine', 'syncTabUi', 'updateSliderLabels',
                   'setSentenceCardFromLine', 'lookupGrammarHintsForLines', 'setSpeechPracticePhase',
                   'setPhase', 'setSessionStatus', 'updateProgress', 'renderPracticeSidebar',

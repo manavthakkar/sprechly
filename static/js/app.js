@@ -1958,8 +1958,9 @@ function currentLineDisplayNoteMarkdown() {
   return practiceNotesController.currentLineDisplayNoteMarkdown();
 }
 
-function clearAllNotesDrafts() {
+function clearPracticeDrafts() {
   practiceNotesController.clearAllNotesDrafts();
+  state.vocab.meaningDrafts.clear();
 }
 
 function syncNotesDraftForCurrentLine(options = {}) {
@@ -3485,9 +3486,11 @@ function confirmPracticeModeSwitchLoss(lost) {
 }
 
 function unsavedPracticeWork() {
+  const unsavedMeaning = (vocabMeaningActive() && speechMeaningHasSavableChange())
+    || Array.from(state.vocab.meaningDrafts.values()).some(draft => draft.dirty);
   return [
     practiceModeSwitchBlockedByRecording() || speechTakeFinalizing() ? "recording" : "",
-    vocabMeaningActive() && speechMeaningHasSavableChange() ? "unsaved meaning" : "",
+    unsavedMeaning ? "unsaved meaning" : "",
     state.notes.lineDrafts.size ? "unsaved notes" : "",
   ].filter(Boolean).join(" and ");
 }
@@ -4689,7 +4692,7 @@ function resetLoadedPracticeItem(detail = "") {
     index: 0,
   };
   state.practiceSidebarMode = "control";
-  clearAllNotesDrafts();
+  clearPracticeDrafts();
   syncNotesDraftForCurrentLine({ preserveViewMode: false, resetStatus: true });
   syncTabUi();
   updateSliderLabels();
@@ -8121,14 +8124,15 @@ async function startTurnRecording(lineIndex, {
     }
     state.currentRecordingChunks = [];
     state.recordingLineIndex = lineIndex;
-    state.mediaRecorder = new MediaRecorder(stream, mediaRecorderOptions({ video }));
-    state.mediaRecorder.addEventListener("dataavailable", (event) => {
-      if (event.data?.size) {
+    const recorder = new MediaRecorder(stream, mediaRecorderOptions({ video }));
+    state.mediaRecorder = recorder;
+    recorder.addEventListener("dataavailable", (event) => {
+      if (state.mediaRecorder === recorder && event.data?.size) {
         state.currentRecordingChunks.push(event.data);
       }
     });
     stopEffects();
-    state.mediaRecorder.start();
+    recorder.start();
     setRecordingIndicator(true);
     setRecordingStatus(statusText);
     return true;
@@ -8197,6 +8201,10 @@ function stopTurnRecording({ persist = true, suppressStatus = false } = {}) {
   return new Promise((resolve) => {
     const lineIndex = state.recordingLineIndex;
     const finalize = () => {
+      if (state.mediaRecorder !== recorder) {
+        resolve({ persisted: false, blob: null, lineIndex });
+        return;
+      }
       const fallbackMimeType = recorder.mimeType
         || (streamHasVideoTrack(recorder.stream) ? "video/webm" : "audio/webm");
       const blob = state.currentRecordingChunks.length
@@ -8286,6 +8294,7 @@ async function buildSessionRecording() {
 }
 
 async function finalizeSessionRecording({ preparedResult = null } = {}) {
+  const loopId = state.activeLoopId;
   if (!preparedResult && !state.recordedTurns.length) {
     state.sessionRecordingPlaybackComplete = false;
     resetSessionRecordingPrompt();
@@ -8300,6 +8309,7 @@ async function finalizeSessionRecording({ preparedResult = null } = {}) {
   try {
     revokeSessionRecordingUrl();
     const result = preparedResult || await buildSessionRecording();
+    if (loopId !== state.activeLoopId) return;
     if (!result) {
       resetSessionRecordingPrompt();
       setRecordingStatus("");
@@ -8324,6 +8334,7 @@ async function finalizeSessionRecording({ preparedResult = null } = {}) {
       setRecordingStatus(`${currentPracticeRecordingLabel({ capitalize: true })} is ready.`);
     }
   } catch (error) {
+    if (loopId !== state.activeLoopId) return;
     resetSessionRecordingPrompt();
     state.sessionRecordingKind = "audio";
     state.sessionRecordingSegments = [];
@@ -8377,7 +8388,7 @@ function loadItemIntoPractice(
   {
     sessionType = "saved",
     preserveRecordingState = false,
-    preserveNoteDrafts = false,
+    preserveDrafts = false,
     preserveExpansionState = false,
     initialLineId = 0,
     initialIndex = 0,
@@ -8440,7 +8451,7 @@ function loadItemIntoPractice(
   state.speech.audioEnabled = speechSession && speechSourceAudioAvailable();
   state.paused = false;
   state.practiceSidebarMode = "control";
-  if (!preserveNoteDrafts) clearAllNotesDrafts();
+  if (!preserveDrafts) clearPracticeDrafts();
   syncNotesDraftForCurrentLine({ preserveViewMode: false, resetStatus: true });
   syncTabUi();
   updateSliderLabels();
@@ -8478,7 +8489,7 @@ function discardSessionRecordingAndResetPractice() {
   loadItemIntoPractice(currentItem, {
     sessionType: speechSession ? "speech" : "saved",
     preserveRecordingState: speechSession,
-    preserveNoteDrafts: true,
+    preserveDrafts: true,
   });
   setRecordingStatus(statusText);
 }
@@ -8854,7 +8865,8 @@ async function endSpeechPractice() {
     return;
   }
 
-  if (!await completeSpeechTakeAfterPlayback()) {
+  const loopId = state.activeLoopId;
+  if (!await completeSpeechTakeAfterPlayback() && loopId === state.activeLoopId) {
     await resetSpeechWordPlayback();
   }
 }
@@ -9928,7 +9940,7 @@ window.addEventListener("keyup", (event) => {
 window.addEventListener("beforeunload", warnBeforeLeavingPractice);
 
 function warnBeforeLeavingPractice(event) {
-  if (!unsavedPracticeWork() && !Array.from(state.vocab.meaningDrafts.values()).some(draft => draft.dirty)) return;
+  if (!unsavedPracticeWork()) return;
   event.preventDefault();
   event.returnValue = true;
 }
@@ -9977,7 +9989,7 @@ async function init() {
   void practiceGrammarController.refreshGrammarStatus({ silent: true });
   updateSliderLabels();
   resetSessionRecordingPrompt();
-  clearAllNotesDrafts();
+  clearPracticeDrafts();
   syncNotesDraftForCurrentLine({ preserveViewMode: false, resetStatus: true });
   clearTurnProgress();
   setRecordingIndicator(false);

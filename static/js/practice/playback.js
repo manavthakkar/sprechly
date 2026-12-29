@@ -233,7 +233,8 @@ export function createPracticePlaybackController({
       clearTurnProgress();
       setBrandLogoSpeaking(false);
     }
-    if (recordTurn) {
+    // The interrupting action already stopped the recorder and owns its final audio.
+    if (recordTurn && !repeatWindowResult.interrupted) {
       await stopTurnRecording();
     }
     const completedWindow = Boolean(repeatWindowResult)

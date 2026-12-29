@@ -102,8 +102,22 @@ try {
   await visible("#saveSessionRecordingButton:enabled");
   await click("#endSpeechButton[data-action=reset]");
   await click("#cancelPracticeModeSwitchButton");
+  await click("#speechRecordingToggleButton");
+  await visible('#speechRecordingToggleButton[data-recording-mode="video"]');
+  await click("#speechRecordingToggleButton");
+  await visible('#speechRecordingToggleButton[data-recording-mode="off"]');
+  await click("#speechPlayPauseButton:enabled");
+  await page.waitForFunction(() => speechPlayPauseButton.title.includes("Pause"));
+  await click("#speechRecordingToggleButton");
+  await click("#cancelPracticeModeSwitchButton");
+  await visible('#speechRecordingToggleButton[data-recording-mode="off"]');
+  await visible("#saveSessionRecordingButton:enabled");
+  await click("#speechPlayPauseButton");
+  await click("#speechRecordingToggleButton");
+  await visible('#speechRecordingToggleButton[data-recording-mode="audio"]');
   await click('.sentence-word[data-token-index="2"]');
   await visible("textarea.speech-meaning-input");
+  await page.type("textarea.speech-meaning-input", "Discard this meaning");
   await page.keyboard.press("Escape");
   await click("#speechPlayPauseButton:enabled");
   await click("#confirmPracticeModeSwitchButton");
@@ -117,6 +131,7 @@ try {
   await click('[data-saved-slug="ein-morgen-in-berlin"]');
   await click("#loadSavedButton:enabled");
   await visible("#practiceModeSwitchDialog[open]");
+  assert.match(await page.$eval("#practiceModeSwitchDialogText", el => el.textContent), /unsaved meaning/);
   await click("#cancelPracticeModeSwitchButton");
   await click("#practiceTabButton");
   await visible("#saveSessionRecordingButton:enabled");
@@ -127,6 +142,7 @@ try {
   await click("#loadSavedButton:enabled");
   await click("#confirmPracticeModeSwitchButton");
   await visible("#playPauseButton:enabled");
+  assert.ok(await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))));
   await page.keyboard.press("Space");
   await page.waitForFunction(() => playPauseButton.title.includes("Pause"));
   await page.keyboard.press("Space");

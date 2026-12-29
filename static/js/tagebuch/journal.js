@@ -2218,6 +2218,14 @@ export function createTagebuchController({
     if (tagebuchEntryInput instanceof HTMLTextAreaElement) {
       tagebuchEntryInput.addEventListener("input", () => {
         const journal = journalState();
+        // An empty recovery draft also deletes the text on reload. Ask before queuing it.
+        if (!tagebuchEntryInput.value.trim() && state.currentItem?.tagebuch_date === journal.selectedDate
+            && unsavedPracticeWork?.()) {
+          tagebuchEntryInput.value = journal.draft.entryText;
+          tagebuchEntryInput.select();
+          openDeleteDialog();
+          return;
+        }
         journal.draft.entryText = tagebuchEntryInput.value;
         journal.status = "";
         renderDraft();
