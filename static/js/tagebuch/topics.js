@@ -1,4 +1,4 @@
-import { germanTextMatcher } from "../german-search.js";
+import { germanTextMatcher, noMatchesText } from "../german-search.js";
 import { enhanceSelects } from "../select-menu.js";
 
 // Library's pencil and the Vocab card bin.
@@ -198,9 +198,21 @@ export function createTopicPicker(root, api, start, back) {
     const topics = mode === "saved" ? saved : TOPICS;
     const filtered = topics.filter((topic) => matchesTopic(topic, search.value, tag.value, level.value));
     list.replaceChildren(...filtered.map(card));
-    if (!filtered.length) list.textContent = topics.length
-      ? "No topics match these filters."
+    list.hidden = !filtered.length;
+    root.getElementById("topicListEmpty").hidden = Boolean(filtered.length);
+    root.getElementById("topicEmptyHeading").textContent = topics.length ? "No matching topics" : "No saved topics yet";
+    root.getElementById("topicEmptyText").textContent = topics.length
+      ? noMatchesText("topics match", search.value, tag.value || level.value)
       : "Save a topic to use it again here.";
+    root.getElementById("topicClearFilters").hidden = !topics.length;
+  }
+
+  function clearFilters() {
+    search.value = "";
+    level.value = "";
+    tag.value = "";
+    menus.sync();
+    renderTopics();
   }
 
   function fillTopic(topic) {
@@ -230,12 +242,8 @@ export function createTopicPicker(root, api, start, back) {
     if (mode === "ai") fields.level.value = "B1";
     menus.sync();
     if (browse.hidden) return;
-    search.value = "";
-    level.value = "";
-    tag.value = "";
     fillOptions(tag, topicTags(mode === "saved" ? saved : TOPICS));
-    menus.sync();
-    renderTopics();
+    clearFilters();
   }
 
   async function run(action) {
@@ -265,6 +273,10 @@ export function createTopicPicker(root, api, start, back) {
     });
   }
   search.addEventListener("input", renderTopics);
+  root.getElementById("topicClearFilters").addEventListener("click", () => {
+    clearFilters();
+    search.focus();
+  });
   for (const field of [tag, level]) field.addEventListener("change", renderTopics);
   root.getElementById("writingCancel").addEventListener("click", back);
   cancelEdit.addEventListener("click", () => showMode("saved"));

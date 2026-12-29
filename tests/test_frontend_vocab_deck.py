@@ -79,11 +79,15 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 Object.assign(state.vocabDeck, { cards: [], bucket: "due" });
                 state.vocabDeck.summary.next_due_at = new Date(Date.now() + 4 * 3600000).toISOString();
                 renderer.render(); const caughtUp = texts();
-                state.vocabDeck.query = "haus"; renderer.render(); const searching = shown();
+                state.vocabDeck.query = "haus"; renderer.render(); const searching = texts();
+                Object.assign(state.vocabDeck, { query: "hau", loading: true }); renderer.render(); const searchPending = texts();
+                Object.assign(state.vocabDeck, { bucket: "all", loading: false }); renderer.render(); const searchingAll = texts();
+                state.vocabDeck.cards = [{ key: "baum", word: "der Baum", contexts: [], srs: { due_at: "" } }];
                 Object.assign(state.vocabDeck, { query: "", bucket: "all" }); renderer.render(); const all = texts();
                 Object.assign(state.vocabDeck, { bucket: "due", summary: { ...summary(1), due: 1 } }); renderer.render(); const due = shown();
+                Object.assign(state.vocabDeck, { cards: [], bucket: "new" }); renderer.render(); const filtered = texts();
                 Object.assign(state.vocabDeck, { summary: summary(0) }); renderer.render(); const emptied = texts();
-                console.log(JSON.stringify({ empty, reloading, oneCard, hiddenRows, rows, caughtUp, searching, all, due, emptied }));
+                console.log(JSON.stringify({ empty, reloading, oneCard, hiddenRows, rows, caughtUp, searching, searchPending, searchingAll, all, due, filtered, emptied }));
             """
         )
 
@@ -99,10 +103,87 @@ class FrontendVocabDeckTests(unittest.TestCase):
             "empty": True, "controls": True, "list": False, "note": True,
             "heading": "You’re all caught up", "text": "Your next card is due in 4 hours.",
         })
-        self.assertEqual(result["searching"], shows_list)
+        no_matches = {**result["caughtUp"], "heading": "No matching cards"}
+        self.assertEqual(result["searching"], {**no_matches, "text": "No cards match “haus” with these filters."})
+        # The last answer stays until the new search is answered.
+        self.assertEqual(result["searchPending"], result["searching"])
+        self.assertEqual(result["searchingAll"], {**no_matches, "text": "No cards match “hau”."})
+        self.assertEqual((result["filtered"]["empty"], result["filtered"]["text"]), (True, "No cards match these filters."))
         self.assertEqual(result["due"], shows_list)
         self.assertTrue(result["all"]["list"] and result["all"]["note"])
         self.assertEqual(result["emptied"]["heading"], "No cards yet")
+
+    def test_deleting_the_last_matching_card_shows_the_no_matches_state(self):
+        self.run_node_script("""
+            import assert from "node:assert/strict";
+            globalThis.Audio = class Audio {};
+            globalThis.localStorage = { getItem: () => null };
+            globalThis.HTMLElement = class HTMLElement {};
+            globalThis.HTMLButtonElement = class HTMLButtonElement extends HTMLElement {};
+            class Element extends HTMLButtonElement {
+              constructor() {
+                super();
+                Object.assign(this, { hidden: false, textContent: "", dataset: {}, style: {}, listeners: {},
+                  classList: { add() {}, remove() {}, toggle() {}, contains: () => false } });
+                // Anything else the deck calls is a no-op.
+                return new Proxy(this, { get: (t, k) => (k in t ? t[k] : () => null) });
+              }
+              addEventListener(name, callback) { this.listeners[name] = callback; }
+            }
+            const { createVocabDeckController, createVocabDeckHelpers, createVocabDeckRenderer } = await import("./static/js/vocab/deck.js");
+            const { createAppState } = await import("./static/js/state.js");
+            const root = { createElement: () => new Element(), createElementNS: () => new Element(), contains: () => false };
+            const refs = new Proxy({ vocabFilterButtons: [], vocabRatingButtonList: [] }, {
+              get: (t, k) => (k in t ? t[k] : (t[k] = new Element())),
+            });
+            const state = createAppState(), deck = state.vocabDeck, helpers = createVocabDeckHelpers({ root });
+            const card = (key) => ({ key, word: key, contexts: [], srs: { due_at: "" } });
+            const saved = new Set(["Haus", "Haustür", "Tür"]);
+            Object.assign(deck, { cards: [card("Haus"), card("Haustür")], query: "haus", needsRefresh: false, loading: false,
+              summary: { total: 3, due: 1, new: 3, learning: 0, review: 0, next_due_at: "" }, summaryDay: "2026-12-29" });
+            const controller = createVocabDeckController({
+              state, refs, root, helpers, renderer: createVocabDeckRenderer({ state, refs, helpers, root }), windowRef: {},
+              api: {
+                async deleteVocabCard(key) {
+                  saved.delete(key);
+                  return { summary: { total: saved.size, due: 1, counted_on: "2026-12-29" } };
+                },
+                getVocabDeck: async ({query}) => ({
+                  summary: deck.summary, cards: [...saved].filter(word => word.toLowerCase().includes(query)).map(card),
+                }),
+              },
+            });
+            controller.bindEvents();
+            const remove = async (key) => {
+              Object.assign(deck.deleteDialog, { key, word: key });
+              await refs.confirmDeleteVocabButton.listeners.click();
+            };
+            await remove("Haus");
+            assert.deepEqual([refs.vocabEmptyState.hidden, refs.vocabCardList.hidden], [true, false]);
+            await remove("Haustür");
+            assert.deepEqual([refs.vocabEmptyState.hidden, refs.vocabCardList.hidden], [false, true]);
+            assert.equal(refs.vocabEmptyText.textContent, "No cards match “haus”.");
+            assert.equal(refs.vocabClearFiltersButton.hidden, false);
+            // The card going is the confirmation; a message above the list would move it.
+            assert.equal(refs.vocabDeckStatus.textContent, "");
+
+            deck.query = "";
+            await controller.loadDeck();
+            // Another tab added Baum before we deleted the only card we knew about.
+            saved.add("Baum");
+            await remove("Tür");
+            assert.deepEqual(deck.cards.map(c => c.word), ["Baum"]);
+            assert.deepEqual([refs.vocabEmptyState.hidden, refs.vocabCardList.hidden], [true, false]);
+            assert.equal(deck.needsRefresh, false);
+
+            saved.add("Ast");
+            await controller.loadDeck();
+            saved.delete("Ast");
+            await remove("Baum");
+            assert.deepEqual(deck.cards, []);
+            assert.equal(refs.vocabEmptyHeading.textContent, "No cards yet");
+            console.log(true);
+        """)
 
     def test_manual_card_dialog_copies_prompt_previews_markdown_and_saves(self):
         result = self.run_node_script(
@@ -2005,7 +2086,11 @@ class FrontendVocabDeckTests(unittest.TestCase):
                     renderer: {
                       currentReviewCard: () => null,
                       setStatus() {},
-                      render: () => previewRenderer.renderVocabCardDialog(),
+                      renderVocabCardDialog: () => previewRenderer.renderVocabCardDialog(),
+                      render() {
+                        state.renders = (state.renders || 0) + 1;
+                        previewRenderer.renderVocabCardDialog();
+                      },
                     },
                   });
                   controller.bindEvents();
@@ -2033,6 +2118,10 @@ class FrontendVocabDeckTests(unittest.TestCase):
             """
                 const preview = setup();
                 preview.open();
+                preview.controller.closeVocabCardDialog();
+                preview.open();
+                // A long list must not be rebuilt behind the dialog.
+                if (preview.state.renders) throw new Error("Opening or closing a card redrew the whole deck");
                 const initiallyOff = preview.calls.length === 0
                   && preview.refs.vocabCardAutoplayButton.attributes["aria-pressed"] === "false";
                 click(preview.refs.vocabCardAutoplayButton);
@@ -2055,6 +2144,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 await tick();
                 const remembered = restored.calls.length === 1;
                 restored.controller.closeVocabCardDialog();
+                if (restored.state.renders) throw new Error("Autoplay redrew the whole deck");
                 click(preview.refs.vocabCardAutoplayButton);
                 const stopped = !preview.state.vocabDeck.review.audio.playing
                   && storage.get(storageKey) === "false"
@@ -2334,7 +2424,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   },
                   endReviewSession() {},
                   syncFilterUi() {},
-                  render() {
+                  [detailPreview ? "renderVocabCardDialog" : "render"]() {
                     renderSnapshots.push({
                       loading: state.vocabDeck.review.audio.loading,
                       text: state.vocabDeck.review.audio.text,
@@ -3026,7 +3116,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                   },
                   endReviewSession() {},
                   syncFilterUi() {},
-                  render() {
+                  [detailPreview ? "renderVocabCardDialog" : "render"]() {
                     renderSnapshots.push({
                       loading: state.vocabDeck.review.audio.loading,
                       playing: state.vocabDeck.review.audio.playing,

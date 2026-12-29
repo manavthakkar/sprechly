@@ -18,3 +18,9 @@ export function germanTextMatcher(query) {
   );
   return (text) => pattern.test(text);
 }
+
+// "No cards match “haus” with these filters."
+export function noMatchesText(what, query, filtered) {
+  const search = query.trim();
+  return `No ${what} ${search ? `“${search}”${filtered ? " with these filters" : ""}` : "these filters"}.`;
+}

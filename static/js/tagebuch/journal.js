@@ -1,5 +1,6 @@
 import { openAiSpeechAvailable } from "../openai-key.js";
 import { aiUsageText } from "../chatgpt.js";
+import { noMatchesText } from "../german-search.js";
 import { enhanceSelects } from "../select-menu.js";
 import { createColumnDragController } from "../speech/column-drag.js";
 import { createTopicPicker, fillOptions, LEVELS, matchesTopic, parseTags, TOPICS, topicTags } from "./topics.js";
@@ -506,7 +507,8 @@ export function createTagebuchController({
     ));
     if (tagebuchEntryListEmpty) {
       tagebuchEntryListEmpty.hidden = Boolean(rows.length) || !entries.length;
-      tagebuchEntryListEmpty.textContent = "No writing matches these filters.";
+      byId("writingEmptyText").textContent = noMatchesText(
+        "writing matches", query, tagFilter?.value || levelFilter?.value || feedback);
     }
     if (library) {
       byId("writingSuggestions").hidden = Boolean(entries.length) || journal.needsRefresh;
@@ -2083,7 +2085,14 @@ export function createTagebuchController({
     if (picker) {
       topicPicker = createTopicPicker(root, api, startNewEntry, returnToLibrary);
       fillOptions(levelFilter, LEVELS);
-      enhanceSelects(root, [tagFilter, levelFilter]);
+      const filterMenus = enhanceSelects(root, [tagFilter, levelFilter]);
+      byId("writingClearFilters").addEventListener("click", () => {
+        feedbackFilter = tagFilter.value = levelFilter.value = "";
+        tagebuchSearchInput.value = journalState().searchQuery = "";
+        filterMenus.sync();
+        renderEntryList();
+        tagebuchSearchInput.focus();
+      });
       for (const filter of [tagFilter, levelFilter]) {
         filter.addEventListener("change", renderEntryList);
       }

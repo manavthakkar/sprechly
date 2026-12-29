@@ -2207,6 +2207,8 @@
   min-width: 0;
   height: 116px;
   min-height: 116px;
+  /* Off-screen tiles cost nothing, so a long list does not slow down dialogs. */
+  content-visibility: auto;
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -2289,6 +2291,13 @@
 .vocab-card-delete-button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--error) 12%, transparent);
   color: var(--error);
+}
+
+/* Only on the card under the pointer or in keyboard use; touch screens always show it. */
+@media (hover: hover) {
+  .vocab-card-item:not(:hover, :has(:focus-visible)) .vocab-card-delete-button {
+    opacity: 0;
+  }
 }
 
 .vocab-card-delete-button svg {
@@ -2680,7 +2689,7 @@
   transform: none;
 }
 
-/* No cards at all: the shared empty state (components/empty-state.css)
+/* No cards to list: the shared empty state (components/empty-state.css)
    fills the browser panel. */
 .vocab-empty-state {
   flex: 1 1 auto;

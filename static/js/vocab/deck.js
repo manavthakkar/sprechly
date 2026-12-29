@@ -6,6 +6,7 @@ import {
 } from "../speech/meanings.js";
 import { aiUsageText, keyBiller, ASK_AI_UNAVAILABLE_MESSAGE, setTextWithSettingsLink } from "../chatgpt.js";
 import { animateFeedback, revealMeaning } from "../motion.js";
+import { noMatchesText } from "../german-search.js";
 import { normalizeVocabBasketItems } from "./basket.js";
 import { bindVocabWordListPaste, normalizeVocabSentence, parseManualVocabWords } from "./word-list.js";
 import {
@@ -845,12 +846,16 @@ export function createVocabDeckRenderer({
     vocabEmptyState,
     vocabEmptyHeading,
     vocabEmptyText,
+    vocabEmptyAddButton,
+    vocabClearFiltersButton,
     vocabFilterButtons,
     vocabRatingButtonList,
     vocabCardDialogContent,
     vocabCardAudioButton,
     vocabCardAutoplayButton,
   } = refs;
+
+  let noMatches = false;
 
   function setStatus(text, tone = "") {
     const message = String(text || "").trim();
@@ -1705,16 +1710,6 @@ export function createVocabDeckRenderer({
     const bucketLabel = bucketLabels[state.vocabDeck.bucket] || "All";
     setBrowseMeta(`${cards.length} ${bucketLabel.toLowerCase()} card${cards.length === 1 ? "" : "s"} shown • ${state.vocabDeck.summary.due} due now`);
 
-    if (!cards.length) {
-      const copy = root.createElement("p");
-      copy.className = "vocab-empty-copy";
-      copy.textContent = state.vocabDeck.summary.total
-        ? "No cards match the current search or filter."
-        : "No saved vocabulary yet.";
-      vocabCardList.append(copy);
-      return;
-    }
-
     for (const card of cards) {
       const item = root.createElement("article");
       item.className = "vocab-card-item";
@@ -1793,7 +1788,13 @@ export function createVocabDeckRenderer({
     const deckEmpty = !reviewActive && !backendBlocked && !state.vocabDeck.error
       && Boolean(state.vocabDeck.summaryDay) && !state.vocabDeck.summary.total;
     vocabBrowserControls.hidden = reviewActive || deckEmpty;
-    const showEmptyState = deckEmpty || caughtUp();
+    if (reviewActive || backendBlocked || state.vocabDeck.error || deckEmpty || caughtUp()) {
+      noMatches = false;
+    } else if (!state.vocabDeck.loading && !state.vocabDeck.needsRefresh) {
+      // Until a new search is answered, the last answer stays instead of flashing the loading line.
+      noMatches = !state.vocabDeck.cards.length;
+    }
+    const showEmptyState = deckEmpty || caughtUp() || noMatches;
     vocabCardList.hidden = showEmptyState;
     if (vocabEmptyState instanceof HTMLElement) {
       vocabEmptyState.hidden = !showEmptyState;
@@ -1801,8 +1802,18 @@ export function createVocabDeckRenderer({
     if (deckEmpty) {
       vocabEmptyHeading.textContent = "No cards yet";
       vocabEmptyText.textContent = "Save words while you practice, or add one yourself.";
+    } else if (noMatches) {
+      vocabEmptyHeading.textContent = "No matching cards";
+      if (!state.vocabDeck.loading && !state.vocabDeck.needsRefresh) {
+        vocabEmptyText.textContent = noMatchesText(
+          "cards match", state.vocabDeck.query, state.vocabDeck.bucket !== "all");
+      }
     } else if (showEmptyState) {
       vocabEmptyHeading.textContent = "You’re all caught up";
+    }
+    if (vocabClearFiltersButton instanceof HTMLElement) {
+      vocabClearFiltersButton.hidden = !noMatches;
+      vocabEmptyAddButton.hidden = noMatches;
     }
     vocabSearchInput.disabled = backendBlocked || reviewActive;
     for (const button of vocabFilterButtons) {
@@ -1898,6 +1909,7 @@ export function createVocabDeckController({
     vocabSearchClearButton,
     vocabCardList,
     vocabEmptyAddButton,
+    vocabClearFiltersButton,
     vocabFilterButtons,
     deleteVocabDialog,
     deleteVocabDialogTitle,
@@ -2001,6 +2013,11 @@ export function createVocabDeckController({
     audio.detailCardKey = "";
   }
 
+  function renderSentenceAudio() {
+    if (state.vocabDeck.detailDialog?.open) deckRenderer.renderVocabCardDialog();
+    else render();
+  }
+
   function stopReviewSentenceAudio({ renderAfter = true } = {}) {
     clearReviewAudioAutoplayTimer();
     const audio = reviewAudioState();
@@ -2011,7 +2028,7 @@ export function createVocabDeckController({
     audio.text = "";
     audio.detailCardKey = "";
     if (renderAfter) {
-      render();
+      renderSentenceAudio();
     }
   }
 
@@ -3569,7 +3586,7 @@ export function createVocabDeckController({
       vocabCardDialog.close();
     }
 
-    render();
+    deckRenderer.renderVocabCardDialog();
 
     windowRef.requestAnimationFrame(() => {
       const rebuiltFocusTarget = returnFocusKey && vocabCardList instanceof HTMLElement
@@ -3604,7 +3621,8 @@ export function createVocabDeckController({
     dialogState.key = key;
     dialogState.returnFocus = cardElement instanceof HTMLElement ? cardElement : vocabSearchInput;
     dialogState.audioError = "";
-    render();
+    // Not render(): rebuilding a long list behind the dialog delays it.
+    deckRenderer.renderVocabCardDialog();
 
     if (!supportsVocabCardDialogElement()) {
       return;
@@ -3721,23 +3739,29 @@ export function createVocabDeckController({
       return;
     }
 
-    const deletedCard = state.vocabDeck.cards.find((card) => card.key === key)
-      || state.vocabDeck.review.cards.find((card) => card.key === key)
+    const deck = state.vocabDeck;
+    const deletedCard = deck.cards.find((card) => card.key === key)
+      || deck.review.cards.find((card) => card.key === key)
       || payload.card
       || null;
 
     setDeckSummary(payload.summary);
-    state.vocabDeck.cards = state.vocabDeck.cards.filter((card) => card.key !== key);
-    state.vocabDeck.review.cards = state.vocabDeck.review.cards.filter((card) => card.key !== key);
-    if (state.vocabDeck.review.currentIndex >= state.vocabDeck.review.cards.length) {
-      state.vocabDeck.review.currentIndex = Math.max(0, state.vocabDeck.review.cards.length - 1);
+    deck.cards = deck.summary.total ? deck.cards.filter((card) => card.key !== key) : [];
+    deck.review.cards = deck.summary.total ? deck.review.cards.filter((card) => card.key !== key) : [];
+    if (deck.review.currentIndex >= deck.review.cards.length) {
+      deck.review.currentIndex = Math.max(0, deck.review.cards.length - 1);
     }
-    state.vocabDeck.needsRefresh = true;
     onCardDeleted(deletedCard || { key, word: deletedWord });
 
     closeDeleteVocabDialog({ restoreFocus: false });
-    setStatus(`Deleted "${deletedWord}".`);
-    render();
+    if (!deck.summary.total) return render();
+
+    // Another tab may have changed the remaining cards. Only show local rows that fit the count.
+    const count = deck.bucket === "all" ? deck.summary.total : deck.summary[deck.bucket];
+    const keepRows = deck.query ? deck.cards.length <= count : deck.cards.length === count;
+    if (keepRows) render();
+    deck.needsRefresh = true;
+    return loadDeck({ silent: true, keepRows });
   }
 
   // Browsing and review share counts. A successful write also supersedes
@@ -3751,7 +3775,7 @@ export function createVocabDeckController({
     return true;
   }
 
-  async function loadDeck({ silent = false, force = false, summaryOnly = false } = {}) {
+  async function loadDeck({ silent = false, force = false, summaryOnly = false, keepRows = false } = {}) {
     if (vocabBackendBlocked()) {
       state.vocabDeck.loading = false;
       state.vocabDeck.error = "";
@@ -3774,14 +3798,14 @@ export function createVocabDeckController({
     const request = { id: ++state.vocabDeck.requestId, query, bucket, silent, summaryOnly };
     pendingDeck = request;
     try {
-      request.promise = fetchDeck(request);
+      request.promise = fetchDeck(request, keepRows);
       return await request.promise;
     } finally {
       if (pendingDeck === request) pendingDeck = null;
     }
   }
 
-  async function fetchDeck(request) {
+  async function fetchDeck(request, keepRows) {
     if (request.summaryOnly) state.vocabDeck.needsRefresh = true;
     state.vocabDeck.loading = true;
     state.vocabDeck.error = "";
@@ -3789,7 +3813,7 @@ export function createVocabDeckController({
       setStatus("Loading saved vocabulary…");
     }
     const statusAtStart = deckStatus;
-    render();
+    if (!keepRows) render();
 
     try {
       const payload = await api.getVocabDeck({
@@ -3946,7 +3970,8 @@ export function createVocabDeckController({
     }
     const dialogState = vocabCardDetailDialogState();
     const card = detailCardKey
-      ? [...state.vocabDeck.cards, ...state.vocabDeck.review.cards].find((item) => item.key === detailCardKey)
+      ? state.vocabDeck.cards.find((item) => item.key === detailCardKey)
+        || state.vocabDeck.review.cards.find((item) => item.key === detailCardKey)
       : currentReviewCard();
     // Autoplay is for the card's front; a click also replays it after reveal.
     if (!card || (detailCardKey
@@ -3960,7 +3985,7 @@ export function createVocabDeckController({
         dialogState.audioError = message;
       }
       setStatus(message, "error");
-      render();
+      renderSentenceAudio();
     };
     if (vocabBackendBlocked()) {
       showError(vocabBackendUnavailableMessage());
@@ -3987,7 +4012,7 @@ export function createVocabDeckController({
     audioState.text = text;
     audioState.detailCardKey = detailCardKey;
     dialogState.audioError = "";
-    render();
+    renderSentenceAudio();
 
     let audioUrl = "";
     let audio = null;
@@ -4020,7 +4045,7 @@ export function createVocabDeckController({
             audioState.loading = false;
             audioState.playing = false;
             audioState.text = "";
-            render();
+            renderSentenceAudio();
           }
         }, { once: true });
       }
@@ -4036,7 +4061,7 @@ export function createVocabDeckController({
           audioState.loading = false;
           audioState.playing = false;
           audioState.text = "";
-          render();
+          renderSentenceAudio();
         }
         return;
       }
@@ -4044,7 +4069,7 @@ export function createVocabDeckController({
       audioState.playing = true;
       audioState.text = text;
       if (!deckStatus.fromAddVocab) setStatus("");
-      render();
+      renderSentenceAudio();
     } catch (error) {
       if (!requestIsCurrent()) {
         if (audioUrl && audioState.objectUrl === audioUrl && audioState.element === audio) {
@@ -4052,7 +4077,7 @@ export function createVocabDeckController({
           audioState.loading = false;
           audioState.playing = false;
           audioState.text = "";
-          render();
+          renderSentenceAudio();
         }
         return;
       }
@@ -4169,6 +4194,15 @@ export function createVocabDeckController({
       openAddVocabDialog();
     });
 
+    vocabClearFiltersButton?.addEventListener("click", () => {
+      clearSearchDebounce();
+      vocabSearchInput.value = state.vocabDeck.query = "";
+      state.vocabDeck.bucket = "all";
+      state.vocabDeck.needsRefresh = true;
+      vocabSearchInput.focus();
+      void loadDeck({ silent: true });
+    });
+
     vocabRevealButton.addEventListener("click", () => {
       if (!currentReviewCard()) {
         return;
@@ -4235,7 +4269,7 @@ export function createVocabDeckController({
         if (!dialogState.autoplayEnabled && dialogState.open && reviewAudioState().detailCardKey === dialogState.key) {
           stopReviewSentenceAudio({ renderAfter: false });
         }
-        render();
+        deckRenderer.renderVocabCardDialog();
         autoplayVocabCardSentenceAudio();
       });
     }

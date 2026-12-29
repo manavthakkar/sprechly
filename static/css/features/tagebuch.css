@@ -927,15 +927,9 @@
   outline-offset: 1px;
 }
 
-.tagebuch-entry-list-empty {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.9rem;
-  line-height: 1.5;
-}
-
-.tagebuch-entry-list-empty[hidden] {
-  display: none;
+/* No matches: the shared empty state (components/empty-state.css) in the list's place. */
+.writing-empty-state {
+  flex: 1 1 auto;
 }
 
 .tagebuch-entry-list {

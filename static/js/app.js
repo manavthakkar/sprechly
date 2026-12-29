@@ -503,6 +503,7 @@ const {
   vocabEmptyHeading,
   vocabEmptyText,
   vocabEmptyAddButton,
+  vocabClearFiltersButton,
   vocabFilterButtons,
   vocabRatingButtonList,
   deleteVocabDialog,
@@ -5224,6 +5225,11 @@ function initializeAppBrandLogo() {
     return;
   }
 
+  // Settings animates individual bars, so each logo needs its own elements.
+  for (const logo of document.querySelectorAll(".app-brand-logo:not(#appBrandLogo)")) {
+    logo.replaceChildren(...Array.from(bars, (bar) => bar.cloneNode()));
+  }
+
   let completedBars = 0;
   let fallbackTimer = null;
 
@@ -5433,6 +5439,7 @@ const vocabDeckRefs = {
   vocabEmptyHeading,
   vocabEmptyText,
   vocabEmptyAddButton,
+  vocabClearFiltersButton,
   vocabFilterButtons,
   vocabRatingButtonList,
   deleteVocabDialog,

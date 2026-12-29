@@ -2272,7 +2272,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                 const nodes = {
                   writingWarning: new FakeNode("span"), tagebuchTabButton: new FakeNode("button"),
                   tagebuchStatWords: { nextSibling: {} }, writingStreak: new FakeNode("strong"),
-                  writingTag: { value: "" },
+                  writingTag: { value: "" }, writingEmptyText: new FakeNode("p"),
                 };
                 const tagebuchEntryInput = new HTMLTextAreaElement();
                 const tagebuchCopyPromptButton = new HTMLButtonElement();
@@ -2323,6 +2323,10 @@ class FrontendTagebuchTests(unittest.TestCase):
                 nodes.writingTag.value = ",audio";
                 controller.renderPanel();
                 const withAudio = tagebuchEntryList.children.map((item) => item.children[0].dataset.tagebuchDate);
+                state.tagebuch.searchQuery = "Fahrrad";
+                controller.renderPanel();
+                const noMatch = [tagebuchEntryListEmpty.hidden, nodes.writingEmptyText.textContent];
+                state.tagebuch.searchQuery = "";
                 nodes.writingTag.value = "";
                 previews.length = 0;
                 controller.renderPanel();
@@ -2338,6 +2342,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                   audio: buttons.map((button) => button.children[0].children[0].children.map((icon) => icon.title)),
                   today,
                   withAudio,
+                  noMatch,
                   afterMidnight: tagebuchEntryList.children.at(-1).children[0].children[3].children[0].textContent,
                   emptyHidden: tagebuchEntryListEmpty.hidden,
                   entryInputValue: tagebuchEntryInput.value,
@@ -2355,6 +2360,7 @@ class FrontendTagebuchTests(unittest.TestCase):
         )
         self.assertEqual(result["audio"], [[], [], ["Audio with Shimmer"]])
         self.assertEqual(result["withAudio"], [result["today"]])
+        self.assertEqual(result["noMatch"], [False, "No writing matches “Fahrrad” with these filters."])
         self.assertEqual(result["afterMidnight"], "25.10.26")
         self.assertTrue(result["emptyHidden"])
         self.assertEqual(result["entryInputValue"], "Heute war es schoen.")

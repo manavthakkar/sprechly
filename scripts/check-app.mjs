@@ -245,6 +245,14 @@ try {
   await page.type("#addVocabWordInput", "Haus");
   await page.type("#addVocabMeaningInput", "house");
   await click("#confirmAddVocabButton:enabled");
+  await visible(".vocab-card-item");
+  await click('[data-vocab-bucket="learning"]');
+  await page.type("#vocabSearchInput", "xyz");
+  await page.waitForFunction(() => vocabEmptyText.textContent.includes("xyz"));
+  await click("#vocabClearFiltersButton");
+  await visible(".vocab-card-item");
+  assert.ok(await page.evaluate(() => document.activeElement === vocabSearchInput && !vocabSearchInput.value
+    && Boolean(document.querySelector('[data-vocab-bucket="all"].active'))));
   await click("#vocabStartReviewButton:enabled");
   await click("#vocabRevealButton:enabled");
   const second = await context.newPage();
@@ -310,6 +318,22 @@ try {
   await visible("[data-restore-confirm]:enabled:not(.danger)");
   await Promise.all([page.waitForNavigation(), click("[data-restore-confirm]")]);
   await click("#tagebuchTabButton");
+  await visible(".tagebuch-entry-button");
+  await click('[data-writing-feedback="yes"]');
+  await page.select("#writingTag", ",audio");
+  await page.type("#tagebuchSearchInput", "xyz");
+  await click("#writingClearFilters");
+  await visible(".tagebuch-entry-button");
+  assert.ok(await page.evaluate(() => document.activeElement === tagebuchSearchInput && !tagebuchSearchInput.value
+    && writingTag.nextElementSibling.textContent === "All tags" && Boolean(document.querySelector('[data-writing-feedback=""].active'))));
+  await click("#tagebuchNewEntryButton");
+  await page.select("#topicLevel", "B1");
+  await page.type("#topicSearch", "xyz");
+  await click("#topicClearFilters");
+  await visible("#topicList .writing-topic");
+  assert.ok(await page.evaluate(() => document.activeElement === topicSearch && !topicSearch.value
+    && topicLevel.nextElementSibling.textContent === "All levels"));
+  await click("#writingCancel");
   await click(".tagebuch-entry-button");
   await visible("#tagebuchEntryInput");
   assert.equal(await page.$eval("#tagebuchEntryInput", el => el.value), "Ich lerne Deutsch.");

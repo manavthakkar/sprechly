@@ -1,4 +1,4 @@
-/* Empty and idle screens (Practice, Library preview, Vocab): logo, heading,
+/* Empty and idle screens (Practice, Library preview, Vocab, Writing): logo, heading,
    one muted sentence and an optional button, centred in their panel. */
 .empty-state {
   display: flex;
