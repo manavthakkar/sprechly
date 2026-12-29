@@ -213,12 +213,27 @@ try {
   await page.keyboard.press("Escape");
   assert.equal(await page.$eval(meaning, el => el.value), "First draft");
   await click(correct);
+  // Keep the correction pending while the learner starts editing the next word.
+  await page.setRequestInterception(true);
+  const isCorrection = request => request.url().endsWith("/api/library/transcript-word");
+  const passThrough = request => { if (!isCorrection(request)) void request.continue(); };
+  page.on("request", passThrough);
+  const pendingCorrection = page.waitForRequest(isCorrection);
   await click("#confirmPracticeModeSwitchButton");
+  const request = await pendingCorrection;
+  await click(secondWord);
+  await click("#notesEditModeButton");
+  await page.type(meaning, " before");
+  await request.continue();
+  await page.setRequestInterception(false);
+  page.off("request", passThrough);
   await page.waitForFunction(selector => document.querySelector(selector).textContent === "ich", {}, word);
+  await visible(word + ".selected");
+  await page.keyboard.type(" after");
   await page.keyboard.press("Escape");
   await click(word);
   await click("#notesEditModeButton");
-  assert.equal(await page.$eval(meaning, el => el.value), "Later draft");
+  assert.equal(await page.$eval(meaning, el => el.value), "Later draft before after");
   await click('[data-action="save-speech-meaning"]:enabled');
   await visible(".speech-meaning-preview");
   await page.keyboard.press("Escape");

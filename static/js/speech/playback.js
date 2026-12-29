@@ -2241,7 +2241,7 @@ export function createSpeechPlaybackController({
   }
 
   function pauseSpeechPlaybackForBackground() {
-    if (!currentSessionIsSpeech() || (!state.speech.playing && !speechRecordingActive())) {
+    if (!currentSessionIsSpeech() || (!speechPlaybackStarting && !state.speech.playing && !speechRecordingActive())) {
       return;
     }
 

@@ -997,6 +997,7 @@ export function createSpeechMeaningsController({
     getApi = () => {
       throw new Error("Sprechly API module is not loaded.");
     },
+    moveSpeechCursorToWord = noop,
     normalizePracticeLineNote = defaultNormalizeNote,
     normalizePracticeNoteDraftValue = defaultNormalizeNote,
     normalizeVocabLemma = defaultNormalizeNote,
@@ -2868,15 +2869,15 @@ export function createSpeechMeaningsController({
 
   function remapTranscriptDrafts(editedIndex, oldCount, discardEdited) {
     const drafts = state.vocab.meaningDrafts;
-    if (!drafts.size) return;
     const words = sentenceWordElements();
     const shift = words.length - oldCount;
+    const newIndex = index => index > editedIndex ? index + shift : index;
     // Even an unchanged word can have a new sentence, and later words can move.
     const previous = [...drafts.values()];
     drafts.clear();
     for (const draft of previous) {
       if (!draft.dirty || (discardEdited && draft.tokenIndex === editedIndex)) continue;
-      if (draft.tokenIndex > editedIndex) draft.tokenIndex += shift;
+      draft.tokenIndex = newIndex(draft.tokenIndex);
       const target = speechWordTargetFromElement(words[draft.tokenIndex]);
       if (!target) continue;
       const key = meaningDraftKey({
@@ -2885,6 +2886,7 @@ export function createSpeechMeaningsController({
       });
       drafts.set(key, draft);
     }
+    return words[newIndex(currentTranscriptCorrectionWordIndex())];
   }
 
   async function saveTranscriptWordCorrection() {
@@ -2946,11 +2948,34 @@ export function createSpeechMeaningsController({
       return;
     }
 
+    const editor = documentRef.activeElement;
     const oldCount = sentenceWordElements().length;
     applyUpdatedSavedItem(updatedItem, { rerenderPractice: true });
     if (!currentSessionIsSpeech() || currentPracticeSourceItem()?.slug !== slug) return;
-    remapTranscriptDrafts(globalWordIndex, oldCount, discardEdited);
-    if (correction !== transcriptCorrectionState()) return;
+    const active = remapTranscriptDrafts(globalWordIndex, oldCount, discardEdited);
+    if (correction !== transcriptCorrectionState()) {
+      // The learner may already be typing on another word in the old sentence.
+      if (!speechMeaningActive() || !active) return;
+      if (!wordElementMatchesActiveSpeechMeaning(active)) {
+        const target = speechWordTargetFromElement(active);
+        if (!target) return;
+        const { word, surfaceWord, tokenIndex, context, contextHidden } = target;
+        Object.assign(state.vocab, { word, surfaceWord, tokenIndex, context, contextHidden });
+        state.vocab.contextTrim = rememberedContextTrim();
+        state.vocab.meaning.asking = false;
+        state.vocab.meaning.saving = false;
+        clearVocabSaveState();
+        moveSpeechCursorToWord(Number(tokenIndex));
+        syncSelectedSentenceWord();
+        renderContextPanel();
+      }
+      if (editor?.dataset?.action === "speech-meaning-input") {
+        const input = speechControlPanel.querySelector("textarea.speech-meaning-input");
+        input?.focus({ preventScroll: true });
+        input?.setSelectionRange(editor.selectionStart, editor.selectionEnd);
+      }
+      return;
+    }
 
     const correctedWordElement = selectedSentenceWordElementByTokenIndex(globalWordIndex);
     const correctedSurface = String(

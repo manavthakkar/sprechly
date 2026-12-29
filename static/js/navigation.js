@@ -35,6 +35,7 @@ export function createNavigationController({
     interruptCurrentLoop,
     pauseSessionRecordingPlayback,
     pauseSpeechWordPlayback,
+    speechPlaybackStarting = () => false,
     refreshStatsSummary,
     refreshTagebuchEntries,
     refreshVocabDeckData,
@@ -223,7 +224,7 @@ export function createNavigationController({
 
   function hasOngoingPracticeActivity() {
     return state.sessionStatus === "running"
-      || (currentSessionIsSpeech() && state.speech.playing)
+      || (currentSessionIsSpeech() && (state.speech.playing || speechPlaybackStarting()))
       || hasActiveRepeatWindow()
       || state.sessionRecordingMode
       || state.isPlayingSessionRecording;

@@ -273,6 +273,26 @@ class FrontendSpeechRecordingStartTests(unittest.TestCase):
           assert.equal(state.mediaRecorder.state, 'recording'); assert.equal(state.speech.playing, true);
         """)
 
+    def test_leaving_practice_during_playback_start_cancels_capture(self):
+        self.run_node_script("""
+          const { createNavigationController } = await import('./static/js/navigation.js');
+          const navigation = createNavigationController({ state, viewport: windowRef, callbacks: {
+            currentLines: () => [line], currentSessionIsSpeech, hasActiveRepeatWindow: () => false,
+            speechPlaybackStarting: playback.speechPlaybackStarting,
+            pauseSpeechWordPlayback: playback.pauseSpeechWordPlayback,
+          } });
+          for (const leave of [playback.pauseSpeechPlaybackForBackground, navigation.terminateActivePracticeSession]) {
+            const starting = playback.startSpeechWordPlayback();
+            await settle();
+            assert.equal(playback.speechPlaybackStarting(), true);
+            await leave();
+            releaseGum(); await starting;
+            assert.equal(recorders.length, 0);
+            assert.equal(state.speech.playing, false);
+            capture.releaseMicStream();
+          }
+        """)
+
     def test_background_pause_cancels_mid_play_recording_start_and_camera_fallback(self):
         self.run_node_script("""
           state.speech.recordingMode = 'off';

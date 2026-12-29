@@ -305,7 +305,7 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
               context.youtubeVideoController = { render() { videoRenders++; } };
               for (const name of ['cancelCompareSourceAudioPlayback', 'currentLines', 'currentPracticeTitle',
                 'currentSessionIsSpeech', 'hasActiveRepeatWindow', 'interruptCurrentLoop',
-                'pauseSessionRecordingPlayback', 'pauseSpeechWordPlayback', 'refreshStatsSummary',
+                'pauseSessionRecordingPlayback', 'pauseSpeechWordPlayback', 'speechPlaybackStarting', 'refreshStatsSummary',
                 'refreshTagebuchEntries', 'refreshVocabDeckData', 'schedulePracticeLayoutUpdate',
                 'scheduleSavedLibraryLayoutUpdate', 'scheduleStatsPanelLayoutUpdate',
                 'scheduleTagebuchPanelLayoutUpdate', 'scheduleVocabDeckLayoutUpdate', 'setPhase',
