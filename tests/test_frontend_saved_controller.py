@@ -324,7 +324,7 @@ class FrontendSavedControllerTests(unittest.TestCase):
                 globalThis.HTMLSelectElement = class extends HTMLElement {};
                 const { createSavedLibraryController } = await import("./static/js/library/saved.js");
 
-                async function clickAddSamples(error, saved) {
+                async function clickAddSamples(error, saved, status = {}) {
                   const page = {};
                   // Like the real page: only ids in index.html can be found.
                   const find = (selector) => {
@@ -333,14 +333,14 @@ class FrontendSavedControllerTests(unittest.TestCase):
                   };
                   const refs = {};
                   for (const id of ["savedLibraryList", "savedPreviewStatus", "savedPreviewEmpty", "savedPreviewTitle",
-                    "savedPreviewText", "savedPreviewSection", "loadSavedButton"]) {
+                    "savedPreviewEmptyHeading", "savedPreviewText", "savedPreviewSection", "loadSavedButton"]) {
                     refs[id] = new HTMLElement();
                     refs[id].querySelector = find;
                   }
                   const state = {
                     savedLibrary: { items: [], query: "", tag: "", type: "", sort: "title", selectedSlug: "", loaded: true },
                     savedPreview: { requestId: 0 }, savedPreviewEdit: {}, deleteDialog: {}, createTags: [],
-                    savedPreviewDiscardDialog: {},
+                    savedPreviewDiscardDialog: {}, ...status,
                   };
                   const text = (value) => String(value || "").trim();
                   const tags = (value) => value || [];
@@ -367,6 +367,9 @@ class FrontendSavedControllerTests(unittest.TestCase):
                   });
                   controller.bindEvents();
                   controller.renderSavedPreview();
+                  const screen = refs.savedPreviewEmpty.hidden ? null
+                    : [refs.savedPreviewEmptyHeading.textContent, !find("#savedPreviewDownloadsButton").hidden];
+                  if (Object.keys(status).length) return screen;
                   const button = find("#savedPreviewAddSamplesButton");
                   button.textContent = "Add sample texts";
                   const pending = button.listeners.click({ currentTarget: button });
@@ -383,6 +386,14 @@ class FrontendSavedControllerTests(unittest.TestCase):
                   added: await clickAddSamples("", []),
                   empty: await clickAddSamples("Disk full", []),
                   lostReply: await clickAddSamples("No reply", ["a", "b"]),
+                  screens: await Promise.all([
+                    [true, { status: { ready: false } }],
+                    [true, { status: { ready: true } }],
+                    [true, { status: null, loading: true }],
+                    [true, { status: { operation: { phase: "error" } } }],
+                    [false, { status: { ready: false } }],
+                  ].map(([local_app_request, localProvider]) =>
+                    clickAddSamples("", [], { serverStatus: { local_app_request }, localProvider }))),
                 }));
             """
         )
@@ -390,6 +401,9 @@ class FrontendSavedControllerTests(unittest.TestCase):
         self.assertEqual(result["added"], {**done, "items": ["a", "b"], "selected": "a", "status": ""})
         self.assertEqual(result["empty"], {**done, "items": [], "selected": "", "status": "Disk full"})
         self.assertEqual(result["lostReply"], {**done, "items": ["a", "b"], "selected": "", "status": "No reply"})
+        # Missing downloads come first; not while loading, after an error or on other devices.
+        empty = ["Your library is empty", False]
+        self.assertEqual(result["screens"], [["Welcome to Sprechly", True], empty, None, empty, empty])
 
     def test_delete_dialog_names_the_text_once_and_says_it_is_permanent(self):
         result = self.run_node_script(

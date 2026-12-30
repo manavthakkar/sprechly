@@ -1191,6 +1191,20 @@ export function createSavedLibraryController({
       return null;
     }
     if (!state.savedLibrary.items.length) {
+      const local = state.localProvider;
+      if (state.serverStatus?.local_app_request) {
+        // Wait for the answer, so the screen does not change under the learner.
+        if (local?.loading && !local.status) return null;
+        if (local?.status?.ready === false) {
+          return {
+            heading: "Welcome to Sprechly",
+            text: "First, download the free German voice and translation for your own texts. While that runs, try the sample texts.",
+            create: true,
+            downloads: true,
+            fullWidth: true,
+          };
+        }
+      }
       return {
         heading: "Your library is empty",
         text: "Start with the sample texts, or create your own.",
@@ -1236,6 +1250,11 @@ export function createSavedLibraryController({
     const emptyActions = savedPreviewEmpty.querySelector("#savedPreviewEmptyActions");
     if (emptyActions instanceof HTMLElement) {
       emptyActions.hidden = !content.create;
+    }
+    const downloadsButton = savedPreviewEmpty.querySelector("#savedPreviewDownloadsButton");
+    if (downloadsButton instanceof HTMLElement) {
+      downloadsButton.hidden = !content.downloads;
+      savedPreviewEmpty.querySelector("#savedPreviewAddSamplesButton")?.classList.toggle("primary", !content.downloads);
     }
     const clearButton = savedPreviewEmpty.querySelector("#savedPreviewClearFiltersButton");
     if (clearButton instanceof HTMLElement) {

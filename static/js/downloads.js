@@ -3,7 +3,9 @@
 const POLL_MS = 1000;
 const READY_NOTE = "Everything is ready. Local audio and translation now work without internet.";
 
-export function createDownloadsController({ root, api, viewport = window, onFinished = () => {} } = {}) {
+export function createDownloadsController({
+  root, api, viewport = window, onLocalStatus = () => {}, onFinished = () => {},
+} = {}) {
   const note = root.querySelector("[data-downloads-note]");
   const allButton = root.querySelector("[data-downloads-all]");
   const startNote = note.textContent;
@@ -112,6 +114,8 @@ export function createDownloadsController({ root, api, viewport = window, onFini
     // Another screen may have installed what failed here.
     for (const id of ids) if (items[id].installed()) errors.delete(id);
     render();
+    // The first read can already include an install completed in another tab.
+    if (!loadError && !local.operation?.active) onLocalStatus(local);
     for (const { id, installed, active } of before) {
       if (id === current) continue;
       if ((!installed && items[id].installed()) || (active && !items[id].operation())) onFinished(id);

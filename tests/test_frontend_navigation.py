@@ -434,15 +434,12 @@ class FrontendNavigationTests(unittest.TestCase):
         )
         self.assertTrue(result["regularPaused"])
 
-    def test_brand_logo_pauses_active_practice_before_opening_info(self):
+    def test_opening_settings_pauses_active_practice(self):
         app_source = (ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
 
-        self.assertIn(
-            'appBrandButton.addEventListener("click", async () => {\n'
-            "    await pauseActivePractice();\n"
-            "    openAppInfoDialog();",
-            app_source,
-        )
+        # The logo, the "?" key and settings links all open Settings through this function.
+        self.assertIn("function openAppInfoDialog() {\n  void pauseActivePractice();\n", app_source)
+        self.assertEqual(app_source.count("appInfoDialog.showModal()"), 1)
 
     def test_pausing_active_practice_preserves_recording_review_playback(self):
         result = self.run_node_script(

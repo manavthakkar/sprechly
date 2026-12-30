@@ -728,6 +728,11 @@ export function createLibraryCreateController({
     renderLocalProviderProgress();
   }
 
+  // The empty Library suggests the downloads until they are installed.
+  function renderEmptyLibrary() {
+    if (!state.savedLibrary?.items?.length) renderSavedLibraryList();
+  }
+
   function applyLocalProviderStatus(status) {
     const providerState = localProviderState();
     providerState.status = status && typeof status === "object" ? status : null;
@@ -742,9 +747,10 @@ export function createLibraryCreateController({
     }
     renderLocalProviderSetup();
     syncCreateButtonState();
+    renderEmptyLibrary();
   }
 
-  async function refreshLocalProviderStatus() {
+  async function refreshLocalProviderStatus(knownStatus = null) {
     const providerState = localProviderState();
     if (!api?.getLocalProviderStatus || providerState.loading) {
       // The answer on its way may already be out of date.
@@ -757,7 +763,7 @@ export function createLibraryCreateController({
     providerState.loading = true;
     renderLocalProviderSetup();
     try {
-      const status = await api.getLocalProviderStatus();
+      const status = knownStatus ?? await api.getLocalProviderStatus();
       if (requestId !== providerState.statusRequestId) {
         return null;
       }
@@ -774,6 +780,7 @@ export function createLibraryCreateController({
       };
       renderLocalProviderSetup();
       syncCreateButtonState();
+      renderEmptyLibrary();
       return null;
     } finally {
       if (requestId === providerState.statusRequestId) {

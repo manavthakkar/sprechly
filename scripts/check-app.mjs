@@ -54,6 +54,29 @@ try {
     await prompt.dismiss();
   }
   await page.goto(url.href);
+  console.log("Empty Library and downloads completed in another tab");
+  await visible("#savedPreviewDownloadsButton");
+  await page.setViewport({ width: 320, height: 820 });
+  assert.ok(await page.evaluate(() => savedPreviewEmpty.scrollWidth <= savedPreviewEmpty.clientWidth));
+  await page.setViewport({ width: 1440, height: 900 });
+  let statusReads = 0;
+  const installed = request => {
+    if (!request.url().endsWith("/api/local-provider/status")) return request.continue();
+    statusReads++;
+    return request.respond({ contentType: "application/json", body: JSON.stringify({
+      ready: true, downloads: { voice: true, translation: true },
+    }) });
+  };
+  await page.setRequestInterception(true);
+  page.on("request", installed);
+  await click("#savedPreviewDownloadsButton");
+  await visible('[data-download="translation"] [data-download-installed]');
+  await page.keyboard.press("Escape");
+  await visible("#savedPreviewAddSamplesButton.primary");
+  assert.equal(statusReads, 1);
+  await page.setRequestInterception(false);
+  page.off("request", installed);
+
   console.log("Closed meaning drafts and reload");
   await click("#savedPreviewAddSamplesButton:enabled");
   await click('[data-saved-slug="im-cafe"]');
@@ -106,6 +129,12 @@ try {
   await visible('#speechRecordingToggleButton[data-recording-mode="video"]');
   await click("#speechRecordingToggleButton");
   await visible('#speechRecordingToggleButton[data-recording-mode="off"]');
+  await click("#speechPlayPauseButton:enabled");
+  await page.waitForFunction(() => speechPlayPauseButton.title.includes("Pause"));
+  await page.keyboard.press("?");
+  await visible("#appInfoPanelShortcuts");
+  await page.waitForFunction(() => !speechPlayPauseButton.title.includes("Pause"));
+  await page.keyboard.press("Escape");
   await click("#speechPlayPauseButton:enabled");
   await page.waitForFunction(() => speechPlayPauseButton.title.includes("Pause"));
   await click("#speechRecordingToggleButton");

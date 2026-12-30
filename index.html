@@ -262,7 +262,7 @@
                 </div>
 
                 <div class="saved-library-toolbar-action">
-                  <button id="showCreateTextButton" type="button" aria-label="Create new library text">New</button>
+                  <button id="showCreateTextButton" class="primary" type="button" aria-label="Create new library text">New</button>
                 </div>
               </div>
             </div>
@@ -284,6 +284,8 @@
                   <h2 id="savedPreviewEmptyHeading"></h2>
                   <p id="savedPreviewEmptyText"></p>
                   <div id="savedPreviewEmptyActions" class="empty-state-actions" hidden>
+                    <button id="savedPreviewDownloadsButton" class="primary" type="button"
+                      data-settings-open="downloads" hidden>Open Downloads</button>
                     <button id="savedPreviewAddSamplesButton" class="primary" type="button">Add sample texts</button>
                     <button id="savedPreviewCreateButton" type="button">Create a text</button>
                   </div>
@@ -345,7 +347,7 @@
 
                   <div id="savedPreviewActions" class="controls saved-actions">
                     <button id="loadSavedButton"
-                      class="transport-button transport-button-primary saved-preview-play-button" type="button"
+                      class="transport-button saved-preview-play-button" type="button"
                       aria-label="Open in Repeat mode" title="Open in Repeat mode" disabled>
                       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <path

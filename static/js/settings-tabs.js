@@ -10,7 +10,7 @@ export function createSettingsTabs({ root, name: set = "settings", onSelect = ()
     return id ? root.ownerDocument.getElementById(id) : null;
   }
 
-  function select(name, { focus = false } = {}) {
+  function select(name, { focus = false, focusVisible } = {}) {
     const target = tabs.find(tab => tab.dataset[`${set}Tab`] === name);
     if (!target) return;
     for (const tab of tabs) {
@@ -20,7 +20,7 @@ export function createSettingsTabs({ root, name: set = "settings", onSelect = ()
       const panel = panelFor(tab);
       if (panel) panel.hidden = !selected;
     }
-    if (focus) target.focus();
+    if (focus) target.focus({ focusVisible });
     onSelect(name);
   }
 

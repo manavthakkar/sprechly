@@ -229,6 +229,21 @@ button.button-loading::before {
   }
 }
 
+/* The magnifier in the Library, Vocab and Writing search boxes. */
+:is(.saved-search-field, .vocab-search-field)::before {
+  content: "";
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  margin-top: -11px;
+  background: color-mix(in srgb, var(--muted) 78%, var(--text));
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='7'/%3E%3Cpath d='m15.5 15.5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+  pointer-events: none;
+}
+
 .search-clear-button {
   position: absolute;
   right: 12px;

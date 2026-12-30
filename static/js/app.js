@@ -672,9 +672,9 @@ const aiOptionTabs = createSettingsTabs({ root: appInfoDialog, name: "ai" });
 const downloadsController = createDownloadsController({
   root: appInfoDialog,
   api: sprechlyApi,
+  onLocalStatus: status => libraryCreateController.refreshLocalProviderStatus(status),
   onFinished: id => {
     if (id !== "nouns") {
-      void libraryCreateController.refreshLocalProviderStatus();
       if (state.setupView === "ai") void libraryAiCreateController.refreshLocalStatus();
     } else if (!state.grammarDictionary.downloading) {
       void practiceGrammarController.refreshGrammarStatus({ silent: true });
@@ -3306,11 +3306,11 @@ function closeAppInfoDialog({ restoreFocus = true } = {}) {
 }
 
 function openAppInfoDialog() {
+  void pauseActivePractice();
   void chatgptController.refresh();
   // Both key endpoints report both keys. Compare one snapshot before updating either card.
   void openAiKeyController.refresh();
   claudeModelSetting.render(state.serverStatus, { reload: true });
-  void downloadsController.refresh();
   // Land on the ChatGPT controls, for "… in Sprechly settings" prompts, when AI
   // is not ready on the first open or has stopped working since the last one.
   // Otherwise keep the last tab, so people who never connect are not redirected.
@@ -9100,9 +9100,11 @@ if (themeToggleButton instanceof HTMLButtonElement) {
 }
 
 if (appBrandButton instanceof HTMLButtonElement) {
-  appBrandButton.addEventListener("click", async () => {
-    await pauseActivePractice();
+  appBrandButton.addEventListener("click", () => {
     openAppInfoDialog();
+    if (appInfoDialog.querySelector('[data-settings-tab="downloads"][aria-selected="true"]')) {
+      void downloadsController.refresh();
+    }
   });
 }
 
@@ -9767,7 +9769,10 @@ window.addEventListener("keydown", (event) => {
   state.appInfoDialog.returnFocus = returnFocus instanceof HTMLElement && returnFocus !== document.body
     ? returnFocus
     : null;
-  settingsTabs.select("shortcuts", { focus: true });
+  // No focus ring until the learner moves with the keyboard. The blur is for a
+  // tab that opening Settings has already focused, ring included.
+  document.activeElement?.blur();
+  settingsTabs.select("shortcuts", { focus: true, focusVisible: false });
 });
 
 // "/" goes to the visible tab's search box. Its own listener, as a German
