@@ -58,6 +58,10 @@ header{display:flex;align-items:center;justify-content:space-between;gap:20px;pa
 .hero{padding-block:clamp(24px,3vw,40px) clamp(48px,4.5vw,64px)}
 .hero h1 span{display:block}.hero h1 i{font-style:normal;display:inline-block}
 .hero .row{margin-top:28px}
+.what{position:relative;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;cursor:help;text-decoration:underline dotted 3px;text-decoration-color:rgba(255,178,124,.6);text-underline-offset:.16em}
+.what span{position:absolute;z-index:1;right:0;top:calc(100% + 14px);width:min(420px,calc(100vw - 48px));padding:14px 18px;border:1px solid var(--peach);border-radius:14px;background:#0f1a2c;color:var(--ink);font-size:17px;font-weight:400;line-height:1.45;letter-spacing:0;text-wrap:wrap;text-align:left;box-shadow:0 18px 40px rgba(3,8,18,.6);visibility:hidden}
+@media(max-width:560px){.hero i{position:relative}.what{position:static}.what span{left:0;right:auto}}
+.what:is(:hover,:focus) span{visibility:visible}
 @media(prefers-reduced-motion:no-preference){.hero h1 i{animation:say .5s cubic-bezier(.2,.8,.2,1) both .5s}@keyframes say{from{opacity:0;transform:translateX(-24px)}}}
 
 .player{margin-top:28px;display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);border:1px solid var(--line);border-radius:22px;background:rgba(10,17,30,.9);box-shadow:0 30px 70px rgba(3,8,18,.5);padding:16px;gap:16px}
@@ -208,7 +212,7 @@ footer{background:#0f1226;padding-block:44px;color:#a5b4c9;font-size:15px}footer
 
 <main id="top">
 <section class="hero wrap">
-  <h1><span>Learn German <i>by shadowing.</i></span></h1>
+  <h1><span>Learn German <i>by <button class="what" aria-describedby="what">shadowing<span role="tooltip" id="what">You listen to someone speak and talk along with them, like an echo. That way you pick up their rhythm and pronunciation.</span></button>.</i></span></h1>
   <p class="lead">You learned your first language by imitating. Do it again.</p>
   <div class="row"><a class="btn main" href="#install">Get Sprechly</a></div>
 </section>

@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <b>Learn German out loud.</b><br>
+  <b>Learn German by shadowing.</b><br>
   Listen, repeat and speak along with real German texts, then turn the words you look up into flashcards.
 </p>
 
@@ -27,13 +27,13 @@
   <a href="https://sprechly.github.io/sprechly-video.mp4"><img src="docs/media/sprechly-video.webp" width="100%" alt="Watch the Sprechly video (32 seconds, with sound)"></a>
 </p>
 
-Many learners can read German long before they can speak it. Courses and apps teach vocabulary and
-grammar, but leave little time for speaking. Sprechly was originally designed to fix that, and has
-since grown into a complete German learning app for speaking, listening, reading and writing.
-Speaking is still at its centre.
+Sprechly helps you practice speaking German by **shadowing**: you listen to someone speak and talk
+along with them, like an echo, picking up their rhythm and pronunciation as you go.
+
+You can also use it to read, write and build your vocabulary, but speaking comes first.
 
 Practice starts with a text: an article, a YouTube video, a podcast episode or something you
-wrote yourself. You listen and read along, repeat it sentence by sentence, then speak with the full
+wrote yourself. You listen and read along, repeat it sentence by sentence, then shadow the full
 recording until the pace feels natural.
 
 The other skills build on that practice. Words you look up become flashcards, scheduled for
