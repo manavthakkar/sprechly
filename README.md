@@ -5,13 +5,26 @@
   </picture>
 </p>
 
-**Learn German out loud.**
-
-**[Try Sprechly in your browser](https://manavthakkar.github.io/sprechly/)** before you install anything:
-speak along, click a word, review a card and more.
+<p align="center">
+  <a href="https://github.com/manavthakkar/sprechly/releases"><img src="docs/media/badge-release.svg" alt="Release v0.1.0"></a>
+  <img src="docs/media/badge-platform.svg" alt="Platform: Windows and Linux">
+  <img src="docs/media/badge-python.svg" alt="Python 3.10 or newer">
+  <a href="LICENSE"><img src="docs/media/badge-license.svg" alt="License: MIT"></a>
+</p>
 
 <p align="center">
-  <a href="https://manavthakkar.github.io/sprechly/sprechly-video.mp4"><img src="docs/media/sprechly-video.webp" width="100%" alt="Watch the Sprechly video (32 seconds, with sound)"></a>
+  <a href="https://github.com/manavthakkar/sprechly/releases"><img src="docs/media/button-windows.svg" alt="Download for Windows"></a>
+  <a href="#run-from-source"><img src="docs/media/button-source.svg" alt="Run from source"></a>
+  <a href="https://sprechly.github.io/"><img src="docs/media/button-browser.svg" alt="Try it in your browser"></a>
+</p>
+
+<p align="center">
+  <b>Learn German out loud.</b><br>
+  Listen, repeat and speak along with real German texts, then turn the words you look up into flashcards.
+</p>
+
+<p align="center">
+  <a href="https://sprechly.github.io/sprechly-video.mp4"><img src="docs/media/sprechly-video.webp" width="100%" alt="Watch the Sprechly video (32 seconds, with sound)"></a>
 </p>
 
 Many learners can read German long before they can speak it. Courses and apps teach vocabulary and
@@ -45,9 +58,6 @@ AI explanations and corrections are optional and use your own paid ChatGPT plan,
 
 1. Download `Sprechly-Setup-<version>.exe` from the
    [Releases page](https://github.com/manavthakkar/sprechly/releases).
-   <p align="center">
-     <a href="https://github.com/manavthakkar/sprechly/releases"><img src="docs/media/download-windows.svg" alt="Download for Windows"></a>
-   </p>
 2. Edge and Windows warn about the installer, because it is new and not code-signed.
    In Edge, open the `...` menu next to the file, choose `Keep`, then the arrow on the
    `Delete` button and `Keep anyway`. When you open it and Windows shows "Windows

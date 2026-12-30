@@ -120,5 +120,5 @@ export function persistThemePreference(theme) {
 export function loadPersistedGrammarHintSettings(state) {
   state.showGrammarHintsMain = storedBooleanPreference(GRAMMAR_HINTS_MAIN_STORAGE_KEY, true);
   state.showGrammarHintsTranscript = storedBooleanPreference(GRAMMAR_HINTS_TRANSCRIPT_STORAGE_KEY, true);
-  state.nounLineShapes = storedBooleanPreference(NOUN_LINE_SHAPES_STORAGE_KEY, true);
+  state.nounLineShapes = storedBooleanPreference(NOUN_LINE_SHAPES_STORAGE_KEY, false);
 }

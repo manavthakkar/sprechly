@@ -1,4 +1,5 @@
-# Publishes website/ on GitHub Pages. Needs Settings → Pages → Source: GitHub Actions.
+# Publishes website/ to the sprechly/sprechly.github.io repository, which GitHub Pages serves at https://sprechly.github.io/.
+# Needs the secret WEBSITE_DEPLOY_KEY: the private half of a deploy key with write access to that repository.
 name: Website
 
 on:
@@ -9,23 +10,24 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
-concurrency: pages
+concurrency: website
 
 jobs:
   publish:
-    if: ${{ !github.event.repository.private }}
+    if: ${{ !github.event.repository.private && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: website
-      - uses: actions/deploy-pages@v5
-        id: deploy
+      - working-directory: website
+        env:
+          DEPLOY_KEY: ${{ secrets.WEBSITE_DEPLOY_KEY }}
+          GIT_SSH_COMMAND: ssh -i ${{ runner.temp }}/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new
+        run: |
+          (umask 077 && printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/key")
+          touch .nojekyll
+          git init -q -b main
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Website from ${GITHUB_REPOSITORY}@${GITHUB_SHA::7}"
+          # One commit without history, so old videos and pictures do not pile up.
+          git push -q --force git@github.com:sprechly/sprechly.github.io.git main
