@@ -105,9 +105,12 @@ export default {
   // Downloads
   "Download these once, and Sprechly works without AI, even offline. All of it is free.": "Lade das einmal herunter. Dann geht Sprechly ohne KI und auch ohne Internet. Alles ist gratis.",
   "Everything is ready. Local audio and translation now work without internet.": "Alles ist bereit. Sprechly braucht dafür jetzt kein Internet mehr.",
-  "Text to speech": "Stimme",
-  "A German voice that turns your texts into audio. Runs on this computer. About 220 MB.": "Eine deutsche Stimme liest deine Texte vor. Sie läuft auf diesem Computer. Etwa 220 MB.",
-  "Text to speech download": "Stimme wird heruntergeladen",
+  "Supertonic voices": "Supertonic-Stimmen",
+  "German voices that turn your texts into audio. Each person in a conversation gets their own. Runs on this computer. About 160 MB.": "Deutsche Frauen- und Männerstimmen lesen deine Texte vor. In einem Gespräch hat jede Person ihre eigene Stimme. Läuft auf diesem Computer. Etwa 160 MB.",
+  "Supertonic voices download": "Supertonic-Stimmen werden heruntergeladen",
+  "Thorsten voice": "Stimme «Thorsten»",
+  "One more German voice, if you want it. Runs on this computer. About 220 MB.": "Noch eine deutsche Stimme, wenn du möchtest. Läuft auf diesem Computer. Etwa 220 MB.",
+  "Thorsten voice download": "Stimme «Thorsten» wird heruntergeladen",
   "Translates your texts. Runs on this computer. About 620 MB.": "Übersetzt deine Texte ins Englische. Läuft auf diesem Computer. Etwa 620 MB.",
   "German to English translation download": "Übersetzung wird heruntergeladen",
   "Noun list": "Nomenliste",
@@ -126,7 +129,7 @@ export default {
   "Could not load the downloads.": "Die App konnte diese Liste nicht laden.",
   "The download failed. Try again.": "Das Herunterladen hat nicht geklappt. Versuch es nochmal.",
   "The download did not finish. Try again.": "Das Herunterladen wurde nicht fertig. Versuch es nochmal.",
-  "Made possible by <0>Thorsten-Voice</0> and <1>Piper</1> (voice), <2>Argos Translate</2> and <3>LibreTranslate</3> (translation), and <4>german-nouns</4>, based on Wiktionary (noun list, <5>CC BY-SA 4.0</5>). Speech recognition: <6>sherpa-onnx</6> with <7>Parakeet</7> and <8>FastConformer</8> by NVIDIA (<9>CC BY 4.0</9>, converted to a smaller format).": "Die Stimme kommt von <0>Thorsten-Voice</0> und <1>Piper</1>. Die Übersetzung kommt von <2>Argos Translate</2> und <3>LibreTranslate</3>. Die Nomenliste ist <4>german-nouns</4> mit Daten von Wiktionary (<5>CC BY-SA 4.0</5>). Die Spracherkennung ist <6>sherpa-onnx</6> mit <7>Parakeet</7> und <8>FastConformer</8> von NVIDIA (<9>CC BY 4.0</9>, in ein kleineres Format umgewandelt).",
+  "Made possible by <0>Thorsten-Voice</0> and <1>Piper</1> (voice), <2>Argos Translate</2> and <3>LibreTranslate</3> (translation), and <4>german-nouns</4>, based on Wiktionary (noun list, <5>CC BY-SA 4.0</5>). Speech recognition: <6>sherpa-onnx</6> with <7>Parakeet</7> and <8>FastConformer</8> by NVIDIA (<9>CC BY 4.0</9>, converted to a smaller format). Supertonic voices: <10>Supertonic 3</10> by Supertone (<11>OpenRAIL-M</11>, with rules on how it may be used, converted to a smaller format).": "Die Stimme kommt von <0>Thorsten-Voice</0> und <1>Piper</1>. Die Übersetzung kommt von <2>Argos Translate</2> und <3>LibreTranslate</3>. Die Nomenliste ist <4>german-nouns</4> mit Daten von Wiktionary (<5>CC BY-SA 4.0</5>). Die Spracherkennung ist <6>sherpa-onnx</6> mit <7>Parakeet</7> und <8>FastConformer</8> von NVIDIA (<9>CC BY 4.0</9>, in ein kleineres Format umgewandelt). Die Supertonic-Stimmen sind <10>Supertonic 3</10> von Supertone (<11>OpenRAIL-M</11> mit Regeln für die Benutzung, in ein kleineres Format umgewandelt).",
 
   // Shortcuts
   Anywhere: "Überall",

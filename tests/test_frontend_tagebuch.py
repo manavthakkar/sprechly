@@ -1544,7 +1544,7 @@ class FrontendTagebuchTests(unittest.TestCase):
                 };
                 globalThis.HTMLTextAreaElement = class HTMLTextAreaElement extends HTMLElement {};
 
-                const { createTagebuchController, tagebuchVoiceLabel } = await import("./static/js/tagebuch/journal.js");
+                const { createTagebuchController } = await import("./static/js/tagebuch/journal.js");
 
                 const tagebuchSpeakButton = new HTMLButtonElement();
                 const tagebuchSpeakVoiceMenu = new HTMLElement();
@@ -1688,7 +1688,6 @@ class FrontendTagebuchTests(unittest.TestCase):
 
                 console.log(JSON.stringify({
                   onCorrected, onBetter, none, one, menu, picked, saved, failed, paid, onlyPaid, paidCalls, rejected, noMenuError,
-                  label: tagebuchVoiceLabel("thorsten-medium"),
                 }));
             """
         )
@@ -1742,7 +1741,6 @@ class FrontendTagebuchTests(unittest.TestCase):
         self.assertFalse(result["failed"]["disabled"])
         self.assertEqual(result["failed"]["opened"], 3)
 
-        self.assertEqual(result["label"], "Thorsten Medium")
 
     def test_deleting_a_day_reports_it_so_its_audio_can_be_closed(self):
         result = self.run_node_script(

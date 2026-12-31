@@ -18,6 +18,8 @@ _SPLIT_ABBREVIATIONS = {
 }
 # How many words may be joined on either side: "Zoo-Besuch", "Zoo Besuch" and "Zoobesuch".
 _LONGEST_JOIN = 4
+# "Bund" and "bunt" sound the same.
+_HARD_END = str.maketrans("bdg", "ptk")
 
 
 def _number_words():
@@ -125,7 +127,7 @@ def _same_when_joined(expected, heard):
 
 
 def _same(expected, heard):
-    if expected == heard:
+    if expected[:-1] == heard[:-1] and expected[-1:].translate(_HARD_END) == heard[-1:].translate(_HARD_END):
         return True
     # "koch' ich" is how "koche ich" is spoken, and "1" can be read "eine".
     return (heard.endswith("'") and heard[:-1] + "e" == expected) or (heard == "1" and expected in _ARTICLE_FORMS) \

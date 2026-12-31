@@ -36,6 +36,7 @@ import { bindMediaKeys } from "./media-keys.js";
 import { createScreenWakeLock } from "./wake-lock.js";
 import { itemIsTimedTranscriptImport } from "./library/source-kind.js";
 import {
+  isSupertonicVoice,
   persistPlaybackSpeed,
   rememberedPlaybackSpeed,
   STANDARD_DEFAULT_PLAYBACK_SPEED,
@@ -231,7 +232,6 @@ const {
   practiceReadingColumn,
   createProviderLabel,
   createVoiceField,
-  createVoiceLabel,
   voiceSelect,
   localProviderSetupPanel,
   localProviderSetupTitle,
@@ -681,7 +681,10 @@ enhanceSelects(document, [
   ...document.querySelectorAll(".conversation-speaker-voice-select"),
   youtubeDownloadVideoSelect,
 ]);
-const cardVoiceSetting = createCardVoiceSetting({ select: appInfoCardVoiceSelect, playPreview: playVoicePreview });
+const cardVoiceSetting = createCardVoiceSetting({
+  select: appInfoCardVoiceSelect,
+  playPreview: voice => playVoiceSample(voice).catch(error => setSourceStatus(error?.message || String(error))),
+});
 const settingsTabs = createSettingsTabs({
   root: appInfoDialog,
   onSelect: name => {
@@ -2294,7 +2297,6 @@ const libraryCreateController = createLibraryCreateController({
     titleInput,
     createProviderLabel,
     createVoiceField,
-    createVoiceLabel,
     voiceSelect,
     localProviderSetupPanel,
     localProviderSetupTitle,
@@ -2340,6 +2342,7 @@ const libraryCreateController = createLibraryCreateController({
     onLocalProviderStatus: () => {
       wordCheckController.renderToggle();
       speakingController.refresh();
+      cardVoiceSetting.render(state.serverStatus, state.localProvider.status);
     },
     refreshLibrary,
     removeTagFromEditor,
@@ -5639,6 +5642,7 @@ const vocabDeckController = createVocabDeckController({
   onBasketItemsCarded: (ids) => vocabBasketController.remove(ids),
   vocabReviewAudioAutoplayEnabled: vocabReviewAudioAutoplayReady,
   vocabCardOpenAiVoice: () => cardVoiceSetting.voice(),
+  vocabCardLocalVoice: () => cardVoiceSetting.localVoice(),
   normalizePracticeLineNote,
   renderMarkdownPreview,
   writeClipboardText,
@@ -8042,7 +8046,7 @@ async function playVoicePreview(voice, onError = setSourceStatus) {
 
 // OpenAI samples ship with the app; an installed local voice speaks one for free.
 async function playVoiceSample(voice) {
-  if (!/^thorsten/.test(voice)) {
+  if (!/^(thorsten|supertonic)-/.test(voice)) {
     // The voice window shows the error itself.
     await playVoicePreview(voice, (message) => { throw new Error(message); });
     return;
@@ -8056,6 +8060,20 @@ async function playVoiceSample(voice) {
     await startPreviewAudio(url, { mode: "voice", objectUrl: url });
   } catch (error) {
     if (!previewPlaybackInterrupted(error)) throw error;
+  }
+}
+
+// Choosing a voice in the create form plays it: an OpenAI voice always, a Supertonic one once it is installed.
+async function playChosenVoice(voice) {
+  if (!isSupertonicVoice(voice)) {
+    await playVoicePreview(voice);
+    return;
+  }
+  if (!state.localProvider.status?.voices?.some(entry => entry.voice === voice && entry.ready)) return;
+  try {
+    await playVoiceSample(voice);
+  } catch (error) {
+    setSourceStatus(error?.message || String(error));
   }
 }
 
@@ -9523,14 +9541,13 @@ if (supportsGenerateAudioDialogElement()) {
 }
 voiceSelect.addEventListener("change", async () => {
   syncConversationCreateState();
-  await playVoicePreview(voiceSelect.value);
+  await playChosenVoice(voiceSelect.value);
 });
-if (secondaryVoiceSelect instanceof HTMLSelectElement) {
-  secondaryVoiceSelect.addEventListener("change", async () => {
-    syncConversationCreateState();
-    await playVoicePreview(secondaryVoiceSelect.value);
-  });
-}
+conversationSpeakerList?.addEventListener("change", async ({ target }) => {
+  if (!(target instanceof HTMLSelectElement)) return;
+  syncConversationCreateState();
+  await playChosenVoice(target.value);
+});
 
 previousButton.addEventListener("click", handlePreviousAction);
 

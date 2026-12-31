@@ -596,7 +596,7 @@
                       <p id="localProviderSetupTitle" class="saved-create-local-provider-title">Local voice setup</p>
                       <p id="localProviderSetupStatus" class="saved-create-local-provider-status"></p>
                     </div>
-                    <button id="downloadThorstenVoiceButton" type="button">Download Thorsten High</button>
+                    <button id="downloadThorstenVoiceButton" type="button">Download Supertonic</button>
                   </div>
                   <div id="localProviderSetupProgress" class="create-audio-progress" hidden aria-hidden="true">
                     <div class="create-audio-progress-meta">
@@ -1668,7 +1668,7 @@
               </section>
               <section class="speaking-wide">
                 <h3>Your text</h3>
-                <p class="speaking-small">Click a sentence to hear it. The app can mishear words, above all names and endings.</p>
+                <p class="speaking-small">Choose a sentence to hear it. The app can mishear words, above all names and endings.</p>
                 <div id="speakingText" class="speaking-text" lang="de"></div>
               </section>
               <section class="speaking-wide">
@@ -2876,14 +2876,29 @@
           <div class="app-info-panel-body">
             <p class="app-info-group-note" role="status" data-downloads-note>Download these once, and Sprechly works without AI, even offline. All of it is free.</p>
             <div class="app-info-group-card">
+              <div class="app-info-dictionary" role="group" aria-labelledby="appInfoDownloadSupertonicLabel" data-download="supertonic-3">
+                <span class="app-info-control-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false"><path class="app-info-icon-stroke" d="M5 9.5v5h3.3l5 4V5.5l-5 4zM16.5 8.5a5 5 0 0 1 0 7M18.8 6a8.5 8.5 0 0 1 0 12" /></svg>
+                </span>
+                <div class="app-info-control-main">
+                  <span id="appInfoDownloadSupertonicLabel" class="field-label">Supertonic voices</span>
+                  <p class="app-info-control-description">German voices that turn your texts into audio. Each person in a conversation gets their own. Runs on this computer. About 160 MB.</p>
+                  <div class="grammar-download-progress" role="progressbar" aria-label="Supertonic voices download" aria-valuemin="0" aria-valuemax="100"
+                    data-download-progress hidden><span class="grammar-download-progress-bar"></span></div>
+                  <p class="app-info-download-error" role="alert" data-download-error hidden></p>
+                </div>
+                <button class="app-info-key-button" type="button" aria-describedby="appInfoDownloadSupertonicLabel"
+                  data-download-button disabled>Download</button>
+                <span class="app-info-badge app-info-badge-included" data-download-installed hidden>Installed</span>
+              </div>
               <div class="app-info-dictionary" role="group" aria-labelledby="appInfoDownloadVoiceLabel" data-download="voice">
                 <span class="app-info-control-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" focusable="false"><path class="app-info-icon-stroke" d="M5 9.5v5h3.3l5 4V5.5l-5 4zM16.5 8.5a5 5 0 0 1 0 7" /></svg>
                 </span>
                 <div class="app-info-control-main">
-                  <span id="appInfoDownloadVoiceLabel" class="field-label">Text to speech</span>
-                  <p class="app-info-control-description">A German voice that turns your texts into audio. Runs on this computer. About 220 MB.</p>
-                  <div class="grammar-download-progress" role="progressbar" aria-label="Text to speech download" aria-valuemin="0" aria-valuemax="100"
+                  <span id="appInfoDownloadVoiceLabel" class="field-label">Thorsten voice</span>
+                  <p class="app-info-control-description">One more German voice, if you want it. Runs on this computer. About 220 MB.</p>
+                  <div class="grammar-download-progress" role="progressbar" aria-label="Thorsten voice download" aria-valuemin="0" aria-valuemax="100"
                     data-download-progress hidden><span class="grammar-download-progress-bar"></span></div>
                   <p class="app-info-download-error" role="alert" data-download-error hidden></p>
                 </div>
@@ -2965,7 +2980,10 @@
               Speech recognition: <a href="https://github.com/k2-fsa/sherpa-onnx" target="_blank" rel="noopener noreferrer">sherpa-onnx</a> with
               <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3" target="_blank" rel="noopener noreferrer">Parakeet</a> and
               <a href="https://huggingface.co/nvidia/stt_de_fastconformer_hybrid_large_pc" target="_blank" rel="noopener noreferrer">FastConformer</a> by NVIDIA
-              (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>, converted to a smaller format).</p>
+              (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>, converted to a smaller format).
+              Supertonic voices: <a href="https://huggingface.co/Supertone/supertonic-3" target="_blank" rel="noopener noreferrer">Supertonic 3</a> by Supertone
+              (<a href="https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">OpenRAIL-M</a>, with rules on how it
+              may be used, converted to a smaller format).</p>
           </div>
         </section>
 
@@ -3137,7 +3155,7 @@
                       it into any AI chat, then paste the answer back.</p>
                     <p>For free audio and translation, open
                       <button class="app-info-guide-link" type="button" data-settings-open="downloads">Downloads</button>
-                      and press <em>Download all</em>. It takes about 900 MB, once. Then Local TTS reads your texts aloud and
+                      and press <em>Download all</em>. It takes about 1.3 GB, once. Then Local TTS reads your texts aloud and
                       translates them on this computer, without AI or internet.</p>
                     <p>OpenAI TTS sounds more natural, but needs an API key.</p>
                   </div>
@@ -3157,7 +3175,8 @@
                     <dl class="app-info-guide-choices">
                       <div>
                         <dt>Local TTS <span class="app-info-badge app-info-badge-included">Free</span></dt>
-                        <dd>The voice and the translation both run on this computer.</dd>
+                        <dd>The voice and the translation both run on this computer. With the Supertonic voices from Downloads,
+                          each person in a conversation gets their own voice.</dd>
                       </div>
                       <div>
                         <dt>OpenAI TTS <span class="app-info-badge app-info-badge-billing">Paid API key</span></dt>
@@ -3735,7 +3754,7 @@
                 <span class="create-choice-badge">Free · offline</span>
               </span>
               <span class="create-choice-name">Local TTS</span>
-              <span class="create-choice-hint">Audio made on this computer, with one voice for every speaker.</span>
+              <span class="create-choice-hint">Audio made on this computer. With Supertonic, each speaker gets their own voice.</span>
             </button>
             <button id="chooseSpeechTextButton" type="button">
               <span class="create-choice-card-top">

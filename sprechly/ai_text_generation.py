@@ -6,6 +6,7 @@ validates the reply, and picks speaker voices for generated conversations.
 
 import json
 
+from sprechly.local_voices import SUPERTONIC_VOICES
 from sprechly.openai_client import InvalidModelJSONError
 from sprechly.text_processing import SPEAKER_PREFIX_RE, clean_multiline_text, clean_text, parse_conversation_turns
 
@@ -17,8 +18,10 @@ DESCRIPTION_MAX_CHARS = 1000
 GENERATION_MAX_ATTEMPTS = 2
 TITLE_MAX_CHARS = 80
 
-FEMALE_VOICE_POOL = ["coral", "shimmer", "sage", "marin"]
-MALE_VOICE_POOL = ["ash", "echo", "verse", "cedar", "ballad"]
+FEMALE_VOICE_POOL = ["coral", "shimmer", "sage", "marin", *(name for name in SUPERTONIC_VOICES if "woman" in name)]
+MALE_VOICE_POOL = [
+    "ash", "echo", "verse", "cedar", "ballad", *(name for name in SUPERTONIC_VOICES if "woman" not in name),
+]
 
 SYSTEM_PROMPT = (
     "You write natural, idiomatic German practice texts for language learners. "
@@ -198,17 +201,15 @@ def normalize_audio_provider(provider, normalize_text_create_provider_fn):
     return AUDIO_PROVIDER_NONE
 
 
-def plan_audio_voices(generated, provider, local_voice, voice_options, default_voice):
+def plan_audio_voices(generated, provider, local_voice, voice_options, default_voice, role_voices=()):
     """Return (main_voice, conversation_speakers) for a generated text.
 
-    Local audio reads every turn in local_voice; its speaker configs only name
-    each speaker so conversations with more than two people resolve. OpenAI
-    audio gives each speaker a gender-matched voice, and the main voice is the
-    first speaker's, so the item lists only voices that actually speak.
+    Each speaker gets a gender-matched voice, and the main voice is the first
+    speaker's, so the item lists only voices that actually speak. Local audio
+    without role_voices reads every turn in local_voice.
     """
     if provider == AUDIO_PROVIDER_LOCAL:
-        speakers = [{"name": speaker["name"]} for speaker in generated["speakers"]]
-        return local_voice, (speakers if generated["conversation"] else None)
+        default_voice, voice_options = local_voice, role_voices
     if not generated["conversation"]:
         return default_voice, None
     speakers = assign_conversation_voices(generated["speakers"], voice_options)

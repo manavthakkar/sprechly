@@ -9,6 +9,7 @@ import {
 } from "./topics.js";
 import { hintsKey, renderHints } from "./hints.js";
 import { bindCorrectionLinks, markCorrections } from "./corrections.js";
+import { voiceLabel } from "../library/audio-provider.js";
 import { renderTagChipList } from "../library/tags.js";
 import {
   TAGEBUCH_NOTES_OPEN_STORAGE_KEY,
@@ -109,16 +110,7 @@ export function buildTagebuchWeek(dateKeys, todayKey = tagebuchDateKey()) {
 const SPEAKER_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 9.5v5h3.3l4.2 3.3c.55.43 1.35.04 1.35-.67V6.87c0-.71-.8-1.1-1.35-.67L8.3 9.5H5z" fill="currentColor"></path><path d="M16.2 8.3a5 5 0 0 1 0 7.4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path></svg>`;
 // The tag menu's "With audio" option. Tags cannot contain commas, so none can match it.
 const AUDIO_FILTER = ",audio";
-const NO_LOCAL_VOICE_MESSAGE = "No local voice is installed. Download a Thorsten voice in Library > Create, or add an OpenAI API key in Settings.";
-
-// "thorsten-medium" reads as "Thorsten Medium".
-export function tagebuchVoiceLabel(voice) {
-  return String(voice || "")
-    .split("-")
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
+const NO_LOCAL_VOICE_MESSAGE = "No local voice is installed. Download one in Library > Create, or add an OpenAI API key in Settings.";
 
 // Days in a row with writing. Today still counts as open until it is over.
 export function writingStreak(dateKeys, today = tagebuchDateKey()) {
@@ -565,7 +557,7 @@ export function createTagebuchController({
       if (entry.speech_voice) {
         const audio = root.createElement("span");
         audio.className = "tagebuch-entry-audio";
-        audio.title = `Audio with ${tagebuchVoiceLabel(entry.speech_voice)}`;
+        audio.title = `Audio with ${voiceLabel(entry.speech_voice)}`;
         audio.setAttribute("role", "img");
         audio.setAttribute("aria-label", audio.title);
         audio.innerHTML = SPEAKER_ICON;
@@ -692,7 +684,7 @@ export function createTagebuchController({
       tagebuchSpeakButton.classList?.toggle("has-audio", Boolean(voice));
       const labelText = loading
         ? "Creating audio…"
-        : `Practice in Speech mode${voice ? ` (audio with ${tagebuchVoiceLabel(voice)})` : ""}`;
+        : `Practice in Speech mode${voice ? ` (audio with ${voiceLabel(voice)})` : ""}`;
       tagebuchSpeakButton.title = labelText;
       const label = tagebuchSpeakButton.querySelector?.(".tagebuch-speak-label");
       if (label) {
@@ -724,14 +716,14 @@ export function createTagebuchController({
     radio.value = voice;
     radio.checked = checked;
     const name = root.createElement("span");
-    name.textContent = tagebuchVoiceLabel(voice);
+    name.textContent = voiceLabel(voice);
     label.append(radio, name);
     const play = root.createElement("button");
     play.type = "button";
     play.className = "tagebuch-voice-play";
     play.dataset.voice = voice;
-    play.setAttribute("aria-label", `Play ${tagebuchVoiceLabel(voice)}`);
-    play.title = `Play ${tagebuchVoiceLabel(voice)}`;
+    play.setAttribute("aria-label", `Play ${voiceLabel(voice)}`);
+    play.title = `Play ${voiceLabel(voice)}`;
     play.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5.5v13l10.5-6.5z"></path></svg>';
     row.append(label, play);
     return row;

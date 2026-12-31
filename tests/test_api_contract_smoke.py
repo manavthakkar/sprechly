@@ -1421,7 +1421,10 @@ class ApiContractSmokeTests(unittest.TestCase):
         loaded_tagebuch = self.request_json("GET", "/api/tagebuch/entry?date=2026-05-08")
         self.assertEqual(loaded_tagebuch["entry"]["notes_markdown"], "- Alles korrekt.")
 
-        with mock.patch.object(server, "thorsten_model_status", lambda voice: {"voice": voice, "ready": True}):
+        with (
+            mock.patch.object(server, "supertonic_ready", return_value=False),
+            mock.patch.object(server, "thorsten_model_status", lambda voice: {"installed": True, "ready": True}),
+        ):
             speech_voices = self.request_json("GET", "/api/tagebuch/speech-voices")
             self.assertEqual(speech_voices["voices"], list(server.THORSTEN_VOICE_OPTIONS))
 

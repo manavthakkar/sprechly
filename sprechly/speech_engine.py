@@ -125,11 +125,16 @@ def read_recording(file):
     return audio, seconds
 
 
-def recognise(engine, file, *, folder, lead_in=None, expected=""):
-    audio, seconds = read_recording(file)
-    request = {"task": "recognise", "folder": str(folder)}
+def recogniser_request(folder, lead_in=None):
+    request = {"folder": str(folder)}
     if lead_in:
         request.update(lead_in=str(lead_in), lead_in_words=LEAD_IN_WORDS)
+    return request
+
+
+def recognise(engine, file, *, folder, lead_in=None, expected=""):
+    audio, seconds = read_recording(file)
+    request = {"task": "recognise", **recogniser_request(folder, lead_in)}
 
     def listen(**options):
         words = engine.request({**request, **options}, audio)[0]["words"]

@@ -33,7 +33,9 @@ class SpeakingTests(unittest.TestCase):
         }
         for name in ("library", "cards", "entries"):
             (self.root / name).mkdir()
-        for name, value in {**paths, "recognise_speech": self.recognise}.items():
+        for name, value in {
+            **paths, "recognise_speech": self.recognise, "supertonic_ready": lambda: False,
+        }.items():
             patcher = mock.patch.object(server, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -172,7 +174,10 @@ class SpeakingTests(unittest.TestCase):
         self.assertEqual(saved["recording"]["feedback"], "### Grammatik\nGut!")
 
     def test_the_other_side_speaks_with_the_local_voice(self):
-        with mock.patch.object(server, "request_thorsten_audio", return_value=b"RIFFsound") as voice:
+        with (
+            mock.patch.object(server, "thorsten_model_status", return_value={"installed": True, "ready": True}),
+            mock.patch.object(server, "request_thorsten_audio", return_value=b"RIFFsound") as voice,
+        ):
             status, body, headers = self.open("/api/speaking/say", json.dumps({"text": " Schlafen ist gesund. "}).encode(),
                                               **{"Content-Type": "application/json"})
             self.assertEqual((status, body, headers["Content-Type"]), (200, b"RIFFsound", "audio/wav"))

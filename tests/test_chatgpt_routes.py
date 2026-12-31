@@ -38,7 +38,7 @@ class ChatGPTRouteTests(unittest.TestCase):
             mock.patch.object(anthropic_key, "_models", ("", [])),
             mock.patch.object(server, "get_chatgpt_auth", return_value=self.auth),
             mock.patch.object(server, "list_saved_items", return_value=[]),
-            mock.patch.object(server, "thorsten_model_status", return_value={"ready": False}),
+            mock.patch.object(server, "thorsten_model_status", return_value={"installed": False, "ready": False}),
             mock.patch.object(server.SprechlyHandler, "log_message", lambda _handler, message, *args: self.logs.append(message % args)),
         ]
         for patcher in self.patchers:

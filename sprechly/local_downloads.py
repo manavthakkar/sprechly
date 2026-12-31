@@ -115,6 +115,14 @@ SPEECH_MODELS = {
         "files": ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"),
         "notices": ("README.md", "LICENSE"),
     },
+    # Speaks with several voices. Supertone, OpenRAIL-M (only its sample code is MIT).
+    "supertonic-3": {
+        "url": f"{_SHERPA_MODELS_URL}/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2",
+        "sha256": "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427",
+        "files": ("duration_predictor.int8.onnx", "text_encoder.int8.onnx", "vector_estimator.int8.onnx",
+                  "vocoder.int8.onnx", "tts.json", "unicode_indexer.bin", "voice.bin"),
+        "notices": ("README.md", "LICENSE"),
+    },
 }
 SPEECH_MODEL_RECEIPT = "installed.json"
 # Best first. The learner can switch to the small one on a slower computer.

@@ -15,7 +15,9 @@ export default {
   "Could not download {label}. Check your internet connection and free disk space, then try again.": "Die App konnte {label:t} nicht herunterladen. Prüfe dein Internet und den freien Speicherplatz. Versuch es dann nochmal.",
   "the local voice program": "das Programm für die lokale Stimme",
   "the translation program": "das Programm für die Übersetzung",
-  "the speech recognition program": "das Programm für die Spracherkennung",
+  "the speech program": "das Programm für Stimme und Spracherkennung",
+  "the Supertonic voices": "die Supertonic-Stimmen",
+  "Set up Supertonic in Settings under Downloads first.": "Richte zuerst die Supertonic-Stimmen ein. Das geht in den Einstellungen unter «Herunterladen».",
 
   // Backup
   "A backup is being restored.": "Gerade wird eine Sicherung wiederhergestellt.",

@@ -2,6 +2,7 @@ import { germanTextMatcher } from "../german-search.js";
 import { uiLocale } from "../i18n/language.js";
 import { uiText } from "../i18n/text.js";
 import { createSelectMenus, learnerOption } from "../select-menu.js";
+import { voiceLabel } from "./audio-provider.js";
 import {
   itemIsEasyGermanImport,
   itemIsTimedTranscriptImport,
@@ -404,16 +405,11 @@ export function createSavedLibraryController({
       || /^(?:www\.)?youtube-nocookie\.com(?:[/?#:]|$)/u.test(value);
   }
 
-  function displayVoiceName(voice) {
-    const value = String(voice || "").trim();
-    return value ? value.charAt(0).toUpperCase() + value.slice(1) : "";
-  }
-
   function savedItemVoiceSummary(item) {
     const voices = [];
     const seen = new Set();
     const pushVoice = (voice) => {
-      const label = displayVoiceName(voice);
+      const label = voiceLabel(voice);
       const key = label.toLowerCase();
       if (!label || seen.has(key)) {
         return;

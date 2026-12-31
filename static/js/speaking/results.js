@@ -251,7 +251,11 @@ export function createSpeakingResults({ root, api, toWav, callbacks }) {
     const { recording } = shown;
     try {
       const wav = await toWav(await api.fetchSpeakingAudio(recording));
-      if (sameRecording(recording)) audio.src = URL.createObjectURL(wav);
+      if (!sameRecording(recording)) return;
+      const { currentTime, paused } = audio;
+      audio.src = URL.createObjectURL(wav);
+      audio.currentTime = currentTime;
+      if (!paused) await audio.play();
     } catch { /* It still plays from the start. */ }
   }
 

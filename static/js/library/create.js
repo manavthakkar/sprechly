@@ -1,5 +1,6 @@
 import { AI_SETUP } from "../chatgpt.js";
-import { uiLocale } from "../i18n/language.js";
+import { uiIsGerman, uiLocale } from "../i18n/language.js";
+import { isSupertonicVoice, voiceLabel } from "./audio-provider.js";
 import { createTextCreateProgressPoller, textCreateOperationId } from "./text-create-progress.js";
 
 const EMPTY_CREATE_PREVIEW_SUMMARY = "Paste German text to preview the line breaks before generating audio and translations.";
@@ -124,7 +125,6 @@ export function createLibraryCreateController({
     titleInput,
     createProviderLabel,
     createVoiceField,
-    createVoiceLabel,
     voiceSelect,
     localProviderSetupPanel,
     localProviderSetupTitle,
@@ -205,18 +205,6 @@ export function createLibraryCreateController({
     return normalizeCreateProvider(state.createProvider) === CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE;
   }
 
-  function voiceOptionLabel(voice) {
-    const value = String(voice || "").trim();
-    if (!value) {
-      return "";
-    }
-    return value
-      .split("-")
-      .map((part) => part ? `${part.charAt(0).toUpperCase()}${part.slice(1)}` : "")
-      .filter(Boolean)
-      .join(" ");
-  }
-
   function voiceOptionsFromSelect(select) {
     if (!(select instanceof HTMLSelectElement)) {
       return [];
@@ -234,7 +222,7 @@ export function createLibraryCreateController({
       ? state.serverStatus.voice_options.map((voice) => String(voice || "").trim()).filter(Boolean)
       : [];
     const selectOptions = voiceOptionsFromSelect(voiceSelect)
-      .filter((voice) => !voice.startsWith("thorsten-") && voice !== "thorsten");
+      .filter((voice) => !voice.startsWith("thorsten-") && voice !== "thorsten" && !isSupertonicVoice(voice));
     openAiVoiceOptionsSnapshot = serverOptions.length ? serverOptions : selectOptions;
     return openAiVoiceOptionsSnapshot;
   }
@@ -250,6 +238,12 @@ export function createLibraryCreateController({
       ? state.serverStatus.thorsten_voice_options.map((voice) => String(voice || "").trim()).filter(Boolean)
       : [];
     return serverOptions.length ? serverOptions : FALLBACK_THORSTEN_VOICE_OPTIONS;
+  }
+
+  // Supertonic has a voice for every speaker, Thorsten alone reads all roles.
+  function localSpeakerVoicesAvailable() {
+    return createUsesLocalProvider()
+      && (state.localProvider?.status?.voices || []).some(({ voice, ready }) => ready && isSupertonicVoice(voice));
   }
 
   function localProviderState() {
@@ -333,8 +327,12 @@ export function createLibraryCreateController({
     return selectedThorstenVoiceInstalled() && selectedTranslationInstalled();
   }
 
+  function localVoicePart(voice = voiceSelect?.value) {
+    return isSupertonicVoice(voice) ? "supertonic-3" : "voice";
+  }
+
   function localProviderVoiceLabel(voice = voiceSelect?.value) {
-    return voiceOptionLabel(voice) || "Thorsten";
+    return isSupertonicVoice(voice) ? "Supertonic" : voiceLabel(voice) || "Thorsten";
   }
 
   function stopLocalProviderStatusPolling() {
@@ -389,7 +387,7 @@ export function createLibraryCreateController({
       const optionNodes = voiceOptions.map((voice) => {
         const option = root.createElement("option");
         option.value = voice;
-        option.textContent = voiceOptionLabel(voice);
+        option.textContent = voiceLabel(voice);
         option.selected = voice === resolvedSelection;
         return option;
       });
@@ -399,7 +397,7 @@ export function createLibraryCreateController({
       for (const voice of voiceOptions) {
         const option = root.createElement("option");
         option.value = voice;
-        option.textContent = voiceOptionLabel(voice);
+        option.textContent = voiceLabel(voice);
         option.selected = voice === resolvedSelection;
         voiceSelect.append?.(option);
       }
@@ -431,11 +429,11 @@ export function createLibraryCreateController({
     return Array.isArray(state.createPreview.lines) && state.createPreview.lines.length > 0;
   }
 
-  // Local audio has one voice, so a new local text has no conversation option.
-  // Audio for a saved conversation keeps its turns in that voice, unless the
-  // learner turns them off.
+  // Thorsten alone has one voice, so a new local text then has no conversation
+  // option. Audio for a saved conversation keeps its turns in that voice, unless
+  // the learner turns them off.
   function conversationModeAvailable() {
-    return !createUsesLocalProvider() || Boolean(state.createReplaceConversation);
+    return !createUsesLocalProvider() || localSpeakerVoicesAvailable() || Boolean(state.createReplaceConversation);
   }
 
   function conversationModeEnabled() {
@@ -522,7 +520,7 @@ export function createLibraryCreateController({
       return label === "Preparing" ? "Saving generated audio…" : `Saving generated audio… ${label}`;
     }
     return createUsesLocalProvider()
-      ? "Saving text, translating with LibreTranslate, and generating Thorsten audio…"
+      ? "Saving text, translating with LibreTranslate, and generating local audio…"
       : "Saving text, translating it, and generating audio…";
   }
 
@@ -576,7 +574,8 @@ export function createLibraryCreateController({
     const phase = String(operation.phase || "");
 
     if (providerState.installing || operation.active) {
-      if (phase === "downloading_model") {
+      // Settings can be downloading something else.
+      if (phase === "downloading_model" && (operation.part || localVoicePart()) === localVoicePart()) {
         return `Downloading ${voiceLabel} model…`;
       }
       if (phase === "downloading_config") {
@@ -737,6 +736,7 @@ export function createLibraryCreateController({
 
   function applyLocalProviderStatus(status) {
     const providerState = localProviderState();
+    const hadSpeakerVoices = localSpeakerVoicesAvailable();
     providerState.status = status && typeof status === "object" ? status : null;
     providerState.error = false;
     if (Array.isArray(status?.voice_options) && status.voice_options.length) {
@@ -747,7 +747,9 @@ export function createLibraryCreateController({
         syncCreateProviderVoiceOptions({ resetLocalVoice: true });
       }
     }
+    if (!hadSpeakerVoices && localSpeakerVoicesAvailable()) clearConversationSpeakerVoices();
     renderLocalProviderSetup();
+    syncConversationCreateState();
     syncCreateButtonState();
     renderEmptyLibrary();
     onLocalProviderStatus();
@@ -830,7 +832,10 @@ export function createLibraryCreateController({
     setSourceStatus(`Setting up ${selectedVoiceLabel} and local translation. This can take a while on the first run.`);
     scheduleLocalProviderStatusPolling(requestId);
     try {
-      const status = await api.installLocalProviderVoice(selectedVoice);
+      const status = uiIsGerman()
+        // German audio needs no translation.
+        ? await api.installLocalProviderVoice(selectedVoice, { part: localVoicePart(selectedVoice) })
+        : await api.installLocalProviderVoice(selectedVoice);
       if (requestId !== providerState.requestId) {
         return;
       }
@@ -972,7 +977,8 @@ export function createLibraryCreateController({
   }
 
   function conversationSpeakerVoiceOptions() {
-    const primaryOptions = availableVoiceOptions(voiceSelect);
+    const primaryOptions = availableVoiceOptions(voiceSelect)
+      .filter((voice) => !createUsesLocalProvider() || thorstenVoiceStatus(voice)?.ready);
     if (primaryOptions.length) {
       return primaryOptions;
     }
@@ -982,6 +988,11 @@ export function createLibraryCreateController({
   function fallbackSpeakerVoice(index, usedVoices = new Set()) {
     const options = conversationSpeakerVoiceOptions();
     const narratorVoice = String(voiceSelect?.value || "").trim();
+    if (createUsesLocalProvider()) {
+      // The first speaker keeps the voice chosen above, the second one gets the other.
+      const ordered = [...options.filter((voice) => voice === narratorVoice), ...options.filter(isSupertonicVoice)];
+      return ordered.find((voice) => !usedVoices.has(voice)) || ordered[index % ordered.length] || "";
+    }
     return options.find((voice) => voice !== narratorVoice && !usedVoices.has(voice))
       || options.find((voice) => !usedVoices.has(voice))
       || options.find((voice) => voice !== narratorVoice)
@@ -996,11 +1007,12 @@ export function createLibraryCreateController({
     const sourceSelect = voiceSelect instanceof HTMLSelectElement
       ? voiceSelect
       : secondaryVoiceSelect;
+    const offered = conversationSpeakerVoiceOptions();
     const sourceOptions = sourceSelect instanceof HTMLSelectElement
       ? Array.from(sourceSelect.options).map((option) => ({
         value: String(option.value || "").trim(),
         label: String(option.textContent || option.value || "").trim(),
-      })).filter((option) => option.value)
+      })).filter((option) => offered.includes(option.value))
       : [];
 
     if (sourceOptions.length && typeof select.replaceChildren === "function" && root?.createElement) {
@@ -1094,10 +1106,12 @@ export function createLibraryCreateController({
         const options = conversationSpeakerVoiceOptions();
         const narratorVoice = String(voiceSelect?.value || "").trim();
         const hasUnusedAlternative = options.some((voice) => voice !== narratorVoice && !usedVoices.has(voice));
+        // There are only a few local voices, so the learner may also use one twice.
+        const voicesMustDiffer = !createUsesLocalProvider();
         if (
-          !options.includes(voiceInput.value)
-          || (voiceInput.value === narratorVoice && options.some((voice) => voice !== narratorVoice))
-          || (usedVoices.has(voiceInput.value) && hasUnusedAlternative)
+          !options.includes(currentVoice)
+          || (voicesMustDiffer && voiceInput.value === narratorVoice && options.some((voice) => voice !== narratorVoice))
+          || (voicesMustDiffer && usedVoices.has(voiceInput.value) && hasUnusedAlternative)
         ) {
           voiceInput.value = fallbackSpeakerVoice(index, usedVoices);
         }
@@ -1160,6 +1174,14 @@ export function createLibraryCreateController({
       nameInput.focus();
     }
     syncCreateButtonState();
+  }
+
+  // Until now Thorsten read every role, so these voices were no choice of the learner.
+  function clearConversationSpeakerVoices() {
+    for (const row of conversationSpeakerRows()) {
+      const voiceInput = row.querySelector(CONVERSATION_SPEAKER_VOICE_SELECTOR);
+      if (voiceInput instanceof HTMLSelectElement) voiceInput.value = "";
+    }
   }
 
   function resetConversationSpeakerRows() {
@@ -1457,22 +1479,18 @@ export function createLibraryCreateController({
     if (createProviderLabel instanceof HTMLElement) {
       createProviderLabel.textContent = localProvider ? "Local TTS" : "OpenAI TTS";
     }
-    if (createVoiceLabel instanceof HTMLElement) {
-      createVoiceLabel.textContent = localProvider ? "Model" : "Voice";
-    }
     if (createVoiceField instanceof HTMLElement) {
       createVoiceField.hidden = false;
     }
     if (voiceSelect instanceof HTMLSelectElement) {
       voiceSelect.disabled = false;
-      voiceSelect.setAttribute?.("aria-label", localProvider ? "Model" : "Voice");
     }
     if (createPromptField instanceof HTMLElement) {
       createPromptField.hidden = localProvider;
     }
     if (createConversationPanel instanceof HTMLElement) {
       createConversationPanel.hidden = !conversationModeAvailable();
-      createConversationPanel.classList?.toggle("is-local", localProvider);
+      createConversationPanel.classList?.toggle("is-local", localProvider && !localSpeakerVoicesAvailable());
     }
     if (!conversationModeAvailable() && conversationToggle instanceof HTMLInputElement) {
       conversationToggle.checked = false;
@@ -1516,7 +1534,7 @@ export function createLibraryCreateController({
         blockedReason = "";
       } else if (requiresOpenAi && !state.serverStatus?.api_key_present) {
         blockedReason = "OpenAI TTS needs your own OpenAI API key. Choose Local TTS to make audio without it.";
-      } else if (requiresOpenAi && !state.serverStatus?.ai_ready) {
+      } else if (requiresOpenAi && !uiIsGerman() && !state.serverStatus?.ai_ready) {
         blockedReason = `${AI_SETUP} to translate your text.`;
       } else if (localProviderBusy) {
         blockedReason = "Wait for the local voice to finish setting up.";
@@ -1537,11 +1555,13 @@ export function createLibraryCreateController({
   }
 
   function syncConversationCreateState() {
+    // The speaker rows offer the same voices as the field above them.
+    syncCreateProviderVoiceOptions();
     const enabled = conversationModeEnabled();
     const localProvider = createUsesLocalProvider();
 
     if (conversationDetails instanceof HTMLElement) {
-      conversationDetails.hidden = !enabled || localProvider;
+      conversationDetails.hidden = !enabled || (localProvider && !localSpeakerVoicesAvailable());
     }
     if (createConversationPanel instanceof HTMLElement) {
       createConversationPanel.hidden = !conversationModeAvailable();
@@ -1618,6 +1638,7 @@ export function createLibraryCreateController({
         secondaryVoiceSelect.value = nextSecondaryVoice;
       }
     }
+    syncCreateProviderVoiceOptions({ resetLocalVoice: true });
     resetConversationSpeakerRows();
 
     syncConversationCreateState();
@@ -1667,6 +1688,7 @@ export function createLibraryCreateController({
       conversationToggle.checked = Boolean(item?.conversation_enabled)
         && (!createUsesLocalProvider() || Boolean(String(item?.content || "").trim()));
     }
+    syncCreateProviderVoiceOptions({ resetLocalVoice: true });
     if (item?.conversation_enabled) {
       applyConversationSpeakerRows(savedItemConversationSpeakers(item));
     } else {
@@ -1837,7 +1859,7 @@ export function createLibraryCreateController({
       setSourceStatus("OpenAI audio needs your own OpenAI API key, which OpenAI bills. Choose Local TTS to create audio locally.");
       return;
     }
-    if (!localProvider && !state.serverStatus?.ai_ready) {
+    if (!localProvider && !uiIsGerman() && !state.serverStatus?.ai_ready) {
       setSourceStatus(`${AI_SETUP} to translate your text.`);
       return;
     }
@@ -1851,7 +1873,7 @@ export function createLibraryCreateController({
     syncCreateButtonState();
     setGenerateButtonLoading(true);
     setSourceStatus(localProvider
-      ? "Saving text, translating with LibreTranslate, and generating Thorsten audio…"
+      ? "Saving text, translating with LibreTranslate, and generating local audio…"
       : "Saving text, translating it, and generating audio…");
     const progressTotal = shouldUsePreviewLines
       ? Math.max(0, Number(state.createPreview.lineCount) || state.createPreview.lines.length)

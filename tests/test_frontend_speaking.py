@@ -372,6 +372,14 @@ class FrontendSpeakingTests(unittest.TestCase):
           player.duration = Infinity;
           await player.fire('loadedmetadata'); await settle();
           assert.equal(player.src, 'address of wav of r1.webm');
+          // Whoever already listens goes on at the same place. A new address stops a real player.
+          Object.defineProperty(player, 'src', {
+            get() { return this.address; },
+            set(address) { Object.assign(this, { address, currentTime: 0, paused: true }); },
+          });
+          Object.assign(player, { currentTime: 3, paused: false });
+          await player.fire('loadedmetadata'); await settle();
+          assert.deepEqual([player.src, player.currentTime, player.paused], ['address of wav of r1.webm', 3, false]);
           // Another recording was opened before the WAV was there.
           const late = player.fire('loadedmetadata');
           reply = { ...reply, recording: { ...recording, id: 'r2', file: 'r2.webm' } };

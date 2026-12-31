@@ -158,8 +158,8 @@ def handle_tagebuch_delete_request(handler):
 
 def handle_tagebuch_speech_voices_request(handler):
     handler.respond_json(HTTPStatus.OK, {
-        "voices": handler.app.ready_thorsten_voices(),
-        "default_voice": handler.app.DEFAULT_THORSTEN_VOICE_NAME,
+        "voices": handler.app.ready_local_voices(),
+        "default_voice": handler.app.preferred_local_voice(),
     })
 
 

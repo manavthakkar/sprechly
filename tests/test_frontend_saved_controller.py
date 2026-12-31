@@ -492,6 +492,12 @@ class FrontendSavedControllerTests(unittest.TestCase):
 
                 console.log(JSON.stringify({
                   local: playbackSpeedDefaultForSavedItem({ audio_provider: "thorsten_libretranslate" }),
+                  thorsten: playbackSpeedDefaultForSavedItem({
+                    audio_provider: "thorsten_libretranslate", voice: "thorsten-high",
+                  }),
+                  supertonic: playbackSpeedDefaultForSavedItem({
+                    audio_provider: "thorsten_libretranslate", voice: "supertonic-man",
+                  }),
                   openai: playbackSpeedDefaultForSavedItem({ audio_provider: "" }),
                   legacy: playbackSpeedDefaultForSavedItem({}),
                   localMatch: savedItemUsesLocalTts({ audio_provider: "thorsten_libretranslate" }),
@@ -499,7 +505,9 @@ class FrontendSavedControllerTests(unittest.TestCase):
             """
         )
 
-        self.assertEqual(result["local"], 0.8)
+        self.assertEqual((result["local"], result["thorsten"]), (0.8, 0.8))
+        # The Supertonic voices already speak at a normal pace.
+        self.assertEqual(result["supertonic"], 1)
         self.assertEqual(result["openai"], 1)
         self.assertEqual(result["legacy"], 1)
         self.assertTrue(result["localMatch"])
@@ -515,16 +523,28 @@ class FrontendSavedControllerTests(unittest.TestCase):
                   await import("./static/js/library/audio-provider.js");
                 const local = { has_audio: true, audio_provider: "thorsten_libretranslate" };
                 const other = { has_audio: true };
+                const supertonic = { ...local, voice: "supertonic-woman" };
                 persistPlaybackSpeed(local, "1.1");
                 persistPlaybackSpeed(other, 0.7000000000000001, { speech: true });
                 console.log(JSON.stringify([
+                  rememberedPlaybackSpeed(supertonic), rememberedPlaybackSpeed(supertonic, { speech: true }),
                   rememberedPlaybackSpeed(local), rememberedPlaybackSpeed(local, { speech: true }),
                   rememberedPlaybackSpeed(other), rememberedPlaybackSpeed(other, { speech: true }),
                   rememberedPlaybackSpeed({}, { speech: true }),
                 ]));
             """
         )
-        self.assertEqual(result, [1.1, 0.8, 1, 0.7, 1])
+        self.assertEqual(result, [1, 0.7, 1.1, 0.8, 1, 0.7, 1])
+
+    def test_voices_have_readable_names(self):
+        result = self.run_node_script(
+            """
+                const { voiceLabel } = await import("./static/js/library/audio-provider.js");
+                const voices = ["supertonic-woman", "supertonic-man-2", "thorsten-medium", "thorsten", "alloy", "", null];
+                console.log(JSON.stringify(voices.map(voiceLabel)));
+            """
+        )
+        self.assertEqual(result, ["Supertonic, woman", "Supertonic, man 2", "Thorsten Medium", "Thorsten", "Alloy", "", ""])
 
     def test_library_pending_meanings_follow_word_count_and_disappear_at_zero(self):
         result = self.run_node_script(

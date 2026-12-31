@@ -113,7 +113,6 @@ export function queryDomRefs(root = document) {
     youtubeColumnsResizeHandle: queryOne(root, "#youtubeColumnsResizeHandle"),
     createProviderLabel: queryOne(root, "#createProviderLabel"),
     createVoiceField: queryOne(root, "#createVoiceField"),
-    createVoiceLabel: queryOne(root, "#createVoiceLabel"),
     voiceSelect: queryOne(root, "#voiceSelect"),
     localProviderSetupPanel: queryOne(root, "#localProviderSetupPanel"),
     localProviderSetupTitle: queryOne(root, "#localProviderSetupTitle"),

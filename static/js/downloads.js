@@ -19,10 +19,11 @@ export function createDownloadsController({
   let pollTimer = 0;
   let pendingRefresh = Promise.resolve();
 
-  // An installed voice is kept; otherwise the app's default one is downloaded.
+  // An installed Thorsten voice is kept; otherwise the server takes its default one.
   function voiceToInstall() {
-    const installed = (local?.voices || []).filter(entry => entry.installed).map(entry => entry.voice);
-    return installed.includes(local?.default_voice) ? local.default_voice : installed[0] || local?.default_voice || "";
+    const installed = (local?.voices || []).map(entry => entry.installed && entry.voice)
+      .filter(voice => voice && voice.startsWith("thorsten-"));
+    return installed.includes(local?.default_voice) ? local.default_voice : installed[0] || "";
   }
 
   function localPart(part) {
@@ -45,7 +46,9 @@ export function createDownloadsController({
   }
 
   const items = {
-    voice: localPart("voice"),
+    "supertonic-3": localPart("supertonic-3"),
+    // Thorsten is never needed.
+    voice: { ...localPart("voice"), optional: () => true },
     translation: { ...localPart("translation"), optional: () => !translationNeeded },
     nouns: {
       installed: () => Boolean(nouns?.installed),

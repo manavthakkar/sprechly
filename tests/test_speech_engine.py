@@ -177,10 +177,6 @@ class SpeechWorkerTests(unittest.TestCase):
                          [("Wir", 0, 0.08), ("sprechen.", 1.0, 1.58), ("Ja", 2.5, 2.58)])
         self.assertEqual(self.words([]), [])
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def listen(self, *attempts, parts=((0, [1] * 16000),), lead_in=(2,) * 16000, again=False):
         """`attempts` holds what the recogniser hears each time. Returns the words and the seconds of every piece."""
         recogniser, heard, asked = object.__new__(self.worker.Recogniser), iter(attempts), []
@@ -218,3 +214,52 @@ if __name__ == "__main__":
         words, asked = self.listen([("Ja.", 1.6)], [], [("Gern.", 1.8)], parts=parts)
         self.assertEqual(words, [("Ja.", 0.1, 0.3), ("Gern.", 20.1, 20.3)])
         self.assertEqual([pieces[2:4] for pieces in asked], [[0.3, 1], [0.3, 2], [0.5, 2]])
+
+    def test_silence_around_the_spoken_part_is_cut(self):
+        silence, breath = [0.001] * 50, [0.01] * 3
+        peaks = [*silence, *breath, 0.3, 0.002, 0.8, 0.1, *silence]
+        self.assertEqual(self.worker.spoken_frames(peaks, False), (53 - 8, 57 + 16))
+        self.assertEqual(self.worker.spoken_frames([0.5, 0.4], False), (0, 2))
+
+    def test_the_first_sentence_ends_at_the_longest_pause_near_the_end(self):
+        for pause, end in ((12, 5 + 12), (40, 5 + 16)):
+            peaks = [0.5, 0.001, 0.001, 0.4, 0.3, *[0.001] * pause, 0.6, 0.001, 0.5]
+            with self.subTest(pause=pause):
+                self.assertEqual(self.worker.spoken_frames(peaks, True), (0, end))
+        # A long pause at a comma is not the end of the sentence.
+        comma, end = [*[0.5] * 50, *[0.001] * 40], [*[0.5] * 80, *[0.001] * 20]
+        self.assertEqual(self.worker.spoken_frames([*comma, *end, *[0.5] * 100], True), (0, 90 + 80 + 16))
+
+    def test_a_sentence_is_spoken_and_listened_to_only_on_request(self):
+        worker, said = self.worker.Worker(2), []
+
+        class Voice:
+            def __init__(self, folder, threads):
+                said.append((folder, threads))
+
+            def say(self, text, speaker, speed):
+                said.append((text, speaker, speed))
+                return [text], 44100
+
+        recogniser = mock.Mock()
+        recogniser.return_value.words.return_value = [{"word": "Hallo", "start": 0, "end": 1}]
+        with mock.patch.multiple(
+            self.worker, Voice=Voice, Recogniser=recogniser, read_lead_in=lambda path: f"sound of {path}",
+            without_silent_ends=lambda samples, rate, first: [*samples, "first" if first else "all"],
+            for_recogniser=lambda samples, rate: "16 kHz",
+            to_audio=lambda samples: " ".join(samples).encode(),
+        ):
+            request = {"task": "speak", "folder": "voices", "speaker": 5, "speed": 0.9, "text": "Hallo!"}
+            self.assertEqual(worker.answer({**request, "check": None}, b""), ({"rate": 44100}, b"Hallo! all"))
+            recogniser.assert_not_called()
+            check = {"folder": "model", "lead_in": "lead-in.wav", "lead_in_words": ["wir"]}
+            self.assertEqual(worker.answer({**request, "check": check, "first_sentence": True}, b""), (
+                {"rate": 44100, "words": [{"word": "Hallo", "start": 0, "end": 1}]}, b"Hallo! first",
+            ))
+        recogniser.return_value.words.assert_called_once_with("16 kHz", "sound of lead-in.wav", ["wir"], False)
+        # The voice is loaded only once.
+        self.assertEqual(said, [("voices", 2), ("Hallo!", 5, 0.9), ("Hallo!", 5, 0.9)])
+
+
+if __name__ == "__main__":
+    unittest.main()

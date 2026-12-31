@@ -44,6 +44,7 @@ class SpeechCompareTests(unittest.TestCase):
             ("Ich nehme eine Suppe.", "Ich nehme 1 Suppe."),
             ("Im Café gibt es Brot.", "Im Cafe gibt es Brot."),
             ("Er wiegt 80 kg.", "Er wiegt achtzig Kilogramm."),
+            ("Ich nehme einen Bund Karotten.", "Ich nehme einen bunt Karotten."),
         ):
             with self.subTest(expected=expected, heard=heard):
                 self.assertEqual(missed_words(expected, heard), [])
@@ -53,6 +54,7 @@ class SpeechCompareTests(unittest.TestCase):
         self.assertEqual(missed_words("Ich habe einen Hund.", "Ich habe eine Hund."), ["einen"])
         self.assertEqual(missed_words("Der Bus kommt um sieben Uhr.", "Der Bus kommt um acht Uhr."), ["sieben"])
         self.assertEqual(missed_words("Unsere zwölfjährige Katze schläft.", "Unsere 11-jährige Katze schläft."), ["zwölfjährige"])
+        self.assertEqual(missed_words("Er hat Räder und Hunde.", "Er hat Räte und Hunte."), ["Räder", "Hunde."])
 
     def test_extra_and_repeated_words_do_not_hide_understood_ones(self):
         self.assertEqual(missed_words("Ich gehe nach Hause.", "Ich äh ich gehe nach nach Hause."), [])

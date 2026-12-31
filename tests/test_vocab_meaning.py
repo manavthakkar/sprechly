@@ -893,6 +893,7 @@ class VocabSentenceAudioTests(unittest.TestCase):
             mock.patch.object(config, "OPENAI_KEY_PATH", Path(directory.name) / "key.json"),
             mock.patch.dict(os.environ, OPENAI_API_KEY="sk-test"),
             mock.patch.object(openai_key, "_rejected_key_hash", ""),
+            mock.patch.object(server, "supertonic_ready", return_value=False),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -920,12 +921,13 @@ class VocabSentenceAudioTests(unittest.TestCase):
         vocab.write_vocab_review_audio_cache(b"nova", path)
         with (
             mock.patch.object(server, "request_tts_audio", return_value=b"paid") as paid,
+            mock.patch.object(server, "default_local_voice", return_value="thorsten-high"),
             mock.patch.object(server, "request_vocab_review_audio", return_value=b"local") as local,
         ):
             self.assertEqual(server.request_vocab_sentence_audio("Hallo!", openai_voice=" Nova "), (b"nova", "mp3"))
             self.assertEqual(server.request_vocab_sentence_audio("Neu!", openai_voice="nova"),
                              (b"local", server.THORSTEN_AUDIO_FORMAT))
-            local.assert_called_once_with("Neu!", voice=None)
+            local.assert_called_once_with("Neu!", voice="thorsten-high")
             paid.assert_not_called()
 
     def test_partial_or_malformed_speech_is_never_cached_or_retried(self):
@@ -1027,18 +1029,18 @@ class VocabSentenceAudioTests(unittest.TestCase):
     def test_sentence_audio_falls_back_to_thorsten_when_openai_fails(self):
         with (
             mock.patch.object(server, "request_tts_audio", side_effect=RuntimeError("OpenAI request timed out.")),
-            mock.patch.object(server, "thorsten_model_status", return_value={"ready": True}),
+            mock.patch.object(server, "thorsten_model_status", return_value={"installed": True, "ready": True}),
             mock.patch.object(server, "request_thorsten_audio", return_value=b"thorsten wav"),
         ):
             result = server.request_vocab_sentence_audio("Das Haus ist alt.", openai_voice="shimmer")
         self.assertEqual(result, (b"thorsten wav", server.THORSTEN_AUDIO_FORMAT))
 
-    def test_sentence_audio_reports_both_errors_when_thorsten_is_missing(self):
+    def test_sentence_audio_reports_both_errors_when_no_local_voice_is_installed(self):
         with (
             mock.patch.object(server, "request_tts_audio", side_effect=RuntimeError("OpenAI request timed out.")),
-            mock.patch.object(server, "thorsten_model_status", return_value={"ready": False}),
+            mock.patch.object(server, "thorsten_model_status", return_value={"installed": False, "ready": False}),
         ):
-            with self.assertRaisesRegex(RuntimeError, "OpenAI request timed out. Download Thorsten"):
+            with self.assertRaisesRegex(RuntimeError, "OpenAI request timed out. Download Supertonic"):
                 server.request_vocab_sentence_audio("Das Haus ist alt.", openai_voice="shimmer")
 
 

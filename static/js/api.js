@@ -1,4 +1,4 @@
-import { requestLanguage } from "./i18n/language.js";
+import { requestLanguage, uiIsGerman } from "./i18n/language.js";
 import { uiError } from "./i18n/text.js";
 
 // Shown when a request gets no answer at all, usually because the server
@@ -143,12 +143,17 @@ export function getVoicePreviews() {
   return fetchJson("/api/voice-previews");
 }
 
-export function getLocalProviderStatus() {
-  return fetchJson("/api/local-provider/status");
+// The German interface shows no English, so its audio needs no translation.
+function withoutTranslation(status) {
+  return uiIsGerman() ? { ...status, translation: { ...status.translation, ready: true, installed: true } } : status;
 }
 
-export function installLocalProviderVoice(voice, { part = "" } = {}) {
-  return fetchJson("/api/local-provider/install", { voice, part }, "POST");
+export async function getLocalProviderStatus() {
+  return withoutTranslation(await fetchJson("/api/local-provider/status"));
+}
+
+export async function installLocalProviderVoice(voice, { part = "" } = {}) {
+  return withoutTranslation(await fetchJson("/api/local-provider/install", { voice, part }, "POST"));
 }
 
 // A 16 kHz WAV in, the understood text out; it never leaves this computer.
@@ -230,7 +235,7 @@ export function previewLibraryLines(payload) {
 }
 
 export function createLibraryFromText(payload) {
-  return fetchJson("/api/library/from-text", payload, "POST");
+  return fetchJson("/api/library/from-text", { ...payload, ...requestLanguage() }, "POST");
 }
 
 export function getLibraryTextCreateProgress(operationId) {
@@ -242,7 +247,7 @@ export function createLibrarySpeechText(payload) {
 }
 
 export function createLibraryFromDescription(payload) {
-  return fetchJson("/api/library/from-description", payload, "POST");
+  return fetchJson("/api/library/from-description", { ...payload, ...requestLanguage() }, "POST");
 }
 
 export function startLibraryYoutubeImport(payload) {

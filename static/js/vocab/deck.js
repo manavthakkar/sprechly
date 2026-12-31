@@ -1865,6 +1865,7 @@ export function createVocabDeckController({
   onBasketItemsCarded = () => {},
   vocabReviewAudioAutoplayEnabled = () => true,
   vocabCardOpenAiVoice = () => "",
+  vocabCardLocalVoice = () => "",
   normalizePracticeLineNote = defaultNormalizePracticeLineNote,
   renderMarkdownPreview = defaultRenderMarkdownPreview,
   writeClipboardText = async () => {},
@@ -4028,7 +4029,12 @@ export function createVocabDeckController({
 
     try {
       const openaiVoice = vocabCardOpenAiVoice();
-      const blob = await api.getVocabReviewAudio(openaiVoice ? { text, openai_voice: openaiVoice } : { text });
+      const localVoice = vocabCardLocalVoice();
+      const blob = await api.getVocabReviewAudio({
+        text,
+        ...(openaiVoice && { openai_voice: openaiVoice }),
+        ...(localVoice && { voice: localVoice }),
+      });
       if (!requestIsCurrent()) {
         return;
       }

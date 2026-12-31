@@ -161,7 +161,7 @@ export default {
   "Could not open the audio.": "Die App konnte das Audio nicht öffnen.",
   "Could not check the local voices.": "Die App konnte die lokalen Stimmen nicht prüfen.",
   "Could not create the audio.": "Die App konnte das Audio nicht erstellen.",
-  "No local voice is installed. Download a Thorsten voice in Library > Create, or add an OpenAI API key in Settings.": "Es ist noch keine Stimme installiert. Öffne die Einstellungen und lade unter «Herunterladen» die Stimme herunter. Oder trag unter «KI und Stimme» einen API-Schlüssel von OpenAI ein.",
+  "No local voice is installed. Download one in Library > Create, or add an OpenAI API key in Settings.": "Es ist noch keine Stimme installiert. Öffne die Einstellungen und lade unter «Herunterladen» die Stimme herunter. Oder trag unter «KI und Stimme» einen API-Schlüssel von OpenAI ein.",
 
   // Other version of a text
   "Another version of this text": "Andere Version dieses Textes",

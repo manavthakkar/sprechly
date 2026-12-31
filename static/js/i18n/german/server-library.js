@@ -45,7 +45,7 @@ export default {
 
   // Local voice and translation
   "That local voice is not available.": "Diese lokale Stimme gibt es nicht.",
-  "No local voice is installed. Download a Thorsten voice in Library > Create first.": "Es ist noch keine lokale Stimme installiert. Lade zuerst eine herunter. Das geht in den Einstellungen unter «Herunterladen».",
+  "No local voice is installed. Download one in Library > Create first.": "Es ist noch keine lokale Stimme installiert. Lade zuerst eine herunter. Das geht in den Einstellungen unter «Herunterladen».",
   "Set up the voice in Settings → Downloads before generating local audio.": "Richte zuerst die Stimme ein. Das geht in den Einstellungen unter «Herunterladen».",
   "Set up speech recognition in Settings → Downloads first.": "Richte zuerst die Spracherkennung ein. Das geht in den Einstellungen unter «Herunterladen».",
   "Set up translation in Settings → Downloads before generating local practice.": "Richte zuerst die Übersetzung ein. Das geht unter «Neu», «Lokale Stimme».",

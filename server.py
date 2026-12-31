@@ -30,6 +30,7 @@ from sprechly import library as library_service
 from sprechly import easy_german_import as easy_german_import_service
 from sprechly import instance_lock, local_downloads
 from sprechly import local_providers as local_provider_service
+from sprechly import local_voices as local_voices_service
 from sprechly import noun_dictionary as noun_dictionary_service
 from sprechly import speaking as speaking_service
 from sprechly import speaking_analysis
@@ -874,11 +875,11 @@ def merge_library_tags(tags=None, topics=None, format_label="", format_key="", l
 
 
 def normalize_secondary_voice_name(secondary_voice, primary_voice=None):
-    # A local conversation reads every turn in its one Thorsten voice, so a
-    # stored second voice equal to that local voice is kept as it is.
-    local_voice = clean_text(primary_voice).lower()
-    if local_voice in THORSTEN_VOICE_OPTIONS and clean_text(secondary_voice).lower() == local_voice:
-        return local_voice
+    # In a local conversation both can be the same Thorsten voice.
+    local_voices = local_voice_options()
+    second_voice = clean_text(secondary_voice).lower()
+    if second_voice in local_voices and clean_text(primary_voice).lower() in local_voices:
+        return second_voice
     return library_service.normalize_secondary_voice_name(
         secondary_voice,
         primary_voice=primary_voice,
@@ -1477,9 +1478,8 @@ def say_speaking_prompt(text):
     normalized = clean_text(text)
     if not normalized or len(normalized) > speaking_service.LONGEST_TEXT:
         raise ValueError("There is nothing to say.")
-    installed = [voice for voice in THORSTEN_VOICE_OPTIONS if thorsten_model_status(voice)["ready"]]
-    voice = DEFAULT_THORSTEN_VOICE_NAME if DEFAULT_THORSTEN_VOICE_NAME in installed or not installed else installed[0]
-    return request_thorsten_audio(normalized, voice=voice)
+    audio, _audio_format = request_local_audio(normalized)
+    return audio
 
 
 def create_vocab_meaning(word, surface_word, context, prompt):
@@ -1533,21 +1533,20 @@ def due_vocab_cards(limit=20):
 
 
 def request_vocab_review_audio(text, voice=None):
-    selected_voice = normalize_thorsten_voice_name(voice or default_ready_thorsten_voice())
+    selected_voice = normalize_local_voice_name(voice)
 
     def request_review_audio(text_value, voice=None):
-        status = thorsten_model_status(selected_voice)
-        if not status["ready"]:
-            label = selected_voice.replace("thorsten-", "Thorsten ").title()
-            raise RuntimeError(f"Download {label} before playing review audio.")
-        return request_thorsten_audio(text_value, voice=selected_voice)
+        if not local_voice_status(selected_voice)["ready"]:
+            raise RuntimeError(f"Download {local_voice_label(selected_voice)} before playing review audio.")
+        audio, _audio_format = request_local_audio(text_value, voice=selected_voice)
+        return audio
 
     return vocab_service.request_vocab_review_audio(
         text,
         selected_voice,
         cache_dir=CACHE_DIR,
         request_audio_fn=request_review_audio,
-        audio_format=THORSTEN_AUDIO_FORMAT,
+        audio_format=local_audio_format(selected_voice),
     )
 
 
@@ -1577,7 +1576,7 @@ def request_cached_openai_audio(text, voice, cache_dir=None, write_cache_fn=None
 
 def request_vocab_sentence_audio(text, voice=None, openai_voice=""):
     """Returns (audio, format) for a card sentence. An OpenAI voice is tried
-    first; any OpenAI failure falls back to Thorsten."""
+    first; any OpenAI failure falls back to the local voice."""
     openai_error = ""
     if clean_text(openai_voice) and not openai_key.key_status()["api_key_rejected"]:
         try:
@@ -1586,8 +1585,9 @@ def request_vocab_sentence_audio(text, voice=None, openai_voice=""):
             if str(exc) == "Vocabulary review sentence is required.":
                 raise
             openai_error = str(exc)
+    local_voice = normalize_local_voice_name(voice)
     try:
-        return request_vocab_review_audio(text, voice=voice), THORSTEN_AUDIO_FORMAT
+        return request_vocab_review_audio(text, voice=local_voice), local_audio_format(local_voice)
     except RuntimeError as exc:
         if openai_error:
             raise RuntimeError(f"OpenAI TTS failed: {openai_error} {exc}") from exc
@@ -1599,18 +1599,17 @@ def schedule_vocab_review_audio_generation(text, voice=None):
     if not normalized_text:
         return
 
-    selected_voice = normalize_thorsten_voice_name(voice or default_ready_thorsten_voice())
+    selected_voice = normalize_local_voice_name(voice)
     audio_path = vocab_service.vocab_review_audio_cache_path(
         normalized_text,
         selected_voice,
         cache_dir=CACHE_DIR,
-        audio_format=THORSTEN_AUDIO_FORMAT,
+        audio_format=local_audio_format(selected_voice),
     )
     if audio_path.is_file():
         return
 
-    status = thorsten_model_status(selected_voice)
-    if not status["ready"]:
+    if not local_voice_status(selected_voice)["ready"]:
         return
 
     pending_key = vocab_service.vocab_review_audio_cache_key(normalized_text, selected_voice)
@@ -1810,6 +1809,55 @@ def thorsten_model_status(voice):
     }
 
 
+def supertonic_ready():
+    return (
+        local_downloads.tool_is_current("sherpa-onnx", LOCAL_PROVIDERS_DIR / "uv-tools")
+        and speech_model_ready(local_voices_service.SUPERTONIC_MODEL)
+    )
+
+
+def local_voice_options():
+    """Every local voice, because each can be downloaded where it is chosen."""
+    return [*local_voices_service.SUPERTONIC_VOICES, *THORSTEN_VOICE_OPTIONS]
+
+
+def local_voice_status(voice):
+    if voice not in local_voices_service.SUPERTONIC_VOICES:
+        return thorsten_model_status(voice)
+    ready = supertonic_ready()
+    return {"voice": voice, "installed": ready, "piper_available": True, "ready": ready}
+
+
+def local_voice_label(voice):
+    if voice in local_voices_service.SUPERTONIC_VOICES:
+        return "Supertonic"
+    return voice.replace("thorsten-", "Thorsten ").title()
+
+
+def local_audio_format(voice):
+    if voice in local_voices_service.SUPERTONIC_VOICES:
+        return local_voices_service.SUPERTONIC_AUDIO_FORMAT
+    return THORSTEN_AUDIO_FORMAT
+
+
+def ready_local_voices():
+    return [*(local_voices_service.SUPERTONIC_VOICES if supertonic_ready() else ()), *ready_thorsten_voices()]
+
+
+def preferred_local_voice():
+    """Supertonic, but whoever has only Thorsten or set up an own voice server keeps that."""
+    if THORSTEN_TTS_URL or not supertonic_ready() and any(
+        thorsten_model_status(voice)["installed"] for voice in THORSTEN_VOICE_OPTIONS
+    ):
+        return DEFAULT_THORSTEN_VOICE_NAME
+    return next(iter(local_voices_service.SUPERTONIC_VOICES))
+
+
+def default_local_voice():
+    voice = preferred_local_voice()
+    return voice if voice in local_voices_service.SUPERTONIC_VOICES else default_ready_thorsten_voice()
+
+
 def directory_size_bytes(path):
     root = Path(path)
     if not root.exists():
@@ -1896,15 +1944,19 @@ def piper_is_managed():
 
 
 def local_provider_status():
-    voices = [thorsten_model_status(voice) for voice in THORSTEN_VOICE_OPTIONS]
+    voices = [local_voice_status(voice) for voice in local_voice_options()]
     translation = libretranslate_translation_status()
-    downloads = {"voice": any(voice["ready"] for voice in voices), "translation": translation["ready"]}
+    downloads = {
+        "voice": any(voice["ready"] for voice in voices if voice["voice"] in THORSTEN_VOICE_OPTIONS),
+        "translation": translation["ready"],
+        local_voices_service.SUPERTONIC_MODEL: supertonic_ready(),
+    }
     status = {
         "provider_dir": str(LOCAL_PROVIDERS_DIR),
-        "voice_options": list(THORSTEN_VOICE_OPTIONS),
-        "default_voice": DEFAULT_THORSTEN_VOICE_NAME,
+        "voice_options": [voice["voice"] for voice in voices],
+        "default_voice": preferred_local_voice(),
         "voices": voices,
-        "selected_voice": DEFAULT_THORSTEN_VOICE_NAME,
+        "selected_voice": preferred_local_voice(),
         "piper_bin": THORSTEN_PIPER_BIN,
         "tts_url": THORSTEN_TTS_URL,
         "libretranslate_url": libretranslate_base_url(),
@@ -1915,7 +1967,7 @@ def local_provider_status():
         "recognition": recognition_status(),
         "operation": local_provider_progress(),
     }
-    status["ready"] = all(downloads.values())
+    status["ready"] = any(voice["ready"] for voice in voices) and translation["ready"]
     return status
 
 
@@ -1974,7 +2026,7 @@ def install_local_tool(package):
         return str(command)
     label = {
         "piper-tts": "the local voice program", "libretranslate": "the translation program",
-    }.get(package, "the speech recognition program")
+    }.get(package, "the speech program")
     try:
         completed = subprocess.run(
             local_downloads.tool_install_command(require_uv_binary(), package),
@@ -2126,26 +2178,31 @@ def download_thorsten_voice(voice):
 
 def install_local_provider_voice(voice, part=""):
     """Set up the voice and the translation, or only the named part."""
-    selected_voice = normalize_thorsten_voice_name_for_setup(voice)
+    if part == "voice":
+        selected_voice = normalize_thorsten_voice_name_for_setup(voice)
+    else:
+        selected_voice = normalize_local_voice_name(voice)
+    supertonic = selected_voice in local_voices_service.SUPERTONIC_VOICES
     with LOCAL_PROVIDER_INSTALL_LOCK, LOCAL_DOWNLOAD_LOCK:
         try:
             update_local_provider_progress(
                 active=True,
                 phase="starting",
-                part=part or "voice",
+                part=part or (local_voices_service.SUPERTONIC_MODEL if supertonic else "voice"),
                 voice=selected_voice,
                 current=0,
                 total=0,
                 percent=None,
                 error="",
             )
-            if part != "translation" and not THORSTEN_TTS_URL:
+            if not part and supertonic:
+                install_speech_files(local_voices_service.SUPERTONIC_MODEL)
+            elif part != "translation" and not THORSTEN_TTS_URL:
                 ensure_piper()
                 try:
                     download_thorsten_voice(selected_voice)
                 except local_downloads.DOWNLOAD_ERRORS as exc:
-                    voice_label = selected_voice.replace("thorsten-", "Thorsten ").title()
-                    error = local_provider_download_error(voice_label, exc)
+                    error = local_provider_download_error(local_voice_label(selected_voice), exc)
                     fallback = local_downloads.FALLBACK_VOICE
                     # Only Settings > Downloads, where nobody picked a quality.
                     if (
@@ -2214,22 +2271,28 @@ def recognition_status():
     return {"installed": installed, "model": chosen if chosen in installed else next(iter(installed), "")}
 
 
-def install_recognition_model(name):
+def install_speech_part(name):
+    """A recogniser, which is then the chosen one, or the Supertonic voices. Both run in the same program."""
     with LOCAL_PROVIDER_INSTALL_LOCK, LOCAL_DOWNLOAD_LOCK:
         update_local_provider_progress(
             active=True, phase="starting", part=name, voice="", current=0, total=0, percent=None, error="",
         )
         try:
-            install_local_tool("sherpa-onnx")
-            if not speech_model_ready(name):
-                install_speech_model(name)
-            SPEECH_MODELS_DIR.mkdir(parents=True, exist_ok=True)
-            write_file_atomic(recognition_choice_path(), name)
+            install_speech_files(name)
+            if name in local_downloads.RECOGNITION_MODELS:
+                SPEECH_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+                write_file_atomic(recognition_choice_path(), name)
             update_local_provider_progress(active=False, phase="complete", current=1, total=1, percent=100)
             return local_provider_status()
         except Exception as exc:
             update_local_provider_progress(active=False, phase="error", error=str(exc))
             raise
+
+
+def install_speech_files(name):
+    install_local_tool("sherpa-onnx")
+    if not speech_model_ready(name):
+        install_speech_model(name)
 
 
 def install_speech_model(name):
@@ -2242,29 +2305,33 @@ def install_speech_model(name):
         SPEECH_ENGINE.close()
         local_downloads.unpack_speech_model(archive, SPEECH_MODELS_DIR / name, name)
     except (*local_downloads.DOWNLOAD_ERRORS, EOFError, tarfile.TarError) as exc:
-        raise local_provider_download_error("the speech recognition model", exc) from exc
+        label = "speech recognition model" if name in local_downloads.RECOGNITION_MODELS else "Supertonic voices"
+        raise local_provider_download_error(f"the {label}", exc) from exc
     finally:
         archive.unlink(missing_ok=True)
+
+
+def recogniser_files(model):
+    # The small model only knows German and needs no lead-in.
+    return {"folder": SPEECH_MODELS_DIR / model, "lead_in": SPEECH_LEAD_IN_PATH if model == "parakeet-v3" else None}
 
 
 def recognise_speech(file, expected=""):
     model = recognition_status()["model"]
     if not model:
         raise ValueError("Set up speech recognition in Settings → Downloads first.")
-    result = speech_engine_service.recognise(
-        SPEECH_ENGINE, file, expected=clean_text(expected), folder=SPEECH_MODELS_DIR / model,
-        # The small model only knows German and needs no lead-in.
-        lead_in=SPEECH_LEAD_IN_PATH if model == "parakeet-v3" else None,
-    )
+    result = speech_engine_service.recognise(SPEECH_ENGINE, file, expected=clean_text(expected), **recogniser_files(model))
     return {**result, "model": model}
 
 
+def ensure_local_voice_ready(voice):
+    selected_voice = normalize_local_voice_name(voice)
+    if not local_voice_status(selected_voice)["ready"]:
+        raise ValueError(f"Download {local_voice_label(selected_voice)} before generating local audio.")
+
+
 def ensure_local_provider_ready(voice):
-    selected_voice = normalize_thorsten_voice_name_for_setup(voice)
-    status = thorsten_model_status(selected_voice)
-    if not status["ready"]:
-        label = selected_voice.replace("thorsten-", "Thorsten ").title()
-        raise ValueError(f"Download {label} before generating local audio.")
+    ensure_local_voice_ready(voice)
     translation_status = libretranslate_translation_status()
     if not translation_status["ready"]:
         if translation_status["managed"]:
@@ -2292,6 +2359,8 @@ def normalize_text_create_provider(provider):
 
 def normalize_saved_voice_name(voice):
     candidate = clean_text(voice).lower()
+    if candidate in local_voices_service.SUPERTONIC_VOICES:
+        return candidate
     if candidate == THORSTEN_VOICE_NAME:
         return normalize_thorsten_voice_name(candidate)
     if candidate in THORSTEN_VOICE_OPTIONS:
@@ -2309,6 +2378,30 @@ def normalize_thorsten_voice_name(voice):
         voice_options=THORSTEN_VOICE_OPTIONS,
         default_voice=DEFAULT_THORSTEN_VOICE_NAME,
     )
+
+
+def normalize_local_voice_name(voice):
+    """The default local voice stands in for any other name."""
+    candidate = clean_text(voice).lower()
+    if candidate == THORSTEN_VOICE_NAME:
+        return normalize_thorsten_voice_name(candidate)
+    return candidate if candidate in local_voice_options() else default_local_voice()
+
+
+def request_local_audio(text, voice=None, instructions=None):
+    """Returns (audio, format)."""
+    selected_voice = normalize_local_voice_name(voice)
+    if selected_voice not in local_voices_service.SUPERTONIC_VOICES:
+        return request_thorsten_audio(text, voice=selected_voice, instructions=instructions), THORSTEN_AUDIO_FORMAT
+    if not supertonic_ready():
+        raise RuntimeError("Set up Supertonic in Settings under Downloads first.")
+    recogniser = recognition_status()["model"]
+    audio = local_voices_service.speak(
+        SPEECH_ENGINE, text, selected_voice,
+        folder=SPEECH_MODELS_DIR / local_voices_service.SUPERTONIC_MODEL,
+        check=speech_engine_service.recogniser_request(**recogniser_files(recogniser)) if recogniser else None,
+    )
+    return audio, local_audio_format(selected_voice)
 
 
 def request_thorsten_audio(text, voice=None, instructions=None):
@@ -2739,6 +2832,15 @@ def build_line_blueprints_from_text(
     }
 
 
+def local_conversation_speakers(speakers, asked_speakers, main_voice):
+    """With Supertonic everyone gets an own voice. Thorsten alone reads all roles."""
+    names = [speaker["name"] for speaker in speakers]
+    voices = [main_voice] * len(names)
+    if supertonic_ready():
+        voices = local_voices_service.speaker_voices(names, asked_speakers, main_voice, ready_local_voices())
+    return [{"name": name, "voice": voice} for name, voice in zip(names, voices)]
+
+
 def save_practice_item(
     title,
     lines,
@@ -2984,17 +3086,18 @@ def create_item_from_text(
     progress_callback=None,
     provider=TEXT_CREATE_PROVIDER_OPENAI,
     keep_local_conversation=False,
+    translate=True,
 ):
     text_provider = normalize_text_create_provider(provider)
     local_provider = text_provider == TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE
-    # Local audio has one speaker. A local conversation is kept only when asked
-    # for (AI-written texts, audio for a saved conversation), with every turn
-    # read in the same local voice.
+    # A local conversation is kept only when asked for: by AI-written texts,
+    # audio for a saved conversation, and the create form with Supertonic.
     local_conversation = local_provider and coerce_bool_default(keep_local_conversation, False)
-    selected_voice = normalize_thorsten_voice_name(voice) if local_provider else normalize_voice_name(voice)
+    selected_voice = normalize_local_voice_name(voice) if local_provider else normalize_voice_name(voice)
+    asked_speakers = conversation_speakers
     if local_conversation and coerce_bool_default(conversation_enabled, False):
-        # Every turn gets the local voice, so the speakers come from the text
-        # itself: one renamed or added there needs no voice of its own.
+        # The speakers come from the text itself, so one renamed or added there
+        # is never missing. The local voices are given out below.
         conversation_speakers = [{"name": name} for name in parse_conversation_turns(text)["speakers"]]
     resolved_input = build_line_blueprints_from_text(
         text,
@@ -3006,14 +3109,13 @@ def create_item_from_text(
     )
     line_blueprints = resolved_input["line_blueprints"]
     if local_provider:
+        speakers = local_conversation_speakers(resolved_input["speaker_voices"], asked_speakers, selected_voice)
         for blueprint in line_blueprints:
-            blueprint["voice"] = selected_voice
+            slot = blueprint.get("speaker_slot")
+            blueprint["voice"] = selected_voice if slot is None else speakers[slot]["voice"]
         if resolved_input["conversation_enabled"]:
-            resolved_input["secondary_voice"] = selected_voice
-            resolved_input["speaker_voices"] = [
-                {"name": speaker["name"], "voice": selected_voice}
-                for speaker in resolved_input["speaker_voices"]
-            ]
+            resolved_input["secondary_voice"] = speakers[1]["voice"] if len(speakers) > 1 else selected_voice
+            resolved_input["speaker_voices"] = speakers
     german_sentences = [line["german"] for line in line_blueprints]
     slug = None
     with SAVED_ITEM_UPDATE_LOCK:
@@ -3026,12 +3128,14 @@ def create_item_from_text(
     item_saved = False
     try:
         if local_provider:
-            ensure_local_provider_ready(selected_voice)
-        notify_text_create_translation_progress(progress_callback, 0, len(line_blueprints))
-        translate_kwargs = {"progress_callback": progress_callback} if progress_callback else {}
-        english_sentences = translate_sentences_for_provider(
-            german_sentences, provider=text_provider, **translate_kwargs,
-        )
+            (ensure_local_provider_ready if translate else ensure_local_voice_ready)(selected_voice)
+        english_sentences = [""] * len(line_blueprints)
+        if translate:
+            notify_text_create_translation_progress(progress_callback, 0, len(line_blueprints))
+            translate_kwargs = {"progress_callback": progress_callback} if progress_callback else {}
+            english_sentences = translate_sentences_for_provider(
+                german_sentences, provider=text_provider, **translate_kwargs,
+            )
         for blueprint, english in zip(line_blueprints, english_sentences):
             blueprint["english"] = english
 
@@ -3059,8 +3163,7 @@ def create_item_from_text(
             build_lines_kwargs = {"instructions": resolved_instructions}
             if local_provider:
                 build_lines_kwargs.update({
-                    "audio_request_fn": request_thorsten_audio,
-                    "audio_extension": THORSTEN_AUDIO_FORMAT,
+                    "audio_request_fn": request_local_audio,
                     "voice_normalize_fn": normalize_saved_voice_name,
                 })
             if progress_callback:
@@ -3149,7 +3252,7 @@ def generate_german_text_from_description(description):
     )
 
 
-def create_item_from_description(description, provider=AI_TEXT_PROVIDER_NONE, progress_callback=None):
+def create_item_from_description(description, provider=AI_TEXT_PROVIDER_NONE, progress_callback=None, translate=True):
     """Generate a German text from a description and save it.
 
     No audio saves a speech-mode item; OpenAI or local audio goes through
@@ -3158,10 +3261,10 @@ def create_item_from_description(description, provider=AI_TEXT_PROVIDER_NONE, pr
     ai_provider = normalize_ai_text_provider(provider)
     description = ai_text_generation_service.normalize_description(description)
     local_provider = ai_provider == TEXT_CREATE_PROVIDER_THORSTEN_LIBRETRANSLATE
-    local_voice = default_ready_thorsten_voice() if local_provider else ""
+    local_voice = default_local_voice() if local_provider else ""
     # Fail before writing the text when the chosen audio cannot be made.
     if local_provider:
-        ensure_local_provider_ready(local_voice)
+        (ensure_local_provider_ready if translate else ensure_local_voice_ready)(local_voice)
     elif ai_provider == TEXT_CREATE_PROVIDER_OPENAI:
         try:
             require_api_key()
@@ -3191,6 +3294,7 @@ def create_item_from_description(description, provider=AI_TEXT_PROVIDER_NONE, pr
         local_voice,
         SUPPORTED_VOICE_OPTIONS,
         DEFAULT_VOICE_NAME,
+        role_voices=list(local_voices_service.SUPERTONIC_VOICES) if supertonic_ready() else [],
     )
     # create_item_from_text checks local audio again: it may have stopped
     # while the text was being written.
@@ -3204,6 +3308,7 @@ def create_item_from_description(description, provider=AI_TEXT_PROVIDER_NONE, pr
         progress_callback=progress_callback,
         provider=ai_provider,
         keep_local_conversation=True,
+        translate=translate,
     )
 
 
@@ -3217,20 +3322,17 @@ def resolve_tagebuch_speech_voice(voice=None):
     requested = clean_text(voice).lower()
     if requested in SUPPORTED_VOICE_OPTIONS:
         return requested
-    ready = ready_thorsten_voices()
+    ready = ready_local_voices()
     if not ready:
-        raise ValueError("No local voice is installed. Download a Thorsten voice in Library > Create first.")
+        raise ValueError("No local voice is installed. Download one in Library > Create first.")
 
     if requested:
-        if requested not in THORSTEN_VOICE_OPTIONS:
+        if requested not in local_voice_options():
             raise ValueError("That local voice is not available.")
         if requested not in ready:
-            label = requested.replace("thorsten-", "Thorsten ").title()
-            raise ValueError(f"{label} is not installed.")
+            raise ValueError(f"{local_voice_label(requested)} is not installed.")
         return requested
-    if DEFAULT_THORSTEN_VOICE_NAME in ready:
-        return DEFAULT_THORSTEN_VOICE_NAME
-    return ready[0]
+    return default_local_voice()
 
 
 def tagebuch_speech_cache_dir(date_key):
@@ -3356,7 +3458,7 @@ def build_tagebuch_speech_item(date_key, script, voice, slug, generation, deleti
                     text, f"openai-{voice}", cache_dir=cache_dir, audio_format=audio_format,
                 ))
             return audio, audio_format
-        return request_thorsten_audio(text, voice=voice, instructions=instructions)
+        return request_local_audio(text, voice=voice, instructions=instructions)
 
     line_blueprints = build_line_blueprints_from_text(script, voice)["line_blueprints"]
     for blueprint in line_blueprints:
@@ -3374,7 +3476,6 @@ def build_tagebuch_speech_item(date_key, script, voice, slug, generation, deleti
             slug,
             Path(staging_dir) / "audio",
             audio_request_fn=request_line_audio,
-            audio_extension=SPEECH_FORMAT if uses_openai else THORSTEN_AUDIO_FORMAT,
             voice_normalize_fn=normalize_saved_voice_name,
         )
         with TAGEBUCH_LOCK, SAVED_ITEM_UPDATE_LOCK, LIBRARY_LOCK:

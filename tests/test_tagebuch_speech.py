@@ -30,9 +30,10 @@ class TagebuchSpeechTests(unittest.TestCase):
             mock.patch.object(
                 server,
                 "thorsten_model_status",
-                lambda voice: {"voice": voice, "ready": voice in self.ready_voices},
+                lambda voice: dict.fromkeys(("installed", "ready"), voice in self.ready_voices),
             ),
             mock.patch.object(server, "request_thorsten_audio", self.fake_audio),
+            mock.patch.object(server, "supertonic_ready", return_value=False),
         ]
         for patcher in self.patchers:
             patcher.start()

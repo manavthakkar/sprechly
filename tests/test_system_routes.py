@@ -43,11 +43,17 @@ class FakeApp:
     def local_provider_status(self):
         return {"ready": True, "voice_options": self.THORSTEN_VOICE_OPTIONS}
 
-    def thorsten_model_status(self, voice):
+    def local_voice_options(self):
+        return self.THORSTEN_VOICE_OPTIONS
+
+    def preferred_local_voice(self):
+        return self.DEFAULT_THORSTEN_VOICE_NAME
+
+    def local_voice_status(self, voice):
         return {"voice": voice, "ready": True}
 
-    def default_ready_thorsten_voice(self):
-        ready = [voice for voice in self.THORSTEN_VOICE_OPTIONS if self.thorsten_model_status(voice)["ready"]]
+    def default_local_voice(self):
+        ready = [voice for voice in self.THORSTEN_VOICE_OPTIONS if self.local_voice_status(voice)["ready"]]
         return self.DEFAULT_THORSTEN_VOICE_NAME if self.DEFAULT_THORSTEN_VOICE_NAME in ready or not ready else ready[0]
 
     def install_local_provider_voice(self, voice, part=""):
@@ -57,6 +63,9 @@ class FakeApp:
         if voice == "download-error":
             raise OSError("download failed")
         return {"ready": True, "selected": voice}
+
+    def install_speech_part(self, name):
+        return {"ready": True, "installed": name}
 
 
 class FakeServer:
@@ -137,7 +146,7 @@ class SystemRoutesTests(unittest.TestCase):
 
     def test_status_response_reports_review_audio_not_ready_when_thorsten_missing(self):
         class MissingReviewAudioApp(FakeApp):
-            def thorsten_model_status(self, voice):
+            def local_voice_status(self, voice):
                 return {"voice": voice, "ready": False}
 
         handler = FakeHandler(MissingReviewAudioApp())
@@ -151,7 +160,7 @@ class SystemRoutesTests(unittest.TestCase):
 
     def test_status_response_reports_the_installed_voice_when_the_default_is_missing(self):
         class MediumOnlyApp(FakeApp):
-            def thorsten_model_status(self, voice):
+            def local_voice_status(self, voice):
                 return {"voice": voice, "ready": voice == "thorsten-medium"}
 
         handler = FakeHandler(MediumOnlyApp())
@@ -315,6 +324,12 @@ class SystemRoutesTests(unittest.TestCase):
             part_handler.read_json_body = lambda: ({"voice": "thorsten-high", "part": part}, None)
             system_routes.handle_local_provider_install_request(part_handler)
             self.assertEqual(part_handler.responses[0][0], status)
+
+        for part in ("parakeet-v3", "german-small", "supertonic-3"):
+            speech_handler = LocalFakeHandler()
+            speech_handler.read_json_body = lambda: ({"part": part}, None)
+            system_routes.handle_local_provider_install_request(speech_handler)
+            self.assertEqual(speech_handler.responses, [(HTTPStatus.OK, {"ready": True, "installed": part})])
 
         error_handler = LocalFakeHandler()
         error_handler.read_json_body = lambda: ({"voice": "bad"}, None)

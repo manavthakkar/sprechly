@@ -106,7 +106,7 @@ export default {
 
   // The text and what an AI says about it
   "Your text": "Dein Text",
-  "Click a sentence to hear it. The app can mishear words, above all names and endings.": "Klicke auf einen Satz, dann hörst du ihn. Die App versteht manchmal etwas falsch, vor allem Namen und Endungen.",
+  "Choose a sentence to hear it. The app can mishear words, above all names and endings.": "Wähle einen Satz, dann hörst du ihn. Die App versteht manchmal etwas falsch, vor allem Namen und Endungen.",
   "Short answer": "Kurze Antwort",
   "No answer": "Keine Antwort",
   Grammar: "Grammatik",

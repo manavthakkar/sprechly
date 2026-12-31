@@ -2823,6 +2823,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
                       return { type: "audio/wav" };
                     },
                   },
+                  vocabCardLocalVoice: () => "supertonic-man",
                   helpers: createVocabDeckHelpers({ root: {} }),
                   renderer,
                   refs: {},
@@ -2872,7 +2873,7 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertEqual(result["submittedRatings"], [{"card_key": "haus", "rating": "good"}])
         self.assertEqual(result["beforeTimerAudioCalls"], [])
         self.assertEqual(result["autoplayDelay"], 1000)
-        self.assertEqual(result["audioCalls"], [{"text": "Der Garten ist gruen."}])
+        self.assertEqual(result["audioCalls"], [{"text": "Der Garten ist gruen.", "voice": "supertonic-man"}])
         self.assertEqual(result["playedUrls"], ["blob:next-card"])
         self.assertEqual(result["revokedUrls"], ["blob:first-card"])
         self.assertFalse(result["finalAudioState"]["loading"])

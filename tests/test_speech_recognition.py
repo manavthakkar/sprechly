@@ -54,7 +54,7 @@ class SpeechRecognitionTests(unittest.TestCase):
             **{f"model/{file}": f"{name} {file}".encode() for file in local_downloads.SPEECH_MODELS[name]["files"]},
             "model/test_wavs/de.wav": b"not needed",
             "../../outside.txt": b"not needed",
-        }) for name in local_downloads.RECOGNITION_MODELS}
+        }) for name in local_downloads.SPEECH_MODELS}
         pinned = {
             name: {**local_downloads.SPEECH_MODELS[name], "sha256": hashlib.sha256(data).hexdigest()}
             for name, data in self.archives.items()
@@ -87,7 +87,7 @@ class SpeechRecognitionTests(unittest.TestCase):
 
     def test_each_model_is_unpacked_and_the_last_one_set_up_is_used(self):
         self.assertEqual(server.recognition_status(), {"installed": [], "model": ""})
-        status = server.install_recognition_model("parakeet-v3")
+        status = server.install_speech_part("parakeet-v3")
         self.assertEqual(status["recognition"], {"installed": ["parakeet-v3"], "model": "parakeet-v3"})
         self.assertEqual(status["operation"]["phase"], "complete")
         server.install_local_tool.assert_called_with("sherpa-onnx")
@@ -96,14 +96,37 @@ class SpeechRecognitionTests(unittest.TestCase):
         self.assertEqual((self.models / "parakeet-v3" / "encoder.int8.weights").read_bytes(),
                          b"parakeet-v3 encoder.int8.weights")
 
-        self.assertEqual(server.install_recognition_model(SMALL)["recognition"]["model"], SMALL)
+        self.assertEqual(server.install_speech_part(SMALL)["recognition"]["model"], SMALL)
         # Choosing an installed model again only switches.
-        status = server.install_recognition_model("parakeet-v3")
+        status = server.install_speech_part("parakeet-v3")
         self.assertEqual(status["recognition"], {"installed": ["parakeet-v3", SMALL], "model": "parakeet-v3"})
         self.assertEqual(self.downloads, ["parakeet-v3", SMALL])
         # No archive, staging folder or odd path is left behind.
         self.assertEqual({path.name for path in self.models.iterdir()}, {"parakeet-v3", SMALL, "recognition.txt"})
         self.assertFalse(list(self.root.parent.glob("outside.txt")))
+
+    def test_the_supertonic_voices_use_the_same_program_and_change_no_recogniser(self):
+        server.install_speech_part("parakeet-v3")
+        server.install_speech_part(SMALL)
+        self.assertFalse(server.supertonic_ready())
+        status = server.install_speech_part("supertonic-3")
+        self.assertEqual((status["operation"]["phase"], status["operation"]["part"]), ("complete", "supertonic-3"))
+        self.assertTrue(status["downloads"]["supertonic-3"])
+        self.assertEqual(status["recognition"], {"installed": ["parakeet-v3", SMALL], "model": SMALL})
+        self.assertIn(("supertonic-woman", True), [(voice["voice"], voice["ready"]) for voice in status["voices"]])
+        server.install_local_tool.assert_called_with("sherpa-onnx")
+        self.assertEqual({path.name for path in (self.models / "supertonic-3").iterdir()},
+                         {*local_downloads.SPEECH_MODELS["supertonic-3"]["files"], "installed.json"})
+        # Without its program or with a damaged file the voices are gone.
+        self.tool.return_value = False
+        self.assertFalse(server.supertonic_ready())
+        self.tool.return_value = True
+        (self.models / "supertonic-3" / "voice.bin").write_bytes(b"cut")
+        self.assertFalse(server.supertonic_ready())
+        self.archives["supertonic-3"] = b"changed"
+        with redirect_stderr(io.StringIO()), \
+                self.assertRaisesRegex(RuntimeError, "Could not download the Supertonic voices"):
+            server.install_speech_part("supertonic-3")
 
     def test_a_changed_or_incomplete_archive_installs_nothing(self):
         good = self.archives[SMALL]
@@ -116,14 +139,14 @@ class SpeechRecognitionTests(unittest.TestCase):
             with self.subTest(size=len(data)), redirect_stderr(io.StringIO()), \
                     mock.patch.dict(local_downloads.SPEECH_MODELS, {SMALL: pinned}):
                 with self.assertRaisesRegex(RuntimeError, "Could not download the speech recognition model"):
-                    server.install_recognition_model(SMALL)
+                    server.install_speech_part(SMALL)
                 self.assertEqual(server.recognition_status()["installed"], [])
                 self.assertEqual(server.local_provider_progress()["phase"], "error")
                 self.assertEqual([path.name for path in self.models.iterdir()], [])
 
     def test_a_damaged_model_or_missing_program_is_not_ready(self):
-        server.install_recognition_model(SMALL)
-        server.install_recognition_model("parakeet-v3")
+        server.install_speech_part(SMALL)
+        server.install_speech_part("parakeet-v3")
         (self.models / "parakeet-v3" / "tokens.txt").write_bytes(b"cut")
         self.assertEqual(server.recognition_status(), {"installed": [SMALL], "model": SMALL})
         self.tool.return_value = False
@@ -135,7 +158,7 @@ class SpeechRecognitionTests(unittest.TestCase):
         self.assertTrue(server.SPEECH_LEAD_IN_PATH.is_file())
         server.SPEECH_ENGINE.request.return_value = ({"words": [{"word": "Guten", "start": 0, "end": 1}]}, b"")
         for model, lead_in in (("parakeet-v3", str(server.SPEECH_LEAD_IN_PATH)), (SMALL, None)):
-            server.install_recognition_model(model)
+            server.install_speech_part(model)
             result = server.recognise_speech(io.BytesIO(recording()), "Guten Tag!")
             request = server.SPEECH_ENGINE.request.call_args.args[0]
             self.assertEqual((request["folder"], request.get("lead_in")), (str(self.models / model), lead_in))
