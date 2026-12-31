@@ -487,6 +487,30 @@ class FrontendSpeakingTests(unittest.TestCase):
           assert.deepEqual([nodes.speakingSearchField.hidden, nodes.speakingNoMatch.textContent], [true, '']);
         """)
 
+    def test_a_sound_that_is_fetched_late_never_belongs_to_another_recording(self):
+        self.run_node("""
+          const waiting = {};
+          const results = createSpeakingResults({
+            root, toWav: null,
+            api: { getSpeakingRecording: async (_topic, id) => ({
+              recording: { id, topic_id: 't1', file: `${id}.webm`, title: 'x', minutes: 4, feedback: '', created_at: '2026-12-31T10:00:00+00:00' },
+              evaluation: null, prompt: '',
+            }) },
+            callbacks: {
+              audioUrl: url => new Promise(resolve => { waiting[url] = () => resolve(`blob:${url}`); }),
+              aiReady: () => false, recognitionReady: () => true, renderMarkdown() {},
+            },
+          });
+          await results.open('t1', 'r1');
+          assert.equal(nodes.speakingAudio.src, undefined);
+          await results.open('t1', 'r2');
+          waiting['/speaking/t1/r2.webm']();
+          await settle();
+          waiting['/speaking/t1/r1.webm']();
+          await settle();
+          assert.equal(nodes.speakingAudio.src, 'blob:/speaking/t1/r2.webm');
+        """)
+
     def test_topics_are_written_practised_and_deleted(self):
         self.run_node("""
           globalThis.setInterval = () => 1; globalThis.clearInterval = () => {};

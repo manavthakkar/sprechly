@@ -1,6 +1,7 @@
 import common from "./german/common.js";
 import guide from "./german/guide.js";
 import library from "./german/library.js";
+import phone from "./german/phone.js";
 import practice from "./german/practice.js";
 import serverLibrary from "./german/server-library.js";
 import serverSystem from "./german/server-system.js";
@@ -14,7 +15,7 @@ import { uiIsGerman } from "./language.js";
 import { createTranslator } from "./translator.js";
 
 export const translator = uiIsGerman() ? createTranslator({
-  ...common, ...guide, ...library, ...practice,
+  ...common, ...guide, ...library, ...phone, ...practice,
   ...serverLibrary, ...serverSystem, ...serverWords, ...settings,
   ...speaking, ...stats, ...vocab, ...writing,
 }) : null;

@@ -166,6 +166,46 @@ class FrontendNavigationTests(unittest.TestCase):
         )
         self.assertEqual(result, [False])
 
+    def test_a_hidden_tab_cannot_be_opened(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {
+                  classList = { toggle() {} };
+                  style = {};
+                  setAttribute() {}
+                  focus() { focused.push(this.name); }
+                };
+                const focused = [];
+                const { createNavigationController } = await import("./static/js/navigation.js");
+                const refs = {};
+                for (const name of ["setup", "practice", "speaking", "vocab", "stats", "tagebuch"]) {
+                  refs[`${name}TabButton`] = Object.assign(new HTMLElement(), { name, hidden: ["stats", "tagebuch"].includes(name) });
+                  refs[`${name}TabPanel`] = new HTMLElement();
+                }
+                const state = { activeTab: "setup", vocabDeck: {} };
+                const loaded = [];
+                const controller = createNavigationController({
+                  state, refs, viewport: { scrollTo() {}, document: {} },
+                  callbacks: new Proxy({ currentLines: () => [] }, {
+                    get: (known, name) => known[name] || (() => { loaded.push(name); }),
+                  }),
+                });
+                const opened = [];
+                for (const name of ["stats", "tagebuch", "vocab"]) {
+                  await controller.activateTab(name);
+                  opened.push(state.activeTab);
+                }
+                for (const [key, name] of [["ArrowRight", "vocab"], ["ArrowLeft", "setup"]]) {
+                  controller.handleTabNavigationKey({ key, currentTarget: refs[`${name}TabButton`], preventDefault() {} });
+                  await new Promise(setImmediate);
+                }
+                console.log(JSON.stringify({ opened, focused, loaded: loaded.filter((name) => /stats|tagebuch/i.test(name)) }));
+            """
+        )
+        self.assertEqual(result["opened"], ["setup", "setup", "vocab"])
+        self.assertEqual(result["focused"], ["setup", "vocab"])
+        self.assertEqual(result["loaded"], [])
+
     def test_leaving_vocab_tab_stops_vocab_review_audio(self):
         result = self.run_node_script(
             """

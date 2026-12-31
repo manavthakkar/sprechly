@@ -52,3 +52,20 @@
 .word-check-card {
   grid-column: 1 / -1;
 }
+
+@media (max-width: 720px) {
+  .word-check-panel {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 12px 16px;
+  }
+
+  .word-check-copy {
+    max-height: none;
+  }
+
+  .word-check-panel button {
+    min-height: 44px;
+  }
+}

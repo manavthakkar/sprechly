@@ -90,19 +90,23 @@ export function createNavigationController({
   }
 
   function activeTabButton() {
-    if (state.activeTab === "practice") {
+    return tabButtonFor(state.activeTab);
+  }
+
+  function tabButtonFor(name) {
+    if (name === "practice") {
       return practiceTabButton;
     }
-    if (state.activeTab === "speaking") {
+    if (name === "speaking") {
       return speakingTabButton;
     }
-    if (state.activeTab === "vocab") {
+    if (name === "vocab") {
       return vocabTabButton;
     }
-    if (state.activeTab === "stats") {
+    if (name === "stats") {
       return statsTabButton;
     }
-    if (state.activeTab === "tagebuch") {
+    if (name === "tagebuch") {
       return tagebuchTabButton;
     }
     return setupTabButton;
@@ -226,7 +230,7 @@ export function createNavigationController({
     event.preventDefault();
     const buttons = [
       setupTabButton, practiceTabButton, speakingTabButton, vocabTabButton, statsTabButton, tagebuchTabButton,
-    ].filter((button) => !button.disabled);
+    ].filter((button) => !button.disabled && !button.hidden);
     const currentIndex = buttons.indexOf(event.currentTarget);
     if (currentIndex === -1) {
       return;
@@ -305,6 +309,10 @@ export function createNavigationController({
 
   async function activateTab(nextTab, options = {}) {
     const normalizedTab = normalizeTabName(nextTab);
+    // A phone does not have every tab.
+    if (tabButtonFor(normalizedTab).hidden) {
+      return;
+    }
     if (normalizedTab === state.activeTab) {
       if (normalizedTab === "stats" && state.statsNeedsRefresh) {
         await refreshStatsSummary();

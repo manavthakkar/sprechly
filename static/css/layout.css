@@ -695,7 +695,7 @@ h1 {
 @media (min-width: 721px) {
   .app-shell {
     --app-shell-default-width: 1360px;
-    --app-shell-viewport-padding: 40px;
+    --app-shell-viewport-padding: calc(40px + env(safe-area-inset-left) + env(safe-area-inset-right));
   }
 }
 
@@ -743,66 +743,74 @@ h1 {
   }
 }
 
+/* On a small screen the page scrolls as a whole, so the header leaves and gives its room to the exercise. */
 @media (max-width: 720px) {
   .app-shell {
     --app-shell-viewport-padding: 20px;
     --app-shell-zoom: 1;
     --app-shell-zoom-inverse: 1;
-    width: min(100vw - 20px, 980px);
-    padding-top: 20px;
+    /* From the top of the page to the panel: two rows of tabs here, one on a phone (features/phone.css). */
+    --small-screen-panel-top: 178px;
+    --small-screen-bottom: max(8px, env(safe-area-inset-bottom));
+    width: calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    padding-block: max(10px, env(safe-area-inset-top)) var(--small-screen-bottom);
     zoom: 1;
   }
 
-  .app-shell-resize-handle {
+  .app-shell-resize-handle,
+  .app-header-collapse-button {
     display: none;
   }
 
-  /* Fits the 20px above the bar here. */
-  .app-header-collapse-button {
-    height: 18px;
+  .app-header-expand-button {
+    height: 44px;
   }
 
   .app-header {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .app-brand-heading {
+    flex: 1 1 auto;
   }
 
   .app-brand {
-    width: 100%;
-    justify-content: center;
-    padding: 8px 12px 12px;
-    border-right: 0;
-    border-bottom: 1px solid var(--brand-divider);
+    min-height: 44px;
+    padding-block: 4px;
+  }
+
+  .app-header .tab-list {
+    order: 1;
+    flex-basis: 100%;
   }
 
   .app-header-actions {
-    width: 100%;
-    margin-left: 0;
-    align-items: stretch;
-    justify-content: stretch;
+    --app-header-action-height: 44px;
   }
 
   .theme-clock-control {
-    flex: 1 1 auto;
-    width: auto;
+    padding: 0;
   }
 
-
+  .theme-toggle,
   .app-fullscreen-button {
-    flex-basis: 48px;
-    width: 48px;
-    min-width: 48px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
   }
 
-  .app-fullscreen-clock {
-    height: 40px;
-    margin-left: 6px;
-    padding: 0 8px 0 16px;
+  /* iPhones have no full screen for pages. */
+  .app-fullscreen-button:disabled {
+    display: none;
   }
 
   .panel {
+    margin-bottom: 0;
+    padding: 12px;
+  }
+
+  /* Its lists reach over the edge by exactly this much. */
+  .tagebuch-panel {
     padding: 16px;
   }
 }

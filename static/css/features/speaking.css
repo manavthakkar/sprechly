@@ -458,13 +458,80 @@
 }
 
 @media (max-width: 720px) {
+  .speaking-panel {
+    height: auto !important;
+    min-height: calc(100svh - var(--small-screen-panel-top) - var(--small-screen-bottom));
+    overflow: visible;
+  }
+
+  .speaking-head .writing-back-button {
+    width: auto;
+    min-height: 44px;
+  }
+
   .speaking-head .speaking-actions,
   .speaking-controls .speaking-actions {
     width: 100%;
   }
 
-  .speaking-head .speaking-actions button,
-  .speaking-controls .speaking-actions button {
+  .speaking-actions {
+    gap: 8px;
+  }
+
+  .speaking-actions button {
     flex: 1 1 auto;
+    width: auto;
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+
+  .speaking-topic {
+    padding: 12px;
+  }
+
+  .speaking-topic summary {
+    padding-block: 13px;
+  }
+
+  .speaking-topic details li {
+    margin-top: 0;
+  }
+
+  .speaking-topic details button {
+    width: auto;
+    min-height: 44px;
+  }
+
+  .speaking-controls {
+    bottom: 0;
+    margin: 0 -12px -12px;
+    padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+    border-radius: 0 0 var(--radius) var(--radius);
+  }
+
+  .speaking-controls button:not(.settings-link) {
+    min-width: 0;
+  }
+
+  /* Its ring grows with the voice. */
+  .speaking-level {
+    margin-inline: 14px 8px;
+  }
+
+  /* A finger needs more room than the time shows. */
+  .speaking-time {
+    position: relative;
+    width: auto;
+    padding-block: 5px;
+  }
+
+  .speaking-time::after {
+    content: "";
+    position: absolute;
+    inset: -9px 0;
+  }
+
+  .speaking-checks > section {
+    padding: 12px;
   }
 }

@@ -17,6 +17,7 @@ from sprechly.routes import (
     chatgpt_routes,
     grammar_routes,
     library_routes,
+    phone_routes,
     speaking_routes,
     speech_routes,
     stats_routes,
@@ -265,7 +266,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         return super().translate_path(path)
 
     def end_headers(self):
-        if urlparse(self.path).path.startswith(("/api/backup", "/api/chatgpt/", "/auth/chatgpt/", "/api/openai-key", "/api/anthropic-key")):
+        if urlparse(self.path).path.startswith(("/api/backup", "/api/chatgpt/", "/auth/chatgpt/", "/api/openai-key", "/api/anthropic-key", "/api/phone-access")):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
         if self.static_library_media_request() or self.speaking_audio_request():
@@ -304,6 +305,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             Path(getattr(self.app, "CHATGPT_AUTH_DIR", config.CHATGPT_AUTH_DIR)),
             config.OPENAI_KEY_PATH.parent,
             config.ANTHROPIC_KEY_PATH.parent,
+            config.PHONE_CERTIFICATE_PATH.parent,
         )
         requested_path = Path(super().translate_path(self.path)).resolve()
         if any(requested_path.is_relative_to(directory.resolve()) for directory in credential_dirs):
@@ -395,6 +397,8 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if route == "/api/status":
             self.handle_status_request()
             return
+        if route == "/api/phone-access":
+            return phone_routes.handle_access_status_request(self)
         if route in ("/api/openai-key", "/api/anthropic-key"):
             system_routes.handle_openai_key_status_request(self)
             return
@@ -472,6 +476,8 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path in system_routes.API_KEY_ROUTES:
             system_routes.handle_openai_key_request(self, self.path)
             return
+        if self.path == "/api/phone-access":
+            return phone_routes.handle_access_switch_request(self)
         if self.path == "/api/stats/streak-goal":
             self.handle_stats_streak_goal_request()
             return

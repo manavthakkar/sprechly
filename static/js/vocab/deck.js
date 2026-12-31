@@ -1809,7 +1809,9 @@ export function createVocabDeckRenderer({
     }
     if (deckEmpty) {
       vocabEmptyHeading.textContent = "No cards yet";
-      vocabEmptyText.textContent = "Save words while you practice, or add one yourself.";
+      vocabEmptyText.textContent = state.serverStatus?.phone_connection
+        ? "Save words in Sprechly on your computer. Then review them here."
+        : "Save words while you practice, or add one yourself.";
     } else if (noMatches) {
       vocabEmptyHeading.textContent = "No matching cards";
       if (!state.vocabDeck.loading && !state.vocabDeck.needsRefresh) {

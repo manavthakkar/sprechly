@@ -333,7 +333,7 @@ class FrontendSavedControllerTests(unittest.TestCase):
                   };
                   const refs = {};
                   for (const id of ["savedLibraryList", "savedPreviewStatus", "savedPreviewEmpty", "savedPreviewTitle",
-                    "savedPreviewEmptyHeading", "savedPreviewText", "savedPreviewSection", "loadSavedButton"]) {
+                    "savedPreviewEmptyHeading", "savedPreviewEmptyText", "savedPreviewText", "savedPreviewSection", "loadSavedButton"]) {
                     refs[id] = new HTMLElement();
                     refs[id].querySelector = find;
                   }
@@ -369,6 +369,7 @@ class FrontendSavedControllerTests(unittest.TestCase):
                   controller.renderSavedPreview();
                   const screen = refs.savedPreviewEmpty.hidden ? null
                     : [refs.savedPreviewEmptyHeading.textContent, !find("#savedPreviewDownloadsButton").hidden];
+                  if (status.serverStatus?.phone_connection) return refs.savedPreviewEmptyText.textContent;
                   if (Object.keys(status).length) return screen;
                   const button = find("#savedPreviewAddSamplesButton");
                   button.textContent = "Add sample texts";
@@ -394,6 +395,7 @@ class FrontendSavedControllerTests(unittest.TestCase):
                     [false, { status: { ready: false } }],
                   ].map(([local_app_request, localProvider]) =>
                     clickAddSamples("", [], { serverStatus: { local_app_request }, localProvider }))),
+                  phone: await clickAddSamples("", [], { serverStatus: { phone_connection: true } }),
                 }));
             """
         )
@@ -404,6 +406,8 @@ class FrontendSavedControllerTests(unittest.TestCase):
         # Missing downloads come first; not while loading, after an error or on other devices.
         empty = ["Your library is empty", False]
         self.assertEqual(result["screens"], [["Welcome to Sprechly", True], empty, None, empty, empty])
+        # A phone can't create texts.
+        self.assertIn("on your computer", result["phone"])
 
     def test_delete_dialog_names_the_text_once_and_says_it_is_permanent(self):
         result = self.run_node_script(

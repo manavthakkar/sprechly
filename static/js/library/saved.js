@@ -1199,6 +1199,13 @@ export function createSavedLibraryController({
       return null;
     }
     if (!state.savedLibrary.items.length) {
+      if (state.serverStatus?.phone_connection) {
+        return {
+          heading: "Your library is empty",
+          text: "Create a text in Sprechly on your computer. Then practice it here.",
+          fullWidth: true,
+        };
+      }
       const local = state.localProvider;
       if (state.serverStatus?.local_app_request) {
         // Wait for the answer, so the screen does not change under the learner.

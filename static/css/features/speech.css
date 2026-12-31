@@ -1033,6 +1033,50 @@
   .speech-control-actions {
     grid-template-columns: 1fr;
   }
+
+  /* One row, also with a video. Listening mode is a switch below, as without one. */
+  .speech-control-panel:not(.meaning-mode) .speech-control-actions:has(> #youtubeVideoToggleButton:not([hidden])) {
+    flex-wrap: nowrap;
+    gap: 0;
+    width: calc(100% + 16px);
+    max-width: none;
+  }
+
+  .speech-control-panel:not(.meaning-mode) .speech-control-actions :is(.speech-meaning-control-divider, #youtubeListeningModeToggle) {
+    display: none;
+  }
+
+  .speech-control-panel:not(.meaning-mode):has(#youtubeVideoToggleButton:not([hidden])) .speech-listening-mode-card {
+    display: flex;
+  }
+
+  .speech-control-panel:not(.meaning-mode) .speech-control-actions .speech-transport-speed {
+    flex: 0 1 124px;
+    gap: 0;
+  }
+
+  .speech-control-panel:not(.meaning-mode) .speech-control-settings {
+    max-width: none;
+  }
+
+  /* Above the text. Both fit on the screen once the header has scrolled away. */
+  .speech-control-panel:not(.meaning-mode) > .youtube-video-panel {
+    order: -1;
+    margin-bottom: 8px;
+  }
+
+  .practice-layout:has(.speech-control-panel.has-video) > .practice-reading-column.speech-mode .practice-text-panel {
+    height: max(260px, calc(100svh - (100vw - 46px) * 9 / 16 - 96px));
+  }
+
+  .speech-role-card .saved-library-menu-button {
+    min-height: 44px;
+  }
+
+  .speech-recording-preview-header button {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 /* Sits in the sentence card's existing left padding, so the text keeps its width. */

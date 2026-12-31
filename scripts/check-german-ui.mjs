@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
 import { LEARNER_TEXT } from "../static/js/i18n/learner-text.js";
 import { TOPICS } from "../static/js/tagebuch/topics.js";
 
@@ -84,7 +85,7 @@ const errors = [];
 
 async function startServer(data) {
   const server = spawn("python", ["-u", "server.py", "--no-browser", "--host", "127.0.0.1", "--port", "0"], {
-    env: { ...process.env, SPRECHLY_DATA_DIR: data, OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" },
+    env: { ...process.env, SPRECHLY_DATA_DIR: data, OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "", SPRECHLY_PHONE_HOST: "127.0.0.1" },
     stdio: ["ignore", "pipe", "ignore"],
   });
   for await (const line of createInterface({ input: server.stdout })) {
@@ -207,7 +208,7 @@ function createTester(page) {
       const begun = Date.now();
       try {
         await action();
-        await page.evaluate(() => new Promise(resolve => { setTimeout(resolve, 60); }));
+        await delay(60);
       } catch (error) {
         errors.push(`${name}: ${error.message}`);
         console.log(`FAILED ${name}: ${error.message}`);
@@ -341,6 +342,8 @@ async function speechMode({ page, step, click, fill, visible, scan, mock, closeD
   await step("Speech mode, recording", async () => {
     await click("#speechPlayPauseButton:enabled");
     await visible("#recordingIndicator.active");
+    // The app drops a recording that ends before the first sound.
+    await delay(700);
     await click("#endSpeechButton:enabled");
     await visible("#saveSessionRecordingButton:enabled");
   });
@@ -656,9 +659,75 @@ async function stats({ page, step, click, fill, visible, scan, mock, closeDialog
   await step("Stats, month before", () => click("#statsPreviousMonthButton:enabled"));
 }
 
+// Signs a phone in. It asks for English, but the language of the computer counts.
+async function openPhone({ page, step, click, visible, closeDialogs }) {
+  await step("Settings, phone access", async () => {
+    await click("#appBrandButton");
+    await click('[data-settings-tab="general"]');
+    await click("#phoneAccessToggle");
+    await visible("#phoneAccessDetails");
+    await page.$$eval("[data-phone-access] details, #phoneAccessOtherAddress", all => all.forEach(node => {
+      node.open = true;
+      node.hidden = false;
+    }));
+  });
+  const [address, code] = await page.$$eval("#phoneAccessAddress, #phoneAccessCode", parts => parts.map(part => part.textContent));
+  await closeDialogs();
+  const screen = await (await page.browser().createBrowserContext()).newPage();
+  screen.setDefaultTimeout(3000);
+  await screen.setViewport({ width: 360, height: 640, isMobile: true, hasTouch: true });
+  screen.on("pageerror", error => errors.push(`phone: ${error.message}`));
+  await screen.evaluateOnNewDocument(() => localStorage.setItem("sprechly-ui-language", "en"));
+  // The app made the certificate itself.
+  await (await screen.createCDPSession()).send("Security.setIgnoreCertificateErrors", { ignore: true });
+  const phone = createTester(screen);
+  await phone.step("Phone, sign in", () => screen.goto(`${address}/login`));
+  await phone.step("Phone, wrong code", async () => {
+    await phone.fill("#code", "1");
+    await phone.click("button");
+    await screen.waitForFunction(() => !document.querySelector("button").disabled);
+  });
+  await phone.step("Phone, library", async () => {
+    await screen.goto(`${address}/login#code=${code.replace(" ", "")}`);
+    await screen.waitForSelector("html[data-translated] #savedLibraryList > *");
+    await screen.$$eval(".phone-notice", all => all.forEach(node => { node.hidden = false; }));
+  });
+  return phone;
+}
+
+async function emptyPhone(tester) {
+  const { step, click } = await openPhone(tester);
+  for (const tab of ["practice", "speaking", "vocab"]) await step(`Phone, ${tab}, empty`, () => click(`#${tab}TabButton`));
+}
+
+async function phone(tester) {
+  const { step, click, visible } = await openPhone(tester);
+  await step("Phone, text", () => click('[data-saved-slug="im-cafe"]'));
+  await step("Phone, Repeat mode", async () => {
+    await click("#loadSavedButton:enabled");
+    await visible("#playPauseButton");
+  });
+  await step("Phone, Speech mode", async () => {
+    await click("#setupTabButton");
+    await click("#openSavedSpeechButton:enabled");
+    await visible('.sentence-word[data-token-index="0"]');
+  });
+  await step("Phone, speaking", async () => {
+    await click("#speakingTabButton");
+    await visible("#speakingTopics h3");
+  });
+  await step("Phone, new talk", () => click('[data-speaking-new="talk"]'));
+  await step("Phone, cards", () => click("#vocabTabButton"));
+  await step("Phone, review", async () => {
+    await click("#vocabStartReviewButton:enabled");
+    await click("#vocabRevealButton:enabled");
+  });
+}
+
 const PARTS = {
   words: [wordCheck], ai: [askAi], connected: [connectedSettings], practice: [speechMode, repeatMode],
-  library: [library], writing: [writing, speaking], vocab: [vocab, stats], start: [emptyViews, settings],
+  library: [library], writing: [writing, speaking], vocab: [vocab, stats], start: [emptyPhone, emptyViews, settings],
+  phone: [phone],
 };
 
 async function run(browser, name) {

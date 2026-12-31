@@ -19,6 +19,8 @@ export function queryDomRefs(root = document) {
     appFullscreenClock: queryOne(root, "#appFullscreenClock"),
     appFullscreenButton: queryOne(root, "#appFullscreenButton"),
     serverOfflineIndicator: queryOne(root, "#serverOfflineIndicator"),
+    phoneOfflineNotice: queryOne(root, "#phoneOfflineNotice"),
+    phoneSignInNotice: queryOne(root, "#phoneSignInNotice"),
     appInfoDialog: queryOne(root, "#appInfoDialog"),
     chatgptStatus: queryOne(root, "#chatgptStatus"),
     chatgptConnectButton: queryOne(root, "#chatgptConnectButton"),

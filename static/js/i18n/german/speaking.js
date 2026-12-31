@@ -4,7 +4,7 @@ export default {
   "New talk": "Neuer Vortrag",
   "New discussion": "Neue Diskussion",
   "Pick your own topic": "Wähle dein eigenes Thema",
-  "Give a short talk or hold a discussion. The app times you, writes down what you say and shows whether you stayed on topic. Your recordings stay on this computer.": "Halte einen kurzen Vortrag oder übe eine Diskussion. Die App misst die Zeit und schreibt mit. Danach siehst du, ob du beim Thema geblieben bist. Deine Aufnahmen bleiben auf diesem Computer.",
+  "Give a short talk or hold a discussion. The app times you, writes down what you say and shows whether you stayed on topic. Your recordings stay on your computer.": "Halte einen kurzen Vortrag oder übe eine Diskussion. Die App misst die Zeit und schreibt mit. Danach siehst du, ob du beim Thema geblieben bist. Deine Aufnahmen bleiben auf deinem Computer.",
   Talk: "Vortrag",
   Discussion: "Diskussion",
   "{n} min": "{n} Min.",
@@ -67,7 +67,9 @@ export default {
   "Check this recording": "Aufnahme auswerten",
   "The app listens to your recording. This can take a minute.": "Die App hört sich deine Aufnahme an. Das kann eine Minute dauern.",
   "Your recording could not be checked.": "Die App konnte deine Aufnahme nicht auswerten.",
-  "The app needs speech recognition to write down what you say. <0>Download it</0> once, it then works without the internet.": "Die App braucht die Spracherkennung. Nur so kann sie aufschreiben, was du sagst. <0>Lade sie einmal herunter</0>, danach geht es ohne Internet.",
+  "The app needs speech recognition to write down what you say.": "Die App braucht die Spracherkennung. Nur so kann sie aufschreiben, was du sagst.",
+  "<0>Download it</0> once, it then works without the internet.": "<0>Lade sie einmal herunter</0>, danach geht es ohne Internet.",
+  "Download it once in Sprechly on your computer.": "Lade sie einmal in Sprechly auf deinem Computer herunter.",
   "Download it": "Lade sie herunter",
   "Speaking time": "Sprechzeit",
   "planned:": "geplant:",
@@ -120,6 +122,7 @@ export default {
 
   // Word check in Repeat mode
   "needs a download": "zuerst herunterladen",
+  "needs a download on your computer": "zuerst auf dem Computer herunterladen",
   "Checking your words…": "Deine Wörter werden geprüft …",
   "The app understood every word.": "Die App hat jedes Wort verstanden.",
   "The app did not understand these words:": "Diese Wörter hat die App nicht verstanden:",

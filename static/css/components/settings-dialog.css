@@ -383,6 +383,7 @@
 .app-info-ambient-motion,
 .app-info-card-shadows,
 .app-info-backup,
+.app-info-phone-access,
 .app-info-streak-goal,
 .app-info-sound,
 .app-info-daily-goal-progress,
@@ -923,6 +924,7 @@
   .app-info-ambient-motion,
   .app-info-card-shadows,
   .app-info-backup,
+  .app-info-phone-access,
   .app-info-streak-goal,
   .app-info-sound,
   .app-info-daily-goal-progress,
@@ -961,6 +963,7 @@
   .app-info-header-autohide,
   .app-info-full-width,
   .app-info-language,
+  .app-info-phone-access,
   .app-info-vocab-review-notifications {
     grid-template-columns: 36px minmax(0, 1fr) auto;
   }

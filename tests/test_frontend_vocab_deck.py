@@ -87,7 +87,8 @@ class FrontendVocabDeckTests(unittest.TestCase):
                 Object.assign(state.vocabDeck, { bucket: "due", summary: { ...summary(1), due: 1 } }); renderer.render(); const due = shown();
                 Object.assign(state.vocabDeck, { cards: [], bucket: "new" }); renderer.render(); const filtered = texts();
                 Object.assign(state.vocabDeck, { summary: summary(0) }); renderer.render(); const emptied = texts();
-                console.log(JSON.stringify({ empty, reloading, oneCard, hiddenRows, rows, caughtUp, searching, searchPending, searchingAll, all, due, filtered, emptied }));
+                state.serverStatus = { phone_connection: true }; renderer.render(); const onPhone = texts();
+                console.log(JSON.stringify({ empty, reloading, oneCard, hiddenRows, rows, caughtUp, searching, searchPending, searchingAll, all, due, filtered, emptied, onPhone }));
             """
         )
 
@@ -112,6 +113,9 @@ class FrontendVocabDeckTests(unittest.TestCase):
         self.assertEqual(result["due"], shows_list)
         self.assertTrue(result["all"]["list"] and result["all"]["note"])
         self.assertEqual(result["emptied"]["heading"], "No cards yet")
+        # A phone can review cards but not save them.
+        self.assertIn("or add one yourself", result["emptied"]["text"])
+        self.assertIn("on your computer", result["onPhone"]["text"])
 
     def test_deleting_the_last_matching_card_shows_the_no_matches_state(self):
         self.run_node_script("""

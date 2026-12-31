@@ -7,7 +7,7 @@ const CUT_OFF_SECONDS = 0.15;
 // Recognition is no mark for pronunciation, so no text here may say that a word was wrong.
 export function createWordCheckController({ state, refs, api, toWav, callbacks }) {
   const { panel, title, sentence, heard, heardText, timeHint, againButton, toggleButton, toggleNote } = refs;
-  const { openDownloads, repeatLine, setRecordingEnabled } = callbacks;
+  const { canDownload = () => true, openDownloads, repeatLine, setRecordingEnabled } = callbacks;
   let requestId = 0;
   let checkedIndex = 0;
 
@@ -17,7 +17,10 @@ export function createWordCheckController({ state, refs, api, toWav, callbacks }
   function renderToggle() {
     toggleButton.textContent = active() ? "On" : "Off";
     toggleButton.setAttribute("aria-pressed", active() ? "true" : "false");
-    toggleNote.textContent = installed() ? "after each recording" : "needs a download";
+    toggleNote.textContent = installed()
+      ? "after each recording"
+      : canDownload() ? "needs a download" : "needs a download on your computer";
+    toggleButton.disabled = !installed() && !canDownload();
   }
 
   async function toggle() {

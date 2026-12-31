@@ -3,14 +3,15 @@
 
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Sprechly | Deutsch Sprechen</title>
   <link rel="icon" href="./static/icon.svg" type="image/svg+xml" />
   <script>
     (() => {
-      let language = null;
+      // On a phone the computer decides the language.
+      let language = document.documentElement.dataset.phone;
       try {
-        language = window.localStorage.getItem("sprechly-ui-language");
+        language ||= window.localStorage.getItem("sprechly-ui-language");
       } catch (_error) { /* The browser's language decides. */ }
       if ((language || window.navigator?.language || "").startsWith("de")) {
         document.documentElement.lang = "de-CH";
@@ -229,6 +230,11 @@
         <use class="daily-goal-sweep" href="#dailyGoalProgressPath"></use>
       </svg>
     </header>
+
+    <p id="phoneOfflineNotice" class="phone-notice" role="alert" hidden>Your computer does not answer. Check that Sprechly
+      is running there and that phone access is on in Settings.</p>
+    <p id="phoneSignInNotice" class="phone-notice" role="alert" hidden>Your phone is no longer signed in.
+      <a href="/login" target="_blank" rel="noopener">Sign in again</a>, then come back to this page.</p>
 
     <section id="setupTabPanel" class="tab-panel" role="tabpanel" aria-labelledby="setupTabButton">
       <section class="panel saved-panel">
@@ -1540,7 +1546,7 @@
               focusable="false"></svg>
             <h2 id="speakingEmptyHeading">Pick your own topic</h2>
             <p>Give a short talk or hold a discussion. The app times you, writes down what you say and shows whether you
-              stayed on topic. Your recordings stay on this computer.</p>
+              stayed on topic. Your recordings stay on your computer.</p>
           </section>
           <ul id="speakingTopics" class="speaking-topics"></ul>
         </section>
@@ -1626,8 +1632,9 @@
           <p id="speakingResultStatus" class="speaking-note" role="status"></p>
           <button id="speakingEvaluate" type="button" class="primary" hidden>Check this recording</button>
           <p id="speakingDownloadNote" hidden>The app needs speech recognition to write down what you say.
-            <button type="button" class="settings-link" data-speaking-downloads>Download it</button> once, it then works without
-            the internet.</p>
+            <span class="not-on-phone"><button type="button" class="settings-link" data-speaking-downloads>Download it</button>
+              once, it then works without the internet.</span>
+            <span class="phone-only">Download it once in Sprechly on your computer.</span></p>
           <div id="speakingEvaluation" class="speaking-evaluation" hidden>
             <dl class="speaking-numbers">
               <div>
@@ -2735,6 +2742,65 @@
               </div>
             </section>
 
+            <section class="app-info-group" aria-labelledby="phoneAccessTitle" data-phone-access hidden>
+              <h4 id="phoneAccessTitle" class="app-info-group-title">Phone</h4>
+              <div class="app-info-group-card">
+                <div class="app-info-phone-access" role="group" aria-labelledby="phoneAccessLabel">
+                  <span class="app-info-control-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false">
+                      <rect class="app-info-icon-stroke" x="7" y="2.5" width="10" height="19" rx="2.5" />
+                      <path class="app-info-icon-stroke" d="M11 18.5h2" />
+                    </svg>
+                  </span>
+                  <div class="app-info-control-main">
+                    <span id="phoneAccessLabel" class="field-label">Practice on your phone</span>
+                    <p id="phoneAccessDescription" class="app-info-control-description">Opens the exercises to a phone in your Wi-Fi, with an access code. It is off each time Sprechly starts.</p>
+                  </div>
+                  <div class="app-info-toggle-row">
+                    <button id="phoneAccessToggle" class="switch" type="button" aria-labelledby="phoneAccessLabel"
+                      aria-describedby="phoneAccessDescription" aria-pressed="false">Off</button>
+                  </div>
+                </div>
+                <div id="phoneAccessDetails" class="phone-access-details" hidden>
+                  <div class="phone-access-login">
+                    <svg id="phoneAccessQr" class="phone-access-qr" role="img" aria-label="QR code for your phone">
+                      <path />
+                    </svg>
+                    <dl>
+                      <dt>Address</dt>
+                      <dd id="phoneAccessAddress"></dd>
+                      <dt>Access code</dt>
+                      <dd id="phoneAccessCode"></dd>
+                      <dt>Connected phones</dt>
+                      <dd id="phoneAccessCount"></dd>
+                    </dl>
+                  </div>
+                  <ol>
+                    <li>Connect your phone to the same Wi-Fi as this computer.</li>
+                    <li>Scan the QR code with the camera of your phone. Or type the address into its browser and enter the access code.</li>
+                    <li>
+                      <span>The first time, your phone warns you that the connection is not private. It is encrypted, but your phone does not know this computer yet. Here you can continue:</span>
+                      <ul>
+                        <li>Android: tap “Advanced”, then “Proceed”. The warning can come back after a week.</li>
+                        <li>iPhone: tap “Show Details”, then “visit this website”, then “Visit Website”.</li>
+                      </ul>
+                    </li>
+                    <li>Allow the microphone when your phone asks.</li>
+                  </ol>
+                  <details>
+                    <summary>The page does not load?</summary>
+                    <ul>
+                      <li>Check that your phone really uses this Wi-Fi. Mobile data does not work, and a guest Wi-Fi often keeps devices apart.</li>
+                      <li id="phoneAccessOtherAddress" hidden>This computer has more than one address. Try the next one.</li>
+                      <li>A firewall on this computer can block your phone. Allow incoming connections to the port, that is the number at the end of the address.</li>
+                    </ul>
+                  </details>
+                </div>
+              </div>
+              <p class="app-info-group-note">Everyone with the access code can open your texts and recordings. Turn this off when you have finished.</p>
+              <p id="phoneAccessMessage" class="phone-access-message" role="status"></p>
+            </section>
+
             <section class="app-info-group" aria-labelledby="backupTitle" data-backup hidden>
               <h4 id="backupTitle" class="app-info-group-title">Backup &amp; restore</h4>
               <div class="app-info-group-card">
@@ -3297,6 +3363,17 @@
                       your points came up and where you left the topic. This also needs Speech recognition from
                       <button class="app-info-guide-link" type="button" data-settings-open="downloads">Downloads</button>.</p>
                     <p>For your grammar, press <em>Copy request</em>, ask in any AI chat and read the answer there.</p>
+                  </div>
+                </details>
+                <details class="app-info-guide-item">
+                  <summary>Can I practice on my phone?</summary>
+                  <div class="app-info-guide-body">
+                    <p>Yes, while Sprechly runs on this computer and both use the same Wi-Fi. Turn on
+                      <em>Practice on your phone</em> in
+                      <button class="app-info-guide-link" type="button" data-settings-open="general">General</button>.
+                      It shows you the next steps.</p>
+                    <p>On the phone you find your texts, Speaking and your vocab cards. Everything else, such as Settings,
+                      stays on this computer.</p>
                   </div>
                 </details>
                 <details class="app-info-guide-item">

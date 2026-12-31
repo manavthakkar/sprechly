@@ -22,7 +22,7 @@ export function recordingDate(recording) {
 
 // Shows one recording: the text to read and hear, and what the word lists found in it.
 export function createSpeakingResults({ root, api, toWav, callbacks }) {
-  const { aiReady, copyText, onEvaluated, recognitionReady, renderMarkdown } = callbacks;
+  const { aiReady, audioUrl = (url) => url, copyText, onEvaluated, recognitionReady, renderMarkdown } = callbacks;
   const element = (id) => root.getElementById(id);
   const title = element("speakingResultTitle");
   const date = element("speakingResultDate");
@@ -236,9 +236,15 @@ export function createSpeakingResults({ root, api, toWav, callbacks }) {
     shown = result;
     status.textContent = "";
     feedbackStatus.textContent = "";
-    audio.src = `/speaking/${encodeURIComponent(topicId)}/${encodeURIComponent(result.recording.file)}`;
+    void loadAudio(result.recording, `/speaking/${encodeURIComponent(topicId)}/${encodeURIComponent(result.recording.file)}`);
     render();
     if (!result.evaluation && blob && recognitionReady()) void evaluate(blob);
+  }
+
+  async function loadAudio(recording, url) {
+    audio.removeAttribute("src");
+    const address = await audioUrl(url);
+    if (sameRecording(recording)) audio.src = address;
   }
 
   function close() {

@@ -147,6 +147,21 @@ class FrontendWordCheckTests(unittest.TestCase):
           assert.deepEqual(calls.at(-1), ['downloads', true]);
           check.renderToggle();
           assert.deepEqual(label(), ['Off', 'false', 'needs a download']);
+          assert.equal(refs.toggleButton.disabled, false);
+        """)
+
+    def test_where_nothing_can_be_downloaded_the_switch_names_the_computer(self):
+        self.run_node("""
+          const toggle = element();
+          const note = element();
+          const phone = createWordCheckController({
+            state, refs: { ...refs, toggleButton: toggle, toggleNote: note }, api: {}, callbacks: { canDownload: () => false },
+          });
+          phone.renderToggle();
+          assert.deepEqual([toggle.disabled, note.textContent], [false, 'after each recording']);
+          state.localProvider.status = { recognition: { model: '' } };
+          phone.renderToggle();
+          assert.deepEqual([toggle.disabled, toggle.textContent, note.textContent], [true, 'Off', 'needs a download on your computer']);
         """)
 
 

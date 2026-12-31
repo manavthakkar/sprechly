@@ -46,6 +46,8 @@ from sprechly import vocab as vocab_service
 from sprechly import youtube_import as youtube_import_service
 from sprechly.file_storage import file_signature, read_stored_text, retry_while_in_use, write_file_atomic
 from sprechly.log_receipts import previous_receipt, receipt_fields, validate_log_id
+from sprechly.phone_access import PhoneAccess
+from sprechly.phone_handler import PhoneHandler
 from sprechly.http_handler import SprechlyHandler, configure_handler_runtime
 from sprechly.config import (
     ASSET_ROOT,
@@ -5023,6 +5025,7 @@ def update_saved_item_speech_mark(
 
 
 configure_handler_runtime(sys.modules[__name__])
+phone_access = PhoneAccess(PhoneHandler)
 
 
 def parse_server_args(argv=None, environ=None):
@@ -5078,7 +5081,10 @@ def serve(server, locks):
     print(f"Library directory: {LIBRARY_DIR}")
     # Warm the library entry cache so the first page load doesn't pay for it.
     Thread(target=warm_saved_library_entry_cache, daemon=True).start()
-    server.serve_forever()
+    try:
+        server.serve_forever()
+    finally:
+        phone_access.switch(False)
 
 
 if __name__ == "__main__":

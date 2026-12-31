@@ -24,6 +24,24 @@ export function onServerReachabilityChange(listener) {
   reachabilityListeners.add(listener);
 }
 
+// A phone has to sign in (sprechly/phone_handler.py). After a while the server no longer knows it.
+const signInListeners = new Set();
+let signedIn = true;
+
+function setSignedIn(value) {
+  if (value === signedIn) {
+    return;
+  }
+  signedIn = value;
+  for (const listener of signInListeners) {
+    listener(value);
+  }
+}
+
+export function onSignInChange(listener) {
+  signInListeners.add(listener);
+}
+
 // Wraps each step that waits on the server (the request and reading its
 // reply), so an answer cut off partway reads the same as no answer.
 async function fromServer(step) {
@@ -44,6 +62,7 @@ async function fromServer(step) {
 
 async function readJsonResponse(response) {
   const rawText = await fromServer(response.text());
+  setSignedIn(response.status !== 401);
   let body;
   try {
     body = JSON.parse(rawText);
@@ -113,6 +132,14 @@ export function restoreBackup(file) {
 
 export function getSystemStatus() {
   return fetchJson("/api/status");
+}
+
+export function getPhoneAccess() {
+  return fetchJson("/api/phone-access");
+}
+
+export function setPhoneAccess(enabled, language) {
+  return fetchJson("/api/phone-access", { enabled, language }, "POST");
 }
 
 export function getChatGPTStatus() {

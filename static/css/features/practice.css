@@ -1324,8 +1324,16 @@ button.transcript-index {
     display: none;
   }
 
-  .practice-panel {
-    overflow: auto;
+  /* app.js gives these a height for wide windows. */
+  .practice-panel,
+  .practice-empty-state {
+    height: auto !important;
+    overflow: visible;
+  }
+
+  .practice-panel-title {
+    margin-bottom: 4px;
+    font-size: 0.8rem;
   }
 
   .practice-layout {
@@ -1342,6 +1350,7 @@ button.transcript-index {
 
   .transcript-panel {
     flex: 0 0 auto;
+    padding: 12px;
   }
 
   .transcript-header {
@@ -1350,17 +1359,123 @@ button.transcript-index {
   }
 
   .practice-status-row {
-    align-items: stretch;
+    flex-flow: row nowrap;
+    align-items: center;
   }
 
-  .practice-reading-column.speech-fullscreen .sentence-card.speech-session {
-    min-height: calc(100dvh - 150px);
+  .practice-status-copy {
+    font-size: 0.86rem;
   }
 
-  .practice-reading-column.audio-cards-expanded .transcript-panel {
-    min-height: calc(100dvh - 260px);
+  /* Room for three lines, so the sentence stays where it is when the state changes. */
+  .practice-reading-column:not(.speech-mode) .practice-status-copy {
+    min-height: 3.9em;
   }
 
+  .session-title {
+    white-space: normal;
+  }
+
+  /* Takes the place of the noun colour key while the app records, so the title keeps its room. */
+  .recording-indicator:has(~ .practice-noun-key:not([hidden])) {
+    margin: 0 -47px 0 5px;
+  }
+
+  .recording-indicator.active ~ .practice-noun-key {
+    visibility: hidden;
+  }
+
+  .practice-noun-key,
+  .speech-fullscreen-button {
+    flex-basis: 44px;
+    width: 44px;
+    height: 44px;
+  }
+
+  /* There is no spare room to expand into. Closing it again stays possible. */
+  .speech-fullscreen-button[data-mode="expand"] {
+    display: none;
+  }
+
+  /* The card grows with its sentence instead of shrinking the text. Its corner buttons get a row of their own. */
+  .practice-reading-column .sentence-card:not(.speech-session),
+  .practice-reading-column .translation-card {
+    flex: 0 0 auto;
+    height: auto;
+    max-height: 60svh;
+    margin-top: 8px;
+    padding: 40px 16px 16px;
+    overflow-y: auto;
+  }
+
+  .practice-card-visibility-toggle,
+  .audio-context-hide-button,
+  .audio-context-show-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .practice-card-visibility-toggle {
+    top: 0;
+    left: 0;
+  }
+
+  .audio-context-hide-button {
+    top: 0;
+    right: 0;
+  }
+
+  .audio-context-show-button {
+    position: static;
+    order: 4;
+    align-self: flex-end;
+  }
+
+  .sentence-card-compare-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Follows the current line, so it scrolls in its own box. */
+  .transcript-list {
+    max-height: 50svh;
+    overflow-y: auto;
+  }
+
+  .transcript-panel:has(.audio-context-hide-button:not([hidden])) {
+    padding-top: 44px;
+  }
+
+  .transcript-line {
+    gap: 8px;
+    padding-inline: 8px;
+  }
+
+  .transcript-index,
+  .transcript-recording-button {
+    position: relative;
+  }
+
+  /* A finger needs more room than the number shows. */
+  .transcript-index::after,
+  .transcript-recording-button::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+
+  /* The text fills the screen between the header and the controls, and scrolls along inside. */
+  .practice-reading-column.speech-mode .practice-text-panel {
+    height: max(260px, calc(100svh - var(--small-screen-panel-top) - 118px));
+  }
+
+  .practice-reading-column.speech-mode .practice-status-row {
+    padding: 8px 4px 0 16px;
+  }
+
+  .practice-reading-column .sentence-card.speech-session {
+    padding: 8px 16px 16px 24px;
+  }
 }
 
 @media (min-width: 721px) {
