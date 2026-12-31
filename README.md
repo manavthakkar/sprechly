@@ -90,14 +90,15 @@ After updating, run `uv sync` again and restart.
 ## Run with Docker
 
 Build from the repository root on amd64 or arm64 (including Apple Silicon).
-Set `TZ` to your time zone so Vocab counts new words from local midnight.
+The Bash commands below read your system time zone so Vocab counts new words from local midnight.
 
 ```bash
 docker build -t sprechly:local .
 docker network create sprechly
 
+zone=${TZ:-$(readlink /etc/localtime || cat /etc/timezone)}
 docker run --rm --init --network sprechly -p 127.0.0.1:8000:8000 \
-  -e TZ=Europe/Berlin \
+  -e TZ="${zone##*zoneinfo/}" \
   -e SPRECHLY_LOCAL_PEER="$(docker network inspect sprechly --format '{{(index .IPAM.Config 0).Gateway}}')" \
   -v sprechly-data:/data sprechly:local
 ```
@@ -105,6 +106,9 @@ docker run --rm --init --network sprechly -p 127.0.0.1:8000:8000 \
 Open <http://127.0.0.1:8000>. Sprechly has no login, so keep the port bound to
 localhost and the network dedicated to Sprechly. `/data` holds practice data,
 downloads and saved credentials.
+
+If your shell has neither time zone file, replace the `zone=...` line with
+your time zone, for example `zone=America/Toronto`.
 
 For another port, use it on both sides and pass it in:
 `-e PORT=8011 -p 127.0.0.1:8011:8011`.
