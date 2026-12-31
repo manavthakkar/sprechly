@@ -151,6 +151,9 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           }};
           let recording = false, calls = 0;
           const effects = createSoundEffects(() => { calls++; throw Error("No sound device"); }, () => recording);
+          assert.equal(controls.soundEffectsToggle.textContent, "On");
+          assert.equal(controls.soundEffectsLevel.value, "100%");
+          controls.soundEffectsToggle.click();
           await effects.play("save");
           assert.equal(calls, 0);
           controls.soundEffectsToggle.click();
@@ -168,6 +171,10 @@ class FrontendSettingsTabsTests(unittest.TestCase):
           await effects.play("good");
           assert.equal(calls, 1);
           assert.equal(values.get("sprechly-effects-volume"), "0");
+          controls.soundEffectsToggle.click();
+          createSoundEffects(() => {}, () => false);
+          assert.equal(controls.soundEffectsToggle.textContent, "Off");
+          assert.equal(controls.soundEffectsLevel.value, "0%");
         """
         with tempfile.TemporaryDirectory() as directory:
             shutil.copytree(ROOT / "static/js", Path(directory) / "js")

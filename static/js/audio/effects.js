@@ -15,9 +15,9 @@ export function createSoundEffects(getContext, recording) {
   const cue = document.getElementById("turnCueToggle");
   const volume = document.getElementById("soundEffectsVolume");
   const level = document.getElementById("soundEffectsLevel");
-  let enabled = storedBooleanPreference("sprechly-sound-effects", false);
+  let enabled = storedBooleanPreference("sprechly-sound-effects", true);
   let turn = storedBooleanPreference("sprechly-turn-cue", true);
-  volume.value = storedNumberPreference("sprechly-effects-volume", 40);
+  volume.value = storedNumberPreference("sprechly-effects-volume", 100);
   let output;
 
   function render() {

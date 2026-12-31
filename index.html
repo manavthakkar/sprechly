@@ -2373,7 +2373,7 @@
                     <span id="soundEffectsLabel" class="field-label">Sound effects</span>
                     <p class="app-info-control-description">Hear a sound when you save a card, rate it or reach a goal. Silent while recording.</p>
                   </div>
-                  <button id="soundEffectsToggle" class="switch" type="button" aria-labelledby="soundEffectsLabel" aria-pressed="false">Off</button>
+                  <button id="soundEffectsToggle" class="switch" type="button" aria-labelledby="soundEffectsLabel" aria-pressed="true">On</button>
                 </div>
                 <div class="app-info-sound" role="group" aria-label="Volume">
                   <span class="app-info-control-icon" aria-hidden="true">
@@ -2382,7 +2382,7 @@
                     </svg>
                   </span>
                   <label class="field-label" for="soundEffectsVolume">Volume <output id="soundEffectsLevel" for="soundEffectsVolume"></output></label>
-                  <input id="soundEffectsVolume" type="range" min="0" max="100" step="5" disabled>
+                  <input id="soundEffectsVolume" type="range" min="0" max="100" step="5" value="100">
                 </div>
                 <div class="app-info-sound" role="group" aria-labelledby="turnCueLabel">
                   <span class="app-info-control-icon" aria-hidden="true">
@@ -2394,7 +2394,7 @@
                     <span id="turnCueLabel" class="field-label">Your turn</span>
                     <p class="app-info-control-description">A quiet cue when it’s time to speak in Repeat mode.</p>
                   </div>
-                  <button id="turnCueToggle" class="switch" type="button" aria-labelledby="turnCueLabel" aria-pressed="true" disabled>On</button>
+                  <button id="turnCueToggle" class="switch" type="button" aria-labelledby="turnCueLabel" aria-pressed="true">On</button>
                 </div>
               </div>
             </section>
