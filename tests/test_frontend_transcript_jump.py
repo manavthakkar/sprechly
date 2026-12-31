@@ -136,6 +136,40 @@ class FrontendTranscriptJumpTests(unittest.TestCase):
           assert.deepEqual(stops, [{ persist: true }]);
         """)
 
+    def test_autoplay_waits_when_words_were_not_understood(self):
+        self.run_node("""
+          let understood = true;
+          const heard = [];
+          const repeat = createPracticePlaybackController({
+            state, windowRef, refs: { rateInput: { value: '1' }, pauseInput: { value: '0' }, sentenceCard },
+            callbacks: {
+              ...callbacks, stopTurnRecording: async () => ({ lineIndex: state.currentIndex }),
+              checkWords: async (turn, line) => { heard.push([turn.lineIndex, line.audio_url]); return understood; },
+            },
+          });
+          state.autoplayEnabled = true;
+          audio.play = () => { setImmediate(() => audio.dispatchEvent(new Event('ended'))); return Promise.resolve(); };
+          const until = async test => { for (let i = 0; i < 200 && !test(); i += 1) await new Promise(setImmediate); };
+          const session = repeat.playLineLoopAt(0);
+          await until(() => heard.length === 1);
+          understood = false;
+          await session;
+          assert.deepEqual(heard, [[0, '0.wav'], [1, '1.wav']]);
+          assert.deepEqual([state.currentIndex, state.sessionStatus, state.phase], [1, 'ready', 'Ready for next line']);
+        """)
+
+    def test_a_checked_line_leaves_more_time_to_speak(self):
+        self.run_node("""
+          let checks = false;
+          const repeat = createPracticePlaybackController({
+            state, windowRef, refs: { rateInput: { value: '1' }, pauseInput: { value: '1' } },
+            callbacks: { checksWords: () => checks },
+          });
+          assert.equal(repeat.repeatSecondsForLine({}), 5);
+          checks = true;
+          assert.equal(repeat.repeatSecondsForLine({}), 7);
+        """)
+
     def test_recording_can_finish_again_after_seeking(self):
         self.run_node("""
           state.sessionRecordingMode = true;

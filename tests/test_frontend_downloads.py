@@ -19,7 +19,7 @@ function element() {
     querySelector(selector) { return found[selector] ||= element(); },
   };
 }
-const ids = ['voice', 'translation', 'nouns'];
+const ids = ['voice', 'translation', 'nouns', 'parakeet-v3'];
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const settle = async () => { for (let i = 0; i < 30; i += 1) await tick(); };
 
@@ -27,14 +27,26 @@ function setup(overrides = {}) {
   const root = element();
   const note = root.querySelector('[data-downloads-note]');
   note.textContent = 'Start';
-  const server = { voice: false, translation: false, nouns: false, operation: {}, calls: [], finished: [] };
+  const server = {
+    voice: false, translation: false, nouns: false, operation: {}, calls: [], finished: [],
+    recognition: { installed: [], model: '' },
+  };
   const api = {
     getLocalProviderStatus: async () => ({
       default_voice: 'thorsten-high', voices: [{ voice: 'thorsten-medium', installed: true }],
       downloads: { voice: server.voice, translation: server.translation }, operation: server.operation,
+      recognition: server.recognition,
     }),
     getGrammarStatus: async () => ({ installed: server.nouns }),
-    installLocalProviderVoice: async (voice, { part }) => { server.calls.push(`${part}:${voice}`); server[part] = true; },
+    installLocalProviderVoice: async (voice, { part }) => {
+      if (part in server) {
+        server.calls.push(`${part}:${voice}`);
+        server[part] = true;
+        return;
+      }
+      server.calls.push(part);
+      server.recognition = { installed: [...new Set([...server.recognition.installed, part])], model: part };
+    },
     downloadGrammarDictionary: async () => { server.calls.push('nouns'); server.nouns = true; },
     ...overrides,
   };
@@ -57,8 +69,10 @@ function setup(overrides = {}) {
   t.all.click();
   await settle();
   // An already installed voice is kept, and a second click queues nothing twice.
-  assert.deepEqual(t.server.calls, ['voice:thorsten-medium', 'translation:thorsten-medium', 'nouns']);
+  assert.deepEqual(t.server.calls, ['voice:thorsten-medium', 'translation:thorsten-medium', 'nouns', 'parakeet-v3']);
   assert.deepEqual(t.server.finished, ids);
+  // The small recognition is an offer for slower computers, not part of "all".
+  assert.equal(t.part('german-small', 'button').textContent, 'Download');
   assert.ok(ids.every(id => !t.part(id, 'installed').hidden && t.part(id, 'button').hidden));
   assert.ok(t.all.hidden && t.note.textContent.startsWith('Everything is ready'));
 }
@@ -70,7 +84,7 @@ function setup(overrides = {}) {
   const done = t.all.click();
   t.server.nouns = true;
   await done;
-  assert.deepEqual(t.server.calls, ['voice:thorsten-medium', 'translation:thorsten-medium']);
+  assert.deepEqual(t.server.calls, ['voice:thorsten-medium', 'translation:thorsten-medium', 'parakeet-v3']);
   assert.ok(t.all.hidden && !t.part('nouns', 'installed').hidden);
   assert.ok(t.server.finished.includes('nouns'));
 }
@@ -162,6 +176,25 @@ function setup(overrides = {}) {
   await settle();
   assert.deepEqual(t.server.calls, ['nouns']);
   assert.deepEqual(t.server.finished, ['voice', 'nouns']);
+}
+
+// One recognition model is in use at a time, and the other one can be chosen again.
+{
+  const t = setup();
+  Object.assign(t.server, { voice: true, translation: true, nouns: true });
+  await t.downloads.refresh();
+  assert.equal(t.all.hidden, false);
+  t.part('german-small', 'button').click();
+  await settle();
+  assert.ok(t.all.hidden && !t.part('german-small', 'installed').hidden);
+  t.part('parakeet-v3', 'button').click();
+  await settle();
+  assert.ok(!t.part('parakeet-v3', 'installed').hidden && t.part('german-small', 'installed').hidden);
+  assert.equal(t.part('german-small', 'button').textContent, 'Use this one');
+  t.part('german-small', 'button').click();
+  await settle();
+  assert.deepEqual(t.server.calls, ['german-small', 'parakeet-v3', 'german-small']);
+  assert.ok(!t.part('german-small', 'installed').hidden && t.all.hidden);
 }
 
 // Nothing can be started while the status is unknown.

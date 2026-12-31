@@ -17,6 +17,7 @@ from sprechly.routes import (
     chatgpt_routes,
     grammar_routes,
     library_routes,
+    speech_routes,
     stats_routes,
     system_routes,
     tagebuch_routes,
@@ -507,6 +508,8 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/local-provider/install":
             self.handle_local_provider_install_request()
             return
+        if self.path == "/api/speech/recognize":
+            return speech_routes.handle_recognize_request(self)
         if self.path == "/api/library/add-samples":
             self.handle_library_add_samples_request()
             return
@@ -582,7 +585,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return None, {"error": "Request body must be a JSON object."}
         return payload, None
 
-    def read_multipart_form(self, max_bytes=None):
+    def read_multipart_form(self, max_bytes=None, too_large="The Easy German import is too large."):
         try:
             content_length = int(self.headers.get("Content-Length", "0"))
         except (TypeError, ValueError):
@@ -590,7 +593,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if content_length <= 0:
             return None, None, {"error": "Upload body is empty."}
         if max_bytes is not None and content_length > max_bytes:
-            return None, None, {"error": "The Easy German import is too large."}
+            return None, None, {"error": too_large}
 
         content_type = str(self.headers.get("Content-Type", "") or "")
         if not content_type.lower().startswith("multipart/form-data"):

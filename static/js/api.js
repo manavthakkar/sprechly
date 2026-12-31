@@ -148,6 +148,14 @@ export function installLocalProviderVoice(voice, { part = "" } = {}) {
   return fetchJson("/api/local-provider/install", { voice, part }, "POST");
 }
 
+// A 16 kHz WAV in, the understood text out; it never leaves this computer.
+export function recognizeSpeech(recording, { expected = "" } = {}) {
+  const form = new FormData();
+  form.append("audio", recording, "recording.wav");
+  form.append("expected", expected);
+  return fetchFormJson("/api/speech/recognize", form);
+}
+
 export function getStatsSummary({ year, month, today } = {}) {
   return fetchJson(withQuery("/api/stats/summary", { year, month, today }));
 }

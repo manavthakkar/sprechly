@@ -135,6 +135,7 @@ _DATA_PATHS = resolve_data_paths()
 DATA_DIR = _DATA_PATHS["data_dir"]
 CACHE_DIR = _DATA_PATHS["cache_dir"]
 VOICE_PREVIEW_DIR = ASSET_ROOT / "assets" / "voice-previews"
+SPEECH_LEAD_IN_PATH = ASSET_ROOT / "assets" / "speech" / "lead-in.wav"
 SAMPLE_LIBRARY_DIR = ASSET_ROOT / "assets" / "library-samples"
 LIBRARY_DIR = _DATA_PATHS["library_dir"]
 APP_DATA_DIR = _DATA_PATHS["app_data_dir"]
@@ -155,6 +156,7 @@ LIBRARY_LOCK_PATH = LIBRARY_DIR / ".running-app.lock"
 # The port the Windows launcher always tries first: the browser keeps drafts per port.
 BROWSER_PORT_PATH = APP_DATA_DIR / "browser-port"
 THORSTEN_MODELS_DIR = LOCAL_PROVIDERS_DIR / "thorsten"
+SPEECH_MODELS_DIR = LOCAL_PROVIDERS_DIR / "speech"
 LIBRETRANSLATE_DATA_DIR = LOCAL_PROVIDERS_DIR / "libretranslate"
 LIBRETRANSLATE_MODELS_DIR = LIBRETRANSLATE_DATA_DIR / "packages"
 LIBRETRANSLATE_CACHE_DIR = LIBRETRANSLATE_DATA_DIR / "cache"

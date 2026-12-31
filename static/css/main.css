@@ -12,6 +12,7 @@
 @import url("./components/empty-state.css");
 @import url("./features/library.css");
 @import url("./features/practice.css");
+@import url("./features/word-check.css");
 @import url("./features/vocab.css");
 @import url("./features/stats.css");
 @import url("./features/speech.css");

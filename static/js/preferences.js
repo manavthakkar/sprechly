@@ -9,6 +9,7 @@ export const SPEECH_ENGLISH_VISIBLE_STORAGE_KEY = "sprechly-speech-english-visib
 export const REPEAT_ENGLISH_VISIBLE_STORAGE_KEY = "sprechly-repeat-english-visible";
 export const REPEAT_PLAY_TWICE_STORAGE_KEY = "sprechly-repeat-play-twice";
 export const REPEAT_AUTOPLAY_STORAGE_KEY = "sprechly-repeat-autoplay";
+export const WORD_CHECK_STORAGE_KEY = "sprechly-word-check";
 export const SPEECH_SPEAKER_NAMES_VISIBLE_STORAGE_KEY = "sprechly-speech-speaker-names-visible";
 export const YOUTUBE_VIDEO_VISIBLE_STORAGE_KEY = "sprechly-youtube-video-visible";
 export const YOUTUBE_CONTROL_COLUMN_RATIO_STORAGE_KEY = "sprechly-youtube-control-column-ratio";

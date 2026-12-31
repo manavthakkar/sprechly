@@ -2,6 +2,7 @@ from http import HTTPStatus
 
 from sprechly.api_keys import anthropic_key, openai_key
 from sprechly.config import ANTHROPIC_TEXT_MODEL, SETTINGS_LOCATION
+from sprechly.local_downloads import RECOGNITION_MODELS
 from sprechly.openai_client import text_key_provider
 from sprechly.routes.request_guard import is_local_app_request, require_local_app_request
 
@@ -95,15 +96,20 @@ def handle_local_provider_install_request(handler):
         return
 
     part = payload.get("part", "")
-    if part not in ("", "voice", "translation"):
-        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "part must be voice or translation."})
+    if part not in ("", "voice", "translation", *RECOGNITION_MODELS):
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {
+            "error": f"part must be voice, translation, {' or '.join(RECOGNITION_MODELS)}.",
+        })
         return
 
     try:
-        status = handler.app.install_local_provider_voice(
-            str(payload.get("voice") or ""),
-            part=part,
-        )
+        if part in RECOGNITION_MODELS:
+            status = handler.app.install_recognition_model(part)
+        else:
+            status = handler.app.install_local_provider_voice(
+                str(payload.get("voice") or ""),
+                part=part,
+            )
     except ValueError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return

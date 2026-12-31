@@ -166,6 +166,7 @@ export function createLibraryCreateController({
     loadItemIntoPractice = noop,
     normalizeSavedPreviewItem = (item) => item,
     normalizeSourceText = defaultNormalizeSourceText,
+    onLocalProviderStatus = noop,
     refreshLibrary = async () => { },
     removeTagFromEditor = noop,
     renderSavedLibraryList = noop,
@@ -748,6 +749,7 @@ export function createLibraryCreateController({
     renderLocalProviderSetup();
     syncCreateButtonState();
     renderEmptyLibrary();
+    onLocalProviderStatus();
   }
 
   async function refreshLocalProviderStatus(knownStatus = null) {

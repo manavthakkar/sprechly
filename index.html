@@ -1005,6 +1005,15 @@
             <div id="translationCard" class="translation-card muted">
               English translation will appear here
             </div>
+            <section id="wordCheckPanel" class="word-check-panel" aria-label="Word check" hidden>
+              <div class="word-check-copy">
+                <p id="wordCheckTitle" class="word-check-title" role="status"></p>
+                <p id="wordCheckSentence" class="word-check-sentence" lang="de"></p>
+                <p id="wordCheckHeard" class="word-check-note"><span>Heard:</span> <span id="wordCheckHeardText" lang="de"></span></p>
+                <p id="wordCheckTimeHint" class="word-check-note">The time was too short. You can raise Extra time.</p>
+              </div>
+              <button id="wordCheckAgainButton" type="button">Again</button>
+            </section>
             <div id="turnProgress" class="turn-progress" aria-hidden="true">
               <div id="turnProgressFill" class="turn-progress-fill"></div>
             </div>
@@ -1261,6 +1270,12 @@
                   <div class="control-card toggle-card">
                     <span>Autoplay</span>
                     <button id="autoplayToggleButton" class="switch" type="button">Off</button>
+                  </div>
+
+                  <div class="control-card toggle-card word-check-card" title="Show which words the app understood.">
+                    <span id="wordCheckToggleLabel">Check my words <small id="wordCheckToggleNote">after each recording</small></span>
+                    <button id="wordCheckToggleButton" class="switch" type="button" aria-labelledby="wordCheckToggleLabel"
+                      aria-pressed="false">Off</button>
                   </div>
                 </div>
 
@@ -2685,6 +2700,36 @@
                   data-download-button disabled>Download</button>
                 <span class="app-info-badge app-info-badge-included" data-download-installed hidden>Installed</span>
               </div>
+              <div class="app-info-dictionary" role="group" aria-labelledby="appInfoDownloadRecognitionLabel" data-download="parakeet-v3">
+                <span class="app-info-control-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false"><path class="app-info-icon-stroke" d="M12 4a2.5 2.5 0 0 0-2.5 2.5v5a2.5 2.5 0 0 0 5 0v-5A2.5 2.5 0 0 0 12 4zM6.5 11a5.5 5.5 0 0 0 11 0M12 16.5V20M9 20h6" /></svg>
+                </span>
+                <div class="app-info-control-main">
+                  <span id="appInfoDownloadRecognitionLabel" class="field-label">Speech recognition</span>
+                  <p class="app-info-control-description">Shows which words the app understood when you speak. Runs on this computer. About 520 MB.</p>
+                  <div class="grammar-download-progress" role="progressbar" aria-label="Speech recognition download" aria-valuemin="0" aria-valuemax="100"
+                    data-download-progress hidden><span class="grammar-download-progress-bar"></span></div>
+                  <p class="app-info-download-error" role="alert" data-download-error hidden></p>
+                </div>
+                <button class="app-info-key-button" type="button" aria-describedby="appInfoDownloadRecognitionLabel"
+                  data-download-button disabled>Download</button>
+                <span class="app-info-badge app-info-badge-included" data-download-installed hidden>Installed</span>
+              </div>
+              <div class="app-info-dictionary" role="group" aria-labelledby="appInfoDownloadSmallRecognitionLabel" data-download="german-small">
+                <span class="app-info-control-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false"><path class="app-info-icon-stroke" d="M12 4a2.5 2.5 0 0 0-2.5 2.5v5a2.5 2.5 0 0 0 5 0v-5A2.5 2.5 0 0 0 12 4zM6.5 11a5.5 5.5 0 0 0 11 0M12 16.5V20M9 20h6" /></svg>
+                </span>
+                <div class="app-info-control-main">
+                  <span id="appInfoDownloadSmallRecognitionLabel" class="field-label">Small speech recognition</span>
+                  <p class="app-info-control-description">For slower computers. Quicker, but it misunderstands more. About 140 MB.</p>
+                  <div class="grammar-download-progress" role="progressbar" aria-label="Small speech recognition download" aria-valuemin="0" aria-valuemax="100"
+                    data-download-progress hidden><span class="grammar-download-progress-bar"></span></div>
+                  <p class="app-info-download-error" role="alert" data-download-error hidden></p>
+                </div>
+                <button class="app-info-key-button" type="button" aria-describedby="appInfoDownloadSmallRecognitionLabel"
+                  data-download-button disabled>Download</button>
+                <span class="app-info-badge app-info-badge-included" data-download-installed hidden>Installed</span>
+              </div>
             </div>
             <div class="app-info-downloads-all">
               <button class="primary" type="button" data-downloads-all disabled>Download all</button>
@@ -2695,7 +2740,11 @@
               <a href="https://github.com/argosopentech/argos-translate" target="_blank" rel="noopener noreferrer">Argos Translate</a> and
               <a href="https://github.com/LibreTranslate/LibreTranslate" target="_blank" rel="noopener noreferrer">LibreTranslate</a> (translation), and
               <a href="https://github.com/gambolputty/german-nouns" target="_blank" rel="noopener noreferrer">german-nouns</a>, based on Wiktionary (noun list,
-              <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>).</p>
+              <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>).
+              Speech recognition: <a href="https://github.com/k2-fsa/sherpa-onnx" target="_blank" rel="noopener noreferrer">sherpa-onnx</a> with
+              <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3" target="_blank" rel="noopener noreferrer">Parakeet</a> and
+              <a href="https://huggingface.co/nvidia/stt_de_fastconformer_hybrid_large_pc" target="_blank" rel="noopener noreferrer">FastConformer</a> by NVIDIA
+              (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>, converted to a smaller format).</p>
           </div>
         </section>
 

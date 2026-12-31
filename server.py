@@ -9,6 +9,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import uuid
@@ -30,6 +31,7 @@ from sprechly import easy_german_import as easy_german_import_service
 from sprechly import instance_lock, local_downloads
 from sprechly import local_providers as local_provider_service
 from sprechly import noun_dictionary as noun_dictionary_service
+from sprechly import speech_engine as speech_engine_service
 from sprechly import speech_translation as speech_translation_service
 from sprechly import openai_client as openai_service
 from sprechly.api_keys import openai_key
@@ -80,6 +82,8 @@ from sprechly.config import (
     SPEECH_API_TIMEOUT_SECONDS,
     SPEECH_API_URL,
     SPEECH_FORMAT,
+    SPEECH_LEAD_IN_PATH,
+    SPEECH_MODELS_DIR,
     STATS_PATH,
     SAMPLE_LIBRARY_DIR,
     SUPPORTED_VOICE_OPTIONS,
@@ -1822,6 +1826,7 @@ def local_provider_status():
         "translation": translation,
         "libretranslate_ready": translation["libretranslate_ready"],
         "downloads": downloads,
+        "recognition": recognition_status(),
         "operation": local_provider_progress(),
     }
     status["ready"] = all(downloads.values())
@@ -1881,7 +1886,9 @@ def install_local_tool(package):
     command = local_downloads.tool_command_path(package, LOCAL_PROVIDERS_DIR)
     if local_tool_installed(package):
         return str(command)
-    label = "the local voice program" if package == "piper-tts" else "the translation program"
+    label = {
+        "piper-tts": "the local voice program", "libretranslate": "the translation program",
+    }.get(package, "the speech recognition program")
     try:
         completed = subprocess.run(
             local_downloads.tool_install_command(require_uv_binary(), package),
@@ -2095,6 +2102,75 @@ def install_local_provider_voice(voice, part=""):
                 error=str(exc),
             )
             raise
+
+
+SPEECH_ENGINE = speech_engine_service.SpeechEngine(lambda: speech_engine_service.worker_command(
+    local_downloads.tool_python_path("sherpa-onnx", LOCAL_PROVIDERS_DIR / "uv-tools"),
+))
+atexit.register(SPEECH_ENGINE.close)
+
+
+def speech_model_ready(name):
+    return local_downloads.speech_model_ready(SPEECH_MODELS_DIR / name, name)
+
+
+def recognition_choice_path():
+    return SPEECH_MODELS_DIR / "recognition.txt"
+
+
+def recognition_status():
+    program = local_downloads.tool_is_current("sherpa-onnx", LOCAL_PROVIDERS_DIR / "uv-tools")
+    installed = [name for name in local_downloads.RECOGNITION_MODELS if program and speech_model_ready(name)]
+    try:
+        chosen = clean_text(read_stored_text(recognition_choice_path()))
+    except OSError:
+        chosen = ""
+    return {"installed": installed, "model": chosen if chosen in installed else next(iter(installed), "")}
+
+
+def install_recognition_model(name):
+    with LOCAL_PROVIDER_INSTALL_LOCK, LOCAL_DOWNLOAD_LOCK:
+        update_local_provider_progress(
+            active=True, phase="starting", part=name, voice="", current=0, total=0, percent=None, error="",
+        )
+        try:
+            install_local_tool("sherpa-onnx")
+            if not speech_model_ready(name):
+                install_speech_model(name)
+            SPEECH_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+            write_file_atomic(recognition_choice_path(), name)
+            update_local_provider_progress(active=False, phase="complete", current=1, total=1, percent=100)
+            return local_provider_status()
+        except Exception as exc:
+            update_local_provider_progress(active=False, phase="error", error=str(exc))
+            raise
+
+
+def install_speech_model(name):
+    model = local_downloads.SPEECH_MODELS[name]
+    archive = SPEECH_MODELS_DIR / f"{name}.tar.bz2"
+    try:
+        download_provider_file(model["url"], archive, "downloading_model", "", sha256=model["sha256"])
+        update_local_provider_progress(phase="unpacking", percent=None)
+        # A running worker keeps the old files open, which Windows does not let go.
+        SPEECH_ENGINE.close()
+        local_downloads.unpack_speech_model(archive, SPEECH_MODELS_DIR / name, name)
+    except (*local_downloads.DOWNLOAD_ERRORS, EOFError, tarfile.TarError) as exc:
+        raise local_provider_download_error("the speech recognition model", exc) from exc
+    finally:
+        archive.unlink(missing_ok=True)
+
+
+def recognise_speech(file, expected=""):
+    model = recognition_status()["model"]
+    if not model:
+        raise ValueError("Set up speech recognition in Settings → Downloads first.")
+    result = speech_engine_service.recognise(
+        SPEECH_ENGINE, file, expected=clean_text(expected), folder=SPEECH_MODELS_DIR / model,
+        # The small model only knows German and needs no lead-in.
+        lead_in=SPEECH_LEAD_IN_PATH if model == "parakeet-v3" else None,
+    )
+    return {**result, "model": model}
 
 
 def ensure_local_provider_ready(voice):

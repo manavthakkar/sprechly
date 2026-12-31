@@ -16,6 +16,7 @@ import {
   trimAudioBuffer,
   versionedMediaUrl,
 } from "./audio/media.js";
+import { recordingToWav } from "./audio/recognition.js";
 import { queryDomRefs } from "./dom.js";
 import { createLibraryCreateController } from "./library/create.js";
 import {
@@ -50,6 +51,7 @@ import {
   normalizePracticeNoteDraftValue,
 } from "./practice/notes.js";
 import { createPracticePlaybackController } from "./practice/playback.js";
+import { createWordCheckController } from "./practice/word-check.js";
 import {
   sentenceContextRangeForSegment as defaultSentenceContextRangeForSegment,
   tokenizePracticeGerman,
@@ -66,6 +68,7 @@ import {
   REPEAT_AUTOPLAY_STORAGE_KEY,
   REPEAT_PLAY_TWICE_STORAGE_KEY,
   REPEAT_ENGLISH_VISIBLE_STORAGE_KEY,
+  WORD_CHECK_STORAGE_KEY,
   loadPersistedGrammarHintSettings,
   normalizeTheme,
   persistBooleanPreference,
@@ -399,6 +402,15 @@ const {
   repeatEnglishToggleButton,
   recordingToggleButton,
   autoplayToggleButton,
+  wordCheckToggleButton,
+  wordCheckToggleNote,
+  wordCheckPanel,
+  wordCheckTitle,
+  wordCheckSentence,
+  wordCheckHeard,
+  wordCheckHeardText,
+  wordCheckTimeHint,
+  wordCheckAgainButton,
   previousButton,
   restartButton,
   playPauseButton,
@@ -688,6 +700,7 @@ state.listeningModeEnabled = storedBooleanPreference(LISTENING_MODE_STORAGE_KEY,
 state.repeatEnglishVisible = storedBooleanPreference(REPEAT_ENGLISH_VISIBLE_STORAGE_KEY, false);
 state.repeatPlayback = storedBooleanPreference(REPEAT_PLAY_TWICE_STORAGE_KEY, false);
 state.autoplayEnabled = storedBooleanPreference(REPEAT_AUTOPLAY_STORAGE_KEY, false);
+state.wordCheckEnabled = storedBooleanPreference(WORD_CHECK_STORAGE_KEY, true);
 const screenWakeLock = createScreenWakeLock();
 state.goalCarryOverEnabled = storedBooleanPreference(GOAL_CARRY_OVER_STORAGE_KEY, false);
 state.vocabReviewNotificationsEnabled = storedBooleanPreference(VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY, true);
@@ -1770,6 +1783,28 @@ const speechRecordingController = createSpeechRecordingController({
   recordingLineIndex: SPEECH_RECORDING_LINE_INDEX,
 });
 
+const wordCheckController = createWordCheckController({
+  state,
+  refs: {
+    panel: wordCheckPanel,
+    title: wordCheckTitle,
+    sentence: wordCheckSentence,
+    heard: wordCheckHeard,
+    heardText: wordCheckHeardText,
+    timeHint: wordCheckTimeHint,
+    againButton: wordCheckAgainButton,
+    toggleButton: wordCheckToggleButton,
+    toggleNote: wordCheckToggleNote,
+  },
+  api: sprechlyApi,
+  toWav: recordingToWav,
+  callbacks: {
+    openDownloads: (opener) => openSettingsTab("downloads", opener),
+    repeatLine: (index) => playLineLoopAt(index),
+    setRecordingEnabled,
+  },
+});
+
 const practicePlaybackController = createPracticePlaybackController({
   state,
   refs: {
@@ -1780,6 +1815,8 @@ const practicePlaybackController = createPracticePlaybackController({
   },
   callbacks: {
     abortCompletedSessionRevision,
+    checkWords: wordCheckController.check,
+    checksWords: wordCheckController.active,
     clearActiveVocabHelp,
     clearAudioListeners,
     clearSessionRecordingState,
@@ -2267,6 +2304,7 @@ const libraryCreateController = createLibraryCreateController({
     loadItemIntoPractice: openLibraryPractice,
     normalizeSavedPreviewItem,
     normalizeSourceText,
+    onLocalProviderStatus: () => wordCheckController.renderToggle(),
     refreshLibrary,
     removeTagFromEditor,
     renderSavedLibraryList,
@@ -3303,6 +3341,12 @@ function closeAppInfoDialog({ restoreFocus = true } = {}) {
     }
     returnFocusTarget.focus();
   });
+}
+
+function openSettingsTab(name, opener) {
+  openAppInfoDialog();
+  state.appInfoDialog.returnFocus = opener;
+  settingsTabs.select(name, { focus: true });
 }
 
 function openAppInfoDialog() {
@@ -5880,6 +5924,7 @@ function clearSessionPlaybackTimer() {
 }
 
 function clearSessionRecordingState() {
+  wordCheckController.clear();
   stopVoicePreview();
   clearSessionPlaybackTimer();
   clearAudioListeners();
@@ -7372,6 +7417,7 @@ function updateSliderLabels() {
   autoplayToggleButton.title = "Advance to the next sentence automatically.";
   autoplayToggleButton.setAttribute("aria-label", "Autoplay");
   autoplayToggleButton.setAttribute("aria-pressed", state.autoplayEnabled ? "true" : "false");
+  wordCheckController.renderToggle();
   syncPracticeStepperButtons();
   syncSpeechRecordingToggle();
   syncEndSpeechButton();
@@ -7602,6 +7648,7 @@ function focusLine(index, { muted = false } = {}) {
   }
 
   state.currentIndex = index;
+  wordCheckController.clear();
   if (currentSessionIsSpeech()) {
     setSpeechPracticePhase();
   } else {
@@ -9735,9 +9782,7 @@ document.addEventListener("click", (event) => {
     return;
   }
   event.preventDefault();
-  openAppInfoDialog();
-  state.appInfoDialog.returnFocus = opener;
-  settingsTabs.select(opener.dataset.settingsOpen, { focus: true });
+  openSettingsTab(opener.dataset.settingsOpen, opener);
 });
 
 // Let go of a button clicked with the pointer, so Space plays instead of pressing
