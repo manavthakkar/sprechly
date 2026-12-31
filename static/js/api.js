@@ -156,6 +156,55 @@ export function recognizeSpeech(recording, { expected = "" } = {}) {
   return fetchFormJson("/api/speech/recognize", form);
 }
 
+export function listSpeakingTopics() {
+  return fetchJson("/api/speaking/topics");
+}
+
+export function saveSpeakingTopic(topic) {
+  return fetchJson("/api/speaking/topics", topic, "POST");
+}
+
+export function deleteSpeakingTopic(id) {
+  return fetchJson("/api/speaking/topics/delete", { id }, "POST");
+}
+
+export function getSpeakingRecording(topicId, id) {
+  return fetchJson(withQuery("/api/speaking/recording", { topic_id: topicId, id }));
+}
+
+export function saveSpeakingRecording(topicId, { blob, seconds, turns }) {
+  const form = new FormData();
+  form.append("audio", blob, "recording");
+  form.append("topic_id", topicId);
+  form.append("duration_seconds", String(seconds));
+  form.append("turns", JSON.stringify(turns));
+  return fetchFormJson("/api/speaking/recordings", form);
+}
+
+export function fetchSpeakingAudio({ topic_id: topicId, file }) {
+  return fetchBlob(`/speaking/${encodeURIComponent(topicId)}/${encodeURIComponent(file)}`);
+}
+
+export function evaluateSpeakingRecording({ topic_id: topicId, id }, wav) {
+  const form = new FormData();
+  form.append("audio", wav, "recording.wav");
+  form.append("topic_id", topicId);
+  form.append("id", id);
+  return fetchFormJson("/api/speaking/evaluate", form);
+}
+
+export function deleteSpeakingRecording({ topic_id: topicId, id }) {
+  return fetchJson("/api/speaking/recordings/delete", { topic_id: topicId, id }, "POST");
+}
+
+export function getSpeakingFeedback({ topic_id: topicId, id }) {
+  return fetchJson("/api/speaking/feedback", { topic_id: topicId, id }, "POST");
+}
+
+export function saySpeakingPrompt(text) {
+  return fetchBlob("/api/speaking/say", { text }, "POST");
+}
+
 export function getStatsSummary({ year, month, today } = {}) {
   return fetchJson(withQuery("/api/stats/summary", { year, month, today }));
 }

@@ -31,6 +31,8 @@ from sprechly import easy_german_import as easy_german_import_service
 from sprechly import instance_lock, local_downloads
 from sprechly import local_providers as local_provider_service
 from sprechly import noun_dictionary as noun_dictionary_service
+from sprechly import speaking as speaking_service
+from sprechly import speaking_analysis
 from sprechly import speech_engine as speech_engine_service
 from sprechly import speech_translation as speech_translation_service
 from sprechly import openai_client as openai_service
@@ -82,6 +84,7 @@ from sprechly.config import (
     SPEECH_API_TIMEOUT_SECONDS,
     SPEECH_API_URL,
     SPEECH_FORMAT,
+    SPEAKING_DIR,
     SPEECH_LEAD_IN_PATH,
     SPEECH_MODELS_DIR,
     STATS_PATH,
@@ -152,6 +155,7 @@ ENGLISH_TRANSLATIONS_FINISHED = {}
 ENGLISH_TRANSLATIONS_LOCK = Lock()
 VOCAB_DECK_LOCK = Lock()
 TAGEBUCH_LOCK = RLock()
+SPEAKING_LOCK = Lock()
 VOCAB_BASKET_LOCK = Lock()
 TAGEBUCH_SPEECH_GENERATIONS = {}
 # How often each writing was deleted, so a request from before that caches nothing.
@@ -1394,6 +1398,88 @@ def create_tagebuch_feedback(prompt, *, date_value=None, updated_at=None):
             return {"entry": None}
         saved = save_tagebuch_entry({**current, **fields})
     return {"raw_response": raw_response, "entry": saved}
+
+
+def speaking_topics():
+    with SPEAKING_LOCK:
+        return speaking_service.list_topics(SPEAKING_DIR)
+
+
+def save_speaking_topic(data):
+    with SPEAKING_LOCK:
+        return speaking_service.save_topic(SPEAKING_DIR, data)
+
+
+def delete_speaking_topic(topic_id):
+    with SPEAKING_LOCK:
+        speaking_service.delete_topic(SPEAKING_DIR, topic_id)
+
+
+def add_speaking_recording(topic_id, audio, content_type, *, seconds, turns):
+    with SPEAKING_LOCK:
+        return speaking_service.add_recording(
+            SPEAKING_DIR, topic_id, audio, content_type, seconds=seconds, turns=turns,
+        )
+
+
+def delete_speaking_recording(topic_id, recording_id):
+    with SPEAKING_LOCK:
+        speaking_service.delete_recording(SPEAKING_DIR, topic_id, recording_id)
+
+
+def speaking_audio_path(topic_id, filename):
+    return speaking_service.audio_path(SPEAKING_DIR, topic_id, filename)
+
+
+def speaking_recording(topic_id, recording_id):
+    with SPEAKING_LOCK:
+        recording = speaking_service.load_recording(SPEAKING_DIR, topic_id, recording_id)
+    words = recording.pop("words")
+    result = {"recording": recording, "evaluation": None, "prompt": ""}
+    if words is not None:
+        spoken = {**recording, "words": words}
+        result["evaluation"] = speaking_analysis.evaluate(spoken)
+        result["prompt"] = speaking_analysis.feedback_prompt(spoken) if words else ""
+    return result
+
+
+def evaluate_speaking_recording(topic_id, recording_id, audio):
+    with SPEAKING_LOCK:
+        speaking_service.load_recording(SPEAKING_DIR, topic_id, recording_id)
+    # Recognition can take a minute, too long to keep the lock.
+    result = recognise_speech(audio)
+    with SPEAKING_LOCK:
+        speaking_service.update_recording(
+            SPEAKING_DIR, topic_id, recording_id,
+            words=result["words"], model=result["model"], duration_seconds=result["duration_seconds"],
+        )
+    return speaking_recording(topic_id, recording_id)
+
+
+def create_speaking_feedback(topic_id, recording_id):
+    prompt = speaking_recording(topic_id, recording_id)["prompt"]
+    if not prompt:
+        raise ValueError("There is no text to look at yet.")
+    feedback = call_responses_text(
+        "You are a German tutor. The learner spoke freely and speech recognition wrote it down. "
+        "Follow the learner's request exactly, answer in simple German and return Markdown only. "
+        "Do not wrap the response in a code fence.",
+        prompt,
+    )
+    if not feedback:
+        raise RuntimeError("The feedback reply was empty. Try again.")
+    with SPEAKING_LOCK:
+        speaking_service.update_recording(SPEAKING_DIR, topic_id, recording_id, feedback=feedback)
+    return {"feedback": feedback}
+
+
+def say_speaking_prompt(text):
+    normalized = clean_text(text)
+    if not normalized or len(normalized) > speaking_service.LONGEST_TEXT:
+        raise ValueError("There is nothing to say.")
+    installed = [voice for voice in THORSTEN_VOICE_OPTIONS if thorsten_model_status(voice)["ready"]]
+    voice = DEFAULT_THORSTEN_VOICE_NAME if DEFAULT_THORSTEN_VOICE_NAME in installed or not installed else installed[0]
+    return request_thorsten_audio(normalized, voice=voice)
 
 
 def create_vocab_meaning(word, surface_word, context, prompt):

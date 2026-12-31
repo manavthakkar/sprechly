@@ -17,6 +17,7 @@ from sprechly.routes import (
     chatgpt_routes,
     grammar_routes,
     library_routes,
+    speaking_routes,
     speech_routes,
     stats_routes,
     system_routes,
@@ -244,6 +245,13 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return None
         return resolved_audio_path
 
+    def speaking_audio_request(self):
+        return urlparse(self.path).path.startswith("/speaking/")
+
+    def speaking_audio_path(self):
+        segments = unquote(urlparse(self.path).path).split("/")[2:]
+        return self.app.speaking_audio_path(*segments) if len(segments) == 2 else None
+
     def translate_path(self, path):
         route = urlparse(path).path
         if self.static_library_audio_route(route):
@@ -260,7 +268,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if urlparse(self.path).path.startswith(("/api/backup", "/api/chatgpt/", "/auth/chatgpt/", "/api/openai-key", "/api/anthropic-key")):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
-        if self.static_library_media_request():
+        if self.static_library_media_request() or self.speaking_audio_request():
             self.send_header("Cache-Control", "no-store, max-age=0")
             self.send_header("Pragma", "no-cache")
             self.send_header("Expires", "0")
@@ -307,11 +315,14 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.hidden_static_path(requested_path):
             self.send_error(HTTPStatus.NOT_FOUND, "File not found")
             return None
-        if not self.static_library_media_request():
+        if self.speaking_audio_request():
+            audio_path = self.speaking_audio_path()
+        elif self.static_library_audio_request():
+            audio_path = self.static_library_audio_path(self.path)
+        elif self.static_library_media_request():
+            audio_path = self.static_library_video_path(self.path)
+        else:
             return super().send_head()
-
-        audio_path = (self.static_library_audio_path(self.path) if self.static_library_audio_request()
-                      else self.static_library_video_path(self.path))
         if audio_path is None:
             self.send_error(HTTPStatus.NOT_FOUND, "File not found")
             return None
@@ -335,7 +346,11 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return None
 
         self.send_response(HTTPStatus.PARTIAL_CONTENT if requested_range else HTTPStatus.OK)
-        self.send_header("Content-Type", self.guess_type(str(audio_path)))
+        content_type = self.guess_type(str(audio_path))
+        if self.speaking_audio_request():
+            # The same endings are used for videos, but these files only have sound.
+            content_type = content_type.replace("video/", "audio/")
+        self.send_header("Content-Type", content_type)
         self.send_header("Accept-Ranges", "bytes")
         if requested_range:
             start, end = requested_range
@@ -416,6 +431,10 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if route == "/api/vocab/basket":
             self.handle_vocab_basket_request()
             return
+        if route == "/api/speaking/topics":
+            return speaking_routes.handle_topics_request(self)
+        if route == "/api/speaking/recording":
+            return speaking_routes.handle_recording_request(self, query)
         if route == "/api/tagebuch/topics":
             return tagebuch_routes.handle_topics_request(self)
         if route == "/api/tagebuch/entries":
@@ -438,7 +457,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/api/backup/restore":
             return backup_routes.restore(self)
-        if not self.path.startswith(("/api/library/", "/api/stats/", "/api/tagebuch/", "/api/vocab/")):
+        if not self.path.startswith((
+            "/api/library/", "/api/speaking/", "/api/stats/", "/api/tagebuch/", "/api/vocab/",
+        )):
             return self.dispatch_post()
         with backup.learner_request() as allowed:
             if not allowed:
@@ -543,6 +564,20 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/vocab/basket/delete":
             self.handle_vocab_basket_delete_request()
             return
+        if self.path == "/api/speaking/topics":
+            return speaking_routes.handle_topic_save_request(self)
+        if self.path == "/api/speaking/topics/delete":
+            return speaking_routes.handle_topic_delete_request(self)
+        if self.path == "/api/speaking/recordings":
+            return speaking_routes.handle_recording_save_request(self)
+        if self.path == "/api/speaking/recordings/delete":
+            return speaking_routes.handle_recording_delete_request(self)
+        if self.path == "/api/speaking/evaluate":
+            return speaking_routes.handle_evaluate_request(self)
+        if self.path == "/api/speaking/feedback":
+            return speaking_routes.handle_feedback_request(self)
+        if self.path == "/api/speaking/say":
+            return speaking_routes.handle_say_request(self)
         if self.path == "/api/tagebuch/topics":
             return tagebuch_routes.handle_topics_request(self, save=True)
         if self.path == "/api/tagebuch/topics/delete":

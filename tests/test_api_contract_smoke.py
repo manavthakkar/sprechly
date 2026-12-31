@@ -734,6 +734,7 @@ class ApiContractSmokeTests(unittest.TestCase):
             mock.patch.object(server, "VOCAB_DECK_CARDS_DIR", self.vocab_dir),
             mock.patch.object(server, "VOCAB_BASKET_PATH", self.root / "vocab-basket" / "basket.json"),
             mock.patch.object(server, "TAGEBUCH_ENTRIES_DIR", self.tagebuch_dir),
+            mock.patch.object(server, "SPEAKING_DIR", self.root / "speaking"),
             mock.patch.object(server, "STATS_PATH", self.stats_path),
             mock.patch.object(server, "GERMAN_NOUNS_CSV_PATH", self.grammar_dir / "nouns.csv"),
             mock.patch.object(server, "GERMAN_NOUNS_DB_PATH", self.grammar_dir / "nouns.sqlite"),

@@ -220,10 +220,14 @@ class FrontendSpeechWordNavigationTests(unittest.TestCase):
           Object.assign(progress, {
             appInfoDialog: {}, sprechlyApi: api, bindBackupSettings: (_, options) => options.prepare,
             tagebuchController: {flushAutosave: async () => true}, statsLogQueue: {flush: async () => true},
+            speakingController: {unsaved: () => unsavedTalk},
           });
+          let unsavedTalk = true;
           const prepare = runInNewContext(app.slice(app.indexOf('bindBackupSettings(appInfoDialog,'),
             app.indexOf('libraryCreateController.bindEvents();')), progress);
           state.speech.wordIndex = 3;
+          await assert.rejects(prepare(), /recording/);
+          unsavedTalk = false;
           await assert.rejects(prepare(), /playback position/);
           api.saveLibraryPlaybackProgress = save;
           await prepare();

@@ -1,0 +1,470 @@
+/* The panel gets an exact height in app.js, like the Writing panel, so it scrolls inside itself. */
+.speaking-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  margin-bottom: 0;
+  overflow: auto;
+}
+
+.speaking-panel [hidden] {
+  display: none;
+}
+
+.speaking-view {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.speaking-view :is(h2, h3, h4, p, ul, dl, dd, blockquote) {
+  margin: 0;
+}
+
+.speaking-view ul {
+  padding: 0;
+  list-style: none;
+}
+
+.speaking-view h2 {
+  font-size: clamp(1.25rem, 2.6vw, 1.6rem);
+  overflow-wrap: anywhere;
+}
+
+.speaking-view h2:focus {
+  outline: none;
+}
+
+.speaking-view h3 {
+  font-size: 1.12rem;
+}
+
+.speaking-view h4 {
+  font-size: 1rem;
+}
+
+.speaking-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+.speaking-head h2 {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.speaking-head .writing-back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.speaking-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.speaking-small,
+.speaking-view small {
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.speaking-note:empty {
+  display: none;
+}
+
+.speaking-unsaved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--warning);
+  border-radius: 12px;
+}
+
+.speaking-unsaved p {
+  flex: 1 1 240px;
+  margin: 0;
+}
+
+/* Topics */
+.speaking-topics {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.speaking-topic {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.speaking-topic h3 {
+  overflow-wrap: anywhere;
+}
+
+.speaking-kind {
+  display: flex;
+  gap: 8px;
+  font-size: 0.86rem;
+}
+
+.speaking-kind span {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  color: var(--pill-text);
+}
+
+.speaking-topic summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.speaking-topic details li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 8px;
+}
+
+.speaking-topic details button {
+  padding: 8px 12px;
+}
+
+/* Editor */
+.speaking-editor {
+  gap: 8px;
+}
+
+.speaking-editor > :is(input, textarea, .speaking-small) {
+  max-width: 720px;
+}
+
+.speaking-editor .field-label {
+  margin: 12px 0 0;
+}
+
+.speaking-editor #speakingMinutes {
+  width: 7rem;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-strong);
+  color: var(--text);
+}
+
+.speaking-editor .speaking-actions {
+  margin-top: 16px;
+}
+
+/* Speaking */
+.speaking-stage {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  text-align: center;
+}
+
+.speaking-timer {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.speaking-clock {
+  color: var(--text);
+  font-size: clamp(3.5rem, 14vw, 7rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.speaking-clock.last-minute {
+  color: var(--accent-text);
+}
+
+.speaking-clock.over {
+  color: var(--error);
+}
+
+.speaking-prompt {
+  max-width: 34ch;
+}
+
+.speaking-prompt #speakingPromptText {
+  font-size: clamp(1.2rem, 3vw, 1.7rem);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.speaking-points {
+  display: grid;
+  gap: 8px;
+  max-width: 60ch;
+  font-size: 1.14rem;
+  line-height: 1.45;
+}
+
+.speaking-points li {
+  overflow-wrap: anywhere;
+}
+
+/* Stays in sight while the points scroll. */
+.speaking-controls {
+  position: sticky;
+  bottom: -24px;
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  margin: 0 -24px -24px;
+  padding: 16px 24px 24px;
+  background: var(--surface-strong);
+  text-align: center;
+}
+
+.speaking-controls .speaking-actions {
+  justify-content: center;
+}
+
+.speaking-controls button:not(.settings-link) {
+  min-width: 128px;
+  min-height: 48px;
+}
+
+.speaking-level {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--error);
+}
+
+.speaking-level::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: var(--error);
+  opacity: 0.35;
+  scale: calc(1 + var(--level, 0) * 1.6);
+}
+
+/* Result */
+.speaking-audio {
+  width: 100%;
+  max-width: 720px;
+  min-height: 48px;
+}
+
+.speaking-result > button {
+  align-self: flex-start;
+}
+
+.speaking-evaluation,
+.speaking-checks > section {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.speaking-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+}
+
+.speaking-numbers dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.speaking-numbers dd {
+  font-size: 1.6rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.speaking-numbers small {
+  font-weight: 400;
+}
+
+.speaking-checks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.speaking-checks > section {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.speaking-checks > section:first-child,
+.speaking-checks > .speaking-wide {
+  grid-column: 1 / -1;
+}
+
+#speakingGaps,
+#speakingPointSection {
+  display: grid;
+  gap: 12px;
+}
+
+/* The whole recording from left to right: a line where a topic word was heard, a block where none was for long. */
+.speaking-course {
+  position: relative;
+  height: 28px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--surface-sunken);
+}
+
+.speaking-course-hit,
+.speaking-course-gap {
+  position: absolute;
+  inset-block: 0;
+}
+
+.speaking-course-hit {
+  width: 3px;
+  background: var(--success);
+}
+
+.speaking-course-gap {
+  background: color-mix(in srgb, var(--warning) 45%, transparent);
+}
+
+.speaking-gap {
+  display: grid;
+  gap: 8px;
+  padding-left: 16px;
+  border-left: 3px solid var(--warning);
+}
+
+.speaking-gap blockquote {
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.speaking-list {
+  display: grid;
+  gap: 10px;
+}
+
+.speaking-list li {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding-left: 1.8em;
+  overflow-wrap: anywhere;
+}
+
+.speaking-list li::before {
+  position: absolute;
+  left: 0;
+  font-weight: 700;
+}
+
+.speaking-found::before {
+  content: "✓";
+  color: var(--success);
+}
+
+.speaking-missing::before {
+  content: "–";
+  color: var(--muted);
+}
+
+.speaking-time {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.speaking-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.speaking-chips li {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+}
+
+.speaking-chips small {
+  color: var(--pill-text);
+}
+
+.speaking-text {
+  display: grid;
+  gap: 12px;
+  font-size: 1.06rem;
+  line-height: 1.7;
+}
+
+.speaking-sentence {
+  display: inline;
+  padding: 1px 3px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  line-height: inherit;
+  text-align: left;
+}
+
+.speaking-sentence:is(:hover, :active):not(:disabled) {
+  background: var(--word-hover-bg);
+  scale: none;
+  transform: none;
+}
+
+.speaking-sentence.is-playing {
+  background: var(--word-active-bg);
+}
+
+@media (max-width: 900px) {
+  .speaking-checks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .speaking-head .speaking-actions,
+  .speaking-controls .speaking-actions {
+    width: 100%;
+  }
+
+  .speaking-head .speaking-actions button,
+  .speaking-controls .speaking-actions button {
+    flex: 1 1 auto;
+  }
+}

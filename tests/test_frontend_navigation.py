@@ -53,7 +53,7 @@ class FrontendNavigationTests(unittest.TestCase):
                 const page = { title: "Sprechly | Deutsch Sprechen" };
                 const titles = [];
                 const refs = {};
-                for (const name of ["setup", "practice", "vocab", "stats", "tagebuch"]) {
+                for (const name of ["setup", "practice", "speaking", "vocab", "stats", "tagebuch"]) {
                   refs[`${name}TabButton`] = new HTMLElement();
                   refs[`${name}TabPanel`] = new HTMLElement();
                 }
@@ -145,7 +145,7 @@ class FrontendNavigationTests(unittest.TestCase):
                 };
                 const { createNavigationController } = await import("./static/js/navigation.js");
                 const refs = {};
-                for (const name of ["setup", "practice", "vocab", "stats", "tagebuch"]) {
+                for (const name of ["setup", "practice", "speaking", "vocab", "stats", "tagebuch"]) {
                   refs[`${name}TabButton`] = new HTMLElement();
                   refs[`${name}TabPanel`] = new HTMLElement();
                 }
@@ -207,11 +207,13 @@ class FrontendNavigationTests(unittest.TestCase):
                 const refs = {
                   setupTabButton: new FakeElement(),
                   practiceTabButton: new FakeElement(),
+                  speakingTabButton: new FakeElement(),
                   vocabTabButton: new FakeElement(),
                   statsTabButton: new FakeElement(),
                   tagebuchTabButton: new FakeElement(),
                   setupTabPanel: new FakeElement(),
                   practiceTabPanel: new FakeElement(),
+                  speakingTabPanel: new FakeElement(),
                   vocabTabPanel: new FakeElement(),
                   statsTabPanel: new FakeElement(),
                   tagebuchTabPanel: new FakeElement(),
@@ -308,7 +310,7 @@ class FrontendNavigationTests(unittest.TestCase):
                   sessionStatus: "idle",
                   speech: { playing: false },
                 };
-                const panelNames = ["setup", "practice", "vocab", "stats", "tagebuch"];
+                const panelNames = ["setup", "practice", "speaking", "vocab", "stats", "tagebuch"];
                 const refs = {};
                 for (const name of panelNames) {
                   refs[`${name}TabButton`] = new FakeElement(`${name}Button`);
@@ -359,10 +361,49 @@ class FrontendNavigationTests(unittest.TestCase):
         )
         self.assertEqual(
             result["hidden"],
-            [["setup", True], ["practice", True], ["vocab", True], ["stats", True], ["tagebuch", False]],
+            [["setup", True], ["practice", True], ["speaking", True], ["vocab", True], ["stats", True],
+             ["tagebuch", False]],
         )
         self.assertTrue(result["tagebuchVisible"])
         self.assertEqual(result["nameForButton"], "tagebuchButton")
+
+    def test_the_speaking_tab_loads_on_entering_and_saves_on_leaving(self):
+        result = self.run_node_script(
+            """
+                globalThis.HTMLElement = class HTMLElement {
+                  constructor() { this.classList = { toggle() {} }; this.style = {}; this.hidden = false; }
+                  setAttribute() {}
+                  focus() {}
+                };
+                const { createNavigationController } = await import("./static/js/navigation.js");
+                const refs = {};
+                for (const name of ["setup", "practice", "speaking", "vocab", "stats", "tagebuch"]) {
+                  refs[`${name}TabButton`] = new HTMLElement();
+                  refs[`${name}TabPanel`] = new HTMLElement();
+                }
+                const state = { activeTab: "practice", vocabDeck: {}, tagebuch: {}, speech: {} };
+                const events = [];
+                const log = (name) => () => { events.push(`${name} in ${state.activeTab}`); };
+                const controller = createNavigationController({
+                  state, refs, viewport: { scrollTo() {} },
+                  callbacks: {
+                    currentLines: () => [], stopVoicePreview() {}, scheduleSavedLibraryLayoutUpdate() {},
+                    enterSpeaking: log("enter"), leaveSpeaking: log("leave"), scheduleSpeakingPanelLayoutUpdate: log("layout"),
+                  },
+                });
+                // The arrow keys walk through the tabs in the order they are shown.
+                controller.handleTabNavigationKey({
+                  key: "ArrowRight", currentTarget: refs.practiceTabButton, preventDefault() {},
+                });
+                await new Promise((resolve) => setTimeout(resolve));
+                const visible = controller.speakingTabIsVisible();
+                await controller.activateTab("speaking");
+                await controller.activateTab("setup");
+                console.log(JSON.stringify({ events, visible, after: controller.speakingTabIsVisible() }));
+            """
+        )
+        self.assertEqual(result["events"], ["layout in speaking", "enter in speaking", "leave in speaking"])
+        self.assertEqual((result["visible"], result["after"]), (True, False))
 
     def test_terminating_active_practice_pauses_regular_and_speech_playback(self):
         result = self.run_node_script(

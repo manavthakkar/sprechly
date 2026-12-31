@@ -146,6 +146,10 @@
             </svg>
           </span>
         </button>
+        <button id="speakingTabButton" class="tab-button" type="button" role="tab" aria-selected="false"
+          aria-controls="speakingTabPanel" tabindex="-1">
+          <span class="tab-button-label">Speaking</span>
+        </button>
         <button id="vocabTabButton" class="tab-button" type="button" role="tab" aria-selected="false"
           aria-controls="vocabTabPanel" tabindex="-1">
           <span class="tab-button-label vocab-tab-label">
@@ -1502,6 +1506,179 @@
       </section>
     </section>
 
+    <section id="speakingTabPanel" class="tab-panel speaking-tab-panel" role="tabpanel"
+      aria-labelledby="speakingTabButton" hidden>
+      <section class="panel speaking-panel">
+        <p id="speakingError" class="tagebuch-error" role="alert" hidden></p>
+        <div id="speakingUnsaved" class="speaking-unsaved" role="alert" hidden>
+          <p>Your recording is not saved yet. Keep this page open and try again.</p>
+          <button id="speakingRetry" type="button">Save again</button>
+        </div>
+
+        <section id="speakingLibrary" class="speaking-view" aria-labelledby="speakingLibraryHeading">
+          <div class="speaking-head">
+            <h2 id="speakingLibraryHeading" tabindex="-1">Speak freely</h2>
+            <div class="speaking-actions">
+              <button type="button" class="primary" data-speaking-new="talk">New talk</button>
+              <button type="button" class="primary" data-speaking-new="discussion">New discussion</button>
+            </div>
+          </div>
+          <label id="speakingSearchField" class="vocab-search-field" hidden>
+            <input id="speakingSearch" type="search" placeholder="Search topics" aria-label="Search topics">
+          </label>
+          <p id="speakingNoMatch" class="speaking-note" role="status"></p>
+          <section id="speakingEmpty" class="empty-state" aria-labelledby="speakingEmptyHeading" hidden>
+            <svg class="app-brand-logo empty-state-logo is-speaking" viewBox="0 -28 240 296" aria-hidden="true"
+              focusable="false"></svg>
+            <h2 id="speakingEmptyHeading">Pick your own topic</h2>
+            <p>Give a short talk or hold a discussion. The app times you, writes down what you say and shows whether you
+              stayed on topic. Your recordings stay on this computer.</p>
+          </section>
+          <ul id="speakingTopics" class="speaking-topics"></ul>
+        </section>
+
+        <form id="speakingEditor" class="speaking-view speaking-editor" aria-labelledby="speakingEditorHeading" hidden>
+          <div class="speaking-head">
+            <button type="button" class="writing-back-button" data-speaking-back>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+              <span>My topics</span>
+            </button>
+            <h2 id="speakingEditorHeading"></h2>
+          </div>
+          <label class="field-label" for="speakingTitle" id="speakingTitleLabel"></label>
+          <input id="speakingTitle" type="text" maxlength="300" lang="de" autocomplete="off" required>
+          <label class="field-label" for="speakingPoints" id="speakingPointsLabel"></label>
+          <textarea id="speakingPoints" lang="de" aria-describedby="speakingPointsNote"></textarea>
+          <p id="speakingPointsNote" class="speaking-small"></p>
+          <label class="field-label" for="speakingMinutes">Time in minutes</label>
+          <input id="speakingMinutes" type="number" min="1" max="30" step="1" required>
+          <div class="speaking-actions">
+            <button id="speakingSave" type="submit" class="primary">Save and continue</button>
+          </div>
+        </form>
+
+        <section id="speakingSession" class="speaking-view speaking-session" aria-labelledby="speakingSessionTitle" hidden>
+          <div class="speaking-head">
+            <button type="button" class="writing-back-button" id="speakingSessionBack" data-speaking-back>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+              <span>My topics</span>
+            </button>
+            <h2 id="speakingSessionTitle" lang="de" tabindex="-1"></h2>
+            <button id="speakingPointsToggle" type="button" aria-pressed="false">Hide points</button>
+          </div>
+          <div class="speaking-stage">
+            <p class="speaking-timer">
+              <span id="speakingClock" class="speaking-clock" role="timer"></span>
+              <span id="speakingClockNote"></span>
+            </p>
+            <p id="speakingHint" class="speaking-small"></p>
+            <div id="speakingPrompt" class="speaking-prompt" hidden>
+              <p id="speakingPromptRole" class="speaking-small"></p>
+              <p id="speakingPromptText" lang="de"></p>
+            </div>
+            <ul id="speakingPointList" class="speaking-points" lang="de"></ul>
+          </div>
+          <div class="speaking-controls">
+            <p id="speakingNote" class="speaking-note" role="status"></p>
+            <p id="speakingVoiceNote" class="speaking-small" hidden>The app has no German voice yet, so read the argument
+              yourself. <button type="button" class="settings-link" data-speaking-downloads>Set up a voice</button></p>
+            <div class="speaking-actions">
+              <span id="speakingLevel" class="speaking-level" aria-hidden="true" hidden></span>
+              <button id="speakingStart" type="button" class="primary">Start</button>
+              <button id="speakingNext" type="button" class="primary" hidden>Next argument</button>
+              <button id="speakingFinish" type="button" hidden>Finish</button>
+              <button id="speakingDiscard" type="button" hidden>Discard</button>
+            </div>
+          </div>
+        </section>
+
+        <article id="speakingResult" class="speaking-view speaking-result" aria-labelledby="speakingResultTitle" hidden>
+          <div class="speaking-head">
+            <button type="button" class="writing-back-button" data-speaking-back>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+              <span>My topics</span>
+            </button>
+            <h2 id="speakingResultTitle" lang="de" tabindex="-1"></h2>
+            <div class="speaking-actions">
+              <button id="speakingAgain" type="button" class="primary">Speak again</button>
+              <button id="speakingDeleteRecording" type="button">Delete recording</button>
+            </div>
+          </div>
+          <p id="speakingResultDate" class="speaking-small"></p>
+          <audio id="speakingAudio" class="speaking-audio" controls preload="metadata" aria-label="Your recording"></audio>
+          <p id="speakingResultStatus" class="speaking-note" role="status"></p>
+          <button id="speakingEvaluate" type="button" class="primary" hidden>Check this recording</button>
+          <p id="speakingDownloadNote" hidden>The app needs speech recognition to write down what you say.
+            <button type="button" class="settings-link" data-speaking-downloads>Download it</button> once, it then works without
+            the internet.</p>
+          <div id="speakingEvaluation" class="speaking-evaluation" hidden>
+            <dl class="speaking-numbers">
+              <div>
+                <dt>Speaking time</dt>
+                <dd><span id="speakingDuration"></span> <small>planned: <span id="speakingPlanned"></span></small></dd>
+              </div>
+              <div>
+                <dt>Words per minute</dt>
+                <dd id="speakingPace"></dd>
+              </div>
+              <div>
+                <dt>Words</dt>
+                <dd id="speakingWordCount"></dd>
+              </div>
+            </dl>
+            <p id="speakingNoWords" hidden>The app heard no words. Listen to the recording and check your microphone.</p>
+            <div id="speakingChecks" class="speaking-checks">
+              <section>
+                <h3>Did you stay on topic?</h3>
+                <div id="speakingCourse" class="speaking-course" aria-hidden="true"></div>
+                <p id="speakingCourseNote" class="speaking-small" aria-hidden="true">Your recording from start to end. Each line is
+                  a word from your topic, a coloured block is a long stretch without one.</p>
+                <div id="speakingGaps"></div>
+                <div id="speakingPointSection">
+                  <h4>Your points</h4>
+                  <ul id="speakingPointResults" class="speaking-list"></ul>
+                </div>
+                <p class="speaking-small">The app only compares words. It does not understand the content, so you decide.</p>
+              </section>
+              <section>
+                <h3>Structure</h3>
+                <ul id="speakingStructure" class="speaking-list"></ul>
+              </section>
+              <section>
+                <h3>Words you repeat often</h3>
+                <p id="speakingRepeatedNone">No word stands out.</p>
+                <ul id="speakingRepeated" class="speaking-chips"></ul>
+              </section>
+              <section class="speaking-wide">
+                <h3>Your text</h3>
+                <p class="speaking-small">Click a sentence to hear it. The app can mishear words, above all names and endings.</p>
+                <div id="speakingText" class="speaking-text" lang="de"></div>
+              </section>
+              <section class="speaking-wide">
+                <h3>Grammar</h3>
+                <p>An AI can look for mistakes. Copy the request with your text and paste it into any AI chat.</p>
+                <div class="speaking-actions">
+                  <button id="speakingCopyPrompt" type="button">Copy request</button>
+                  <button id="speakingAskAi" type="button" hidden>Ask AI</button>
+                </div>
+                <p id="speakingFeedbackStatus" class="speaking-note" role="status"></p>
+                <div id="speakingFeedback" class="notes-preview speaking-feedback" lang="de" hidden></div>
+              </section>
+            </div>
+          </div>
+        </article>
+      </section>
+    </section>
+
     <section id="vocabTabPanel" class="tab-panel vocab-tab-panel" role="tabpanel" aria-labelledby="vocabTabButton"
       hidden>
       <section class="panel vocab-deck-panel">
@@ -2104,6 +2281,19 @@
       <p id="tagebuchVoiceDialogStatus" class="app-dialog-status" role="status" hidden></p>
       <div class="controls app-dialog-actions">
         <button id="confirmTagebuchVoiceButton" type="button" class="primary">Create audio</button>
+      </div>
+    </section>
+  </dialog>
+
+  <dialog id="speakingDialog" class="app-dialog" aria-labelledby="speakingDialogTitle"
+    aria-describedby="speakingDialogText">
+    <section class="app-dialog-card">
+      <h2 id="speakingDialogTitle" class="app-dialog-title"></h2>
+      <p id="speakingDialogText" class="app-dialog-copy"></p>
+
+      <div class="controls app-dialog-actions">
+        <button id="speakingDialogCancel" type="button">Cancel</button>
+        <button id="speakingDialogConfirm" type="button" class="danger"></button>
       </div>
     </section>
   </dialog>
@@ -2762,8 +2952,8 @@
                     <dd><kbd>?</kbd></dd>
                   </div>
                   <div class="app-info-shortcut">
-                    <dt>Library, Practice, Vocab, Stats, Writing</dt>
-                    <dd><kbd>L</kbd> <kbd>P</kbd> <kbd>V</kbd> <kbd>S</kbd> <kbd>W</kbd></dd>
+                    <dt>Library, Practice, Speaking, Vocab, Stats, Writing</dt>
+                    <dd><kbd>L</kbd> <kbd>P</kbd> <kbd>K</kbd> <kbd>V</kbd> <kbd>S</kbd> <kbd>W</kbd></dd>
                   </div>
                   <div class="app-info-shortcut">
                     <dt>Search in Library, Vocab and Writing</dt>

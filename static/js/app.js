@@ -115,6 +115,7 @@ import { createStatsDashboardController } from "./stats/dashboard.js";
 import { dailyGoalHeaderProgress } from "./stats/goal-header.js";
 import { createStatsLogQueue, sendSpeakingWindow, statsLogId } from "./stats/log-queue.js";
 import { applyDayBucketToStatsSummary } from "./stats/summary-bucket.js";
+import { createSpeakingController } from "./speaking/speaking.js";
 import { createTagebuchController } from "./tagebuch/journal.js";
 import {
   createAppState,
@@ -165,6 +166,7 @@ const {
   appShell,
   setupTabButton,
   practiceTabButton,
+  speakingTabButton,
   listeningModeToggles,
   practiceTabListeningModeIcon,
   timePausedNote,
@@ -175,6 +177,8 @@ const {
   tagebuchTabButton,
   setupTabPanel,
   practiceTabPanel,
+  speakingTabPanel,
+  speakingPanel,
   vocabTabPanel,
   statsTabPanel,
   tagebuchTabPanel,
@@ -818,6 +822,7 @@ let practiceLayoutFrame = null;
 let savedLibraryLayoutFrame = null;
 let vocabDeckLayoutFrame = null;
 let statsPanelLayoutFrame = null;
+let speakingPanelLayoutFrame = null;
 let tagebuchPanelLayoutFrame = null;
 let practiceModeSwitchDialogResolve = null;
 let playbackProgressSync = Promise.resolve(true);
@@ -1283,6 +1288,23 @@ const tagebuchController = createTagebuchController({
   stopVoiceSample: stopVoicePreview,
   onEntryDeleted: closeDeletedTagebuchSpeechItem,
   unsavedPracticeWork,
+});
+
+const speakingController = createSpeakingController({
+  root: document,
+  api: sprechlyApi,
+  toWav: recordingToWav,
+  callbacks: {
+    aiReady: () => Boolean(state.serverStatus?.ai_ready) && state.serverStatus?.local_app_request !== false,
+    copyText: writeClipboardText,
+    ensureMicrophone: ensureMicStream,
+    logSpeakingTime: (seconds) => void logSpeakingWindow(seconds, { freeSpeaking: true }),
+    openDownloads: (opener) => openSettingsTab("downloads", opener),
+    recognitionReady: () => Boolean(state.localProvider.status?.recognition?.model),
+    releaseMicrophone: releaseMicStream,
+    renderMarkdown: renderMarkdownPreview,
+    setScreenAwake: (awake) => screenWakeLock.setRunning(awake),
+  },
 });
 
 // A Tagebuch text spoken by a local voice opens in speech mode the same way
@@ -2024,11 +2046,13 @@ const navigationController = createNavigationController({
   refs: {
     setupTabButton,
     practiceTabButton,
+    speakingTabButton,
     vocabTabButton,
     statsTabButton,
     tagebuchTabButton,
     setupTabPanel,
     practiceTabPanel,
+    speakingTabPanel,
     vocabTabPanel,
     statsTabPanel,
     tagebuchTabPanel,
@@ -2052,8 +2076,10 @@ const navigationController = createNavigationController({
     currentLines,
     currentPracticeTitle,
     currentSessionIsSpeech,
+    enterSpeaking: speakingController.enter,
     hasActiveRepeatWindow,
     interruptCurrentLoop,
+    leaveSpeaking: speakingController.leave,
     pauseSessionRecordingPlayback,
     pauseSpeechWordPlayback,
     speechPlaybackStarting,
@@ -2062,6 +2088,7 @@ const navigationController = createNavigationController({
     refreshVocabDeckData,
     schedulePracticeLayoutUpdate,
     scheduleSavedLibraryLayoutUpdate,
+    scheduleSpeakingPanelLayoutUpdate,
     scheduleStatsPanelLayoutUpdate,
     scheduleTagebuchPanelLayoutUpdate,
     scheduleVocabDeckLayoutUpdate,
@@ -2081,6 +2108,7 @@ const {
   practiceTabIsVisible,
   setActiveTab,
   setupTabIsVisible,
+  speakingTabIsVisible,
   statsTabIsVisible,
   syncTabUi,
   tagebuchTabIsVisible,
@@ -2304,7 +2332,10 @@ const libraryCreateController = createLibraryCreateController({
     loadItemIntoPractice: openLibraryPractice,
     normalizeSavedPreviewItem,
     normalizeSourceText,
-    onLocalProviderStatus: () => wordCheckController.renderToggle(),
+    onLocalProviderStatus: () => {
+      wordCheckController.renderToggle();
+      speakingController.refresh();
+    },
     refreshLibrary,
     removeTagFromEditor,
     renderSavedLibraryList,
@@ -2611,6 +2642,7 @@ function scheduleAppLayoutUpdate() {
   scheduleSavedLibraryLayoutUpdate();
   scheduleVocabDeckLayoutUpdate();
   scheduleStatsPanelLayoutUpdate();
+  scheduleSpeakingPanelLayoutUpdate();
   scheduleTagebuchPanelLayoutUpdate();
   renderDailyGoalHeaderProgress();
 }
@@ -3858,13 +3890,27 @@ function scheduleStatsPanelLayoutUpdate() {
   });
 }
 
+function scheduleSpeakingPanelLayoutUpdate() {
+  if (speakingPanelLayoutFrame) {
+    window.cancelAnimationFrame(speakingPanelLayoutFrame);
+  }
+
+  speakingPanelLayoutFrame = window.requestAnimationFrame(() => {
+    speakingPanelLayoutFrame = null;
+    fillPanelHeight(speakingPanel, speakingTabIsVisible());
+  });
+}
+
 function updateTagebuchPanelHeight() {
-  const panel = tagebuchPanel instanceof HTMLElement ? tagebuchPanel : null;
+  fillPanelHeight(tagebuchPanel instanceof HTMLElement ? tagebuchPanel : null, tagebuchTabIsVisible());
+}
+
+function fillPanelHeight(panel, visible) {
   if (!panel) {
     return;
   }
 
-  if (!tagebuchTabIsVisible()) {
+  if (!visible) {
     panel.style.height = "";
     return;
   }
@@ -5342,6 +5388,8 @@ async function logSpeakingWindow(
   {
     date = statsDashboardController.statsDateKey(),
     carryOver = undefined,
+    // A talk or discussion is a session of its own and belongs to no library text.
+    freeSpeaking = false,
   } = {},
 ) {
   // Both timers exclude listening time before submitting a window.
@@ -5357,14 +5405,14 @@ async function logSpeakingWindow(
     ? isToday && statsCarryOverActiveAt()
     : Boolean(carryOver);
 
-  const librarySlug = String(state.currentItem?.slug || "").trim();
+  const librarySlug = freeSpeaking ? "" : String(state.currentItem?.slug || "").trim();
   const countLibrarySession = Boolean(librarySlug && !state.libraryPracticeTracked);
   if (countLibrarySession) {
     state.libraryPracticeTracked = true;
   }
 
-  const sessionIncrement = state.statsSessionCounted ? 0 : 1;
-  if (sessionIncrement) {
+  const sessionIncrement = freeSpeaking || !state.statsSessionCounted ? 1 : 0;
+  if (sessionIncrement && !freeSpeaking) {
     state.statsSessionCounted = true;
   }
   const yesterday = statsYesterdayDateKey();
@@ -5411,7 +5459,7 @@ async function logSpeakingWindow(
     }
   } catch (error) {
     failed = true;
-    if (sessionIncrement) {
+    if (sessionIncrement && !freeSpeaking) {
       state.statsSessionCounted = false;
     }
     if (countLibrarySession && state.currentItem?.slug === librarySlug) {
@@ -9010,6 +9058,7 @@ async function loadServerStatus({ connectionChange = false } = {}) {
     renderVocabDeck();
     renderOpenAiKeyStatus();
     tagebuchController?.renderFeedbackButton();
+    speakingController.refresh();
     speechMeaningsController.syncSpeechMeaningAiReadiness();
     speechEnglishPaneController?.render();
     syncCreateButtonState();
@@ -9122,6 +9171,10 @@ pendingMeaningsButton.addEventListener("click", async () => {
   await speechMeaningsController.navigatePendingSpeechMeaning();
 });
 
+speakingTabButton.addEventListener("click", async () => {
+  await activateTab("speaking", { focus: true });
+});
+
 vocabTabButton.addEventListener("click", async () => {
   await activateTab("vocab", { focus: true });
 });
@@ -9136,6 +9189,7 @@ tagebuchTabButton.addEventListener("click", async () => {
 
 setupTabButton.addEventListener("keydown", handleTabNavigationKey);
 practiceTabButton.addEventListener("keydown", handleTabNavigationKey);
+speakingTabButton.addEventListener("keydown", handleTabNavigationKey);
 vocabTabButton.addEventListener("keydown", handleTabNavigationKey);
 statsTabButton.addEventListener("keydown", handleTabNavigationKey);
 tagebuchTabButton.addEventListener("keydown", handleTabNavigationKey);
@@ -9350,7 +9404,7 @@ bindBackupSettings(appInfoDialog, {
   speech: state.speech,
   onRestored: () => window.removeEventListener("beforeunload", warnBeforeLeavingPractice),
   async prepare({ restoring = false } = {}) {
-    if (state.sessionStatus === "running" || speechTakeFinalizing()) {
+    if (state.sessionStatus === "running" || speechTakeFinalizing() || speakingController.unsaved()) {
       throw new Error("Pause practice and finish recording first.");
     }
     if (!await tagebuchController.flushAutosave()) {
@@ -9400,6 +9454,7 @@ speechEnglishPaneController.bindEvents();
 speechCheckpointController.bindEvents();
 speechRecordingController.bindEvents();
 tagebuchController.bindEvents();
+speakingController.bindEvents();
 if (supportsAppInfoDialogElement()) {
   appInfoDialog.addEventListener("cancel", (event) => {
     event.preventDefault();
@@ -9938,14 +9993,15 @@ window.addEventListener("keydown", async (event) => {
   const shortcutTab = letterShortcutAllowed && {
     l: "setup",
     p: "practice",
+    k: "speaking",
     v: "vocab",
     s: "stats",
     w: "tagebuch",
   }[event.key.toLowerCase()];
   if (shortcutTab) {
     event.preventDefault();
-    // A stray letter must not end a review or drop an unsaved meaning.
-    if (state.activeTab === "vocab" && state.vocabDeck.review.active) {
+    // A stray letter must not end a review or a recording, or drop an unsaved meaning.
+    if ((state.activeTab === "vocab" && state.vocabDeck.review.active) || speakingController.running()) {
       return;
     }
     if (
@@ -10004,7 +10060,7 @@ window.addEventListener("keyup", (event) => {
 window.addEventListener("beforeunload", warnBeforeLeavingPractice);
 
 function warnBeforeLeavingPractice(event) {
-  if (!unsavedPracticeWork()) return;
+  if (!unsavedPracticeWork() && !speakingController.unsaved()) return;
   event.preventDefault();
   event.returnValue = true;
 }
@@ -10027,6 +10083,10 @@ window.addEventListener("pagehide", (event) => {
   if (statsPanelLayoutFrame) {
     window.cancelAnimationFrame(statsPanelLayoutFrame);
     statsPanelLayoutFrame = null;
+  }
+  if (speakingPanelLayoutFrame) {
+    window.cancelAnimationFrame(speakingPanelLayoutFrame);
+    speakingPanelLayoutFrame = null;
   }
   if (tagebuchPanelLayoutFrame) {
     window.cancelAnimationFrame(tagebuchPanelLayoutFrame);

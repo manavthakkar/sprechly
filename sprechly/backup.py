@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from threading import Lock
 
-from sprechly import stats, tagebuch, vocab, vocab_basket
+from sprechly import speaking, stats, tagebuch, vocab, vocab_basket
 from sprechly.file_storage import open_deletable, retry_while_in_use
 from sprechly.log_receipts import validate_log_id
 from sprechly.text_processing import WINDOWS_RESERVED_NAMES
@@ -55,7 +55,7 @@ def learner_request():
 
 @contextmanager
 def _snapshot(app):
-    with (app.TAGEBUCH_LOCK, app.SAVED_ITEM_UPDATE_LOCK, app.LIBRARY_LOCK,
+    with (app.SPEAKING_LOCK, app.TAGEBUCH_LOCK, app.SAVED_ITEM_UPDATE_LOCK, app.LIBRARY_LOCK,
           app.SAVED_LIBRARY_ENTRY_CACHE_LOCK, app.VOCAB_DECK_LOCK, app.VOCAB_BASKET_LOCK, app.STATS_LOCK):
         yield
 
@@ -74,6 +74,8 @@ def _allowed(name):
         return True
     if parts[:2] in (["vocab_deck", "cards"], ["tagebuch", "entries"]):
         return len(parts) == 3 and name.endswith(".json")
+    if parts[0] == "speaking":
+        return speaking.backup_name_allowed(parts[1:])
     if parts[0] != "library":
         return False
     if len(parts) == 3:
@@ -109,6 +111,8 @@ def _destination(app, name):
         path = app.VOCAB_DECK_CARDS_DIR / Path(name).name
     elif name.startswith("tagebuch/entries/"):
         path = app.TAGEBUCH_ENTRIES_DIR / name.removeprefix("tagebuch/entries/")
+    elif name.startswith("speaking/"):
+        path = app.SPEAKING_DIR / name.removeprefix("speaking/")
     else:
         path = app.LIBRARY_DIR / name.removeprefix("library/")
     if _linked(path):
@@ -123,6 +127,16 @@ def _exists(path):
     except FileNotFoundError:
         return False
     return True
+
+
+def _owners(name):
+    # The records that a file only makes sense with.
+    parts = name.split("/")
+    if parts[0] == "library":
+        return [f"library/{parts[1]}/item.json"]
+    if parts[0] == "speaking":
+        return [f"speaking/{parts[1]}/{speaking.TOPIC_FILE}", str(Path(name).with_suffix(".json").as_posix())]
+    return []
 
 
 def _files(app, replacing=()):
@@ -151,6 +165,7 @@ def _files(app, replacing=()):
                 name = f"library/{slug}/{kind}/{path.name}"
                 if _allowed(name):
                     names.append(name)
+    names.extend(f"speaking/{name}" for name in speaking.backup_names(app.SPEAKING_DIR))
     for name in names:
         if not _allowed(name):
             raise BackupError(f"“{name}” has a name Sprechly can’t back up. Rename it or move it elsewhere, then try again.")
@@ -187,11 +202,9 @@ def _write_zip(app, files, stream, *, manual=None):
             if not path.is_file():
                 raise OSError("Missing data file")
             # _files lists each item before its progress and media.
-            if manual is not None and name.startswith("library/"):
-                item = f"library/{name.split('/')[1]}/item.json"
-                if item not in files or item in manual:
-                    manual[name] = path
-                    continue
+            if manual is not None and any(owner not in files or owner in manual for owner in _owners(name)):
+                manual[name] = path
+                continue
             data = None
             try:
                 if name == "stats.json" or name.endswith("/item.json"):
@@ -260,6 +273,13 @@ def _validate_record(app, name, path, files, data=None, *, restoring=False):
     if name.startswith("tagebuch/"):
         tagebuch.normalize_tagebuch_entry(data, fallback_date=path.stem)
         return
+    if name.startswith("speaking/"):
+        if path.name == speaking.TOPIC_FILE:
+            speaking.normalize_topic(data)
+        else:
+            recording = speaking.normalize_recording(data)
+            _check(recording["id"] == path.stem and str(Path(name).with_name(recording["file"]).as_posix()) in files)
+        return
     if path.name == "playback-progress.json":
         _check(all(type(data.get(key)) is int and data[key] >= 0 for key in ("word_index", "total_words")))
         # Ordering only applies to writes from the original clock.
@@ -327,8 +347,7 @@ def _stage(app, stream, folder):
         manifest = json.loads(archive.read("manifest.json"))
         _check(manifest == {"format": FORMAT, "files": list(files)})
     for name in files:
-        if name.startswith("library/"):
-            _check(f"library/{name.split('/')[1]}/item.json" in files)
+        _check(all(owner in files for owner in _owners(name)))
         if name.endswith(".json"):
             _validate_record(app, name, folder / name, files, restoring=True)
     return files
@@ -426,7 +445,7 @@ def _replace(app, incoming, folder):
         raise
     finally:
         # Empty item directories reserve their slug, including Writing audio.
-        directories = {path.parent for name, path in paths.items() if name.startswith("library/")}
+        directories = {path.parent for name, path in paths.items() if name.startswith(("library/", "speaking/"))}
         for directory in sorted(directories, key=lambda p: len(p.parts), reverse=True):
             with suppress(OSError):
                 directory.rmdir()

@@ -149,7 +149,7 @@ class SpeechRecognitionTests(unittest.TestCase):
 class RecognizeEndpointTests(unittest.TestCase):
     def setUp(self):
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), server.SprechlyHandler)
-        thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        thread = threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True)
         thread.start()
         self.addCleanup(thread.join, 5)
         self.addCleanup(self.server.server_close)
