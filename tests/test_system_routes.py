@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 from sprechly import config
-from sprechly.routes import system_routes
+from sprechly.routes import request_guard, system_routes
 
 
 class FakeApp:
@@ -108,6 +108,26 @@ class SystemRoutesTests(unittest.TestCase):
                 system_routes.handle_status_request(handler)
 
                 self.assertIs(handler.responses[0][1]["local_app_request"], expected)
+
+    def test_docker_peer_must_be_explicit_and_still_needs_the_local_page(self):
+        handler = LocalFakeHandler()
+        handler.client_address = ("172.17.0.1", 50000)
+        handler.headers = {**handler.headers, "Origin": "http://127.0.0.1:8000"}
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(request_guard.is_local_app_request(handler, mutation=True))
+            os.environ["SPRECHLY_LOCAL_PEER"] = "172.17.0.1"
+            self.assertTrue(request_guard.is_local_app_request(handler, mutation=True))
+            for headers in (
+                {"Host": "example.org:8000", "Origin": "http://example.org:8000"},
+                {"Host": "localhost:8001", "Origin": "http://localhost:8001"},
+                {"Origin": "http://example.org"},
+                {"Sec-Fetch-Site": "cross-site"},
+            ):
+                with self.subTest(headers=headers), mock.patch.dict(handler.headers, headers):
+                    self.assertFalse(request_guard.is_local_app_request(handler, mutation=True))
+            handler.client_address = ("172.17.0.2", 50000)
+            handler.headers["X-Forwarded-For"] = "172.17.0.1"
+            self.assertFalse(request_guard.is_local_app_request(handler, mutation=True))
 
     def test_status_response_uses_runtime_app_values(self):
         handler = FakeHandler()
@@ -213,7 +233,7 @@ class SystemRoutesTests(unittest.TestCase):
         self.assertEqual(payload["ai_provider"], "chatgpt")
 
     def test_vocab_meaning_refuses_other_devices_when_only_the_key_would_pay(self):
-        from sprechly.routes import request_guard, vocab_routes
+        from sprechly.routes import vocab_routes
 
         handler = FakeHandler()
         handler.read_json_body = mock.Mock(side_effect=AssertionError("must refuse before reading"))

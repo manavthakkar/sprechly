@@ -1,0 +1,9 @@
+**
+!pyproject.toml
+!uv.lock
+!LICENSE
+!server.py
+!index.html
+!sprechly/**/*.py
+!static/**
+!assets/**

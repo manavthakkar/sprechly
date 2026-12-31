@@ -1,6 +1,7 @@
 """Request checks for Sprechly pages and loopback-only actions."""
 
 import ipaddress
+import os
 from functools import wraps
 from http import HTTPStatus
 from urllib.parse import urlparse
@@ -23,12 +24,14 @@ def is_same_origin_request(handler, *, mutation=False):
 
 
 def is_local_app_request(handler, *, mutation=False):
-    """True when the request comes from this loopback server's own pages."""
+    """True when the request comes from this loopback server's own pages.
+    SPRECHLY_LOCAL_PEER also allows Docker's forwarding address."""
     try:
         host = urlparse(f"http://{handler.headers.get('Host', '')}")
         port = handler.server.server_address[1]
+        peer = handler.client_address[0]
         return (
-            ipaddress.ip_address(handler.client_address[0]).is_loopback
+            (ipaddress.ip_address(peer).is_loopback or peer == os.environ.get("SPRECHLY_LOCAL_PEER"))
             and host.hostname in {"127.0.0.1", "localhost", "::1"}
             and (host.port or 80) == port
             and not host.username and not host.password

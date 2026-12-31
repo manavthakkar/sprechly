@@ -9,6 +9,7 @@
   <a href="https://github.com/manavthakkar/sprechly/releases"><img src="docs/media/badge-release.svg" alt="Release v0.1.0"></a>
   <img src="docs/media/badge-platform.svg" alt="Platform: Windows and Linux">
   <img src="docs/media/badge-python.svg" alt="Python 3.10 or newer">
+  <a href="#run-with-docker"><img src="docs/media/badge-docker.svg" alt="Docker for amd64 and arm64"></a>
   <a href="LICENSE"><img src="docs/media/badge-license.svg" alt="License: MIT"></a>
 </p>
 
@@ -43,6 +44,8 @@ progress is easy to see.
 
 Sprechly runs on your computer and keeps your data there. Speech and translation can work offline.
 AI explanations and corrections are optional and use your own paid ChatGPT plan, or an OpenAI or Anthropic API key.
+
+[Install on Windows](#install-on-windows) · [Run from source](#run-from-source) · [Run with Docker](#run-with-docker)
 
 <p align="center">
   <img src="docs/media/screen-speech.webp" width="100%" alt="Speech mode">
@@ -83,6 +86,31 @@ uv run python server.py
 Sprechly opens in your browser. If it doesn't, open <http://127.0.0.1:8000>. To start it without opening the browser,
 add `--no-browser` to the last command. For another port, put `PORT=8011` before it.
 After updating, run `uv sync` again and restart.
+
+## Run with Docker
+
+Build from the repository root on amd64 or arm64 (including Apple Silicon).
+Set `TZ` to your time zone so Vocab counts new words from local midnight.
+
+```bash
+docker build -t sprechly:local .
+docker network create sprechly
+
+docker run --rm --init --network sprechly -p 127.0.0.1:8000:8000 \
+  -e TZ=Europe/Berlin \
+  -e SPRECHLY_LOCAL_PEER="$(docker network inspect sprechly --format '{{(index .IPAM.Config 0).Gateway}}')" \
+  -v sprechly-data:/data sprechly:local
+```
+
+Open <http://127.0.0.1:8000>. Sprechly has no login, so keep the port bound to
+localhost and the network dedicated to Sprechly. `/data` holds practice data,
+downloads and saved credentials.
+
+For another port, use it on both sides and pass it in:
+`-e PORT=8011 -p 127.0.0.1:8011:8011`.
+
+If Sprechly treats your Docker Desktop connection as remote, set
+`SPRECHLY_LOCAL_PEER` to the client IP logged for your local `GET /api/status` request.
 
 ## Credits
 

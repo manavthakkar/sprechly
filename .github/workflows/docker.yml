@@ -1,0 +1,69 @@
+name: Docker image
+
+on:
+  pull_request:
+    paths: [Dockerfile, .dockerignore, .github/workflows/docker.yml, pyproject.toml, uv.lock]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'release' && startsWith(github.ref, 'refs/tags/v') && !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v4
+      - name: Check startup and data persistence on both platforms
+        shell: bash
+        run: |
+          docker network create sprechly
+          peer=$(docker network inspect sprechly --format '{{(index .IPAM.Config 0).Gateway}}')
+          start_image() {
+            container=$(docker run --init --rm -d --platform "linux/$arch" --network sprechly \
+              -p 127.0.0.1:8000:8000 -e TZ=Europe/Berlin -e SPRECHLY_LOCAL_PEER="$peer" \
+              -v "sprechly-$arch:/data" "sprechly:$arch")
+            curl -fsS --retry 90 --retry-all-errors --retry-delay 1 http://127.0.0.1:8000/api/status |
+              jq -e --argjson count "$1" '.ready and .local_app_request and .library_dir == "/data/library" and .saved_count == $count'
+          }
+          for arch in amd64 arm64; do
+            docker buildx build --platform "linux/$arch" --load -t "sprechly:$arch" .
+            start_image 0
+            curl -fsS http://127.0.0.1:8000/static/js/main.js -o /dev/null
+            added=$(curl -fsS -H 'Content-Type: application/json' --data '{}' http://127.0.0.1:8000/api/library/add-samples |
+              jq -e '.added | length | select(. > 0)')
+            docker stop "$container"
+            start_image "$added"
+            docker stop "$container"
+          done
+      - uses: docker/login-action@v4
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the tested platforms
+        if: github.event_name != 'pull_request'
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tags=(-t "$image:latest")
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tags+=(-t "$image:$GITHUB_REF_NAME")
+          fi
+          docker buildx build --platform linux/amd64,linux/arm64 --push "${tags[@]}" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .

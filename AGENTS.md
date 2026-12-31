@@ -9,6 +9,7 @@ This root `AGENTS.md` applies to the entire repository. If a future subdirectory
 ## Architecture
 
 - `server.py`: executable entrypoint and runtime facade. Keep it runnable with `python3 server.py`; route modules and integration tests still use it as the runtime/patch point.
+- Docker uses locked dependencies, a named volume at `/data`, the learner’s `TZ` for Vocab, a dedicated network and a port published only on `127.0.0.1`. Only for this setup, `SPRECHLY_LOCAL_PEER` names the exact Docker forwarding IP that can pass the local peer check. Keep Host, port and origin checks. `.github/workflows/docker.yml` tests startup and persistence on amd64 and arm64 and publishes to GHCR on stable `v*` releases or manual runs on main.
 - `sprechly/config.py`: paths, constants, voice options, and defaults.
 - `sprechly/http_handler.py`: `SprechlyHandler`, static file serving, request parsing, response helpers, and route dispatch. The page, JS and CSS are served `no-cache`, so browsers revalidate them on every load and never mix versions.
 - `sprechly/routes/`: thin HTTP route handlers for system, stats, vocab, library, and tagebuch endpoints.
