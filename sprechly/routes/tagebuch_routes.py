@@ -29,7 +29,9 @@ def handle_generate_topic_request(handler):
         handler.respond_json(HTTPStatus.BAD_REQUEST, error or {"error": "A category and level are required."})
         return
     try:
-        topic = handler.app.generate_writing_topic(payload.get("category"), payload.get("level"))
+        topic = handler.app.generate_writing_topic(
+            payload.get("category"), payload.get("level"), payload.get("language"),
+        )
     except ValueError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return
@@ -47,7 +49,7 @@ def handle_hints_request(handler):
         handler.respond_json(HTTPStatus.BAD_REQUEST, error or {"error": "A topic is required."})
         return
     try:
-        hints = handler.app.generate_writing_hints(payload.get("topic"))
+        hints = handler.app.generate_writing_hints(payload.get("topic"), payload.get("language"))
     except ValueError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return

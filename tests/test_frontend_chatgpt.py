@@ -106,6 +106,25 @@ class FrontendChatGPTTests(unittest.TestCase):
             'welcome is only shown on first connection');
         """)
 
+    def test_an_unchanged_message_keeps_its_link(self):
+        self.run_script("""
+          const { setTextWithSettingsLink } = await import('./chatgpt.mjs');
+          const message = {
+            ownerDocument: { createElement: () => ({ dataset: {} }) },
+            querySelector() { return this.link; },
+            replaceChildren(...parts) { this.link = parts[1]; },
+          };
+          const text = 'Connect ChatGPT in Sprechly settings to go on.';
+          setTextWithSettingsLink(message, text);
+          const { link } = message;
+          // The German interface shows another text by now.
+          message.textContent = 'Verbinde ChatGPT in den Einstellungen.';
+          setTextWithSettingsLink(message, text);
+          assert.equal(message.link, link);
+          setTextWithSettingsLink(message, `${text} Now.`);
+          assert.notEqual(message.link, link);
+        """)
+
     def test_welcome_waits_for_settings_to_be_open_and_survives_a_refresh(self):
         self.run_script(r"""
           const dialog = { open: false };

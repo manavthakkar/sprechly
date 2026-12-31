@@ -1,4 +1,7 @@
 import { aiUsageText, ASK_AI_UNAVAILABLE_MESSAGE, setTextWithSettingsLink } from "../chatgpt.js";
+import { uiIsGerman } from "../i18n/language.js";
+import { localMeaningHeadings } from "../i18n/meaning.js";
+import { uiText } from "../i18n/text.js";
 import { itemIsYouTubeImport } from "../library/source-kind.js";
 import { revealMeaning } from "../motion.js";
 
@@ -103,6 +106,18 @@ export function withoutSentenceTranslation(markdown) {
   return withoutSentenceTranslationSections(markdown, { onlyEmpty: false });
 }
 
+// A saved meaning as the learner reads it: with German headings and no English sentence in the German interface.
+export function shownMeaning(markdown) {
+  const source = withoutCorrectedSentence(markdown);
+  return uiIsGerman() ? localMeaningHeadings(withoutSentenceTranslation(source)) : withoutEmptySentenceTranslation(source);
+}
+
+// The app finds the sections of a card by these English headings and shows them in German.
+const GERMAN_EXPLANATION_RULES = [
+  "Write every explanation in simple German with short sentences and common words. Use Swiss spelling: always ss, never ß.",
+  "Keep the headings and labels of the structure below exactly as they are, in English. Apart from them, do not use any English.",
+];
+
 export function buildSpeechMeaningPrompt({
   word = "",
   surfaceWord = "",
@@ -117,9 +132,13 @@ export function buildSpeechMeaningPrompt({
   const shouldGenerateExample = Boolean(generateExampleSentence);
   // Only YouTube transcripts ask for a corrected sentence.
   const shouldCorrectSentence = Boolean(correctTranscript) && !shouldGenerateExample;
+  const german = uiIsGerman();
   return [
-    "You are a German tutor helping an English-speaking learner create a useful vocabulary flash card.",
+    german
+      ? "You are a German tutor helping a learner (level B1 to B2) create a useful vocabulary flash card in German."
+      : "You are a German tutor helping an English-speaking learner create a useful vocabulary flash card.",
     "",
+    ...(german ? GERMAN_EXPLANATION_RULES : []),
     "Respond with Markdown only.",
     "Do not add greetings, praise, conversational filler, or closing remarks.",
     "Do not wrap the response in markdown code fences.",
@@ -147,36 +166,42 @@ export function buildSpeechMeaningPrompt({
     ]),
     "**Dictionary form:** <the dictionary form of the target German word>",
     "",
-    "## Sentence translation",
-    shouldGenerateExample
-      ? "Translate the example sentence into natural English."
-      : shouldCorrectSentence
-        ? "Translate the corrected sentence into natural English."
-        : "Translate the sentence into natural English.",
-    "",
+    ...(german ? [] : [
+      "## Sentence translation",
+      shouldGenerateExample
+        ? "Translate the example sentence into natural English."
+        : shouldCorrectSentence
+          ? "Translate the corrected sentence into natural English."
+          : "Translate the sentence into natural English.",
+      "",
+    ]),
     "## Meaning in this sentence",
-    "Give a concise English meaning of the target word as used in this exact sentence.",
+    german
+      ? "Explain in one or two simple German sentences what the target word means in this exact sentence. Do not use the target word itself in the explanation."
+      : "Give a concise English meaning of the target word as used in this exact sentence.",
     "",
     "## Other common meanings",
-    "List other common English meanings of the target word if they exist. If none are important, write \"None important here.\"",
+    german
+      ? "Explain other common meanings of the target word in simple German if they exist. If none are important, omit this section entirely."
+      : "List other common English meanings of the target word if they exist. If none are important, write \"None important here.\"",
     "",
     "## Word details",
     "State the part of speech. If the target word is a noun as used here, include lemma, article, gender, and plural. If it is a verb, include the infinitive and a brief note on tense/form, separable/reflexive behavior, and useful auxiliary if applicable. For adjectives, include the positive base form. For other word types, include only practical details that matter in this sentence.",
     "",
     "## Synonyms",
-    "List only proper German synonyms for the target word as used in this sentence, with concise English glosses when helpful. If no proper synonyms are available, omit this Synonyms section entirely.",
+    `List only proper German synonyms for the target word as used in this sentence, with ${german ? "a short German note on the difference" : "concise English glosses"} when helpful. If no proper synonyms are available, omit this Synonyms section entirely.`,
     "",
     "## Useful notes",
     "Explain grammar or usage that matters here, including case, prepositions, word order, separable verbs, reflexive usage, or common learner traps only when relevant.",
     "",
     "## Examples",
-    "Give up to 5 distinct German example sentences using the target word, each with an English translation and a short tense or usage label.",
+    `Give up to 5 distinct German example sentences using the target word, each with ${german ? "" : "an English translation and "}a short tense or usage label${german ? " in German" : ""}.`,
     "Use different tenses where natural. Each example must describe a clearly different real-world situation.",
     "Do not merely rewrite the same sentence idea in different tenses. Vary the subject, setting, nouns, verbs, and sentence structure.",
     "Avoid reusing the same non-target noun or scenario across most examples.",
     "Use exactly this format for every example item:",
     "1. **<German example sentence>**",
-    "   <English translation>. *(<tense or usage label>*)",
+    german ? "   *(<tense or usage label>)*" : "   <English translation>. *(<tense or usage label>*)",
     "Keep the numbering consecutive.",
     "",
     "Dictionary form rules:",
@@ -1302,7 +1327,7 @@ export function createSpeechMeaningsController({
   // already shown under the sentence as "Card uses". It also drops a
   // "Sentence translation" section the LLM left empty.
   function meaningPreviewMarkdown(markdown) {
-    return withoutEmptySentenceTranslation(withoutCorrectedSentence(markdown));
+    return shownMeaning(markdown);
   }
 
   // Only YouTube transcripts get corrected. Captions marked as manual are
@@ -3998,7 +4023,7 @@ export function createSpeechMeaningsController({
     textarea.dataset.action = "speech-meaning-input";
     textarea.rows = 8;
     textarea.placeholder = "Enter the meaning in Markdown, or ask AI.";
-    textarea.value = meaningState.asking ? loadingMessage : meaningState.draftMarkdown;
+    textarea.value = meaningState.asking ? uiText(loadingMessage) : meaningState.draftMarkdown;
     textarea.disabled = meaningState.asking || meaningState.saving || state.vocab.savingCard
       || transcriptCorrectionState().saving;
     textarea.setAttribute("aria-label", "Meaning markdown");
@@ -4137,7 +4162,7 @@ export function createSpeechMeaningsController({
     textarea.dataset.action = "speech-meaning-input";
     textarea.rows = 8;
     textarea.placeholder = "Enter the meaning in Markdown, or ask AI.";
-    textarea.value = meaningState.asking ? loadingMessage : meaningState.draftMarkdown;
+    textarea.value = meaningState.asking ? uiText(loadingMessage) : meaningState.draftMarkdown;
     textarea.disabled = meaningState.asking || meaningState.saving || state.vocab.savingCard;
     textarea.setAttribute("aria-label", "Meaning markdown");
     if (meaningState.asking) {
@@ -4213,7 +4238,7 @@ export function createSpeechMeaningsController({
     textarea.dataset.action = "speech-meaning-input";
     textarea.rows = 8;
     textarea.placeholder = "Enter the meaning in Markdown, or copy the prompt into any AI.";
-    textarea.value = meaningState.asking ? loadingMessage : meaningState.draftMarkdown;
+    textarea.value = meaningState.asking ? uiText(loadingMessage) : meaningState.draftMarkdown;
     textarea.disabled = meaningState.asking || meaningState.saving || state.vocab.savingCard;
     textarea.setAttribute("aria-label", "Meaning markdown");
     if (meaningState.asking) {

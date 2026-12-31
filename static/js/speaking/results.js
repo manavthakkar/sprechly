@@ -1,3 +1,5 @@
+import { uiLocale, uiSpelling } from "../i18n/language.js";
+import { uiText } from "../i18n/text.js";
 import { clockText } from "./session.js";
 
 const PART_NAMES = {
@@ -15,7 +17,7 @@ const PART_NAMES = {
 };
 
 export function recordingDate(recording) {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(recording.created_at));
+  return new Intl.DateTimeFormat(uiLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(recording.created_at));
 }
 
 // Shows one recording: the text to read and hear, and what the word lists found in it.
@@ -67,7 +69,7 @@ export function createSpeakingResults({ root, api, toWav, callbacks }) {
 
   function sentenceButtons(list) {
     return list.flatMap((sentence) => {
-      const button = make("button", "speaking-sentence", sentence.text);
+      const button = make("button", "speaking-sentence", uiSpelling(sentence.text));
       button.type = "button";
       button.addEventListener("click", () => playFrom(sentence.start));
       sentences.push({ ...sentence, button });
@@ -111,7 +113,7 @@ export function createSpeakingResults({ root, api, toWav, callbacks }) {
         make("strong", "", `From ${clockText(gap.start)} to ${clockText(gap.end)} no word from your topic came up.`), " ",
         make("span", "", "Does this part belong to your topic?"), " ", timeButton(gap.start),
       );
-      const quote = make("blockquote", "", gap.text);
+      const quote = make("blockquote", "", uiSpelling(gap.text));
       quote.lang = "de";
       box.append(line, quote);
       return box;
@@ -141,7 +143,7 @@ export function createSpeakingResults({ root, api, toWav, callbacks }) {
     element("speakingStructure").replaceChildren(...parts.map((part) => resultItem(
       part.found, make("span", "", PART_NAMES[part.part]),
       part.found
-        ? [german(`«${part.phrase}»`, "small"), timeButton(part.start)]
+        ? [german(`«${uiSpelling(part.phrase)}»`, "small"), timeButton(part.start)]
         : [make("small", "", "For example:"), german(`«${part.example}»`, "small")],
     )));
   }
@@ -157,7 +159,7 @@ export function createSpeakingResults({ root, api, toWav, callbacks }) {
     text.replaceChildren(...answers.flatMap((answer) => {
       const paragraph = make("p");
       if (answer.words) paragraph.append(...sentenceButtons(answer.sentences));
-      if (answer.short) paragraph.append(make("small", "speaking-short", answer.words ? "Short answer" : "No answer"));
+      if (answer.short) paragraph.append(make("small", "speaking-short", uiText(answer.words ? "Short answer" : "No answer")));
       return [german(answer.prompt, "h4"), paragraph];
     }));
   }
@@ -200,7 +202,7 @@ export function createSpeakingResults({ root, api, toWav, callbacks }) {
     renderStructure(result.structure);
     element("speakingRepeatedNone").hidden = result.repeated.length > 0;
     repeated.replaceChildren(...result.repeated.map(({ word, count }) => {
-      const item = german(word, "li");
+      const item = german(uiSpelling(word), "li");
       item.append(" ", make("small", "", `${count}×`));
       return item;
     }));

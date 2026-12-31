@@ -8,6 +8,14 @@
   <link rel="icon" href="./static/icon.svg" type="image/svg+xml" />
   <script>
     (() => {
+      let language = null;
+      try {
+        language = window.localStorage.getItem("sprechly-ui-language");
+      } catch (_error) { /* The browser's language decides. */ }
+      if ((language || window.navigator?.language || "").startsWith("de")) {
+        document.documentElement.lang = "de-CH";
+        document.documentElement.dataset.uiLanguage = "de";
+      }
       try {
         // Dark is the default; only a saved light choice ("sky" is its old name) overrides it.
         const storedTheme = window.localStorage.getItem("sprechly-theme");
@@ -1004,9 +1012,9 @@
               <div id="sentenceCard" class="sentence-card muted">
                 Select a text from the library or create a new one
               </div>
-              <div id="speechEnglishPane" class="speech-english-pane" hidden aria-label="English translation"></div>
+              <div id="speechEnglishPane" class="speech-english-pane" hidden data-english-only aria-label="English translation"></div>
             </div>
-            <div id="translationCard" class="translation-card muted">
+            <div id="translationCard" class="translation-card muted" data-english-only>
               English translation will appear here
             </div>
             <section id="wordCheckPanel" class="word-check-panel" aria-label="Word check" hidden>
@@ -1264,7 +1272,7 @@
                       aria-labelledby="grammarTranscriptToggleLabel" aria-pressed="false">Off</button>
                   </div>
 
-                  <div id="repeatEnglishCard" class="control-card toggle-card">
+                  <div id="repeatEnglishCard" class="control-card toggle-card" data-english-only>
                     <span>Show English</span>
                     <button id="repeatEnglishToggleButton" class="switch" type="button" aria-label="Show English (E)"
                       title="Show English (E)" aria-keyshortcuts="E"
@@ -1438,7 +1446,7 @@
                       aria-labelledby="speechGrammarToggleLabel" aria-pressed="false">Off</button>
                   </div>
 
-                  <div class="control-card toggle-card speech-english-card" hidden>
+                  <div class="control-card toggle-card speech-english-card" data-english-only hidden>
                     <span>Show English</span>
                     <button id="speechEnglishToggleButton" class="switch" type="button" hidden disabled
                       aria-label="Show English text" aria-pressed="false" aria-controls="speechEnglishPane">Off</button>
@@ -2045,7 +2053,7 @@
             <fieldset>
               <label class="writing-field-title">Title<input name="title" type="text" required maxlength="120" placeholder="A weekend in Hamburg"></label>
               <label class="writing-field-task">Writing task (optional)<textarea name="task" rows="3" maxlength="2000" placeholder="What would you like to write about?"></textarea></label>
-              <label class="writing-field-english">English translation (optional)<textarea name="english" rows="2" maxlength="2000"></textarea></label>
+              <label class="writing-field-english" data-english-only>English translation (optional)<textarea name="english" rows="2" maxlength="2000"></textarea></label>
               <label class="writing-field-tags">Tags, separated by commas<input name="tags" type="text" placeholder="Travel, Letter, Informal"></label>
               <div class="writing-row">
                 <button type="button" id="cancelTopicEdit" hidden>Cancel</button>
@@ -2094,11 +2102,11 @@
             <!-- The task, its translation and the hints share one box, so switching never moves the page. -->
             <div id="writingBriefPanes" class="writing-brief-panes">
               <div id="writingTask" class="writing-task" lang="de"></div>
-              <div id="writingTaskEnglish" class="writing-task" lang="en"></div>
+              <div id="writingTaskEnglish" class="writing-task" lang="en" data-english-only></div>
               <div id="writingHints" class="writing-hints"></div>
             </div>
             <div class="writing-brief-footer">
-              <div id="writingTranslation" class="writing-lang-switch" role="group" aria-label="Task language">
+              <div id="writingTranslation" class="writing-lang-switch" role="group" aria-label="Task language" data-english-only>
                 <button type="button" data-writing-lang="de" aria-pressed="true">DE</button>
                 <button type="button" data-writing-lang="en" aria-pressed="false">EN</button>
               </div>
@@ -2351,10 +2359,10 @@
       </div>
       <div class="topic-preview-text">
         <div>
-          <span>Deutsch</span>
+          <span data-english-only>Deutsch</span>
           <p id="topicPreviewTask" lang="de"></p>
         </div>
-        <div id="topicPreviewEnglish">
+        <div id="topicPreviewEnglish" data-english-only>
           <span>English</span>
           <p></p>
         </div>
@@ -2497,6 +2505,29 @@
             <h3 class="app-info-panel-title">General</h3>
           </header>
           <div class="app-info-panel-body">
+            <section class="app-info-group" aria-labelledby="appInfoGroupLanguage">
+              <h4 id="appInfoGroupLanguage" class="app-info-group-title">Language</h4>
+              <div class="app-info-group-card">
+                <div class="app-info-language" role="group" aria-labelledby="appInfoLanguageLabel">
+                  <span class="app-info-control-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false">
+                      <circle class="app-info-icon-stroke" cx="12" cy="12" r="9" />
+                      <path class="app-info-icon-stroke" d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" />
+                    </svg>
+                  </span>
+                  <div class="app-info-control-main">
+                    <span id="appInfoLanguageLabel" class="field-label">Language of the app</span>
+                    <p id="appInfoLanguageDescription" class="app-info-control-description">In German, English translations
+                      are hidden and AI explains words in simple German.</p>
+                  </div>
+                  <select id="appInfoLanguageSelect" aria-label="Language of the app"
+                    aria-describedby="appInfoLanguageDescription">
+                    <option value="en" lang="en">English</option>
+                    <option value="de" lang="de">Deutsch</option>
+                  </select>
+                </div>
+              </div>
+            </section>
             <section class="app-info-group" aria-labelledby="appInfoGroupPractice">
               <h4 id="appInfoGroupPractice" class="app-info-group-title">Practice</h4>
               <div class="app-info-group-card">
@@ -2715,7 +2746,7 @@
                   </span>
                   <div class="app-info-control-main">
                     <span id="backupExportLabel" class="field-label">Save a copy</span>
-                    <p class="app-info-control-description">A ZIP with your texts, media, vocabulary, writing and stats.</p>
+                    <p class="app-info-control-description">A ZIP with your texts, media, vocabulary, writing, speaking and stats.</p>
                   </div>
                   <button class="app-info-key-button" type="button" data-backup-download>Download backup</button>
                 </div>
@@ -2860,7 +2891,7 @@
                   data-download-button disabled>Download</button>
                 <span class="app-info-badge app-info-badge-included" data-download-installed hidden>Installed</span>
               </div>
-              <div class="app-info-dictionary" role="group" aria-labelledby="appInfoDownloadTranslationLabel" data-download="translation">
+              <div class="app-info-dictionary" role="group" aria-labelledby="appInfoDownloadTranslationLabel" data-download="translation" data-english-only>
                 <span class="app-info-control-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" focusable="false"><path class="app-info-icon-stroke" d="M4 6h9M8.5 4v2M11 6c-1 4-4 7-7 8M6 9c1 2 3 4 5 5M13 20l4-9 4 9M14.5 17h5" /></svg>
                 </span>
@@ -2984,7 +3015,7 @@
                     <dt>Previous or next sentence</dt>
                     <dd><kbd>←</kbd> <kbd>→</kbd></dd>
                   </div>
-                  <div class="app-info-shortcut">
+                  <div class="app-info-shortcut" data-english-only>
                     <dt>Show or hide the English text</dt>
                     <dd><kbd>E</kbd></dd>
                   </div>
@@ -3017,7 +3048,7 @@
                     <dt>Set or remove a checkpoint</dt>
                     <dd><kbd>C</kbd></dd>
                   </div>
-                  <div class="app-info-shortcut">
+                  <div class="app-info-shortcut" data-english-only>
                     <dt>Show or hide the English text (hold to peek)</dt>
                     <dd><kbd>E</kbd></dd>
                   </div>
@@ -3083,6 +3114,8 @@
                         then say it back. Then switch to <em>Speech mode</em> and speak along with the
                         audio. Click a word you don&rsquo;t know to see or add its meaning, and save it as a
                         card.</li>
+                      <li><strong>Speaking:</strong> Give a short talk or hold a discussion on your own
+                        topic. Then read what you said and see whether you stayed on topic.</li>
                       <li><strong>Vocab:</strong> Review your cards. With spaced repetition,
                         each one comes back around the time you would forget it.</li>
                       <li><strong>Writing:</strong> Pick a topic and write a few sentences. Press <em>Get
@@ -3224,6 +3257,30 @@
                   </div>
                 </details>
                 <details class="app-info-guide-item">
+                  <summary>What does the word check do?</summary>
+                  <div class="app-info-guide-body">
+                    <p>Turn on <em>Recording</em> in Repeat mode. After each sentence you say, the app marks the words it
+                      did not understand. Press <em>Again</em> to repeat the sentence.</p>
+                    <p>This is not a grade for your pronunciation. The app sometimes misunderstands good German, above all
+                      when it is noisy or a word is short.</p>
+                    <p>You need Speech recognition for this. Get it in
+                      <button class="app-info-guide-link" type="button" data-settings-open="downloads">Downloads</button>.
+                      It runs on this computer, and your recordings stay there.</p>
+                  </div>
+                </details>
+                <details class="app-info-guide-item">
+                  <summary>How does Speaking work?</summary>
+                  <div class="app-info-guide-body">
+                    <p>Press <em>New talk</em> or <em>New discussion</em> and write down your own topic. In a talk, you speak
+                      about your points until the time is up. You can hide the points. In a discussion, the app says what
+                      the other side thinks and waits for your answer.</p>
+                    <p>Afterwards you read what you said. You see how fast you spoke, which words you repeat often, which of
+                      your points came up and where you left the topic. This also needs Speech recognition from
+                      <button class="app-info-guide-link" type="button" data-settings-open="downloads">Downloads</button>.</p>
+                    <p>For your grammar, press <em>Copy request</em>, ask in any AI chat and read the answer there.</p>
+                  </div>
+                </details>
+                <details class="app-info-guide-item">
                   <summary>What is a checkpoint?</summary>
                   <div class="app-info-guide-body">
                     <p>A checkpoint remembers where you stopped in a long text. In Speech mode, click to the left of a line
@@ -3258,7 +3315,7 @@
                       means the word is already saved.</p>
                   </div>
                 </details>
-                <details class="app-info-guide-item">
+                <details class="app-info-guide-item" data-english-only>
                   <summary>How do I see the English translation?</summary>
                   <div class="app-info-guide-body">
                     <p>Turn on <em>Show English</em> in Practice, or press <kbd>E</kbd>. You see the translation of the
@@ -3341,7 +3398,7 @@
                       API key, choose <em>Write it myself</em>, press
                       <svg aria-hidden="true"><use href="#iconCopyPrompt"></use></svg>&nbsp;<em>Copy meaning prompt</em>,
                       ask in any AI chat and paste the answer back.</p>
-                    <p>If you only know the English word, switch <em>DE</em> to <em>EN</em>, and <em>Ask AI</em> finds the
+                    <p data-english-only>If you only know the English word, switch <em>DE</em> to <em>EN</em>, and <em>Ask AI</em> finds the
                       German word for you.</p>
                   </div>
                 </details>
@@ -3373,8 +3430,8 @@
                 <details class="app-info-guide-item">
                   <summary>What counts toward my daily goal?</summary>
                   <div class="app-info-guide-body">
-                    <p>Only speaking time in Practice. In Repeat mode, the pauses where you speak count. In Speech mode, the
-                      time counts while the text is running.</p>
+                    <p>The time you speak in Practice and Speaking. In Repeat mode, the pauses where you speak count. In
+                      Speech mode, the time counts while the text is running.</p>
                     <p>The goal starts at 10 minutes. You can change it in
                       <button class="app-info-guide-link" type="button" data-settings-open="general">General</button>.</p>
                     <p>To pause speaking-time tracking, turn on <em>Listening mode</em> in Practice. For YouTube texts,
@@ -3777,7 +3834,7 @@
         <label class="add-vocab-field" for="addVocabWordInput">
           <span class="field-label"><span id="addVocabWordLabel">German word(s)</span> <span class="required-indicator" aria-hidden="true">*</span></span>
           <span class="add-vocab-word-control">
-            <button id="addVocabLanguageButton" class="add-vocab-language-badge" type="button"
+            <button id="addVocabLanguageButton" class="add-vocab-language-badge" type="button" data-english-only
               aria-label="Word language: German. Switch to English"
               title="Switch to English: type an English word and AI finds the German one">DE</button>
             <input id="addVocabWordInput" type="text" lang="de" autocomplete="off" required
@@ -3979,7 +4036,7 @@
     <section class="app-dialog-card">
       <h2 id="restoreBackupTitle" class="app-dialog-title">Replace saved data?</h2>
       <p class="app-dialog-copy" data-backup-name></p>
-      <p id="restoreBackupText" class="app-dialog-copy">This replaces your texts, vocabulary, writing and stats.
+      <p id="restoreBackupText" class="app-dialog-copy">This replaces your texts, vocabulary, writing, speaking and stats.
         Sprechly will keep a copy of your current saved data. Unsaved changes and recordings will be lost on reload.</p>
       <p class="app-dialog-copy" role="status" data-restore-status>Close other Sprechly tabs before continuing.</p>
       <div class="controls app-dialog-actions">
@@ -4031,7 +4088,7 @@
     </section>
   </dialog>
 
-  <dialog id="englishTranslationDialog" class="app-dialog" aria-labelledby="englishTranslationDialogTitle"
+  <dialog id="englishTranslationDialog" class="app-dialog" data-english-only aria-labelledby="englishTranslationDialogTitle"
     aria-describedby="englishTranslationDialogText">
     <section class="app-dialog-card">
       <h2 id="englishTranslationDialogTitle" class="app-dialog-title">Translate this text to English?</h2>

@@ -1,3 +1,4 @@
+import { uiSpelling } from "../i18n/language.js";
 import { persistBooleanPreference, WORD_CHECK_STORAGE_KEY } from "../preferences.js";
 
 // Speech that runs into the last moment of the recording was probably cut off.
@@ -40,7 +41,7 @@ export function createWordCheckController({ state, refs, api, toWav, callbacks }
       return [element, " "];
     }));
     heard.hidden = !heardWords;
-    heardText.textContent = heardWords;
+    heardText.textContent = uiSpelling(heardWords);
     timeHint.hidden = !cutOff;
     againButton.hidden = !canRepeat;
     panel.hidden = false;

@@ -453,6 +453,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
             const libraryAiCreateController = controller;
             const libraryCreateController = { refreshLocalProviderStatus() {} };
             const createDownloadsController = options => options;
+            const uiIsGerman = () => false;
             const appInfoDialog = {}, sprechlyApi = {};
         """ + downloads + """
             globalThis.localStatusResponse = { voices: [], translation: { ready: false } };

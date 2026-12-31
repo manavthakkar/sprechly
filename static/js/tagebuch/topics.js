@@ -1,5 +1,7 @@
 import { germanTextMatcher, noMatchesText } from "../german-search.js";
-import { enhanceSelects } from "../select-menu.js";
+import { uiIsGerman, uiSpelling } from "../i18n/language.js";
+import { uiText } from "../i18n/text.js";
+import { enhanceSelects, learnerOption } from "../select-menu.js";
 
 // Library's pencil and the Vocab card bin.
 const EDIT_ICON = [
@@ -16,7 +18,7 @@ const DELETE_ICON = [
 
 export const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
-export const TOPICS = [
+const BUILT_IN = [
   ["Daily Diary", "", ["Daily Diary"],
     "Was ist heute passiert? Wie hast du dich dabei gefühlt?",
     "What happened today? How did you feel about it?"],
@@ -61,6 +63,28 @@ export const TOPICS = [
     "Write a satirical column on waiting in the age of instant delivery. Develop a social thesis from an everyday scene and question it with irony."],
 ].map(([title, level, tags, task, english]) => ({ title, level, tags, task, english }));
 
+// The built-in names and tasks as this interface shows them. What gets saved keeps the original
+// ones, so a writing and its hints belong to the same topic in both languages.
+const shown = new Map(BUILT_IN.flatMap(({ title, tags, task }) => [
+  ...[title, ...tags].map((name) => [name, uiText(name)]), [task, uiSpelling(task)],
+]));
+const stored = new Map([...shown].map(([original, local]) => [local, original]));
+
+function renamed(topic, names) {
+  if (!uiIsGerman() || !topic) return topic;
+  const name = (text) => names.get(text) ?? text;
+  return { ...topic, title: name(topic.title), task: name(topic.task), tags: (topic.tags || []).map(name) };
+}
+
+const originals = new WeakMap();
+export function localTopic(topic) {
+  const local = renamed(topic, shown);
+  if (local !== topic) originals.set(local, topic);
+  return local;
+}
+export const storedTopic = (topic) => originals.get(topic) ?? renamed(topic, stored);
+export const TOPICS = BUILT_IN.map(localTopic);
+
 export function parseTags(value) {
   return [...new Set(value.split(",").map((tag) => tag.trim()).filter(Boolean))];
 }
@@ -70,7 +94,7 @@ export function topicTags(topics) {
 }
 
 export function matchesTopic(topic, query, tag, level, extra = "") {
-  const text = [topic.title, topic.task, topic.english, ...topic.tags, extra].join(" ");
+  const text = [topic.title, topic.task, uiIsGerman() ? "" : topic.english, ...topic.tags, extra].join(" ");
   return (!level || topic.level === level) && (!tag || topic.tags.includes(tag))
     && germanTextMatcher(query)(text);
 }
@@ -79,7 +103,7 @@ export function matchesTopic(topic, query, tag, level, extra = "") {
 export function fillOptions(select, values, fixed = 1) {
   const current = select.value;
   select.options.length = fixed;
-  for (const value of values) select.add(new Option(value, value));
+  for (const value of values) select.add(learnerOption(value));
   select.value = current;
   if (select.selectedIndex < 0) select.value = "";
 }
@@ -152,7 +176,7 @@ export function createTopicPicker(root, api, start, back) {
 
   function topicLabels(topic) {
     const labels = [topic.level, ...topic.tags.filter((tag) => tag !== topic.title)].filter(Boolean);
-    return labels.length ? labels : ["Free writing"];
+    return labels.length ? labels : [uiText("Free writing")];
   }
 
   // Cards show a fixed-size excerpt; the full topic opens here before writing starts.
@@ -262,7 +286,7 @@ export function createTopicPicker(root, api, start, back) {
   }
 
   async function loadSaved() {
-    saved = (await api.listWritingTopics()).topics;
+    saved = (await api.listWritingTopics()).topics.map(localTopic);
     showMode("saved");
   }
 
@@ -294,12 +318,12 @@ export function createTopicPicker(root, api, start, back) {
     const topic = deleting;
     deleteDialog.close();
     void run(async () => {
-      saved = (await api.deleteWritingTopic(topic)).topics;
+      saved = (await api.deleteWritingTopic(storedTopic(topic))).topics.map(localTopic);
       showMode("saved");
     });
   });
   const menus = enhanceSelects(root, [tag, level, fields.category, fields.level]);
-  for (const category of topicTags(TOPICS)) fields.category.add(new Option(category, category));
+  for (const category of topicTags(TOPICS)) fields.category.add(learnerOption(category));
   fields.level.add(new Option("Any level", ""));
   fillOptions(fields.level, LEVELS);
   fillOptions(level, LEVELS);
@@ -330,7 +354,9 @@ export function createTopicPicker(root, api, start, back) {
       level: fields.level.value, tags: parseTags(fields.tags.value),
     };
     void run(async () => {
-      saved = (await api.saveWritingTopic(editing ? { ...topic, previous: editing } : topic)).topics;
+      const changed = storedTopic(topic);
+      saved = (await api.saveWritingTopic(editing ? { ...changed, previous: storedTopic(editing) } : changed))
+        .topics.map(localTopic);
       if (event.submitter?.value === "start") await start(topic);
       else showMode("saved");
     });

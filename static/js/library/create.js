@@ -1,4 +1,5 @@
 import { AI_SETUP } from "../chatgpt.js";
+import { uiLocale } from "../i18n/language.js";
 import { createTextCreateProgressPoller, textCreateOperationId } from "./text-create-progress.js";
 
 const EMPTY_CREATE_PREVIEW_SUMMARY = "Paste German text to preview the line breaks before generating audio and translations.";
@@ -1395,7 +1396,7 @@ export function createLibraryCreateController({
     }
     // Characters as people count them, so an emoji is one, not two.
     const count = Array.from(String(textInput?.value || "")).length;
-    createTextCharCount.textContent = `${count.toLocaleString()} ${count === 1 ? "character" : "characters"}`;
+    createTextCharCount.textContent = `${count.toLocaleString(uiLocale())} ${count === 1 ? "character" : "characters"}`;
   }
 
   // Code that fills the text field goes through here, so the page-restore

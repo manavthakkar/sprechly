@@ -42,6 +42,9 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   page.on("pageerror", error => errors.push(error.message));
+  await page.evaluateOnNewDocument(() => {
+    if (location.protocol === "http:") localStorage.setItem("sprechly-ui-language", "en");
+  });
   const visible = selector => page.waitForSelector(selector, { visible: true });
   async function click(selector) {
     await page.locator(selector).click();

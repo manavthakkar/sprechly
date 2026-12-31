@@ -75,6 +75,10 @@ function setup(overrides = {}) {
   assert.equal(t.part('german-small', 'button').textContent, 'Download');
   assert.ok(ids.every(id => !t.part(id, 'installed').hidden && t.part(id, 'button').hidden));
   assert.ok(t.all.hidden && t.note.textContent.startsWith('Everything is ready'));
+  // The same note is not written again, also when it stands there in German.
+  t.note.textContent = 'Alles ist bereit.';
+  await t.downloads.refresh();
+  assert.equal(t.note.textContent, 'Alles ist bereit.');
 }
 
 // The noun list was installed in Practice while this page was downloading the voice.

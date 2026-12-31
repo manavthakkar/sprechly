@@ -883,9 +883,10 @@ class ApiContractSmokeTests(unittest.TestCase):
             generated = self.request_json("POST", "/api/tagebuch/generate-topic", {"category": "Card", "level": "A2"})
         self.assertIn("A2", ask.call_args.args[1])
         hints = {group: [{"german": "danke", "note": "thanks"}] for group in ("words", "connectors", "phrases", "grammar")}
-        with mock.patch.object(server, "call_responses_json", return_value=hints):
-            reply = self.request_json("POST", "/api/tagebuch/hints", {"topic": generated["topic"]})
+        with mock.patch.object(server, "call_responses_json", return_value=hints) as ask:
+            reply = self.request_json("POST", "/api/tagebuch/hints", {"topic": generated["topic"], "language": "de"})
         self.assertEqual(reply, {"hints": hints})
+        self.assertIn("simple German", ask.call_args.args[0])
         self.assert_post_error("/api/tagebuch/hints", {"topic": None}, 400)
         self.assertEqual(self.request_json("GET", "/api/tagebuch/topics")["topics"], [])
         topic = generated["topic"]

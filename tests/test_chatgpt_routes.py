@@ -115,6 +115,17 @@ class ChatGPTRouteTests(unittest.TestCase):
         self.assertNotIn("secret-callback-code", " ".join(self.logs))
         self.assertIn("Max-Age=0", headers["Set-Cookie"])
 
+    def test_the_sign_in_window_speaks_the_language_of_the_browser(self):
+        path = "/auth/chatgpt/callback?" + urlencode({"state": "x", "code": "y"})
+        for language, expected, unexpected in (
+            ("de-CH,de;q=0.9,en;q=0.8", "Die Anmeldung hat nicht geklappt", "Return to Sprechly"),
+            ("en-US,en;q=0.9,de;q=0.8", "ChatGPT connection", "Anmeldung"),
+        ):
+            with self.subTest(language=language):
+                body = self.request("GET", path, headers={"Accept-Language": language})[2].decode("utf-8")
+                self.assertIn(expected, body)
+                self.assertNotIn(unexpected, body)
+
     def test_connect_reuses_registration_after_callback_exchange_failure(self):
         _, _, raw = self.request("POST", "/api/chatgpt/connect", {})
         link = urlparse(json.loads(raw)["sign_in_url"])

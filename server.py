@@ -1168,12 +1168,12 @@ def delete_writing_topic(topic):
         return tagebuch_service.delete_writing_topic(TAGEBUCH_ENTRIES_DIR, topic)
 
 
-def generate_writing_topic(category, level):
-    return tagebuch_service.generate_writing_topic(category, level, call_responses_json)
+def generate_writing_topic(category, level, language=None):
+    return tagebuch_service.generate_writing_topic(category, level, call_responses_json, language)
 
 
-def generate_writing_hints(topic):
-    return tagebuch_service.generate_writing_hints(topic, call_responses_json)
+def generate_writing_hints(topic, language=None):
+    return tagebuch_service.generate_writing_hints(topic, call_responses_json, language)
 
 
 def tagebuch_speech_voice(entry):

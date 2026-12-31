@@ -1,4 +1,4 @@
-import { enhanceSelects } from "../select-menu.js";
+import { enhanceSelects, learnerOption } from "../select-menu.js";
 
 // The "My role" dropdown: the chosen speaker's turns play muted at their usual
 // pace, so the learner can speak them. Off for every newly opened text.
@@ -25,7 +25,7 @@ export function createSpeechRoleController({ refs, callbacks }) {
     }
     if (nextNamesKey !== namesKey) {
       namesKey = nextNamesKey;
-      select.replaceChildren(new Option("Off", ""), ...names.map((name) => new Option(name, name)));
+      select.replaceChildren(new Option("Off", ""), ...names.map((name) => learnerOption(name)));
     }
     select.value = names.includes(role) ? role : "";
     menu.sync();

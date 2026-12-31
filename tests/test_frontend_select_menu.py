@@ -136,6 +136,8 @@ class FrontendSelectMenuTests(unittest.TestCase):
               enhanceSelects(root, [speaker]);
             }
             const [, button, menu] = speakers[0].parent.children;
+            const scrolled = [];
+            menu.scrollIntoView = ({ block }) => scrolled.push(block);
             button.click();
             menu.dispatchEvent({ type: "keydown", key: "ArrowDown", preventDefault() {} });
             const before = root.activeElement;
@@ -145,12 +147,13 @@ class FrontendSelectMenuTests(unittest.TestCase):
             console.log(JSON.stringify({
               ids: speakers.map((speaker) => speaker.parent.children[2].id),
               redrawn: root.activeElement !== before, focused: root.activeElement.textContent,
-              open: !menu.hidden, label: button.getAttribute("aria-label"),
+              open: !menu.hidden, label: button.getAttribute("aria-label"), scrolled,
             }));
         """)
         self.assertEqual(len(set(result["ids"])), 2)
         self.assertEqual([result["redrawn"], result["focused"], result["open"]], [True, "Ash", True])
         self.assertEqual(result["label"], "Model, Alloy")
+        self.assertEqual(result["scrolled"], ["nearest"])
 
     def test_card_voice_follows_other_tabs_and_keeps_session_choice_if_storage_fails(self):
         result = self.run_node_script(self.DOM + """

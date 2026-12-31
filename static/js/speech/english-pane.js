@@ -4,6 +4,7 @@ import {
   storedBooleanPreference,
 } from "../preferences.js";
 import { AI_SETUP, aiUsageText, keyBiller } from "../chatgpt.js";
+import { uiIsGerman } from "../i18n/language.js";
 import { itemIsTimedTranscriptImport } from "../library/source-kind.js";
 
 const PROGRESS_POLL_MS = 800;
@@ -112,7 +113,7 @@ export function createSpeechEnglishPaneController({ refs = {}, callbacks = {}, w
 
   function importedItem() {
     const item = currentItem();
-    return currentSessionIsSpeech() && itemIsTimedTranscriptImport(item) ? item : null;
+    return !uiIsGerman() && currentSessionIsSpeech() && itemIsTimedTranscriptImport(item) ? item : null;
   }
 
   // A text (such as a grammar explainer) whose lines already have English, as in Repeat mode, with

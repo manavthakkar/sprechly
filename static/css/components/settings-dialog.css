@@ -391,6 +391,7 @@
 .app-info-goal-carry-over,
 .app-info-header-autohide,
 .app-info-full-width,
+.app-info-language,
 .app-info-vocab-review-notifications,
 .app-info-scroll-sensitivity {
   display: grid;
@@ -930,6 +931,7 @@
   .app-info-goal-carry-over,
   .app-info-header-autohide,
   .app-info-full-width,
+  .app-info-language,
   .app-info-vocab-review-notifications,
   .app-info-scroll-sensitivity {
     grid-template-columns: 36px minmax(0, 1fr);
@@ -958,6 +960,7 @@
   .app-info-goal-carry-over,
   .app-info-header-autohide,
   .app-info-full-width,
+  .app-info-language,
   .app-info-vocab-review-notifications {
     grid-template-columns: 36px minmax(0, 1fr) auto;
   }
@@ -1531,9 +1534,10 @@
   margin-top: 0.42em;
 }
 
-/* Settings dropdowns (AI models, card sentence voice) use the themed menu,
+/* Settings dropdowns (language, AI models, card sentence voice) use the themed menu,
    sized like the other Settings fields. Their cards must not clip the list. */
-.app-info-key-card {
+.app-info-key-card,
+.app-info-group-card:has(.saved-library-menu-field) {
   overflow: visible;
 }
 

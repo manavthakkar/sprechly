@@ -84,3 +84,17 @@ input:is([type="text"], [type="url"], [type="search"], [type="number"]):focus-vi
   height: 0;
   overflow: hidden;
 }
+
+:root[data-ui-language="de"] [data-english-only] {
+  display: none !important;
+}
+
+/* No English flash before the German text is in place. The page shows by itself if a script fails. */
+:root[data-ui-language="de"]:not([data-translated]) body {
+  visibility: hidden;
+  animation: show-page 0s 3s forwards;
+}
+
+@keyframes show-page {
+  to { visibility: visible; }
+}

@@ -158,6 +158,7 @@ export function createSpeakingSession({
     const focused = root.activeElement === nextButton;
     current.recorder.pause();
     current.turn = turn;
+    current.silent = false;
     nextButton.disabled = true;
     promptRole.textContent = turn === 0 ? "The question" : turn === prompts.length - 1 ? "Closing question" : "The other side says";
     promptText.textContent = text;
@@ -177,8 +178,11 @@ export function createSpeakingSession({
     if (current.heard) return;
     if (value > SILENT_LEVEL) {
       current.heard = true;
-      if (note.textContent === SILENT) note.textContent = SPEAK_NOW;
-    } else if (current.recorder.seconds() > SILENT_SECONDS) note.textContent = SILENT;
+      if (current.silent) note.textContent = SPEAK_NOW;
+    } else if (!current.silent && current.recorder.seconds() > SILENT_SECONDS) {
+      current.silent = true;
+      note.textContent = SILENT;
+    }
   }
 
   async function start() {
@@ -205,7 +209,7 @@ export function createSpeakingSession({
       releaseMicrophone();
       return;
     }
-    const current = { recorder, startedAt: now(), turn: -1, turns: [], heard: false, ending: false, discarded: false };
+    const current = { recorder, startedAt: now(), turn: -1, turns: [], heard: false, silent: false, ending: false, discarded: false };
     run = current;
     current.meter = createMeter(stream, { onLevel: (value) => onLevel(current, value) });
     current.timer = setInterval(renderClock, CLOCK_MS);

@@ -13,7 +13,7 @@ import { createSpeechRoleController } from './static/js/speech/role.js';
 
 globalThis.document = { addEventListener() {} };
 globalThis.MutationObserver = class { observe() {} };
-globalThis.Option = class { constructor(text, value) { this.text = text; this.value = value; } };
+globalThis.Option = class { dataset = {}; constructor(text, value) { this.text = text; this.value = value; } };
 const select = {
   value: '', options: [], listeners: {},
   addEventListener(name, listener) { this.listeners[name] = listener; },

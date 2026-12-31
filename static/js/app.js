@@ -3,6 +3,8 @@ import { createChatGPTController } from "./chatgpt.js";
 import { ANTHROPIC, aiOptions, createClaudeModelSetting, createOpenAiKeyController, openAiSpeechAvailable } from "./openai-key.js";
 import { createCardVoiceSetting } from "./vocab/card-voice.js";
 import { enhanceSelects } from "./select-menu.js";
+import { bindLanguageSelect, uiIsGerman } from "./i18n/language.js";
+import { uiError, uiText } from "./i18n/text.js";
 import { createSettingsTabs } from "./settings-tabs.js";
 import { bindBackupSettings } from "./backup.js";
 import { createDownloadsController } from "./downloads.js";
@@ -671,7 +673,9 @@ const claudeModelSetting = createClaudeModelSetting({
   api: sprechlyApi,
   onError: () => openAiKeyController.refresh(),
 });
+bindLanguageSelect(sprechlyDomRefs.appInfoLanguageSelect);
 enhanceSelects(document, [
+  sprechlyDomRefs.appInfoLanguageSelect,
   sprechlyDomRefs.appInfoClaudeModelSelect,
   voiceSelect,
   ...document.querySelectorAll(".conversation-speaker-voice-select"),
@@ -688,6 +692,7 @@ const aiOptionTabs = createSettingsTabs({ root: appInfoDialog, name: "ai" });
 const downloadsController = createDownloadsController({
   root: appInfoDialog,
   api: sprechlyApi,
+  translationNeeded: !uiIsGerman(),
   onLocalStatus: status => libraryCreateController.refreshLocalProviderStatus(status),
   onFinished: id => {
     if (id !== "nouns") {
@@ -718,7 +723,7 @@ state.speech.scrollSensitivity = storedNumberPreference(
 const MIN_SENTENCE_FONT_SIZE_PX = 16;
 const TEXT_FIT_TOLERANCE_PX = 1;
 const SENTENCE_TEXT_VERTICAL_SAFETY_PX = 2;
-const EMPTY_PRACTICE_SENTENCE = "Select a text from the library or create a new one";
+const EMPTY_PRACTICE_SENTENCE = uiText("Select a text from the library or create a new one");
 const EMPTY_PRACTICE_TRANSLATION = "English translation will appear here";
 const EMPTY_PRACTICE_TRANSCRIPT = "Your text will appear here";
 const SPEECH_RECORDING_LINE_INDEX = 0;
@@ -4362,11 +4367,16 @@ function flattenedSpeechMeaningsForSavedItem(item) {
   return flattenedSpeechWordEntriesForSavedItem(item, "speech_meanings", normalizePracticeLineSpeechMeanings);
 }
 
+// The German interface shows no English translations. The saved text keeps them.
+function shownEnglish(line) {
+  return uiIsGerman() ? "" : String(line?.english || "").trim();
+}
+
 function normalizeSpeechSourceLine(line) {
   const sourceLine = {
     id: Math.max(0, Number(line?.id) || 0),
     german: normalizeSpeechScriptText(line?.german || "").trim(),
-    english: String(line?.english || "").trim(),
+    english: shownEnglish(line),
     audio_url: String(line?.audio_url || "").trim(),
     speech_meanings: normalizePracticeLineSpeechMeanings(line?.speech_meanings),
     speech_marks: normalizePracticeLineSpeechMarks(line?.speech_marks),
@@ -4607,7 +4617,7 @@ function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
   const normalizedLine = {
     id: Math.max(0, Number(line.id) || fallbackId),
     german,
-    english: String(line.english || "").trim(),
+    english: shownEnglish(line),
     audio_url: String(line.audio_url || "").trim(),
     voice: String(line.voice || defaultVoice || "").trim(),
   };
@@ -4649,7 +4659,7 @@ function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
       })
       .sort((left, right) => left.word_index - right.word_index);
   }
-  if (Array.isArray(line.english_snippets)) {
+  if (Array.isArray(line.english_snippets) && !uiIsGerman()) {
     normalizedLine.english_snippets = line.english_snippets
       .map((snippet) => {
         const start = Math.max(0, Number(snippet?.start) || 0);
@@ -4945,6 +4955,7 @@ function setAudioPracticeContextHidden(hidden) {
 // English; the translation box is left out rather than shown empty. With
 // nothing loaded yet it stays, holding its placeholder.
 function currentItemHasTranslations() {
+  if (uiIsGerman()) return false;
   const lines = state.currentItem?.lines;
   if (!Array.isArray(lines) || !lines.length) {
     return true;
@@ -5200,11 +5211,14 @@ function applyUpdatedLineNoteItem(item) {
 // Speech mode's phase is already the title; Repeat mode puts the title first
 // so a status such as "Paused" never stands in for it.
 function renderHeaderStatus() {
-  const title = !currentSessionIsSpeech() && currentLines().length ? currentPracticeTitle() : "";
-  const parts = [title, state.statusPhase, state.statusDetail, state.statusRecording]
+  const learnerTitle = currentPracticeTitle();
+  const title = !currentSessionIsSpeech() && currentLines().length ? learnerTitle : "";
+  const phase = state.statusPhase === learnerTitle ? learnerTitle : uiText(state.statusPhase);
+  const parts = [title, phase, ...[state.statusDetail, state.statusRecording].map((text) => uiText(uiError(text)))]
     .filter(Boolean)
     .filter((part, index, list) => list.indexOf(part) === index);
   practiceTitle.textContent = parts.join(" • ");
+  practiceTitle.dataset.learnerText = "";
 }
 
 function setRecordingStatus(text) {
@@ -9012,11 +9026,11 @@ async function loadServerStatus({ connectionChange = false } = {}) {
   try {
     const payload = await getSprechlyApi().getSystemStatus();
     if (request !== serverStatusRequest) return;
-    const previousWarning = normalizeUiText(state.serverStatus?.warning || "");
+    const previousWarning = uiText(normalizeUiText(state.serverStatus?.warning || ""));
     state.serverStatus = payload;
     appInfoDialog.querySelector("[data-backup]").hidden = !payload.local_app_request;
     const previousDefaultPrompt = state.defaultVoicePrompt;
-    state.defaultVoicePrompt = payload.default_voice_prompt || state.defaultVoicePrompt;
+    state.defaultVoicePrompt = uiText(payload.default_voice_prompt || state.defaultVoicePrompt);
     if (!promptInput.value.trim() || promptInput.value.trim() === previousDefaultPrompt) {
       promptInput.value = state.defaultVoicePrompt;
     }

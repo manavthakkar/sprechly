@@ -4,11 +4,12 @@ const POLL_MS = 1000;
 const READY_NOTE = "Everything is ready. Local audio and translation now work without internet.";
 
 export function createDownloadsController({
-  root, api, viewport = window, onLocalStatus = () => {}, onFinished = () => {},
+  root, api, viewport = window, translationNeeded = true, onLocalStatus = () => {}, onFinished = () => {},
 } = {}) {
   const note = root.querySelector("[data-downloads-note]");
   const allButton = root.querySelector("[data-downloads-all]");
   const startNote = note.textContent;
+  let shownNote = startNote;
   const queue = [];
   const errors = new Map();
   let local = null;
@@ -45,7 +46,7 @@ export function createDownloadsController({
 
   const items = {
     voice: localPart("voice"),
-    translation: localPart("translation"),
+    translation: { ...localPart("translation"), optional: () => !translationNeeded },
     nouns: {
       installed: () => Boolean(nouns?.installed),
       operation: () => (nouns?.operation?.active ? nouns.operation : null),
@@ -109,7 +110,8 @@ export function createDownloadsController({
     const ready = !missing().length && !ids.some(isBusy);
     const text = loadError || (ready ? READY_NOTE : startNote);
     // Writing the same text again would make screen readers repeat it.
-    if (note.textContent !== text) note.textContent = text;
+    if (text !== shownNote) note.textContent = text;
+    shownNote = text;
     allButton.hidden = ready;
     allButton.disabled = !missing().some(canStart);
   }

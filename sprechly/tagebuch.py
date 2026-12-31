@@ -174,20 +174,24 @@ def missing_topic_translation(topic, entries_dir):
     return matches[0]["english"] if len(matches) == 1 else ""
 
 
-def generate_writing_topic(category, level, call_responses_json):
+def generate_writing_topic(category, level, call_responses_json, language=None):
     if (not isinstance(category, str) or not 1 <= len(category.strip()) <= 50
             or "," in category or level not in LEVELS):
         raise ValueError("Choose a category and a CEFR level.")
+    german = language == "de"
     data = call_responses_json(
         "Create one fresh, realistic German writing exercise for the specified category and CEFR level. "
         "Give a concrete situation, audience and points to cover. Do not write a sample answer. "
-        "Return only a JSON object with three strings: title (short English title), "
-        "task (instructions in German), english (English translation of the instructions).",
+        + ("Use Swiss spelling: always ss, never ß. "
+           "Return only a JSON object with two strings: title (short German title), task (instructions in German)."
+           if german else
+           "Return only a JSON object with three strings: title (short English title), "
+           "task (instructions in German), english (English translation of the instructions)."),
         f"Category: {category.strip()}\nCEFR: {level}",
     )
     try:
         topic = normalize_topic({**data, "level": level, "tags": [category.strip()]})
-        if topic["task"] and topic["english"]:
+        if topic["task"] and (german or topic["english"]):
             return topic
     except (TypeError, RuntimeError):
         pass
@@ -209,11 +213,12 @@ def normalize_hints(value):
     return result if any(result.values()) else None
 
 
-def generate_writing_hints(topic, call_responses_json):
+def generate_writing_hints(topic, call_responses_json, language=None):
     try:
         topic = normalize_topic(topic)
     except RuntimeError as exc:
         raise ValueError(str(exc)) from exc
+    german = language == "de"
     data = call_responses_json(
         "Help a German learner write their own text for the given exercise. Suggest useful German for this "
         "exact task, at the learner's CEFR level and in the right register (formal or informal). "
@@ -221,9 +226,13 @@ def generate_writing_hints(topic, call_responses_json):
         "Return only a JSON object with four arrays: words (6 nouns, verbs or adjectives; nouns with article "
         "and plural ending, such as 'die Gefahr, -en'), connectors (4), phrases (4 sentence starters or fixed "
         "expressions, with … for the part the learner fills in), grammar (2 structures this task needs, such as "
-        "'seit + Präsens'). Each array item is an object with two strings: german, and note. The note is an "
-        "English meaning of at most 5 words; for connectors that send the verb to the end, add "
-        "' · verb at the end'; for grammar, the note is a German example of at most 6 words instead.",
+        "'seit + Präsens'). Each array item is an object with two strings: german, and note. "
+        + ("The note explains the meaning in simple German in at most 6 words, without English and with Swiss "
+           "spelling (ss, never ß); for connectors that send the verb to the end, add ', Verb am Ende'"
+           if german else
+           "The note is an English meaning of at most 5 words; for connectors that send the verb to the end, add "
+           "' · verb at the end'")
+        + "; for grammar, the note is a German example of at most 6 words instead.",
         f"Title: {topic['title']}\nCEFR: {topic['level'] or 'not given, aim for A2 to B1'}\n"
         f"Type: {', '.join(topic['tags'])}\nTask: {topic['task'] or topic['title']}",
     )

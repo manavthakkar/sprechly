@@ -1,3 +1,6 @@
+import { requestLanguage } from "./i18n/language.js";
+import { uiError } from "./i18n/text.js";
+
 // Shown when a request gets no answer at all, usually because the server
 // was stopped. A server error with its own message keeps that message.
 export const NETWORK_ERROR_MESSAGE = "Could not reach Sprechly. Check that it is still running.";
@@ -48,7 +51,7 @@ async function readJsonResponse(response) {
     // An unreadable reply must not acknowledge a save or discard a draft.
   }
   if (!response.ok) {
-    const error = new Error(body?.error || `Sprechly ran into a problem (error ${response.status}). Try again.`);
+    const error = new Error(uiError(body?.error) || `Sprechly ran into a problem (error ${response.status}). Try again.`);
     error.status = response.status;
     throw error;
   }
@@ -402,11 +405,11 @@ export function deleteWritingTopic(topic) {
 }
 
 export function generateWritingTopic(category, level) {
-  return fetchJson("/api/tagebuch/generate-topic", { category, level }, "POST");
+  return fetchJson("/api/tagebuch/generate-topic", { category, level, ...requestLanguage() }, "POST");
 }
 
 export function generateWritingHints(topic) {
-  return fetchJson("/api/tagebuch/hints", { topic }, "POST");
+  return fetchJson("/api/tagebuch/hints", { topic, ...requestLanguage() }, "POST");
 }
 
 export function listTagebuchEntries() {

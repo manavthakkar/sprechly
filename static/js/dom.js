@@ -511,6 +511,7 @@ export function queryDomRefs(root = document) {
     appInfoOpenAiVoiceKeyButton: queryOne(root, "#appInfoOpenAiVoiceKeyButton"),
     appInfoAiSourceNote: queryOne(root, "#appInfoAiSourceNote"),
     appInfoClaudeModelSelect: queryOne(root, "#appInfoClaudeModelSelect"),
+    appInfoLanguageSelect: queryOne(root, "#appInfoLanguageSelect"),
     appInfoClaudeModelDescription: queryOne(root, "#appInfoClaudeModelDescription"),
     appInfoCardVoiceSelect: queryOne(root, "#appInfoCardVoiceSelect"),
     vocabBasketAddForm: queryOne(root, "#vocabBasketAddForm"),

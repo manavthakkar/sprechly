@@ -1,5 +1,7 @@
 import { germanTextMatcher } from "../german-search.js";
-import { createSelectMenus } from "../select-menu.js";
+import { uiLocale } from "../i18n/language.js";
+import { uiText } from "../i18n/text.js";
+import { createSelectMenus, learnerOption } from "../select-menu.js";
 import {
   itemIsEasyGermanImport,
   itemIsTimedTranscriptImport,
@@ -7,6 +9,15 @@ import {
 } from "./source-kind.js";
 
 const SAVED_CONVERSATION_SPEAKER_COLOR_COUNT = 8;
+// The tag of the texts that come with the app.
+const SAMPLE_TAG = "Sample";
+const shownTag = (tag) => (tag === SAMPLE_TAG ? uiText(tag) : tag);
+const storedTag = (tag) => (tag === uiText(SAMPLE_TAG) ? SAMPLE_TAG : tag);
+// The sources in assets/library-samples that say something in English.
+const SAMPLE_SOURCES = new Set([
+  "AI-generated voices (OpenAI TTS)",
+  "youtube.com/watch?v=gl46OAObDtw · Deutsch mit Lari · CC BY 3.0 · Shortened",
+]);
 
 function savedConversationSpeakerSlot(value) {
   if (value === null || value === undefined || value === "") {
@@ -285,7 +296,7 @@ export function createSavedLibraryController({
     return {
       slug: String(item?.slug || "").trim(),
       tagebuch_date: String(item?.tagebuch_date || "").trim(),
-      title: String(item?.title || "").trim() || "Untitled text",
+      title: String(item?.title || "").trim() || uiText("Untitled text"),
       line_count: Math.max(0, Number(item?.line_count) || lines.length),
       word_count: Number.isFinite(rawWordCount) && rawWordCount > 0
         ? Math.round(rawWordCount)
@@ -303,7 +314,8 @@ export function createSavedLibraryController({
       transcript_language_code: String(item?.transcript_language_code || "").trim(),
       transcript_kind: String(item?.transcript_kind || "").trim(),
       english_transcript_kind: String(item?.english_transcript_kind || "").trim(),
-      tags: catalog ? canonicalizeLibraryTags(rawTags, { catalog }) : rawTags,
+      tags: (catalog ? canonicalizeLibraryTags(rawTags, { catalog }) : rawTags)
+        .map(shownTag),
       has_audio: hasAudio,
       favorite: Boolean(item?.favorite),
       created_at: createdAt,
@@ -763,7 +775,7 @@ export function createSavedLibraryController({
         .join("\n");
     }
 
-    return "No text available.";
+    return uiText("No text available.");
   }
 
   function renderSavedPreviewContent(item) {
@@ -777,7 +789,7 @@ export function createSavedLibraryController({
     const conversation = root.createElement("div");
     conversation.className = "saved-preview-conversation";
     conversation.setAttribute("role", "list");
-    conversation.setAttribute("aria-label", "Conversation transcript");
+    conversation.setAttribute("aria-label", uiText("Conversation transcript"));
     for (const turn of conversationTurns) {
       const turnElement = root.createElement("div");
       turnElement.className = "saved-preview-conversation-turn";
@@ -811,7 +823,7 @@ export function createSavedLibraryController({
   }
 
   function deleteSuccessMessage(title, relatedAudioCount, deletedAudioCount) {
-    const safeTitle = String(title || "").trim() || "Untitled text";
+    const safeTitle = String(title || "").trim() || uiText("Untitled text");
     if (relatedAudioCount <= 0) {
       return `Deleted “${safeTitle}”.`;
     }
@@ -868,11 +880,11 @@ export function createSavedLibraryController({
       })),
       ...libraryTagOptions().map((label, index) => ({
         value: `${LIBRARY_TAG_FILTER_PREFIX}${label}`, label, selected: libraryTagKey(label) === selectedTag,
-        group: index === 0 ? "Tags" : "",
+        group: index === 0 ? "Tags" : "", ofLearner: true,
       })),
     ];
-    savedTagPicker.replaceChildren(...options.map(({ value, label, selected, group }) => {
-      const option = new Option(label, value, false, selected);
+    savedTagPicker.replaceChildren(...options.map(({ value, label, selected, group, ofLearner }) => {
+      const option = ofLearner ? learnerOption(label, value, selected) : new Option(label, value, false, selected);
       if (group) {
         option.dataset.group = group;
       }
@@ -926,7 +938,7 @@ export function createSavedLibraryController({
     });
 
     const sorted = [...items];
-    const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+    const collator = new Intl.Collator(uiLocale(), { sensitivity: "base", numeric: true });
     const sortMode = state.savedLibrary.sort;
 
     sorted.sort((left, right) => {
@@ -1007,7 +1019,7 @@ export function createSavedLibraryController({
       return "";
     }
 
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat(uiLocale(), {
       month: "short",
       day: "numeric",
     }).format(parsed);
@@ -1363,13 +1375,13 @@ export function createSavedLibraryController({
 
     const source = normalizeSourceText(activeItem.source);
     const youtubeUrl = normalizeSourceText(activeItem.youtube_url);
-    const sourceLabel = source || youtubeUrl;
+    const sourceLabel = SAMPLE_SOURCES.has(source) ? uiText(source) : source || youtubeUrl;
     const sourceUrlHref = sourceLinkHref(source);
     const youtubeUrlHref = sourceLinkHref(youtubeUrl);
     const useYouTubeFallback = !source
       || (savedItemIsYouTubeSource(activeItem) && !sourceUrlHref && sourceLooksLikeYouTubeUrl(source));
     const sourceHref = sourceUrlHref || (useYouTubeFallback ? youtubeUrlHref : "");
-    savedPreviewTitle.textContent = activeItem.title || "Untitled text";
+    savedPreviewTitle.textContent = activeItem.title || uiText("Untitled text");
     renderSavedPreviewContent(activeItem);
     if (savedPreviewSourceButtonWrap instanceof HTMLElement) {
       savedPreviewSourceButtonWrap.hidden = !sourceLabel;
@@ -1580,7 +1592,7 @@ export function createSavedLibraryController({
     state.deleteDialog.open = true;
     state.deleteDialog.pending = false;
     state.deleteDialog.slug = activeItem.slug;
-    state.deleteDialog.title = activeItem.title || "Untitled text";
+    state.deleteDialog.title = activeItem.title || uiText("Untitled text");
     state.deleteDialog.audioCount = savedItemAudioUrls(activeItem).length;
     state.deleteDialog.status = "";
     state.deleteDialog.returnFocus = deleteSavedButton instanceof HTMLButtonElement
@@ -1709,7 +1721,7 @@ export function createSavedLibraryController({
           slug: activeItem.slug,
           title: requestedTitle,
           source: normalizeSourceText(state.savedPreviewEdit.source),
-          tags: state.savedPreviewEdit.tags,
+          tags: state.savedPreviewEdit.tags.map(storedTag),
         }),
       );
     } catch (error) {

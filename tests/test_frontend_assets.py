@@ -1,3 +1,4 @@
+import json
 import re
 import unittest
 from html.parser import HTMLParser
@@ -290,6 +291,17 @@ class FrontendAssetTests(unittest.TestCase):
         self.assertNotIn("./app.js", assets.script_sources)
         self.assertEqual(assets.stylesheets, ["./static/css/main.css"])
         self.assertNotIn("./styles.css", assets.stylesheets)
+
+    def test_the_installed_app_has_every_file_of_the_page(self):
+        project = (ROOT / "pyproject.toml").read_text(encoding="utf-8").split("[tool.setuptools.data-files]", 1)[1]
+        packaged = set()
+        for folder, patterns in re.findall(r'^"share/sprechly-assets/?([^"]*)" = (\[.*\])$', project, re.MULTILINE):
+            for pattern in json.loads(patterns):
+                self.assertEqual(folder, Path(pattern).parent.as_posix().removeprefix("."), pattern)
+                packaged.update(ROOT.glob(pattern))
+        missing = [path.relative_to(ROOT).as_posix() for folder in ("static", "assets")
+                   for path in (ROOT / folder).rglob("*") if path.is_file() and path not in packaged]
+        self.assertEqual(missing, [])
 
     def test_static_js_import_graph_is_resolvable_and_complete(self):
         reachable = resolve_graph(STATIC_JS_DIR / "main.js", STATIC_JS_DIR, js_static_imports)
