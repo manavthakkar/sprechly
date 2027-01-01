@@ -17,6 +17,9 @@ from sprechly.routes import (
     chatgpt_routes,
     grammar_routes,
     library_routes,
+    phone_routes,
+    speaking_routes,
+    speech_routes,
     stats_routes,
     system_routes,
     tagebuch_routes,
@@ -243,6 +246,13 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return None
         return resolved_audio_path
 
+    def speaking_audio_request(self):
+        return urlparse(self.path).path.startswith("/speaking/")
+
+    def speaking_audio_path(self):
+        segments = unquote(urlparse(self.path).path).split("/")[2:]
+        return self.app.speaking_audio_path(*segments) if len(segments) == 2 else None
+
     def translate_path(self, path):
         route = urlparse(path).path
         if self.static_library_audio_route(route):
@@ -256,10 +266,10 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         return super().translate_path(path)
 
     def end_headers(self):
-        if urlparse(self.path).path.startswith(("/api/backup", "/api/chatgpt/", "/auth/chatgpt/", "/api/openai-key", "/api/anthropic-key")):
+        if urlparse(self.path).path.startswith(("/api/backup", "/api/chatgpt/", "/auth/chatgpt/", "/api/openai-key", "/api/anthropic-key", "/api/phone-access")):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
-        if self.static_library_media_request():
+        if self.static_library_media_request() or self.speaking_audio_request():
             self.send_header("Cache-Control", "no-store, max-age=0")
             self.send_header("Pragma", "no-cache")
             self.send_header("Expires", "0")
@@ -295,6 +305,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             Path(getattr(self.app, "CHATGPT_AUTH_DIR", config.CHATGPT_AUTH_DIR)),
             config.OPENAI_KEY_PATH.parent,
             config.ANTHROPIC_KEY_PATH.parent,
+            config.PHONE_CERTIFICATE_PATH.parent,
         )
         requested_path = Path(super().translate_path(self.path)).resolve()
         if any(requested_path.is_relative_to(directory.resolve()) for directory in credential_dirs):
@@ -306,11 +317,14 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.hidden_static_path(requested_path):
             self.send_error(HTTPStatus.NOT_FOUND, "File not found")
             return None
-        if not self.static_library_media_request():
+        if self.speaking_audio_request():
+            audio_path = self.speaking_audio_path()
+        elif self.static_library_audio_request():
+            audio_path = self.static_library_audio_path(self.path)
+        elif self.static_library_media_request():
+            audio_path = self.static_library_video_path(self.path)
+        else:
             return super().send_head()
-
-        audio_path = (self.static_library_audio_path(self.path) if self.static_library_audio_request()
-                      else self.static_library_video_path(self.path))
         if audio_path is None:
             self.send_error(HTTPStatus.NOT_FOUND, "File not found")
             return None
@@ -334,7 +348,11 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return None
 
         self.send_response(HTTPStatus.PARTIAL_CONTENT if requested_range else HTTPStatus.OK)
-        self.send_header("Content-Type", self.guess_type(str(audio_path)))
+        content_type = self.guess_type(str(audio_path))
+        if self.speaking_audio_request():
+            # The same endings are used for videos, but these files only have sound.
+            content_type = content_type.replace("video/", "audio/")
+        self.send_header("Content-Type", content_type)
         self.send_header("Accept-Ranges", "bytes")
         if requested_range:
             start, end = requested_range
@@ -379,6 +397,8 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if route == "/api/status":
             self.handle_status_request()
             return
+        if route == "/api/phone-access":
+            return phone_routes.handle_access_status_request(self)
         if route in ("/api/openai-key", "/api/anthropic-key"):
             system_routes.handle_openai_key_status_request(self)
             return
@@ -415,6 +435,10 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if route == "/api/vocab/basket":
             self.handle_vocab_basket_request()
             return
+        if route == "/api/speaking/topics":
+            return speaking_routes.handle_topics_request(self)
+        if route == "/api/speaking/recording":
+            return speaking_routes.handle_recording_request(self, query)
         if route == "/api/tagebuch/topics":
             return tagebuch_routes.handle_topics_request(self)
         if route == "/api/tagebuch/entries":
@@ -437,7 +461,9 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/api/backup/restore":
             return backup_routes.restore(self)
-        if not self.path.startswith(("/api/library/", "/api/stats/", "/api/tagebuch/", "/api/vocab/")):
+        if not self.path.startswith((
+            "/api/library/", "/api/speaking/", "/api/stats/", "/api/tagebuch/", "/api/vocab/",
+        )):
             return self.dispatch_post()
         with backup.learner_request() as allowed:
             if not allowed:
@@ -450,6 +476,8 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path in system_routes.API_KEY_ROUTES:
             system_routes.handle_openai_key_request(self, self.path)
             return
+        if self.path == "/api/phone-access":
+            return phone_routes.handle_access_switch_request(self)
         if self.path == "/api/stats/streak-goal":
             self.handle_stats_streak_goal_request()
             return
@@ -507,6 +535,8 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/local-provider/install":
             self.handle_local_provider_install_request()
             return
+        if self.path == "/api/speech/recognize":
+            return speech_routes.handle_recognize_request(self)
         if self.path == "/api/library/add-samples":
             self.handle_library_add_samples_request()
             return
@@ -540,6 +570,20 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/vocab/basket/delete":
             self.handle_vocab_basket_delete_request()
             return
+        if self.path == "/api/speaking/topics":
+            return speaking_routes.handle_topic_save_request(self)
+        if self.path == "/api/speaking/topics/delete":
+            return speaking_routes.handle_topic_delete_request(self)
+        if self.path == "/api/speaking/recordings":
+            return speaking_routes.handle_recording_save_request(self)
+        if self.path == "/api/speaking/recordings/delete":
+            return speaking_routes.handle_recording_delete_request(self)
+        if self.path == "/api/speaking/evaluate":
+            return speaking_routes.handle_evaluate_request(self)
+        if self.path == "/api/speaking/feedback":
+            return speaking_routes.handle_feedback_request(self)
+        if self.path == "/api/speaking/say":
+            return speaking_routes.handle_say_request(self)
         if self.path == "/api/tagebuch/topics":
             return tagebuch_routes.handle_topics_request(self, save=True)
         if self.path == "/api/tagebuch/topics/delete":
@@ -582,7 +626,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
             return None, {"error": "Request body must be a JSON object."}
         return payload, None
 
-    def read_multipart_form(self, max_bytes=None):
+    def read_multipart_form(self, max_bytes=None, too_large="The Easy German import is too large."):
         try:
             content_length = int(self.headers.get("Content-Length", "0"))
         except (TypeError, ValueError):
@@ -590,7 +634,7 @@ class SprechlyHandler(SimpleHTTPRequestHandler):
         if content_length <= 0:
             return None, None, {"error": "Upload body is empty."}
         if max_bytes is not None and content_length > max_bytes:
-            return None, None, {"error": "The Easy German import is too large."}
+            return None, None, {"error": too_large}
 
         content_type = str(self.headers.get("Content-Type", "") or "")
         if not content_type.lower().startswith("multipart/form-data"):

@@ -164,6 +164,7 @@ export function createAppState(domRefs = {}) {
     showGrammarHintsTranscript: true,
     nounLineShapes: false,
     recordingEnabled: false,
+    wordCheckEnabled: true,
     autoplayEnabled: false,
     highlightTimer: null,
     sessionPlaybackTimer: null,

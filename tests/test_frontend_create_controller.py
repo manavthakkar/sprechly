@@ -60,7 +60,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertIn('id="createVoiceField"', index)
         self.assertIn('id="createVoiceLabel"', index)
         self.assertIn('id="createPromptField"', index)
-        self.assertIn('id="downloadThorstenVoiceButton" type="button">Download Thorsten High</button>', index)
+        self.assertIn('id="downloadThorstenVoiceButton" type="button">Download Supertonic</button>', index)
         self.assertIn('id="youtubeTitleInput"', index)
         self.assertIn('id="youtubeUrlInput"', index)
         self.assertIn('id="youtubeTagsList"', index)
@@ -332,6 +332,34 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertIn(["refresh", True], result["calls"])
         self.assertEqual(result["query"], "")
 
+    def test_ai_create_says_which_local_voices_will_speak(self):
+        script = self.AI_CONTROLLER_HARNESS.replace("SERVER_STATUS", "{ ai_ready: true }").replace(
+            "LOCAL_STATUS", "globalThis.localStatus",
+        ).replace(
+            "const calls = [];", "const calls = []; const hint = new HTMLElement(); hint.textContent = 'One voice.';",
+        ).replace("aiAudioLocalRetryButton: retry,", "aiAudioLocalRetryButton: retry, aiAudioLocalHint: hint,")
+        result = self.run_node_script(script + """
+            const hints = [];
+            const thorsten = { voice: "thorsten-high", ready: true };
+            const supertonic = { voice: "supertonic-woman", ready: true };
+            for (const [voices, translation] of [
+              [[thorsten], true], [[supertonic, thorsten], true], [[supertonic], false],
+              [[{ ...thorsten, ready: false }], false],
+            ]) {
+              globalThis.localStatus = { voices, translation: { ready: translation } };
+              controller.openAiComposer();
+              await settle();
+              hints.push([hint.textContent, local.disabled]);
+            }
+            console.log(JSON.stringify(hints));
+        """)
+        self.assertEqual(result, [
+            ["One voice.", False],
+            ["The free Supertonic voices on this computer, with a different one for each speaker.", False],
+            ["Download the translation model from the Local TTS screen first.", True],
+            ["Download a voice and the translation model from the Local TTS screen first.", True],
+        ])
+
     def test_ai_create_controller_never_swaps_an_audio_choice_that_becomes_unavailable(self):
         script = self.AI_CONTROLLER_HARNESS.replace(
             "SERVER_STATUS", "{ ai_ready: true, api_key_present: true }"
@@ -453,6 +481,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
             const libraryAiCreateController = controller;
             const libraryCreateController = { refreshLocalProviderStatus() {} };
             const createDownloadsController = options => options;
+            const uiIsGerman = () => false;
             const appInfoDialog = {}, sprechlyApi = {};
         """ + downloads + """
             globalThis.localStatusResponse = { voices: [], translation: { ready: false } };
@@ -1745,7 +1774,6 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const voiceSelect = new HTMLSelectElement("alloy");
                 voiceSelect.options = [{ value: "alloy" }, { value: "echo" }];
                 const createProviderLabel = new HTMLElement();
-                const createVoiceLabel = new HTMLElement();
                 const createPromptField = new HTMLElement();
                 const createConversationPanel = new HTMLElement();
                 const saveTextButton = new HTMLButtonElement();
@@ -1804,7 +1832,6 @@ class FrontendCreateControllerTests(unittest.TestCase):
                     voiceSelect,
                     saveTextButton,
                     createProviderLabel,
-                    createVoiceLabel,
                     createPromptField,
                     createConversationPanel,
                   },
@@ -1868,7 +1895,6 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const prefill = {
                   provider: state.createProvider,
                   label: createProviderLabel.textContent,
-                  voiceLabel: createVoiceLabel.textContent,
                   promptHidden: createPromptField.hidden,
                   conversationHidden: createConversationPanel.hidden,
                   conversationChecked: conversationToggle.checked,
@@ -1944,7 +1970,6 @@ class FrontendCreateControllerTests(unittest.TestCase):
 
         self.assertEqual(result["prefill"]["provider"], "thorsten_libretranslate")
         self.assertEqual(result["prefill"]["label"], "Local TTS")
-        self.assertEqual(result["prefill"]["voiceLabel"], "Model")
         self.assertTrue(result["prefill"]["promptHidden"])
         self.assertFalse(result["prefill"]["conversationHidden"])
         self.assertTrue(result["prefill"]["conversationChecked"])
@@ -2331,6 +2356,233 @@ class FrontendCreateControllerTests(unittest.TestCase):
             {"name": "Ron", "voice": "verse"},
         ])
 
+    def test_supertonic_gives_each_speaker_an_own_local_voice(self):
+        result = self.run_node_script(
+            """
+                class HTMLElement {
+                  constructor() {
+                    this.hidden = false;
+                    this.textContent = "";
+                    this.dataset = {};
+                    this.style = {};
+                    this.classes = {};
+                    this.classList = { toggle: (name, on) => { this.classes[name] = on; } };
+                  }
+                  setAttribute() {}
+                  removeAttribute() {}
+                  addEventListener(name, listener) { this[name] = listener; }
+                }
+                class HTMLInputElement extends HTMLElement {
+                  constructor(value = "") {
+                    super();
+                    this.value = value;
+                    this.checked = false;
+                    this.disabled = false;
+                  }
+                }
+                // Like a real one: only its options can be chosen, and new options choose the first.
+                class HTMLSelectElement extends HTMLElement {
+                  constructor(...voices) {
+                    super();
+                    this.replaceChildren(...voices.map((value) => ({ value, textContent: value })));
+                  }
+                  replaceChildren(...options) {
+                    this.options = options;
+                    this.value = (options.find((option) => option.selected) || options[0])?.value || "";
+                  }
+                  get value() { return this.current; }
+                  set value(value) { this.current = this.options.some((option) => option.value === value) ? value : ""; }
+                }
+                Object.assign(globalThis, {
+                  HTMLElement, HTMLInputElement, HTMLSelectElement,
+                  HTMLTextAreaElement: class extends HTMLInputElement {},
+                  HTMLButtonElement: class extends HTMLElement {},
+                  HTMLOListElement: class extends HTMLElement {},
+                });
+                class SpeakerRow extends HTMLElement {
+                  constructor(voice) {
+                    super();
+                    this.name = new HTMLInputElement();
+                    this.voice = new HTMLSelectElement("alloy", "ash", "echo");
+                    this.voice.value = voice;
+                  }
+                  querySelector(selector) {
+                    return {
+                      ".conversation-speaker-name-input": this.name, ".conversation-speaker-voice-select": this.voice,
+                    }[selector] || null;
+                  }
+                }
+
+                const { createLibraryCreateController } = await import("./static/js/library/create.js");
+                let finishDownload;
+                const rows = [new SpeakerRow("ash"), new SpeakerRow("echo")];
+                const conversationSpeakerList = new HTMLElement();
+                conversationSpeakerList.querySelectorAll = () => rows;
+                const refs = {
+                  titleInput: new HTMLInputElement("Gespräch"),
+                  textInput: new HTMLTextAreaElement("Anna: Hallo.\\nBen: Guten Tag."),
+                  promptInput: new HTMLTextAreaElement(),
+                  conversationToggle: new HTMLInputElement(),
+                  voiceSelect: new HTMLSelectElement("alloy", "echo"),
+                  createConversationPanel: new HTMLElement(),
+                  conversationDetails: new HTMLElement(),
+                  localProviderSetupPanel: new HTMLElement(),
+                  localProviderSetupTitle: new HTMLElement(),
+                  downloadThorstenVoiceButton: new HTMLButtonElement(),
+                  conversationSpeakerList,
+                };
+                const localVoices = ["supertonic-woman", "supertonic-man", "supertonic-woman-2", "thorsten-low", "thorsten-high"];
+                const supertonic = localVoices.slice(0, 3);
+                const providerStatus = (ready, defaultVoice, operation = { active: false }) => ({
+                  voices: localVoices.map((voice) => ({
+                    voice, installed: ready.includes(voice), ready: ready.includes(voice), piper_available: true,
+                  })),
+                  voice_options: localVoices, default_voice: defaultVoice,
+                  translation: { installed: ready.length > 0, ready: ready.length > 0, managed: true }, operation,
+                });
+                let localStatus = providerStatus([], "supertonic-woman");
+                const state = {
+                  creatingText: false, createReplaceSlug: "", createTags: [], defaultVoice: "alloy",
+                  serverStatus: { api_key_present: true, ai_ready: true, voice_options: ["alloy", "echo"] },
+                  savedLibrary: { query: "", tag: "", selectedSlug: "" },
+                  createPreview: { loading: false, lines: [], lineCount: 0, undoStack: [], message: "", requestId: 0 },
+                };
+                const payloads = [];
+                const downloads = [];
+                const controller = createLibraryCreateController({
+                  state, refs,
+                  api: {
+                    async createLibraryFromText(payload) {
+                      payloads.push(payload);
+                      return { slug: "gespraech", title: "Gespräch", lines: [] };
+                    },
+                    getLocalProviderStatus: async () => localStatus,
+                    installLocalProviderVoice(...asked) {
+                      downloads.push(asked);
+                      return new Promise((resolve) => { finishDownload = resolve; });
+                    },
+                  },
+                  root: { createElement: () => ({ value: "", textContent: "", selected: false }) },
+                  viewport: { setTimeout: () => 0, clearTimeout() {} },
+                  callbacks: { setCreateTags: (tags) => { state.createTags = tags; }, tagEditorValues: (tags) => tags },
+                });
+                const view = () => ({
+                  voice: refs.voiceSelect.value, setup: !refs.localProviderSetupPanel.hidden && [
+                    refs.localProviderSetupTitle.textContent, refs.downloadThorstenVoiceButton.textContent,
+                  ],
+                  panel: !refs.createConversationPanel.hidden, details: !refs.conversationDetails.hidden,
+                  onlyKeepsTurns: refs.createConversationPanel.classes["is-local"],
+                  options: refs.voiceSelect.options.map((option) => option.textContent),
+                  speakers: rows.map((row) => row.voice.value),
+                  speakerOptions: rows[1].voice.options.map((option) => option.value),
+                });
+                const settle = () => new Promise((resolve) => setImmediate(resolve));
+                const chooseVoice = (voice) => {
+                  refs.voiceSelect.value = voice;
+                  refs.voiceSelect.change();
+                  return view();
+                };
+                controller.bindEvents();
+
+                // Nothing is installed yet. All Supertonic voices are one download.
+                controller.setCreateProvider("thorsten_libretranslate");
+                refs.conversationToggle.checked = true;
+                await settle();
+                const newcomer = view();
+                const otherVoice = chooseVoice("supertonic-man");
+                refs.downloadThorstenVoiceButton.click({});
+                localStatus = providerStatus([], "supertonic-woman", { active: true, part: "supertonic-3", phase: "downloading_model" });
+                await controller.refreshLocalProviderStatus();
+                const downloading = view();
+                localStatus = providerStatus(supertonic, "supertonic-woman");
+                finishDownload(localStatus);
+                await settle();
+                const downloaded = view();
+
+                // Someone who has only Thorsten keeps that voice, and can download Supertonic from the list.
+                localStatus = providerStatus(["thorsten-high"], "thorsten-high");
+                controller.resetCreateTextComposer({ provider: "thorsten_libretranslate" });
+                await settle();
+                refs.conversationToggle.checked = true;
+                controller.syncConversationCreateState();
+                const thorstenAlone = view();
+                const offered = chooseVoice("supertonic-woman");
+                controller.resetCreateTextComposer({ provider: "thorsten_libretranslate" });
+                await settle();
+
+                // The voices are downloaded in Settings while the form is open.
+                localStatus = providerStatus([...supertonic, "thorsten-high"], "supertonic-woman");
+                await controller.refreshLocalProviderStatus();
+                refs.titleInput.value = "Gespräch";
+                refs.textInput.value = "Anna: Hallo.\\nBen: Guten Tag.";
+                refs.conversationToggle.checked = true;
+                controller.syncConversationCreateState();
+                const installed = view();
+
+                // The learner may choose any voice for anyone, also the same one twice.
+                rows[1].voice.value = "supertonic-woman";
+                controller.syncConversationCreateState();
+                const same = view().speakers;
+
+                // With more people than voices they start again. Thorsten speaks only when chosen.
+                rows.push(new SpeakerRow(""), new SpeakerRow(""), new SpeakerRow(""));
+                controller.syncConversationCreateState();
+                const many = view().speakers;
+                rows.length = 2;
+
+                rows[0].voice.value = "thorsten-high";
+                rows[1].voice.value = "supertonic-man";
+                rows[0].name.value = "Anna";
+                controller.syncConversationCreateState();
+                await controller.createFromText();
+
+                // While something else downloads, the form does not name its own voice.
+                localStatus = { ...localStatus, operation: { active: true, part: "parakeet-v3", phase: "downloading_model" } };
+                controller.setCreateProvider("thorsten_libretranslate");
+                await settle();
+                const otherDownload = refs.localProviderSetupTitle.textContent;
+
+                controller.setCreateProvider("openai");
+                const openai = view();
+                console.log(JSON.stringify({
+                  newcomer, otherVoice, downloads, downloading, downloaded, thorstenAlone, offered,
+                  installed, same, many, payload: payloads[0], otherDownload, openai,
+                }));
+            """
+        )
+
+        missing = ["Supertonic model is not downloaded", "Download Supertonic"]
+        voices = ["Supertonic, woman", "Supertonic, man", "Supertonic, woman 2", "Thorsten Low", "Thorsten High"]
+        for name, voice, setup, panel in (
+            ("newcomer", "supertonic-woman", missing, False), ("otherVoice", "supertonic-man", missing, False),
+            ("downloading", "supertonic-man", ["Downloading Supertonic model…", "Setting up…"], False),
+            ("downloaded", "supertonic-man", False, True),
+            ("thorstenAlone", "thorsten-high", False, False), ("offered", "supertonic-woman", missing, False),
+            ("installed", "supertonic-woman", False, True),
+        ):
+            with self.subTest(name):
+                view = result[name]
+                self.assertEqual((view["voice"], view["setup"], view["panel"]), (voice, setup, panel))
+                self.assertEqual(view["options"], voices)
+        # Without a part, so the translation follows.
+        self.assertEqual(result["downloads"], [["supertonic-man"]])
+        installed = result["installed"]
+        self.assertEqual((installed["details"], installed["onlyKeepsTurns"]), (True, False))
+        self.assertEqual(installed["speakers"], ["supertonic-woman", "supertonic-man"])
+        # A voice that still has to be downloaded can only be chosen above, where its button is.
+        self.assertEqual(installed["speakerOptions"],
+                         ["supertonic-woman", "supertonic-man", "supertonic-woman-2", "thorsten-high"])
+        self.assertEqual(result["same"], ["supertonic-woman"] * 2)
+        self.assertEqual(result["many"][2:], ["supertonic-man", "supertonic-woman-2", "supertonic-woman"])
+        payload = result["payload"]
+        self.assertEqual((payload["provider"], payload["voice"]), ("thorsten_libretranslate", "supertonic-woman"))
+        self.assertTrue(payload["conversation_enabled"] and payload["keep_local_conversation"])
+        self.assertEqual(payload["conversation_speakers"], [
+            {"name": "Anna", "voice": "thorsten-high"}, {"name": "", "voice": "supertonic-man"},
+        ])
+        self.assertEqual(result["otherDownload"], "Setting up local models…")
+        self.assertEqual(set(result["openai"]["speakerOptions"]), {"alloy", "echo"})
+
     def test_openai_create_mode_preserves_selected_voice_when_syncing_options(self):
         result = self.run_node_script(
             """
@@ -2493,7 +2745,6 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 const conversationToggle = new HTMLInputElement();
                 conversationToggle.checked = true;
                 const createVoiceField = new HTMLElement();
-                const createVoiceLabel = new HTMLElement();
                 const createPromptField = new HTMLElement();
                 const createConversationPanel = new HTMLElement();
                 const createProviderLabel = new HTMLElement();
@@ -2548,7 +2799,6 @@ class FrontendCreateControllerTests(unittest.TestCase):
                     voiceSelect,
                     conversationToggle,
                     createVoiceField,
-                    createVoiceLabel,
                     createPromptField,
                     createConversationPanel,
                     createProviderLabel,
@@ -2586,13 +2836,11 @@ class FrontendCreateControllerTests(unittest.TestCase):
                 controller.resetCreateTextComposer({ provider: "openai" });
                 const openAiUi = {
                   label: createProviderLabel.textContent,
-                  voiceLabel: createVoiceLabel.textContent,
                 };
                 controller.resetCreateTextComposer({ provider: "thorsten_libretranslate" });
                 voiceSelect.value = "thorsten-high";
                 const modeUi = {
                   label: createProviderLabel.textContent,
-                  voiceLabel: createVoiceLabel.textContent,
                   voiceHidden: createVoiceField.hidden,
                   promptHidden: createPromptField.hidden,
                   conversationHidden: createConversationPanel.hidden,
@@ -2606,9 +2854,7 @@ class FrontendCreateControllerTests(unittest.TestCase):
         )
 
         self.assertEqual(result["openAiUi"]["label"], "OpenAI TTS")
-        self.assertEqual(result["openAiUi"]["voiceLabel"], "Voice")
         self.assertEqual(result["modeUi"]["label"], "Local TTS")
-        self.assertEqual(result["modeUi"]["voiceLabel"], "Model")
         self.assertFalse(result["modeUi"]["voiceHidden"])
         self.assertTrue(result["modeUi"]["promptHidden"])
         self.assertTrue(result["modeUi"]["conversationHidden"])
@@ -3234,7 +3480,23 @@ class FrontendCreateControllerTests(unittest.TestCase):
                   source: state.sourceStatus,
                   button: downloadThorstenVoiceButton.textContent,
                 };
-                console.log(JSON.stringify({ before, installs: retried, translationMissingTitle, programMissing, failed }));
+                // Through the real requests, because in German the answer counts the translation as done.
+                const sent = [];
+                globalThis.fetch = async (_url, { body }) => {
+                  sent.push(JSON.parse(body));
+                  return new Response(JSON.stringify({ ...readyStatus, translation }));
+                };
+                api.installLocalProviderVoice = (await import("./static/js/api.js")).installLocalProviderVoice;
+                const german = [];
+                globalThis.document = { documentElement: { dataset: { uiLanguage: "de" } } };
+                for (const voice of ["thorsten-high", "supertonic-man"]) {
+                  voiceSelect.value = voice;
+                  await downloadThorstenVoiceButton.click();
+                  await new Promise((resolve) => setTimeout(resolve, 0));
+                  german.push([sent.pop(), state.localProvider.status.translation.ready]);
+                  state.localProvider.status = { ...readyStatus, translation };
+                }
+                console.log(JSON.stringify({ before, installs: retried, translationMissingTitle, programMissing, failed, german }));
             """
         )
 
@@ -3250,6 +3512,10 @@ class FrontendCreateControllerTests(unittest.TestCase):
         self.assertEqual(result["translationMissingTitle"], "Download the translation model first.")
         self.assertEqual(result["programMissing"], [
             "The translation program needs to be installed.", "Finish local setup first.",
+        ])
+        self.assertEqual(result["german"], [
+            [{"voice": "thorsten-high", "part": "voice"}, True],
+            [{"voice": "supertonic-man", "part": "supertonic-3"}, True],
         ])
         # A failure shows once, in the panel.
         self.assertEqual(

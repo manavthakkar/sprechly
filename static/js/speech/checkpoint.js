@@ -1,3 +1,4 @@
+import { uiText } from "../i18n/text.js";
 import { SPEECH_CHECKPOINTS_STORAGE_KEY } from "../preferences.js";
 import { animateFeedback, popIcon } from "../motion.js";
 
@@ -306,13 +307,13 @@ export function createSpeechCheckpointController({
       gutter = windowRef.document.createElement("div");
       gutter.className = "speech-checkpoint-gutter";
       gutter.setAttribute("aria-hidden", "true");
-      gutter.title = "Click to set a checkpoint";
+      gutter.title = uiText("Click to set a checkpoint");
       hoverDot = windowRef.document.createElement("span");
       hoverDot.className = "speech-checkpoint-dot is-hover";
       hoverDot.hidden = true;
       checkpointDot = windowRef.document.createElement("span");
       checkpointDot.className = "speech-checkpoint-dot is-set";
-      checkpointDot.title = "Remove checkpoint";
+      checkpointDot.title = uiText("Remove checkpoint");
       checkpointDot.hidden = true;
       gutter.append(hoverDot, checkpointDot);
       gutter.addEventListener("pointermove", handlePointerMove);

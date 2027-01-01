@@ -93,6 +93,25 @@ class TagebuchModuleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             tagebuch.generate_writing_hints(None, lambda *_: hints)
 
+    def test_the_german_interface_gets_exercises_and_hints_without_english(self):
+        asked = []
+
+        def answer(reply):
+            return lambda instructions, _input: asked.append(instructions) or reply
+
+        exercise = {"title": "Ein nasser Tag", "task": "Erzähl vom Regen."}
+        topic = tagebuch.generate_writing_topic("Wetter", "A2", answer(exercise), "de")
+        self.assertEqual((topic["title"], topic["task"], topic["english"]), ("Ein nasser Tag", "Erzähl vom Regen.", ""))
+        hints = {"words": [{"german": "nass", "note": "voll Wasser"}]}
+        self.assertEqual(tagebuch.generate_writing_hints(topic, answer(hints), "de")["words"], hints["words"])
+        for instructions in asked:
+            self.assertIn("never ß", instructions)
+            self.assertNotIn("English translation", instructions)
+        # The English interface still needs the translation.
+        with self.assertRaises(RuntimeError):
+            tagebuch.generate_writing_topic("Wetter", "A2", answer(exercise))
+        self.assertIn("English translation", asked[-1])
+
     def test_long_tags_are_trimmed_so_the_writing_still_saves(self):
         entry = self.save({
             "id": "2026-09-10-0123456789abcdef", "date": "2026-09-10", "entry_text": "Text",

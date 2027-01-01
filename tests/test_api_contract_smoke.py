@@ -734,6 +734,7 @@ class ApiContractSmokeTests(unittest.TestCase):
             mock.patch.object(server, "VOCAB_DECK_CARDS_DIR", self.vocab_dir),
             mock.patch.object(server, "VOCAB_BASKET_PATH", self.root / "vocab-basket" / "basket.json"),
             mock.patch.object(server, "TAGEBUCH_ENTRIES_DIR", self.tagebuch_dir),
+            mock.patch.object(server, "SPEAKING_DIR", self.root / "speaking"),
             mock.patch.object(server, "STATS_PATH", self.stats_path),
             mock.patch.object(server, "GERMAN_NOUNS_CSV_PATH", self.grammar_dir / "nouns.csv"),
             mock.patch.object(server, "GERMAN_NOUNS_DB_PATH", self.grammar_dir / "nouns.sqlite"),
@@ -882,9 +883,10 @@ class ApiContractSmokeTests(unittest.TestCase):
             generated = self.request_json("POST", "/api/tagebuch/generate-topic", {"category": "Card", "level": "A2"})
         self.assertIn("A2", ask.call_args.args[1])
         hints = {group: [{"german": "danke", "note": "thanks"}] for group in ("words", "connectors", "phrases", "grammar")}
-        with mock.patch.object(server, "call_responses_json", return_value=hints):
-            reply = self.request_json("POST", "/api/tagebuch/hints", {"topic": generated["topic"]})
+        with mock.patch.object(server, "call_responses_json", return_value=hints) as ask:
+            reply = self.request_json("POST", "/api/tagebuch/hints", {"topic": generated["topic"], "language": "de"})
         self.assertEqual(reply, {"hints": hints})
+        self.assertIn("simple German", ask.call_args.args[0])
         self.assert_post_error("/api/tagebuch/hints", {"topic": None}, 400)
         self.assertEqual(self.request_json("GET", "/api/tagebuch/topics")["topics"], [])
         topic = generated["topic"]
@@ -1419,7 +1421,10 @@ class ApiContractSmokeTests(unittest.TestCase):
         loaded_tagebuch = self.request_json("GET", "/api/tagebuch/entry?date=2026-05-08")
         self.assertEqual(loaded_tagebuch["entry"]["notes_markdown"], "- Alles korrekt.")
 
-        with mock.patch.object(server, "thorsten_model_status", lambda voice: {"voice": voice, "ready": True}):
+        with (
+            mock.patch.object(server, "supertonic_ready", return_value=False),
+            mock.patch.object(server, "thorsten_model_status", lambda voice: {"installed": True, "ready": True}),
+        ):
             speech_voices = self.request_json("GET", "/api/tagebuch/speech-voices")
             self.assertEqual(speech_voices["voices"], list(server.THORSTEN_VOICE_OPTIONS))
 

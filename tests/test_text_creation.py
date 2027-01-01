@@ -293,6 +293,8 @@ class TextCreationTests(unittest.TestCase):
                     "translate_sentences_with_libretranslate",
                     return_value=["Hello."],
                 ) as translate_mock,
+                mock.patch.object(server, "supertonic_ready", return_value=False),
+                mock.patch.object(server, "thorsten_model_status", return_value={"installed": True, "ready": True}),
                 mock.patch.object(server, "ensure_local_provider_ready") as ready_mock,
                 mock.patch.object(server, "request_thorsten_audio", return_value=b"fake wav") as tts_mock,
             ):
@@ -316,6 +318,37 @@ class TextCreationTests(unittest.TestCase):
                 translate_mock.assert_called_once_with(["Hallo."])
                 tts_mock.assert_called_once()
                 self.assertEqual(tts_mock.call_args.kwargs["voice"], "thorsten-high")
+
+    def test_the_german_interface_creates_audio_without_a_translation(self):
+        steps = []
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(server, "LIBRARY_DIR", Path(folder) / "library"),
+            mock.patch.object(server, "CACHE_DIR", Path(folder)),
+            mock.patch.object(server, "local_voice_status", return_value={"ready": True}),
+            mock.patch.object(server, "libretranslate_translation_status", side_effect=AssertionError("not needed")),
+            mock.patch.object(server, "translate_sentences_for_provider", side_effect=AssertionError("not needed")),
+            mock.patch.object(server, "request_local_audio", return_value=(b"fake wav", "wav")),
+            mock.patch.object(server, "request_tts_audio", return_value=b"fake audio"),
+            mock.patch.object(server, "generate_german_text_from_description", return_value={
+                "title": "Regen", "text": "Es regnet.", "conversation": False, "speakers": [],
+            }),
+        ):
+            for provider, voice in (("thorsten_libretranslate", "thorsten-high"), ("openai", "alloy")):
+                item = server.create_item_from_text(
+                    title="Der Garten", text="Die Rosen blühen. Es ist warm.", voice=voice, provider=provider,
+                    translate=False, progress_callback=lambda step: steps.append(step["phase"]),
+                )
+                self.assertEqual([line["english"] for line in item["lines"]], ["", ""])
+                self.assertTrue(all(line["audio_url"] for line in item["lines"]))
+            described = server.create_item_from_description("Regenwetter", provider="local", translate=False)
+        self.assertEqual([line["english"] for line in described["lines"]], [""])
+        self.assertNotIn("translating", steps)
+        with (
+            mock.patch.object(server, "local_voice_status", return_value={"ready": False}),
+            self.assertRaisesRegex(ValueError, "before generating local audio"),
+        ):
+            server.create_item_from_text(title="", text="Hallo.", voice="", provider="local", translate=False)
 
     @mock.patch.object(server, "save_practice_item", return_value={"slug": "demo"})
     @mock.patch.object(server, "clear_saved_item_reservation", new=lambda slug: None)
@@ -576,6 +609,7 @@ class CreateItemFromDescriptionTests(unittest.TestCase):
         self.patches = [
             mock.patch.object(server, "LIBRARY_DIR", self.library_dir),
             mock.patch.object(server, "CACHE_DIR", cache_dir),
+            mock.patch.object(server, "supertonic_ready", return_value=False),
         ]
         for patcher in self.patches:
             patcher.start()
@@ -633,7 +667,7 @@ class CreateItemFromDescriptionTests(unittest.TestCase):
             mock.patch.object(
                 server,
                 "thorsten_model_status",
-                side_effect=lambda voice: {"ready": voice == "thorsten-medium"},
+                side_effect=lambda voice: dict.fromkeys(("installed", "ready"), voice == "thorsten-medium"),
             ),
             mock.patch.object(server, "ensure_local_provider_ready") as ready_mock,
             mock.patch.object(
@@ -666,7 +700,7 @@ class CreateItemFromDescriptionTests(unittest.TestCase):
 
         with (
             mock.patch.object(server, "call_responses_json", return_value=CONVERSATION_REPLY) as call_mock,
-            mock.patch.object(server, "thorsten_model_status", return_value={"ready": True}),
+            mock.patch.object(server, "thorsten_model_status", return_value={"installed": True, "ready": True}),
             mock.patch.object(server, "ensure_local_provider_ready", side_effect=ready),
             mock.patch.object(server, "request_thorsten_audio") as audio_mock,
         ):

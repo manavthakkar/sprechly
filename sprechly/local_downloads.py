@@ -10,6 +10,7 @@ import hashlib
 import json
 import shutil
 import sys
+import tarfile
 import tempfile
 import zipfile
 from functools import lru_cache
@@ -40,7 +41,10 @@ TOOL_EXCLUDE_NEWER = "2026-12-19T00:00:00Z"
 LOCAL_TOOLS = {
     "piper-tts": ("1.9.2", "piper"),
     "libretranslate": ("1.10.0", "libretranslate"),
+    "sherpa-onnx": ("2.0.4", "sherpa-onnx-cli"),
 }
+# Packages a tool needs beside its own dependencies.
+LOCAL_TOOL_EXTRAS = {"sherpa-onnx": ("numpy==2.5.5",)}
 
 _PIPER_VOICES_URL = (
     "https://huggingface.co/rhasspy/piper-voices/resolve/"
@@ -92,6 +96,37 @@ SENTENCE_MODEL = {
     "url": "https://github.com/LibreTranslate/MiniSBD/releases/download/v0.0.1/de.onnx",
     "sha256": "00320fe47a79269bf4a85b4e3aa9a4b367fcc2528af23aa41cbad0203b35d1e7",
 }
+
+_SHERPA_MODELS_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
+# Archives for the sherpa-onnx tool. `files` are needed, `notices` are kept when present.
+SPEECH_MODELS = {
+    # Recognises 25 languages. NVIDIA, CC BY 4.0.
+    "parakeet-v3": {
+        "url": f"{_SHERPA_MODELS_URL}/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
+        "sha256": "45894326b0394a80b928be7f80dad937e94275acd0ebbd8de356c95f4d539f9d",
+        "files": ("encoder.int8.onnx", "encoder.int8.weights", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"),
+        "notices": ("README.md", "LICENSE"),
+    },
+    # German only, for slower computers. NVIDIA, CC BY 4.0.
+    "german-small": {
+        "url": f"{_SHERPA_MODELS_URL}/asr-models/"
+               "sherpa-onnx-nemo-transducer-stt_de_fastconformer_hybrid_large_pc-int8.tar.bz2",
+        "sha256": "73b3cce9f94a19fc04bc54b55abd576b622e3925a84ddd554a95e5984bc11677",
+        "files": ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"),
+        "notices": ("README.md", "LICENSE"),
+    },
+    # Speaks with several voices. Supertone, OpenRAIL-M (only its sample code is MIT).
+    "supertonic-3": {
+        "url": f"{_SHERPA_MODELS_URL}/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2",
+        "sha256": "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427",
+        "files": ("duration_predictor.int8.onnx", "text_encoder.int8.onnx", "vector_estimator.int8.onnx",
+                  "vocoder.int8.onnx", "tts.json", "unicode_indexer.bin", "voice.bin"),
+        "notices": ("README.md", "LICENSE"),
+    },
+}
+SPEECH_MODEL_RECEIPT = "installed.json"
+# Best first. The learner can switch to the small one on a slower computer.
+RECOGNITION_MODELS = ("parakeet-v3", "german-small")
 
 
 # Status polling and audio playback should only hash a large model when it changes.
@@ -174,10 +209,12 @@ def _download(url, target, opener, sha256, progress):
 
 def tool_install_command(uv, package):
     version, _command = LOCAL_TOOLS[package]
+    extras = [argument for extra in LOCAL_TOOL_EXTRAS.get(package, ()) for argument in ("--with", extra)]
     return [
         uv, "tool", "install", "--force",
         "--python", TOOL_PYTHON,
         "--exclude-newer", TOOL_EXCLUDE_NEWER,
+        *extras,
         f"{package}=={version}",
     ]
 
@@ -194,6 +231,52 @@ def tool_is_current(package, tools_dir):
 
 def tool_command_path(package, provider_dir):
     return Path(provider_dir) / "bin" / LOCAL_TOOLS[package][1]
+
+
+def tool_python_path(package, tools_dir):
+    python = "Scripts/python.exe" if os.name == "nt" else "bin/python"
+    return Path(tools_dir) / package / python
+
+
+def speech_model_ready(folder, name):
+    folder = Path(folder)
+    try:
+        receipt = json.loads((folder / SPEECH_MODEL_RECEIPT).read_text(encoding="utf-8"))
+        sizes = receipt["files"]
+        return receipt["sha256"] == SPEECH_MODELS[name]["sha256"] and all(
+            (folder / file).stat().st_size == sizes[file] for file in SPEECH_MODELS[name]["files"]
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def unpack_speech_model(archive_path, folder, name):
+    folder = Path(folder)
+    model = SPEECH_MODELS[name]
+    wanted = {*model["files"], *model["notices"]}
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=str(folder.parent), prefix="unpack-") as staging:
+        unpacked = Path(staging) / name
+        unpacked.mkdir()
+        sizes = {}
+        with tarfile.open(archive_path, "r:bz2") as archive:
+            for entry in archive:
+                file = entry.name.rsplit("/", 1)[-1]
+                # Only known names are written, as plain files, so no path or link in the archive matters.
+                if not entry.isfile() or file not in wanted or file in sizes:
+                    continue
+                with archive.extractfile(entry) as source, (unpacked / file).open("wb") as target:
+                    shutil.copyfileobj(source, target, 1024 * 1024)
+                sizes[file] = entry.size
+        missing = [file for file in model["files"] if file not in sizes]
+        if missing:
+            raise URLError(f"{model['url']} does not contain {', '.join(missing)}")
+        (unpacked / SPEECH_MODEL_RECEIPT).write_text(
+            json.dumps({"sha256": model["sha256"], "files": sizes}), encoding="utf-8",
+        )
+        if folder.exists():
+            shutil.rmtree(folder)
+        unpacked.replace(folder)
 
 
 def sentence_model_path(libretranslate_dir):

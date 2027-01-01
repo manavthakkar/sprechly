@@ -10,6 +10,8 @@
 
 body {
   margin: 0;
+  /* The notch of a phone held sideways. */
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   min-height: 100dvh;
   font-family: var(--font-body);
   color: var(--text);
@@ -83,4 +85,18 @@ input:is([type="text"], [type="url"], [type="search"], [type="number"]):focus-vi
   width: 0;
   height: 0;
   overflow: hidden;
+}
+
+:root[data-ui-language="de"] [data-english-only] {
+  display: none !important;
+}
+
+/* No English flash before the German text is in place. The page shows by itself if a script fails. */
+:root[data-ui-language="de"]:not([data-translated]) body {
+  visibility: hidden;
+  animation: show-page 0s 3s forwards;
+}
+
+@keyframes show-page {
+  to { visibility: visible; }
 }

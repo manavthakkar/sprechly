@@ -23,6 +23,7 @@ classifiers = [
 ]
 dependencies = [
     "certifi",
+    "cryptography>=42",
     "deno>=2.3.0",
     "fsrs==6.3.2",
     "pyjwt[crypto]>=2.10.1,<3",
@@ -46,20 +47,24 @@ include = ["sprechly*"]
 
 [tool.setuptools.data-files]
 "share/sprechly-assets" = ["index.html"]
-"share/sprechly-assets/static" = ["static/icon.svg"]
+"share/sprechly-assets/static" = ["static/icon.svg", "static/phone-login.html"]
 "share/sprechly-assets/static/backgrounds" = ["static/backgrounds/*.svg", "static/backgrounds/*.webp"]
 "share/sprechly-assets/static/css" = ["static/css/*.css"]
 "share/sprechly-assets/static/css/components" = ["static/css/components/*.css"]
 "share/sprechly-assets/static/css/features" = ["static/css/features/*.css"]
 "share/sprechly-assets/static/js" = ["static/js/*.js"]
 "share/sprechly-assets/static/js/audio" = ["static/js/audio/*.js"]
+"share/sprechly-assets/static/js/i18n" = ["static/js/i18n/*.js"]
+"share/sprechly-assets/static/js/i18n/german" = ["static/js/i18n/german/*.js"]
 "share/sprechly-assets/static/js/library" = ["static/js/library/*.js"]
 "share/sprechly-assets/static/js/practice" = ["static/js/practice/*.js"]
+"share/sprechly-assets/static/js/speaking" = ["static/js/speaking/*.js"]
 "share/sprechly-assets/static/js/speech" = ["static/js/speech/*.js"]
 "share/sprechly-assets/static/js/stats" = ["static/js/stats/*.js"]
 "share/sprechly-assets/static/js/tagebuch" = ["static/js/tagebuch/*.js"]
 "share/sprechly-assets/static/js/vocab" = ["static/js/vocab/*.js"]
 "share/sprechly-assets/assets/browser-extension" = ["assets/browser-extension/*.xpi"]
+"share/sprechly-assets/assets/speech" = ["assets/speech/*.wav"]
 "share/sprechly-assets/assets/voice-previews" = ["assets/voice-previews/*.mp3"]
 "share/sprechly-assets/assets/library-samples/ein-morgen-in-berlin" = ["assets/library-samples/ein-morgen-in-berlin/*.*"]
 "share/sprechly-assets/assets/library-samples/ein-morgen-in-berlin/audio" = ["assets/library-samples/ein-morgen-in-berlin/audio/*.*"]

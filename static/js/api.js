@@ -1,3 +1,6 @@
+import { requestLanguage, uiIsGerman } from "./i18n/language.js";
+import { uiError } from "./i18n/text.js";
+
 // Shown when a request gets no answer at all, usually because the server
 // was stopped. A server error with its own message keeps that message.
 export const NETWORK_ERROR_MESSAGE = "Could not reach Sprechly. Check that it is still running.";
@@ -21,6 +24,24 @@ export function onServerReachabilityChange(listener) {
   reachabilityListeners.add(listener);
 }
 
+// A phone has to sign in (sprechly/phone_handler.py). After a while the server no longer knows it.
+const signInListeners = new Set();
+let signedIn = true;
+
+function setSignedIn(value) {
+  if (value === signedIn) {
+    return;
+  }
+  signedIn = value;
+  for (const listener of signInListeners) {
+    listener(value);
+  }
+}
+
+export function onSignInChange(listener) {
+  signInListeners.add(listener);
+}
+
 // Wraps each step that waits on the server (the request and reading its
 // reply), so an answer cut off partway reads the same as no answer.
 async function fromServer(step) {
@@ -41,6 +62,7 @@ async function fromServer(step) {
 
 async function readJsonResponse(response) {
   const rawText = await fromServer(response.text());
+  setSignedIn(response.status !== 401);
   let body;
   try {
     body = JSON.parse(rawText);
@@ -48,7 +70,7 @@ async function readJsonResponse(response) {
     // An unreadable reply must not acknowledge a save or discard a draft.
   }
   if (!response.ok) {
-    const error = new Error(body?.error || `Sprechly ran into a problem (error ${response.status}). Try again.`);
+    const error = new Error(uiError(body?.error) || `Sprechly ran into a problem (error ${response.status}). Try again.`);
     error.status = response.status;
     throw error;
   }
@@ -112,6 +134,14 @@ export function getSystemStatus() {
   return fetchJson("/api/status");
 }
 
+export function getPhoneAccess() {
+  return fetchJson("/api/phone-access");
+}
+
+export function setPhoneAccess(enabled, language) {
+  return fetchJson("/api/phone-access", { enabled, language }, "POST");
+}
+
 export function getChatGPTStatus() {
   return fetchJson("/api/chatgpt/status");
 }
@@ -140,12 +170,74 @@ export function getVoicePreviews() {
   return fetchJson("/api/voice-previews");
 }
 
-export function getLocalProviderStatus() {
-  return fetchJson("/api/local-provider/status");
+// The German interface shows no English, so its audio needs no translation.
+function withoutTranslation(status) {
+  return uiIsGerman() ? { ...status, translation: { ...status.translation, ready: true, installed: true } } : status;
 }
 
-export function installLocalProviderVoice(voice, { part = "" } = {}) {
-  return fetchJson("/api/local-provider/install", { voice, part }, "POST");
+export async function getLocalProviderStatus() {
+  return withoutTranslation(await fetchJson("/api/local-provider/status"));
+}
+
+export async function installLocalProviderVoice(voice, { part = "" } = {}) {
+  return withoutTranslation(await fetchJson("/api/local-provider/install", { voice, part }, "POST"));
+}
+
+// A 16 kHz WAV in, the understood text out; it never leaves this computer.
+export function recognizeSpeech(recording, { expected = "" } = {}) {
+  const form = new FormData();
+  form.append("audio", recording, "recording.wav");
+  form.append("expected", expected);
+  return fetchFormJson("/api/speech/recognize", form);
+}
+
+export function listSpeakingTopics() {
+  return fetchJson("/api/speaking/topics");
+}
+
+export function saveSpeakingTopic(topic) {
+  return fetchJson("/api/speaking/topics", topic, "POST");
+}
+
+export function deleteSpeakingTopic(id) {
+  return fetchJson("/api/speaking/topics/delete", { id }, "POST");
+}
+
+export function getSpeakingRecording(topicId, id) {
+  return fetchJson(withQuery("/api/speaking/recording", { topic_id: topicId, id }));
+}
+
+export function saveSpeakingRecording(topicId, { blob, seconds, turns }) {
+  const form = new FormData();
+  form.append("audio", blob, "recording");
+  form.append("topic_id", topicId);
+  form.append("duration_seconds", String(seconds));
+  form.append("turns", JSON.stringify(turns));
+  return fetchFormJson("/api/speaking/recordings", form);
+}
+
+export function fetchSpeakingAudio({ topic_id: topicId, file }) {
+  return fetchBlob(`/speaking/${encodeURIComponent(topicId)}/${encodeURIComponent(file)}`);
+}
+
+export function evaluateSpeakingRecording({ topic_id: topicId, id }, wav) {
+  const form = new FormData();
+  form.append("audio", wav, "recording.wav");
+  form.append("topic_id", topicId);
+  form.append("id", id);
+  return fetchFormJson("/api/speaking/evaluate", form);
+}
+
+export function deleteSpeakingRecording({ topic_id: topicId, id }) {
+  return fetchJson("/api/speaking/recordings/delete", { topic_id: topicId, id }, "POST");
+}
+
+export function getSpeakingFeedback({ topic_id: topicId, id }) {
+  return fetchJson("/api/speaking/feedback", { topic_id: topicId, id }, "POST");
+}
+
+export function saySpeakingPrompt(text) {
+  return fetchBlob("/api/speaking/say", { text }, "POST");
 }
 
 export function getStatsSummary({ year, month, today } = {}) {
@@ -170,7 +262,7 @@ export function previewLibraryLines(payload) {
 }
 
 export function createLibraryFromText(payload) {
-  return fetchJson("/api/library/from-text", payload, "POST");
+  return fetchJson("/api/library/from-text", { ...payload, ...requestLanguage() }, "POST");
 }
 
 export function getLibraryTextCreateProgress(operationId) {
@@ -182,7 +274,7 @@ export function createLibrarySpeechText(payload) {
 }
 
 export function createLibraryFromDescription(payload) {
-  return fetchJson("/api/library/from-description", payload, "POST");
+  return fetchJson("/api/library/from-description", { ...payload, ...requestLanguage() }, "POST");
 }
 
 export function startLibraryYoutubeImport(payload) {
@@ -345,11 +437,11 @@ export function deleteWritingTopic(topic) {
 }
 
 export function generateWritingTopic(category, level) {
-  return fetchJson("/api/tagebuch/generate-topic", { category, level }, "POST");
+  return fetchJson("/api/tagebuch/generate-topic", { category, level, ...requestLanguage() }, "POST");
 }
 
 export function generateWritingHints(topic) {
-  return fetchJson("/api/tagebuch/hints", { topic }, "POST");
+  return fetchJson("/api/tagebuch/hints", { topic, ...requestLanguage() }, "POST");
 }
 
 export function listTagebuchEntries() {

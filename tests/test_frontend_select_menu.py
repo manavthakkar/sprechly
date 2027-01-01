@@ -136,6 +136,8 @@ class FrontendSelectMenuTests(unittest.TestCase):
               enhanceSelects(root, [speaker]);
             }
             const [, button, menu] = speakers[0].parent.children;
+            const scrolled = [];
+            menu.scrollIntoView = ({ block }) => scrolled.push(block);
             button.click();
             menu.dispatchEvent({ type: "keydown", key: "ArrowDown", preventDefault() {} });
             const before = root.activeElement;
@@ -145,12 +147,13 @@ class FrontendSelectMenuTests(unittest.TestCase):
             console.log(JSON.stringify({
               ids: speakers.map((speaker) => speaker.parent.children[2].id),
               redrawn: root.activeElement !== before, focused: root.activeElement.textContent,
-              open: !menu.hidden, label: button.getAttribute("aria-label"),
+              open: !menu.hidden, label: button.getAttribute("aria-label"), scrolled,
             }));
         """)
         self.assertEqual(len(set(result["ids"])), 2)
         self.assertEqual([result["redrawn"], result["focused"], result["open"]], [True, "Ash", True])
         self.assertEqual(result["label"], "Model, Alloy")
+        self.assertEqual(result["scrolled"], ["nearest"])
 
     def test_card_voice_follows_other_tabs_and_keeps_session_choice_if_storage_fails(self):
         result = self.run_node_script(self.DOM + """
@@ -202,6 +205,56 @@ class FrontendSelectMenuTests(unittest.TestCase):
         self.assertEqual(result["activeOptions"], ["", "shimmer", "alloy"])
         self.assertEqual(result["changedOptions"], result["activeOptions"])
         self.assertEqual(result["previews"], [])
+
+    def test_card_voice_offers_the_local_voices_once_supertonic_is_installed(self):
+        result = self.run_node_script(self.DOM + """
+            const { createCardVoiceSetting } = await import("./static/js/vocab/card-voice.js");
+            globalThis.document = root;
+            globalThis.window = root.defaultView = new Element();
+            globalThis.Option = class { constructor(text, value) { return option(text, value); } };
+            let stored = "supertonic-man";
+            window.localStorage = { getItem: () => stored, setItem: (key, value) => { stored = value; } };
+            const previews = [];
+            const setting = createCardVoiceSetting({ select, playPreview: voice => previews.push(voice) });
+            const noKey = { api_key_present: false, voice_options: ["alloy"] };
+            const withKey = { ...noKey, api_key_present: true };
+            const thorsten = [{ voice: "thorsten-low", ready: false }, { voice: "thorsten-high", ready: true }];
+            const supertonic = ["supertonic-woman", "supertonic-man"].map(voice => ({ voice, ready: true }));
+            const view = () => ({
+              shown: select.parent.children[1].textContent, disabled: select.disabled,
+              options: Array.from(select.options, option => `${option.textContent}=${option.value}`),
+              asks: [setting.voice(), setting.localVoice()],
+            });
+            const choose = (value) => {
+              select.value = value;
+              select.dispatchEvent({ type: "change" });
+              return view();
+            };
+            setting.render(noKey);
+            const early = view();
+            setting.render(noKey, { default_voice: "thorsten-high", voices: thorsten });
+            const thorstenAlone = view();
+            setting.render(noKey, { default_voice: "supertonic-woman", voices: [...supertonic, ...thorsten] });
+            const installed = view();
+            const automatic = choose("");
+            setting.render(withKey);
+            const keyAdded = view();
+            const openai = choose("alloy");
+            const local = choose("thorsten-high");
+            console.log(JSON.stringify({ early, thorstenAlone, installed, automatic, keyAdded, openai, local, previews, stored }));
+        """)
+        for view in (result["early"], result["thorstenAlone"]):
+            self.assertEqual((view["shown"], view["disabled"], view["asks"]), ("Local TTS", True, ["", ""]))
+        local = ["Supertonic, woman=", "Supertonic, man=supertonic-man", "Thorsten High=thorsten-high"]
+        self.assertEqual(result["installed"], {
+            "shown": "Supertonic, man", "disabled": False, "options": local, "asks": ["", "supertonic-man"],
+        })
+        self.assertEqual((result["automatic"]["shown"], result["automatic"]["asks"]), ("Supertonic, woman", ["", ""]))
+        self.assertEqual(result["keyAdded"]["options"], [*local, "Alloy=alloy"])
+        self.assertEqual((result["openai"]["shown"], result["openai"]["asks"]), ("Alloy", ["alloy", ""]))
+        self.assertEqual((result["local"]["shown"], result["local"]["asks"]), ("Thorsten High", ["", "thorsten-high"]))
+        self.assertEqual(result["previews"], ["supertonic-woman", "alloy", "thorsten-high"])
+        self.assertEqual(result["stored"], "thorsten-high")
 
 
 if __name__ == "__main__":

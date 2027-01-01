@@ -2,8 +2,9 @@ from http import HTTPStatus
 
 from sprechly.api_keys import anthropic_key, openai_key
 from sprechly.config import ANTHROPIC_TEXT_MODEL, SETTINGS_LOCATION
+from sprechly.local_downloads import SPEECH_MODELS
 from sprechly.openai_client import text_key_provider
-from sprechly.routes.request_guard import is_local_app_request, require_local_app_request
+from sprechly.routes.request_guard import is_local_app_request, is_phone_request, require_local_app_request
 
 
 def handle_status_request(handler):
@@ -21,8 +22,8 @@ def handle_status_request(handler):
     key_provider = text_key_provider(chatgpt["connected"], key_status) if local_app_request else ""
     vocab_review_audio_voice = app.DEFAULT_THORSTEN_VOICE_NAME
     try:
-        vocab_review_audio_voice = app.default_ready_thorsten_voice()
-        vocab_review_audio_ready = bool(app.thorsten_model_status(vocab_review_audio_voice).get("ready"))
+        vocab_review_audio_voice = app.default_local_voice()
+        vocab_review_audio_ready = bool(app.local_voice_status(vocab_review_audio_voice).get("ready"))
     except Exception:
         vocab_review_audio_ready = False
     payload = {
@@ -40,8 +41,9 @@ def handle_status_request(handler):
         "voice_options": app.SUPPORTED_VOICE_OPTIONS,
         "retired_voice_options": app.RETIRED_VOICE_OPTIONS,
         "default_voice": app.DEFAULT_VOICE_NAME,
-        "thorsten_voice_options": app.THORSTEN_VOICE_OPTIONS,
-        "default_thorsten_voice": app.DEFAULT_THORSTEN_VOICE_NAME,
+        # Every local voice. The names are from when Thorsten was the only one.
+        "thorsten_voice_options": app.local_voice_options(),
+        "default_thorsten_voice": app.preferred_local_voice(),
         "vocab_review_audio_voice": vocab_review_audio_voice,
         "vocab_review_audio_ready": vocab_review_audio_ready,
         "default_voice_prompt": app.DEFAULT_VOICE_INSTRUCTIONS,
@@ -59,6 +61,13 @@ def handle_status_request(handler):
         payload["warning"] = (
             "No OpenAI API key is set, so OpenAI TTS is unavailable. Local TTS still works."
         )
+    payload["phone_connection"] = is_phone_request(handler)
+    if payload["phone_connection"]:
+        # Keys, accounts and folder names of this computer stay on it.
+        payload.pop("warning", None)
+        payload.update((field, type(payload[field])()) for field in (
+            *key_status, "ai_ready", "chatgpt_connected", "cache_dir", "voice_preview_dir", "library_dir", "stats_path",
+        ))
     handler.respond_json(HTTPStatus.OK, payload)
 
 
@@ -79,7 +88,14 @@ def handle_voice_previews_request(handler):
 
 
 def handle_local_provider_status_request(handler):
-    handler.respond_json(HTTPStatus.OK, handler.app.local_provider_status())
+    status = handler.app.local_provider_status()
+    if is_phone_request(handler):
+        # The rest names folders and services of this computer.
+        status = {
+            "recognition": status["recognition"],
+            "voices": [{"voice": voice["voice"], "ready": voice["ready"]} for voice in status["voices"]],
+        }
+    handler.respond_json(HTTPStatus.OK, status)
 
 
 def handle_local_provider_install_request(handler):
@@ -95,15 +111,21 @@ def handle_local_provider_install_request(handler):
         return
 
     part = payload.get("part", "")
-    if part not in ("", "voice", "translation"):
-        handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": "part must be voice or translation."})
+    if part not in ("", "voice", "translation", *SPEECH_MODELS):
+        *names, last = SPEECH_MODELS
+        handler.respond_json(HTTPStatus.BAD_REQUEST, {
+            "error": f"part must be voice, translation, {', '.join(names)} or {last}.",
+        })
         return
 
     try:
-        status = handler.app.install_local_provider_voice(
-            str(payload.get("voice") or ""),
-            part=part,
-        )
+        if part in SPEECH_MODELS:
+            status = handler.app.install_speech_part(part)
+        else:
+            status = handler.app.install_local_provider_voice(
+                str(payload.get("voice") or ""),
+                part=part,
+            )
     except ValueError as exc:
         handler.respond_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         return

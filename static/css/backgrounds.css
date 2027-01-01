@@ -121,10 +121,11 @@ body::after,
   .midnight-flight span:nth-child(3) { scale: 1 -1; animation-delay: -288s; }
   .midnight-flight span:nth-child(4) { scale: -1 -1; animation-delay: -432s; }
 
-  /* An open dialog blurs the page behind it, which flickers over a moving background. */
-  :root[data-ambient-motion="true"]:has(dialog[open]) body::before,
-  :root[data-ambient-motion="true"]:has(dialog[open]) body::after,
-  :root[data-ambient-motion="true"]:has(dialog[open]) .midnight-flight span,
+  /* An open dialog blurs the page behind it, which flickers over a moving background. While Speaking records or
+     listens to a recording, a slow computer needs its power for that. */
+  :root[data-ambient-motion="true"]:has(dialog[open], .speaking-panel [data-working]) body::before,
+  :root[data-ambient-motion="true"]:has(dialog[open], .speaking-panel [data-working]) body::after,
+  :root[data-ambient-motion="true"]:has(dialog[open], .speaking-panel [data-working]) .midnight-flight span,
   body:has(#practiceTabPanel:not([hidden]))::before,
   body:has(#practiceTabPanel:not([hidden]))::after,
   body:has(#practiceTabPanel:not([hidden])) .midnight-flight span {

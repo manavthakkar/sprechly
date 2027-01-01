@@ -135,16 +135,20 @@ _DATA_PATHS = resolve_data_paths()
 DATA_DIR = _DATA_PATHS["data_dir"]
 CACHE_DIR = _DATA_PATHS["cache_dir"]
 VOICE_PREVIEW_DIR = ASSET_ROOT / "assets" / "voice-previews"
+SPEECH_LEAD_IN_PATH = ASSET_ROOT / "assets" / "speech" / "lead-in.wav"
 SAMPLE_LIBRARY_DIR = ASSET_ROOT / "assets" / "library-samples"
 LIBRARY_DIR = _DATA_PATHS["library_dir"]
 APP_DATA_DIR = _DATA_PATHS["app_data_dir"]
 CHATGPT_AUTH_DIR = APP_DATA_DIR / "chatgpt"
 OPENAI_KEY_PATH = APP_DATA_DIR / "openai" / "api_key.json"
 ANTHROPIC_KEY_PATH = APP_DATA_DIR / "anthropic" / "api_key.json"
+# Holds the private key as well.
+PHONE_CERTIFICATE_PATH = APP_DATA_DIR / "phone" / "certificate.pem"
 STATS_PATH = APP_DATA_DIR / "stats.json"
 VOCAB_DECK_DIR = APP_DATA_DIR / "vocab_deck"
 VOCAB_DECK_CARDS_DIR = VOCAB_DECK_DIR / "cards"
 VOCAB_BASKET_PATH = VOCAB_DECK_DIR / "basket.json"
+SPEAKING_DIR = APP_DATA_DIR / "speaking"
 TAGEBUCH_DIR = APP_DATA_DIR / "tagebuch"
 TAGEBUCH_ENTRIES_DIR = TAGEBUCH_DIR / "entries"
 GERMAN_NOUNS_DIR = APP_DATA_DIR / "german-nouns"
@@ -154,7 +158,11 @@ INSTANCE_LOCK_PATH = APP_DATA_DIR / "running-app.lock"
 LIBRARY_LOCK_PATH = LIBRARY_DIR / ".running-app.lock"
 # The port the Windows launcher always tries first: the browser keeps drafts per port.
 BROWSER_PORT_PATH = APP_DATA_DIR / "browser-port"
+# Where phone access listens while it is switched on. If the port is taken, the next free one is used.
+PHONE_HOST = os.environ.get("SPRECHLY_PHONE_HOST", "").strip() or "0.0.0.0"
+PHONE_PORT = int(os.environ.get("SPRECHLY_PHONE_PORT", "").strip() or 8484)
 THORSTEN_MODELS_DIR = LOCAL_PROVIDERS_DIR / "thorsten"
+SPEECH_MODELS_DIR = LOCAL_PROVIDERS_DIR / "speech"
 LIBRETRANSLATE_DATA_DIR = LOCAL_PROVIDERS_DIR / "libretranslate"
 LIBRETRANSLATE_MODELS_DIR = LIBRETRANSLATE_DATA_DIR / "packages"
 LIBRETRANSLATE_CACHE_DIR = LIBRETRANSLATE_DATA_DIR / "cache"

@@ -1,3 +1,5 @@
+import { uiIsGerman } from "../i18n/language.js";
+
 function noop() {}
 
 function defaultNormalizeUiText(text) {
@@ -32,6 +34,13 @@ export function normalizePracticeNoteDraftValue(value) {
   return String(value || "").replace(/\r\n?/gu, "\n");
 }
 
+const GERMAN_ANSWER_RULES = [
+  "",
+  "Write the whole answer in simple German with short sentences and common words, also the section titles and the table headers.",
+  "Use these section titles: Verben, Nomen im Satz, Grammatik im Satz, Ähnliche Beispiele, Konjugation.",
+  "Use Swiss spelling: always ss, never ß. Do not use any English.",
+];
+
 export function buildSentenceNotesPrompt(sentence) {
   const promptSentence = String(sentence || "").trim();
   return [
@@ -43,6 +52,7 @@ export function buildSentenceNotesPrompt(sentence) {
     "Do not add praise, greetings, conversational filler, or closing remarks.",
     "Do not say things like \"Great sentence\", \"Let's break it down\", or \"If you want, I can...\".",
     "Start directly with section 1.",
+    ...(uiIsGerman() ? GERMAN_ANSWER_RULES : []),
     "",
     "For the given sentence, provide:",
     "",

@@ -431,7 +431,7 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
               h.windowRef.scrollTo = () => {};
               const context = { state, createNavigationController, window: h.windowRef,
                 HTMLElement: Element, speechLayoutController: h.controller };
-              for (const name of ['setup', 'practice', 'vocab', 'stats', 'tagebuch']) {
+              for (const name of ['setup', 'practice', 'speaking', 'vocab', 'stats', 'tagebuch']) {
                 context[`${name}TabButton`] = new Element();
                 context[`${name}TabPanel`] = new Element();
               }
@@ -448,11 +448,12 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
               let videoRenders = 0, heightUpdates = 0;
               context.vocabSourceController = { cancel() {} };
               context.youtubeVideoController = { render() { videoRenders++; } };
+              context.speakingController = { enter() {}, leave() {} };
               for (const name of ['cancelCompareSourceAudioPlayback', 'currentLines', 'currentPracticeTitle',
                 'currentSessionIsSpeech', 'hasActiveRepeatWindow', 'interruptCurrentLoop',
                 'pauseSessionRecordingPlayback', 'pauseSpeechWordPlayback', 'speechPlaybackStarting', 'refreshStatsSummary',
                 'refreshTagebuchEntries', 'refreshVocabDeckData', 'schedulePracticeLayoutUpdate',
-                'scheduleSavedLibraryLayoutUpdate', 'scheduleStatsPanelLayoutUpdate',
+                'scheduleSavedLibraryLayoutUpdate', 'scheduleSpeakingPanelLayoutUpdate', 'scheduleStatsPanelLayoutUpdate',
                 'scheduleTagebuchPanelLayoutUpdate', 'scheduleVocabDeckLayoutUpdate', 'setPhase',
                 'setSessionStatus', 'stopVocabReviewAudio', 'stopVoicePreview',
                 'updateTransportControls', 'updateTransportMetadata']) context[name] = () => {};

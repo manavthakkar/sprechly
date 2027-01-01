@@ -1,0 +1,142 @@
+/* The page on a phone (js/phone-view.js) has only the exercises. The server for phones refuses what is hidden here. */
+:root:not([data-phone]) .phone-only,
+:root[data-phone] :is(
+  .not-on-phone,
+  [data-speaking-downloads],
+  #serverOfflineIndicator,
+  #statsTabButton,
+  #tagebuchTabButton,
+  .saved-library-toolbar-action,
+  .saved-library-favorite,
+  #savedPreviewEmptyActions,
+  #editSavedButton,
+  #deleteSavedButton,
+  #pendingMeaningsButton,
+  .pending-meanings-separator,
+  #transportActionsDivider,
+  #openNotesButton,
+  .speech-meaning-pause-card,
+  .speech-english-card:has([aria-pressed="false"]:disabled),
+  #vocabTabDailyWordWarning,
+  #vocabAddButton,
+  #vocabBasketButton,
+  #vocabEmptyAddButton,
+  .vocab-card-delete-button
+) {
+  display: none !important;
+}
+
+/* Four tabs fit in one row. */
+@media (max-width: 720px) {
+  :root[data-phone] .app-shell {
+    --small-screen-panel-top: 130px;
+  }
+
+  :root[data-phone] .tab-button {
+    flex: 1 1 auto;
+  }
+}
+
+/* Stays in view, also in the middle of an exercise. */
+.phone-notice {
+  position: sticky;
+  top: max(10px, env(safe-area-inset-top));
+  z-index: 30;
+  margin: 10px 0 0;
+  padding: 12px 16px;
+  border: 1px solid var(--error);
+  border-radius: 16px;
+  background: var(--surface-strong);
+}
+
+/* The padding only makes the link easier to hit, the lines stay where they are. */
+.phone-notice a {
+  padding-block: 14px;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* Settings, General, Phone: how to open the exercises on a phone (phone-access.js). */
+.phone-access-details {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  border-top: 1px solid var(--divider);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.phone-access-details[hidden] {
+  display: none;
+}
+
+.phone-access-login {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+}
+
+/* Black on white in both themes, because many cameras don't read a light code on a dark ground. */
+.phone-access-qr {
+  flex: 0 0 auto;
+  width: 184px;
+  height: 184px;
+  border-radius: 12px;
+  background: #fff;
+  fill: #000;
+  shape-rendering: crispEdges;
+}
+
+.phone-access-login dl {
+  flex: 1 1 200px;
+  margin: 0;
+}
+
+.phone-access-login dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.phone-access-login dd {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+#phoneAccessCode {
+  font-size: 1.5rem;
+  letter-spacing: 0.06em;
+}
+
+.phone-access-details :is(ol, ul) {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 1.4em;
+}
+
+.phone-access-details li > ul,
+.phone-access-details summary + ul {
+  margin-top: 6px;
+}
+
+.phone-access-details summary {
+  width: fit-content;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.phone-access-message {
+  margin: 0;
+  color: var(--error);
+  font-size: 0.88rem;
+}
+
+.phone-access-message:empty {
+  display: none;
+}

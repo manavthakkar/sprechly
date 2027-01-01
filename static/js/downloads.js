@@ -1,14 +1,15 @@
-// Settings → Downloads: the German voice, the translation and the noun list in
-// one place. Closing Settings or losing a reply does not stop the queue.
+// Settings → Downloads: everything that runs on this computer in one place.
+// Closing Settings or losing a reply does not stop the queue.
 const POLL_MS = 1000;
 const READY_NOTE = "Everything is ready. Local audio and translation now work without internet.";
 
 export function createDownloadsController({
-  root, api, viewport = window, onLocalStatus = () => {}, onFinished = () => {},
+  root, api, viewport = window, translationNeeded = true, onLocalStatus = () => {}, onFinished = () => {},
 } = {}) {
   const note = root.querySelector("[data-downloads-note]");
   const allButton = root.querySelector("[data-downloads-all]");
   const startNote = note.textContent;
+  let shownNote = startNote;
   const queue = [];
   const errors = new Map();
   let local = null;
@@ -18,10 +19,11 @@ export function createDownloadsController({
   let pollTimer = 0;
   let pendingRefresh = Promise.resolve();
 
-  // An installed voice is kept; otherwise the app's default one is downloaded.
+  // An installed Thorsten voice is kept; otherwise the server takes its default one.
   function voiceToInstall() {
-    const installed = (local?.voices || []).filter(entry => entry.installed).map(entry => entry.voice);
-    return installed.includes(local?.default_voice) ? local.default_voice : installed[0] || local?.default_voice || "";
+    const installed = (local?.voices || []).map(entry => entry.installed && entry.voice)
+      .filter(voice => voice && voice.startsWith("thorsten-"));
+    return installed.includes(local?.default_voice) ? local.default_voice : installed[0] || "";
   }
 
   function localPart(part) {
@@ -33,15 +35,29 @@ export function createDownloadsController({
     };
   }
 
+  // The app uses one recognition model at a time. The small one is never needed.
+  function recognitionModel(part, { needed }) {
+    return {
+      ...localPart(part),
+      installed: () => local?.recognition?.model === part,
+      stored: () => Boolean(local?.recognition?.installed.includes(part)),
+      optional: () => !needed || Boolean(local?.recognition?.model),
+    };
+  }
+
   const items = {
-    voice: localPart("voice"),
-    translation: localPart("translation"),
+    "supertonic-3": localPart("supertonic-3"),
+    // Thorsten is never needed.
+    voice: { ...localPart("voice"), optional: () => true },
+    translation: { ...localPart("translation"), optional: () => !translationNeeded },
     nouns: {
       installed: () => Boolean(nouns?.installed),
       operation: () => (nouns?.operation?.active ? nouns.operation : null),
       failure: () => "",
       install: () => api.downloadGrammarDictionary(),
     },
+    "parakeet-v3": recognitionModel("parakeet-v3", { needed: true }),
+    "german-small": recognitionModel("german-small", { needed: false }),
   };
   const ids = Object.keys(items);
   const rows = Object.fromEntries(ids.map((id) => {
@@ -59,6 +75,7 @@ export function createDownloadsController({
   const operationActive = () => ids.some(id => items[id].operation());
   const isBusy = id => id === current || queue.includes(id) || Boolean(items[id].operation());
   const canStart = id => Boolean(local && nouns && !loadError) && !items[id].installed() && !isBusy(id);
+  const missing = () => ids.filter(id => !items[id].installed() && !items[id].optional?.());
 
   function operationPercent(operation) {
     if (!String(operation?.phase || "").startsWith("downloading") || operation.percent == null) return null;
@@ -76,7 +93,7 @@ export function createDownloadsController({
     badge.hidden = !installed;
     button.hidden = installed;
     button.disabled = !canStart(id);
-    if (!busy) button.textContent = message ? "Try again" : "Download";
+    if (!busy) button.textContent = message ? "Try again" : items[id].stored?.() ? "Use this one" : "Download";
     else if (!operation) button.textContent = "Waiting…";
     else if (percent !== null) button.textContent = `${percent}%`;
     else button.textContent = "Installing…";
@@ -93,12 +110,13 @@ export function createDownloadsController({
 
   function render() {
     ids.forEach(renderRow);
-    const ready = ids.every(id => items[id].installed() && !isBusy(id));
+    const ready = !missing().length && !ids.some(isBusy);
     const text = loadError || (ready ? READY_NOTE : startNote);
     // Writing the same text again would make screen readers repeat it.
-    if (note.textContent !== text) note.textContent = text;
+    if (text !== shownNote) note.textContent = text;
+    shownNote = text;
     allButton.hidden = ready;
-    allButton.disabled = !ids.some(canStart);
+    allButton.disabled = !missing().some(canStart);
   }
 
   async function load() {
@@ -184,7 +202,7 @@ export function createDownloadsController({
   }
 
   for (const id of ids) rows[id].button.addEventListener("click", () => start([id]));
-  allButton.addEventListener("click", () => start(ids));
+  allButton.addEventListener("click", () => start(missing()));
 
   return { refresh };
 }

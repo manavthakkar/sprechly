@@ -1,12 +1,15 @@
 import {
   buildSpeechMeaningPrompt,
+  shownMeaning,
   withoutCorrectedSentence,
-  withoutEmptySentenceTranslation,
   withoutSentenceTranslation,
 } from "../speech/meanings.js";
 import { aiUsageText, keyBiller, ASK_AI_UNAVAILABLE_MESSAGE, setTextWithSettingsLink } from "../chatgpt.js";
 import { animateFeedback, revealMeaning } from "../motion.js";
 import { noMatchesText } from "../german-search.js";
+import { uiIsGerman } from "../i18n/language.js";
+import { localMeaningHeadings } from "../i18n/meaning.js";
+import { uiText } from "../i18n/text.js";
 import { normalizeVocabBasketItems } from "./basket.js";
 import { bindVocabWordListPaste, normalizeVocabSentence, parseManualVocabWords } from "./word-list.js";
 import {
@@ -92,11 +95,13 @@ function englishInputRules({ several = false, sentence = "" } = {}) {
 // For a German word entered with a sentence that may be English: the AI puts
 // a German translation on a "**German sentence:**" line, which the dialog
 // moves into the sentence field (see germanSentenceFromMeaning).
-const SENTENCE_LANGUAGE_RULES = [
-  "Sentence language rules:",
-  "- If the Sentence is not German (for example English), translate it into natural German that uses the target word, and write that translation on a line \"**German sentence:** <the German sentence>\" directly before the Dictionary form line. Then treat the German sentence as the sentence everywhere in your answer: translate it in Sentence translation and explain the target word as used in it.",
-  "- If the Sentence is German, leave out the German sentence line.",
-];
+function sentenceLanguageRules() {
+  return [
+    "Sentence language rules:",
+    `- If the Sentence is not German (for example English), translate it into natural German that uses the target word, and write that translation on a line "**German sentence:** <the German sentence>" directly before the Dictionary form line. Then treat the German sentence as the sentence everywhere in your answer: ${uiIsGerman() ? "" : "translate it in Sentence translation and "}explain the target word as used in it.`,
+    "- If the Sentence is German, leave out the German sentence line.",
+  ];
+}
 
 const GERMAN_SENTENCE_LABEL = /^\s*(?:[-*]\s*)?\*\*\s*German sentence\s*:?\s*\*\*\s*:?\s*(.*?)\s*$/iu;
 
@@ -211,7 +216,7 @@ export function buildManualVocabPrompt(value, { context = "", contexts = [], eng
       context: sentence,
       generateExampleSentence: !sentence,
     });
-    return sentence ? [prompt, "", ...SENTENCE_LANGUAGE_RULES].join("\n") : prompt;
+    return sentence ? [prompt, "", ...sentenceLanguageRules()].join("\n") : prompt;
   }
 
   const perCardPrompt = buildSpeechMeaningPrompt({
@@ -687,7 +692,9 @@ export function createVocabDeckHelpers({
   }
 
   function markdownPreviewText(markdown, limit = 180) {
-    const source = normalizePracticeLineNote(withoutSentenceTranslation(withoutCorrectedSentence(markdown)));
+    const source = localMeaningHeadings(
+      normalizePracticeLineNote(withoutSentenceTranslation(withoutCorrectedSentence(markdown))),
+    );
     if (!source) {
       return "";
     }
@@ -966,11 +973,12 @@ export function createVocabDeckRenderer({
     const markdown = !storedContext && parsed.exampleSentence
       ? parsed.meaningMarkdown
       : source;
-    return withoutEmptySentenceTranslation(withoutCorrectedSentence(normalizePracticeLineNote(markdown)))
-      .split(/\r?\n/u)
-      .filter((line) => !/^\s*(?:[-*]\s*)?\*\*Dictionary form:\*\*/iu.test(line))
-      .join("\n")
-      .trim();
+    return shownMeaning(
+      normalizePracticeLineNote(markdown)
+        .split(/\r?\n/u)
+        .filter((line) => !/^\s*(?:[-*]\s*)?\*\*Dictionary form:\*\*/iu.test(line))
+        .join("\n"),
+    ).trim();
   }
 
   function appendVocabContextSourceMeta(container, context) {
@@ -1381,8 +1389,8 @@ export function createVocabDeckRenderer({
     if (vocabReviewHeading instanceof HTMLElement) {
       const revealedWord = review.revealed && card ? reviewCardDisplayWord(card) : "";
       vocabReviewHeading.textContent = sessionComplete
-        ? "Review complete"
-        : (revealedWord || "Review in progress");
+        ? uiText("Review complete")
+        : (revealedWord || uiText("Review in progress"));
     }
     vocabReviewMeta.hidden = false;
     renderReviewProgress(review, card);
@@ -1801,7 +1809,9 @@ export function createVocabDeckRenderer({
     }
     if (deckEmpty) {
       vocabEmptyHeading.textContent = "No cards yet";
-      vocabEmptyText.textContent = "Save words while you practice, or add one yourself.";
+      vocabEmptyText.textContent = state.serverStatus?.phone_connection
+        ? "Save words in Sprechly on your computer. Then review them here."
+        : "Save words while you practice, or add one yourself.";
     } else if (noMatches) {
       vocabEmptyHeading.textContent = "No matching cards";
       if (!state.vocabDeck.loading && !state.vocabDeck.needsRefresh) {
@@ -1858,6 +1868,7 @@ export function createVocabDeckController({
   onBasketItemsCarded = () => {},
   vocabReviewAudioAutoplayEnabled = () => true,
   vocabCardOpenAiVoice = () => "",
+  vocabCardLocalVoice = () => "",
   normalizePracticeLineNote = defaultNormalizePracticeLineNote,
   renderMarkdownPreview = defaultRenderMarkdownPreview,
   writeClipboardText = async () => {},
@@ -2390,7 +2401,7 @@ export function createVocabDeckController({
       if (previewMode) {
         renderMarkdownPreview(
           addVocabMeaningPreview,
-          withoutEmptySentenceTranslation(addVocabMeaningInput instanceof HTMLElement ? addVocabMeaningInput.value : ""),
+          shownMeaning(addVocabMeaningInput instanceof HTMLElement ? addVocabMeaningInput.value : ""),
           { emptyMessage: "Nothing to preview yet." },
         );
       }
@@ -4022,7 +4033,12 @@ export function createVocabDeckController({
 
     try {
       const openaiVoice = vocabCardOpenAiVoice();
-      const blob = await api.getVocabReviewAudio(openaiVoice ? { text, openai_voice: openaiVoice } : { text });
+      const localVoice = vocabCardLocalVoice();
+      const blob = await api.getVocabReviewAudio({
+        text,
+        ...(openaiVoice && { openai_voice: openaiVoice }),
+        ...(localVoice && { voice: localVoice }),
+      });
       if (!requestIsCurrent()) {
         return;
       }

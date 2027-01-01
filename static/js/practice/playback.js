@@ -4,6 +4,8 @@ export const MIN_PARTIAL_REPEAT_WINDOW_SECONDS = 1;
 export const MIN_REPEAT_WINDOW_SECONDS = 2;
 export const MAX_REPEAT_WINDOW_SECONDS = 24;
 export const REPEAT_WINDOW_WORD_SECONDS = 0.85;
+// Learners speak more slowly than the audio, and a word that is cut off cannot be understood.
+export const WORD_CHECK_WINDOW_FACTOR = 1.5;
 
 function noop() {}
 
@@ -21,6 +23,8 @@ export function createPracticePlaybackController({
   } = refs;
   const {
     abortCompletedSessionRevision = noop,
+    checkWords = noop,
+    checksWords = () => false,
     clearActiveVocabHelp = noop,
     clearAudioListeners = noop,
     clearSessionRecordingState = noop,
@@ -60,6 +64,7 @@ export function createPracticePlaybackController({
 
   let spokenMs = 0;
   let segmentStartMs = 0;
+  let wordCheck = null;
 
   function repeatElapsedMs() {
     const elapsed = windowRef.performance.now() - state.repeatWindowStartedAt;
@@ -208,7 +213,8 @@ export function createPracticePlaybackController({
     const extraSeconds = Math.max(0, Number(pauseInput.value) || 0);
     const playbackDurationSeconds = currentPlaybackDurationSeconds(playbackRate);
     if (playbackDurationSeconds > 0) {
-      return clampRepeatSeconds(playbackDurationSeconds + extraSeconds);
+      const factor = checksWords() ? WORD_CHECK_WINDOW_FACTOR : 1;
+      return clampRepeatSeconds(playbackDurationSeconds * factor + extraSeconds);
     }
 
     const wordEstimateSeconds = Math.max(
@@ -235,7 +241,7 @@ export function createPracticePlaybackController({
     }
     // The interrupting action already stopped the recorder and owns its final audio.
     if (recordTurn && !repeatWindowResult.interrupted) {
-      await stopTurnRecording();
+      wordCheck = checkWords(await stopTurnRecording(), line);
     }
     const completedWindow = Boolean(repeatWindowResult)
       && !repeatWindowResult.interrupted
@@ -395,8 +401,15 @@ export function createPracticePlaybackController({
       }
 
       if (state.autoplayEnabled) {
-        await runLineLoop(index + 1);
-        return;
+        // Words the app did not understand stay on screen until the learner goes on.
+        const understood = await wordCheck;
+        if (loopId !== state.activeLoopId || state.paused) {
+          return;
+        }
+        if (understood !== false) {
+          await runLineLoop(index + 1);
+          return;
+        }
       }
 
       setSessionStatus("ready");

@@ -1,4 +1,4 @@
-const TAB_NAMES = ["setup", "practice", "vocab", "stats", "tagebuch"];
+const TAB_NAMES = ["setup", "practice", "speaking", "vocab", "stats", "tagebuch"];
 
 function normalizeTabName(name) {
   return TAB_NAMES.includes(name) ? name : "setup";
@@ -13,11 +13,13 @@ export function createNavigationController({
   const {
     setupTabButton,
     practiceTabButton,
+    speakingTabButton,
     vocabTabButton,
     statsTabButton,
     tagebuchTabButton,
     setupTabPanel,
     practiceTabPanel,
+    speakingTabPanel,
     vocabTabPanel,
     statsTabPanel,
     tagebuchTabPanel,
@@ -31,8 +33,10 @@ export function createNavigationController({
     currentLines,
     currentPracticeTitle = () => "",
     currentSessionIsSpeech,
+    enterSpeaking = () => {},
     hasActiveRepeatWindow,
     interruptCurrentLoop,
+    leaveSpeaking = () => {},
     pauseSessionRecordingPlayback,
     pauseSpeechWordPlayback,
     speechPlaybackStarting = () => false,
@@ -41,6 +45,7 @@ export function createNavigationController({
     refreshVocabDeckData,
     schedulePracticeLayoutUpdate,
     scheduleSavedLibraryLayoutUpdate,
+    scheduleSpeakingPanelLayoutUpdate = () => {},
     scheduleStatsPanelLayoutUpdate,
     scheduleTagebuchPanelLayoutUpdate,
     scheduleVocabDeckLayoutUpdate,
@@ -68,6 +73,10 @@ export function createNavigationController({
     return state.activeTab === "setup" && !setupTabPanel.hidden;
   }
 
+  function speakingTabIsVisible() {
+    return state.activeTab === "speaking" && !speakingTabPanel.hidden;
+  }
+
   function vocabTabIsVisible() {
     return state.activeTab === "vocab" && !vocabTabPanel.hidden;
   }
@@ -81,16 +90,23 @@ export function createNavigationController({
   }
 
   function activeTabButton() {
-    if (state.activeTab === "practice") {
+    return tabButtonFor(state.activeTab);
+  }
+
+  function tabButtonFor(name) {
+    if (name === "practice") {
       return practiceTabButton;
     }
-    if (state.activeTab === "vocab") {
+    if (name === "speaking") {
+      return speakingTabButton;
+    }
+    if (name === "vocab") {
       return vocabTabButton;
     }
-    if (state.activeTab === "stats") {
+    if (name === "stats") {
       return statsTabButton;
     }
-    if (state.activeTab === "tagebuch") {
+    if (name === "tagebuch") {
       return tagebuchTabButton;
     }
     return setupTabButton;
@@ -104,6 +120,7 @@ export function createNavigationController({
     const tabs = [
       { name: "setup", button: setupTabButton, panel: setupTabPanel },
       { name: "practice", button: practiceTabButton, panel: practiceTabPanel },
+      { name: "speaking", button: speakingTabButton, panel: speakingTabPanel },
       { name: "vocab", button: vocabTabButton, panel: vocabTabPanel },
       { name: "stats", button: statsTabButton, panel: statsTabPanel },
       { name: "tagebuch", button: tagebuchTabButton, panel: tagebuchTabPanel },
@@ -171,6 +188,9 @@ export function createNavigationController({
     if (state.activeTab === "setup") {
       scheduleSavedLibraryLayoutUpdate();
     }
+    if (state.activeTab === "speaking") {
+      scheduleSpeakingPanelLayoutUpdate();
+    }
     if (state.activeTab === "vocab") {
       scheduleVocabDeckLayoutUpdate();
     }
@@ -185,6 +205,9 @@ export function createNavigationController({
   function tabNameForButton(button) {
     if (button === practiceTabButton) {
       return "practice";
+    }
+    if (button === speakingTabButton) {
+      return "speaking";
     }
     if (button === vocabTabButton) {
       return "vocab";
@@ -205,8 +228,9 @@ export function createNavigationController({
     }
 
     event.preventDefault();
-    const buttons = [setupTabButton, practiceTabButton, vocabTabButton, statsTabButton, tagebuchTabButton]
-      .filter((button) => !button.disabled);
+    const buttons = [
+      setupTabButton, practiceTabButton, speakingTabButton, vocabTabButton, statsTabButton, tagebuchTabButton,
+    ].filter((button) => !button.disabled && !button.hidden);
     const currentIndex = buttons.indexOf(event.currentTarget);
     if (currentIndex === -1) {
       return;
@@ -285,6 +309,10 @@ export function createNavigationController({
 
   async function activateTab(nextTab, options = {}) {
     const normalizedTab = normalizeTabName(nextTab);
+    // A phone does not have every tab.
+    if (tabButtonFor(normalizedTab).hidden) {
+      return;
+    }
     if (normalizedTab === state.activeTab) {
       if (normalizedTab === "stats" && state.statsNeedsRefresh) {
         await refreshStatsSummary();
@@ -307,6 +335,9 @@ export function createNavigationController({
     if (leavingVocab && typeof stopVocabReviewAudio === "function") {
       stopVocabReviewAudio();
     }
+    if (state.activeTab === "speaking") {
+      void leaveSpeaking();
+    }
 
     setActiveTab(normalizedTab, options);
 
@@ -318,6 +349,9 @@ export function createNavigationController({
     }
     if (state.activeTab === "tagebuch") {
       await refreshTagebuchEntries({ silent: false });
+    }
+    if (state.activeTab === "speaking") {
+      await enterSpeaking();
     }
   }
 
@@ -332,6 +366,7 @@ export function createNavigationController({
     preserveSessionRecordingModeForTabSwitch,
     setActiveTab,
     setupTabIsVisible,
+    speakingTabIsVisible,
     statsTabIsVisible,
     syncTabUi,
     tagebuchTabIsVisible,

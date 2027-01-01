@@ -16,7 +16,7 @@ let server, browser;
 
 async function start(port = 0) {
   server = spawn("python", ["-u", "server.py", "--no-browser", "--host", "127.0.0.1", "--port", String(port)], {
-    env: { ...process.env, SPRECHLY_DATA_DIR: data, OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "" },
+    env: { ...process.env, SPRECHLY_DATA_DIR: data, OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "", SPRECHLY_PHONE_HOST: "127.0.0.1" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   server.stderr.on("data", bytes => { if (!bytes.toString().startsWith("127.0.0.1 ")) process.stderr.write(bytes); });
@@ -42,6 +42,9 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
   page.on("pageerror", error => errors.push(error.message));
+  await page.evaluateOnNewDocument(() => {
+    if (location.protocol === "http:") localStorage.setItem("sprechly-ui-language", "en");
+  });
   const visible = selector => page.waitForSelector(selector, { visible: true });
   async function click(selector) {
     await page.locator(selector).click();
@@ -449,6 +452,54 @@ try {
   await click(".tagebuch-entry-button");
   await visible("#tagebuchEntryInput");
   assert.equal(await page.$eval("#tagebuchEntryInput", el => el.value), "Ich lerne Deutsch.");
+
+  console.log("Exercises on a phone");
+  await click("#appBrandButton");
+  await click('[data-settings-tab="general"]');
+  await click("#phoneAccessToggle");
+  await visible("#phoneAccessDetails");
+  const [address, code] = await page.$$eval("#phoneAccessAddress, #phoneAccessCode", parts => parts.map(el => el.textContent));
+  const phone = await (await browser.createBrowserContext()).newPage();
+  phone.setDefaultTimeout(12000);
+  phone.on("pageerror", error => errors.push(error.message));
+  phone.on("response", response => { if (response.status() > 399) errors.push(`${response.status()} ${response.url()}`); });
+  // The app made the certificate itself.
+  await (await phone.createCDPSession()).send("Security.setIgnoreCertificateErrors", { ignore: true });
+  await phone.setViewport({ width: 360, height: 640, isMobile: true, hasTouch: true });
+  const tap = selector => phone.locator(selector).click();
+  // Nothing sticks out sideways, and each button is on the screen and large enough for a finger.
+  async function fits(...selectors) {
+    for (const selector of selectors) {
+      const box = await (await phone.waitForSelector(selector, { visible: true })).boundingBox();
+      assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= 360 && box.y + box.height <= 640, `${selector} ${JSON.stringify(box)}`);
+    }
+    assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), selectors[0]);
+  }
+  await phone.goto(`${address}/login#code=${code.replace(" ", "")}`);
+  await phone.waitForSelector('[data-saved-slug="im-cafe"]', { visible: true });
+  await fits("#setupTabButton", "#practiceTabButton", "#speakingTabButton", "#vocabTabButton");
+  assert.ok(await phone.evaluate(() => appBrandButton.inert
+    && [statsTabButton, tagebuchTabButton, document.querySelector(".saved-library-toolbar-action")].every(el => !el.checkVisibility())));
+  // The preview at the bottom covers the end of the list until it is scrolled.
+  await phone.$eval('[data-saved-slug="im-cafe"]', el => el.scrollIntoView({ block: "center" }));
+  await tap('[data-saved-slug="im-cafe"]');
+  await fits("#loadSavedButton:enabled", "#openSavedSpeechButton");
+  await tap("#loadSavedButton");
+  await tap("#recordingToggleButton");
+  await tap("#playPauseButton");
+  await phone.waitForSelector("#recordingIndicator.active", { visible: true });
+  await fits("#playPauseButton", "#endSessionButton");
+  await tap("#endSessionButton");
+  await tap("#speakingTabButton");
+  await fits('[data-speaking-new="talk"]');
+  await tap("#vocabTabButton");
+  await tap("#vocabStartReviewButton:enabled");
+  await tap("#vocabRevealButton:enabled");
+  await fits(rate);
+  await page.bringToFront();
+  await click("#phoneAccessToggle");
+  await page.waitForSelector("#phoneAccessDetails", { hidden: true });
+  assert.ok(await phone.evaluate(() => fetch("/api/status").then(() => false, () => true)));
   assert.deepEqual(errors, []);
 } catch (error) {
   console.error(errors);

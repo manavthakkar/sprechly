@@ -1,0 +1,71 @@
+/* Repeat mode: which words of the sentence the app understood. */
+.word-check-panel {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+  padding: 12px 24px;
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  background: var(--translation-bg);
+}
+
+.practice-reading-column.audio-context-hidden .word-check-panel {
+  order: 2;
+}
+
+.word-check-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: 26vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.word-check-copy p {
+  margin: 0;
+}
+
+.word-check-title,
+.word-check-note {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.word-check-sentence {
+  padding-block: 4px;
+  font-size: 1.14rem;
+  line-height: 1.5;
+}
+
+.word-check-sentence mark {
+  background: none;
+  color: var(--error);
+  text-decoration: underline 2px;
+  text-underline-offset: 0.22em;
+}
+
+.word-check-panel button {
+  flex: 0 0 auto;
+}
+
+.word-check-card {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 720px) {
+  .word-check-panel {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 12px 16px;
+  }
+
+  .word-check-copy {
+    max-height: none;
+  }
+
+  .word-check-panel button {
+    min-height: 44px;
+  }
+}

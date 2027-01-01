@@ -15,6 +15,7 @@ from unittest import mock
 from tests.test_local_thorsten_runner import load_runner_module
 
 import server
+from sprechly import local_voices
 
 
 def write_fake_command(path):
@@ -45,6 +46,11 @@ class TruncatedResponse:
 
 
 class LocalProviderRuntimeTests(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.object(server, "supertonic_ready", return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_on_demand_libretranslate_start_never_leaves_setup_busy(self):
         for failure in (None, "spawn", "wait"):
             with (
@@ -129,8 +135,8 @@ class LocalProviderRuntimeTests(unittest.TestCase):
                 status = server.local_provider_status()
                 normalized = server.normalize_thorsten_voice_name("thorsten-high")
 
-        self.assertEqual(status["voice_options"], ["thorsten-medium"])
-        self.assertEqual([voice["voice"] for voice in status["voices"]], ["thorsten-medium"])
+        self.assertEqual(status["voice_options"], [*local_voices.SUPERTONIC_VOICES, "thorsten-medium"])
+        self.assertEqual([voice["voice"] for voice in status["voices"]], status["voice_options"])
         self.assertEqual(normalized, "thorsten-medium")
 
     def test_local_provider_status_requires_executable_piper(self):
@@ -228,7 +234,9 @@ class LocalProviderRuntimeTests(unittest.TestCase):
             ):
                 status = server.local_provider_status()
                 self.assertFalse(status["downloads"]["voice"])
-                self.assertTrue(all(voice["installed"] and not voice["ready"] for voice in status["voices"]))
+                self.assertEqual({(voice["installed"], voice["ready"]) for voice in status["voices"]
+                                  if voice["voice"] in server.THORSTEN_VOICE_OPTIONS}, {(True, False)})
+                self.assertEqual(status["default_voice"], server.DEFAULT_THORSTEN_VOICE_NAME)
                 with self.assertRaisesRegex(RuntimeError, "Download"):
                     server.request_vocab_sentence_audio("Das Haus ist alt.")
                 with self.assertRaisesRegex(RuntimeError, "Downloads"):
@@ -497,7 +505,7 @@ class LocalProviderRuntimeTests(unittest.TestCase):
             tempfile.TemporaryDirectory() as tmpdir,
             mock.patch.object(server, "CACHE_DIR", Path(tmpdir)),
             mock.patch.object(server, "thorsten_model_status",
-                              side_effect=lambda voice: {"ready": voice == "thorsten-medium"}),
+                              side_effect=lambda voice: dict.fromkeys(("installed", "ready"), voice == "thorsten-medium")),
             mock.patch.object(server, "request_thorsten_audio", return_value=b"wav") as audio,
         ):
             self.assertEqual(server.request_vocab_review_audio("Das Haus ist alt."), b"wav")

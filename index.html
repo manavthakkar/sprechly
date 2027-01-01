@@ -3,11 +3,20 @@
 
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Sprechly | Deutsch Sprechen</title>
   <link rel="icon" href="./static/icon.svg" type="image/svg+xml" />
   <script>
     (() => {
+      // On a phone the computer decides the language.
+      let language = document.documentElement.dataset.phone;
+      try {
+        language ||= window.localStorage.getItem("sprechly-ui-language");
+      } catch (_error) { /* The browser's language decides. */ }
+      if ((language || window.navigator?.language || "").startsWith("de")) {
+        document.documentElement.lang = "de-CH";
+        document.documentElement.dataset.uiLanguage = "de";
+      }
       try {
         // Dark is the default; only a saved light choice ("sky" is its old name) overrides it.
         const storedTheme = window.localStorage.getItem("sprechly-theme");
@@ -146,6 +155,10 @@
             </svg>
           </span>
         </button>
+        <button id="speakingTabButton" class="tab-button" type="button" role="tab" aria-selected="false"
+          aria-controls="speakingTabPanel" tabindex="-1">
+          <span class="tab-button-label">Speaking</span>
+        </button>
         <button id="vocabTabButton" class="tab-button" type="button" role="tab" aria-selected="false"
           aria-controls="vocabTabPanel" tabindex="-1">
           <span class="tab-button-label vocab-tab-label">
@@ -217,6 +230,11 @@
         <use class="daily-goal-sweep" href="#dailyGoalProgressPath"></use>
       </svg>
     </header>
+
+    <p id="phoneOfflineNotice" class="phone-notice" role="alert" hidden>Your computer does not answer. Check that Sprechly
+      is running there and that phone access is on in Settings.</p>
+    <p id="phoneSignInNotice" class="phone-notice" role="alert" hidden>Your phone is no longer signed in.
+      <a href="/login" target="_blank" rel="noopener">Sign in again</a>, then come back to this page.</p>
 
     <section id="setupTabPanel" class="tab-panel" role="tabpanel" aria-labelledby="setupTabButton">
       <section class="panel saved-panel">
@@ -584,7 +602,7 @@
                       <p id="localProviderSetupTitle" class="saved-create-local-provider-title">Local voice setup</p>
                       <p id="localProviderSetupStatus" class="saved-create-local-provider-status"></p>
                     </div>
-                    <button id="downloadThorstenVoiceButton" type="button">Download Thorsten High</button>
+                    <button id="downloadThorstenVoiceButton" type="button">Download Supertonic</button>
                   </div>
                   <div id="localProviderSetupProgress" class="create-audio-progress" hidden aria-hidden="true">
                     <div class="create-audio-progress-meta">
@@ -1000,11 +1018,20 @@
               <div id="sentenceCard" class="sentence-card muted">
                 Select a text from the library or create a new one
               </div>
-              <div id="speechEnglishPane" class="speech-english-pane" hidden aria-label="English translation"></div>
+              <div id="speechEnglishPane" class="speech-english-pane" hidden data-english-only aria-label="English translation"></div>
             </div>
-            <div id="translationCard" class="translation-card muted">
+            <div id="translationCard" class="translation-card muted" data-english-only>
               English translation will appear here
             </div>
+            <section id="wordCheckPanel" class="word-check-panel" aria-label="Word check" hidden>
+              <div class="word-check-copy">
+                <p id="wordCheckTitle" class="word-check-title" role="status"></p>
+                <p id="wordCheckSentence" class="word-check-sentence" lang="de"></p>
+                <p id="wordCheckHeard" class="word-check-note"><span>Heard:</span> <span id="wordCheckHeardText" lang="de"></span></p>
+                <p id="wordCheckTimeHint" class="word-check-note">The time was too short. You can raise Extra time.</p>
+              </div>
+              <button id="wordCheckAgainButton" type="button">Again</button>
+            </section>
             <div id="turnProgress" class="turn-progress" aria-hidden="true">
               <div id="turnProgressFill" class="turn-progress-fill"></div>
             </div>
@@ -1251,7 +1278,7 @@
                       aria-labelledby="grammarTranscriptToggleLabel" aria-pressed="false">Off</button>
                   </div>
 
-                  <div id="repeatEnglishCard" class="control-card toggle-card">
+                  <div id="repeatEnglishCard" class="control-card toggle-card" data-english-only>
                     <span>Show English</span>
                     <button id="repeatEnglishToggleButton" class="switch" type="button" aria-label="Show English (E)"
                       title="Show English (E)" aria-keyshortcuts="E"
@@ -1261,6 +1288,12 @@
                   <div class="control-card toggle-card">
                     <span>Autoplay</span>
                     <button id="autoplayToggleButton" class="switch" type="button">Off</button>
+                  </div>
+
+                  <div class="control-card toggle-card word-check-card" title="Show which words the app understood.">
+                    <span id="wordCheckToggleLabel">Check my words <small id="wordCheckToggleNote">after each recording</small></span>
+                    <button id="wordCheckToggleButton" class="switch" type="button" aria-labelledby="wordCheckToggleLabel"
+                      aria-pressed="false">Off</button>
                   </div>
                 </div>
 
@@ -1419,7 +1452,7 @@
                       aria-labelledby="speechGrammarToggleLabel" aria-pressed="false">Off</button>
                   </div>
 
-                  <div class="control-card toggle-card speech-english-card" hidden>
+                  <div class="control-card toggle-card speech-english-card" data-english-only hidden>
                     <span>Show English</span>
                     <button id="speechEnglishToggleButton" class="switch" type="button" hidden disabled
                       aria-label="Show English text" aria-pressed="false" aria-controls="speechEnglishPane">Off</button>
@@ -1484,6 +1517,180 @@
             </section>
           </div>
         </div>
+      </section>
+    </section>
+
+    <section id="speakingTabPanel" class="tab-panel speaking-tab-panel" role="tabpanel"
+      aria-labelledby="speakingTabButton" hidden>
+      <section class="panel speaking-panel">
+        <p id="speakingError" class="tagebuch-error" role="alert" hidden></p>
+        <div id="speakingUnsaved" class="speaking-unsaved" role="alert" hidden>
+          <p>Your recording is not saved yet. Keep this page open and try again.</p>
+          <button id="speakingRetry" type="button">Save again</button>
+        </div>
+
+        <section id="speakingLibrary" class="speaking-view" aria-labelledby="speakingLibraryHeading">
+          <div class="speaking-head">
+            <h2 id="speakingLibraryHeading" tabindex="-1">Speak freely</h2>
+            <div class="speaking-actions">
+              <button type="button" class="primary" data-speaking-new="talk">New talk</button>
+              <button type="button" class="primary" data-speaking-new="discussion">New discussion</button>
+            </div>
+          </div>
+          <label id="speakingSearchField" class="vocab-search-field" hidden>
+            <input id="speakingSearch" type="search" placeholder="Search topics" aria-label="Search topics">
+          </label>
+          <p id="speakingNoMatch" class="speaking-note" role="status"></p>
+          <section id="speakingEmpty" class="empty-state" aria-labelledby="speakingEmptyHeading" hidden>
+            <svg class="app-brand-logo empty-state-logo is-speaking" viewBox="0 -28 240 296" aria-hidden="true"
+              focusable="false"></svg>
+            <h2 id="speakingEmptyHeading">Pick your own topic</h2>
+            <p>Give a short talk or hold a discussion. The app times you, writes down what you say and shows whether you
+              stayed on topic. Your recordings stay on your computer.</p>
+          </section>
+          <ul id="speakingTopics" class="speaking-topics"></ul>
+        </section>
+
+        <form id="speakingEditor" class="speaking-view speaking-editor" aria-labelledby="speakingEditorHeading" hidden>
+          <div class="speaking-head">
+            <button type="button" class="writing-back-button" data-speaking-back>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+              <span>My topics</span>
+            </button>
+            <h2 id="speakingEditorHeading"></h2>
+          </div>
+          <label class="field-label" for="speakingTitle" id="speakingTitleLabel"></label>
+          <input id="speakingTitle" type="text" maxlength="300" lang="de" autocomplete="off" required>
+          <label class="field-label" for="speakingPoints" id="speakingPointsLabel"></label>
+          <textarea id="speakingPoints" lang="de" aria-describedby="speakingPointsNote"></textarea>
+          <p id="speakingPointsNote" class="speaking-small"></p>
+          <label class="field-label" for="speakingMinutes">Time in minutes</label>
+          <input id="speakingMinutes" type="number" min="1" max="30" step="1" required>
+          <div class="speaking-actions">
+            <button id="speakingSave" type="submit" class="primary">Save and continue</button>
+          </div>
+        </form>
+
+        <section id="speakingSession" class="speaking-view speaking-session" aria-labelledby="speakingSessionTitle" hidden>
+          <div class="speaking-head">
+            <button type="button" class="writing-back-button" id="speakingSessionBack" data-speaking-back>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+              <span>My topics</span>
+            </button>
+            <h2 id="speakingSessionTitle" lang="de" tabindex="-1"></h2>
+            <button id="speakingPointsToggle" type="button" aria-pressed="false">Hide points</button>
+          </div>
+          <div class="speaking-stage">
+            <p class="speaking-timer">
+              <span id="speakingClock" class="speaking-clock" role="timer"></span>
+              <span id="speakingClockNote"></span>
+            </p>
+            <p id="speakingHint" class="speaking-small"></p>
+            <div id="speakingPrompt" class="speaking-prompt" hidden>
+              <p id="speakingPromptRole" class="speaking-small"></p>
+              <p id="speakingPromptText" lang="de"></p>
+            </div>
+            <ul id="speakingPointList" class="speaking-points" lang="de"></ul>
+          </div>
+          <div class="speaking-controls">
+            <p id="speakingNote" class="speaking-note" role="status"></p>
+            <p id="speakingVoiceNote" class="speaking-small" hidden>The app has no German voice yet, so read the argument
+              yourself. <button type="button" class="settings-link" data-speaking-downloads>Set up a voice</button></p>
+            <div class="speaking-actions">
+              <span id="speakingLevel" class="speaking-level" aria-hidden="true" hidden></span>
+              <button id="speakingStart" type="button" class="primary">Start</button>
+              <button id="speakingNext" type="button" class="primary" hidden>Next argument</button>
+              <button id="speakingFinish" type="button" hidden>Finish</button>
+              <button id="speakingDiscard" type="button" hidden>Discard</button>
+            </div>
+          </div>
+        </section>
+
+        <article id="speakingResult" class="speaking-view speaking-result" aria-labelledby="speakingResultTitle" hidden>
+          <div class="speaking-head">
+            <button type="button" class="writing-back-button" data-speaking-back>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+              <span>My topics</span>
+            </button>
+            <h2 id="speakingResultTitle" lang="de" tabindex="-1"></h2>
+            <div class="speaking-actions">
+              <button id="speakingAgain" type="button" class="primary">Speak again</button>
+              <button id="speakingDeleteRecording" type="button">Delete recording</button>
+            </div>
+          </div>
+          <p id="speakingResultDate" class="speaking-small"></p>
+          <audio id="speakingAudio" class="speaking-audio" controls preload="metadata" aria-label="Your recording"></audio>
+          <p id="speakingResultStatus" class="speaking-note" role="status"></p>
+          <button id="speakingEvaluate" type="button" class="primary" hidden>Check this recording</button>
+          <p id="speakingDownloadNote" hidden>The app needs speech recognition to write down what you say.
+            <span class="not-on-phone"><button type="button" class="settings-link" data-speaking-downloads>Download it</button>
+              once, it then works without the internet.</span>
+            <span class="phone-only">Download it once in Sprechly on your computer.</span></p>
+          <div id="speakingEvaluation" class="speaking-evaluation" hidden>
+            <dl class="speaking-numbers">
+              <div>
+                <dt>Speaking time</dt>
+                <dd><span id="speakingDuration"></span> <small>planned: <span id="speakingPlanned"></span></small></dd>
+              </div>
+              <div>
+                <dt>Words per minute</dt>
+                <dd id="speakingPace"></dd>
+              </div>
+              <div>
+                <dt>Words</dt>
+                <dd id="speakingWordCount"></dd>
+              </div>
+            </dl>
+            <p id="speakingNoWords" hidden>The app heard no words. Listen to the recording and check your microphone.</p>
+            <div id="speakingChecks" class="speaking-checks">
+              <section>
+                <h3>Did you stay on topic?</h3>
+                <div id="speakingCourse" class="speaking-course" aria-hidden="true"></div>
+                <p id="speakingCourseNote" class="speaking-small" aria-hidden="true">Your recording from start to end. Each line is
+                  a word from your topic, a coloured block is a long stretch without one.</p>
+                <div id="speakingGaps"></div>
+                <div id="speakingPointSection">
+                  <h4>Your points</h4>
+                  <ul id="speakingPointResults" class="speaking-list"></ul>
+                </div>
+                <p class="speaking-small">The app only compares words. It does not understand the content, so you decide.</p>
+              </section>
+              <section>
+                <h3>Structure</h3>
+                <ul id="speakingStructure" class="speaking-list"></ul>
+              </section>
+              <section>
+                <h3>Words you repeat often</h3>
+                <p id="speakingRepeatedNone">No word stands out.</p>
+                <ul id="speakingRepeated" class="speaking-chips"></ul>
+              </section>
+              <section class="speaking-wide">
+                <h3>Your text</h3>
+                <p class="speaking-small">Choose a sentence to hear it. The app can mishear words, above all names and endings.</p>
+                <div id="speakingText" class="speaking-text" lang="de"></div>
+              </section>
+              <section class="speaking-wide">
+                <h3>Grammar</h3>
+                <p>An AI can look for mistakes. Copy the request with your text and paste it into any AI chat.</p>
+                <div class="speaking-actions">
+                  <button id="speakingCopyPrompt" type="button">Copy request</button>
+                  <button id="speakingAskAi" type="button" hidden>Ask AI</button>
+                </div>
+                <p id="speakingFeedbackStatus" class="speaking-note" role="status"></p>
+                <div id="speakingFeedback" class="notes-preview speaking-feedback" lang="de" hidden></div>
+              </section>
+            </div>
+          </div>
+        </article>
       </section>
     </section>
 
@@ -1858,7 +2065,7 @@
             <fieldset>
               <label class="writing-field-title">Title<input name="title" type="text" required maxlength="120" placeholder="A weekend in Hamburg"></label>
               <label class="writing-field-task">Writing task (optional)<textarea name="task" rows="3" maxlength="2000" placeholder="What would you like to write about?"></textarea></label>
-              <label class="writing-field-english">English translation (optional)<textarea name="english" rows="2" maxlength="2000"></textarea></label>
+              <label class="writing-field-english" data-english-only>English translation (optional)<textarea name="english" rows="2" maxlength="2000"></textarea></label>
               <label class="writing-field-tags">Tags, separated by commas<input name="tags" type="text" placeholder="Travel, Letter, Informal"></label>
               <div class="writing-row">
                 <button type="button" id="cancelTopicEdit" hidden>Cancel</button>
@@ -1907,11 +2114,11 @@
             <!-- The task, its translation and the hints share one box, so switching never moves the page. -->
             <div id="writingBriefPanes" class="writing-brief-panes">
               <div id="writingTask" class="writing-task" lang="de"></div>
-              <div id="writingTaskEnglish" class="writing-task" lang="en"></div>
+              <div id="writingTaskEnglish" class="writing-task" lang="en" data-english-only></div>
               <div id="writingHints" class="writing-hints"></div>
             </div>
             <div class="writing-brief-footer">
-              <div id="writingTranslation" class="writing-lang-switch" role="group" aria-label="Task language">
+              <div id="writingTranslation" class="writing-lang-switch" role="group" aria-label="Task language" data-english-only>
                 <button type="button" data-writing-lang="de" aria-pressed="true">DE</button>
                 <button type="button" data-writing-lang="en" aria-pressed="false">EN</button>
               </div>
@@ -2098,6 +2305,19 @@
     </section>
   </dialog>
 
+  <dialog id="speakingDialog" class="app-dialog" aria-labelledby="speakingDialogTitle"
+    aria-describedby="speakingDialogText">
+    <section class="app-dialog-card">
+      <h2 id="speakingDialogTitle" class="app-dialog-title"></h2>
+      <p id="speakingDialogText" class="app-dialog-copy"></p>
+
+      <div class="controls app-dialog-actions">
+        <button id="speakingDialogCancel" type="button">Cancel</button>
+        <button id="speakingDialogConfirm" type="button" class="danger"></button>
+      </div>
+    </section>
+  </dialog>
+
   <dialog id="deleteTagebuchDialog" class="app-dialog" aria-labelledby="deleteTagebuchDialogTitle"
     aria-describedby="deleteTagebuchDialogText">
     <section class="app-dialog-card">
@@ -2151,10 +2371,10 @@
       </div>
       <div class="topic-preview-text">
         <div>
-          <span>Deutsch</span>
+          <span data-english-only>Deutsch</span>
           <p id="topicPreviewTask" lang="de"></p>
         </div>
-        <div id="topicPreviewEnglish">
+        <div id="topicPreviewEnglish" data-english-only>
           <span>English</span>
           <p></p>
         </div>
@@ -2297,6 +2517,29 @@
             <h3 class="app-info-panel-title">General</h3>
           </header>
           <div class="app-info-panel-body">
+            <section class="app-info-group" aria-labelledby="appInfoGroupLanguage">
+              <h4 id="appInfoGroupLanguage" class="app-info-group-title">Language</h4>
+              <div class="app-info-group-card">
+                <div class="app-info-language" role="group" aria-labelledby="appInfoLanguageLabel">
+                  <span class="app-info-control-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false">
+                      <circle class="app-info-icon-stroke" cx="12" cy="12" r="9" />
+                      <path class="app-info-icon-stroke" d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" />
+                    </svg>
+                  </span>
+                  <div class="app-info-control-main">
+                    <span id="appInfoLanguageLabel" class="field-label">Language of the app</span>
+                    <p id="appInfoLanguageDescription" class="app-info-control-description">In German, English translations
+                      are hidden and AI explains words in simple German.</p>
+                  </div>
+                  <select id="appInfoLanguageSelect" aria-label="Language of the app"
+                    aria-describedby="appInfoLanguageDescription">
+                    <option value="en" lang="en">English</option>
+                    <option value="de" lang="de">Deutsch</option>
+                  </select>
+                </div>
+              </div>
+            </section>
             <section class="app-info-group" aria-labelledby="appInfoGroupPractice">
               <h4 id="appInfoGroupPractice" class="app-info-group-title">Practice</h4>
               <div class="app-info-group-card">
@@ -2504,6 +2747,65 @@
               </div>
             </section>
 
+            <section class="app-info-group" aria-labelledby="phoneAccessTitle" data-phone-access hidden>
+              <h4 id="phoneAccessTitle" class="app-info-group-title">Phone</h4>
+              <div class="app-info-group-card">
+                <div class="app-info-phone-access" role="group" aria-labelledby="phoneAccessLabel">
+                  <span class="app-info-control-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false">
+                      <rect class="app-info-icon-stroke" x="7" y="2.5" width="10" height="19" rx="2.5" />
+                      <path class="app-info-icon-stroke" d="M11 18.5h2" />
+                    </svg>
+                  </span>
+                  <div class="app-info-control-main">
+                    <span id="phoneAccessLabel" class="field-label">Practice on your phone</span>
+                    <p id="phoneAccessDescription" class="app-info-control-description">Opens the exercises to a phone in your Wi-Fi, with an access code. It is off each time Sprechly starts.</p>
+                  </div>
+                  <div class="app-info-toggle-row">
+                    <button id="phoneAccessToggle" class="switch" type="button" aria-labelledby="phoneAccessLabel"
+                      aria-describedby="phoneAccessDescription" aria-pressed="false">Off</button>
+                  </div>
+                </div>
+                <div id="phoneAccessDetails" class="phone-access-details" hidden>
+                  <div class="phone-access-login">
+                    <svg id="phoneAccessQr" class="phone-access-qr" role="img" aria-label="QR code for your phone">
+                      <path />
+                    </svg>
+                    <dl>
+                      <dt>Address</dt>
+                      <dd id="phoneAccessAddress"></dd>
+                      <dt>Access code</dt>
+                      <dd id="phoneAccessCode"></dd>
+                      <dt>Connected phones</dt>
+                      <dd id="phoneAccessCount"></dd>
+                    </dl>
+                  </div>
+                  <ol>
+                    <li>Connect your phone to the same Wi-Fi as this computer.</li>
+                    <li>Scan the QR code with the camera of your phone. Or type the address into its browser and enter the access code.</li>
+                    <li>
+                      <span>The first time, your phone warns you that the connection is not private. It is encrypted, but your phone does not know this computer yet. Here you can continue:</span>
+                      <ul>
+                        <li>Android: tap “Advanced”, then “Proceed”. The warning can come back after a week.</li>
+                        <li>iPhone: tap “Show Details”, then “visit this website”, then “Visit Website”.</li>
+                      </ul>
+                    </li>
+                    <li>Allow the microphone when your phone asks.</li>
+                  </ol>
+                  <details>
+                    <summary>The page does not load?</summary>
+                    <ul>
+                      <li>Check that your phone really uses this Wi-Fi. Mobile data does not work, and a guest Wi-Fi often keeps devices apart.</li>
+                      <li id="phoneAccessOtherAddress" hidden>This computer has more than one address. Try the next one.</li>
+                      <li>A firewall on this computer can block your phone. Allow incoming connections to the port, that is the number at the end of the address.</li>
+                    </ul>
+                  </details>
+                </div>
+              </div>
+              <p class="app-info-group-note">Everyone with the access code can open your texts and recordings. Turn this off when you have finished.</p>
+              <p id="phoneAccessMessage" class="phone-access-message" role="status"></p>
+            </section>
+
             <section class="app-info-group" aria-labelledby="backupTitle" data-backup hidden>
               <h4 id="backupTitle" class="app-info-group-title">Backup &amp; restore</h4>
               <div class="app-info-group-card">
@@ -2515,7 +2817,7 @@
                   </span>
                   <div class="app-info-control-main">
                     <span id="backupExportLabel" class="field-label">Save a copy</span>
-                    <p class="app-info-control-description">A ZIP with your texts, media, vocabulary, writing and stats.</p>
+                    <p class="app-info-control-description">A ZIP with your texts, media, vocabulary, writing, speaking and stats.</p>
                   </div>
                   <button class="app-info-key-button" type="button" data-backup-download>Download backup</button>
                 </div>
@@ -2645,14 +2947,29 @@
           <div class="app-info-panel-body">
             <p class="app-info-group-note" role="status" data-downloads-note>Download these once, and Sprechly works without AI, even offline. All of it is free.</p>
             <div class="app-info-group-card">
+              <div class="app-info-dictionary" role="group" aria-labelledby="appInfoDownloadSupertonicLabel" data-download="supertonic-3">
+                <span class="app-info-control-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false"><path class="app-info-icon-stroke" d="M5 9.5v5h3.3l5 4V5.5l-5 4zM16.5 8.5a5 5 0 0 1 0 7M18.8 6a8.5 8.5 0 0 1 0 12" /></svg>
+                </span>
+                <div class="app-info-control-main">
+                  <span id="appInfoDownloadSupertonicLabel" class="field-label">Supertonic voices</span>
+                  <p class="app-info-control-description">German voices that turn your texts into audio. Each person in a conversation gets their own. Runs on this computer. About 160 MB.</p>
+                  <div class="grammar-download-progress" role="progressbar" aria-label="Supertonic voices download" aria-valuemin="0" aria-valuemax="100"
+                    data-download-progress hidden><span class="grammar-download-progress-bar"></span></div>
+                  <p class="app-info-download-error" role="alert" data-download-error hidden></p>
+                </div>
+                <button class="app-info-key-button" type="button" aria-describedby="appInfoDownloadSupertonicLabel"
+                  data-download-button disabled>Download</button>
+                <span class="app-info-badge app-info-badge-included" data-download-installed hidden>Installed</span>
+              </div>
               <div class="app-info-dictionary" role="group" aria-labelledby="appInfoDownloadVoiceLabel" data-download="voice">
                 <span class="app-info-control-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" focusable="false"><path class="app-info-icon-stroke" d="M5 9.5v5h3.3l5 4V5.5l-5 4zM16.5 8.5a5 5 0 0 1 0 7" /></svg>
                 </span>
                 <div class="app-info-control-main">
-                  <span id="appInfoDownloadVoiceLabel" class="field-label">Text to speech</span>
-                  <p class="app-info-control-description">A German voice that turns your texts into audio. Runs on this computer. About 220 MB.</p>
-                  <div class="grammar-download-progress" role="progressbar" aria-label="Text to speech download" aria-valuemin="0" aria-valuemax="100"
+                  <span id="appInfoDownloadVoiceLabel" class="field-label">Thorsten voice</span>
+                  <p class="app-info-control-description">One more German voice, if you want it. Runs on this computer. About 220 MB.</p>
+                  <div class="grammar-download-progress" role="progressbar" aria-label="Thorsten voice download" aria-valuemin="0" aria-valuemax="100"
                     data-download-progress hidden><span class="grammar-download-progress-bar"></span></div>
                   <p class="app-info-download-error" role="alert" data-download-error hidden></p>
                 </div>
@@ -2660,7 +2977,7 @@
                   data-download-button disabled>Download</button>
                 <span class="app-info-badge app-info-badge-included" data-download-installed hidden>Installed</span>
               </div>
-              <div class="app-info-dictionary" role="group" aria-labelledby="appInfoDownloadTranslationLabel" data-download="translation">
+              <div class="app-info-dictionary" role="group" aria-labelledby="appInfoDownloadTranslationLabel" data-download="translation" data-english-only>
                 <span class="app-info-control-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" focusable="false"><path class="app-info-icon-stroke" d="M4 6h9M8.5 4v2M11 6c-1 4-4 7-7 8M6 9c1 2 3 4 5 5M13 20l4-9 4 9M14.5 17h5" /></svg>
                 </span>
@@ -2690,6 +3007,36 @@
                   data-download-button disabled>Download</button>
                 <span class="app-info-badge app-info-badge-included" data-download-installed hidden>Installed</span>
               </div>
+              <div class="app-info-dictionary" role="group" aria-labelledby="appInfoDownloadRecognitionLabel" data-download="parakeet-v3">
+                <span class="app-info-control-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false"><path class="app-info-icon-stroke" d="M12 4a2.5 2.5 0 0 0-2.5 2.5v5a2.5 2.5 0 0 0 5 0v-5A2.5 2.5 0 0 0 12 4zM6.5 11a5.5 5.5 0 0 0 11 0M12 16.5V20M9 20h6" /></svg>
+                </span>
+                <div class="app-info-control-main">
+                  <span id="appInfoDownloadRecognitionLabel" class="field-label">Speech recognition</span>
+                  <p class="app-info-control-description">Shows which words the app understood when you speak. Runs on this computer. About 520 MB.</p>
+                  <div class="grammar-download-progress" role="progressbar" aria-label="Speech recognition download" aria-valuemin="0" aria-valuemax="100"
+                    data-download-progress hidden><span class="grammar-download-progress-bar"></span></div>
+                  <p class="app-info-download-error" role="alert" data-download-error hidden></p>
+                </div>
+                <button class="app-info-key-button" type="button" aria-describedby="appInfoDownloadRecognitionLabel"
+                  data-download-button disabled>Download</button>
+                <span class="app-info-badge app-info-badge-included" data-download-installed hidden>Installed</span>
+              </div>
+              <div class="app-info-dictionary" role="group" aria-labelledby="appInfoDownloadSmallRecognitionLabel" data-download="german-small">
+                <span class="app-info-control-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false"><path class="app-info-icon-stroke" d="M12 4a2.5 2.5 0 0 0-2.5 2.5v5a2.5 2.5 0 0 0 5 0v-5A2.5 2.5 0 0 0 12 4zM6.5 11a5.5 5.5 0 0 0 11 0M12 16.5V20M9 20h6" /></svg>
+                </span>
+                <div class="app-info-control-main">
+                  <span id="appInfoDownloadSmallRecognitionLabel" class="field-label">Small speech recognition</span>
+                  <p class="app-info-control-description">For slower computers. Quicker, but it misunderstands more. About 140 MB.</p>
+                  <div class="grammar-download-progress" role="progressbar" aria-label="Small speech recognition download" aria-valuemin="0" aria-valuemax="100"
+                    data-download-progress hidden><span class="grammar-download-progress-bar"></span></div>
+                  <p class="app-info-download-error" role="alert" data-download-error hidden></p>
+                </div>
+                <button class="app-info-key-button" type="button" aria-describedby="appInfoDownloadSmallRecognitionLabel"
+                  data-download-button disabled>Download</button>
+                <span class="app-info-badge app-info-badge-included" data-download-installed hidden>Installed</span>
+              </div>
             </div>
             <div class="app-info-downloads-all">
               <button class="primary" type="button" data-downloads-all disabled>Download all</button>
@@ -2700,7 +3047,14 @@
               <a href="https://github.com/argosopentech/argos-translate" target="_blank" rel="noopener noreferrer">Argos Translate</a> and
               <a href="https://github.com/LibreTranslate/LibreTranslate" target="_blank" rel="noopener noreferrer">LibreTranslate</a> (translation), and
               <a href="https://github.com/gambolputty/german-nouns" target="_blank" rel="noopener noreferrer">german-nouns</a>, based on Wiktionary (noun list,
-              <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>).</p>
+              <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>).
+              Speech recognition: <a href="https://github.com/k2-fsa/sherpa-onnx" target="_blank" rel="noopener noreferrer">sherpa-onnx</a> with
+              <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3" target="_blank" rel="noopener noreferrer">Parakeet</a> and
+              <a href="https://huggingface.co/nvidia/stt_de_fastconformer_hybrid_large_pc" target="_blank" rel="noopener noreferrer">FastConformer</a> by NVIDIA
+              (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>, converted to a smaller format).
+              Supertonic voices: <a href="https://huggingface.co/Supertone/supertonic-3" target="_blank" rel="noopener noreferrer">Supertonic 3</a> by Supertone
+              (<a href="https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">OpenRAIL-M</a>, with rules on how it
+              may be used, converted to a smaller format).</p>
           </div>
         </section>
 
@@ -2718,8 +3072,8 @@
                     <dd><kbd>?</kbd></dd>
                   </div>
                   <div class="app-info-shortcut">
-                    <dt>Library, Practice, Vocab, Stats, Writing</dt>
-                    <dd><kbd>L</kbd> <kbd>P</kbd> <kbd>V</kbd> <kbd>S</kbd> <kbd>W</kbd></dd>
+                    <dt>Library, Practice, Speaking, Vocab, Stats, Writing</dt>
+                    <dd><kbd>L</kbd> <kbd>P</kbd> <kbd>K</kbd> <kbd>V</kbd> <kbd>S</kbd> <kbd>W</kbd></dd>
                   </div>
                   <div class="app-info-shortcut">
                     <dt>Search in Library, Vocab and Writing</dt>
@@ -2750,7 +3104,7 @@
                     <dt>Previous or next sentence</dt>
                     <dd><kbd>←</kbd> <kbd>→</kbd></dd>
                   </div>
-                  <div class="app-info-shortcut">
+                  <div class="app-info-shortcut" data-english-only>
                     <dt>Show or hide the English text</dt>
                     <dd><kbd>E</kbd></dd>
                   </div>
@@ -2783,7 +3137,7 @@
                     <dt>Set or remove a checkpoint</dt>
                     <dd><kbd>C</kbd></dd>
                   </div>
-                  <div class="app-info-shortcut">
+                  <div class="app-info-shortcut" data-english-only>
                     <dt>Show or hide the English text (hold to peek)</dt>
                     <dd><kbd>E</kbd></dd>
                   </div>
@@ -2869,6 +3223,8 @@
                         then say it back. Then switch to <em>Speech mode</em> and speak along with the
                         audio. Click a word you don&rsquo;t know to see or add its meaning, and save it as a
                         card.</li>
+                      <li><strong>Speaking:</strong> Give a short talk or hold a discussion on your own
+                        topic. Then read what you said and see whether you stayed on topic.</li>
                       <li><strong>Vocab:</strong> Review your cards. With spaced repetition,
                         each one comes back around the time you would forget it.</li>
                       <li><strong>Writing:</strong> Pick a topic and write a few sentences. Press <em>Get
@@ -2890,7 +3246,7 @@
                       it into any AI chat, then paste the answer back.</p>
                     <p>For free audio and translation, open
                       <button class="app-info-guide-link" type="button" data-settings-open="downloads">Downloads</button>
-                      and press <em>Download all</em>. It takes about 900 MB, once. Then Local TTS reads your texts aloud and
+                      and press <em>Download all</em>. It takes about 1.3 GB, once. Then Local TTS reads your texts aloud and
                       translates them on this computer, without AI or internet.</p>
                     <p>OpenAI TTS sounds more natural, but needs an API key.</p>
                   </div>
@@ -2910,7 +3266,8 @@
                     <dl class="app-info-guide-choices">
                       <div>
                         <dt>Local TTS <span class="app-info-badge app-info-badge-included">Free</span></dt>
-                        <dd>The voice and the translation both run on this computer.</dd>
+                        <dd>The voice and the translation both run on this computer. With the Supertonic voices from Downloads,
+                          each person in a conversation gets their own voice.</dd>
                       </div>
                       <div>
                         <dt>OpenAI TTS <span class="app-info-badge app-info-badge-billing">Paid API key</span></dt>
@@ -3010,6 +3367,41 @@
                   </div>
                 </details>
                 <details class="app-info-guide-item">
+                  <summary>What does the word check do?</summary>
+                  <div class="app-info-guide-body">
+                    <p>Turn on <em>Recording</em> in Repeat mode. After each sentence you say, the app marks the words it
+                      did not understand. Press <em>Again</em> to repeat the sentence.</p>
+                    <p>This is not a grade for your pronunciation. The app sometimes misunderstands good German, above all
+                      when it is noisy or a word is short.</p>
+                    <p>You need Speech recognition for this. Get it in
+                      <button class="app-info-guide-link" type="button" data-settings-open="downloads">Downloads</button>.
+                      It runs on this computer, and your recordings stay there.</p>
+                  </div>
+                </details>
+                <details class="app-info-guide-item">
+                  <summary>How does Speaking work?</summary>
+                  <div class="app-info-guide-body">
+                    <p>Press <em>New talk</em> or <em>New discussion</em> and write down your own topic. In a talk, you speak
+                      about your points until the time is up. You can hide the points. In a discussion, the app says what
+                      the other side thinks and waits for your answer.</p>
+                    <p>Afterwards you read what you said. You see how fast you spoke, which words you repeat often, which of
+                      your points came up and where you left the topic. This also needs Speech recognition from
+                      <button class="app-info-guide-link" type="button" data-settings-open="downloads">Downloads</button>.</p>
+                    <p>For your grammar, press <em>Copy request</em>, ask in any AI chat and read the answer there.</p>
+                  </div>
+                </details>
+                <details class="app-info-guide-item">
+                  <summary>Can I practice on my phone?</summary>
+                  <div class="app-info-guide-body">
+                    <p>Yes, while Sprechly runs on this computer and both use the same Wi-Fi. Turn on
+                      <em>Practice on your phone</em> in
+                      <button class="app-info-guide-link" type="button" data-settings-open="general">General</button>.
+                      It shows you the next steps.</p>
+                    <p>On the phone you find your texts, Speaking and your vocab cards. Everything else, such as Settings,
+                      stays on this computer.</p>
+                  </div>
+                </details>
+                <details class="app-info-guide-item">
                   <summary>What is a checkpoint?</summary>
                   <div class="app-info-guide-body">
                     <p>A checkpoint remembers where you stopped in a long text. In Speech mode, click to the left of a line
@@ -3044,7 +3436,7 @@
                       means the word is already saved.</p>
                   </div>
                 </details>
-                <details class="app-info-guide-item">
+                <details class="app-info-guide-item" data-english-only>
                   <summary>How do I see the English translation?</summary>
                   <div class="app-info-guide-body">
                     <p>Turn on <em>Show English</em> in Practice, or press <kbd>E</kbd>. You see the translation of the
@@ -3130,7 +3522,7 @@
                       API key, choose <em>Write it myself</em>, press
                       <svg aria-hidden="true"><use href="#iconCopyPrompt"></use></svg>&nbsp;<em>Copy meaning prompt</em>,
                       ask in any AI chat and paste the answer back.</p>
-                    <p>If you only know the English word, switch <em>DE</em> to <em>EN</em>, and <em>Ask AI</em> finds the
+                    <p data-english-only>If you only know the English word, switch <em>DE</em> to <em>EN</em>, and <em>Ask AI</em> finds the
                       German word for you.</p>
                   </div>
                 </details>
@@ -3162,8 +3554,8 @@
                 <details class="app-info-guide-item">
                   <summary>What counts toward my daily goal?</summary>
                   <div class="app-info-guide-body">
-                    <p>Only speaking time in Practice. In Repeat mode, the pauses where you speak count. In Speech mode, the
-                      time counts while the text is running.</p>
+                    <p>The time you speak in Practice and Speaking. In Repeat mode, the pauses where you speak count. In
+                      Speech mode, the time counts while the text is running.</p>
                     <p>The goal starts at 10 minutes. You can change it in
                       <button class="app-info-guide-link" type="button" data-settings-open="general">General</button>.</p>
                     <p>To pause speaking-time tracking, turn on <em>Listening mode</em> in Practice. For YouTube texts,
@@ -3467,7 +3859,7 @@
                 <span class="create-choice-badge">Free · offline</span>
               </span>
               <span class="create-choice-name">Local TTS</span>
-              <span class="create-choice-hint">Audio made on this computer, with one voice for every speaker.</span>
+              <span class="create-choice-hint">Audio made on this computer. With Supertonic, each speaker gets their own voice.</span>
             </button>
             <button id="chooseSpeechTextButton" type="button">
               <span class="create-choice-card-top">
@@ -3566,7 +3958,7 @@
         <label class="add-vocab-field" for="addVocabWordInput">
           <span class="field-label"><span id="addVocabWordLabel">German word(s)</span> <span class="required-indicator" aria-hidden="true">*</span></span>
           <span class="add-vocab-word-control">
-            <button id="addVocabLanguageButton" class="add-vocab-language-badge" type="button"
+            <button id="addVocabLanguageButton" class="add-vocab-language-badge" type="button" data-english-only
               aria-label="Word language: German. Switch to English"
               title="Switch to English: type an English word and AI finds the German one">DE</button>
             <input id="addVocabWordInput" type="text" lang="de" autocomplete="off" required
@@ -3768,7 +4160,7 @@
     <section class="app-dialog-card">
       <h2 id="restoreBackupTitle" class="app-dialog-title">Replace saved data?</h2>
       <p class="app-dialog-copy" data-backup-name></p>
-      <p id="restoreBackupText" class="app-dialog-copy">This replaces your texts, vocabulary, writing and stats.
+      <p id="restoreBackupText" class="app-dialog-copy">This replaces your texts, vocabulary, writing, speaking and stats.
         Sprechly will keep a copy of your current saved data. Unsaved changes and recordings will be lost on reload.</p>
       <p class="app-dialog-copy" role="status" data-restore-status>Close other Sprechly tabs before continuing.</p>
       <div class="controls app-dialog-actions">
@@ -3820,7 +4212,7 @@
     </section>
   </dialog>
 
-  <dialog id="englishTranslationDialog" class="app-dialog" aria-labelledby="englishTranslationDialogTitle"
+  <dialog id="englishTranslationDialog" class="app-dialog" data-english-only aria-labelledby="englishTranslationDialogTitle"
     aria-describedby="englishTranslationDialogText">
     <section class="app-dialog-card">
       <h2 id="englishTranslationDialogTitle" class="app-dialog-title">Translate this text to English?</h2>

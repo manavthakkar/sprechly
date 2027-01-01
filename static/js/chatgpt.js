@@ -15,6 +15,8 @@ export function aiUsageText(provider) {
 export const AI_SETUP = `Connect ChatGPT or allow your API key for AI features in ${SETTINGS_LOCATION}`;
 export const ASK_AI_UNAVAILABLE_MESSAGE = `${AI_SETUP} to use Ask AI.`;
 
+const linkedTexts = new WeakMap();
+
 // Shows a message, making its "Sprechly settings" a link that opens Settings on
 // the AI & voice tab (app.js handles [data-settings-open] outside Settings).
 // An unchanged message is left alone, so a focused link stays in place.
@@ -26,7 +28,7 @@ export function setTextWithSettingsLink(element, text) {
     element.textContent = value;
     return;
   }
-  if (element.textContent === value && element.querySelector?.(".settings-link")) {
+  if (linkedTexts.get(element) === value && element.querySelector?.(".settings-link")) {
     return;
   }
   const link = doc.createElement("button");
@@ -35,6 +37,7 @@ export function setTextWithSettingsLink(element, text) {
   link.dataset.settingsOpen = "ai";
   link.textContent = SETTINGS_LOCATION;
   element.replaceChildren(value.slice(0, at), link, value.slice(at + SETTINGS_LOCATION.length));
+  linkedTexts.set(element, value);
 }
 
 export function createChatGPTController({

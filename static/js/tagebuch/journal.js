@@ -1,11 +1,15 @@
 import { openAiSpeechAvailable } from "../openai-key.js";
 import { aiUsageText } from "../chatgpt.js";
 import { noMatchesText } from "../german-search.js";
+import { uiIsGerman, uiLocale } from "../i18n/language.js";
 import { enhanceSelects } from "../select-menu.js";
 import { createColumnDragController } from "../speech/column-drag.js";
-import { createTopicPicker, fillOptions, LEVELS, matchesTopic, parseTags, TOPICS, topicTags } from "./topics.js";
+import {
+  createTopicPicker, fillOptions, LEVELS, localTopic, matchesTopic, parseTags, storedTopic, TOPICS, topicTags,
+} from "./topics.js";
 import { hintsKey, renderHints } from "./hints.js";
 import { bindCorrectionLinks, markCorrections } from "./corrections.js";
+import { voiceLabel } from "../library/audio-provider.js";
 import { renderTagChipList } from "../library/tags.js";
 import {
   TAGEBUCH_NOTES_OPEN_STORAGE_KEY,
@@ -87,7 +91,7 @@ export function formatTagebuchShortDateLabel(dateKey) {
   }
 }
 
-const WEEKDAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
+const WEEKDAY_LETTERS = uiIsGerman() ? ["M", "D", "M", "D", "F", "S", "S"] : ["M", "T", "W", "T", "F", "S", "S"];
 
 // The seven days of the week holding todayKey, Monday first, each marked
 // with whether a page was written that day.
@@ -106,16 +110,7 @@ export function buildTagebuchWeek(dateKeys, todayKey = tagebuchDateKey()) {
 const SPEAKER_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 9.5v5h3.3l4.2 3.3c.55.43 1.35.04 1.35-.67V6.87c0-.71-.8-1.1-1.35-.67L8.3 9.5H5z" fill="currentColor"></path><path d="M16.2 8.3a5 5 0 0 1 0 7.4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path></svg>`;
 // The tag menu's "With audio" option. Tags cannot contain commas, so none can match it.
 const AUDIO_FILTER = ",audio";
-const NO_LOCAL_VOICE_MESSAGE = "No local voice is installed. Download a Thorsten voice in Library > Create, or add an OpenAI API key in Settings.";
-
-// "thorsten-medium" reads as "Thorsten Medium".
-export function tagebuchVoiceLabel(voice) {
-  return String(voice || "")
-    .split("-")
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
+const NO_LOCAL_VOICE_MESSAGE = "No local voice is installed. Download one in Library > Create, or add an OpenAI API key in Settings.";
 
 // Days in a row with writing. Today still counts as open until it is over.
 export function writingStreak(dateKeys, today = tagebuchDateKey()) {
@@ -168,7 +163,7 @@ export function buildTagebuchPrompt(entryText, topic = TOPICS[0]) {
     "One bullet per mistake, in exactly this form:",
     "- „original phrase“ → „corrected phrase“: explanation",
     "Copy the original phrase word for word from my entry and the corrected phrase word",
-    "for word from Korrigierter Text. The explanation is one line in English on the rule",
+    `for word from Korrigierter Text. The explanation is one line in ${uiIsGerman() ? "simple German" : "English"} on the rule`,
     "behind it (case, gender, word order, tense, preposition, word choice, spelling).",
     "If there are no mistakes, write",
     "the single bullet \"- Keine Fehler.\"",
@@ -419,7 +414,7 @@ export function createTagebuchController({
   }
 
   function formatWordCount(words) {
-    return `${words.toLocaleString()} ${words === 1 ? "word" : "words"}`;
+    return `${words.toLocaleString(uiLocale())} ${words === 1 ? "word" : "words"}`;
   }
 
   function isSelectedEntrySaved() {
@@ -446,7 +441,7 @@ export function createTagebuchController({
       tab.title = remind ? "No writing saved today" : "";
       tab.setAttribute("aria-label", remind ? "Writing, no writing saved today" : "Writing");
       const words = entries.reduce((total, entry) => total + Math.max(0, Number(entry.word_count) || 0), 0);
-      byId("tagebuchStatWords").textContent = words.toLocaleString();
+      byId("tagebuchStatWords").textContent = words.toLocaleString(uiLocale());
       byId("tagebuchStatWords").nextSibling.textContent = words === 1 ? " word" : " words";
       const streak = writingStreak(entries.map((entry) => entry.date), activityDay);
       byId("writingStreak").textContent = `${streak} ${streak === 1 ? "day" : "days"}`;
@@ -562,7 +557,7 @@ export function createTagebuchController({
       if (entry.speech_voice) {
         const audio = root.createElement("span");
         audio.className = "tagebuch-entry-audio";
-        audio.title = `Audio with ${tagebuchVoiceLabel(entry.speech_voice)}`;
+        audio.title = `Audio with ${voiceLabel(entry.speech_voice)}`;
         audio.setAttribute("role", "img");
         audio.setAttribute("aria-label", audio.title);
         audio.innerHTML = SPEAKER_ICON;
@@ -689,7 +684,7 @@ export function createTagebuchController({
       tagebuchSpeakButton.classList?.toggle("has-audio", Boolean(voice));
       const labelText = loading
         ? "Creating audio…"
-        : `Practice in Speech mode${voice ? ` (audio with ${tagebuchVoiceLabel(voice)})` : ""}`;
+        : `Practice in Speech mode${voice ? ` (audio with ${voiceLabel(voice)})` : ""}`;
       tagebuchSpeakButton.title = labelText;
       const label = tagebuchSpeakButton.querySelector?.(".tagebuch-speak-label");
       if (label) {
@@ -721,14 +716,14 @@ export function createTagebuchController({
     radio.value = voice;
     radio.checked = checked;
     const name = root.createElement("span");
-    name.textContent = tagebuchVoiceLabel(voice);
+    name.textContent = voiceLabel(voice);
     label.append(radio, name);
     const play = root.createElement("button");
     play.type = "button";
     play.className = "tagebuch-voice-play";
     play.dataset.voice = voice;
-    play.setAttribute("aria-label", `Play ${tagebuchVoiceLabel(voice)}`);
-    play.title = `Play ${tagebuchVoiceLabel(voice)}`;
+    play.setAttribute("aria-label", `Play ${voiceLabel(voice)}`);
+    play.title = `Play ${voiceLabel(voice)}`;
     play.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5.5v13l10.5-6.5z"></path></svg>';
     row.append(label, play);
     return row;
@@ -1121,7 +1116,7 @@ export function createTagebuchController({
     if (!hints || (current && (unsavedChanges || !journal.draft.entryText.trim()))) return;
     try {
       if (saveInFlight) await saveInFlight;
-      await api.saveTagebuchEntry({ date, topic, topic_hints: hints, hints_only: true });
+      await api.saveTagebuchEntry({ date, topic: storedTopic(topic), topic_hints: hints, hints_only: true });
     } catch (error) {
       if (journal.selectedDate === date) setError(error?.message || "Could not save hints.");
     }
@@ -1155,7 +1150,7 @@ export function createTagebuchController({
     if (journal.draft.entryText.trim()) scheduleAutosave();
   }
 
-  function applyEntry(entry, dateKey, topic = entry?.topic || TOPICS[0]) {
+  function applyEntry(entry, dateKey, topic = localTopic(entry?.topic) || TOPICS[0]) {
     const journal = journalState();
     latestSpeechRequest += 1;
     journal.selectedDate = entryKey(entry) || dateKey;
@@ -1196,7 +1191,8 @@ export function createTagebuchController({
     try {
       const payload = await api.listTagebuchEntries();
       if (request !== latestListRequest) return;
-      journal.entries = Array.isArray(payload?.entries) ? payload.entries : [];
+      journal.entries = (Array.isArray(payload?.entries) ? payload.entries : [])
+        .map((entry) => ({ ...entry, topic: localTopic(entry.topic) }));
       if (tagFilter) fillOptions(tagFilter, topicTags(journal.entries.map((entry) => entry.topic || TOPICS[0])), 2);
       journal.needsRefresh = false;
       if (!background) journal.error = "";
@@ -1557,7 +1553,7 @@ export function createTagebuchController({
     return {
       date: journal.selectedDate.slice(0, 10),
       ...(journal.selectedDate.length > 10 ? { id: journal.selectedDate } : {}),
-      ...(journal.topic ? { topic: journal.topic } : {}),
+      ...(journal.topic ? { topic: storedTopic(journal.topic) } : {}),
       ...(journal.topicHints ? { topic_hints: journal.topicHints } : {}),
       entry_text: journal.draft.entryText,
       corrected_text: journal.draft.correctedText,
@@ -1589,7 +1585,7 @@ export function createTagebuchController({
   // arrived (the tab closed); then the draft is still the latest writing. All the learner
   // can edit must match, so replacing that version never loses anything.
   function savedFromThisDraft(recovery, entry, key) {
-    const task = (item) => hintsKey(item.topic || TOPICS[0]);
+    const task = (item) => hintsKey(storedTopic(item.topic || TOPICS[0]));
     return [recovery, recovery?.sent].some((draft) => isStoredDraft(draft) && entryKey(draft) === key
       && task(draft) === task(entry)
       // The server saves texts trimmed.

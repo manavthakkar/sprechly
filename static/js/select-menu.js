@@ -6,6 +6,18 @@
 // label(text) -> aria-label for the button, and reselectChanges: picking the
 // chosen option again still fires "change" (the Library tag filter).
 
+import { uiText } from "./i18n/text.js";
+
+// Tags, names and other words of the learner are never translated.
+export function learnerOption(text, value = text, selected = false) {
+  const option = new Option(text, value, false, selected);
+  option.dataset.learnerText = "";
+  return option;
+}
+
+const isLearnerText = (option) => option.dataset?.learnerText !== undefined;
+const optionText = (option) => (isLearnerText(option) ? option.textContent.trim() : uiText(option.textContent.trim()));
+
 export function createSelectMenus({ root, viewport, configs }) {
   function activeRootElement() {
     return root?.activeElement || root?.ownerDocument?.activeElement || document.activeElement;
@@ -47,11 +59,13 @@ export function createSelectMenus({ root, viewport, configs }) {
   function sync(config) {
     const { select, button, menu } = config;
     const selected = Array.from(select.selectedOptions);
-    button.textContent = selected.map((option) => option.textContent.trim()).join(" · ")
-      || select.options[0]?.textContent.trim() || "";
+    button.textContent = selected.map(optionText).join(" · ") || select.options[0]?.textContent.trim() || "";
+    if (selected.some(isLearnerText)) button.dataset.learnerText = "";
+    else delete button.dataset.learnerText;
     if (config.label) {
       button.setAttribute("aria-label", config.label(button.textContent));
     }
+    if (selected[0]?.lang) button.lang = selected[0].lang;
     button.disabled = select.disabled;
     button.setAttribute("aria-disabled", select.disabled ? "true" : "false");
     if (select.disabled || !select.options.length) {
@@ -86,6 +100,8 @@ export function createSelectMenus({ root, viewport, configs }) {
       menuOption.setAttribute("aria-selected", option.selected ? "true" : "false");
       menuOption.tabIndex = option === selected[0] ? 0 : -1;
       menuOption.textContent = option.textContent;
+      if (option.lang) menuOption.lang = option.lang;
+      if (isLearnerText(option)) menuOption.dataset.learnerText = "";
       menuOption.classList.toggle("is-selected", option.selected);
       menu.append(menuOption);
     });
@@ -128,6 +144,7 @@ export function createSelectMenus({ root, viewport, configs }) {
     config.menu.hidden = false;
     sync(config);
     viewport.requestAnimationFrame(() => {
+      config.menu.scrollIntoView?.({ block: "nearest" });
       if (focus === "last") {
         focusSelection(config.menu, { fallback: "last" });
         return;
@@ -306,7 +323,7 @@ export function enhanceSelects(root, selects) {
       select,
       button,
       menu,
-      label: (text) => `${select.getAttribute("aria-label") || name}, ${text}`,
+      label: (text) => `${uiText(select.getAttribute("aria-label") || name)}, ${text}`,
     });
   }
 

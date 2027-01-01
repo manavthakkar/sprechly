@@ -1,4 +1,5 @@
 import { AI_SETUP, aiUsageText, keyBiller } from "../chatgpt.js";
+import { isSupertonicVoice } from "./audio-provider.js";
 import { createTextCreateProgressPoller, textCreateOperationId } from "./text-create-progress.js";
 
 function noop() {}
@@ -25,6 +26,7 @@ const LOCAL_APP_ONLY_MESSAGE = "Generate with AI works only when Sprechly is ope
   + "(127.0.0.1 or localhost).";
 const LOCAL_CHECK_PENDING_MESSAGE = "Checking the local voice. Try again in a moment.";
 const CHOOSE_AUDIO_MESSAGE = "Choose the audio first.";
+const SPEAKER_VOICES_HINT = "The free Supertonic voices on this computer, with a different one for each speaker.";
 
 // Writes a German text from a description
 // and saves it with local audio, OpenAI audio, or as a speech script.
@@ -135,16 +137,20 @@ export function createLibraryAiCreateController({
     return Boolean(aiState().localStatus?.checkFailed);
   }
 
+  function readyLocalVoices() {
+    const voices = aiState().localStatus?.voices;
+    return Array.isArray(voices) ? voices.filter((voice) => voice?.ready) : [];
+  }
+
   function localAvailable() {
     const status = aiState().localStatus;
     if (!status || status.checkFailed) {
       return false;
     }
-    const voiceReady = Array.isArray(status.voices) && status.voices.some((voice) => voice?.ready);
     const translationReady = status.translation
       ? Boolean(status.translation.ready)
       : Boolean(status.libretranslate_ready);
-    return voiceReady && translationReady;
+    return readyLocalVoices().length > 0 && translationReady;
   }
 
   function providerAvailable(provider) {
@@ -233,7 +239,7 @@ export function createLibraryAiCreateController({
 
   function localHint() {
     if (localAvailable()) {
-      return localHintText;
+      return readyLocalVoices().some(({ voice }) => isSupertonicVoice(voice)) ? SPEAKER_VOICES_HINT : localHintText;
     }
     if (localStatusPending()) {
       return "Checking the local voice…";
@@ -241,7 +247,9 @@ export function createLibraryAiCreateController({
     if (localStatusCheckFailed()) {
       return "Could not check the local voice.";
     }
-    return "Download a Thorsten voice and the translation model from the Local TTS screen first.";
+    return readyLocalVoices().length
+      ? "Download the translation model from the Local TTS screen first."
+      : "Download a voice and the translation model from the Local TTS screen first.";
   }
 
   function syncAiComposer() {

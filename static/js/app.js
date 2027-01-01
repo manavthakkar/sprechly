@@ -3,8 +3,11 @@ import { createChatGPTController } from "./chatgpt.js";
 import { ANTHROPIC, aiOptions, createClaudeModelSetting, createOpenAiKeyController, openAiSpeechAvailable } from "./openai-key.js";
 import { createCardVoiceSetting } from "./vocab/card-voice.js";
 import { enhanceSelects } from "./select-menu.js";
+import { bindLanguageSelect, uiIsGerman } from "./i18n/language.js";
+import { uiError, uiText } from "./i18n/text.js";
 import { createSettingsTabs } from "./settings-tabs.js";
 import { bindBackupSettings } from "./backup.js";
+import { bindPhoneAccess } from "./phone-access.js";
 import { createDownloadsController } from "./downloads.js";
 import { bindBackgroundSettings } from "./backgrounds.js";
 import {
@@ -16,6 +19,7 @@ import {
   trimAudioBuffer,
   versionedMediaUrl,
 } from "./audio/media.js";
+import { recordingToWav } from "./audio/recognition.js";
 import { queryDomRefs } from "./dom.js";
 import { createLibraryCreateController } from "./library/create.js";
 import {
@@ -33,6 +37,7 @@ import { bindMediaKeys } from "./media-keys.js";
 import { createScreenWakeLock } from "./wake-lock.js";
 import { itemIsTimedTranscriptImport } from "./library/source-kind.js";
 import {
+  isSupertonicVoice,
   persistPlaybackSpeed,
   rememberedPlaybackSpeed,
   STANDARD_DEFAULT_PLAYBACK_SPEED,
@@ -50,6 +55,7 @@ import {
   normalizePracticeNoteDraftValue,
 } from "./practice/notes.js";
 import { createPracticePlaybackController } from "./practice/playback.js";
+import { createWordCheckController } from "./practice/word-check.js";
 import {
   sentenceContextRangeForSegment as defaultSentenceContextRangeForSegment,
   tokenizePracticeGerman,
@@ -66,6 +72,7 @@ import {
   REPEAT_AUTOPLAY_STORAGE_KEY,
   REPEAT_PLAY_TWICE_STORAGE_KEY,
   REPEAT_ENGLISH_VISIBLE_STORAGE_KEY,
+  WORD_CHECK_STORAGE_KEY,
   loadPersistedGrammarHintSettings,
   normalizeTheme,
   persistBooleanPreference,
@@ -112,6 +119,7 @@ import { createStatsDashboardController } from "./stats/dashboard.js";
 import { dailyGoalHeaderProgress } from "./stats/goal-header.js";
 import { createStatsLogQueue, sendSpeakingWindow, statsLogId } from "./stats/log-queue.js";
 import { applyDayBucketToStatsSummary } from "./stats/summary-bucket.js";
+import { createSpeakingController } from "./speaking/speaking.js";
 import { createTagebuchController } from "./tagebuch/journal.js";
 import {
   createAppState,
@@ -120,6 +128,7 @@ import {
 import { createAppShellResizeController } from "./shell-resize.js";
 import { createHeaderAutoHideController } from "./header-autohide.js";
 import { createServerStatusController } from "./server-status.js";
+import { onPhone, playableUrl, setUpPhonePage, withPlayableSounds } from "./phone-view.js";
 import {
   createVocabDeckController,
   createVocabDeckHelpers,
@@ -145,6 +154,8 @@ const {
   appFullscreenClock,
   appFullscreenButton,
   serverOfflineIndicator,
+  phoneOfflineNotice,
+  phoneSignInNotice,
   appInfoDialog,
   appInfoDialogCloseButton,
   appInfoStreakGoalDecreaseButton,
@@ -162,6 +173,7 @@ const {
   appShell,
   setupTabButton,
   practiceTabButton,
+  speakingTabButton,
   listeningModeToggles,
   practiceTabListeningModeIcon,
   timePausedNote,
@@ -172,6 +184,8 @@ const {
   tagebuchTabButton,
   setupTabPanel,
   practiceTabPanel,
+  speakingTabPanel,
+  speakingPanel,
   vocabTabPanel,
   statsTabPanel,
   tagebuchTabPanel,
@@ -222,7 +236,6 @@ const {
   practiceReadingColumn,
   createProviderLabel,
   createVoiceField,
-  createVoiceLabel,
   voiceSelect,
   localProviderSetupPanel,
   localProviderSetupTitle,
@@ -399,6 +412,15 @@ const {
   repeatEnglishToggleButton,
   recordingToggleButton,
   autoplayToggleButton,
+  wordCheckToggleButton,
+  wordCheckToggleNote,
+  wordCheckPanel,
+  wordCheckTitle,
+  wordCheckSentence,
+  wordCheckHeard,
+  wordCheckHeardText,
+  wordCheckTimeHint,
+  wordCheckAgainButton,
   previousButton,
   restartButton,
   playPauseButton,
@@ -655,13 +677,18 @@ const claudeModelSetting = createClaudeModelSetting({
   api: sprechlyApi,
   onError: () => openAiKeyController.refresh(),
 });
+bindLanguageSelect(sprechlyDomRefs.appInfoLanguageSelect);
 enhanceSelects(document, [
+  sprechlyDomRefs.appInfoLanguageSelect,
   sprechlyDomRefs.appInfoClaudeModelSelect,
   voiceSelect,
   ...document.querySelectorAll(".conversation-speaker-voice-select"),
   youtubeDownloadVideoSelect,
 ]);
-const cardVoiceSetting = createCardVoiceSetting({ select: appInfoCardVoiceSelect, playPreview: playVoicePreview });
+const cardVoiceSetting = createCardVoiceSetting({
+  select: appInfoCardVoiceSelect,
+  playPreview: voice => playVoiceSample(voice).catch(error => setSourceStatus(error?.message || String(error))),
+});
 const settingsTabs = createSettingsTabs({
   root: appInfoDialog,
   onSelect: name => {
@@ -672,6 +699,7 @@ const aiOptionTabs = createSettingsTabs({ root: appInfoDialog, name: "ai" });
 const downloadsController = createDownloadsController({
   root: appInfoDialog,
   api: sprechlyApi,
+  translationNeeded: !uiIsGerman(),
   onLocalStatus: status => libraryCreateController.refreshLocalProviderStatus(status),
   onFinished: id => {
     if (id !== "nouns") {
@@ -688,6 +716,7 @@ state.listeningModeEnabled = storedBooleanPreference(LISTENING_MODE_STORAGE_KEY,
 state.repeatEnglishVisible = storedBooleanPreference(REPEAT_ENGLISH_VISIBLE_STORAGE_KEY, false);
 state.repeatPlayback = storedBooleanPreference(REPEAT_PLAY_TWICE_STORAGE_KEY, false);
 state.autoplayEnabled = storedBooleanPreference(REPEAT_AUTOPLAY_STORAGE_KEY, false);
+state.wordCheckEnabled = storedBooleanPreference(WORD_CHECK_STORAGE_KEY, true);
 const screenWakeLock = createScreenWakeLock();
 state.goalCarryOverEnabled = storedBooleanPreference(GOAL_CARRY_OVER_STORAGE_KEY, false);
 state.vocabReviewNotificationsEnabled = storedBooleanPreference(VOCAB_REVIEW_NOTIFICATIONS_STORAGE_KEY, true);
@@ -701,7 +730,7 @@ state.speech.scrollSensitivity = storedNumberPreference(
 const MIN_SENTENCE_FONT_SIZE_PX = 16;
 const TEXT_FIT_TOLERANCE_PX = 1;
 const SENTENCE_TEXT_VERTICAL_SAFETY_PX = 2;
-const EMPTY_PRACTICE_SENTENCE = "Select a text from the library or create a new one";
+const EMPTY_PRACTICE_SENTENCE = uiText("Select a text from the library or create a new one");
 const EMPTY_PRACTICE_TRANSLATION = "English translation will appear here";
 const EMPTY_PRACTICE_TRANSCRIPT = "Your text will appear here";
 const SPEECH_RECORDING_LINE_INDEX = 0;
@@ -805,6 +834,7 @@ let practiceLayoutFrame = null;
 let savedLibraryLayoutFrame = null;
 let vocabDeckLayoutFrame = null;
 let statsPanelLayoutFrame = null;
+let speakingPanelLayoutFrame = null;
 let tagebuchPanelLayoutFrame = null;
 let practiceModeSwitchDialogResolve = null;
 let playbackProgressSync = Promise.resolve(true);
@@ -1270,6 +1300,24 @@ const tagebuchController = createTagebuchController({
   stopVoiceSample: stopVoicePreview,
   onEntryDeleted: closeDeletedTagebuchSpeechItem,
   unsavedPracticeWork,
+});
+
+const speakingController = createSpeakingController({
+  root: document,
+  api: sprechlyApi,
+  toWav: recordingToWav,
+  callbacks: {
+    aiReady: () => Boolean(state.serverStatus?.ai_ready) && state.serverStatus?.local_app_request !== false,
+    audioUrl: (url) => playableUrl(url, sprechlyApi.fetchBlob),
+    copyText: writeClipboardText,
+    ensureMicrophone: ensureMicStream,
+    logSpeakingTime: (seconds) => void logSpeakingWindow(seconds, { freeSpeaking: true }),
+    openDownloads: (opener) => openSettingsTab("downloads", opener),
+    recognitionReady: () => Boolean(state.localProvider.status?.recognition?.model),
+    releaseMicrophone: releaseMicStream,
+    renderMarkdown: renderMarkdownPreview,
+    setScreenAwake: (awake) => screenWakeLock.setRunning(awake),
+  },
 });
 
 // A Tagebuch text spoken by a local voice opens in speech mode the same way
@@ -1771,6 +1819,29 @@ const speechRecordingController = createSpeechRecordingController({
   recordingLineIndex: SPEECH_RECORDING_LINE_INDEX,
 });
 
+const wordCheckController = createWordCheckController({
+  state,
+  refs: {
+    panel: wordCheckPanel,
+    title: wordCheckTitle,
+    sentence: wordCheckSentence,
+    heard: wordCheckHeard,
+    heardText: wordCheckHeardText,
+    timeHint: wordCheckTimeHint,
+    againButton: wordCheckAgainButton,
+    toggleButton: wordCheckToggleButton,
+    toggleNote: wordCheckToggleNote,
+  },
+  api: sprechlyApi,
+  toWav: recordingToWav,
+  callbacks: {
+    canDownload: () => !onPhone(),
+    openDownloads: (opener) => openSettingsTab("downloads", opener),
+    repeatLine: (index) => playLineLoopAt(index),
+    setRecordingEnabled,
+  },
+});
+
 const practicePlaybackController = createPracticePlaybackController({
   state,
   refs: {
@@ -1781,6 +1852,8 @@ const practicePlaybackController = createPracticePlaybackController({
   },
   callbacks: {
     abortCompletedSessionRevision,
+    checkWords: wordCheckController.check,
+    checksWords: wordCheckController.active,
     clearActiveVocabHelp,
     clearAudioListeners,
     clearSessionRecordingState,
@@ -1988,11 +2061,13 @@ const navigationController = createNavigationController({
   refs: {
     setupTabButton,
     practiceTabButton,
+    speakingTabButton,
     vocabTabButton,
     statsTabButton,
     tagebuchTabButton,
     setupTabPanel,
     practiceTabPanel,
+    speakingTabPanel,
     vocabTabPanel,
     statsTabPanel,
     tagebuchTabPanel,
@@ -2016,8 +2091,10 @@ const navigationController = createNavigationController({
     currentLines,
     currentPracticeTitle,
     currentSessionIsSpeech,
+    enterSpeaking: speakingController.enter,
     hasActiveRepeatWindow,
     interruptCurrentLoop,
+    leaveSpeaking: speakingController.leave,
     pauseSessionRecordingPlayback,
     pauseSpeechWordPlayback,
     speechPlaybackStarting,
@@ -2026,6 +2103,7 @@ const navigationController = createNavigationController({
     refreshVocabDeckData,
     schedulePracticeLayoutUpdate,
     scheduleSavedLibraryLayoutUpdate,
+    scheduleSpeakingPanelLayoutUpdate,
     scheduleStatsPanelLayoutUpdate,
     scheduleTagebuchPanelLayoutUpdate,
     scheduleVocabDeckLayoutUpdate,
@@ -2045,6 +2123,7 @@ const {
   practiceTabIsVisible,
   setActiveTab,
   setupTabIsVisible,
+  speakingTabIsVisible,
   statsTabIsVisible,
   syncTabUi,
   tagebuchTabIsVisible,
@@ -2225,7 +2304,6 @@ const libraryCreateController = createLibraryCreateController({
     titleInput,
     createProviderLabel,
     createVoiceField,
-    createVoiceLabel,
     voiceSelect,
     localProviderSetupPanel,
     localProviderSetupTitle,
@@ -2268,6 +2346,11 @@ const libraryCreateController = createLibraryCreateController({
     loadItemIntoPractice: openLibraryPractice,
     normalizeSavedPreviewItem,
     normalizeSourceText,
+    onLocalProviderStatus: () => {
+      wordCheckController.renderToggle();
+      speakingController.refresh();
+      cardVoiceSetting.render(state.serverStatus, state.localProvider.status);
+    },
     refreshLibrary,
     removeTagFromEditor,
     renderSavedLibraryList,
@@ -2574,6 +2657,7 @@ function scheduleAppLayoutUpdate() {
   scheduleSavedLibraryLayoutUpdate();
   scheduleVocabDeckLayoutUpdate();
   scheduleStatsPanelLayoutUpdate();
+  scheduleSpeakingPanelLayoutUpdate();
   scheduleTagebuchPanelLayoutUpdate();
   renderDailyGoalHeaderProgress();
 }
@@ -2618,7 +2702,8 @@ function sentenceCardTextFits() {
 function fitSentenceCardText() {
   sentenceCard.style.fontSize = "";
 
-  if (currentSessionIsSpeech()) {
+  // In a narrow window the card grows with the text.
+  if (currentSessionIsSpeech() || !savedLibraryUsesTwoColumnLayout()) {
     return;
   }
 
@@ -3315,6 +3400,13 @@ function closeAppInfoDialog({ restoreFocus = true } = {}) {
   });
 }
 
+function openSettingsTab(name, opener) {
+  if (onPhone()) return;
+  openAppInfoDialog();
+  state.appInfoDialog.returnFocus = opener;
+  settingsTabs.select(name, { focus: true });
+}
+
 function openAppInfoDialog() {
   void pauseActivePractice();
   void chatgptController.refresh();
@@ -3353,6 +3445,7 @@ function openAppInfoDialog() {
 
   if (!appInfoDialog.open) {
     appInfoDialog.showModal();
+    phoneAccess.refresh();
     // Otherwise the dialog focuses the first tab even when another is selected.
     appInfoDialog.querySelector('[role="tab"][aria-selected="true"]')?.focus();
     startAppInfoLogoAnimation();
@@ -3551,6 +3644,7 @@ function confirmPracticeLoss({ title, text, action, returnFocus }) {
 }
 
 function speechAudioGenerationTarget() {
+  if (onPhone()) return null;
   const item = currentPracticeSourceItem();
   return speechAudioGenerationTargetFromItem(item, {
     apiKeyPresent: Boolean(state.serverStatus?.api_key_present),
@@ -3824,13 +3918,27 @@ function scheduleStatsPanelLayoutUpdate() {
   });
 }
 
+function scheduleSpeakingPanelLayoutUpdate() {
+  if (speakingPanelLayoutFrame) {
+    window.cancelAnimationFrame(speakingPanelLayoutFrame);
+  }
+
+  speakingPanelLayoutFrame = window.requestAnimationFrame(() => {
+    speakingPanelLayoutFrame = null;
+    fillPanelHeight(speakingPanel, speakingTabIsVisible());
+  });
+}
+
 function updateTagebuchPanelHeight() {
-  const panel = tagebuchPanel instanceof HTMLElement ? tagebuchPanel : null;
+  fillPanelHeight(tagebuchPanel instanceof HTMLElement ? tagebuchPanel : null, tagebuchTabIsVisible());
+}
+
+function fillPanelHeight(panel, visible) {
   if (!panel) {
     return;
   }
 
-  if (!tagebuchTabIsVisible()) {
+  if (!visible) {
     panel.style.height = "";
     return;
   }
@@ -4287,11 +4395,16 @@ function flattenedSpeechMeaningsForSavedItem(item) {
   return flattenedSpeechWordEntriesForSavedItem(item, "speech_meanings", normalizePracticeLineSpeechMeanings);
 }
 
+// The German interface shows no English translations. The saved text keeps them.
+function shownEnglish(line) {
+  return uiIsGerman() ? "" : String(line?.english || "").trim();
+}
+
 function normalizeSpeechSourceLine(line) {
   const sourceLine = {
     id: Math.max(0, Number(line?.id) || 0),
     german: normalizeSpeechScriptText(line?.german || "").trim(),
-    english: String(line?.english || "").trim(),
+    english: shownEnglish(line),
     audio_url: String(line?.audio_url || "").trim(),
     speech_meanings: normalizePracticeLineSpeechMeanings(line?.speech_meanings),
     speech_marks: normalizePracticeLineSpeechMarks(line?.speech_marks),
@@ -4532,7 +4645,7 @@ function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
   const normalizedLine = {
     id: Math.max(0, Number(line.id) || fallbackId),
     german,
-    english: String(line.english || "").trim(),
+    english: shownEnglish(line),
     audio_url: String(line.audio_url || "").trim(),
     voice: String(line.voice || defaultVoice || "").trim(),
   };
@@ -4574,7 +4687,7 @@ function normalizePracticeLine(line, fallbackId = 0, defaultVoice = "") {
       })
       .sort((left, right) => left.word_index - right.word_index);
   }
-  if (Array.isArray(line.english_snippets)) {
+  if (Array.isArray(line.english_snippets) && !uiIsGerman()) {
     normalizedLine.english_snippets = line.english_snippets
       .map((snippet) => {
         const start = Math.max(0, Number(snippet?.start) || 0);
@@ -4870,6 +4983,7 @@ function setAudioPracticeContextHidden(hidden) {
 // English; the translation box is left out rather than shown empty. With
 // nothing loaded yet it stays, holding its placeholder.
 function currentItemHasTranslations() {
+  if (uiIsGerman()) return false;
   const lines = state.currentItem?.lines;
   if (!Array.isArray(lines) || !lines.length) {
     return true;
@@ -5125,11 +5239,14 @@ function applyUpdatedLineNoteItem(item) {
 // Speech mode's phase is already the title; Repeat mode puts the title first
 // so a status such as "Paused" never stands in for it.
 function renderHeaderStatus() {
-  const title = !currentSessionIsSpeech() && currentLines().length ? currentPracticeTitle() : "";
-  const parts = [title, state.statusPhase, state.statusDetail, state.statusRecording]
+  const learnerTitle = currentPracticeTitle();
+  const title = !currentSessionIsSpeech() && currentLines().length ? learnerTitle : "";
+  const phase = state.statusPhase === learnerTitle ? learnerTitle : uiText(state.statusPhase);
+  const parts = [title, phase, ...[state.statusDetail, state.statusRecording].map((text) => uiText(uiError(text)))]
     .filter(Boolean)
     .filter((part, index, list) => list.indexOf(part) === index);
   practiceTitle.textContent = parts.join(" • ");
+  practiceTitle.dataset.learnerText = "";
 }
 
 function setRecordingStatus(text) {
@@ -5313,6 +5430,8 @@ async function logSpeakingWindow(
   {
     date = statsDashboardController.statsDateKey(),
     carryOver = undefined,
+    // A talk or discussion is a session of its own and belongs to no library text.
+    freeSpeaking = false,
   } = {},
 ) {
   // Both timers exclude listening time before submitting a window.
@@ -5328,14 +5447,14 @@ async function logSpeakingWindow(
     ? isToday && statsCarryOverActiveAt()
     : Boolean(carryOver);
 
-  const librarySlug = String(state.currentItem?.slug || "").trim();
+  const librarySlug = freeSpeaking ? "" : String(state.currentItem?.slug || "").trim();
   const countLibrarySession = Boolean(librarySlug && !state.libraryPracticeTracked);
   if (countLibrarySession) {
     state.libraryPracticeTracked = true;
   }
 
-  const sessionIncrement = state.statsSessionCounted ? 0 : 1;
-  if (sessionIncrement) {
+  const sessionIncrement = freeSpeaking || !state.statsSessionCounted ? 1 : 0;
+  if (sessionIncrement && !freeSpeaking) {
     state.statsSessionCounted = true;
   }
   const yesterday = statsYesterdayDateKey();
@@ -5382,7 +5501,7 @@ async function logSpeakingWindow(
     }
   } catch (error) {
     failed = true;
-    if (sessionIncrement) {
+    if (sessionIncrement && !freeSpeaking) {
       state.statsSessionCounted = false;
     }
     if (countLibrarySession && state.currentItem?.slug === librarySlug) {
@@ -5549,6 +5668,7 @@ const vocabDeckController = createVocabDeckController({
   onBasketItemsCarded: (ids) => vocabBasketController.remove(ids),
   vocabReviewAudioAutoplayEnabled: vocabReviewAudioAutoplayReady,
   vocabCardOpenAiVoice: () => cardVoiceSetting.voice(),
+  vocabCardLocalVoice: () => cardVoiceSetting.localVoice(),
   normalizePracticeLineNote,
   renderMarkdownPreview,
   writeClipboardText,
@@ -5897,6 +6017,7 @@ function clearSessionPlaybackTimer() {
 }
 
 function clearSessionRecordingState() {
+  wordCheckController.clear();
   stopVoicePreview();
   clearSessionPlaybackTimer();
   clearAudioListeners();
@@ -7389,6 +7510,7 @@ function updateSliderLabels() {
   autoplayToggleButton.title = "Advance to the next sentence automatically.";
   autoplayToggleButton.setAttribute("aria-label", "Autoplay");
   autoplayToggleButton.setAttribute("aria-pressed", state.autoplayEnabled ? "true" : "false");
+  wordCheckController.renderToggle();
   syncPracticeStepperButtons();
   syncSpeechRecordingToggle();
   syncEndSpeechButton();
@@ -7619,6 +7741,7 @@ function focusLine(index, { muted = false } = {}) {
   }
 
   state.currentIndex = index;
+  wordCheckController.clear();
   if (currentSessionIsSpeech()) {
     setSpeechPracticePhase();
   } else {
@@ -7950,7 +8073,7 @@ async function playVoicePreview(voice, onError = setSourceStatus) {
 
 // OpenAI samples ship with the app; an installed local voice speaks one for free.
 async function playVoiceSample(voice) {
-  if (!/^thorsten/.test(voice)) {
+  if (!/^(thorsten|supertonic)-/.test(voice)) {
     // The voice window shows the error itself.
     await playVoicePreview(voice, (message) => { throw new Error(message); });
     return;
@@ -7964,6 +8087,20 @@ async function playVoiceSample(voice) {
     await startPreviewAudio(url, { mode: "voice", objectUrl: url });
   } catch (error) {
     if (!previewPlaybackInterrupted(error)) throw error;
+  }
+}
+
+// Choosing a voice in the create form plays it: an OpenAI voice always, a Supertonic one once it is installed.
+async function playChosenVoice(voice) {
+  if (!isSupertonicVoice(voice)) {
+    await playVoicePreview(voice);
+    return;
+  }
+  if (!state.localProvider.status?.voices?.some(entry => entry.voice === voice && entry.ready)) return;
+  try {
+    await playVoiceSample(voice);
+  } catch (error) {
+    setSourceStatus(error?.message || String(error));
   }
 }
 
@@ -8409,8 +8546,23 @@ function abortCompletedSessionRevision(message) {
 async function openLibraryPractice(item, options) {
   // A background import may finish after the learner has resumed practice.
   if (state.activeTab !== "setup" || !await confirmOpeningAnotherText()) return false;
-  loadItemIntoPractice(item, options);
+  const readyItem = onPhone() ? await loadSoundsForPhone(item) : item;
+  if (!readyItem) return false;
+  loadItemIntoPractice(readyItem, options);
   return true;
+}
+
+// Resolves to null when the learner has moved on meanwhile.
+async function loadSoundsForPhone(item) {
+  const preview = state.savedPreview;
+  const { requestId } = preview;
+  Object.assign(preview, { loading: true, message: "Loading the audio…" });
+  renderSavedPreview();
+  const readyItem = await withPlayableSounds(item, sprechlyApi.fetchBlob);
+  if (requestId !== preview.requestId) return null;
+  Object.assign(preview, { loading: false, message: "" });
+  renderSavedPreview();
+  return state.activeTab === "setup" ? readyItem : null;
 }
 
 function loadItemIntoPractice(
@@ -8934,11 +9086,12 @@ async function loadServerStatus({ connectionChange = false } = {}) {
   try {
     const payload = await getSprechlyApi().getSystemStatus();
     if (request !== serverStatusRequest) return;
-    const previousWarning = normalizeUiText(state.serverStatus?.warning || "");
+    const previousWarning = uiText(normalizeUiText(state.serverStatus?.warning || ""));
     state.serverStatus = payload;
     appInfoDialog.querySelector("[data-backup]").hidden = !payload.local_app_request;
+    appInfoDialog.querySelector("[data-phone-access]").hidden = !payload.local_app_request;
     const previousDefaultPrompt = state.defaultVoicePrompt;
-    state.defaultVoicePrompt = payload.default_voice_prompt || state.defaultVoicePrompt;
+    state.defaultVoicePrompt = uiText(payload.default_voice_prompt || state.defaultVoicePrompt);
     if (!promptInput.value.trim() || promptInput.value.trim() === previousDefaultPrompt) {
       promptInput.value = state.defaultVoicePrompt;
     }
@@ -8980,6 +9133,7 @@ async function loadServerStatus({ connectionChange = false } = {}) {
     renderVocabDeck();
     renderOpenAiKeyStatus();
     tagebuchController?.renderFeedbackButton();
+    speakingController.refresh();
     speechMeaningsController.syncSpeechMeaningAiReadiness();
     speechEnglishPaneController?.render();
     syncCreateButtonState();
@@ -9092,6 +9246,10 @@ pendingMeaningsButton.addEventListener("click", async () => {
   await speechMeaningsController.navigatePendingSpeechMeaning();
 });
 
+speakingTabButton.addEventListener("click", async () => {
+  await activateTab("speaking", { focus: true });
+});
+
 vocabTabButton.addEventListener("click", async () => {
   await activateTab("vocab", { focus: true });
 });
@@ -9106,6 +9264,7 @@ tagebuchTabButton.addEventListener("click", async () => {
 
 setupTabButton.addEventListener("keydown", handleTabNavigationKey);
 practiceTabButton.addEventListener("keydown", handleTabNavigationKey);
+speakingTabButton.addEventListener("keydown", handleTabNavigationKey);
 vocabTabButton.addEventListener("keydown", handleTabNavigationKey);
 statsTabButton.addEventListener("keydown", handleTabNavigationKey);
 tagebuchTabButton.addEventListener("keydown", handleTabNavigationKey);
@@ -9315,12 +9474,13 @@ aiOptionTabs.bindEvents();
 openAiKeyController.bindEvents();
 anthropicKeyController.bindEvents();
 bindBackgroundSettings(appInfoDialog);
+const phoneAccess = bindPhoneAccess(appInfoDialog, { api: sprechlyApi });
 bindBackupSettings(appInfoDialog, {
   api: sprechlyApi,
   speech: state.speech,
   onRestored: () => window.removeEventListener("beforeunload", warnBeforeLeavingPractice),
   async prepare({ restoring = false } = {}) {
-    if (state.sessionStatus === "running" || speechTakeFinalizing()) {
+    if (state.sessionStatus === "running" || speechTakeFinalizing() || speakingController.unsaved()) {
       throw new Error("Pause practice and finish recording first.");
     }
     if (!await tagebuchController.flushAutosave()) {
@@ -9370,6 +9530,7 @@ speechEnglishPaneController.bindEvents();
 speechCheckpointController.bindEvents();
 speechRecordingController.bindEvents();
 tagebuchController.bindEvents();
+speakingController.bindEvents();
 if (supportsAppInfoDialogElement()) {
   appInfoDialog.addEventListener("cancel", (event) => {
     event.preventDefault();
@@ -9424,14 +9585,13 @@ if (supportsGenerateAudioDialogElement()) {
 }
 voiceSelect.addEventListener("change", async () => {
   syncConversationCreateState();
-  await playVoicePreview(voiceSelect.value);
+  await playChosenVoice(voiceSelect.value);
 });
-if (secondaryVoiceSelect instanceof HTMLSelectElement) {
-  secondaryVoiceSelect.addEventListener("change", async () => {
-    syncConversationCreateState();
-    await playVoicePreview(secondaryVoiceSelect.value);
-  });
-}
+conversationSpeakerList?.addEventListener("change", async ({ target }) => {
+  if (!(target instanceof HTMLSelectElement)) return;
+  syncConversationCreateState();
+  await playChosenVoice(target.value);
+});
 
 previousButton.addEventListener("click", handlePreviousAction);
 
@@ -9489,7 +9649,7 @@ discardSessionRecordingButton.addEventListener("click", () => {
 
 vocabDeckController.bindEvents();
 vocabBasketController.bindEvents();
-void vocabBasketController.load();
+if (!onPhone()) void vocabBasketController.load();
 
 for (const [button, direction] of [[rateDecreaseButton, -1], [rateIncreaseButton, 1]]) {
   button.addEventListener("click", () => {
@@ -9591,12 +9751,15 @@ sentenceCard.addEventListener("click", async (event) => {
     return;
   }
 
+  // Looking up a word ends in saving it, which a phone may not do. There a tap only moves the cursor.
+  if (onPhone() && !currentSessionIsSpeech()) return;
   await pausePlaybackForVocabLookup();
   if (currentSessionIsSpeech()) {
     const clickedWordIndex = Number.parseInt(tokenIndex, 10);
     if (Number.isInteger(clickedWordIndex) && clickedWordIndex >= 0) {
       moveSpeechCursorToWord(clickedWordIndex);
     }
+    if (onPhone()) return;
     await activateSpeechMeaningWord(surfaceWord, tokenIndex, normalizedWord, context, {
       contextHidden,
       autoCopyPrompt: true,
@@ -9752,9 +9915,7 @@ document.addEventListener("click", (event) => {
     return;
   }
   event.preventDefault();
-  openAppInfoDialog();
-  state.appInfoDialog.returnFocus = opener;
-  settingsTabs.select(opener.dataset.settingsOpen, { focus: true });
+  openSettingsTab(opener.dataset.settingsOpen, opener);
 });
 
 // Let go of a button clicked with the pointer, so Space plays instead of pressing
@@ -9773,6 +9934,7 @@ window.addEventListener("keydown", (event) => {
   if (
     event.key !== "?"
     || event.repeat
+    || onPhone()
     || event.altKey || event.ctrlKey || event.metaKey
     || letterShortcutBlocked(event.target)
   ) {
@@ -9910,14 +10072,15 @@ window.addEventListener("keydown", async (event) => {
   const shortcutTab = letterShortcutAllowed && {
     l: "setup",
     p: "practice",
+    k: "speaking",
     v: "vocab",
     s: "stats",
     w: "tagebuch",
   }[event.key.toLowerCase()];
   if (shortcutTab) {
     event.preventDefault();
-    // A stray letter must not end a review or drop an unsaved meaning.
-    if (state.activeTab === "vocab" && state.vocabDeck.review.active) {
+    // A stray letter must not end a review or a recording, or drop an unsaved meaning.
+    if ((state.activeTab === "vocab" && state.vocabDeck.review.active) || speakingController.running()) {
       return;
     }
     if (
@@ -9976,7 +10139,7 @@ window.addEventListener("keyup", (event) => {
 window.addEventListener("beforeunload", warnBeforeLeavingPractice);
 
 function warnBeforeLeavingPractice(event) {
-  if (!unsavedPracticeWork()) return;
+  if (!unsavedPracticeWork() && !speakingController.unsaved()) return;
   event.preventDefault();
   event.returnValue = true;
 }
@@ -10000,6 +10163,10 @@ window.addEventListener("pagehide", (event) => {
     window.cancelAnimationFrame(statsPanelLayoutFrame);
     statsPanelLayoutFrame = null;
   }
+  if (speakingPanelLayoutFrame) {
+    window.cancelAnimationFrame(speakingPanelLayoutFrame);
+    speakingPanelLayoutFrame = null;
+  }
   if (tagebuchPanelLayoutFrame) {
     window.cancelAnimationFrame(tagebuchPanelLayoutFrame);
     tagebuchPanelLayoutFrame = null;
@@ -10012,7 +10179,7 @@ window.addEventListener("pagehide", (event) => {
 });
 
 async function init() {
-  void tagebuchController.refreshSummaries();
+  if (!onPhone()) void tagebuchController.refreshSummaries();
   void statsLogQueue.restore().then((restored) => {
     if (restored) void refreshStatsSummary();
   });
@@ -10117,5 +10284,11 @@ const headerAutoHideController = createHeaderAutoHideController({
 });
 
 createServerStatusController({ indicator: serverOfflineIndicator });
+setUpPhonePage({
+  hiddenTabButtons: [statsTabButton, tagebuchTabButton],
+  settingsButton: appBrandButton,
+  offlineNotice: phoneOfflineNotice,
+  signInNotice: phoneSignInNotice,
+});
 
 init();

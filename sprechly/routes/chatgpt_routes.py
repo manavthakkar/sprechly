@@ -7,6 +7,8 @@ from http.cookies import SimpleCookie
 from sprechly.routes.request_guard import require_local_app_request
 from sprechly.chatgpt_auth import CALLBACK_PATH, COOKIE_NAME, LOGIN_TTL, ChatGPTAuthError
 
+SIGN_IN_FAILED_GERMAN = "Die Anmeldung hat nicht geklappt. Geh zurück zu Sprechly und versuch es nochmal."
+
 
 def local_request(handler, *, mutation=False):
     return require_local_app_request(
@@ -63,9 +65,12 @@ def handle_get(handler, route, query):
                 raise ChatGPTAuthError("ChatGPT sign-in could not be verified. Please try again.")
             status = auth.complete_login({key: values[0] for key, values in query.items()}, cookie)
             message = "You’re connected. Return to Sprechly; you can close this window."
+            german = "Das hat geklappt. Geh zurück zu Sprechly. Dieses Fenster kannst du schliessen."
             if not status["plan_enabled"]:
                 message = "You’re signed in without plan access. Return to Sprechly and choose Allow plan access to use AI features."
-            callback_page(handler, message)
+                german = ("Du bist angemeldet, aber Sprechly darf dein Abo noch nicht nutzen. "
+                          "Geh zurück zu Sprechly und klicke auf «Zugriff auf Abo erlauben».")
+            callback_page(handler, message, german)
         except ChatGPTAuthError as exc:
             callback_page(handler, str(exc), success=False)
         except Exception:
@@ -94,9 +99,12 @@ def handle_post(handler, route):
     return True
 
 
-def callback_page(handler, message, *, success=True):
-    title = "ChatGPT connected" if success else "ChatGPT connection"
-    body = (f"<!doctype html><html lang='en'><meta charset='utf-8'>"
+def callback_page(handler, message, german=SIGN_IN_FAILED_GERMAN, *, success=True):
+    title, language = "ChatGPT connected" if success else "ChatGPT connection", "en"
+    # This window is outside the app, so the browser's language decides.
+    if handler.headers.get("Accept-Language", "").lower().startswith("de"):
+        title, message, language = "Anmeldung bei ChatGPT", german, "de-CH"
+    body = (f"<!doctype html><html lang='{language}'><meta charset='utf-8'>"
             f"<meta name='viewport' content='width=device-width, initial-scale=1'>"
             f"<title>{title} · Sprechly</title><h1>{title}</h1>"
             f"<p>{html.escape(message)}</p></html>").encode("utf-8")

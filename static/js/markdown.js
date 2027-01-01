@@ -1,3 +1,4 @@
+import { uiText } from "./i18n/text.js";
 import {
   normalizePracticeLineNote,
   normalizePracticeNoteDraftValue,
@@ -446,7 +447,7 @@ export function renderMarkdownPreview(
   if (!trimmed) {
     const empty = document.createElement("p");
     empty.className = "notes-empty";
-    empty.textContent = emptyMessage;
+    empty.textContent = uiText(emptyMessage);
     container.append(empty);
     return;
   }

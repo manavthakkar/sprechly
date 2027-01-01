@@ -2497,17 +2497,85 @@
 }
 
 @media (max-width: 720px) {
+  /* app.js gives the panel a height for wide windows. */
+  .vocab-deck-panel,
+  .vocab-deck-panel.is-review-active {
+    height: auto !important;
+    min-height: calc(100svh - var(--small-screen-panel-top) - var(--small-screen-bottom));
+    overflow: visible;
+  }
+
+  .vocab-deck-panel.is-review-active .vocab-deck-grid,
+  .vocab-deck-panel.is-review-active .vocab-review-panel {
+    flex: 1 1 auto;
+    height: auto;
+    overflow: visible;
+  }
+
+  .vocab-review-panel > .vocab-review-card {
+    overflow: visible;
+  }
+
+  /* Always in reach, also under a long answer. */
+  .vocab-review-panel > .vocab-review-controls {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin: 0 -12px -12px;
+    padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+    border-radius: 0 0 var(--radius) var(--radius);
+    background: var(--surface-strong);
+  }
+
+  .vocab-review-panel > .vocab-review-controls:has(#vocabRevealButton[hidden]):has(#vocabRatingButtons[hidden]) {
+    display: none;
+  }
+
+  .vocab-review-replay-button {
+    position: relative;
+  }
+
+  /* A finger needs more room than the icon shows. */
+  .vocab-review-replay-button::after {
+    content: "";
+    position: absolute;
+    inset: -10px;
+  }
+
+  .vocab-review-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .vocab-deck-hero {
     flex-direction: column;
   }
 
   .vocab-review-session-head {
-    flex-direction: column;
-    align-items: stretch;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .vocab-review-session-head > :first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .vocab-review-session-head .vocab-review-heading {
+    font-size: 1.1rem;
+    overflow-wrap: anywhere;
+  }
+
+  /* Both buttons stay in one row, in German their text then takes two lines. */
+  .vocab-review-session-actions {
+    flex-shrink: 1;
+    flex-wrap: nowrap;
   }
 
   .vocab-review-exit-button {
-    align-self: flex-start;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 44px;
   }
 
   .vocab-review-progress {
@@ -2524,12 +2592,30 @@
 
   .vocab-browser-controls {
     grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .vocab-filter-group {
+    display: flex;
+    flex-wrap: wrap;
   }
 
   .vocab-review-panel,
-  .vocab-browser-panel,
   .vocab-review-card {
     padding: 16px;
+  }
+
+  .vocab-browser-panel {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .vocab-card-list {
+    margin-right: 0;
+    padding-right: 0;
+    overflow: visible;
   }
 
   .vocab-deck-panel.is-review-active .vocab-review-card {
@@ -2569,6 +2655,11 @@
   .vocab-close-button,
   .context-header-actions > .notes-mode-toggle button {
     width: auto;
+  }
+
+  .vocab-filter-button {
+    flex: 1 1 auto;
+    min-height: 44px;
   }
 
   .vocab-summary-grid {

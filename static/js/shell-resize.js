@@ -39,7 +39,10 @@ function persistAppShellZoom(zoom) {
 }
 
 function maximumAppShellWidth() {
-  return Math.max(1, window.innerWidth - VIEWPORT_SIDE_GAP_PX);
+  // The body leaves out the notch of a phone held sideways.
+  const { paddingLeft, paddingRight } = window.getComputedStyle(document.body);
+  const notch = (Number.parseFloat(paddingLeft) || 0) + (Number.parseFloat(paddingRight) || 0);
+  return Math.max(1, window.innerWidth - VIEWPORT_SIDE_GAP_PX - notch);
 }
 
 function handleSide(handle) {

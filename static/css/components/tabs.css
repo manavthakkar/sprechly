@@ -194,18 +194,22 @@
 }
 
 @media (max-width: 720px) {
+  .tab-panel {
+    margin-top: 10px;
+  }
+
   .tab-list {
     flex-wrap: wrap;
-    gap: 8px;
-    padding: 6px;
-    padding-left: 0;
+    gap: 4px;
+    padding: 0;
   }
 
   .tab-button {
     width: auto;
-    flex-basis: calc(50% - 5px);
-    gap: 8px;
-    padding-inline: 12px;
+    height: 44px;
+    flex: 1 1 30%;
+    gap: 6px;
+    padding: 0 4px;
   }
 
   .tab-review-count {

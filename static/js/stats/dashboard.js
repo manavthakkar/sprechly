@@ -1,3 +1,4 @@
+import { uiIsGerman, uiLocale } from "../i18n/language.js";
 import { enhanceSelects } from "../select-menu.js";
 import { animateFeedback } from "../motion.js";
 import {
@@ -186,7 +187,7 @@ let statsDateLabelFormatter = null;
 
 function formatStatsDateLabel(dateKey) {
   const parsed = statsDateFromKey(dateKey);
-  statsDateLabelFormatter ||= new Intl.DateTimeFormat(undefined, {
+  statsDateLabelFormatter ||= new Intl.DateTimeFormat(uiLocale(), {
     month: "short",
     day: "numeric",
   });
@@ -200,12 +201,15 @@ function formatStatsRange(startDateKey, endDateKey) {
 
   const start = statsDateFromKey(startDateKey);
   const end = statsDateFromKey(endDateKey);
+  if (uiIsGerman()) {
+    return new Intl.DateTimeFormat(uiLocale(), { month: "short", day: "numeric" }).formatRange(start, end);
+  }
   const sameMonth = start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
-  const startLabel = new Intl.DateTimeFormat(undefined, {
+  const startLabel = new Intl.DateTimeFormat(uiLocale(), {
     month: "short",
     day: "numeric",
   }).format(start);
-  const endLabel = new Intl.DateTimeFormat(undefined, sameMonth ? {
+  const endLabel = new Intl.DateTimeFormat(uiLocale(), sameMonth ? {
     day: "numeric",
   } : {
     month: "short",
@@ -220,7 +224,7 @@ function formatStatsMonthName(year, month) {
     return "Month";
   }
 
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(uiLocale(), {
     month: "long",
   }).format(parsed);
 }

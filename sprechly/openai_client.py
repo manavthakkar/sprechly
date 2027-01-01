@@ -549,7 +549,7 @@ def generate_vocab_meaning_markdown(
         raise ValueError("Meaning prompt is required.")
 
     resolved_system_prompt = system_prompt or (
-        "You are a German tutor helping an English-speaking learner. "
+        "You are a German tutor helping a learner. "
         "Follow the learner's prompt exactly and return Markdown only. "
         "Do not wrap the response in a code fence."
     )

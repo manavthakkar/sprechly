@@ -117,6 +117,11 @@ def _respond_with_text_create_progress(handler, payload, create_fn):
     handler.respond_json(HTTPStatus.OK, item)
 
 
+def _without_translation(payload):
+    # The German interface shows no English.
+    return {"translate": False} if payload.get("language") == "de" else {}
+
+
 @restrict_text_billing
 def handle_text_create_request(handler):
     app = handler.app
@@ -144,6 +149,7 @@ def handle_text_create_request(handler):
         "replace_slug": str(payload.get("replace_slug") or ""),
         "provider": provider,
         "keep_local_conversation": payload.get("keep_local_conversation") is True,
+        **_without_translation(payload),
     }
 
     def create(progress_callback):
@@ -188,7 +194,9 @@ def handle_description_create_request(handler):
     provider = provider or ""
 
     def create(progress_callback):
-        return app.create_item_from_description(description, provider=provider, progress_callback=progress_callback)
+        return app.create_item_from_description(
+            description, provider=provider, progress_callback=progress_callback, **_without_translation(payload),
+        )
 
     _respond_with_text_create_progress(handler, payload, create)
 
