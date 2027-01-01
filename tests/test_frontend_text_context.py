@@ -54,6 +54,37 @@ class FrontendTextContextTests(unittest.TestCase):
             "Ich z.B verbinde mit Französisch Kindheitserinnerung und Familie und natürlich löst dann Französisch bei mir ein anderes Gefühl aus, als Englisch.",
         )
 
+    def test_numbers_ordinals_and_closing_quotes_stay_in_their_sentence(self):
+        sentences = [
+            "Die Stadt hat 10.000 Einwohner.",
+            "Ich wohne im 2. Stock.",
+            "Das Haus steht am 3. Mai leer.",
+            "Er sagt: „Los!“",
+            "Danach gehen wir.",
+            "Es war 2020.",
+            "Ich bin 20.",
+            "Meine Schwester ist 18.",
+            "Wie alt bist du?",
+            "Nimm Bus 5.",
+            "Steig am Markt aus.",
+            "Heute ist der 3.",
+            "Wir gehen.",
+            "Der 13. ist ein Freitag.",
+            "Am 4. Spieltag regnet es.",
+            "Termin: 5. Juni.",
+        ]
+        result = self.run_node_script("""
+            const { sentenceContextForSegment } = await import("./static/js/practice/text-context.js");
+            const text = %s;
+            const words = ["Einwohner", "Stock", "Haus", "Los", "Danach", "war", "bin",
+              "Schwester", "Wie", "Bus", "Steig", "Heute", "Wir", "Freitag", "Spieltag", "Juni"];
+            console.log(JSON.stringify(words.map(word => {
+              const start = text.indexOf(word);
+              return sentenceContextForSegment(text, { start, end: start + 1 });
+            })));
+        """ % json.dumps(" ".join(sentences)))
+        self.assertEqual(result, sentences)
+
     def test_sentence_context_keeps_three_dot_ellipsis_inside_sentence(self):
         result = self.run_node_script(
             """

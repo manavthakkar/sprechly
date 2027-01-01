@@ -5530,6 +5530,7 @@ const vocabDeckController = createVocabDeckController({
   onCardSaved: upsertSavedVocabDeckCard,
   playEffect,
   onReviewComplete: () => celebrate("complete"),
+  onReviewEnd: () => vocabBasketController.endReview(),
   onBasketItemsCarded: (ids) => vocabBasketController.remove(ids),
   vocabReviewAudioAutoplayEnabled: vocabReviewAudioAutoplayReady,
   vocabCardOpenAiVoice: () => cardVoiceSetting.voice(),
@@ -5545,6 +5546,7 @@ const vocabBasketController = createVocabBasketController({
   refs: sprechlyDomRefs,
   callbacks: {
     onItemIdsChanged: vocabDeckController.syncBasketWarning,
+    setDeckStatus: vocabDeckController.setStatus,
     // Basket words only lack a meaning, so the AI prompt is copied right away.
     // Returns { opened }, with the reason when the dialog stays closed.
     openAddCards: (basketItems) => {

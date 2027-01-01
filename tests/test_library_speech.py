@@ -348,6 +348,35 @@ class LibrarySpeechTextTests(unittest.TestCase):
 
             self.assertNotIn("speech_meanings", cleared["lines"][0])
 
+    def test_edit_and_clear_meaning_after_sentence_moves_to_another_line(self):
+        key = '[1,"4","Danach","“ Danach gehen wir."]'
+        with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(server, "LIBRARY_DIR", Path(tmpdir)):
+            server.write_saved_item({
+                "slug": "quote", "content": "Hallo. Er sagt: „Los!“ Danach gehen wir.",
+                "lines": [
+                    {"id": 1, "german": "Hallo.", "speech_meanings": [
+                        {"key": key, "context": "“ Danach gehen wir.", "surface_word": "Danach",
+                         "token_index": "4", "meaning_markdown": "old"},
+                        {"key": "other", "context": "Hallo.", "surface_word": "Hallo", "meaning_markdown": "hi"},
+                    ]},
+                    {"id": 2, "german": "Er sagt: „Los!“"},
+                    {"id": 3, "german": "Danach gehen wir."},
+                ],
+            })
+            server.update_saved_item_speech_meaning(
+                "quote", 3, key=key, context="Danach gehen wir.", surface_word="Danach",
+                token_index="4", meaning_markdown="afterwards",
+            )
+            edited = server.load_saved_item("quote")
+            self.assertEqual(edited["speech_word_state"]["meaning_keys"]["4"], key)
+            self.assertEqual([m["key"] for m in edited["lines"][0]["speech_meanings"]], ["other"])
+            self.assertEqual(edited["lines"][2]["speech_meanings"][0]["meaning_markdown"], "afterwards")
+
+            server.update_saved_item_speech_meaning("quote", 1, key=key, meaning_markdown="")
+            cleared = server.load_saved_item("quote")
+            self.assertNotIn("speech_meanings", cleared["lines"][2])
+            self.assertEqual(cleared["lines"][0]["speech_meanings"][0]["key"], "other")
+
     def test_update_speech_mark_adds_and_removes_mark_without_touching_meanings(self):
         key = '[1,"3","gesagt","Er hat nichts gesagt."]'
         with tempfile.TemporaryDirectory() as tmpdir:

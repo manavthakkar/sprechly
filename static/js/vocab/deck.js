@@ -1852,6 +1852,7 @@ export function createVocabDeckController({
   onCardSaved = () => {},
   playEffect = () => {},
   onReviewComplete = () => {},
+  onReviewEnd = () => {},
   // Removes the basket items created cards came from (resolves false when
   // that fails).
   onBasketItemsCarded = () => {},
@@ -2152,6 +2153,7 @@ export function createVocabDeckController({
   function endReviewSession(options) {
     resetReviewAudioState();
     deckRenderer.endReviewSession(options);
+    onReviewEnd();
     if (state.vocabDeck.needsRefresh) {
       return loadDeck({ silent: true });
     }
@@ -4501,12 +4503,13 @@ export function createVocabDeckController({
     return vocabRatingButtonList.find((button) => button?.dataset?.vocabRating === rating) || null;
   }
 
-  // Review keys: Space or Enter reveals the answer, 1-4 rate it, R plays the sentence. A focused
-  // button or link keeps Space and Enter for itself. Returns whether the key
-  // was handled.
+  // X (exit) and Z (undo) still work after the last card.
+  // A focused button or link keeps Space and Enter for itself.
   function handleReviewKey(event) {
     const review = state.vocabDeck.review;
-    if (!review.active || !currentReviewCard()) {
+    const key = event.key.toLowerCase();
+    const starts = key === "r" && !review.active;
+    if (!starts && (!review.active || (key !== "z" && key !== "x" && !currentReviewCard()))) {
       return false;
     }
     if (event.key === " " || event.key === "Enter") {
@@ -4520,7 +4523,10 @@ export function createVocabDeckController({
       return true;
     }
     const rating = REVIEW_KEY_RATINGS[event.key];
-    const button = event.key.toLowerCase() === "r"
+    const button = starts ? vocabStartReviewButton
+      : key === "x" ? vocabEndReviewButton
+      : key === "z" ? vocabUndoButton
+      : key === "r"
       ? (review.revealed ? vocabReviewCardContent?.querySelector(".vocab-review-replay-button") : vocabReviewAudioButton)
       : rating && review.revealed ? reviewRatingButton(rating) : null;
     if (!(button instanceof HTMLButtonElement) || button.disabled || button.hidden) {

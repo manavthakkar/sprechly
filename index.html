@@ -1496,7 +1496,8 @@
           </div>
           <div class="vocab-deck-actions">
             <span id="vocabReviewNextDue" class="vocab-review-next-due" hidden></span>
-            <button id="vocabStartReviewButton" class="primary" type="button">Start review</button>
+            <button id="vocabStartReviewButton" class="primary" type="button" aria-keyshortcuts="R"
+              title="Start review (R)">Start review</button>
             <button id="vocabAddButton" class="vocab-deck-icon-button" type="button"
               aria-label="Add vocabulary card" title="Add vocabulary card">
               <svg id="iconAddCard" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1524,10 +1525,14 @@
                 <p id="vocabReviewMeta" class="vocab-review-meta">No cards due right now.</p>
               </div>
               <div class="vocab-review-session-actions">
-                <button id="vocabUndoButton" class="vocab-review-exit-button" type="button" hidden>
+                <span id="vocabReviewBasketStatus" role="status"></span>
+                <span id="vocabReviewBasketHint" hidden><kbd>B</kbd> save to basket <span aria-hidden="true">·</span> <kbd>Shift</kbd> + <kbd>B</kbd> with sentence</span>
+                <button id="vocabUndoButton" class="vocab-review-exit-button" type="button"
+                  aria-keyshortcuts="Z" title="Undo (Z)" hidden>
                   Undo reveal
                 </button>
-                <button id="vocabEndReviewButton" class="vocab-review-exit-button" type="button" hidden>
+                <button id="vocabEndReviewButton" class="vocab-review-exit-button" type="button"
+                  aria-keyshortcuts="X" title="Exit review (X)" hidden>
                   Exit review
                 </button>
               </div>
@@ -2796,6 +2801,10 @@
               <h4 id="appInfoShortcutsVocab" class="app-info-group-title">Vocab review</h4>
               <dl class="app-info-group-card app-info-shortcuts">
                   <div class="app-info-shortcut">
+                    <dt>Start the review</dt>
+                    <dd><kbd>R</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
                     <dt>Reveal the answer</dt>
                     <dd><kbd>Space</kbd> or <kbd>Enter</kbd></dd>
                   </div>
@@ -2806,6 +2815,22 @@
                   <div class="app-info-shortcut">
                     <dt>Play or stop the sentence</dt>
                     <dd><kbd>R</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
+                    <dt>Save selected text to the basket</dt>
+                    <dd><kbd>B</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
+                    <dt>Save it with its sentence</dt>
+                    <dd><kbd>Shift</kbd> + <kbd>B</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
+                    <dt>Undo the reveal or last rating</dt>
+                    <dd><kbd>Z</kbd></dd>
+                  </div>
+                  <div class="app-info-shortcut">
+                    <dt>Exit the review</dt>
+                    <dd><kbd>X</kbd></dd>
                   </div>
               </dl>
             </section>
@@ -3070,6 +3095,9 @@
                     <p>Open the <svg aria-hidden="true"><use href="#iconBasket"></use></svg>&nbsp;Basket in Vocab
                       and type the word. If you like, add the sentence where you found it. You can
                       also send words from the browser extension.</p>
+                    <p>During review, select a word or phrase in the explanation or sentence and press
+                      <kbd>B</kbd> to save it to the Basket, or <kbd>Shift</kbd> + <kbd>B</kbd> to include
+                      the surrounding sentence. This replaces any sentence already saved for that word. The card stays open.</p>
                     <p>When you have time, select the words and press <em>Create card</em>. You add the meaning there. Once a
                       word has a card, it leaves the Basket.</p>
                   </div>

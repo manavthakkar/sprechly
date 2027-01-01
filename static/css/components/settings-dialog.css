@@ -1015,7 +1015,8 @@
   font-size: 0.82rem;
 }
 
-.app-info-shortcut kbd {
+.app-info-shortcut kbd,
+#vocabReviewBasketHint kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;

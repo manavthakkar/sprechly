@@ -4629,15 +4629,19 @@ def update_saved_item_speech_meaning(
         load_saved_item_speech_word_target(slug, line_id, key, token_index, word, surface_word, context)
     )
 
-    meanings = [
-        meaning
-        for meaning in normalize_line_speech_meanings(target_line.get("speech_meanings"))
-        if clean_text(meaning.get("key")).casefold() != normalized_key.casefold()
-    ]
+    # A corrected sentence boundary can move the same meaning to another line.
+    key_folded = normalized_key.casefold()
+    for line in item["lines"]:
+        if "speech_meanings" in line:
+            kept = [m for m in line["speech_meanings"] if m["key"].casefold() != key_folded]
+            if kept:
+                line["speech_meanings"] = kept
+            else:
+                line.pop("speech_meanings")
 
     cleaned_meaning = vocab_service.without_empty_sentence_translation(clean_multiline_text(meaning_markdown))
     if cleaned_meaning:
-        meanings.insert(
+        target_line.setdefault("speech_meanings", []).insert(
             0,
             {
                 "key": normalized_key,
@@ -4652,12 +4656,6 @@ def update_saved_item_speech_meaning(
             },
         )
 
-    if meanings:
-        target_line["speech_meanings"] = meanings
-    else:
-        target_line.pop("speech_meanings", None)
-
-    if cleaned_meaning:
         clear_marks_for_speech_word(
             item, target_line, line_id, normalized_key, token_index, occurrence_index,
             normalized_surface_word, normalized_context,

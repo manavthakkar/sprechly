@@ -1,6 +1,5 @@
 const PRACTICE_TEXT_SEGMENT_RE = /\s+|\d+(?:[.,:/-]\d+)*|[\p{L}]+(?:[-’'][\p{L}]+)*|[^\s]/gu;
 const SENTENCE_END_RE = /[.!?。！？…]/u;
-const SENTENCE_CLOSER_RE = /["'”’»)\]]/u;
 const CLOSING_SENTENCE_BOUNDARY_CHARS = "\"')]}»”“’";
 const OPENING_SENTENCE_BOUNDARY_CHARS = "\"'([{»“‘„‚";
 
@@ -273,7 +272,7 @@ function abbreviationHasWordBoundary(value, start, end) {
   return !isWordChar(value[start - 1]) && !isWordChar(value[end]);
 }
 
-function abbreviationMatchForPeriod(value, periodIndex) {
+export function abbreviationMatchForPeriod(value, periodIndex) {
   for (const abbreviation of ABBREVIATION_VARIANTS) {
     const lowerAbbreviation = abbreviation.value.toLocaleLowerCase();
     for (let dotIndex = lowerAbbreviation.indexOf("."); dotIndex >= 0; dotIndex = lowerAbbreviation.indexOf(".", dotIndex + 1)) {
@@ -430,10 +429,30 @@ function periodIsProtectedAbbreviation(value, index) {
   return true;
 }
 
+const ORDINAL_NOUNS = new Set([
+  "januar", "februar", "märz", "maerz", "april", "mai", "juni", "juli", "august",
+  "september", "oktober", "november", "dezember", "advent", "jahrhundert", "geburtstag",
+  "stock", "etage", "klasse", "platz", "preis", "versuch", "mal", "bundesliga", "liga",
+  "kapitel", "artikel", "abschnitt", "teil", "akt", "weltkrieg",
+]);
+
+function periodInsideNumberOrOrdinal(value, index) {
+  if (!/\d/u.test(value[index - 1])) return false;
+  if (/\d/u.test(value[index + 1])) return true;
+  // Require evidence of an ordinal. A capital alone also fits "Ich bin 20. Meine …".
+  const before = value.slice(0, index);
+  if (!/(?<!\d[.,])\b\d{1,2}$/u.test(before)) return false;
+  const next = /^[^\S\n]+(\p{L}+)/u.exec(value.slice(index + 1))?.[1];
+  if (!next) return false;
+  if (/^\p{Ll}/u.test(next) || ORDINAL_NOUNS.has(next.toLocaleLowerCase())) return true;
+  return /\b(?:am|im|zum|vom)\s+\d{1,2}$/iu.test(before)
+    && !LIKELY_ABBREVIATION_SENTENCE_START_WORDS.has(next.toLocaleLowerCase());
+}
+
 function sentenceBoundaryEndAt(value, index) {
   const char = value[index];
   if (char === "\n") {
-    return { end: index + 1, consumeClosers: false };
+    return index + 1;
   }
   if (!SENTENCE_END_RE.test(char)) {
     return null;
@@ -441,12 +460,14 @@ function sentenceBoundaryEndAt(value, index) {
   if (ellipsisContinuesSentenceAt(value, index)) {
     return null;
   }
-  if (char === "." && periodIsProtectedAbbreviation(value, index)) {
+  if (char === "." && (periodInsideNumberOrOrdinal(value, index) || periodIsProtectedAbbreviation(value, index))) {
     return null;
   }
 
   const dotRun = dotRunRangeAt(value, index);
-  return { end: dotRun ? dotRun.end : index + 1, consumeClosers: true };
+  let end = dotRun ? dotRun.end : index + 1;
+  while (end < value.length && CLOSING_SENTENCE_BOUNDARY_CHARS.includes(value[end])) end += 1;
+  return end;
 }
 
 export function tokenizePracticeGerman(text) {
@@ -508,7 +529,7 @@ export function sentenceContextRangeForSegment(text, segment) {
   for (let index = Math.max(0, segment.start - 1); index >= 0; index -= 1) {
     const boundary = sentenceBoundaryEndAt(value, index);
     if (boundary) {
-      start = boundary.end;
+      start = boundary;
       break;
     }
   }
@@ -517,10 +538,7 @@ export function sentenceContextRangeForSegment(text, segment) {
   for (let index = Math.min(value.length, segment.end); index < value.length; index += 1) {
     const boundary = sentenceBoundaryEndAt(value, index);
     if (boundary) {
-      end = boundary.end;
-      while (boundary.consumeClosers && end < value.length && SENTENCE_CLOSER_RE.test(value[end])) {
-        end += 1;
-      }
+      end = boundary;
       break;
     }
   }
@@ -539,7 +557,7 @@ export function sentenceEndIndexBetween(text, start, end) {
   for (let index = sliceStart; index < sliceEnd; index += 1) {
     const boundary = sentenceBoundaryEndAt(value, index);
     if (boundary) {
-      return boundary.end - 1;
+      return boundary - 1;
     }
   }
   return -1;

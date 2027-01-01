@@ -1,14 +1,38 @@
 import { animateFeedback } from "../motion.js";
+import { abbreviationMatchForPeriod, sentenceContextForSegment } from "../practice/text-context.js";
 import { bindVocabWordListPaste, normalizeVocabSentence, parseManualVocabWords } from "./word-list.js";
 
 // Vocabulary basket: words noted in a hurry (e.g. heard in a conversation)
 // that wait on disk until there is time to give them a meaning. Items come
-// from the add form at the top of the basket dialog. "Create card" on a row
+// from the basket form or a selection during review. "Create card" on a row
 // opens the add-card dialog for that word, and the one in the footer for all
 // ticked words at once, with the AI prompt already copied; each created card
 // removes its item.
 
 const SAVED_MESSAGE_MS = 2000;
+const REVIEW_ERROR_MS = 8000;
+const REVIEW_TEXT_SELECTOR = ".vocab-review-markdown, .vocab-review-context-text, .vocab-review-prompt-sentence";
+// Brackets stay, as in "(sich) freuen" or "etwas (Akk.)".
+const SELECTION_EDGE_RE = /^[\s.,;:!?…"'„“”‚‘’»«›‹–—]+|[\s.,;:!?…"'„“”‚‘’»«›‹–—]+$/gu;
+
+// Markdown line breaks don't appear in Range.toString() or textContent.
+function reviewText(fragment) {
+  for (const br of fragment.querySelectorAll("br, ul, ol")) br.replaceWith("\n");
+  return fragment.textContent;
+}
+
+function reviewSentence(range, element, word) {
+  const block = element.closest("p, li, td, th, pre, h1, h2, h3, h4");
+  if (!block) return "";
+  const before = range.cloneRange();
+  before.selectNodeContents(block);
+  before.setEnd(range.startContainer, range.startOffset);
+  const start = reviewText(before.cloneContents()).length + range.toString().search(/[\p{L}\p{N}]/u);
+  const text = reviewText(block.cloneNode(true));
+  const sentence = sentenceContextForSegment(text, { start, end: start + 1 });
+  const context = normalizeVocabSentence(sentence);
+  return context.includes(word) ? context : "";
+}
 
 export function normalizeVocabBasketItems(value) {
   if (!Array.isArray(value)) {
@@ -66,6 +90,9 @@ export function createVocabBasketController({
   windowRef = window,
 } = {}) {
   const {
+    vocabReviewCardContent,
+    vocabReviewBasketHint,
+    vocabReviewBasketStatus,
     vocabBasketButton,
     vocabBasketCount,
     vocabBasketDialog,
@@ -90,6 +117,8 @@ export function createVocabBasketController({
   let statusFromForm = false;
   let statusIsSuccess = false;
   let statusTimer = 0;
+  let reviewStatusTimer = 0;
+  let reviewSession = 0;
   let loadRequestId = 0;
   // The latest load, which a save waits for so it compares against fresh items.
   let loading = Promise.resolve();
@@ -356,7 +385,7 @@ export function createVocabBasketController({
 
   function render() {
     renderButton();
-    renderDialog();
+    if (vocabBasketDialog?.open !== false) renderDialog();
   }
 
   function load() {
@@ -401,6 +430,74 @@ export function createVocabBasketController({
       render();
       return Math.max(0, Number(payload?.added) || 0);
     });
+  }
+
+  function endReview() {
+    reviewSession += 1;
+    windowRef.clearTimeout(reviewStatusTimer);
+    vocabReviewBasketStatus.textContent = "";
+  }
+
+  function showReviewStatus(message, duration = SAVED_MESSAGE_MS) {
+    windowRef.clearTimeout(reviewStatusTimer);
+    vocabReviewBasketStatus.textContent = message;
+    reviewStatusTimer = windowRef.setTimeout(() => {
+      vocabReviewBasketStatus.textContent = "";
+    }, duration);
+  }
+
+  function reviewSelection(withSentence = false) {
+    const selection = windowRef.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return null;
+    const range = selection.getRangeAt(0);
+    const node = range.startContainer;
+    const element = isHTMLElement(node) ? node : node.parentElement;
+    const block = element?.closest(REVIEW_TEXT_SELECTOR);
+    if (!block || !vocabReviewCardContent.contains(block)) return null;
+    const word = normalizeVocabSentence(selection.toString()).replace(SELECTION_EDGE_RE, (edge, offset, text) =>
+      edge.startsWith(".") && abbreviationMatchForPeriod(text, offset) ? "." : "");
+    if (!/[\p{L}\p{N}]/u.test(word)) return null;
+    // A triple-click can end in the element after the block, with only the block's text selected.
+    // textContent has no spaces between lines or items, so compare without any.
+    if (!block.contains(range.endContainer)
+      && !block.textContent.replace(/\s+/gu, "").includes(word.replace(/\s+/gu, ""))) return null;
+    return { word, sentence: withSentence ? reviewSentence(range, element, word) : "" };
+  }
+
+  async function addReviewSelection(withSentence) {
+    const selection = reviewSelection(withSentence);
+    if (!selection) {
+      showReviewStatus("Select a word or phrase first.");
+      return;
+    }
+    const { word, sentence } = selection;
+    if (word.includes(",")) {
+      showReviewStatus("Select text without a comma.");
+      return;
+    }
+    if (Array.from(word).length > 200) {
+      showReviewStatus("Select up to 200 characters.");
+      return;
+    }
+    if (withSentence && !sentence) {
+      showReviewStatus("Select text within one sentence.");
+      return;
+    }
+    if (Array.from(sentence).length > 1000) {
+      showReviewStatus("This sentence is too long. Try again without Shift to save just the word.", REVIEW_ERROR_MS);
+      return;
+    }
+    const session = reviewSession;
+    try {
+      const added = await add([word], sentence);
+      if (session !== reviewSession) return;
+      const message = sentence ? "Saved with sentence" : (added ? "Saved to basket" : "Already in basket");
+      showReviewStatus(`${message} · ${word}`);
+    } catch (error) {
+      const message = `Could not save “${word}” to the basket. ${error?.message || ""}`.trim();
+      if (session !== reviewSession) callbacks.setDeckStatus(message, "error");
+      else showReviewStatus(message, REVIEW_ERROR_MS);
+    }
   }
 
   // Saves the typed word(s) and clears the form for the next one; a failure
@@ -513,7 +610,7 @@ export function createVocabBasketController({
     setStatus("");
     undoItem = null;
     resetSentenceTracking();
-    render();
+    renderDialog();
     if (dialogSupported() && !vocabBasketDialog.open) {
       vocabBasketDialog.showModal();
     }
@@ -579,6 +676,21 @@ export function createVocabBasketController({
   }
 
   function bindEvents() {
+    if (vocabReviewBasketHint) {
+      const syncHint = () => { vocabReviewBasketHint.hidden = !reviewSelection(); };
+      windowRef.document.addEventListener("selectionchange", syncHint);
+      // Replacing the card drops its selection without a selectionchange.
+      new windowRef.MutationObserver(syncHint).observe(vocabReviewCardContent, { childList: true });
+    }
+    // B saves the selection. It has its own listener, as the app's other letter keys ignore Shift.
+    windowRef.document.addEventListener?.("keydown", (event) => {
+      if (event.key.toLowerCase() !== "b" || event.repeat || event.ctrlKey || event.altKey || event.metaKey
+        || event.target.closest?.("input, textarea, select")
+        || windowRef.document.querySelector("dialog[open]")
+        || !vocabReviewCardContent?.querySelector(REVIEW_TEXT_SELECTOR)?.checkVisibility()) return;
+      event.preventDefault();
+      void addReviewSelection(event.shiftKey);
+    });
     vocabBasketButton?.addEventListener("click", open);
     closeVocabBasketButton?.addEventListener("click", close);
     vocabBasketList?.addEventListener("click", handleListClick);
@@ -615,6 +727,7 @@ export function createVocabBasketController({
     add,
     bindEvents,
     close,
+    endReview,
     items: () => items.slice(),
     load,
     open,

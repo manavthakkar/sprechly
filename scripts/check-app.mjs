@@ -272,7 +272,9 @@ try {
   await click("#vocabTabButton");
   await click("#vocabEmptyAddButton");
   await page.type("#addVocabWordInput", "Haus");
-  await page.type("#addVocabMeaningInput", "house");
+  await page.locator("#addVocabMeaningInput").fill(
+    "house\nHier ist ein hohes Gebäude. Dort steht *z. B.* ein **hohes Gebäude**. Es ist neu.\n\n- das hohe Gebäude\n- nicht nur, sondern auch\n- (sich) freuen",
+  );
   await click("#confirmAddVocabButton:enabled");
   await visible(".vocab-card-item");
   await click('[data-vocab-bucket="learning"]');
@@ -284,16 +286,95 @@ try {
     && Boolean(document.querySelector('[data-vocab-bucket="all"].active'))));
   await click("#vocabStartReviewButton:enabled");
   await click("#vocabRevealButton:enabled");
+  const phrase = "#vocabReviewCardContent .vocab-review-markdown strong";
+  const hint = "#vocabReviewBasketHint";
+  const hintGone = () => page.waitForSelector(hint, { hidden: true });
+  async function shiftB() {
+    await page.keyboard.down("Shift");
+    await page.keyboard.press("B");
+    await page.keyboard.up("Shift");
+  }
+  await hintGone();
+  await page.$eval(phrase, el => window.getSelection().selectAllChildren(el));
+  await visible(hint);
+  await page.$eval("#vocabReviewHeading", el => window.getSelection().selectAllChildren(el));
+  await hintGone();
+  await page.keyboard.press("b");
+  await page.waitForFunction(() => vocabReviewBasketStatus.textContent.startsWith("Select"));
+  const listItem = "#vocabReviewCardContent .vocab-review-markdown li";
+  await page.$eval(listItem, el => window.getSelection().selectAllChildren(el.nextElementSibling));
+  await page.keyboard.press("b");
+  await page.waitForFunction(() => vocabReviewBasketStatus.textContent.includes("comma"));
+  await page.$eval(phrase, el => window.getSelection().selectAllChildren(el));
+  await page.keyboard.press("b");
+  await page.waitForFunction(() => vocabReviewBasketStatus.textContent.includes("Saved"));
+  await visible("#vocabReviewBasketStatus");
+  await hintGone();
+  async function basketEntries() {
+    const response = await fetch(new URL("/api/vocab/basket", url));
+    return (await response.json()).items.map(item => [item.word, item.sentence]);
+  }
+  assert.deepEqual(await basketEntries(), [["hohes Gebäude", ""]]);
+  await shiftB();
+  await page.waitForFunction(() => vocabReviewBasketStatus.textContent.startsWith("Saved with sentence"));
+  const withSentence = [["hohes Gebäude", "Dort steht z. B. ein hohes Gebäude."]];
+  assert.deepEqual(await basketEntries(), withSentence);
+  await page.keyboard.press("b");
+  await page.waitForFunction(() => vocabReviewBasketStatus.textContent.startsWith("Already"));
+  assert.deepEqual(await basketEntries(), withSentence);
+  // Chrome's triple-click can include the line break before the next item.
+  await page.$eval(listItem, el => window.getSelection().setBaseAndExtent(el.firstChild, 0, el.nextElementSibling.firstChild, 0));
+  await shiftB();
+  await page.waitForFunction(() => vocabReviewBasketStatus.textContent.includes("das hohe Gebäude"));
+  assert.deepEqual(await basketEntries(), [["das hohe Gebäude", "das hohe Gebäude"], ...withSentence]);
+  // A real triple-click on the last item ends outside the explanation.
+  await page.click(`${listItem}:last-child`, { count: 3 });
+  await visible(hint);
+  await page.keyboard.press("b");
+  await page.waitForFunction(() => vocabReviewBasketStatus.textContent === "Saved to basket · (sich) freuen");
+  assert.deepEqual((await basketEntries())[0], ["(sich) freuen", ""]);
+  await page.$eval("#vocabReviewCardContent .vocab-review-markdown em", el => window.getSelection().selectAllChildren(el));
+  await shiftB();
+  await page.waitForFunction(() => vocabReviewBasketStatus.textContent.startsWith("Saved with sentence"));
+  assert.deepEqual((await basketEntries())[0], ["z. B.", "Dort steht z. B. ein hohes Gebäude."]);
+  assert.equal(await page.$eval(phrase, el => el.textContent), "hohes Gebäude");
+  await visible("#vocabRatingButtons");
+  assert.equal(await page.$eval("#vocabBasketCount", el => el.textContent), "4");
+  assert.equal(await page.$$eval("#vocabBasketList li", rows => rows.length), 0);
+
+  // Exit before a failed save returns. Its error must be visible outside review.
+  await page.setRequestInterception(true);
+  const isSave = request => request.url().endsWith("/api/vocab/basket/add");
+  const holdSave = request => { if (!isSave(request)) return request.continue(); };
+  page.on("request", holdSave);
+  const [save] = await Promise.all([page.waitForRequest(isSave), page.keyboard.press("b")]);
+  await page.keyboard.press("x");
+  await visible("#vocabStartReviewButton:enabled");
+  await save.respond({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Disk full" }) });
+  await page.waitForFunction(() => vocabDeckStatus.checkVisibility() && vocabDeckStatus.textContent.includes("Disk full"));
+  await page.setRequestInterception(false);
+  page.off("request", holdSave);
+  await click("#vocabBasketButton");
+  await visible("#vocabBasketList li");
+  assert.equal(await page.$$eval("#vocabBasketList li", rows => rows.length), 4);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("r");
+  await click("#vocabRevealButton:enabled");
+  assert.equal(await page.$eval("#vocabReviewBasketStatus", el => el.textContent), "");
   const second = await context.newPage();
   second.setDefaultTimeout(8000);
   second.on("pageerror", error => errors.push(error.message));
   await second.goto(url.href);
-  for (const selector of ["#vocabTabButton", "#vocabStartReviewButton:enabled", "#vocabRevealButton:enabled"]) {
-    await second.locator(selector).click();
-  }
+  await second.locator("#vocabTabButton").click();
+  await second.waitForSelector("#vocabStartReviewButton:enabled", { visible: true });
+  await second.keyboard.press("r");
+  await second.locator("#vocabRevealButton:enabled").click();
   const rate = '[data-vocab-rating="good"]:enabled';
+  await second.$eval(phrase, el => window.getSelection().selectAllChildren(el));
+  await second.waitForSelector(hint, { visible: true });
   await second.locator(rate).click();
   await second.waitForSelector(".is-review-complete");
+  await second.waitForSelector(hint, { hidden: true });
   await page.bringToFront();
   const [response] = await Promise.all([
     page.waitForResponse(r => r.url().endsWith("/api/vocab/review")), click(rate),
@@ -303,8 +384,10 @@ try {
   const deck = await (await fetch(new URL("/api/vocab/deck", url))).json();
   assert.equal(deck.cards[0].srs.review_count, 1);
   await second.bringToFront();
-  await second.locator("#vocabUndoButton").click();
+  await second.keyboard.press("z");
   await second.waitForSelector(rate, { visible: true });
+  await second.keyboard.press("z");
+  await second.waitForSelector("#vocabRevealButton:enabled", { visible: true });
   await second.close();
   await page.bringToFront();
   console.log("Stats and writing across a server restart");

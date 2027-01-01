@@ -61,6 +61,65 @@ class FrontendSearchAndReviewKeyTests(unittest.TestCase):
         """)
         self.assertEqual(result, {"handled": [False, True, False, True, False], "clicks": ["front", "back"]})
 
+    def test_r_starts_a_review_only_when_the_button_can(self):
+        result = self.run_node_script("""
+            globalThis.Audio = class {};
+            globalThis.HTMLElement = class {};
+            let clicks = 0;
+            globalThis.HTMLButtonElement = class extends HTMLElement { click() { clicks += 1; } };
+            const { createVocabDeckController } = await import("./static/js/vocab/deck.js");
+            const { createAppState } = await import("./static/js/state.js");
+            const state = createAppState(), start = new HTMLButtonElement();
+            const controller = createVocabDeckController({
+              state, root: {}, api: {}, windowRef: {}, refs: { vocabStartReviewButton: start },
+              renderer: { setStatus() {}, render() {}, currentReviewCard: () => null },
+            });
+            const press = (key) => controller.handleReviewKey({ key, preventDefault() {} });
+            const handled = [press("r"), press(" "), press("1")];
+            start.disabled = true;
+            handled.push(press("r"));
+            Object.assign(start, { disabled: false, hidden: true });
+            handled.push(press("r"));
+            start.hidden = false;
+            state.vocabDeck.review.active = true;
+            handled.push(press("r"));
+            console.log(JSON.stringify({ handled, clicks }));
+        """)
+        self.assertEqual(result, {"handled": [True, False, False, False, False, False], "clicks": 1})
+
+    def test_undo_and_exit_shortcuts_work_also_after_the_last_card(self):
+        result = self.run_node_script("""
+            globalThis.Audio = class {};
+            globalThis.HTMLElement = class {};
+            const clicks = [];
+            globalThis.HTMLButtonElement = class extends HTMLElement {
+              click() { clicks.push(this === undo ? "undo" : "exit"); }
+            };
+            const { createVocabDeckController } = await import("./static/js/vocab/deck.js");
+            const { createAppState } = await import("./static/js/state.js");
+            const state = createAppState(), review = state.vocabDeck.review;
+            const undo = new HTMLButtonElement(), exit = new HTMLButtonElement();
+            const controller = createVocabDeckController({
+              state, root: {}, api: {}, windowRef: {}, refs: { vocabUndoButton: undo, vocabEndReviewButton: exit },
+              renderer: { setStatus() {}, render() {}, currentReviewCard: () => review.cards[0] },
+            });
+            const press = (key) => controller.handleReviewKey({ key, preventDefault() {} });
+            const handled = [press("z"), press("x")];
+            Object.assign(review, { active: true, cards: [{ key: "haus" }] });
+            handled.push(press("z"), press("x"));
+            review.cards = [];
+            handled.push(press("Z"), press("X"), press("r"));
+            undo.disabled = true;
+            handled.push(press("z"));
+            Object.assign(undo, { disabled: false, hidden: true });
+            handled.push(press("z"));
+            console.log(JSON.stringify({ handled, clicks }));
+        """)
+        self.assertEqual(result, {
+            "handled": [False, False, True, True, True, True, False, False, False],
+            "clicks": ["undo", "exit", "undo", "exit"],
+        })
+
     def test_pointer_clicks_release_practice_buttons_but_keyboard_clicks_do_not(self):
         source = (ROOT / "static/js/app.js").read_text(encoding="utf-8")
         start = source.index("// Let go of a button clicked with the pointer")
