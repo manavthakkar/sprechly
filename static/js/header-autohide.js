@@ -25,6 +25,7 @@ export function createHeaderAutoHideController({
   collapseButton,
   expandButton,
   onLayoutChange = () => {},
+  canSlide = () => true,
 } = {}) {
   if (!(appShell instanceof HTMLElement) || !(appHeader instanceof HTMLElement)) {
     return { toggleCollapsed() { return false; }, destroy() {} };
@@ -208,7 +209,8 @@ export function createHeaderAutoHideController({
     const focusWasOnExpand = document.activeElement === expandButton;
     collapsed = Boolean(nextCollapsed);
     persistBooleanPreference(HEADER_COLLAPSED_STORAGE_KEY, collapsed);
-    slideCollapse();
+    if (canSlide()) slideCollapse();
+    else apply();
     // Keep keyboard focus from falling to the page with the hidden control.
     if (collapsed && (moveFocus || focusWasInHeader)) {
       expandButton?.focus();

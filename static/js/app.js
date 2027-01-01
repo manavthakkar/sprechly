@@ -1657,6 +1657,7 @@ const speechLayoutController = createSpeechLayoutController({
   callbacks: {
     currentSessionIsSpeech,
     currentItem: currentPracticeSourceItem,
+    textIsLong: speechTextIsLong,
     onLayoutChange: schedulePracticeLayoutUpdate,
   },
 });
@@ -2670,6 +2671,15 @@ function updatePracticePanelHeight() {
   const bottomGap = Number.parseFloat(appShellStyles.paddingBottom) || 0;
   const anchorTop = panel.getBoundingClientRect().top;
   const availableHeight = availableViewportHeightInAppShellPx(anchorTop, bottomGap);
+
+  // Resize the end spacer with the panel to avoid a second layout during autoscroll.
+  // Manual scrolling needs the existing spacer to keep the last line in place.
+  const speechCopy = speechAutoscrollEnabled() ? sentenceCard.querySelector(".sentence-card-copy") : null;
+  const endSpace = Number.parseFloat(speechCopy?.style.paddingBottom);
+  const grown = availableHeight - Number.parseFloat(panel.style.height);
+  if (endSpace && grown) {
+    speechCopy.style.paddingBottom = `${Math.max(0, endSpace + grown)}px`;
+  }
 
   layout.style.height = "";
   panel.style.height = `${availableHeight}px`;
@@ -4075,6 +4085,11 @@ function speechWordCount(line = currentLine()) {
 
 function speechSourceAudioAvailable() {
   return speechPlaybackController.speechSourceAudioAvailable();
+}
+
+// Laying out a text this long takes more than a frame, so it must not happen during a move.
+function speechTextIsLong() {
+  return currentSessionIsSpeech() && speechWordCount() > 1000;
 }
 
 function speechWordProgressValue(totalWords = speechWordCount()) {
@@ -10098,6 +10113,7 @@ const headerAutoHideController = createHeaderAutoHideController({
   collapseButton: appHeaderCollapseButton,
   expandButton: appHeaderExpandButton,
   onLayoutChange: scheduleAppLayoutUpdate,
+  canSlide: () => !(practiceTabIsVisible() && speechTextIsLong()),
 });
 
 createServerStatusController({ indicator: serverOfflineIndicator });

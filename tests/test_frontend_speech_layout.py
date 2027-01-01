@@ -43,17 +43,28 @@ class Element {
   releasePointerCapture() { this.captured = null; this.emit('lostpointercapture'); }
 }
 function setup({ ratio = null, swapped = false, storageFails = false, width = 1000, zoom = 1,
-  defaultWidth = 360, visible = true } = {}) {
+  defaultWidth = 360, visible = true, longText = false } = {}) {
   let item = { source_kind: 'youtube', youtube_video_id: 'c4nE091F970' };
   let speech = true, desktop = true, changes = 0;
   const storage = new Map([['sprechly-speech-columns-swapped', String(swapped)]]);
   if (ratio !== null) storage.set(ratioKey, String(ratio));
   const windowRef = new Element();
   windowRef.document = { body: new Element() };
-  const timers = [];
-  windowRef.setTimeout = callback => timers.push(callback);
-  windowRef.runTimers = () => timers.splice(0).forEach(callback => callback());
-  windowRef.clearTimeout = () => {};
+  const timers = new Map();
+  let nextTimer = 0;
+  windowRef.setTimeout = (callback, delay) => {
+    timers.set(++nextTimer, { callback, delay });
+    return nextTimer;
+  };
+  windowRef.clearTimeout = id => timers.delete(id);
+  windowRef.runTimers = (ms = Infinity) => {
+    for (const [id, timer] of timers) {
+      timer.delay -= ms;
+      if (timer.delay > 0) continue;
+      timers.delete(id);
+      timer.callback();
+    }
+  };
   windowRef.localStorage = {
     getItem(key) { if (storageFails) throw Error('blocked'); return storage.get(key) ?? null; },
     setItem(key, value) { if (storageFails) throw Error('blocked'); storage.set(key, value); },
@@ -90,6 +101,7 @@ function setup({ ratio = null, swapped = false, storageFails = false, width = 10
       youtubeColumnsResizeHandle: handle,
       practiceReadingColumn: reading, speechColumnsDragHandle: grip },
     callbacks: { currentItem: () => item, currentSessionIsSpeech: () => speech,
+      textIsLong: () => longText,
       onLayoutChange: () => changes++ }, windowRef,
   });
   controller.bindEvents(); controller.render();
@@ -122,6 +134,139 @@ class FrontendSpeechLayoutTests(unittest.TestCase):
                 cwd=root, text=True, capture_output=True, check=False,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_long_text_skips_header_measurement_and_animation_only_in_speech_practice(self):
+        self.run_script(r"""
+          import { readFileSync } from 'node:fs';
+          import { runInNewContext } from 'node:vm';
+          import { createHeaderAutoHideController } from './static/js/header-autohide.js';
+          const app = readFileSync('./static/js/app.js', 'utf8');
+          const wiring = app.slice(app.indexOf('function speechTextIsLong('), app.indexOf('function speechWordProgressValue('))
+            + app.slice(app.indexOf('const speechLayoutController ='), app.indexOf('speechSpeakerNamesController = create'))
+            + app.slice(app.indexOf('const headerAutoHideController ='), app.indexOf('createServerStatusController({'));
+          globalThis.HTMLElement = globalThis.HTMLButtonElement = Element;
+          globalThis.document = Object.assign(new Element(), { documentElement: new Element() });
+          for (const [words, speech, visible, long] of [
+            [1000, true, true, false], [1001, true, true, true],
+            [1001, false, true, false], [1001, true, false, true],
+          ]) {
+            const { windowRef } = setup();
+            const appShell = new Element(), appHeader = new Element(), panel = new Element();
+            let measurements = 0, animations = 0, layouts = 0;
+            windowRef.matchMedia = () => new Element();
+            windowRef.cancelAnimationFrame = () => {};
+            windowRef.requestAnimationFrame = callback => callback();
+            appShell.querySelector = () => panel;
+            panel.querySelectorAll = () => [];
+            panel.getBoundingClientRect = () => ({ top: appShell.classList.contains('app-header-collapsed') ? 0 : 80 });
+            panel.animate = () => ({ cancel() {} });
+            appHeader.animate = () => { animations++; return { cancel() {} }; };
+            appHeader.contains = () => false;
+            appHeader.getBoundingClientRect = () => { measurements++; return { top: 0 }; };
+            const [divider, header] = runInNewContext(wiring + '[speechLayoutController, headerAutoHideController]', {
+              appShell, appHeader, createHeaderAutoHideController, appInfoHeaderAutoHideToggle: null,
+              appHeaderCollapseButton: null, appHeaderExpandButton: null, scheduleAppLayoutUpdate: () => layouts++,
+              createSpeechLayoutController: ({ callbacks }) => callbacks, sprechlyDomRefs: {},
+              currentPracticeSourceItem() {}, schedulePracticeLayoutUpdate() {},
+              currentSessionIsSpeech: () => speech, speechWordCount: () => words, practiceTabIsVisible: () => visible,
+            });
+            assert.equal(divider.textIsLong(), long);
+            const slide = !(visible && long);
+            for (const collapsed of [true, false]) {
+              measurements = animations = layouts = 0;
+              header.toggleCollapsed();
+              assert.equal(appShell.classList.contains('app-header-collapsed'), collapsed);
+              assert.equal(layouts, 1);
+              assert.equal(measurements > 0, slide);
+              assert.equal(animations > 0, slide);
+            }
+          }
+        """)
+
+    def test_long_text_keeps_its_columns_until_the_drag_ends(self):
+        self.run_script("""
+          for (const swapped of [false, true]) {
+            const h = setup({ ratio: 0.4, swapped, zoom: 1.5, longText: true });
+            const tracks = () => Number.parseFloat(h.layout.properties.get('--youtube-controls-track'));
+            const moved = () => [h.controls, h.handle, h.reading].some(part => part.properties.size > 0);
+            const start = h.handle.getBoundingClientRect(), x = start.left + start.width / 2;
+            const toward = swapped ? 1 : -1;
+            h.startDrag();
+            h.windowRef.emit('pointermove', { clientX: x + toward * 72.9 });
+            near(tracks(), 0.4); assert.equal(h.changes, 0);
+            near(Number.parseFloat(h.controls.properties.get(swapped ? 'margin-right' : 'margin-left')), -48.6);
+            near(Number.parseFloat(h.handle.properties.get('translate')), toward * 48.6);
+            h.controller.render(); near(tracks(), 0.4);
+            h.windowRef.emit('pointerup');
+            near(tracks(), 0.45); assert.equal(moved(), false); assert.equal(h.changes, 1);
+            near(Number(h.storage.get(ratioKey)), 0.45);
+            h.startDrag(); h.windowRef.emit('pointerup');
+            near(tracks(), 0.45); assert.equal(h.changes, 1);
+
+            // Holding still wraps the text again, and the drag goes on from there.
+            h.windowRef.runTimers(); assert.equal(h.changes, 1);
+            const held = h.handle.getBoundingClientRect(), y = held.left + held.width / 2;
+            h.startDrag();
+            h.windowRef.emit('pointermove', { clientX: y - toward * 30 });
+            h.windowRef.runTimers(150);
+            h.windowRef.emit('pointermove', { clientX: y - toward * 72.9 });
+            h.windowRef.runTimers(199);
+            near(tracks(), 0.45); assert.equal(h.changes, 1);
+            h.windowRef.runTimers(1);
+            near(tracks(), 0.4); assert.equal(moved(), false); assert.equal(h.changes, 2);
+            h.windowRef.emit('pointermove', { clientX: y - toward * 29.16 });
+            near(Number.parseFloat(h.handle.properties.get('translate')), toward * 29.16);
+            h.windowRef.emit('pointerup');
+            near(tracks(), 0.43); assert.equal(moved(), false); assert.equal(h.changes, 3);
+          }
+        """)
+
+    def test_keyboard_resize_ends_the_drag_preview(self):
+        self.run_script("""
+          const h = setup({ longText: true });
+          h.startDrag();
+          h.windowRef.emit('pointermove', { clientX: 650 });
+          assert(h.layout.classList.contains('is-previewing-columns'));
+          h.handle.emit('keydown', { key: 'End' });
+          assert.equal(h.handle.captured, null);
+          assert.equal(h.layout.classList.contains('is-previewing-columns'), false);
+          assert.equal(h.controls.properties.size, 0);
+          near(h.controlWidth, 486);
+          h.windowRef.emit('pointermove', { clientX: 900 });
+          h.windowRef.emit('pointerup'); h.windowRef.runTimers();
+          near(h.controlWidth, 486); near(Number(h.storage.get(ratioKey)), 0.5);
+        """)
+
+    def test_panel_resize_preserves_end_spacing_with_autoscroll_off(self):
+        self.run_script("""
+          import { readFileSync } from 'node:fs';
+          import vm from 'node:vm';
+          const app = readFileSync('./static/js/app.js', 'utf8');
+          const panel = new Element(), copy = new Element();
+          panel.getBoundingClientRect = () => ({ top: 0 });
+          panel.style.height = '700px';
+          copy.style.paddingBottom = '467px';
+          const context = {
+            HTMLElement: Element, practiceEmptyState: null, practicePanel: panel, practiceLayout: new Element(),
+            appShell: {}, window: { getComputedStyle: () => ({}) }, state: { speech: {} },
+            practiceTabIsVisible: () => true, currentSessionIsSpeech: () => true,
+            sentenceCard: { querySelector: () => copy }, speechAutoscrollEnabled: () => false,
+            availableViewportHeightInAppShellPx: () => context.height,
+            fitSentenceCardText() {}, syncSpeechFullscreenUi() {}, centerSpeechFocusWord() {},
+          };
+          vm.runInNewContext(app.slice(app.indexOf('function updatePracticePanelHeight('),
+            app.indexOf('function schedulePracticeLayoutUpdate(')), context);
+          for (const height of [150, 700]) {
+            context.height = height;
+            context.updatePracticePanelHeight();
+            assert.equal(panel.style.height, `${height}px`);
+            assert.equal(copy.style.paddingBottom, '467px');
+          }
+          context.speechAutoscrollEnabled = () => true;
+          context.height = 750;
+          context.updatePracticePanelHeight();
+          assert.equal(copy.style.paddingBottom, '517px');
+        """)
 
     def test_only_youtube_speech_imports_offer_resizing(self):
         self.run_script("""

@@ -10,6 +10,7 @@ import { createColumnDragController } from "./column-drag.js";
 import { youtubeVideoIdForImportedItem } from "./youtube-video.js";
 
 const KEYBOARD_RATIO_STEP = 0.02;
+const REWRAP_PAUSE_MS = 200;
 
 function savedRatio(value) {
   return Number.isFinite(value) && value > 0 && value <= 0.5 ? value : null;
@@ -26,12 +27,14 @@ export function createSpeechLayoutController({ refs = {}, callbacks = {}, window
   const {
     currentSessionIsSpeech = () => false,
     currentItem = () => null,
+    textIsLong = () => false,
     onLayoutChange = () => {},
   } = callbacks;
   let swapped = storedBooleanPreference(SPEECH_COLUMNS_SWAPPED_STORAGE_KEY, false);
   let preferredRatio = storedNumberPreference(YOUTUBE_CONTROL_COLUMN_RATIO_STORAGE_KEY, null, savedRatio);
   const desktopQuery = windowRef.matchMedia("(min-width: 721px)");
   let activeDrag = null;
+  let rewrapTimer = null;
   const columnDrag = createColumnDragController({
     practiceLayout,
     readingColumn: practiceReadingColumn,
@@ -63,6 +66,7 @@ export function createSpeechLayoutController({ refs = {}, callbacks = {}, window
     }
     return {
       rect,
+      scale,
       usableWidth,
       inset: gap + dividerWidth / 2,
       minRatio: Math.min(0.5, defaultWidth * scale / usableWidth),
@@ -103,12 +107,57 @@ export function createSpeechLayoutController({ refs = {}, callbacks = {}, window
     onLayoutChange();
   }
 
+  // Any change to the columns lays out the whole text again, which takes too long
+  // per frame for a long one. Until the drag pauses or ends, only the controls and the
+  // divider move. The divider draws the text's box (practice.css); the text keeps its lines.
+  function previewRatio(ratio) {
+    const { bounds, swapped: controlsOnLeft } = activeDrag;
+    activeDrag.previewed = true;
+    preferredRatio = clampRatio(ratio, bounds);
+    const grown = (preferredRatio - bounds.ratio) * bounds.usableWidth / bounds.scale;
+    const shift = `${controlsOnLeft ? grown : -grown}px`;
+    practiceControlsColumn.style.setProperty(controlsOnLeft ? "margin-right" : "margin-left", `${-grown}px`);
+    handle.style.setProperty("translate", shift);
+    practiceReadingColumn.style.setProperty("clip-path", `inset(0 ${Math.max(0, grown)}px 0 0 round 16px)`);
+    if (controlsOnLeft) {
+      practiceReadingColumn.style.setProperty("translate", shift);
+    }
+    handle.style.setProperty("--text-box-width", `${(1 - preferredRatio) * bounds.usableWidth / bounds.scale}px`);
+    practiceLayout.classList.add("is-previewing-columns");
+    updateHandle(preferredRatio, bounds.minRatio);
+    windowRef.clearTimeout(rewrapTimer);
+    rewrapTimer = windowRef.setTimeout(() => {
+      if (activeDrag?.previewed) {
+        applyPreview();
+        bounds.ratio = preferredRatio;
+        activeDrag.previewed = false;
+      }
+    }, REWRAP_PAUSE_MS);
+  }
+
+  function applyPreview() {
+    windowRef.clearTimeout(rewrapTimer);
+    practiceLayout.classList.remove("is-previewing-columns");
+    for (const name of ["margin-left", "margin-right"]) {
+      practiceControlsColumn.style.removeProperty(name);
+    }
+    handle.style.removeProperty("translate");
+    handle.style.removeProperty("--text-box-width");
+    practiceReadingColumn.style.removeProperty("translate");
+    practiceReadingColumn.style.removeProperty("clip-path");
+    setTracks(preferredRatio);
+    onLayoutChange();
+  }
+
   function endDrag() {
     if (!activeDrag) {
       return;
     }
-    const { pointerId } = activeDrag;
+    const { pointerId, previewed } = activeDrag;
     activeDrag = null;
+    if (previewed) {
+      applyPreview();
+    }
     if (handle.hasPointerCapture?.(pointerId)) {
       handle.releasePointerCapture(pointerId);
     }
@@ -141,7 +190,7 @@ export function createSpeechLayoutController({ refs = {}, callbacks = {}, window
     const bounds = geometry();
     if (bounds) {
       const ratio = clampRatio(preferredRatio ?? bounds.ratio, bounds);
-      if (preferredRatio !== null) {
+      if (preferredRatio !== null && !activeDrag?.previewed) {
         setTracks(ratio);
       }
       updateHandle(ratio, bounds.minRatio);
@@ -173,6 +222,7 @@ export function createSpeechLayoutController({ refs = {}, callbacks = {}, window
         offset: event.clientX - (rect.left + rect.width / 2),
         bounds,
         swapped,
+        preview: Boolean(practiceReadingColumn) && textIsLong(),
       };
       handle.focus({ preventScroll: true });
       handle.setPointerCapture?.(event.pointerId);
@@ -189,7 +239,7 @@ export function createSpeechLayoutController({ refs = {}, callbacks = {}, window
       const width = controlsOnLeft
         ? dividerX - bounds.rect.left - bounds.inset
         : bounds.rect.right - dividerX - bounds.inset;
-      setRatio(width / bounds.usableWidth);
+      (activeDrag.preview ? previewRatio : setRatio)(width / bounds.usableWidth);
       event.preventDefault();
     });
     for (const name of ["pointerup", "pointercancel"]) {
@@ -228,6 +278,7 @@ export function createSpeechLayoutController({ refs = {}, callbacks = {}, window
         return;
       }
       event.preventDefault();
+      endDrag();
       setRatio(ratio, { persist: true });
     });
   }

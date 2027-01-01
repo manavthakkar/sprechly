@@ -187,6 +187,39 @@ body.youtube-columns-is-resizing * {
   pointer-events: none;
 }
 
+/* While a long text waits to be wrapped again (speech/layout.js), the divider
+   draws its box, so the box follows the drag without the text's layout. */
+.practice-layout.is-previewing-columns > .practice-reading-column {
+  z-index: 1;
+}
+
+.practice-layout.is-previewing-columns .practice-text-panel {
+  border-color: transparent !important;
+  background: none !important;
+  box-shadow: none !important;
+}
+
+.practice-layout.is-previewing-columns > .youtube-columns-resize-handle::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: calc(100% + 8px);
+  bottom: 0;
+  z-index: -1;
+  box-sizing: border-box;
+  width: var(--text-box-width);
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  background: var(--sentence-bg);
+  box-shadow: var(--card-lift, none);
+  pointer-events: none;
+}
+
+.practice-layout.is-previewing-columns.speech-columns-swapped > .youtube-columns-resize-handle::after {
+  right: auto;
+  left: calc(100% + 8px);
+}
+
 /* Grip at the top of the control panel: drag or click it to swap the columns.
    It sits on the column, not inside the panel, so scrolling the panel keeps it in view. */
 .column-drag-handle {
@@ -690,8 +723,8 @@ body.practice-column-is-dragging * {
   right: 4px;
 }
 
+/* No percentage height here: Firefox would lay out the whole text again whenever the panel's height changes. */
 .sentence-card.speech-session .sentence-card-copy {
-  min-height: 100%;
   height: auto;
   max-height: none;
   overflow: visible;
@@ -1361,6 +1394,17 @@ button.transcript-index {
     min-height: calc(100dvh - 260px);
   }
 
+}
+
+/* Not inherited, so dragging the divider does not restyle every word of the text. */
+@property --youtube-controls-track {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --youtube-script-track {
+  syntax: "*";
+  inherits: false;
 }
 
 @media (min-width: 721px) {
